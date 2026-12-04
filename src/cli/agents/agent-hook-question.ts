@@ -5,6 +5,15 @@ import { printResult } from '../output/command-result-output'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
+import {
+  answerHookQuestions,
+  formatGroupedHookQuestion,
+  formatHookAnswerReports,
+  HOOK_QUESTION_OPEN_EXIT_CODE,
+  hookQuestionHostSelector,
+  readHookQuestions,
+  type HookQuestionHost
+} from './agent-hook-host-question'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   formatAgentHookQuestion,
@@ -71,7 +80,7 @@ export function agentHookQuestionResult(
 }
 
 /** One line from the person at the terminal; end of input, Ctrl-C and silence all mean Not now. */
-function askAtTerminal(question: OpenQuestion): Promise<AgentHookQuestionChoice> {
+function askAtTerminal(questionText: string): Promise<AgentHookQuestionChoice> {
   return new Promise((resolve) => {
     const reader = createInterface({ input: process.stdin, output: process.stderr })
     let answer: AgentHookQuestionChoice = 'not-now'
@@ -85,7 +94,7 @@ function askAtTerminal(question: OpenQuestion): Promise<AgentHookQuestionChoice>
       clearTimeout(timer)
       resolve(answer)
     })
-    reader.question(`${formatAgentHookQuestion(question)}\nChoose 1-4 [3]: `, (line) =>
+    reader.question(`${questionText}\nChoose 1-4 [3]: `, (line) =>
       finish(parseAgentHookQuestionChoice(line))
     )
   })
@@ -111,6 +120,62 @@ export function formatAgentHookQuestionResult(result: AgentHookQuestionResult): 
   ].join('\n')
 }
 
+/** Only a person at a terminal is asked; scripts, pipes, CI and agents get the question as output. */
+function isAtTerminal(): boolean {
+  return Boolean(
+    process.env.CI === undefined &&
+    process.stdin.isTTY &&
+    process.stdout.isTTY &&
+    process.stderr.isTTY
+  )
+}
+
+function requireChoice(flags: Map<string, string | boolean>): AgentHookQuestionChoice {
+  const choice = getRequiredStringFlag(flags, 'choice')
+  if (!isAgentHookQuestionChoice(choice)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--choice must be install, install-all, not-now or dont-ask-again.'
+    )
+  }
+  return choice
+}
+
+/**
+ * The hosts a host-wide question or answer covers: the one this command was pointed at (this computer,
+ * or a paired server through --environment), or with --all-hosts this computer and every paired server.
+ */
+async function hookQuestionHosts(
+  client: RuntimeClient,
+  flags: ReadonlyMap<string, string | boolean>
+): Promise<{ hosts: HookQuestionHost[]; scope: string }> {
+  const selected = client.environmentSelector
+  if (!flags.has('all-hosts')) {
+    const selector = hookQuestionHostSelector(selected)
+    return { hosts: [{ name: selected ?? 'this computer', selector, client }], scope: selector }
+  }
+  if (client.isRemote) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--all-hosts starts from this computer; drop --environment and --pairing-code.'
+    )
+  }
+  const { listEnvironments } =
+    await import('../../shared/remote-runtime/host-store/runtime-environment-store.js')
+  const { RuntimeClient: PairedClient } = await import('../runtime/client.js')
+  const paired = (await listEnvironments(client.userDataPath)).map(
+    ({ name }): HookQuestionHost => ({
+      name,
+      selector: hookQuestionHostSelector(name),
+      client: new PairedClient(client.userDataPath, 60_000, null, name)
+    })
+  )
+  return {
+    hosts: [{ name: 'this computer', selector: '', client }, ...paired],
+    scope: '--all-hosts'
+  }
+}
+
 function rejectRemoteHookQuestion(flags: ReadonlyMap<string, string | boolean>): void {
   rejectRemoteSelectionFlags(
     flags,
@@ -120,18 +185,38 @@ function rejectRemoteHookQuestion(flags: ReadonlyMap<string, string | boolean>):
 
 export const AGENT_HOOK_QUESTION_HANDLERS: Record<string, CommandHandler> = {
   'agent hooks question': async ({ client, json, flags }) => {
+    // Without --agent the question is the host's own, for all its agents; that form reaches other hosts.
+    if (!flags.has('agent')) {
+      const { hosts, scope } = await hookQuestionHosts(client, flags)
+      const question = await readHookQuestions(hosts, scope)
+      if (question.open && !json && isAtTerminal()) {
+        const choice = await askAtTerminal(
+          formatGroupedHookQuestion({ ...question, answerCommands: {} })
+        )
+        // Install names one agent, so for a whole host it means the same as Install for all.
+        const reports = await answerHookQuestions(
+          hosts.filter((host) => question.hosts.some((open) => open.name === host.name)),
+          { choice: choice === 'install' ? 'install-all' : choice }
+        )
+        console.log(formatHookAnswerReports(reports))
+        return
+      }
+      printResult(
+        { id: 'local', ok: true, result: question, _meta: { runtimeId: 'local' } },
+        json,
+        formatGroupedHookQuestion
+      )
+      if (question.open) {
+        process.exitCode = HOOK_QUESTION_OPEN_EXIT_CODE
+      }
+      return
+    }
     rejectRemoteHookQuestion(flags)
     const agent = getRequiredStringFlag(flags, 'agent')
     const question = await readQuestion(client, agent)
     let result = agentHookQuestionResult(question, agent)
-    // Only a person at a terminal is asked; scripts, pipes, CI and agents get the question as output.
-    const atTerminal =
-      process.env.CI === undefined &&
-      process.stdin.isTTY &&
-      process.stdout.isTTY &&
-      process.stderr.isTTY
-    if (question.ask && !json && atTerminal) {
-      const answered = await askAtTerminal(question)
+    if (question.ask && !json && isAtTerminal()) {
+      const answered = await askAtTerminal(formatAgentHookQuestion(question))
       result = { ask: false, answered, statuses: await sendAnswer(client, agent, answered) }
     }
     printResult(
@@ -141,15 +226,30 @@ export const AGENT_HOOK_QUESTION_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'agent hooks answer': async ({ client, json, flags }) => {
+    // The host's own question: every agent it asks about, or one of them, on this or another host.
+    if (!flags.has('agent') || flags.has('all-hosts') || client.isRemote) {
+      const choice = requireChoice(flags)
+      const agent = flags.get('agent')
+      const questionId = flags.get('question')
+      if (choice === 'install' && typeof agent !== 'string') {
+        throw new RuntimeClientError('invalid_argument', '--choice install needs --agent <id>.')
+      }
+      const { hosts } = await hookQuestionHosts(client, flags)
+      const reports = await answerHookQuestions(hosts, {
+        choice,
+        ...(typeof agent === 'string' ? { agent } : {}),
+        ...(typeof questionId === 'string' ? { questionId } : {})
+      })
+      printResult(
+        { id: 'local', ok: true, result: { hosts: reports }, _meta: { runtimeId: 'local' } },
+        json,
+        (result) => formatHookAnswerReports(result.hosts)
+      )
+      return
+    }
     rejectRemoteHookQuestion(flags)
     const agent = getRequiredStringFlag(flags, 'agent')
-    const choice = getRequiredStringFlag(flags, 'choice')
-    if (!isAgentHookQuestionChoice(choice)) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        '--choice must be install, install-all, not-now or dont-ask-again.'
-      )
-    }
+    const choice = requireChoice(flags)
     if (!(await client.getOfflineRuntimeAdmission()).reachable) {
       throw new RuntimeClientError(
         'runtime_error',

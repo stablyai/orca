@@ -62,7 +62,7 @@ it.each([false, true])('resolves hook consent commands with consent active=%s', 
       const help = output.mock.lastCall?.[0]
       if (active) {
         expect(process.exitCode).toBeUndefined()
-        expect(help).toMatch(new RegExp(`Usage: .* agent hooks ${command} --agent <id>`))
+        expect(help).toMatch(new RegExp(`Usage: .* agent hooks ${command} .*--agent <id>`))
       } else {
         expect(process.exitCode).toBe(1)
         expect(help).toContain(`Unknown command: agent hooks ${command}`)
