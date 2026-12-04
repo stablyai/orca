@@ -1,32 +1,17 @@
+import { secretEchoForms } from '../observability/known-secret-values'
+import { mergeRedactionSpans, spansOfCopies } from '../observability/redaction-spans'
+
 /**
  * Replacing copies of a key with `[redacted]`, for main (an API's answer) and the CLI (what an
- * `orca keys run` program writes). A key can come back as saved or as a URL or form encoder writes
- * it, so each of those forms is replaced, longest first so a value inside another leaves no part.
+ * `orca keys run` program writes). A key can come back as saved, URL or form encoded, or escaped in
+ * a JSON string, so each of those forms is replaced. Every copy is found first and overlapping
+ * copies go as one, so no copy is cut short by the replacement of another.
  */
 export const API_KEY_REDACTED = '[redacted]'
 
 export function apiKeyEchoForms(values: readonly string[]): string[] {
-  const forms = values.flatMap((value) => [
-    value,
-    encodeURIComponent(value),
-    new URLSearchParams({ k: value }).toString().slice(2)
-  ])
+  const forms = values.flatMap(secretEchoForms)
   return [...new Set(forms.filter((form) => form.length > 0))].sort((a, b) => b.length - a.length)
-}
-
-function findFirst(
-  input: Buffer,
-  forms: readonly Buffer[],
-  from: number
-): { index: number; length: number } | null {
-  let best: { index: number; length: number } | null = null
-  for (const form of forms) {
-    const index = input.indexOf(form, from)
-    if (index !== -1 && (best === null || index < best.index)) {
-      best = { index, length: form.length }
-    }
-  }
-  return best
 }
 
 export function scrubApiKeyBytes(bytes: Buffer, values: readonly string[]): Buffer {
@@ -45,6 +30,9 @@ export class ApiKeyStreamScrubber {
   private readonly forms: Buffer[]
   private readonly holdBack: number
   private held: Buffer = Buffer.alloc(0)
+  // How many of the held bytes already went out inside a `[redacted]`. They are kept so a copy
+  // that overlaps them is still seen when its rest arrives; that rest then goes with them.
+  private heldSent = 0
   private readonly marker = Buffer.from(API_KEY_REDACTED, 'utf8')
 
   constructor(values: readonly string[]) {
@@ -64,19 +52,27 @@ export class ApiKeyStreamScrubber {
 
   private scrub(pending: Buffer, final: boolean): Buffer {
     const parts: Buffer[] = []
-    let from = 0
-    for (
-      let match = findFirst(pending, this.forms, from);
-      match;
-      match = findFirst(pending, this.forms, from)
-    ) {
-      parts.push(pending.subarray(from, match.index), this.marker)
-      from = match.index + match.length
+    // A copy that has started but not ended begins at or after `cut`.
+    const cut = final ? pending.length : Math.max(0, pending.length - this.holdBack)
+    let from = this.heldSent
+    for (const { start, end } of mergeRedactionSpans(spansOfCopies(pending, this.forms))) {
+      if (end <= from) {
+        continue
+      }
+      if (start >= from) {
+        if (start >= cut) {
+          break
+        }
+        parts.push(pending.subarray(from, start), this.marker)
+      }
+      from = end
     }
-    // A key that has started but not ended begins within the last holdBack bytes.
-    const keep = final ? 0 : Math.min(pending.length - from, this.holdBack)
-    parts.push(pending.subarray(from, pending.length - keep))
-    this.held = Buffer.from(pending.subarray(pending.length - keep))
+    if (from < cut) {
+      parts.push(pending.subarray(from, cut))
+      from = cut
+    }
+    this.held = Buffer.from(pending.subarray(cut))
+    this.heldSent = from - cut
     return Buffer.concat(parts)
   }
 }
