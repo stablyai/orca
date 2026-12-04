@@ -15,8 +15,8 @@ export function listSessionDispatchesForPresentation(
   now: number,
   sessions?: readonly string[]
 ): { dispatch: DispatchContextRow; order: number }[] {
-  const presentation = orchestrationProjectionFacts(this, now)?.presentation
-  const candidates = [...(presentation?.rows() ?? [])]
+  const facts = orchestrationProjectionFacts(this, now)
+  const candidates = [...(facts?.rows() ?? [])]
     .filter(
       (row) =>
         row.assignee_orca_session_id &&
@@ -84,7 +84,10 @@ export function listSessionDispatchesForPresentation(
       .all(JSON.stringify(matches.map(([, row]) => [row[column], row.presentation_order])))
     for (const row of latest) {
       const match = matches[Number(row.slot)]
-      if (match && (row.latest === 1 || presentation?.keepsLastGood(match[1], row.latest, now))) {
+      if (
+        match &&
+        (row.latest === 1 || facts?.presentation.keepsLastGood(match[1], row.latest, now))
+      ) {
         visible.add(match[0])
       }
     }
