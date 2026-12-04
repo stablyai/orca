@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ResolvedSourceControlAiGenerationParams } from '../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { generateBranchName } from './requests/source-control-text-generation-requests'
 import { runGenerationRequest } from './agent-generation-request'
 import type { CommitMessageGenerationTarget } from './source-control-text-generation-types'
@@ -28,9 +29,7 @@ function preEffortClaude(options: { hasDontAsk: boolean }) {
 
 function generate(
   target: CommitMessageGenerationTarget,
-  params: { agentId?: string; model?: string; thinkingLevel?: string; agentArgs?: string } = {
-    thinkingLevel: 'low'
-  }
+  params: Partial<ResolvedSourceControlAiGenerationParams> = { thinkingLevel: 'low' }
 ) {
   return runGenerationRequest({
     params: { agentId: 'claude', model: 'sonnet', ...params },
@@ -90,7 +89,7 @@ function preTrustCursor() {
 }
 
 describe('runGenerationRequest on Cursor CLIs', () => {
-  const cursor = { agentId: 'cursor', model: 'auto' }
+  const cursor: ResolvedSourceControlAiGenerationParams = { agentId: 'cursor', model: 'auto' }
 
   it('retries once without --trust on builds that reject it', async () => {
     const cli = preTrustCursor()
