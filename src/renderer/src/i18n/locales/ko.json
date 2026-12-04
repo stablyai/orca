@@ -30767,6 +30767,13 @@
       "homeTitle": "홈"
     },
     "settingsView": {
+      "quotaPause": {
+        "title": "남은 할당량이 적으면 일시 중지",
+        "detail": "Orca가 이 에이전트의 남은 할당량을 읽을 수 있을 때 적용됩니다.",
+        "threshold": "다음 값 미만이면 일시 중지",
+        "invalid": "1에서 100 사이의 정수를 입력하세요.",
+        "percent": "남은 할당량 기준값(%)"
+      },
       "pathCopied": "경로 복사됨",
       "computerOnHostFoot": "커넥터, 도구, 파일은 {{host}}에 있습니다. {{host}}의 모든 봇 설정은 설정 › Bots에 있습니다.",
       "computerFoot": "커넥터, 도구, 파일은 이 컴퓨터에 있습니다.",

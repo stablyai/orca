@@ -29781,6 +29781,13 @@
       "pickLocalBot": "请选择此电脑上的 bot"
     },
     "settingsView": {
+      "quotaPause": {
+        "title": "额度不足时暂停",
+        "detail": "仅在 Orca 能读取剩余额度时生效。",
+        "threshold": "剩余额度低于",
+        "invalid": "请输入 1 到 100 之间的整数。",
+        "percent": "剩余额度阈值（%）"
+      },
       "pathCopied": "路径已复制",
       "computerOnHostFoot": "它的连接器、工具和文件位于 {{host}} 上。可在设置 › Bots 中找到 {{host}} 上所有 bots 的设置",
       "computerFoot": "它的连接器、工具和文件位于此电脑上",

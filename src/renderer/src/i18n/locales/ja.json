@@ -30087,6 +30087,13 @@
       "homeTitle": "ホーム"
     },
     "settingsView": {
+      "quotaPause": {
+        "title": "残りクォータが少ないときに一時停止",
+        "detail": "Orca がこの Agent の残りクォータを読み取れる場合に適用します。",
+        "threshold": "一時停止する残量",
+        "invalid": "1 から 100 までの整数を入力してください。",
+        "percent": "残りクォータのしきい値（%）"
+      },
       "pathCopied": "パスをコピーしました",
       "computerOnHostFoot": "コネクター、ツール、ファイルは {{host}} にあります。{{host}} のすべてのボットの設定は「設定 › Bots」にあります。",
       "computerFoot": "コネクター、ツール、ファイルはこのコンピュータにあります。",

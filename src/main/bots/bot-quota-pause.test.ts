@@ -9,6 +9,7 @@ import type {
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { BotUpdate } from '../../shared/rpc-contract/bots-lifecycle-params'
 import { watchBotQuota } from './bot-quota-pause'
 import { botQuotaIsLow } from './bot-quota-reading'
 
@@ -45,7 +46,11 @@ it('pauses the matching bot on a fresh reading below 1% and keeps it paused afte
   const codex = await runtime.bots.create({ name: 'Build', agent: 'codex' })
   const claude = await runtime.bots.create({ name: 'Review', agent: 'claude' })
   const other = await runtime.bots.create({ name: 'Design', agent: 'pi' })
-  let state = createEmptyRateLimitState({ codex: usage('codex', 99), claude: usage('claude', 100) })
+  const custom = await runtime.bots.create({ name: 'Deploy', agent: 'codex' })
+  const disabled = await runtime.bots.create({ name: 'Document', agent: 'codex' })
+  await runtime.bots.update(custom.id, { quotaPausePercent: 10 })
+  await runtime.bots.update(disabled.id, { quotaPausePercent: 50, quotaPauseEnabled: false })
+  let state = createEmptyRateLimitState({ codex: usage('codex', 90), claude: usage('claude', 100) })
   let publish: ((state: RateLimitState) => void) | undefined
   vi.spyOn(runtime, 'resolveStructuredAgentAccountHome').mockResolvedValue({
     variable: 'CODEX_HOME',
@@ -58,7 +63,8 @@ it('pauses the matching bot on a fresh reading below 1% and keeps it paused afte
       antigravityUsageAccountMatches: async () => false,
       addUsageViewer: () => () => {},
       onStateChange: (listener) => {
-        publish = listener
+        let revision = 0
+        publish = (rateLimits) => listener({ rateLimits, usageRevision: ++revision })
         return () => {
           publish = undefined
         }
@@ -76,7 +82,13 @@ it('pauses the matching bot on a fresh reading below 1% and keeps it paused afte
     }
   )
   try {
-    state = { ...state, codex: usage('codex', 99.1) }
+    // Editing a bot rechecks the existing reading. Exactly 10% remaining didn't pause it.
+    await runtime.bots.update(custom.id, { quotaPausePercent: 11 })
+    await vi.waitFor(() =>
+      expect(runtime.bots.list().find((bot) => bot.id === custom.id)?.paused).toBe(true)
+    )
+    expect(runtime.bots.list().find((bot) => bot.id === codex.id)?.paused).toBe(false)
+    state = { ...state, codex: usage('codex', 100) }
     publish?.(state)
     await vi.waitFor(() =>
       expect(runtime.bots.list().find((bot) => bot.id === codex.id)?.paused).toBe(true)
@@ -86,10 +98,30 @@ it('pauses the matching bot on a fresh reading below 1% and keeps it paused afte
     expect(runtime.bots.list().map((bot) => [bot.id, bot.paused])).toEqual([
       [codex.id, true],
       [claude.id, false],
-      [other.id, false]
+      [other.id, false],
+      [custom.id, true],
+      [disabled.id, false]
     ])
   } finally {
     stop()
+  }
+})
+
+it('validates bot quota settings on update, including the strict threshold boundary', () => {
+  const update = (quotaPausePercent: number) =>
+    BotUpdate.safeParse({ botId: 'one', updates: { quotaPausePercent, quotaPauseEnabled: false } })
+  for (const percent of [0, -1, 1.5, 101]) {
+    expect(update(percent).success).toBe(false)
+  }
+  expect(update(1).success).toBe(true)
+  expect(update(100).success).toBe(true)
+  const bot = { agent: 'codex', quotaPausePercent: 10 } as const
+  for (const [used, low] of [
+    [90, false],
+    [90.1, true]
+  ] as const) {
+    const reading = usage('codex', used)
+    expect(botQuotaIsLow(bot, reading, reading.updatedAt)).toBe(low)
   }
 })
 

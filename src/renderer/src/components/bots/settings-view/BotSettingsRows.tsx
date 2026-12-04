@@ -1,6 +1,7 @@
 // The settings view's inset groups and rows: a muted card of rows under a small heading, with an optional foot line.
 import { createContext, useContext } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
 import type { BotSettingsPage } from './bot-settings-place'
 
@@ -14,6 +15,11 @@ const INSET_GROUP = cn(
   "[&>*+*]:before:right-0 [&>*+*]:before:left-3 [&>*+*]:before:border-t [&>*+*]:before:border-border [&>*+*]:before:content-['']",
   '[&>[data-row-icon]+[data-row-icon]]:before:left-[38px]'
 )
+
+export function BotSettingsSwitch(props: React.ComponentProps<typeof Switch>): React.JSX.Element {
+  // Extend the pointer target into the row padding around the compact track.
+  return <Switch {...props} size="compact" className="after:absolute after:-inset-2" />
+}
 
 export function SettingsInsetGroup({
   title,

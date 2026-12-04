@@ -1,3 +1,4 @@
+import { BotQuotaPausePercentSchema } from '../bots/bot-quota-pause-settings'
 import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -151,6 +152,8 @@ export const BotUpdate = lazyZodSchema(() =>
         /** null takes the outfit off; any well-formed id is kept, as on create. */
         avatarOutfit: BotStoredOutfitSchema.nullable().optional(),
         paused: z.boolean().optional(),
+        quotaPauseEnabled: z.boolean().optional(),
+        quotaPausePercent: BotQuotaPausePercentSchema.optional(),
         sidebarOrder: z.number().int().nonnegative().optional(),
         /** null clears the override. */
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),

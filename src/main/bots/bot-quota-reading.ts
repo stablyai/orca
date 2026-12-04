@@ -1,3 +1,4 @@
+import { DEFAULT_BOT_QUOTA_PAUSE_PERCENT } from '../../shared/bots/bot-quota-pause-settings'
 import type { Bot } from '../../shared/bot-types'
 import type {
   ProviderRateLimits,
@@ -6,9 +7,12 @@ import type {
 import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { STALE_THRESHOLD_MS } from '../rate-limits/service/service-types'
 
-type QuotaBot = { agent: Bot['agent']; model?: string }
+type QuotaBot = Pick<Bot, 'agent' | 'quotaPauseEnabled' | 'quotaPausePercent'> & { model?: string }
 
 export function botQuotaMeter(bot: QuotaBot) {
+  if (bot.quotaPauseEnabled === false) {
+    return null
+  }
   if (bot.agent === 'opencode' || bot.agent === 'opencode2') {
     return bot.model?.startsWith('opencode-go/') ? 'opencodeGo' : null
   }
@@ -28,9 +32,10 @@ export function botQuotaIsLow(bot: QuotaBot, reading: ProviderRateLimits, now: n
   ) {
     return false
   }
+  const threshold = bot.quotaPausePercent ?? DEFAULT_BOT_QUOTA_PAUSE_PERCENT
   const low = (window: RateLimitWindow | undefined | null) =>
     !!window &&
-    window.usedPercent > 99 &&
+    window.usedPercent > 100 - threshold &&
     window.usedPercent <= 100 &&
     (window.resetsAt === null || window.resetsAt > now)
   const model = bot.model?.toLowerCase()

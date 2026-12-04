@@ -21,6 +21,8 @@ export function watchBotQuota(
 
   const target = (bot: Bot) => ({
     agent: bot.agent,
+    quotaPauseEnabled: bot.quotaPauseEnabled,
+    quotaPausePercent: bot.quotaPausePercent,
     model: botStartOptions(() => runtime.requireStore().getSettings(), bot, true).model
   })
 

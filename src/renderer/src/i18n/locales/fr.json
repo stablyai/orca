@@ -30347,6 +30347,13 @@
       "webhooksNotReaching": "Orca Cloud ne parvient pas à joindre {{name}}, ce qui empêche pour l’instant la création de webhooks."
     },
     "settingsView": {
+      "quotaPause": {
+        "title": "Suspendre si le quota est faible",
+        "detail": "Utilise le quota restant qu’Orca peut lire pour cet agent.",
+        "threshold": "Suspendre en dessous de",
+        "invalid": "Saisissez un nombre entier de 1 à 100.",
+        "percent": "Seuil de quota restant (%)"
+      },
       "pathCopied": "Chemin copié",
       "computerOnHostFoot": "Ses connecteurs, outils et fichiers se trouvent sur {{host}}. Les paramètres de tous les bots de {{host}} se trouvent dans Paramètres › Bots.",
       "computerFoot": "Ses connecteurs, outils et fichiers se trouvent sur cet ordinateur.",

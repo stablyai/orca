@@ -29476,6 +29476,13 @@
       "collapseAll": "Tüm botları daralt"
     },
     "settingsView": {
+      "quotaPause": {
+        "title": "Kota azaldığında duraklat",
+        "detail": "Orca’nın bu ajan için okuyabildiği kalan kotayı kullanır.",
+        "threshold": "Bu değerin altında duraklat",
+        "invalid": "1 ile 100 arasında bir tam sayı girin.",
+        "percent": "Kalan kota eşiği (%)"
+      },
       "backToItems": "Ana sayfaya dön",
       "itemsStale": {
         "shortTitle": "Eskimiş sayılma süresi",

@@ -30935,6 +30935,13 @@
       "homeTitle": "Inicio"
     },
     "settingsView": {
+      "quotaPause": {
+        "title": "Pausar si queda poca cuota",
+        "detail": "Usa la cuota restante que Orca puede leer para este agente.",
+        "threshold": "Pausar por debajo de",
+        "invalid": "Introduce un número entero del 1 al 100.",
+        "percent": "Umbral de cuota restante (%)"
+      },
       "pathCopied": "Ruta copiada",
       "computerOnHostFoot": "Sus conectores, herramientas y archivos están en {{host}}. Los ajustes de todos los bots de {{host}} están en Ajustes › Bots.",
       "computerFoot": "Sus conectores, herramientas y archivos están en este equipo.",

@@ -30308,6 +30308,13 @@
       "homeTitle": "Home"
     },
     "settingsView": {
+      "quotaPause": {
+        "title": "Bei niedrigem Kontingent pausieren",
+        "detail": "Verwendet das verbleibende Kontingent, das Orca für diesen Agenten auslesen kann.",
+        "threshold": "Pausieren unter",
+        "invalid": "Eine ganze Zahl von 1 bis 100 eingeben.",
+        "percent": "Grenzwert für verbleibendes Kontingent (%)"
+      },
       "pathCopied": "Pfad kopiert",
       "computerOnHostFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf {{host}}. Einstellungen für alle Bots von {{host}} findest du unter Einstellungen › Bots.",
       "computerFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf diesem Computer.",
