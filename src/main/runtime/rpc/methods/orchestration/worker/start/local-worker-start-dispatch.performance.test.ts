@@ -30,6 +30,7 @@ it.each(['local', 'ssh:fixture'] as const)(
     const pending: Promise<unknown>[] = []
     let unmark: (() => void) | undefined
     try {
+      runtime.setOrchestrationDb(db)
       const removal = withRevalidatedWorkerScope(
         runtime,
         () => [parentKey],
