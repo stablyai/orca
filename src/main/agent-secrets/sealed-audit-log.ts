@@ -99,6 +99,22 @@ async function endsWithNewline(path: string, size: number): Promise<boolean> {
   }
 }
 
+/**
+ * Puts a folder's name changes (a file just created, a rotation's rename) on disk. Windows cannot
+ * open a folder to flush it, so there the names are left to NTFS's own metadata journal.
+ */
+async function syncFolder(folder: string): Promise<void> {
+  if (process.platform === 'win32') {
+    return
+  }
+  const handle = await open(folder, 'r')
+  try {
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+}
+
 async function linesOf(path: string): Promise<string[]> {
   try {
     return (await readFile(path, 'utf8')).split('\n').filter((line) => line.length > 0)
@@ -130,6 +146,8 @@ export class SealedAuditLog<R extends SealedAuditLine> {
   private queue: Promise<void> = Promise.resolve()
   private readonly sealer: SealedAuditSeal
   private readonly maxBytes: number
+  // The folder whose names are on disk, until this log creates or rotates a file in it again.
+  private syncedFolder: string | null = null
 
   constructor(private readonly options: SealedAuditLogOptions<R>) {
     this.sealer = options.sealer ?? secretStoreAuditSeal
@@ -146,8 +164,9 @@ export class SealedAuditLog<R extends SealedAuditLine> {
   }
 
   /**
-   * True once the line is on disk; false, after a warning, when it could not be written. Never
-   * rejects. A use checks it through `recordBeforeUse` before the value goes anywhere.
+   * True once the line is on disk (an attempt line flushed there); false, after a warning, when it
+   * could not be written or flushed. Never rejects. A use checks it through `recordBeforeUse`
+   * before the value goes anywhere.
    */
   append(record: R): Promise<boolean> {
     return this.enqueue(() => this.write(record)).then(
@@ -166,16 +185,30 @@ export class SealedAuditLog<R extends SealedAuditLine> {
     }
     const line = `${sealed}\n`
     const path = this.options.filePath()
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+    const folder = dirname(path)
+    await mkdir(folder, { recursive: true, mode: 0o700 })
+    // An attempt line lets a use go ahead, so it must outlive a crash right after the use: flushed
+    // to the disk, with the file's name, before append says true. That costs a few ms (about 4 on a
+    // Mac SSD), so outcome and refusal lines skip it: a crash that loses one leaves the attempt
+    // reading `started`, as the record already allows for.
+    const flush = record.result === SEALED_AUDIT_STARTED
     const size = await sizeOf(path)
     if (size > 0 && size + Buffer.byteLength(line) > this.maxBytes) {
       await rename(path, `${path}.1`)
-      await appendFile(path, line, { encoding: 'utf8', mode: 0o600 })
-      return
+      this.syncedFolder = null
+      await appendFile(path, line, { encoding: 'utf8', mode: 0o600, flush })
+    } else {
+      if (size === 0) {
+        this.syncedFolder = null
+      }
+      // Start after a torn last line, not on it: joined, both lines would fail to unseal.
+      const fresh = size === 0 || (await endsWithNewline(path, size))
+      await appendFile(path, fresh ? line : `\n${line}`, { encoding: 'utf8', mode: 0o600, flush })
     }
-    // Start after a torn last line, not on it: joined, both lines would fail to unseal.
-    const fresh = size === 0 || (await endsWithNewline(path, size))
-    await appendFile(path, fresh ? line : `\n${line}`, { encoding: 'utf8', mode: 0o600 })
+    if (flush && this.syncedFolder !== folder) {
+      await syncFolder(folder)
+      this.syncedFolder = folder
+    }
   }
 
   /**
