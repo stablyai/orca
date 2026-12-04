@@ -1674,14 +1674,15 @@ body[data-modal-overlay-open]
   border-left: none;
 }
 
-/* Round the workspace content panel's left corners against the open left sidebar; outer edges stay flush. */
+/* Round the workspace content panel's left corners against the open left sidebar; outer edges stay flush.
+   The radius matches the pane card's so the clip never cuts a corner card's outline. */
 .workspace-shell-row-rounded-left {
   background-color: var(--workspace-left-corner-backdrop, var(--worktree-sidebar));
 }
 
 .workspace-shell-content-rounded-left {
-  border-top-left-radius: var(--radius);
-  border-bottom-left-radius: var(--radius);
+  border-top-left-radius: var(--radius-md);
+  border-bottom-left-radius: var(--radius-md);
   border-left: var(--sidebar-seam-border, none);
   background-color: var(--background);
 }
