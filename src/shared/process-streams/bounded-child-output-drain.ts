@@ -18,64 +18,62 @@ export function boundChildOutputAfterExit(child: ChildProcess): void {
   child.once('exit', () => {
     const { stdout, stderr } = child
     const streams = [stdout, stderr]
-    const deadline = performance.now() + EXIT_DRAIN_MAX_MS
     let timer: NodeJS.Timeout | undefined
     let confirm: NodeJS.Immediate | undefined
-    let atLimit = false
     const paused = (): boolean =>
       streams.some((stream) => stream && !stream.destroyed && stream.isPaused())
-    const arm = (): void => {
-      if ((atLimit && (timer || confirm)) || paused()) {
-        return
-      }
-      if (confirm) {
-        clearImmediate(confirm)
-        confirm = undefined
-      }
-      const remaining = deadline - performance.now()
-      if (timer && remaining > EXIT_DRAIN_QUIET_MS) {
-        timer.refresh()
-        return
-      }
-      clearTimeout(timer)
-      atLimit = remaining <= EXIT_DRAIN_QUIET_MS
-      timer = setTimeout(
-        () => {
-          timer = undefined
-          // Give queued pipe reads a poll turn before declaring the output quiet.
-          confirm = setImmediate(() => {
-            confirm = undefined
-            if (paused()) {
-              return
-            }
-            // Safety decisions may consume stdout. A forced close cannot certify those bytes are complete.
-            if (stdout && !stdout.readableEnded) {
-              child.emit(
-                'error',
-                Object.assign(new Error('Git stdout did not finish after exit.'), {
-                  code: INCOMPLETE_STDOUT
-                })
-              )
-            }
-            stdout?.destroy()
-            stderr?.destroy()
-          })
-        },
-        Math.min(EXIT_DRAIN_QUIET_MS, remaining)
-      )
-    }
-    for (const stream of streams) {
-      stream?.on('data', arm)
-      stream?.on('resume', arm)
-    }
-    child.once('close', () => {
+    const clearDrain = (): void => {
+      clearTimeout(deadline)
       clearTimeout(timer)
       clearImmediate(confirm)
       for (const stream of streams) {
         stream?.off('data', arm)
         stream?.off('resume', arm)
       }
-    })
+    }
+    const closeOutput = (): void => {
+      clearDrain()
+      // A forced close cannot certify that stdout is complete, including when backpressured.
+      if (stdout && !stdout.readableEnded) {
+        child.emit(
+          'error',
+          Object.assign(new Error('Git stdout did not finish after exit.'), {
+            code: INCOMPLETE_STDOUT
+          })
+        )
+      }
+      stdout?.destroy()
+      stderr?.destroy()
+    }
+    const arm = (): void => {
+      if (paused()) {
+        return
+      }
+      if (confirm) {
+        clearImmediate(confirm)
+        confirm = undefined
+      }
+      if (timer) {
+        timer.refresh()
+        return
+      }
+      timer = setTimeout(() => {
+        timer = undefined
+        // Give queued pipe reads a poll turn before declaring the output quiet.
+        confirm = setImmediate(() => {
+          confirm = undefined
+          if (!paused()) {
+            closeOutput()
+          }
+        })
+      }, EXIT_DRAIN_QUIET_MS)
+    }
+    const deadline = setTimeout(closeOutput, EXIT_DRAIN_MAX_MS)
+    for (const stream of streams) {
+      stream?.on('data', arm)
+      stream?.on('resume', arm)
+    }
+    child.once('close', clearDrain)
     arm()
   })
 }
