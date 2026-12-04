@@ -1,4 +1,3 @@
-import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
@@ -240,18 +239,14 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
         resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
           this.resolveStructuredAgentLaunchAccountHome(record, purpose),
-        // An agent whose launch prepares its account again is only read here, so it's prepared once.
+        // Codex's launch prepares its selected account again, so here it's only read: prepared once.
         resolveStructuredAgentSwitchAccountHome: (agent, record, permissionMode) =>
-          this.resolveStructuredAgentAccountHome(
-            agent,
-            structuredAgentRuntimeMetadata(agent)?.launchFollowsSelection?.() ? 'read' : 'launch',
-            {
-              worktree: `id:${record.location.workspaceId}`,
-              location: record.location,
-              launchDirectory: record.launchDirectory,
-              ...(permissionMode ? { permissionMode } : {})
-            }
-          ),
+          this.resolveStructuredAgentAccountHome(agent, agent === 'codex' ? 'read' : 'launch', {
+            worktree: `id:${record.location.workspaceId}`,
+            location: record.location,
+            launchDirectory: record.launchDirectory,
+            ...(permissionMode ? { permissionMode } : {})
+          }),
         prepareStructuredAgentLaunchAccountHome: (record, launchDirectory) =>
           this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
         onStructuredRequestFailureForErrorMail: (failure) =>

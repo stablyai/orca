@@ -96,8 +96,12 @@ it('never makes Stop wait on a pick resolving its account, and a late account st
   await current.settleAccepted(running, 'running')
   await eventually(() => expect(resolveSwitchAccountHome).toHaveBeenCalled())
 
-  // Stop answers while the account is still being read.
+  // Stop answers while the account is still being read, and later sends no longer wait on it.
   expect(await current.stop()).toMatchObject({ ok: true })
+  const before = current.dispatch.mock.calls.length
+  const next = current.send('Still on Claude', undefined, { targetSelection: { agent: 'claude' } })
+  expect(await next.result).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
   release(codexHome)
   await eventually(() =>
     expect(
