@@ -21,6 +21,8 @@ import {
   clearPtyEscapeBoundary
 } from '../delivery/pty-escape-boundary'
 import { discardPendingPtyDataAcrossGap } from '../delivery/accept'
+import { invalidateHiddenRendererPtyTail } from '../delivery/hidden-transition'
+import { releaseWithheldHiddenDropMarker } from '../delivery/pty-hidden-delivery-gate'
 import type { PtyIpcSession } from '../session'
 import { publishPtyEndpointLoss } from '../../../runtime/terminal/pty-endpoint-loss-signal'
 
@@ -88,6 +90,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           // The kept tail may start inside an escape whose head the provider dropped.
           markPtyEscapeBoundaryUnknown(payload.id)
           discardPendingPtyDataAcrossGap(session, payload.id)
+          releaseWithheldHiddenDropMarker(payload.id)
           session.runtime?.notePtyDataGap(payload.id, payload.sequenceChars ?? payload.droppedChars)
           session.sendModelRestoreNeededMarker(
             payload.id,
@@ -137,6 +140,10 @@ export function bindProviderListeners(session: PtyIpcSession): void {
             )
           : undefined
         try {
+          // Flush withheld hidden-drop markers before teardown drops their recovery state.
+          if (!syntheticExit) {
+            invalidateHiddenRendererPtyTail(session, payload.id)
+          }
           if (!payload.runtimeFed) {
             const viewShown = ORCA_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(payload.id)
             clearProviderPtyState(payload.id, { exitProven: true })

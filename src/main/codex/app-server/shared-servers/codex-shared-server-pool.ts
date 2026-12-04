@@ -40,7 +40,16 @@ export type CodexSharedServerOpenOptions = {
   skillRoots: readonly string[]
   /** What the launch's `codex --version` reported; part of the drain generation. */
   codexVersion?: string | null
+  /** This open's own read-only check before a new server starts; its gate runs in the same turn. */
+  freshStart?: CodexSharedServerFreshStartCheck
 }
+
+/** Observes the chat's and the new server's launch; the returned gate gives the refusal to throw
+ *  instead of starting, or null to start as usual. Never cached: each open checks for itself. */
+export type CodexSharedServerFreshStartCheck = (
+  chatLaunch: CodexAppServerLaunch,
+  serverLaunch: CodexAppServerLaunch
+) => Promise<(() => Error | null) | null>
 
 /** One server per launch key serves every chat on it; a new one starts only once it drains. */
 export class CodexSharedServerPool {
@@ -98,8 +107,22 @@ export class CodexSharedServerPool {
     }
     // A kept run is reattached where it runs, and stays kept, even when this launch's tools would
     // end with the app (its thread is open there); only a new server is chosen by keepability.
-    const run = this.relaying ? codexPooledRunOf(options.sessionId) : null
-    const kept = run ? await this.kept.serverFor(options.sessionId, run, launchSpec) : null
+    let run = this.relaying ? codexPooledRunOf(options.sessionId) : null
+    let kept = run ? await this.kept.serverFor(options.sessionId, run, launchSpec) : null
+    if (!kept && !this.liveServer(spec.key) && options.freshStart) {
+      const refusal = await options.freshStart(launch, spec.launch)
+      const placed = this.relaying ? codexPooledRunOf(options.sessionId) : null
+      if (placed?.relayId !== run?.relayId || placed?.workload !== run?.workload) {
+        // A run placed meanwhile takes its own gate; the observation predates it.
+        run = placed
+        kept = placed ? await this.kept.serverFor(options.sessionId, placed, launchSpec) : null
+      } else if (!this.liveServer(spec.key)) {
+        const refused = refusal?.()
+        if (refused) {
+          throw refused
+        }
+      }
+    }
     const server = kept ?? this.liveServer(spec.key) ?? this.startServer(spec)
     this.cancelIdleStop(server)
     if (kept) {

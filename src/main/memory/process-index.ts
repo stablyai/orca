@@ -15,18 +15,8 @@ export type ProcRow = {
   privateMemory?: number
   /** Executable basename; never a path or command line. */
   name?: string
-  /** Windows CIM creation ticks or sample-relative typeperf ticks for start-order checks. */
+  /** Creation time in 100 ns ticks (Windows CIM only); orders a parent before its children. */
   startTicks?: bigint
-  relativeStart?: true
-}
-
-const CIM_UNIX_EPOCH_TICKS = 621355968000000000n
-
-export function windowsStartTimeMs(row: ProcRow | undefined): number | undefined {
-  if (row?.startTicks === undefined || row.relativeStart || row.startTicks < CIM_UNIX_EPOCH_TICKS) {
-    return undefined
-  }
-  return Number((row.startTicks - CIM_UNIX_EPOCH_TICKS) / 10_000n)
 }
 
 export type ProcIndex = {

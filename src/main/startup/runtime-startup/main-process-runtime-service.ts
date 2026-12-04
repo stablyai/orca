@@ -1,8 +1,10 @@
+import { nativeTheme } from 'electron'
 import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker,
   configureDesktopCloudServices
 } from '../../runtime/construction/desktop-workspace-services'
+import { dropUnhostedClientBrowserTabs } from '../../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import { setBeforeRuntimeEnvironmentRemoval } from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
 import { wireRecipeWorkspaceRemoval } from '../../ephemeral-vm/recipe-workspace-removal-wiring'
 import { wireGitHubIssueLinkTitleFill } from '../../github/workspace-links/github-issue-link-title-wiring'
@@ -165,8 +167,16 @@ export function initializeMainProcessRuntime(
   }
   // Rehydrate before clients attach so restarted runtimes can return their owned pages.
   runtime.rehydrateClientHostedBrowserPages()
+  dropUnhostedClientBrowserTabs(runtime)
   deps.attachBrowserHost(runtime)
   runtime.startupWorkerAuthority.begin()
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    // Main writes the rows of the workspaces it owns; their `system` palette follows the OS, as the window's did.
+    runtime.followSystemAppearance(
+      () => nativeTheme.shouldUseDarkColors,
+      (changed) => nativeTheme.on('updated', changed)
+    )
+  }
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) => {
     const { settlePairedServerAsksOnRemoval } =
       await import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')

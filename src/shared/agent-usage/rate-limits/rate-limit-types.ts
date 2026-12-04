@@ -90,6 +90,12 @@ export type UsageReadingAccount = {
   wslDistro: string | null
 }
 
+export type AntigravityQuotaReading = {
+  pool: 'gemini-weekly'
+  remainingFraction: number
+  resetsAt: number
+}
+
 export type UsageRateLimitMetadata = {
   source?: UsageRateLimitSource
   attemptedSources?: UsageRateLimitSource[]
@@ -111,6 +117,8 @@ export type UsageRateLimitMetadata = {
   authFailureAccount?: UsageReadingAccount & { accountId: string }
   /** Antigravity: the active login that produced this reading, when known without prompting. */
   account?: { id: string | null; email: string | null }
+  /** Exact included quota from the native host CLI, before account attribution. */
+  antigravityQuota?: AntigravityQuotaReading
 }
 
 export type ProviderRateLimits = {

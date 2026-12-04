@@ -9,6 +9,7 @@ export async function resetInputModesFromRuntimeController(
   if (getLocalPtyBackendId(ptyId) === 'rex') {
     throw new Error('Rex input mode reset unsupported')
   }
+  deps.invalidateHiddenRendererPtyTail?.(ptyId)
   // Remote reset must also ground this host window's pane.
   if (deps.mainWindow && !deps.mainWindow.isDestroyed()) {
     deps.mainWindow.webContents.send('pty:resetInputModes:request', { ptyId })

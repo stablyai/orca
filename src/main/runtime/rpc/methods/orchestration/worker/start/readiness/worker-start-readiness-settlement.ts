@@ -6,6 +6,7 @@ import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { RunRow, TaskRow } from '../../../../../../orchestration/db/orchestration-records'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   agentStartCeilingText,
   deliverWorkerDispatchPreamble
@@ -43,6 +44,10 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
+  /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
+  startupPromptCarried?: boolean
+  /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
+  carriedPromptDelivery?: RuntimeTerminalPromptDelivery
   setupReceipt: WorkerSetupReceipt
   launchReceipt: OrchestrationWorkerLaunchReceipt
   mode: WorkerStartModeReceipt
@@ -61,22 +66,26 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   // Recorded, so a start a restart cuts from here on is known to have handed its brief over.
   db.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'dispatch_input' })
   const deliveryStartedAt = Date.now()
-  const delivery = await deliverWorkerDispatchPreamble({
-    runtime,
-    db,
-    structuredSession,
-    terminalHandle,
-    dispatchId: args.dispatchId,
-    dispatchDepth: args.dispatchDepth,
-    runId: run.id,
-    taskId: task.id,
-    taskSpec: task.spec,
-    coordinatorHandle: args.coordinatorHandle,
-    devMode: args.devMode,
-    requestId: args.requestId,
-    launchedAgent: args.launchedAgent,
-    readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
-  })
+  const delivery = args.startupPromptCarried
+    ? {
+        prompt: args.carriedPromptDelivery
+      }
+    : await deliverWorkerDispatchPreamble({
+        runtime,
+        db,
+        structuredSession,
+        terminalHandle,
+        dispatchId: args.dispatchId,
+        dispatchDepth: args.dispatchDepth,
+        runId: run.id,
+        taskId: task.id,
+        taskSpec: task.spec,
+        coordinatorHandle: args.coordinatorHandle,
+        devMode: args.devMode,
+        requestId: args.requestId,
+        launchedAgent: args.launchedAgent,
+        readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
+      })
   effects.push({
     kind: 'dispatch_input',
     role: 'agent',
@@ -91,6 +100,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     delivery.structuredTurnStart ??
     (await observeWorkerTurnStart({
       runtime,
+      db,
+      dispatchId: args.dispatchId,
       terminalHandle,
       prompt: promptDelivery,
       // Why: a delivery that waited out a held Windows paste must still fit the client's grace.
