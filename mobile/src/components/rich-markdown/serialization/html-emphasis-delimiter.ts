@@ -66,7 +66,6 @@ export function trimEdges(
 export function isBareUrl(node: Element): boolean {
   const href = node.getAttribute('href') ?? ''
   return (
-    node.tagName.toLowerCase() === 'a' &&
     node.childElementCount === 0 &&
     node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
     /^https?:\/\/[^\s<]+$/.test((node.textContent ?? '').replace(/\u00a0/g, ' '))
@@ -260,8 +259,8 @@ export function escapeTrailBs(parts: string[], first: number, last: number): voi
   }
 }
 
+const isBr = (node: Node | null) => node instanceof Element && node.tagName.toLowerCase() === 'br'
+
 export function endsBreak(node: Node): boolean {
-  const leaf =
-    node instanceof Element && node.tagName.toLowerCase() === 'br' ? node : lastRenderedLeaf(node)
-  return leaf instanceof Element && leaf.tagName.toLowerCase() === 'br'
+  return isBr(isBr(node) ? node : lastRenderedLeaf(node))
 }

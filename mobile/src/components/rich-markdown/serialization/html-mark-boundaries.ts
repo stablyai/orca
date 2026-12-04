@@ -140,13 +140,19 @@ export function finalizeMarks(
       continue
     }
     const entity = `&#${dCode};`
+    const encodePrev = () => {
+      parts[prevIdx] = prev.slice(0, prev.length - prevRun) + entity.repeat(prevRun)
+    }
+    const encodeNext = () => {
+      parts[nextIdx] = entity.repeat(nextRun) + next.slice(nextRun)
+    }
     const bothShort = prevRun === 1 && nextRun === 1
     if (dChar !== '*') {
       if (dChar === '~' ? prevRun > 0 : bothShort) {
-        parts[prevIdx] = prev.slice(0, prev.length - prevRun) + entity.repeat(prevRun)
+        encodePrev()
       }
       if (dChar === '~' ? nextRun > 0 : bothShort) {
-        parts[nextIdx] = entity.repeat(nextRun) + next.slice(nextRun)
+        encodeNext()
       }
       continue
     }
@@ -166,7 +172,7 @@ export function finalizeMarks(
             (openerIntra && isPunctAt(next, nextRun, false, false)))) ||
         (openerIntra && (closeDelim.length + nextRun) % 3 !== 0))
     ) {
-      parts[nextIdx] = entity.repeat(nextRun) + next.slice(nextRun)
+      encodeNext()
     }
     if (prevRun > 0) {
       const bs = prev.length - prevRun
@@ -189,7 +195,7 @@ export function finalizeMarks(
           prevIdx > 0 &&
           partKinds[nonEmpty(parts, prevIdx, -1)] === PART_CLOSE_DELIM
         if (bothShort || (bs > 0 && isWordAt(prev, bs, true)) || between || rule9) {
-          parts[prevIdx] = prev.slice(0, bs) + entity.repeat(prevRun)
+          encodePrev()
         }
       }
     }

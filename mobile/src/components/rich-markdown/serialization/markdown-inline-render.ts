@@ -90,163 +90,148 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     lastWasBreak = false
   }
 
-  try {
-    for (let match: RegExpExecArray | null = firstMatch; match; match = pattern.exec(text)) {
-      const token = match[0]
-      const start = match.index
-      const end = pattern.lastIndex
-      const code0 = token.charCodeAt(0)
+  const emitBracket = (start: number, res: [number, number, boolean], build: () => string) => {
+    flushPlainUpTo(start)
+    const nextPos = res[1] + 1
+    const raw = text.slice(start, nextPos)
+    trackBreak(raw)
+    appendChunk(res[2] ? build() : escapeHtml(raw))
+    lastWasBreak = false
+    pattern.lastIndex = lastIndex = nextPos
+  }
+  for (let match: RegExpExecArray | null = firstMatch; match; match = pattern.exec(text)) {
+    const token = match[0]
+    const start = match.index
+    const end = pattern.lastIndex
+    const code0 = token.charCodeAt(0)
 
-      if (code0 === 92 /* \ */) {
-        flushPlainUpTo(start)
-        appendChunk(token)
-        lastWasBreak = false
-        lastIndex = end
-      } else if (code0 === 60 /* < */) {
-        if (!allowLineBreaks) {
-          continue
-        }
-        flushPlainUpTo(start)
-        appendChunk('<br />')
-        lastWasBreak = true
-        lastIndex = end
-      } else if (code0 === 96 /* ` */) {
-        const spanEnd = getCodeSpans().findSpanEnd(start)
-        if (spanEnd === null) {
-          continue
-        }
-        flushPlainUpTo(start)
-        const rawCode = text.slice(end, spanEnd - token.length)
-        trackBreak(rawCode)
-        appendChunk(formatCodeSpan(rawCode))
-        lastWasBreak = false
-        pattern.lastIndex = lastIndex = spanEnd
-      } else if (code0 === 33 /* ! */) {
-        const img = scanImg(text, start, bracketCursor, parenCursor)
-        if (!img) {
-          continue
-        }
-        flushPlainUpTo(start)
-        const nextPos = img[1] + 1
-        const raw = text.slice(start, nextPos)
-        trackBreak(raw)
-        if (img[2]) {
-          const [src, title] = linkTarget(text.slice(img[0] + 2, img[1]))
-          appendChunk(
-            `<img ${imageSourceAttribute(src)}${title} alt="${escapeAttr(text.slice(start + 2, img[0]))}" />`
-          )
-        } else {
-          appendChunk(escapeHtml(raw))
-        }
-        lastWasBreak = false
-        pattern.lastIndex = lastIndex = nextPos
-      } else if (code0 === 91 /* [ */) {
-        if (insideLink) {
-          continue
-        }
-        const [link, crossed] = scanLink(text, start, getCodeSpans, parenCursor, failedCodeSpans)
-        if (!link) {
-          if (crossed) {
-            failedCodeSpans ??= new Set()
-            for (const s of crossed) {
-              failedCodeSpans.add(s)
-            }
-          }
-          continue
-        }
-        flushPlainUpTo(start)
-        const nextPos = link[1] + 1
-        const raw = text.slice(start, nextPos)
-        trackBreak(raw)
-        if (link[2]) {
-          const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
-          appendChunk(
-            `<a href="${escapeAttr(href)}"${title}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
-          )
-        } else {
-          appendChunk(escapeHtml(raw))
-        }
-        lastWasBreak = false
-        pattern.lastIndex = lastIndex = nextPos
-      } else if (code0 === 104 /* h: https?:// */) {
-        flushPlainUpTo(start)
-        const urlEnd = scanUrl(
-          text,
-          end,
-          stream?.open() ? (ch, s, e) => stream!.url(ch, s, e, lineId, underscoreId) : null
-        )
-        const rawUrl = text.slice(start, urlEnd)
-        if (!insideLink && urlEnd > end) {
-          const href = escapeAttr(rawUrl)
-          appendChunk(
-            `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}">${escapeHtml(rawUrl)}</a>`
-          )
-        } else {
-          appendChunk(escapeHtml(rawUrl))
-        }
-        lastWasBreak = false
-        pattern.lastIndex = lastIndex = urlEnd
-      } else {
-        const ch: '*' | '_' | '~' = code0 === 42 ? '*' : code0 === 95 ? '_' : '~'
-        if (ch === '~' && token.length !== 2 && token.length !== 4) {
-          continue
-        }
-        const effectiveBreakBefore = start === lastIndex && lastWasBreak
-        const flank = flanking(text, start, end, ch, allowLineBreaks, effectiveBreakBefore)
-        if (flank === 0) {
-          if (ch === '_') {
-            underscoreId++
-          }
-          continue
-        }
-        flushPlainUpTo(start)
-        // Fast path for flat `*x*`/`**x**`/`_x_`/`__x__` when no stream is active (avoids per-label stream setup on 133k links).
-        if (!stream?.buf() && (ch === '*' || ch === '_') && flank === 1 && token.length <= 2) {
-          const next = pattern.exec(text)
-          const inner = next?.[0] === token ? text.slice(end, next.index) : null
-          if (
-            inner !== null &&
-            (token.length === 2 || !inner.includes('\n')) &&
-            flanking(text, next!.index, pattern.lastIndex, ch, allowLineBreaks, false) === 2 &&
-            (ch === '*' ||
-              (isSpaceAt(text, start, true, effectiveBreakBefore) &&
-                isSpaceAt(text, pattern.lastIndex, false, false)))
-          ) {
-            const tag = token.length === 2 ? 'strong' : 'em'
-            output += `<${tag}>${escapeHtml(inner)}</${tag}>`
-            lastWasBreak = false
-            lastIndex = pattern.lastIndex
-            continue
-          }
-          pattern.lastIndex = end
-        }
-        stream ??= getDelimStream(text, allowLineBreaks)
-        const flushed = stream.delim(
-          ch,
-          start,
-          end,
-          (flank & 1) !== 0,
-          (flank & 2) !== 0,
-          lineId,
-          underscoreId
-        )
-        if (flushed) {
-          output += flushed
-        }
-        lastWasBreak = false
-        lastIndex = end
+    if (code0 === 92 /* \ */) {
+      flushPlainUpTo(start)
+      appendChunk(token)
+      lastWasBreak = false
+      lastIndex = end
+    } else if (code0 === 60 /* < */) {
+      if (!allowLineBreaks) {
+        continue
       }
-    }
-
-    flushPlainUpTo(text.length)
-    if (stream?.buf()) {
-      output += stream.flush()
-    }
-    return output
-  } finally {
-    stream?.release()
-    if (text.length > LARGE_INPUT_THRESHOLD) {
-      CLEAR_REGEXP_INPUT.test('')
+      flushPlainUpTo(start)
+      appendChunk('<br />')
+      lastWasBreak = true
+      lastIndex = end
+    } else if (code0 === 96 /* ` */) {
+      const spanEnd = getCodeSpans().findSpanEnd(start)
+      if (spanEnd === null) {
+        continue
+      }
+      flushPlainUpTo(start)
+      const rawCode = text.slice(end, spanEnd - token.length)
+      trackBreak(rawCode)
+      appendChunk(formatCodeSpan(rawCode))
+      lastWasBreak = false
+      pattern.lastIndex = lastIndex = spanEnd
+    } else if (code0 === 33 /* ! */) {
+      const img = scanImg(text, start, bracketCursor, parenCursor)
+      if (!img) {
+        continue
+      }
+      emitBracket(start, img, () => {
+        const [src, title] = linkTarget(text.slice(img[0] + 2, img[1]))
+        return `<img ${imageSourceAttribute(src)}${title} alt="${escapeAttr(text.slice(start + 2, img[0]))}" />`
+      })
+    } else if (code0 === 91 /* [ */) {
+      if (insideLink) {
+        continue
+      }
+      const [link, crossed] = scanLink(text, start, getCodeSpans, parenCursor, failedCodeSpans)
+      if (!link) {
+        if (crossed) {
+          failedCodeSpans ??= new Set()
+          for (const s of crossed) {
+            failedCodeSpans.add(s)
+          }
+        }
+        continue
+      }
+      emitBracket(start, link, () => {
+        const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
+        return `<a href="${escapeAttr(href)}"${title}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
+      })
+    } else if (code0 === 104 /* h: https?:// */) {
+      flushPlainUpTo(start)
+      const urlEnd = scanUrl(
+        text,
+        end,
+        stream?.open() ? (ch, s, e) => stream!.url(ch, s, e, lineId, underscoreId) : null
+      )
+      const rawUrl = text.slice(start, urlEnd)
+      if (!insideLink && urlEnd > end) {
+        const href = escapeAttr(rawUrl)
+        appendChunk(
+          `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}">${escapeHtml(rawUrl)}</a>`
+        )
+      } else {
+        appendChunk(escapeHtml(rawUrl))
+      }
+      lastWasBreak = false
+      pattern.lastIndex = lastIndex = urlEnd
+    } else {
+      const ch: '*' | '_' | '~' = code0 === 42 ? '*' : code0 === 95 ? '_' : '~'
+      if (ch === '~' && token.length !== 2 && token.length !== 4) {
+        continue
+      }
+      const effectiveBreakBefore = start === lastIndex && lastWasBreak
+      const flank = flanking(text, start, end, ch, allowLineBreaks, effectiveBreakBefore)
+      if (flank === 0) {
+        if (ch === '_') {
+          underscoreId++
+        }
+        continue
+      }
+      flushPlainUpTo(start)
+      // Fast path for flat `*x*`/`**x**`/`_x_`/`__x__` when no stream is active (avoids per-label stream setup on 133k links).
+      if (!stream?.buf() && (ch === '*' || ch === '_') && flank === 1 && token.length <= 2) {
+        const next = pattern.exec(text)
+        const inner = next?.[0] === token ? text.slice(end, next.index) : null
+        if (
+          inner !== null &&
+          (token.length === 2 || !inner.includes('\n')) &&
+          flanking(text, next!.index, pattern.lastIndex, ch, allowLineBreaks, false) === 2 &&
+          (ch === '*' ||
+            (isSpaceAt(text, start, true, effectiveBreakBefore) &&
+              isSpaceAt(text, pattern.lastIndex, false, false)))
+        ) {
+          const tag = token.length === 2 ? 'strong' : 'em'
+          output += `<${tag}>${escapeHtml(inner)}</${tag}>`
+          lastWasBreak = false
+          lastIndex = pattern.lastIndex
+          continue
+        }
+        pattern.lastIndex = end
+      }
+      stream ??= getDelimStream(text, allowLineBreaks)
+      const flushed = stream.delim(
+        ch,
+        start,
+        end,
+        (flank & 1) !== 0,
+        (flank & 2) !== 0,
+        lineId,
+        underscoreId
+      )
+      if (flushed) {
+        output += flushed
+      }
+      lastWasBreak = false
+      lastIndex = end
     }
   }
+
+  flushPlainUpTo(text.length)
+  if (stream?.buf()) {
+    output += stream.flush()
+  }
+  if (text.length > LARGE_INPUT_THRESHOLD) {
+    CLEAR_REGEXP_INPUT.test('')
+  }
+  return output
 }

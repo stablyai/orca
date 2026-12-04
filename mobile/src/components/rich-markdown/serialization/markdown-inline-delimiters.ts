@@ -25,11 +25,8 @@ const CHAR_CODE = { '*': 0, _: 1, '~': 2 } as const
 // Batch sequential flushes so 1.5 MiB formatted notes stay bounded (~1k delims / 2k parts).
 const FLUSH_DELIM_THRESHOLD = 1024
 const FLUSH_PARTS_THRESHOLD = 2048
-const MAX_POOLED_STREAMS = 2
-const MAX_RETAINED_SLOTS = 4096
 
 export type InlineDelimiterStream = {
-  init(text: string, allowLineBreaks: boolean): InlineDelimiterStream
   open(): boolean
   buf(): boolean
   part(chunk: string): string
@@ -44,25 +41,19 @@ export type InlineDelimiterStream = {
     u: number
   ): string
   flush(assumeFutureUnderClose?: boolean): string
-  release(): void
 }
 
-const streamPool: InlineDelimiterStream[] = []
-
 // Closure-based online CommonMark Appendix A delimiter resolver over two flat numeric arrays (`d` and `p`).
-function createDelimiterStream(): InlineDelimiterStream {
+export function getDelimStream(text: string, allowLineBreaks: boolean): InlineDelimiterStream {
   const parts: string[] = []
   const d: number[] = []
   const p: number[] = []
   const liveCharOpen = [0, 0, 0]
   const starCursor: SearchCursor = [-2, 0]
   const suffixStarCursor: SearchCursor = [-2, 0]
-  let text = ''
-  let allowLineBreaks = false
   let tail = -1
   let activeOpeners = 0
   let hasUnderLeftover = false
-  let oversized = false
   let openersBottom: number[] | null = null
   let hasAnyStar: boolean | null = null
   let compactedPartsEnd = 0
@@ -70,9 +61,6 @@ function createDelimiterStream(): InlineDelimiterStream {
   let nextCompactDelims = FLUSH_DELIM_THRESHOLD * DELIM_STRIDE
 
   const resetBatch = () => {
-    if (d.length > MAX_RETAINED_SLOTS || parts.length > MAX_RETAINED_SLOTS) {
-      oversized = true
-    }
     parts.length = d.length = p.length = 0
     tail = -1
     activeOpeners = compactedPartsEnd = 0
@@ -206,16 +194,7 @@ function createDelimiterStream(): InlineDelimiterStream {
     return ''
   }
 
-  const stream: InlineDelimiterStream = {
-    init(nextText, nextAllowLineBreaks) {
-      text = nextText
-      allowLineBreaks = nextAllowLineBreaks
-      oversized = false
-      hasAnyStar = null
-      starCursor[0] = suffixStarCursor[0] = -2
-      resetBatch()
-      return stream
-    },
+  return {
     open: () => activeOpeners > 0,
     buf: () => parts.length > 0,
     part(chunk) {
@@ -234,7 +213,6 @@ function createDelimiterStream(): InlineDelimiterStream {
         tail,
         openersBottom,
         ch,
-        char,
         start,
         end,
         lineId,
@@ -283,18 +261,6 @@ function createDelimiterStream(): InlineDelimiterStream {
         ? flushOrCompact()
         : ''
     },
-    flush,
-    release() {
-      text = ''
-      resetBatch()
-      if (!oversized && streamPool.length < MAX_POOLED_STREAMS) {
-        streamPool.push(stream)
-      }
-    }
+    flush
   }
-  return stream
-}
-
-export function getDelimStream(text: string, allowLineBreaks: boolean): InlineDelimiterStream {
-  return (streamPool.pop() ?? createDelimiterStream()).init(text, allowLineBreaks)
 }

@@ -53,32 +53,24 @@ export function emitDelims(
     return
   }
 
-  let firstUnmatchedUnderOpen = -1
-  let lastUnmatchedUnderClose = -1
-  let firstUnmatchedStarOpen = -1
-  let lastUnmatchedStarClose = -1
+  const firstOpen = [-1, -1]
+  const lastClose = [-1, -1]
   for (let i = fromDelim; i < delimCount; i++) {
     const base = i * DELIM_STRIDE
-    if (d[base + D_COUNT] === 0) {
+    const ch = d[base + D_CHAR]!
+    if (
+      d[base + D_COUNT] === 0 ||
+      ch > 1 ||
+      (ch === 1 && (d[base + D_OPEN1] !== -1 || d[base + D_CLOSE1] !== -1))
+    ) {
       continue
     }
-    const ch = d[base + D_CHAR]!
     const f = d[base + D_FLAGS]!
-    const fullyUnmatched = d[base + D_OPEN1] === -1 && d[base + D_CLOSE1] === -1
-    if (ch === 1 && fullyUnmatched) {
-      if ((f & FLAG_CAN_OPEN) !== 0 && firstUnmatchedUnderOpen === -1) {
-        firstUnmatchedUnderOpen = i
-      }
-      if ((f & FLAG_CAN_CLOSE) !== 0) {
-        lastUnmatchedUnderClose = i
-      }
-    } else if (ch === 0) {
-      if ((f & FLAG_CAN_OPEN) !== 0 && firstUnmatchedStarOpen === -1) {
-        firstUnmatchedStarOpen = i
-      }
-      if ((f & FLAG_CAN_CLOSE) !== 0) {
-        lastUnmatchedStarClose = i
-      }
+    if ((f & FLAG_CAN_OPEN) !== 0 && firstOpen[ch] === -1) {
+      firstOpen[ch] = i
+    }
+    if ((f & FLAG_CAN_CLOSE) !== 0) {
+      lastClose[ch] = i
     }
   }
 
@@ -114,14 +106,10 @@ export function emitDelims(
       const closeNonSp = !isSpaceAt(text, d[cb + D_END]!, false, false)
       const risk =
         (openLeft &&
-          (closeLeft ||
-            openNonSp ||
-            assumeFutureUnderClose ||
-            lastUnmatchedUnderClose > closeIdx)) ||
-        (closeLeft &&
-          (closeNonSp || (firstUnmatchedUnderOpen !== -1 && firstUnmatchedUnderOpen < idx))) ||
-        (firstUnmatchedStarOpen !== -1 && firstUnmatchedStarOpen < idx && openNonSp) ||
-        (lastUnmatchedStarClose > closeIdx && closeNonSp) ||
+          (closeLeft || openNonSp || assumeFutureUnderClose || lastClose[1]! > closeIdx)) ||
+        (closeLeft && (closeNonSp || (firstOpen[1]! !== -1 && firstOpen[1]! < idx))) ||
+        (firstOpen[0]! !== -1 && firstOpen[0]! < idx && openNonSp) ||
+        (lastClose[0]! > closeIdx && closeNonSp) ||
         (hasStar &&
           (starDepth > 0 ||
             rangeHasStar(d[ob + D_END]!, d[cb + D_START]!) ||
@@ -159,22 +147,26 @@ export function emitDelims(
     let o2Tag = ''
     let o1Tag = ''
     let o1Skip = 0
-    for (const oi of [d[base + D_OPEN2]!, d[base + D_OPEN1]!]) {
-      if (oi === -1) {
-        continue
-      }
-      const pb = oi * PAIR_STRIDE
+    const o2 = d[base + D_OPEN2]!
+    const o1 = d[base + D_OPEN1]!
+    if (o2 !== -1) {
       if (depth >= MAX_DEPTH) {
-        p[pb + P_SKIPPED] = 1
-        if (o2Tag) {
-          o1Skip = p[pb + P_USE]!
-        } else {
-          leftover += p[pb + P_USE]!
-        }
-      } else if (oi === d[base + D_OPEN2]) {
-        o2Tag = emitOpenTag(idx, oi)
+        p[o2 * PAIR_STRIDE + P_SKIPPED] = 1
+        leftover += p[o2 * PAIR_STRIDE + P_USE]!
       } else {
-        o1Tag = emitOpenTag(idx, oi)
+        o2Tag = emitOpenTag(idx, o2)
+      }
+    }
+    if (o1 !== -1) {
+      if (depth >= MAX_DEPTH) {
+        p[o1 * PAIR_STRIDE + P_SKIPPED] = 1
+        if (o2Tag) {
+          o1Skip = p[o1 * PAIR_STRIDE + P_USE]!
+        } else {
+          leftover += p[o1 * PAIR_STRIDE + P_USE]!
+        }
+      } else {
+        o1Tag = emitOpenTag(idx, o1)
       }
     }
     if (leftover > 0) {

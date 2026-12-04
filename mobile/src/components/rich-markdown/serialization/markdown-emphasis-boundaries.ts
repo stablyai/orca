@@ -22,15 +22,7 @@ const FLAG_CLOSE_EM = 32
 export const isSpaceCode = (c: number): boolean =>
   c < 0x80
     ? c === 32 || (c >= 9 && c <= 13)
-    : c === 0xa0 ||
-      c === 0x1680 ||
-      (c >= 0x2000 && c <= 0x200a) ||
-      c === 0x2028 ||
-      c === 0x2029 ||
-      c === 0x202f ||
-      c === 0x205f ||
-      c === 0x3000 ||
-      c === 0xfeff
+    : (c <= 0x3000 || c === 0xfeff) && /\s/.test(String.fromCharCode(c))
 
 const isAsciiWord = (c: number) => (c >= 48 && c <= 57) || ((c | 32) >= 97 && (c | 32) <= 122)
 const isAsciiPunct = (c: number) =>
@@ -153,7 +145,6 @@ export function urlClosesDelim(
   tail: number,
   openersBottom: number[] | null,
   ch: number,
-  char: '*' | '_' | '~',
   start: number,
   end: number,
   lineId: number,
@@ -163,7 +154,14 @@ export function urlClosesDelim(
   if (ch === 2 && runLen !== 2 && runLen !== 4) {
     return -1
   }
-  const flank = flanking(text, start, end, char, allowLineBreaks, false)
+  const flank = flanking(
+    text,
+    start,
+    end,
+    ch === 0 ? '*' : ch === 1 ? '_' : '~',
+    allowLineBreaks,
+    false
+  )
   if ((flank & 2) === 0) {
     return -1
   }

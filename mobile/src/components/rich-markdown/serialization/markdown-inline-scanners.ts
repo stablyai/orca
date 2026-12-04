@@ -42,30 +42,6 @@ export function scanImg(
     : null
 }
 
-// Fast short-span backtick matcher (<= 64 chars) so short links like `[\`a\`](u)` avoid indexing a 1.5 MiB paragraph.
-function findShortCodeSpanEnd(text: string, start: number): number | null {
-  let i = start
-  while (text.charCodeAt(i) === 96) {
-    i++
-  }
-  const ticks = i - start
-  for (const lim = Math.min(text.length, i + 64); i < lim;) {
-    if (text.charCodeAt(i) !== 96) {
-      i++
-      continue
-    }
-    let e = i
-    while (text.charCodeAt(e) === 96) {
-      e++
-    }
-    if (e - i === ticks) {
-      return e
-    }
-    i = e
-  }
-  return null
-}
-
 // O(n)-total link scanner matching `[label](target)` with nested `![alt](url)` and code spans.
 export function scanLink(
   text: string,
@@ -88,7 +64,7 @@ export function scanLink(
         if (failedCodeSpans?.has(i)) {
           return [null, crossed]
         }
-        const spanEnd = findShortCodeSpanEnd(text, i) ?? getCodeSpans().findSpanEnd(i)
+        const spanEnd = getCodeSpans().findSpanEnd(i)
         if (spanEnd !== null) {
           ;(crossed ??= []).push(i)
           i = spanEnd
