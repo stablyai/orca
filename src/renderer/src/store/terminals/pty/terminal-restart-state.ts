@@ -110,7 +110,6 @@ export function createTerminalRestartActions(
           const existing = next[notice.ptyId]
           // Read launch account ID/label from one source or they can describe different accounts.
           const launch = existing ?? notice
-          const recordedLaneKey = notice.recordedLaneKey ?? existing?.recordedLaneKey
           const target = { id: notice.nextAccountId, label: notice.nextAccountLabel }
           // Why: a live Codex pane keeps its original launch account until it actually restarts, so A -> B -> A must not leave a stale restart notice.
           if (
@@ -126,7 +125,6 @@ export function createTerminalRestartActions(
           next[notice.ptyId] = {
             previousAccountLabel: launch.previousAccountLabel,
             nextAccountLabel: notice.nextAccountLabel,
-            ...(recordedLaneKey ? { recordedLaneKey } : {}),
             ...(launch.previousAccountId === undefined
               ? {}
               : { previousAccountId: launch.previousAccountId }),

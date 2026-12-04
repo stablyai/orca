@@ -237,6 +237,10 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return this.ownerRecovery.listProcesses(opts)
   }
 
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    return this.ownerRecovery.hasProvenWslPty(id, expectedIncarnationId)
+  }
+
   async getDefaultShell(): Promise<string> {
     return this.fallback.getDefaultShell()
   }

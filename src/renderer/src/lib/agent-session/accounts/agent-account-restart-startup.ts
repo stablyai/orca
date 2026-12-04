@@ -63,9 +63,6 @@ export function refuseWindowsCodexAccountRestart(
     return false
   }
   const notice = state.codexRestartNoticeByPtyId[ptyId]
-  if (notice?.recordedLaneKey === 'host') {
-    return showWindowsCodexRestartRefusal(ptyId)
-  }
   return window.api.pty
     .isCodexRestartPtyProvenWsl(ptyId)
     .catch(() => false)

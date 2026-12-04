@@ -7,15 +7,26 @@ import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-dep
 import type { PtySpawnIpcDeps } from './spawn-types'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { getLocalPtyProvider } from '../provider/registry'
+import { DaemonPtyInventoryObservation } from '../../../daemon/providers/adapter/daemon-pty-inventory-observation'
 
 it('keeps the old native Windows Codex PTY when shared history is enabled', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-restart-'))
   const realPlatform = process.platform
   vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
-  const listProcesses = vi.spyOn(getLocalPtyProvider(), 'listProcesses').mockResolvedValue([
-    { id: 'pty-legacy-host', cwd: dataDir, title: 'Codex', wslDistro: null },
-    { id: 'pty-legacy-wsl', cwd: dataDir, title: 'Codex', wslDistro: 'Ubuntu' }
-  ])
+  const inventory = new DaemonPtyInventoryObservation(new Set(), new Map())
+  const listing = inventory.begin()
+  inventory.commit(
+    listing,
+    new Map([
+      ['pty-legacy-host', 'native-generation'],
+      ['pty-legacy-wsl', 'wsl-generation']
+    ]),
+    new Map([['pty-legacy-wsl', 'wsl-generation']])
+  )
+  inventory.end(listing)
+  const runtimeProof = vi
+    .spyOn(getLocalPtyProvider(), 'hasProvenWslPty')
+    .mockImplementation((id, incarnation) => inventory.hasProvenWslPty(id, incarnation))
   try {
     await writeFile(
       join(dataDir, 'codex-pane-accounts.json'),
@@ -93,7 +104,7 @@ it('keeps the old native Windows Codex PTY when shared history is enabled', asyn
         })
       ).rejects.toThrow('codex_windows_shared_history_restart_unavailable')
     }
-    await expect(
+    const restartLegacyWsl = () =>
       runPtyIpcSpawn(deps, {
         cols: 80,
         rows: 24,
@@ -102,10 +113,21 @@ it('keeps the old native Windows Codex PTY when shared history is enabled', asyn
         shellOverride: 'powershell.exe',
         replacesPtyId: 'pty-legacy-wsl'
       })
-    ).rejects.toThrow('Old PTY reached the replacement stop')
+    await expect(restartLegacyWsl()).rejects.toThrow('Old PTY reached the replacement stop')
+    const oldListing = inventory.begin()
+    inventory.spawned('pty-legacy-wsl', 'native-generation', null)
+    inventory.commit(
+      oldListing,
+      new Map([['pty-legacy-wsl', 'wsl-generation']]),
+      new Map([['pty-legacy-wsl', 'wsl-generation']])
+    )
+    inventory.end(oldListing)
+    await expect(restartLegacyWsl()).rejects.toThrow(
+      'codex_windows_shared_history_restart_unavailable'
+    )
   } finally {
     Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
-    listProcesses.mockRestore()
+    runtimeProof.mockRestore()
     vi.unstubAllEnvs()
     await rm(dataDir, { recursive: true, force: true })
   }

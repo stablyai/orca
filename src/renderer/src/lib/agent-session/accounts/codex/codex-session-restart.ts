@@ -194,7 +194,6 @@ export async function markLiveCodexSessionsForRestart(args: {
         return [
           {
             ptyId: scan.ptyId,
-            recordedLaneKey: scan.laneKey,
             previousAccountLabel: args.previousAccountLabel,
             nextAccountLabel: args.nextAccountLabel,
             previousAccountId: stalePane.launchAccountId,
@@ -205,7 +204,6 @@ export async function markLiveCodexSessionsForRestart(args: {
       return [
         {
           ptyId: scan.ptyId,
-          ...(scan.laneSource === 'recorded' ? { recordedLaneKey: scan.laneKey } : {}),
           previousAccountLabel: args.previousAccountLabel,
           nextAccountLabel: args.nextAccountLabel,
           ...(args.previousAccountId === undefined
@@ -239,13 +237,9 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
   }
 
   const resolveAccountLabel = await createCodexAccountLabelResolver()
-  const recordedLanes = new Map(
-    scans.filter((scan) => scan.laneSource === 'recorded').map((scan) => [scan.ptyId, scan.laneKey])
-  )
   const noticedPtyIds = useAppStore.getState().markCodexRestartNotices(
     stalePanes.map((pane) => ({
       ptyId: pane.ptyId,
-      recordedLaneKey: recordedLanes.get(pane.ptyId),
       previousAccountLabel: resolveAccountLabel(pane.launchAccountId),
       nextAccountLabel: resolveAccountLabel(pane.activeAccountId),
       // Main decides staleness by ID; colliding labels cannot answer the store’s identity checks.

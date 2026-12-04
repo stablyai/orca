@@ -14,6 +14,7 @@ import type {
 
 let cachedRegistry: CodexPaneAccountRegistryFile | null = null
 let cachedRegistryIsAuthoritative = true
+let registryReadInFlight: Promise<void> | null = null
 
 function getRegistryPath(): string {
   return join(getOrcaUserDataPath(), 'codex-pane-accounts.json')
@@ -34,6 +35,10 @@ function readRegistryOrNull(): CodexPaneAccountRegistryFile | null {
     cachedRegistry = parseRegistry(null)
     return cachedRegistry
   }
+  return cacheRegistryJson(rawRegistry)
+}
+
+function cacheRegistryJson(rawRegistry: string): CodexPaneAccountRegistryFile {
   // Cache salvaged/corrupt parse results; rereading unchanged bytes cannot recover more state.
   const parsedRegistry = parseRegistryJson(rawRegistry)
   cachedRegistryIsAuthoritative = isAuthoritativeRegistry(parsedRegistry)
@@ -182,19 +187,34 @@ export function getCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | nul
 }
 
 export async function readCodexPaneSelectionKey(ptyId: string): Promise<string | undefined> {
-  let persisted: CodexPaneAccountRegistryFile | undefined
   if (!cachedRegistry && mutations.getPendingRecord(ptyId) === undefined) {
-    try {
-      persisted = parseRegistry(parseRegistryJson(await readFile(getRegistryPath(), 'utf-8')))
-    } catch {
-      // Attribution may be unavailable until the registry's next read.
-    }
+    await (registryReadInFlight ??= warmRegistryAsync())
   }
   // A spawn or teardown may have changed attribution during the read.
   const pending = mutations.getPendingRecord(ptyId)
-  return pending === undefined
-    ? (cachedRegistry ?? persisted)?.panes[ptyId]?.selectionKey
-    : pending?.selectionKey
+  return pending === undefined ? cachedRegistry?.panes[ptyId]?.selectionKey : pending?.selectionKey
+}
+
+function warmRegistryAsync(): Promise<void> {
+  const read = readFile(getRegistryPath(), 'utf-8')
+    .then(
+      (rawRegistry) => {
+        if (registryReadInFlight === read && !cachedRegistry) {
+          cacheRegistryJson(rawRegistry)
+        }
+      },
+      (error: unknown) => {
+        if (registryReadInFlight === read && !cachedRegistry && isDefinitiveAbsence(error)) {
+          cachedRegistry = parseRegistry(null)
+        }
+      }
+    )
+    .finally(() => {
+      if (registryReadInFlight === read) {
+        registryReadInFlight = null
+      }
+    })
+  return read
 }
 
 export function isCodexPaneHomeRouteProvenAwayFromSharedHome(
@@ -312,6 +332,7 @@ export const _internals = {
   resetCache: (): void => {
     cachedRegistry = null
     cachedRegistryIsAuthoritative = true
+    registryReadInFlight = null
     mutations.reset()
   }
 }
