@@ -138,7 +138,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                       }
                     : {}),
                   ...(cwd ? { startupCwd: cwd } : {}),
-                  ...(afterTabId ? { afterTabId } : {}),
+                  ...(ORCA_LAYOUT_OWNER_IS_MAIN && afterTabId ? { afterTabId } : {}),
                   // Why: CLI-spawned PTYs bake the pane key into env; adopt the same tab id so hook-event attribution keeps working.
                   ...(tabId !== undefined ? { id: tabId } : {}),
                   ...(ORCA_LAYOUT_OWNER_IS_MAIN && leafId ? { initialLeafId: leafId } : {})
@@ -146,10 +146,10 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
               : store.createTab(worktreeId, targetGroupId, shellOverride, {
                   ...(shouldActivate ? {} : { activate: false, recordInteraction: false }),
                   ...(cwd ? { startupCwd: cwd } : {}),
-                  ...(afterTabId ? { afterTabId } : {}),
-                  ...(startup ? { pendingStartup: startup } : {})
+                  ...(ORCA_LAYOUT_OWNER_IS_MAIN && afterTabId ? { afterTabId } : {}),
+                  ...(ORCA_LAYOUT_OWNER_IS_MAIN && startup ? { pendingStartup: startup } : {})
                 }))
-          if (reusedTab && afterTabId) {
+          if ((!ORCA_LAYOUT_OWNER_IS_MAIN || reusedTab) && afterTabId) {
             const unifiedTabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
             const createdUnified = unifiedTabs.find((item) => item.entityId === tab.id)?.id
             const anchorUnified = unifiedTabs.find(
@@ -239,7 +239,8 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                     store.terminalLayoutsByTabId?.[tab.id],
                     leafId,
                     ptyId,
-                    paneTitle
+                    paneTitle,
+                    { activateLeaf: shouldSurfaceOwner }
                   )
                 : null
               if (existingLayout) {
@@ -250,7 +251,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
               }
             }
           }
-          if (startup && !startsWithTab) {
+          if (startup && (!ORCA_LAYOUT_OWNER_IS_MAIN || !startsWithTab)) {
             store.queueTabStartupCommand(tab.id, startup)
           }
           if (ptyId && terminalPresentation === 'background') {

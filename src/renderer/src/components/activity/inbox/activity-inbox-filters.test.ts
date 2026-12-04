@@ -72,15 +72,13 @@ function makeAgentEntry(
     ask: overrides.ask ?? false,
     read: overrides.read ?? false,
     ...(overrides.todo ? { todo: true } : {}),
-    bot: overrides.botName ? fixtureBot(overrides.botName) : null
+    bot: overrides.botName
+      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test fixture holding only the fields the inbox filters read.
+        ({ id: 'bot-1', hostId: 'local', name: overrides.botName } as NonNullable<
+          Extract<ActivityInboxEntry, { kind: 'agent' }>['bot']
+        >)
+      : null
   }
-}
-
-type AgentEntryBot = NonNullable<Extract<ActivityInboxEntry, { kind: 'agent' }>['bot']>
-
-function fixtureBot(name: string): AgentEntryBot {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture holding only the fields the filters read.
-  return { id: 'bot-1', hostId: 'local', name } as AgentEntryBot
 }
 
 describe('matchesActivityInboxStatusFilter', () => {

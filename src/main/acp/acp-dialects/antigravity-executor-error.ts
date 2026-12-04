@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import type { AcpTurnEnding } from './acp-dialect'
 
 // agy's line for a Google API error it couldn't run a turn past, e.g. "<warning sign> agent executor error:
@@ -7,6 +8,9 @@ import type { AcpTurnEnding } from './acp-dialect'
 const MAX_PARSED_LENGTH = 16_384
 // Google names a refused key in its ErrorInfo reason (API_KEY_INVALID, API_KEY_EXPIRED, ...).
 const KEY_REASON = /\breason:API_KEY_[A-Z_]+/
+const VERIFICATION_REASON =
+  /\breason:VALIDATION_REQUIRED\b|"reason"[ \t]*:[ \t]*"VALIDATION_REQUIRED"/
+const PERMISSION_DENIED_SIGNAL = /\bPERMISSION_DENIED\b|\(403\)|\bError 403\b|\bcode 403\b/
 const EXECUTOR_API_ERROR =
   /^(\u26a0 agent executor error: [^\n]*?Error (\d{3}), Message: ([^\n]*?)), Status: ([A-Z_]+)(?:, Details: ([^\n]*))?$/
 const PLACEHOLDER_MODEL_ENUM = /^MODEL_PLACEHOLDER_[A-Za-z0-9_]+$/
@@ -57,6 +61,30 @@ export function isAntigravityUnknownModelIdError(
   )
 }
 
+export const isAntigravityVerificationErrorText = (text: string | undefined): boolean =>
+  text !== undefined &&
+  text.length <= MAX_PARSED_LENGTH &&
+  PERMISSION_DENIED_SIGNAL.test(text) &&
+  VERIFICATION_REASON.test(text)
+
+/** Bounded check for prompt RPC errors so oversized or non-verification failures allocate nothing. */
+export function antigravityVerificationPromptWords(
+  dataWords: string | undefined,
+  message: string
+): string | undefined {
+  const dataLength = dataWords?.length ?? 0
+  const totalLength =
+    dataWords && message ? dataLength + 1 + message.length : dataLength + message.length
+  if (totalLength === 0 || totalLength > MAX_PARSED_LENGTH) {
+    return undefined
+  }
+  if (!dataWords?.includes('VALIDATION_REQUIRED') && !message.includes('VALIDATION_REQUIRED')) {
+    return undefined
+  }
+  const combined = dataWords && message ? `${dataWords}\n${message}` : (dataWords ?? message)
+  return isAntigravityVerificationErrorText(combined) ? combined : undefined
+}
+
 export function isAntigravityProviderFailureNotice(text: string): boolean {
   const notice = text.trim()
   if (!notice.startsWith('\u26a0 ') || BLANK_LINE.test(notice)) {
@@ -79,16 +107,22 @@ export function antigravityExecutorErrorWords(
   }
   const match = EXECUTOR_API_ERROR.exec(notice)
   if (!match) {
+    if (isAntigravityProviderFailureNotice(notice) && isAntigravityVerificationErrorText(notice)) {
+      return { failureDetail: ANTIGRAVITY_VERIFICATION_REQUIRED, failureFrame: notice }
+    }
     return undefined
   }
   const [, lead, code, rawMessage, status, details] = match
   const message = rawMessage.trim()
   const keyRejected = details !== undefined && KEY_REASON.test(details)
-  const failureDetail = !message
-    ? `Google returned error ${code} (${status}).`
-    : keyRejected
-      ? `Google rejected the API key: ${message}`
-      : `Google returned an error: ${message}`
+  const failureDetail =
+    status === 'PERMISSION_DENIED' && details && VERIFICATION_REASON.test(details)
+      ? ANTIGRAVITY_VERIFICATION_REQUIRED
+      : !message
+        ? `Google returned error ${code} (${status}).`
+        : keyRejected
+          ? `Google rejected the API key: ${message}`
+          : `Google returned an error: ${message}`
   return {
     failureDetail,
     failureFrame: [

@@ -4,6 +4,7 @@ import {
 } from '../../../../src/shared/network/websocket/ws-outbound-backpressure-queue'
 import {
   classifyPairedE2EEV2AuthReply,
+  pairedE2EEV2DeviceKeyAuth,
   pairedE2EEV2TokenAuth
 } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import type { PairedE2EEV2ClientSession as MobileE2EEV2ClientSession } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-client-session'
@@ -36,10 +37,19 @@ type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plai
 const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
 
 export class MobileE2EEAuthenticationError extends Error {
-  constructor() {
-    super('E2EE device authentication rejected')
+  constructor(
+    readonly code?: string,
+    readonly deviceId?: string
+  ) {
+    super(
+      code ? `E2EE device authentication rejected (${code})` : 'E2EE device authentication rejected'
+    )
   }
 }
+
+export type MobileE2EEV2AuthCredential =
+  | { kind: 'token'; deviceToken: string }
+  | { kind: 'device-key'; deviceId: string; signProof: (transcriptHashB64: string) => string }
 
 export type MobileE2EEV2Socket = {
   readonly OPEN: number
@@ -55,11 +65,14 @@ export class MobileE2EEV2PhysicalChannel {
   private readonly inbound: WsInboundMessageQueue
   private readonly outboundQueue: WsOutboundBackpressureQueue<OutboundItem>
 
+  private readonly authCredential: MobileE2EEV2AuthCredential
+
   constructor(
     private readonly args: {
       session: MobileE2EEV2ClientSession
       socket: MobileE2EEV2Socket
-      deviceToken: string
+      deviceToken?: string
+      authCredential?: MobileE2EEV2AuthCredential
       decodeBinary: (raw: unknown) => Promise<Uint8Array | null>
       onReadyAccepted?: () => void
       onAuthenticated: () => void
@@ -68,6 +81,10 @@ export class MobileE2EEV2PhysicalChannel {
       onError: (error: Error) => void
     }
   ) {
+    this.authCredential = args.authCredential ?? {
+      kind: 'token',
+      deviceToken: args.deviceToken ?? ''
+    }
     this.inbound = new WsInboundMessageQueue(
       (raw) => this.processMessage(raw, this.generation),
       (error) => args.onError(error instanceof Error ? error : new Error(String(error)))
@@ -102,8 +119,25 @@ export class MobileE2EEV2PhysicalChannel {
     return this.enqueueReady({ kind: 'text', plaintext })
   }
 
+  // Pipeline post-auth RPCs right behind e2ee_auth (counter 0) in the same flight; desktop E2EEChannel activates synchronously on counter 0.
+  sendEarlyText(plaintext: string): boolean {
+    if (this.state !== 'awaiting-authenticated' && this.state !== 'ready') {
+      return false
+    }
+    this.outboundQueue.enqueue({ kind: 'text', plaintext })
+    return true
+  }
+
   sendBinary(plaintext: Uint8Array): boolean {
     return this.enqueueReady({ kind: 'binary', plaintext })
+  }
+
+  getTranscriptHashB64(): string | null {
+    return this.args.session.isReady ? this.args.session.transcriptHashB64 : null
+  }
+
+  getAuthKind(): 'token' | 'device-key' {
+    return this.authCredential.kind
   }
 
   dispose(): void {
@@ -140,10 +174,17 @@ export class MobileE2EEV2PhysicalChannel {
     }
     this.consecutiveDecryptFailures = 0
     if (this.state === 'awaiting-authenticated') {
-      if (typeof plaintext === 'string' && isAuthenticationRejection(plaintext)) {
-        throw new MobileE2EEAuthenticationError()
+      if (typeof plaintext !== 'string') {
+        throw new Error('Invalid E2EE v2 authenticated response')
       }
-      if (typeof plaintext !== 'string' || !this.isAuthenticated(plaintext)) {
+      const reply = this.classifyAuthReply(plaintext)
+      if (reply.kind === 'rejected') {
+        throw new MobileE2EEAuthenticationError(
+          reply.errorCode ?? undefined,
+          reply.errorDeviceId ?? undefined
+        )
+      }
+      if (reply.kind !== 'authenticated') {
         throw new Error('Invalid E2EE v2 authenticated response')
       }
       this.state = 'ready'
@@ -174,13 +215,21 @@ export class MobileE2EEV2PhysicalChannel {
       throw new Error('Invalid E2EE v2 ready')
     }
     this.state = 'awaiting-authenticated'
-    this.args.onReadyAccepted?.()
+    const transcriptHashB64 = this.args.session.transcriptHashB64
+    const authPayload =
+      this.authCredential.kind === 'device-key'
+        ? pairedE2EEV2DeviceKeyAuth(
+            transcriptHashB64,
+            this.authCredential.deviceId,
+            this.authCredential.signProof(transcriptHashB64)
+          )
+        : pairedE2EEV2TokenAuth(transcriptHashB64, this.authCredential.deviceToken)
     this.outboundQueue.enqueue({
       kind: 'text',
-      plaintext: JSON.stringify(
-        pairedE2EEV2TokenAuth(this.args.session.transcriptHashB64, this.args.deviceToken)
-      )
+      plaintext: JSON.stringify(authPayload)
     })
+    // Fire after counter 0 (e2ee_auth) is queued so pipelined RPCs strictly follow auth.
+    this.args.onReadyAccepted?.()
   }
 
   private openBinary(
@@ -204,14 +253,14 @@ export class MobileE2EEV2PhysicalChannel {
     return this.args.session.openBinary(bytes)
   }
 
-  private isAuthenticated(plaintext: string): boolean {
+  private classifyAuthReply(plaintext: string) {
     try {
-      return (
-        classifyPairedE2EEV2AuthReply(JSON.parse(plaintext), this.args.session.transcriptHashB64)
-          .kind === 'authenticated'
+      return classifyPairedE2EEV2AuthReply(
+        JSON.parse(plaintext),
+        this.args.session.transcriptHashB64
       )
     } catch {
-      return false
+      return { kind: 'invalid' as const }
     }
   }
 
@@ -221,14 +270,5 @@ export class MobileE2EEV2PhysicalChannel {
     }
     this.outboundQueue.enqueue(item)
     return true
-  }
-}
-
-function isAuthenticationRejection(plaintext: string): boolean {
-  try {
-    const message = JSON.parse(plaintext) as Record<string, unknown>
-    return message.type === 'e2ee_error'
-  } catch {
-    return false
   }
 }
