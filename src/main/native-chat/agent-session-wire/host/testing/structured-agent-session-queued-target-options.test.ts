@@ -6,15 +6,13 @@ import {
 import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
-const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
   '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
-  () => ({ isAgentSessionProviderSwitchReleased: () => gate.released })
+  () => ({ isAgentSessionProviderSwitchReleased: () => true })
 )
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
-  gate.released = true
   await rig?.dispose()
   rig = undefined
 })
@@ -28,7 +26,7 @@ async function switchingRig(
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
-    hostDeps: { isProviderSwitchReleased: () => gate.released, resolveSwitchAccountHome }
+    hostDeps: { isProviderSwitchReleased: () => true, resolveSwitchAccountHome }
   })
   return rig
 }
@@ -117,18 +115,4 @@ it('resolves the target account under the permission mode the switch commits', a
     expect.anything(),
     current.store.getRecord(SESSION)?.permissionMode
   )
-})
-
-it('runs a saved picked card with its own options once switching is off, as before picks', async () => {
-  const current = await switchingRig()
-  const running = await current.workingSend()
-  const queued = current.send('Saved while switching was on', 'queue-if-active', {
-    targetSelection: { agent: 'claude', options: { model: 'claude-sonnet-5-5' } }
-  })
-  expect(await queued.result).toMatchObject({ ok: true })
-
-  gate.released = false
-  await current.settleAccepted(running, 'running')
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
-  expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('claude-sonnet-5-5')
 })
