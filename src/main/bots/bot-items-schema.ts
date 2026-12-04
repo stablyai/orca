@@ -7,6 +7,13 @@ import {
   type SqliteSchemaAccess
 } from '../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
+import {
+  BOT_ITEMS_PR_WATCH_STEP,
+  BOT_ITEMS_REASSIGN_STEP,
+  ensureItemsAccountsColumn,
+  returnPreviewAccountsStep,
+  SHARING_PREVIEW_CATCHUP_STEP
+} from './bot-items-accounts-column'
 import type {
   BotItemActor,
   BotItemChatKind,
@@ -14,8 +21,8 @@ import type {
   BotItemStatus
 } from '../../shared/bots/bot-items'
 
-/** Each step once, in order; exported so a test can build an older file. */
-export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
+/** Steps 1-4, which v1.4.287 and earlier know; nothing more goes here. */
+const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
   {
     raisesWriteFloor: true,
     sql: `
@@ -149,6 +156,14 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   }
 ]
 
+/** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files. */
+export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
+  ...BOT_ITEMS_STEPS_THROUGH_4,
+  BOT_ITEMS_REASSIGN_STEP,
+  BOT_ITEMS_PR_WATCH_STEP,
+  SHARING_PREVIEW_CATCHUP_STEP
+]
+
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
 // to the previous release. Cross-bot queries read live items of one status from the index alone.
 const BOT_ITEMS_INDEX_SQL = `
@@ -156,6 +171,9 @@ const BOT_ITEMS_INDEX_SQL = `
   CREATE INDEX IF NOT EXISTS idx_items_needs_you_covering
     ON items(owner_bot_id, last_activity_at, snoozed_until, others_last_event_id)
     WHERE status = 'needs_you';
+  CREATE INDEX IF NOT EXISTS idx_items_needs_you_snoozed
+    ON items(owner_bot_id, snoozed_until, last_activity_at, others_last_event_id)
+    WHERE status = 'needs_you' AND snoozed_until IS NOT NULL;
   CREATE INDEX IF NOT EXISTS idx_items_working ON items(uid) WHERE status = 'working';
   CREATE INDEX IF NOT EXISTS idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
   CREATE INDEX IF NOT EXISTS idx_item_events_item_mail_owed
@@ -246,8 +264,10 @@ const ACTIVE_ITEM_LINKS_TRIGGERS_SQL = `
 /** Runs the steps a file lacks. A newer build's file gets none of this build's open-time DDL: its
  *  schema is that build's, and an older trigger or index would undo it. */
 export function migrateBotItems(db: SyncDatabase): SqliteSchemaAccess {
+  returnPreviewAccountsStep(db, BOT_ITEMS_MIGRATIONS.length)
   const access = migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS)
   if (access === 'current') {
+    ensureItemsAccountsColumn(db)
     db.exec(BOT_ITEMS_INDEX_SQL)
     ensureActiveItemLinksTable(db, ACTIVE_ITEM_LINKS_TRIGGERS_SQL)
   }
@@ -263,9 +283,13 @@ export type BotItemRecord = {
   uid: string
   number: number
   ownerBotId: string
+  assigneeKind: 'owner' | null
+  reassignEvent: number | null
   chatId: string
   source: BotItemSource
   madeBy: BotItemMadeBy | null
+  /** The teammates it is for, by Orca account, sorted; null: the owner's. */
+  actsForAccounts: readonly string[] | null
   title: string
   description: string | null
   doneMeans: string | null
@@ -306,4 +330,16 @@ export type BotItemMail = {
   ownerBotId: string
   chatId: string
   changes: { event: BotItemEventRecord; item: BotItemRecord }[]
+}
+
+export type BotItemReassignTarget =
+  | { kind: 'bot'; botId: string; name: string | null; chatId?: string; source?: BotItemSource }
+  | { kind: 'owner' }
+
+export type BotItemReassignOptions = {
+  note?: string
+  expectedVersion?: number
+  fromBotId?: string
+  fromBotName?: string | null
+  fromBotFolder?: string
 }

@@ -3,6 +3,7 @@ import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-pro
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { provenGone } from './provider-relay-exit-probes'
+import { retainProviderRelay, settleProviderRelay } from './provider-relay-ownership'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import { providerRelayAgentShared } from './provider-relay-shared-agents'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -34,8 +35,9 @@ export async function endUnattachedProviderRelaySpawn(
   daemon: DaemonEndpointIdentity | null
 ): Promise<void> {
   const { chatKey } = launch
-  channel.release(spawned.relayId)
   const instance = spawned.daemonInstance ?? daemon?.launchNonce ?? null
+  retainProviderRelay(instance, spawned.relayId)
+  channel.release(spawned.relayId)
   const spawn: UnattachedSpawn = {
     channel,
     relayId: spawned.relayId,
@@ -93,15 +95,25 @@ async function provenEnded(spawn: UnattachedSpawn): Promise<boolean> {
       return false
     }
     const info = listed.relays.find((relay) => relay.relayId === relayId)
+    if (
+      !info &&
+      listed.daemonInstance === instance &&
+      channel.client.getDaemonIdentity()?.launchNonce === instance
+    ) {
+      settleProviderRelay(instance, relayId)
+    }
     return !info || info.exit !== null
   }
   // Its daemon start no longer answers here: only it and its agent both proven gone end the run.
   const { daemon } = spawn
-  return (
+  const gone =
     daemon !== null &&
     (await provenGone(localProcess(daemon.pid, Math.round(daemon.startedAtMs)), false)) &&
     (await provenGone(localProcess(spawn.pid, spawn.startedAtMs), false))
-  )
+  if (gone && instance) {
+    settleProviderRelay(instance, relayId)
+  }
+  return gone
 }
 
 function localProcess(pid: number, processStartTimeMs: number | null) {

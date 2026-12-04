@@ -2322,6 +2322,43 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
+/* Keep shimmer on the compositor: animate transform on a clipped pseudo-element instead of background-position. */
+@keyframes orca-palette-skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.palette-skeleton-bar {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+.palette-skeleton-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--foreground) 7%, transparent) 50%,
+    transparent 100%
+  );
+  will-change: transform;
+  animation: orca-palette-skeleton-shimmer 1.45s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palette-skeleton-bar::after {
+    animation: none;
+    display: none;
+  }
+}
+
 [data-file-explorer-row][data-selected='true'] {
   /* Why: flat bg-accent ≈ panel background in light mode, so selection mixes
      foreground into accent and adds an inset ring to stay legible in both themes. */
@@ -3148,6 +3185,20 @@ html.native-shell .app-layout {
   }
 }
 
+/* The previous bot update line stays in place as it fades out. */
+.native-chat-bot-fold-outgoing {
+  animation: native-chat-bot-fold-outgoing 240ms both;
+}
+
+@keyframes native-chat-bot-fold-outgoing {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 /* Duration matches EDITOR_REVEAL_FLASH_MS; a fade only, so it stays under reduced motion. */
 .editor-reveal-flash {
   position: absolute;
@@ -3884,7 +3935,6 @@ html.native-shell .app-layout {
   color: var(--muted-foreground);
   font-style: normal;
   opacity: 0.75;
-  margin-left: 3em;
 }
 
 .monaco-editor .orca-conflict-marker-label {

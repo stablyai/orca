@@ -2,13 +2,17 @@
 // uploads to a chat on the host and gets an [Image #N] in the words, numbered as the thumbnails are.
 // They stay with the draft for the app session, so a step or Back loses none, and an upload in flight lands.
 import { useSyncExternalStore } from 'react'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../src/shared/agent-session/agent-session-attachments'
 import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../src/shared/clipboard/clipboard-image'
 import { detectImageFileSignature } from '../../../src/shared/file-content/image-file-signature'
 import { imageReferenceInsertion } from '../../../src/shared/native-chat/attachments/native-chat-image-reference'
 import { queuedEditTextForKeptImages } from '../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { imageReferencesToPromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { uploadMobileAgentSessionAttachment } from '../files/attachments/mobile-agent-session-attachment-upload'
-import { fitMobileAgentImage } from '../files/attachments/mobile-agent-image-fit'
+import {
+  fitMobileAgentImages,
+  MobileImageCountError
+} from '../files/attachments/mobile-agent-image-fit'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMediaPicker } from '../platform/media-picking/media-picker'
 import {
@@ -119,22 +123,104 @@ export function useBotDraftImages({
   const upload = async (
     target: RpcClient,
     session: string,
-    draft: MobileNativeChatDraftDestination,
-    id: string,
-    picked: PickedMobileImage
-  ) => {
-    const fitted = await fitMobileAgentImage(picked)
-    const format = imageFormat(fitted.base64)
+    tile: PickedMobileImage
+  ): Promise<{ path: string; previewUri: string }> => {
+    const format = imageFormat(tile.base64)
     const { path } = await uploadMobileAgentSessionAttachment(target, {
       sessionId: session,
       name: `image.${format.extension}`,
-      base64: fitted.base64
+      base64: tile.base64
     })
-    // The fitted copy previews too, so the picked original's bytes aren't kept with the draft.
-    const previewUri = picked.uri ?? `data:${format.mimeType};base64,${fitted.base64}`
-    change(draft, (current) =>
-      current.map((image) => (image.id === id ? { ...image, path, previewUri } : image))
-    )
+    // The fitted tile previews too, so the picked original's bytes aren't kept with the draft.
+    return { path, previewUri: tile.uri ?? `data:${format.mimeType};base64,${tile.base64}` }
+  }
+
+  /** The words for a pick that could not land: the reason a user can act on, else a plain refusal. */
+  const pickFailureMessage = (error: unknown): string =>
+    error instanceof MobileImageCountError
+      ? t(
+          'chat.useImageUpload.imageCountLimit',
+          'Up to {{max}} images per message. Remove other images or split the screenshot.',
+          { max: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
+        )
+      : error instanceof Error && error.message === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+        ? t('chat.useImageUpload.imageTooLarge', 'Image too large to attach')
+        : t('chat.useImageUpload.attachFailed', 'Attach failed')
+
+  /** Lands one picked photo: its tiles become chips and upload together, or none of them do. */
+  const attachPicked = async (
+    picked: PickedMobileImage,
+    draft: MobileNativeChatDraftDestination,
+    target: RpcClient,
+    session: string
+  ): Promise<void> => {
+    // A long screenshot becomes several readable tiles; they land together as one pick (#52258).
+    const spareSlots = (): number =>
+      AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - read(draft.scope).length
+    const tiles = await fitMobileAgentImages(picked, spareSlots(), () => draft.active)
+    if (!draft.active || tiles.length === 0) {
+      return
+    }
+    // Another pick can land while this one fits, so count again against the draft the chips are about to join.
+    if (tiles.length > spareSlots()) {
+      throw new MobileImageCountError()
+    }
+    const pickedIds = tiles.map(() => `draft-image-${(added += 1)}`)
+    const chips = tiles.map((tile, index): BotDraftImage => {
+      const format = imageFormat(tile.base64)
+      return {
+        id: pickedIds[index]!,
+        path: '',
+        previewUri: tile.uri ?? `data:${format.mimeType};base64,${tile.base64}`
+      }
+    })
+    change(draft, (current) => [...current, ...chips])
+    if (markersInText) {
+      const all = ids()
+      editText(
+        (text) =>
+          text + imageReferencesToPromptMarkers(imageReferenceInsertion(text, '', pickedIds), all)
+      )
+    }
+    const remainingIds = (): Set<string> => new Set(read(draft.scope).map(({ id }) => id))
+    const anyStillAttached = (): boolean => {
+      const current = remainingIds()
+      return pickedIds.some((id) => current.has(id))
+    }
+    const uploaded = new Map<string, { path: string; previewUri: string }>()
+    try {
+      // Upload tiles sequentially so a 9-20 tile screenshot stays under the host's 8-upload concurrency cap.
+      for (let index = 0; index < tiles.length; index += 1) {
+        if (!draft.active) {
+          return
+        }
+        const current = remainingIds()
+        if (!pickedIds.some((id) => current.has(id))) {
+          return
+        }
+        const tileId = pickedIds[index]!
+        if (!current.has(tileId)) {
+          continue
+        }
+        uploaded.set(tileId, await upload(target, session, tiles[index]!))
+      }
+      // Apply every tile's uploaded path in one draft update instead of persisting per tile.
+      if (draft.active && uploaded.size > 0) {
+        change(draft, (current) =>
+          current.map((image) => {
+            const done = uploaded.get(image.id)
+            return done ? { ...image, ...done } : image
+          })
+        )
+      }
+    } catch (error) {
+      if (!draft.active || !anyStillAttached()) {
+        return
+      }
+      // One failed tile withdraws the whole pick, so a screenshot never arrives as a strip.
+      drop(pickedIds, true)
+      throw error
+    }
   }
 
   const attach = async (): Promise<void> => {
@@ -143,41 +229,47 @@ export function useBotDraftImages({
     }
     // A draft closed meanwhile (its group deleted) takes no late photo.
     const draft = mobileNativeChatDraftDestination(draftKey)
+    if (read(draft.scope).length >= AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
+      showToast(pickFailureMessage(new MobileImageCountError()))
+      return
+    }
     pick(draftKey, 1)
     try {
+      // Stream one picked photo at a time so multi-select doesn't hold every raw base64 in memory at once.
       for await (const picked of picker.pickImages('library')) {
         if (!draft.active) {
           return
         }
-        added += 1
-        const id = `draft-image-${added}`
-        const previewUri = picked.uri ?? `data:image/png;base64,${picked.base64}`
-        change(draft, (current) => [...current, { id, path: '', previewUri }])
-        const all = ids()
-        if (markersInText) {
-          editText(
-            (text) =>
-              text + imageReferencesToPromptMarkers(imageReferenceInsertion(text, '', [id]), all)
-          )
-        }
-        await upload(client, sessionId, draft, id, picked).catch((error: unknown) => {
-          if (!draft.active || !ids().includes(id)) {
-            return
+        try {
+          await attachPicked(picked, draft, client, sessionId)
+          // Stop before reading the next staged photo if this pick filled the draft's last slot.
+          if (picked.hasMore && read(draft.scope).length >= AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
+            if (draft.active) {
+              showToast(pickFailureMessage(new MobileImageCountError()))
+            }
+            break
           }
-          remove(id)
-          showToast(
-            error instanceof Error && error.message === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
-              ? t('chat.useImageUpload.imageTooLarge', 'Image too large to attach')
-              : t('chat.useImageUpload.attachFailed', 'Attach failed')
-          )
-        })
+        } catch (error: unknown) {
+          if (draft.active) {
+            showToast(pickFailureMessage(error))
+          }
+          // Stop reading remaining staged photos once the draft has no free slots left.
+          if (
+            error instanceof MobileImageCountError &&
+            read(draft.scope).length >= AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+          ) {
+            break
+          }
+        }
       }
     } catch (error) {
-      showToast(
-        error instanceof ImageLibraryPermissionError
-          ? t('chat.useImageUpload.permissionDenied', 'Photo permission denied')
-          : t('chat.useImageUpload.attachFailed', 'Attach failed')
-      )
+      if (draft.active) {
+        showToast(
+          error instanceof ImageLibraryPermissionError
+            ? t('chat.useImageUpload.permissionDenied', 'Photo permission denied')
+            : t('chat.useImageUpload.attachFailed', 'Attach failed')
+        )
+      }
     } finally {
       pick(draftKey, -1)
     }

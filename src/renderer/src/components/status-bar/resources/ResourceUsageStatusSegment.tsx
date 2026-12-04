@@ -59,6 +59,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
     spaceScanReady,
     recordFeatureInteraction,
     unifiedRepos,
+    teammateRows,
     orphanCount,
     triggerSessionCount,
     memoryMetricCopy,
@@ -201,6 +202,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                 {
                   setPopoverBodyNode,
                   unifiedRepos,
+                  teammateRows,
                   resourceSnapshot,
                   memoryUnavailable,
                   sortOption,

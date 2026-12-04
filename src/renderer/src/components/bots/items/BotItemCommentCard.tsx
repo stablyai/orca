@@ -122,7 +122,7 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
-  const name = botItemActorName(event, item, t)
+  const name = botItemActorName(event, item, t, bot)
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
@@ -206,7 +206,7 @@ export function BotItemCommentCard({
               // On the card's edge: list markers stay inside it.
               className={
                 rows
-                  ? 'mb-2.5 text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
                   : undefined
               }
             />
@@ -231,7 +231,6 @@ export function BotItemCommentCard({
               onJump && liveAskId && liveAskId !== event.id ? () => onJump(liveAskId) : undefined
             }
             actions={quickReplies}
-            className={rows ? '' : undefined}
           />
         ) : null}
         {failed ? (
