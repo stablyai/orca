@@ -50,7 +50,6 @@ export function listLiveTerminalHostSessions(
       wslDistro: session.wslDistro,
       ...(wslGuestRoot ? { wslGuestRoot } : {}),
       pid: session.pid,
-      ...(session.rootStartedAtMs != null ? { rootStartedAtMs: session.rootStartedAtMs } : {}),
       cwd: session.getCwd(),
       cols: size?.cols ?? 0,
       rows: size?.rows ?? 0,

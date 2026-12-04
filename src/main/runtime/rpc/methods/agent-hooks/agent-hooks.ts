@@ -1,8 +1,11 @@
 import { isAgentStatusHooksSwitchedOnForAgent } from '../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { prepareManagedWslCodexHomeBeforeShellLaunch } from '../../../../codex/hooks/installation/managed-wsl-home-shell-preflight'
-import { defineMethod } from '../../core'
+import { homedir, hostname } from 'node:os'
+import { defineMethod, type RpcContext } from '../../core'
+import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { whenClientHooksReconciled } from '../../../client/settings/runtime-client-hook-reconcile'
 import {
+  AgentHookAnswerOpenQuestionParams,
   AgentHookAnswerParams,
   AgentHookDecideParams,
   AgentHookQuestionParams,
@@ -12,8 +15,34 @@ import {
   AGENT_HOOK_CONSENT_ACTIVE,
   isAgentHookTarget
 } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { AgentHookQuestion } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-question'
+import type {
+  AgentHookOpenQuestion,
+  AgentHookQuestion
+} from '../../../../../shared/agent-hook-listener/configuration/agent-hook-question'
 import { isWslHostOrcadProcessAsync } from '../../../../wsl/filesystem/wsl-guest-windows-drive-path'
+
+const NO_HOST_QUESTION = 'There is no hook question to answer on this computer.'
+
+/**
+ * The host owns its question: its own CLI and any connected desktop or CLI of its owner may read and
+ * answer it. A plugin or a phone never may, and a WSL host's hooks belong to the desktop's relay.
+ */
+async function isHostQuestionRefused(context: RpcContext): Promise<boolean> {
+  return (
+    !AGENT_HOOK_CONSENT_ACTIVE ||
+    context.plugin !== undefined ||
+    context.clientKind === 'mobile' ||
+    (await isWslHostOrcadProcessAsync())
+  )
+}
+
+/** Keeps two hosts' question ids apart; a host with no published identity falls back to its account. */
+function questionHostId(context: RpcContext): string {
+  return (
+    getPublishedHostDescriptor(context.runtime.getRuntimeId())?.installationId ??
+    `${hostname()}:${homedir()}`
+  )
+}
 
 export const AGENT_HOOK_METHODS = [
   defineMethod({
@@ -100,6 +129,47 @@ export const AGENT_HOOK_METHODS = [
       return {
         statuses: await answerAgentHookQuestion(runtime.requireStore(), params.agent, params.choice)
       }
+    }
+  }),
+  defineMethod({
+    name: 'agentHooks.openQuestion',
+    permission: 'workspace',
+    params: null,
+    // What a connecting desktop or script reads: the one question this host holds, if any.
+    handler: async (_params, context): Promise<AgentHookOpenQuestion> => {
+      if (await isHostQuestionRefused(context)) {
+        return { open: false }
+      }
+      const { readAgentHookOpenQuestion } =
+        await import('../../../../agent-hooks/installation/agent-hook-consent-service-instance')
+      return readAgentHookOpenQuestion(context.runtime.requireStore(), questionHostId(context))
+    }
+  }),
+  defineMethod({
+    name: 'agentHooks.answerOpenQuestion',
+    permission: 'settings-write',
+    params: AgentHookAnswerOpenQuestionParams,
+    handler: async (params, context) => {
+      const { agent, choice, questionId } = params
+      if (
+        (await isHostQuestionRefused(context)) ||
+        (agent !== undefined && !isAgentHookTarget(agent))
+      ) {
+        throw new Error(NO_HOST_QUESTION)
+      }
+      const { answerAgentHookOpenQuestion } =
+        await import('../../../../agent-hooks/installation/agent-hook-consent-service-instance')
+      const result = await answerAgentHookOpenQuestion(
+        context.runtime.requireStore(),
+        choice,
+        agent,
+        questionId === undefined ? undefined : { hostId: questionHostId(context), questionId }
+      )
+      // A host that already used Orca answers exactly like one that cannot be asked.
+      if (!result) {
+        throw new Error(NO_HOST_QUESTION)
+      }
+      return result
     }
   }),
   defineMethod({

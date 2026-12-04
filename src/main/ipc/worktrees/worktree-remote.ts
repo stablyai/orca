@@ -74,7 +74,10 @@ import {
 } from '../../workspace-hooks/created-worktree-setup-trust'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { runWorktreeChangeInvalidators } from './listing/worktree-change-invalidators'
-import { runOrcaWorktreeMutation } from './listing/orca-worktree-mutation-echo'
+import {
+  extendOrcaWorktreeSettle,
+  runOrcaWorktreeMutation
+} from './listing/orca-worktree-mutation-echo'
 
 type CreateWorktreeArgsWithSystemProvenance = CreateWorktreeArgs & {
   automationProvenance?: AutomationWorkspaceProvenance
@@ -1907,6 +1910,7 @@ async function performLocalWorktreeCreate(
     )
   }
 
+  extendOrcaWorktreeSettle(repo.id)
   notifyLineageRepos(
     (repoId) => {
       notifyWorktreesChanged(mainWindow, repoId)

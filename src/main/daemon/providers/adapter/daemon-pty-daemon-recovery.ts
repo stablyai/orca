@@ -21,10 +21,7 @@ import type {
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 
 export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersistence {
-  /** Identity of the daemon behind this adapter; null until hello completes or after a disconnect. */
-  getDaemonIdentity(): DaemonEndpointIdentity | null {
-    return this.client.getDaemonIdentity()
-  }
+  abstract getDaemonIdentity(): DaemonEndpointIdentity | null
 
   async terminalLimit(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null> {
     await this.ensureConnected()
