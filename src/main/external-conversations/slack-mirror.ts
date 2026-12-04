@@ -17,7 +17,7 @@ import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/str
 import { readLinks, type LinkedConversation } from './external-conversation-links'
 import { postsWaiting, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
 import { slackMirrorCall } from './slack-mirror-cloud'
-import { clientMessageIdOf, slackMirrorCloudId } from './slack-mirror-handover'
+import { clientMessageIdOf, slackMirrorCloudId, slackMirrorPostKey } from './slack-mirror-handover'
 import { SlackMirrorPosts, slackMirrorGone } from './slack-mirror-posts'
 
 export type { SlackMirrorDeps } from './slack-mirror-posts'
@@ -188,8 +188,9 @@ export class SlackMirror extends SlackMirrorPosts {
       return false
     }
     const current = this.linkOfSession(sessionId)
-    if (current) {
-      this.record(current, itemId, null)
+    const key = current && slackMirrorPostKey(current.link, itemId, clientMessageId)
+    if (current && key) {
+      this.settled(current, key, null)
     }
     return true
   }

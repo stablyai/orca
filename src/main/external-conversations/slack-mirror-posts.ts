@@ -219,7 +219,7 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
     const [sent, current] = await Promise.all([
       this.deps.readMessage(sessionId, agentJournalSubmissionKey(cloudId)),
       this.deps.readMessage(sessionId, itemId)
-    ])
+    ]).catch(() => [null, null] as const)
     if (!sent || !current) {
       return this.convergeSettled(sessionId, itemId, cloudId, UNREADABLE)
     }
@@ -238,9 +238,9 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
       const text = slackMirrorContent(current).text
       const update: SlackMirrorUpdateBody = { v: 1, clientMessageId: cloudId, conversation, text }
       answer = await slackMirrorCall(call, 'update', update)
-    } else if (change === 'replace' || (!answer.ok && answer.error === 'deleted')) {
+    } else if (change === 'replace') {
       const remove: SlackMirrorDeleteBody = { v: 1, clientMessageId: cloudId, conversation }
-      const removed = change === 'replace' ? await slackMirrorCall(call, 'delete', remove) : answer
+      const removed = await slackMirrorCall(call, 'delete', remove)
       const now = this.linkOfSession(sessionId)
       const key = now && slackMirrorPostKey(now.link, itemId, cloudId)
       const own = key && clientMessageIdOf(key)

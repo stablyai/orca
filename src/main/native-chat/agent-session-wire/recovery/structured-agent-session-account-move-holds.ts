@@ -184,9 +184,11 @@ export class AccountMoveHolds {
     const checkMs = previous ? previous.checkMs * 2 : HOLD_CHECK_MS
     const until =
       transition.wakeUpUntil ??
-      (SETTLES_IN_CHAT.has(transition.waitsFor) || checkMs > HOLD_CHECK_MAX_MS
-        ? undefined
-        : this.deps.now() + checkMs)
+      (transition.waitsFor === 'retirement'
+        ? this.deps.now() + Math.min(checkMs, HOLD_CHECK_MAX_MS)
+        : SETTLES_IN_CHAT.has(transition.waitsFor) || checkMs > HOLD_CHECK_MAX_MS
+          ? undefined
+          : this.deps.now() + checkMs)
     const timer =
       until === undefined
         ? undefined

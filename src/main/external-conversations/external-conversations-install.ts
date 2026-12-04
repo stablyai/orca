@@ -15,6 +15,7 @@ import {
   onStructuredAgentSessionHostChanged
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { SlackMirror } from './slack-mirror'
+import { clientMessageIdOf } from './slack-mirror-handover'
 import { connectorAskerImages } from './connector-asker-images'
 import { postConnectorAction } from '../connector-cloud/connector-actions'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
@@ -103,9 +104,13 @@ export function installExternalConversations(
         orcaName: () => runtime.getConnectorCloud?.()?.orcaAccountName() ?? '',
         botSetting: (botId) => store.getBots?.().find((bot) => bot.id === botId)?.slackMirror,
         readMessage: async (sessionId, itemId) => {
+          const clientMessageId = clientMessageIdOf(itemId)
+          if (!clientMessageId) {
+            return null
+          }
           const reads = await getStructuredAgentSessionHost()?.journalReads(sessionId)
-          const item = await reads?.item(itemId)
-          return item?.body.kind === 'message' ? item.body : null
+          // A returned submission disappears from history but still owns the original Slack post.
+          return (await reads?.submissionBody(clientMessageId)) ?? null
         },
         emitTurnEnd: (event) => seam?.tellTurnEnd(event) ?? false,
         onLinked: linked,

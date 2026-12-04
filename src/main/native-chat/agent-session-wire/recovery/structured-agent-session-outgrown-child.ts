@@ -149,7 +149,7 @@ type OutgrownChildWorkReads = StructuredAgentSessionChildWorkReads & {
 /** A chat whose next start moves it to another account or a fresh login, while its running child
  *  still owes work and so cannot retire yet. Kept in memory until an edge can change it. */
 export type StructuredAgentSessionAccountTransition = {
-  waitsFor: 'turn' | 'prompt' | 'child-work' | 'held-send' | 'dispatch' | 'wake-up'
+  waitsFor: 'turn' | 'prompt' | 'child-work' | 'held-send' | 'dispatch' | 'wake-up' | 'retirement'
   /** With `wake-up`: when the move stops waiting for it. */
   wakeUpUntil?: number
 }
@@ -163,23 +163,36 @@ export async function readStructuredAgentSessionAccountTransition(
     now: () => number
     knownOtherAccount: boolean
     onNoMove: () => void
+    waitForRetirement?: boolean
   }
 ): Promise<StructuredAgentSessionAccountTransition | null> {
   if (!child || child.phase === 'starting' || child.close) {
     return null
   }
+  let readable = true
   if (
     !deps.knownOtherAccount &&
-    !(await launchedUnderOtherAccount(child, deps.launchAccountHome, deps.launchAccountKey))
+    !(await launchedUnderOtherAccount(
+      child,
+      async () => {
+        const home = await deps.launchAccountHome().catch(() => null)
+        readable = home !== null
+        return home
+      },
+      deps.launchAccountKey
+    ))
   ) {
-    deps.onNoMove()
+    if (readable) {
+      deps.onNoMove()
+    }
     return null
   }
-  return owedWork(
+  const owed = await owedWork(
     deps.work,
     (current) => current?.newestTurnCompletedAt,
     deps.now() - ACCOUNT_MOVE_WAKE_UP_MS
   )
+  return owed ?? (deps.waitForRetirement ? { waitsFor: 'retirement' } : null)
 }
 
 /** The bot's tools changed since this child launched; a start reads them again. */
@@ -289,14 +302,25 @@ export async function retireOutgrownStructuredAgentSessionChild(
                 : null
   if (
     reason === null ||
-    structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork()) ||
-    (reason === 'account'
+    structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork())
+  ) {
+    return
+  }
+  const childWork = deps.work.childWork()
+  const owesNotice = owesWakeUp(facts.newestTurnCompletedAt, childWork)
+  const mayMoveWithLateNotice =
+    reason === 'account' ||
+    (reason === 'usage-limit' &&
+      owesNotice &&
+      (await launchedUnderOtherAccount(child, deps.launchAccountHome, deps.launchAccountKey)))
+  if (
+    mayMoveWithLateNotice
       ? accountMoveWakeUp(
           facts.newestTurnCompletedAt,
-          deps.work.childWork(),
+          childWork,
           (deps.now?.() ?? Date.now()) - ACCOUNT_MOVE_WAKE_UP_MS
         ) !== undefined
-      : owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
+      : owesNotice
   ) {
     return
   }

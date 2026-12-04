@@ -92,13 +92,16 @@ export function slackMirrorChange(
   const was = slackMirrorContent(sent)
   const now = slackMirrorContent(current)
   if (
-    !now.text ||
-    was.paths.join('\n') !== now.paths.join('\n') ||
+    was.paths.length !== now.paths.length ||
+    was.paths.some((path, index) => path !== now.paths[index]) ||
     JSON.stringify(slackMirrorTypist(sent)) !== JSON.stringify(slackMirrorTypist(current))
   ) {
     return 'replace'
   }
-  return !edited && was.text === now.text ? 'none' : 'update'
+  if (!edited && was.text === now.text) {
+    return 'none'
+  }
+  return now.text ? 'update' : 'replace'
 }
 
 /** A record as it settles: the same post, now in `state`. */

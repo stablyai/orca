@@ -1,14 +1,13 @@
 import type { CrewChanges } from '../../orchestration/crew/crew-changes'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 
 /** The settings a start's account is chosen from, including the launch environment a System-default
  *  home comes from (CLAUDE_CONFIG_DIR, CODEX_HOME); usage and name updates write none of them. */
-const SELECTION_KEYS: readonly (keyof GlobalSettings)[] = [
+const SELECTION_KEYS = [
   'activeClaudeManagedAccountId',
   'activeClaudeManagedAccountIdsByRuntime',
   'activeCodexManagedAccountId',
@@ -16,7 +15,7 @@ const SELECTION_KEYS: readonly (keyof GlobalSettings)[] = [
   'agentDefaultEnv',
   'nativeChatInheritShellEnvironment',
   'nativeChatShellEnvironmentVariables'
-]
+] as const satisfies readonly (keyof ReturnType<RuntimeStore['getSettings']>)[]
 
 /** A Dispatch settling or the account selection changing can release a chat's held sends; mail
  *  traffic and usage readings cannot. Each names what changed: the Dispatch ends the database

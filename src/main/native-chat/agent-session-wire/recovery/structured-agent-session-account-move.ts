@@ -21,7 +21,7 @@ import {
 
 export type StructuredAgentSessionAccountTransitionRead = (
   sessionId: string,
-  options?: { reader?: AccountMoveReader; continuingId?: string }
+  options?: { reader?: AccountMoveReader; continuingId?: string; waitForRetirement?: boolean }
 ) => Promise<StructuredAgentSessionAccountTransition | null>
 
 export function createStructuredAgentSessionAccountMove(input: {
@@ -83,7 +83,8 @@ export function createStructuredAgentSessionAccountMove(input: {
         onNoMove: () => {
           noMove = true
         },
-        knownOtherAccount: !!held && child.accountKey === undefined
+        knownOtherAccount: !!held && child.accountKey === undefined,
+        waitForRetirement: options?.waitForRetirement
       })
       if (holds.end(sessionId, read) && sessions.get(sessionId)?.child === child) {
         if (noMove) {
@@ -104,7 +105,10 @@ export function createStructuredAgentSessionAccountMove(input: {
       if (!session?.child || !(await personsWork(session.journal, next))) {
         return false
       }
-      const transition = await accountTransition(sessionId, { continuingId: next.clientMessageId })
+      const transition = await accountTransition(sessionId, {
+        continuingId: next.clientMessageId,
+        waitForRetirement: true
+      })
       if (
         !transition ||
         (transition.waitsFor === 'dispatch' && passing.get(session) === next.clientMessageId)

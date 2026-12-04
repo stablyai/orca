@@ -115,15 +115,17 @@ export async function admitStructuredAgentSessionSend(
   }
   const fromPerson = params.userSend === true || params.personsMessage === true
   const continuation = params.usageLimitContinuationOfTurnItemId !== undefined
+  // The scheduler has its own latest-cut, account and owed-work guards.
+  const automatic = params.expectedContinuationLaunch !== undefined
   const move =
     params.body.from || (!fromPerson && !continuation)
       ? null
-      : await context.accountTransition?.(
+      : ((await context.accountTransition?.(
           ctx.sessionId,
           continuation ? { reader: 'sweep' } : undefined
-        )
+        )) ?? null)
   // A limited worker's open Dispatch waits on its own continue: holding that would never end.
-  const passes = continuation && move?.waitsFor === 'dispatch'
+  const passes = continuation && move !== null && (automatic || move.waitsFor === 'dispatch')
   if (passes) {
     context.accountMoveSettled?.(ctx.sessionId, 'sweep')
     context.accountMovePasses?.(ctx.sessionId, params.envelope.clientOperationId)

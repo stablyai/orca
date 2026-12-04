@@ -3,12 +3,14 @@ import type { AgentChildWorkView } from '../../../../../shared/agent-status/chil
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
-  type QueuedMessageTestRig
+  type QueuedMessageTestRig,
+  QUEUED_RIG_CALLER
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
-  HOST_TEST_THREAD as THREAD
+  HOST_TEST_THREAD as THREAD,
+  hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
@@ -18,7 +20,10 @@ import { moveChatsToSelectedAccount } from '../structured-agent-session-saved-ac
 import { readAgentAccountSwitchFrame } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { StructuredAgentSessionAccountMoveEdge } from '../structured-agent-session-host-types'
+import type {
+  AdmittedMessage,
+  StructuredAgentSessionAccountMoveEdge
+} from '../structured-agent-session-host-types'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
@@ -192,6 +197,63 @@ it('sends a fresh message once on the selected account after a failed worker dis
   chat.dispatchEnded(SESSION)
   await eventually(() => expect(moves()).toEqual([chat.child()?.fence]))
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
+})
+
+it('keeps a send that races new work and reports its original admission with the edited send', async () => {
+  const chat = await idleClaudeChat()
+  await chat.hitUsageLimit()
+  chat.select('/homes/b')
+  let dispatchOpen = false
+  const admitted: AdmittedMessage[] = []
+  const { host } = chat.rig
+  host.deps.hasOpenDispatch = () => dispatchOpen
+  host.deps.onMessageAdmitted = (send) => {
+    if (admitted.length === 0) {
+      dispatchOpen = true
+    }
+    admitted.push(send)
+  }
+  const sent = chat.rig.send('Update staging')
+  expect(await sent.result).toMatchObject({ ok: true })
+  await eventually(async () =>
+    expect((await chat.rig.submission(sent.id))?.keptAsQueuedMessageId).toBe(sent.id)
+  )
+  expect(await chat.rig.queuePause()).toBeNull()
+  const journal = chat.journal()
+  const row = await journal.queuedMessages.get(sent.id)
+  expect(row?.state).toBe('waiting')
+  const fields = {
+    messageId: sent.id,
+    expectedBodyFingerprint: row!.fingerprint,
+    text: 'Update production'
+  }
+  expect(
+    await host.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+      envelope: chat.rig.envelope(
+        fields,
+        'agentSession.queuedMessageUpdate',
+        hostTestOperationId()
+      ),
+      ...fields
+    })
+  ).toMatchObject({ ok: true, value: { status: 'updated' } })
+
+  dispatchOpen = false
+  chat.dispatchEnded(SESSION)
+  const delivery = () =>
+    chat.rig.dispatch.mock.calls
+      .map(([input]) => input)
+      .filter((input) => JSON.stringify(input.body.blocks).includes('Update '))
+  await eventually(() => expect(delivery()).toHaveLength(1))
+  expect(delivery()[0]).toMatchObject({
+    fence: chat.child()?.fence,
+    body: { blocks: [{ type: 'text', text: 'Update production' }] }
+  })
+  expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
+  expect(admitted.map((send) => send.firstAdmittedAs)).toEqual([undefined, sent.id])
+  expect(await journal.reads.submissionBody(sent.id)).toMatchObject({
+    blocks: [{ type: 'text', text: 'Update staging' }]
+  })
 })
 
 it('keeps an agent that owes its lead a wake-up when its last turn ended normally', async () => {
