@@ -1,6 +1,10 @@
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { record, taskAliasId, taskId } from './claude-background-task-frames'
 import { isClaudeForkedCommandTask } from '../subagents/claude-subagent-task-frames'
 import type { ClaudeBackgroundTaskDescriptor } from './claude-background-task-identity'
+
+const MAX_RETIRED_TASKS = 512
+const MAX_ALIASES_PER_TASK = 32
 
 export type ClaudeTaskInvocation = {
   toolUseId?: string
@@ -21,7 +25,8 @@ type Task = { current: ClaudeTaskInvocation; aliases: Map<string, ClaudeTaskInvo
 
 /** Acquisition-local provider facts; saved ownership never establishes a live task. */
 export class ClaudeTaskInvocations {
-  private readonly tasks = new Map<string, Task>()
+  private readonly active = new Map<string, Task>()
+  private readonly retired = new BoundedMap<string, Task>({ maxEntries: MAX_RETIRED_TASKS })
   private readonly observations = new WeakMap<object, Map<string, Selection>>()
 
   constructor(
@@ -71,9 +76,11 @@ export class ClaudeTaskInvocations {
       if (message.subtype === 'task_notification') {
         invocation.ended = { status: String(frame.status), toolUseId: invocation.toolUseId }
       }
+      const task = this.lookupTask(id)!
       if (invocation.toolUseId) {
-        this.tasks.get(id)!.aliases.set(invocation.toolUseId, invocation)
+        this.rememberAlias(task, invocation.toolUseId, invocation)
       }
+      this.syncRetention(id, task)
       selections.set(id, selection)
       if (roster) {
         this.observations.set(frame, new Map([[id, selection]]))
@@ -87,16 +94,13 @@ export class ClaudeTaskInvocations {
   }
 
   get(id: string, run?: string): ClaudeTaskInvocation | undefined {
-    const task = this.tasks.get(id)
-    return run === undefined
-      ? task?.current
-      : (task?.aliases.get(run) ??
-          (task?.current.toolUseId === undefined ? task?.current : undefined))
+    const task = this.lookupTask(id)
+    return task && this.resolveInvocation(task, run)
   }
 
   parentOf = (id: string, run?: string): string | undefined => {
-    const task = this.tasks.get(id)
-    const invocation = run === undefined ? task?.current : task?.aliases.get(run)
+    const task = this.lookupTask(id)
+    const invocation = task && (run === undefined ? task.current : this.readAlias(task, run))
     return invocation
       ? invocation.parentTaskId
       : (this.saved?.background(id, run)?.linkage.parentAgentId ?? this.saved?.parent(id, run))
@@ -121,12 +125,15 @@ export class ClaudeTaskInvocations {
 
   excludeMonitor(id: string, run?: string): void {
     this.select(id, taskAliasId(run), true).invocation.monitor = true
+    this.syncRetention(id, this.lookupTask(id)!)
   }
 
   settle(id: string, status: unknown, run?: string): void {
-    const invocation = this.get(id, run)
-    if (invocation) {
+    const task = this.lookupTask(id)
+    const invocation = task && this.resolveInvocation(task, run)
+    if (task && invocation) {
       invocation.ended = { status: String(status), toolUseId: invocation.toolUseId }
+      this.syncRetention(id, task)
     }
   }
 
@@ -139,24 +146,77 @@ export class ClaudeTaskInvocations {
   }
 
   clear(): void {
-    this.tasks.clear()
+    this.active.clear()
+    this.retired.clear()
+  }
+
+  private lookupTask(id: string): Task | undefined {
+    return this.active.get(id) ?? this.retired.get(id)
+  }
+
+  private isRetirable(task: Task): boolean {
+    return task.current.ended !== undefined || task.current.excluded
+  }
+
+  private syncRetention(id: string, task: Task): void {
+    if (this.isRetirable(task)) {
+      this.active.delete(id)
+      this.retired.set(id, task)
+    } else {
+      this.retired.delete(id)
+      this.active.set(id, task)
+    }
+  }
+
+  private resolveInvocation(task: Task, run?: string): ClaudeTaskInvocation | undefined {
+    return run === undefined
+      ? task.current
+      : (this.readAlias(task, run) ??
+          (task.current.toolUseId === undefined ? task.current : undefined))
+  }
+
+  private readAlias(task: Task, run: string): ClaudeTaskInvocation | undefined {
+    const invocation = task.aliases.get(run)
+    if (!invocation) {
+      return undefined
+    }
+    task.aliases.delete(run)
+    task.aliases.set(run, invocation)
+    return invocation
+  }
+
+  private rememberAlias(task: Task, run: string, invocation: ClaudeTaskInvocation): void {
+    task.aliases.delete(run)
+    task.aliases.set(run, invocation)
+    if (task.aliases.size <= MAX_ALIASES_PER_TASK) {
+      return
+    }
+    for (const alias of task.aliases.keys()) {
+      if (task.aliases.size <= MAX_ALIASES_PER_TASK) {
+        break
+      }
+      if (alias === run || alias === task.current.toolUseId) {
+        continue
+      }
+      task.aliases.delete(alias)
+    }
   }
 
   private select(id: string, run: string | undefined, start: boolean): Selection {
-    let task = this.tasks.get(id)
+    let task = this.lookupTask(id)
     if (!task) {
       const latest = this.saved?.background(id)
       const current = this.recover(id, latest ? undefined : run)
       task = { current, aliases: new Map() }
       if (current.toolUseId) {
-        task.aliases.set(current.toolUseId, current)
+        this.rememberAlias(task, current.toolUseId, current)
       }
-      this.tasks.set(id, task)
+      this.active.set(id, task)
     }
     let invocation = task.current
     if (run !== undefined && invocation.toolUseId !== undefined && invocation.toolUseId !== run) {
       const saved = this.saved?.background(id, run)
-      invocation = task.aliases.get(run) ?? this.recover(id, run)
+      invocation = this.readAlias(task, run) ?? this.recover(id, run)
       // A known historical alias cannot replace the current invocation; a pending tool result can.
       if (
         start &&
@@ -166,7 +226,7 @@ export class ClaudeTaskInvocations {
       ) {
         task.current = invocation
       }
-      task.aliases.set(run, invocation)
+      this.rememberAlias(task, run, invocation)
     }
     const current = task.current === invocation
     return {
