@@ -115,11 +115,13 @@ type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 
 /** The Hosts filter picks among this account's own computers; a shared agent's host is exempt. */
 function useSharedBotHostCheck() {
-  // Read so a share coming or going re-arranges the list.
-  const anyShared = useSharedBotHosts().length > 0
+  // Key off the whole list, not just "any": a share joining or leaving re-arranges the list even
+  // while another shared host keeps anyShared true.
+  const sharedHosts = useSharedBotHosts()
+  const anyShared = sharedHosts.length > 0
   const isShared = useCallback(
-    (hostId: ExecutionHostId) => anyShared && isSharedBotHost(hostId),
-    [anyShared]
+    (hostId: ExecutionHostId) => sharedHosts.length > 0 && isSharedBotHost(hostId),
+    [sharedHosts]
   )
   return { anyShared, isShared }
 }

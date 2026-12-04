@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The Hosts filter picks among this account's own computers: a shared agent's host is exempt from
 // it, and Hide shared agents drops shared bots (Squads included) while owned bots stay.
-import { cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { stampBotHostEntries } from '@/lib/bot-catalog-host-entry'
@@ -147,5 +147,33 @@ describe('useBotSidebarSquadRows host and sharing filters', () => {
     expect(squadMemberIds(rows, 'sq-mixed')).toEqual(['local-bot'])
     expect(hasSquad(rows, 'sq-shared-only')).toBe(false)
     expect(rows.some((row) => row.id === 'remote-bot')).toBe(false)
+  })
+
+  it('re-filters Squad rows when shared-host membership changes while anyShared stays true', async () => {
+    stopSharing()
+    const hostA = sharedHost('env-shared-a', 'shared-a')
+    const sharing = await offerTeamSharing({ hosts: [hostA], sharing: true })
+    stopSharing = sharing.stop
+    setFilters({}, [LOCAL_EXECUTION_HOST_ID])
+    // Kept identical across rerenders, so only the shared-host catalog can invalidate the rows.
+    const factsByBotKey = new Map()
+    const asleepIds = new Set<string>()
+    const { result } = renderHook(() =>
+      useBotSidebarSquadRows(entries, homeWorkers, factsByBotKey, asleepIds)
+    )
+    expect(hasSquad(result.current, 'sq-shared-only')).toBe(false)
+
+    // A second shared host joins: anyShared was already true, but hostB is now exempt from Hosts.
+    act(() =>
+      sharing.publish({
+        hosts: [hostA, sharedHost('env-shared-b', 'shared-b')],
+        sharing: true
+      })
+    )
+    expect(squadMemberIds(result.current, 'sq-shared-only')).toEqual(['shared-b'])
+
+    // It leaves again: hostB is back under the Hosts filter, which only lists this computer.
+    act(() => sharing.publish({ hosts: [hostA], sharing: true }))
+    expect(hasSquad(result.current, 'sq-shared-only')).toBe(false)
   })
 })
