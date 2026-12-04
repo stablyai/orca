@@ -41,11 +41,14 @@ import {
 } from '../orchestration/terminal-authority/release/worker-auto-release-activity'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
 } from '../push/notifications/terminal-agent-phone-push'
+import { createRuntimeClaudeSessionNameSync } from './runtime-claude-session-name-sync'
+import type { ClaudeTerminalEvidence } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-terminal-interrupt'
 
 /** All hosts/builds own transition detection and windowless phone pushes. */
 export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTerminalWorkerRestartResume {
@@ -61,15 +64,13 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
         ? this.rendererGraphEpoch === 0
         : this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID,
     readNotificationSettings: () => this.store?.getSettings().notifications,
-    readWorkspaceLabels: (worktreeId, paneKey) =>
-      this.readTerminalAgentWorkspaceLabels(worktreeId, paneKey),
+    readWorkspaceLabels: (id, pane) => this.readTerminalAgentWorkspaceLabels(id, pane),
     isWorkspaceMuted: (worktreeId) => this.isWorkspaceNotificationMuted(worktreeId),
     readBotWorkspacePlace: (id, host) => this.readBotWorkspacePlace(id, host),
     readOrchestration: (paneKey) => this.getAgentStatusOrchestrationContextForPaneKey(paneKey),
     readTerminalTitle: (paneKey) => this.getPtyRecordForPaneKey(paneKey)?.lastOscTitle ?? null,
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
-    translate: (key, fallback) =>
-      getRuntimeDesktopSurface().translateNotification?.(key, fallback) ?? fallback,
+    translate: (k, fb) => getRuntimeDesktopSurface().translateNotification?.(k, fb) ?? fb,
     dispatch: (event) => this.mobileNotifications.dispatch(event),
     onClientEvent: (listener, options) => this.onClientEvent(listener, options),
     setTimer: unrefTimer,
@@ -98,12 +99,40 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     setTimer: unrefTimer,
     readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 }),
-    takeOpenApproval: (paneKey, dispatchId) =>
-      this.terminalWorkerApprovals.takeOpenApproval(paneKey, dispatchId),
+    takeOpenApproval: (pane, id) => this.terminalWorkerApprovals.takeOpenApproval(pane, id),
     markApprovalReported: (approvalId) => this.terminalWorkerApprovals.markReported(approvalId)
   })
 
   private readonly externalConversations = installExternalConversations(this.store, this)
+  private readonly claudeSessionNames = createRuntimeClaudeSessionNameSync(this, this.store)
+
+  /** A tab named in the window: its Claude pane takes the name as its session name. */
+  syncClaudeSessionNameForTab(tabId: string, title: string | null): void {
+    this.claudeSessionNames.tabRenamed(tabId, title)
+  }
+
+  override async renameTerminal(handle: string, title: string | null) {
+    // When main owns the layout, renameTerminalInMainLayout runs applyLayoutCommand, which already syncs.
+    const main = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? await this.renameTerminalInMainLayout(handle, title)
+      : null
+    if (main) {
+      return main
+    }
+    const rename = await super.renameTerminal(handle, title)
+    if (rename.tabId) {
+      this.claudeSessionNames.tabRenamed(rename.tabId, rename.title)
+    }
+    return rename
+  }
+
+  protected override observeClaudeEvidence(pane: string, ev: ClaudeTerminalEvidence): void {
+    if (ev.kind === 'title') {
+      this.claudeSessionNames.observeTitle(pane, ev.title)
+    } else if (ev.kind === 'reset') {
+      this.claudeSessionNames.resetPane(pane)
+    }
+  }
 
   // The sidebar feed's activity facts already announce row changes when it is on.
   private readonly worktreeRowsChanges = ORCA_SIDEBAR_INPUTS_IS_MAIN
@@ -129,19 +158,14 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     const homes = new Map<string, string>(
       this.bots.list().map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot.id])
     )
-    const home = homes.get(worktreeId)
-    if (home) {
-      return home
+    if (homes.has(worktreeId)) {
+      return homes.get(worktreeId) ?? null
     }
-    const handed = worktreesUnderHomes(this.store?.getAllWorkspaceLineage?.() ?? {}, [
-      ...homes.keys()
-    ])
-    for (const [homeKey, ids] of handed) {
-      if (ids.has(worktreeId)) {
-        return homes.get(homeKey) ?? null
-      }
-    }
-    return null
+    const lineage = this.store?.getAllWorkspaceLineage?.() ?? {}
+    const owner = [...worktreesUnderHomes(lineage, [...homes.keys()])].find(([, ids]) =>
+      ids.has(worktreeId)
+    )
+    return owner ? (homes.get(owner[0]) ?? null) : null
   }
 
   onChatMessageAdmitted(message: AdmittedMessage): void {
@@ -174,13 +198,13 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
 
   setConnectorCloud(cloud: ConnectorCloud | null): void {
     this.connectorCloud = cloud
+    const takes = (feature: ConnectorCloudFeature) => cloud?.cloudFeatures()?.has(feature) ?? false
     this.automation.takesThreadReplies = () => cloud?.takesThreadReplies() ?? false
     this.automation.placeRefs = () => cloud?.refResolver() ?? null
     this.automation.triggerPeople = (bot) =>
-      cloud?.cloudFeatures()?.has('triggers.people' satisfies ConnectorCloudFeature)
+      cloud && takes('triggers.people')
         ? cloudTriggerPeopleSearch(botsCloudClient(cloud), bot)
         : null
-    const takes = (feature: ConnectorCloudFeature) => cloud?.cloudFeatures()?.has(feature) ?? false
     this.automation.cloudTriggers = () => ({
       own: takes('triggers.own'),
       github2: takes('triggers.github2'),
@@ -201,13 +225,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       botOfWorkspace: (worktreeId) => this.botOfWorkspace(worktreeId),
       botOfPane: (paneKey) => {
         const index = this.botChatTreeIndex
-        const byPane = index?.botOfPane(paneKey)
-        if (byPane) {
-          return byPane
-        }
-        // A worker pane's Dispatch names its bot once the index has placed it.
-        const dispatchId = this.getAgentStatusOrchestrationContextForPaneKey(paneKey)?.dispatchId
-        return dispatchId ? (index?.botOfDispatch(dispatchId) ?? null) : null
+        const id = this.getAgentStatusOrchestrationContextForPaneKey(paneKey)?.dispatchId
+        return index?.botOfPane(paneKey) ?? (id ? (index?.botOfDispatch(id) ?? null) : null)
       },
       groupRoomOf: (sessionId) => this.botSessions.groupRoomOf(sessionId)?.group.id ?? null,
       workerPane: (paneKey) =>
@@ -225,21 +244,21 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
         const index = this.botChatTreeIndex
         const find = () => this.botOfWorkspace(worktreeId) ?? index?.botOfWorktree(worktreeId)
         // A bot the index has not read yet may own it: read those once; every bot re-reads if one can't be.
-        let botId = find()
-        if (!botId && index) {
-          if (!index.readEveryBot()) {
-            return { kinds: ['workers'] }
-          }
-          botId = find()
+        if (!find() && index && !index.readEveryBot()) {
+          return { kinds: ['workers'] }
         }
+        const botId = find()
         return botId ? { botIds: [botId], kinds: ['workers'] } : null
       }
     )
-    this.agentTransitions.subscribe((change) =>
+    this.agentTransitions.subscribe((change) => {
       this.terminalWorkerApprovals.observePaneChange(change)
-    )
-    this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
-    this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
+      this.terminalWorkerTurnStops.observe(change)
+      this.workerAutoReleaseActivity.observePane(change)
+      if (change.kind === 'moved') {
+        this.claudeSessionNames.observeTurnChange(change.paneKey)
+      }
+    })
     const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
       this,
       () => this._orchestrationDb
@@ -254,72 +273,56 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   }
 
   /** Whether a worker's agent is in a turn now, working or waiting on the user; an automatic close never takes one. */
-  isWorkerAgentInTurn(
-    resource: Pick<WorkerTerminalResourceRow, 'pane_key' | 'terminal_handle'>
-  ): boolean {
-    const structured = resolveStructuredWorkerIdentity(
-      resource.terminal_handle,
-      this._orchestrationDb
-    )
-    if (structured) {
-      return chatStatusInTurn(
-        getStructuredAgentSessionHost()?.readStatusSummary(structured.sessionId)?.status
-      )
-    }
-    return (
-      resource.pane_key !== null &&
-      terminalPhaseInTurn(this.agentTransitions.phaseOf(resource.pane_key))
-    )
+  isWorkerAgentInTurn(row: Pick<WorkerTerminalResourceRow, 'pane_key' | 'terminal_handle'>) {
+    const chat = resolveStructuredWorkerIdentity(row.terminal_handle, this._orchestrationDb)
+    return chat
+      ? chatStatusInTurn(getStructuredAgentSessionHost()?.readStatusSummary(chat.sessionId)?.status)
+      : row.pane_key !== null && terminalPhaseInTurn(this.agentTransitions.phaseOf(row.pane_key))
   }
 
   /** Attach after higher layers subscribe; also drive generated tab titles. */
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
-    // Attach connector watches at hook-store startup, before any connector call.
     this.externalConversations.current()
     const detachTransitions = this.agentTransitions.attach(store)
     const detachCrew = watchHookRowsForCrews(store, this.crewChanges, this.crewStatusFreshness)
     this.crewChanges.notify(new Set(['status', 'names']))
-    const detachRows = store.subscribeStatusRowMutations(() => this.worktreeRowsChanges?.changed())
-    const subscribe = store.subscribeEnrichedStatus?.bind(store)
-    const detachTitles = subscribe
-      ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
-      : () => {}
+    const detachRows = store.subscribeStatusRowMutations(({ before, after }) => {
+      this.worktreeRowsChanges?.changed()
+      if (before && !after) {
+        this.claudeSessionNames.resetPane(before.paneKey)
+      }
+    })
+    const sub = store.subscribeEnrichedStatus?.bind(store)
+    const detachTitles = sub
+      ? subscribeHookStatusTitles({ subscribeEnrichedStatus: sub }, this)
+      : null
     return () => {
       detachCrew()
       detachRows()
       this.crewChanges.notify(new Set(['status', 'names']))
-      detachTitles()
+      detachTitles?.()
       detachTransitions()
     }
   }
 
-  private readTerminalAgentWorkspaceLabels(
-    worktreeId: string,
-    paneKey: string
-  ): TerminalAgentWorkspaceLabels {
+  private readTerminalAgentWorkspaceLabels(id: string, pane: string): TerminalAgentWorkspaceLabels {
     const store = this.store
-    const tabId = parsePaneKey(paneKey)?.tabId
+    const tabId = parsePaneKey(pane)?.tabId
     const fallback =
       (tabId ? this.tabs.get(tabId)?.title?.trim() : undefined) ||
-      this.agentTransitions.latestRow(paneKey)?.agentType ||
+      this.agentTransitions.latestRow(pane)?.agentType ||
       'workspace'
-    const scope = parseWorkspaceKey(worktreeId)
+    const scope = parseWorkspaceKey(id)
     if (scope?.type === 'folder') {
       const folder = store?.getFolderWorkspaces?.().find((f) => f.id === scope.folderWorkspaceId)
-      const group = folder
-        ? store?.getProjectGroups?.().find((item) => item.id === folder.projectGroupId)
-        : undefined
+      const group = store?.getProjectGroups?.().find((g) => g.id === folder?.projectGroupId)
       return { repoLabel: group?.name, worktreeLabel: folder?.name || fallback }
     }
-    const id = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
-    // Catalog changes empty the listing cache; persisted metadata remains available.
-    const listed = this.resolvedWorktrees.peek()?.worktrees.find((item) => item.id === id)
-    const meta = listed ? undefined : store?.getWorktreeMeta(id)
-    const repoId = listed?.repoId ?? (meta ? getRepoIdFromWorktreeId(id) : undefined)
-    const repo = repoId ? store?.getRepo(repoId) : undefined
-    return {
-      repoLabel: repo?.displayName,
-      worktreeLabel: listed?.displayName || listed?.branch || meta?.displayName || fallback
-    }
+    const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : id
+    const listed = this.resolvedWorktrees.peek()?.worktrees.find((item) => item.id === worktreeId)
+    const meta = listed ? undefined : store?.getWorktreeMeta(worktreeId)
+    const repoId = listed?.repoId ?? (meta ? getRepoIdFromWorktreeId(worktreeId) : undefined)
+    const worktreeLabel = listed?.displayName || listed?.branch || meta?.displayName || fallback
+    return { repoLabel: repoId ? store?.getRepo(repoId)?.displayName : undefined, worktreeLabel }
   }
 }

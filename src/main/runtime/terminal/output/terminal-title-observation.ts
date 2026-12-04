@@ -47,13 +47,15 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
   protected abstract onTitleAgentStatusChanged(): void
 
   observeClaudeTerminalEvidence(ptyId: string, evidence: ClaudeTerminalEvidence): void {
-    if (!this.onClaudeTerminalEvidence || this.ptysById.get(ptyId)?.connectionId) {
-      return
-    }
-    for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
-      this.onClaudeTerminalEvidence(paneKey, evidence)
+    if (!this.ptysById.get(ptyId)?.connectionId) {
+      for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
+        this.onClaudeTerminalEvidence?.(paneKey, evidence)
+        this.observeClaudeEvidence(paneKey, evidence)
+      }
     }
   }
+
+  protected observeClaudeEvidence(_paneKey: string, _evidence: ClaudeTerminalEvidence): void {}
 
   /** The PTY's agent status under this title: the program's own OSC 7501 activity while it
    *  reports one, else what the title glyph says. */

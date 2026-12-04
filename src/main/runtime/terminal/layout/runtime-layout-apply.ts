@@ -13,6 +13,7 @@ import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layou
 import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { syncAppliedCustomTabRenames } from '../../construction/runtime-claude-session-name-sync'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 /** Route tab commands to their holding partitions; group trees and browser records use the workspace partition. */
@@ -36,6 +37,10 @@ export type LayoutCommandRunOptions = NonNullable<
   Parameters<NonNullable<RuntimeStore['applyLayoutCommand']>>[2]
 >
 
+type ClaudeSessionNameSyncTarget = {
+  syncClaudeSessionNameForTab: (tabId: string, title: string | null) => void
+}
+
 /** Apply to tab holders, routed partition first; workspace commands use its partition. Only main records user closes.
  * Preserve desktop pane-move rules and refuse WSL-move-paused workspaces whose writes would be dropped. */
 export async function applyWindowLayoutCommand(
@@ -45,6 +50,28 @@ export async function applyWindowLayoutCommand(
   /** Agent status and orchestration records follow a pane moved into a new tab. */
   onPaneMoved: (move: TerminalLeafMoveRequest) => void = () => {},
   /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
+  run?: LayoutCommandRunOptions & { sessionNameTarget?: ClaudeSessionNameSyncTarget }
+): Promise<LayoutApplyReply> {
+  const { sessionNameTarget, ...storeRun } = run ?? {}
+  const forwardRun = run !== undefined ? storeRun : undefined
+  const reply = await applyWindowLayoutCommandInner(
+    store,
+    hostIdsFor,
+    command,
+    onPaneMoved,
+    forwardRun
+  )
+  if (sessionNameTarget) {
+    syncAppliedCustomTabRenames(store, hostIdsFor, command, reply, sessionNameTarget)
+  }
+  return reply
+}
+
+async function applyWindowLayoutCommandInner(
+  store: RuntimeStore,
+  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  command: WindowLayoutCommand,
+  onPaneMoved: (move: TerminalLeafMoveRequest) => void,
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
   if (command.type === 'renameTabs') {
@@ -263,7 +290,7 @@ async function renameEditorFilesInWorkspaces(
 }
 
 /** A tab-bar id's terminal id, which a legacy entry's can differ from. */
-function terminalIdOf(
+export function terminalIdOf(
   store: RuntimeStore,
   hostId: ExecutionHostId,
   workspace: string,

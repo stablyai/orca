@@ -1,0 +1,95 @@
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import { renameTabCommandsOf } from '../../../shared/workspace-layout/workspace-layout-commands'
+import * as claudeName from '../../claude/transcripts/claude-terminal-session-name'
+import {
+  CLAUDE_RENAME_HOLD_MS,
+  ClaudeTerminalSessionNameSync
+} from '../claude-terminal-session-name-sync'
+import { terminalIdOf, type WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
+import { createLaunchedAgentWriteGuard } from '../terminal/wait/launched-agent-write-guard'
+import type { OrcaRuntimeWithTerminalWorkerRestartResume } from './orca-runtime-terminal-worker-restart-resume'
+import type { RuntimeStore } from './runtime-store-contract'
+
+const CLAUDE_RENAME_RECHECK_MS = 5_000
+
+export function createRuntimeClaudeSessionNameSync(
+  runtime: OrcaRuntimeWithTerminalWorkerRestartResume,
+  store: RuntimeStore | null
+): ClaudeTerminalSessionNameSync {
+  const readComposerDraft = async (handle: string): Promise<string | undefined> =>
+    (await runtime.readTerminal(handle, { screen: true, limit: 1 })).draft
+  return new ClaudeTerminalSessionNameSync({
+    isEnabled: () => store?.getSettings().claudeSessionNameSync !== false,
+    listRows: () => runtime.getAgentStatusSnapshotFn?.() ?? [],
+    readTranscriptPath: (paneKey) =>
+      claudeName.newestClaudeTranscriptPath(runtime.getAgentStatusRowsForPane(paneKey)),
+    getHandle: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey),
+    waitForEmptyComposer: async (handle, signal, holdMs = CLAUDE_RENAME_HOLD_MS) => {
+      const deadline = Date.now() + holdMs
+      while (!signal.aborted && Date.now() < deadline) {
+        const wait = await runtime.waitForTerminal(handle, {
+          condition: 'tui-idle',
+          timeoutMs: Math.max(1, deadline - Date.now()),
+          signal
+        })
+        if (wait.satisfied && !(await readComposerDraft(handle))) {
+          return true
+        }
+        await new Promise((resolve) => setTimeout(resolve, CLAUDE_RENAME_RECHECK_MS).unref?.())
+      }
+      return false
+    },
+    readComposerDraft,
+    sendCommand: async (handle, text, signal, beforeEachWrite) => {
+      const guard = createLaunchedAgentWriteGuard(runtime, 'claude')
+      try {
+        await runtime.sendTerminalAgentPrompt(handle, text, {
+          inputKind: 'driving',
+          beforeWrite: async (ptyId) => {
+            await guard.beforeWrite(ptyId)
+            await beforeEachWrite()
+          },
+          acceptQueued: true,
+          observationTimeoutMs: 0,
+          signal
+        })
+      } finally {
+        guard.dispose()
+      }
+    },
+    renameTab: (handle, name) => runtime.renameTerminal(handle, name).then(() => {}),
+    readCustomTitle: claudeName.readClaudeTranscriptCustomTitle
+  })
+}
+
+/** Custom tab names main applied, resolved to terminal tab IDs in apply order. */
+export function syncAppliedCustomTabRenames(
+  store: RuntimeStore,
+  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  command: WindowLayoutCommand,
+  reply: LayoutApplyReply,
+  target: { syncClaudeSessionNameForTab: (tabId: string, title: string | null) => void }
+): void {
+  if (!reply.ok) {
+    return
+  }
+  const refused = new Set(
+    reply.result.untitled?.map((entry) => `${entry.workspace}\0${entry.tabId}`)
+  )
+  const renames = command.type === 'renameTabs' ? renameTabCommandsOf(command) : [command]
+  for (const rename of renames) {
+    if (
+      rename.type !== 'renameTab' ||
+      rename.kind !== 'custom' ||
+      refused.has(`${rename.workspace}\0${rename.tabId}`)
+    ) {
+      continue
+    }
+    const hostId = hostIdsFor(rename.workspace, rename.tabId)[0]
+    const tabId = hostId
+      ? terminalIdOf(store, hostId, rename.workspace, rename.tabId)
+      : rename.tabId
+    target.syncClaudeSessionNameForTab(tabId, rename.title)
+  }
+}

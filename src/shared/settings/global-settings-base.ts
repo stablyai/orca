@@ -4,6 +4,7 @@ import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
 import type { BrowserExtensionGlobalSettings } from '../browser/extensions/browser-extension-settings'
 import type { ClaudeAgentViewSettings } from '../agent-hook-listener/providers/claude/view/claude-agent-view'
+import type { ClaudeSessionNameSyncSettings } from './claude-session-name-sync-settings'
 import type { WorktreeCardDisplaySettings } from '../worktree/card-display-settings-types'
 import type { BrowserLinkOpeningSettings } from '../browser/navigation/browser-link-opening-settings'
 import type { BrowserPasswordsGlobalSettings } from '../browser/passwords/browser-passwords-types'
@@ -60,6 +61,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   EmulatorOpeningSettings &
   SshRemoteControlSettings &
   ClaudeAgentViewSettings &
+  ClaudeSessionNameSyncSettings &
   NativeChatGlobalSettings &
   NativeChatIdleStopSettings &
   SharedCodexServersSettings &

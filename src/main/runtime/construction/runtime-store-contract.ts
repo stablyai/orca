@@ -187,6 +187,7 @@ export type RuntimeStore = {
     claudeSubagentNavigationEnabled?: GlobalSettings['claudeSubagentNavigationEnabled']
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
+    claudeSessionNameSync?: GlobalSettings['claudeSessionNameSync']
     terminalCopyTrimsGutter?: GlobalSettings['terminalCopyTrimsGutter']
     terminalScrollbackRows?: GlobalSettings['terminalScrollbackRows']
     terminalWordSeparator?: GlobalSettings['terminalWordSeparator']

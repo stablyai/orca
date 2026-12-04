@@ -1075,6 +1075,7 @@ import {
   TerminalReveal,
   TerminalSend,
   TerminalSetPaneTitle,
+  TerminalSyncAgentSessionName,
   TerminalViewClaudeAgent,
   TerminalWait
 } from './terminal/terminal-handle-params'
@@ -2380,6 +2381,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.stopExact': TerminalStopExact,
   'terminal.subscribe': TerminalSubscribe,
   'terminal.subscribeClaudeAgentViews': null,
+  'terminal.syncAgentSessionName': TerminalSyncAgentSessionName,
   'terminal.unsubscribe': TerminalUnsubscribe,
   'terminal.updateViewport': TerminalUpdateViewport,
   'terminal.viewClaudeAgent': TerminalViewClaudeAgent,

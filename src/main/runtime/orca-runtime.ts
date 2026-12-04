@@ -328,7 +328,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
             : [this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId) ?? []].flat(),
         command,
         (move) => rekeyMovedPaneOwners(this, move),
-        { ...this.layoutCommandRun(command), ...run }
+        { ...this.layoutCommandRun(command), ...run, sessionNameTarget: this }
       )
     // Order sleep/wake after previously accepted hook statuses.
     return this.answerLayoutWrite(() =>
