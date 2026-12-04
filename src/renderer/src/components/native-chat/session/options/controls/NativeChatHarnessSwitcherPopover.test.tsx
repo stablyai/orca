@@ -661,6 +661,8 @@ it('says a pick waits for the next message only while a send would switch, not s
   expect(screen.queryByText(/for your next message/)).not.toBeNull()
   rerender(<HarnessPendingSwitchNotice harnessSwitch={pick(true)} onNotePick={noop} />)
   expect(screen.queryByText(/for your next message/)).toBeNull()
+  // The pick can still be cancelled while a send steers.
+  expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeNull()
 })
 
 it("returns a refused model click to the saved pick's checked row", async () => {

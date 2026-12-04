@@ -12,8 +12,7 @@ export function HarnessPendingSwitchNotice({
   onNotePick: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  // A steer stays with the running agent, so this only shows while a send would switch.
-  if (!harnessSwitch.pendingSwitch || harnessSwitch.nextSendSteers) {
+  if (!harnessSwitch.pendingSwitch) {
     return null
   }
   return (
@@ -21,12 +20,15 @@ export function HarnessPendingSwitchNotice({
       role="status"
       className="flex items-center justify-between gap-2 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
     >
+      {/* A steer stays with the running agent, so only Cancel shows until a send would switch. */}
       <span>
-        {t(
-          'components.native-chat.harnessSwitch.pendingNextTurn',
-          'Switches to {{agent}} for your next message',
-          { agent: structuredAgentLabel(harnessSwitch.pendingSwitch.agent) }
-        )}
+        {harnessSwitch.nextSendSteers
+          ? null
+          : t(
+              'components.native-chat.harnessSwitch.pendingNextTurn',
+              'Switches to {{agent}} for your next message',
+              { agent: structuredAgentLabel(harnessSwitch.pendingSwitch.agent) }
+            )}
       </span>
       <Button
         type="button"
