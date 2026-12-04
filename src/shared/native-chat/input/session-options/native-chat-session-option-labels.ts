@@ -186,15 +186,6 @@ export function nativeChatModelPillLabel(
     : say('model')
 }
 
-export function nativeChatOptionsPillTitle(
-  descriptors: readonly SessionOptionDescriptor[],
-  say: NativeChatSessionOptionSay
-): string {
-  const effort = descriptors.find((descriptor) => descriptor.id === 'effort')
-  // Why: an effort-backed group is primarily the effort picker, even when it also reports modes.
-  return effort ? nativeChatSessionOptionLabel(effort, say) : say('sessionOptions')
-}
-
 /** Join displayable option values after the model, e.g. High · Fast. */
 export function nativeChatOptionValuesLabel(
   descriptors: readonly SessionOptionDescriptor[],

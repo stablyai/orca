@@ -97,7 +97,7 @@ function SessionOptionPopover(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { model, options, pendingIds, demandModelCatalog } = props
-  // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
+  // Until released, the picker offers no agent tabs; the pill still shows the chat's agent icon.
   const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
   const canOpen =
     Boolean(harnessSwitch) ||
@@ -161,7 +161,9 @@ function SessionOptionPopover(props: {
         ]
           .filter(Boolean)
           .join(' · ')
-      : (shownAgentLabel ?? t('components.native-chat.composer.modelAndEffort', 'Model and effort'))
+      : [shownAgentLabel, t('components.native-chat.composer.modelAndEffort', 'Model and effort')]
+          .filter(Boolean)
+          .join(' · ')
   const pendingSwitchHint = pendingSwitch
     ? t(
         'components.native-chat.harnessSwitch.pendingNextTurn',
@@ -170,7 +172,7 @@ function SessionOptionPopover(props: {
       )
     : null
   const visibleLabel = optionsLabel ? `${modelLabel} ${optionsLabel}` : modelLabel
-  const buttonTitle = effortChoice
+  const buttonTitle = (pendingSwitch ? pendingSwitch.effort : effortChoice)
     ? t('components.native-chat.composer.modelAndEffort', 'Model and effort')
     : modelTitle
   // Lead with the visible text so voice control can target it (WCAG 2.5.3); the icon's agent follows.
