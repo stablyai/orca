@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, delimiter, join } from 'node:path'
@@ -87,7 +87,9 @@ import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-comman
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   getCodexTrustGrantLedgerPath,
-  writeCodexTrustGrantLedgerHome
+  readCodexTrustGrantLedgerHomeAsync,
+  writeCodexTrustGrantLedgerHome,
+  writeCodexTrustGrantLedgerHomeAsync
 } from '../grants/codex-trust-grant-ledger'
 import {
   buildCodexManagedHook,
@@ -635,5 +637,98 @@ describe('async Codex hook trust memo and stopgap reads', () => {
 
     expect(second.didRun()).toBe(true)
     expect(await readFile(join(runtimeHome, 'config.toml'), 'utf-8')).toContain('model = "v2"')
+  })
+
+  it('refreshes captured hashes before fallback install when a refusal lands during input snapshot', async () => {
+    const runtimeHome = join(root, 'snapshot-refusal-runtime')
+    const binDir = join(root, 'snapshot-refusal-bin')
+    await mkdir(runtimeHome, { recursive: true })
+    await mkdir(binDir, { recursive: true })
+    const windows = process.platform === 'win32'
+    const codexVersion = 'codex-cli snapshot-refusal-fixture'
+    const codexBin = join(binDir, windows ? 'codex.cmd' : 'codex')
+    const otherBin = join(binDir, windows ? 'other-codex.cmd' : 'other-codex')
+    const script = windows
+      ? `@echo ${codexVersion}\r\n`
+      : `#!/bin/sh\nprintf '%s\\n' '${codexVersion}'\n`
+    await writeFile(codexBin, script, { mode: 0o700 })
+    await writeFile(otherBin, script, { mode: 0o700 })
+    vi.stubEnv('PATH', [binDir, process.env.PATH].join(delimiter))
+
+    const command = buildCodexHookCommand(getManagedScriptPath())
+    await memoizeCodexHookAnswerAsync(codexBin, fingerprintCodexSync(codexBin)!, command, {
+      kind: 'hashes',
+      codexVersion: 'codex-cli old-ok',
+      hashes: {
+        session_start: 'sha256:6666666666666666666666666666666666666666666666666666666666666666'
+      }
+    })
+    const refusal = { kind: 'refused', codexVersion, failure: 'upgraded refusal' } as const
+    await memoizeCodexHookAnswerAsync(otherBin, fingerprintCodexSync(otherBin)!, command, refusal)
+    startCodexHookHashLookup(Promise.resolve(), new Promise<void>(() => {}))
+
+    const runtimeHooksPath = join(runtimeHome, 'hooks.json')
+    await writeFile(runtimeHooksPath, '{"hooks":{}}\n')
+    const snapshotPaused = Promise.withResolvers<void>()
+    const allowSnapshot = Promise.withResolvers<void>()
+    hooks.onLstat = async (path) => {
+      if (path !== runtimeHooksPath) {
+        return
+      }
+      hooks.onLstat = undefined
+      snapshotPaused.resolve()
+      await allowSnapshot.promise
+    }
+
+    const prep = new CodexHookLaunchPreparation()
+    const installRun = prep.installForLaunchPrep(runtimeHome, false, () => true)
+    await snapshotPaused.promise
+
+    // Codex probe remembers a definitive refusal while input snapshot is in flight.
+    expect(await resolveCodexHookAnswer(codexBin)).toEqual(refusal)
+    allowSnapshot.resolve()
+    const status = await installRun
+
+    expect(status.managedHooksPresent).toBe(false)
+    expect(JSON.parse(await readFile(runtimeHooksPath, 'utf-8'))).toEqual({ hooks: {} })
+  })
+
+  it('publishes grant ledger atomically off main and preserves symlink targets', async () => {
+    const ledgerTarget = join(root, 'ledger-target.json')
+    const ledgerLink = join(root, 'ledger-link.json')
+    await writeFile(ledgerTarget, '{"version":1,"homes":{}}\n')
+    let linked = true
+    try {
+      await symlink(ledgerTarget, ledgerLink)
+    } catch {
+      linked = false
+    }
+    const ledgerPath = linked ? ledgerLink : ledgerTarget
+    const homeA = join(root, 'home-a')
+    const homeB = join(root, 'home-b')
+    await Promise.all([
+      writeCodexTrustGrantLedgerHomeAsync(
+        homeA,
+        { binary: null, entries: { k1: { signature: 's1', trustedHash: 'h1' } } },
+        ledgerPath
+      ),
+      writeCodexTrustGrantLedgerHomeAsync(
+        homeB,
+        { binary: null, entries: { k2: { signature: 's2', trustedHash: 'h2' } } },
+        ledgerPath
+      )
+    ])
+    expect(
+      (await readCodexTrustGrantLedgerHomeAsync(homeA, ledgerPath))?.entries.k1?.trustedHash
+    ).toBe('h1')
+    expect(
+      (await readCodexTrustGrantLedgerHomeAsync(homeB, ledgerPath))?.entries.k2?.trustedHash
+    ).toBe('h2')
+    if (linked) {
+      expect((await lstat(ledgerLink)).isSymbolicLink()).toBe(true)
+      expect(
+        (await readCodexTrustGrantLedgerHomeAsync(homeA, ledgerTarget))?.entries.k1?.trustedHash
+      ).toBe('h1')
+    }
   })
 })

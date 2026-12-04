@@ -18,19 +18,17 @@ import { assertGuardedFileCurrent, recordGuardedPublication } from './concurrent
 export function writeFileAtomically(
   targetPath: string,
   contents: string | Uint8Array,
-  options?: { mode?: number }
+  options?: { mode?: number; retry?: boolean }
 ): void {
   // Rechecked before every rename attempt: a Windows retry waits, and another writer can save meanwhile.
-  const stillCurrent = (): boolean => {
-    assertGuardedFileCurrent(targetPath)
-    return true
-  }
+  const stillCurrent = (): boolean => (assertGuardedFileCurrent(targetPath), true)
+  const retry = options?.retry === false ? { attempts: 1 } : undefined
   let firstError: unknown
   for (let attempt = 0; attempt < 2; attempt++) {
     const tmpPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
     try {
       writeFileSync(tmpPath, contents, { encoding: 'utf-8', mode: options?.mode })
-      renameFileWithWindowsRetry(tmpPath, targetPath, stillCurrent)
+      renameFileWithWindowsRetry(tmpPath, targetPath, stillCurrent, retry)
       observeFilePublication(targetPath, contents)
       return
     } catch (error) {
@@ -45,7 +43,7 @@ export function writeFileAtomically(
         break
       }
       firstError = error
-      if (!isPermissionError(error) || process.platform !== 'win32') {
+      if (options?.retry === false || !isPermissionError(error) || process.platform !== 'win32') {
         break
       }
       try {

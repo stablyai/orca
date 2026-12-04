@@ -94,6 +94,7 @@ export class CodexHookLaunchPreparation {
       // Recheck in the queue so an Off that landed during hash lookup wins.
       let enabled = isHooksEnabled()
       const run = async (onComplete?: () => void): Promise<AgentHookInstallStatus> => {
+        enabled = isHooksEnabled()
         const getStatus = (homePath: string): AgentHookInstallStatus =>
           readCodexHookHomeStatus(homePath, answer)
         const refresh = (): Promise<AgentHookInstallStatus> =>
@@ -260,14 +261,15 @@ export class CodexHookLaunchPreparation {
     isSyncContextCurrent: () => boolean,
     run: (onComplete?: () => void) => Promise<AgentHookInstallStatus>
   ): Promise<AgentHookInstallStatus> {
+    const answersVer = getCodexHookAnswersVersion()
     if ((await readContext()) !== context) {
       this.completedLaunchPrep.delete(key)
       return run()
     }
-    const answersVer = getCodexHookAnswersVersion()
     const before = await readCodexLaunchPreparationInputs(homePath)
     if (getCodexHookAnswersVersion() !== answersVer || !isSyncContextCurrent()) {
       this.completedLaunchPrep.delete(key)
+      await readContext()
       return run()
     }
     const digest = before ? `${context}\0${before.digest}` : null
@@ -279,13 +281,14 @@ export class CodexHookLaunchPreparation {
       return run()
     }
     let complete = false
+    const onComplete = (): void => {
+      complete = true
+    }
     const result = await withFileContentObservation(
       before.files,
       before.paths,
       async (isStillValid) => {
-        const status = await run(() => {
-          complete = true
-        })
+        const status = await run(onComplete)
         // Validate context before the final input snapshot so no await separates snapshot from cache decision.
         const stable =
           complete &&
@@ -300,11 +303,8 @@ export class CodexHookLaunchPreparation {
       }
     )
     if (complete && result.matches && result.value.stable && digest !== null) {
-      this.completedLaunchPrep.set(key, {
-        digest,
-        inputs: before.digest,
-        status: { ...result.value.status }
-      })
+      const { status } = result.value
+      this.completedLaunchPrep.set(key, { digest, inputs: before.digest, status: { ...status } })
       if (this.completedLaunchPrep.size > 32) {
         this.completedLaunchPrep.delete(this.completedLaunchPrep.keys().next().value!)
       }
