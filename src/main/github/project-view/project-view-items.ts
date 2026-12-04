@@ -21,6 +21,8 @@ import { normalizeItem, type RawItem } from './project-view-item-normalization'
 
 const ITEM_PAGE_SIZE = 100
 const MAX_ITEMS = 500
+// GitHub has returned this for issue-field selections it cannot resolve (#56937).
+const GITHUB_OPAQUE_QUERY_ERROR = /something went wrong while executing your query/i
 
 export async function fetchAllItems(args: {
   owner: string
@@ -52,6 +54,15 @@ export async function fetchAllItems(args: {
         (field) => !unsupportedFields.has(field)
       )
       if (missing.length === 0) {
+        if (
+          !unsupportedFields.has('issueFields') &&
+          result.rawErrors.some((e) => GITHUB_OPAQUE_QUERY_ERROR.test(e.message ?? ''))
+        ) {
+          // Retry this load only: an opaque failure may be transient, so it must not cache.
+          unsupportedFields.add('issueFields')
+          result = await fetchPage(null)
+          continue
+        }
         break
       }
       missing.forEach((field) => unsupportedFields.add(field))

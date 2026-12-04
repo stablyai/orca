@@ -76,10 +76,11 @@ export function fieldValuesSelection(
       }
     `
     : ''
+  // GitHub fails the whole query when issue-field `field` selects options; cells use issueFieldValue.
   const issueFieldsFrag = includeIssueFields
     ? `
       ... on ProjectV2ItemIssueFieldValue {
-        field { ...FieldConfig }
+        field { __typename ... on ProjectV2FieldCommon { id name dataType } }
         issueFieldValue {
           __typename
           ... on IssueFieldDateValue { date: value }
