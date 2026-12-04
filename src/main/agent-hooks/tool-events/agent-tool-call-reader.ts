@@ -4,6 +4,7 @@ import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/
 import { normalizeHookEventName } from '../../../shared/agent-hook-listener/provider-event-names'
 import { parseAgentHookJson } from '../../../shared/agent-hook-listener/request-body'
 import { parseJsonObjectString } from '../../../shared/agent-hook-listener/interactive-tool'
+import { readAntigravityToolCall } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-tool-fields'
 import {
   normalizeCopilotEventName,
   readCopilotToolCall,
@@ -19,7 +20,9 @@ const BEFORE_EVENTS = new Set([
   'before_shell_execution',
   // Cursor's beforeMCPExecution; the acronym folds into one word.
   'before_mcpexecution',
-  'tool.call'
+  'tool.call',
+  'tool_call',
+  'tool_execution_start'
 ])
 const AFTER_EVENTS = new Set([
   'post_tool_use',
@@ -27,8 +30,16 @@ const AFTER_EVENTS = new Set([
   'after_tool',
   'post_tool',
   'post_tool_call',
-  'tool.result'
+  'tool.result',
+  'tool_execution_end'
 ])
+function isPiFamilySource(source: AgentHookSource): boolean {
+  return source === 'pi' || source === 'omp' || source === 'prime-agent'
+}
+
+// Pi's end post repeats the tool name and not the arguments from start or tool_call.
+const REMEMBERED_PI_TOOL_INPUT_LIMIT = 64
+const rememberedPiToolInput = new Map<string, unknown>()
 
 /** The hook event status ingestion accepted; plugins see only calls from the pane's owner. */
 export type AgentToolCallOwner = Pick<
@@ -72,6 +83,30 @@ function firstValue(source: Record<string, unknown>, keys: readonly string[]): u
   return keys.map((key) => source[key]).find((value) => value !== undefined)
 }
 
+function piToolInputKey(paneKey: string, tool: string): string {
+  return `${paneKey}\0${tool}`
+}
+
+function rememberPiToolInput(paneKey: string, tool: string, input: unknown): void {
+  const key = piToolInputKey(paneKey, tool)
+  rememberedPiToolInput.delete(key)
+  rememberedPiToolInput.set(key, input)
+  while (rememberedPiToolInput.size > REMEMBERED_PI_TOOL_INPUT_LIMIT) {
+    const oldest = rememberedPiToolInput.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    rememberedPiToolInput.delete(oldest)
+  }
+}
+
+function takeRememberedPiToolInput(paneKey: string, tool: string): unknown {
+  const key = piToolInputKey(paneKey, tool)
+  const input = rememberedPiToolInput.get(key)
+  rememberedPiToolInput.delete(key)
+  return input
+}
+
 // Field names follow each provider's status parser (agent-hook-listener/providers/*-tool-fields).
 function readToolFields(
   source: AgentHookSource,
@@ -107,6 +142,17 @@ function readToolFields(
     return {
       tool: firstString(hook, ['tool_name']) ?? 'MCP',
       input: firstValue(hook, ['tool_input', 'command', 'url'])
+    }
+  }
+  if (source === 'antigravity') {
+    const call = readAntigravityToolCall(hook)
+    return {
+      tool: call.toolName ?? firstString(hook, ['tool_name', 'toolName', 'tool']),
+      input:
+        call.toolInputSource !== undefined
+          ? call.toolInputSource
+          : firstValue(hook, ['tool_input', 'toolInput', 'input', 'args']),
+      output: firstValue(hook, ['tool_response', 'toolResponse', 'tool_output', 'output'])
     }
   }
   return {
@@ -147,6 +193,15 @@ export function readAgentToolCall(
   if (!phase || !tool) {
     return null
   }
+  let resolvedInput = input
+  if (isPiFamilySource(source) && phase === 'before' && input !== undefined) {
+    rememberPiToolInput(owner.paneKey, tool, input)
+  } else if (isPiFamilySource(source) && phase === 'after') {
+    const remembered = takeRememberedPiToolInput(owner.paneKey, tool)
+    if (input === undefined && remembered !== undefined) {
+      resolvedInput = remembered
+    }
+  }
   const terminalId = terminalForPaneKey?.(owner.paneKey) ?? undefined
   const callId = firstString(hook, ['tool_use_id', 'toolUseId', 'tool_call_id', 'call_id'])
   return {
@@ -156,7 +211,7 @@ export function readAgentToolCall(
       workspaceId: owner.worktreeId ?? null,
       ...(terminalId ? { terminalId } : {}),
       tool: tool.slice(0, 256),
-      input: input ?? null,
+      input: resolvedInput ?? null,
       ...(callId ? { callId: callId.slice(0, 256) } : {}),
       ...(phase === 'after' && output !== undefined ? { output } : {})
     }
