@@ -68,17 +68,31 @@ afterEach(() => {
   useAppStore.setState(initial, true)
 })
 
-function countStringCalls(method: 'toLowerCase' | 'normalize', receivers: ReadonlySet<string>) {
+type CallCounter = { calls: number }
+
+function countLowercasing(receivers: ReadonlySet<string>): CallCounter {
   const counter = { calls: 0 }
-  const original = String.prototype[method]
-  vi.spyOn(String.prototype, method).mockImplementation(function (
+  const toLowerCase = String.prototype.toLowerCase
+  vi.spyOn(String.prototype, 'toLowerCase').mockImplementation(function (this: string) {
+    if (receivers.has(String(this))) {
+      counter.calls += 1
+    }
+    return toLowerCase.call(this)
+  })
+  return counter
+}
+
+function countComposing(receivers: ReadonlySet<string>): CallCounter {
+  const counter = { calls: 0 }
+  const normalize = String.prototype.normalize
+  vi.spyOn(String.prototype, 'normalize').mockImplementation(function (
     this: string,
-    ...args: unknown[]
+    form?: string
   ) {
     if (receivers.has(String(this))) {
       counter.calls += 1
     }
-    return Reflect.apply(original, this, args)
+    return normalize.call(this, form)
   })
   return counter
 }
@@ -86,8 +100,8 @@ function countStringCalls(method: 'toLowerCase' | 'normalize', receivers: Readon
 describe('Files name search while typing', () => {
   it('prepares each listed path once for a whole non-ASCII query', async () => {
     const lowered = new Set(LISTED.map((path) => path.toLowerCase()))
-    const lowercased = countStringCalls('toLowerCase', normalized.listed)
-    const composed = countStringCalls('normalize', lowered)
+    const lowercased = countLowercasing(normalized.listed)
+    const composed = countComposing(lowered)
     const hook = renderHook(
       ({ query }: { query: string }) =>
         useFileExplorerNameFilter({
