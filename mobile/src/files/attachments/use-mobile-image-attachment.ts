@@ -5,9 +5,15 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
   ImageLibraryPermissionError,
+  MobileFileTooLargeError,
+  MobileUploadCancelledError,
   type MobileImageSource
 } from '../../platform/media-picking/media-picker-contract'
-import { attachMobileImageToTerminal } from './mobile-image-attachment'
+import {
+  attachMobileFilesToTerminal,
+  attachMobileGalleryToTerminal,
+  attachMobileImageToTerminal
+} from './mobile-image-attachment'
 import { fitMobileAgentImage } from './mobile-agent-image-fit'
 
 type CurrentRef<T> = {
@@ -34,7 +40,12 @@ type UseMobileImageAttachmentArgs = {
 }
 
 type MobileImageAttachment = {
-  readonly attachImage: (source: MobileImageSource, beforePick?: () => void) => Promise<void>
+  readonly attachImage: (
+    source: MobileImageSource | 'gallery',
+    beforePick?: () => void
+  ) => Promise<void>
+  // Stops the running upload between chunks; the host drops the partial file.
+  readonly cancelAttach: () => void
   readonly cancelPendingInlineAttachment: () => void
   readonly isAttachmentBusy: boolean
   // Show upload progress after picker completion so the host transfer cannot look like a no-op.
@@ -66,6 +77,10 @@ export function useMobileImageAttachment({
   const [phase, setPhase] = useState<'picking' | 'uploading' | null>(null)
   const inFlight = useRef<AttachmentAttempt | null>(null)
   const scope = useRef(0)
+  const cancelRequested = useRef(false)
+  const cancelAttach = useCallback(() => {
+    cancelRequested.current = true
+  }, [])
   const finish = useCallback((attempt: AttachmentAttempt) => {
     if (inFlight.current === attempt) {
       inFlight.current = null
@@ -88,7 +103,7 @@ export function useMobileImageAttachment({
   )
   const picker = useMediaPicker()
   const attachImage = useCallback(
-    async (source: MobileImageSource, beforePick?: () => void): Promise<void> => {
+    async (source: MobileImageSource | 'gallery', beforePick?: () => void): Promise<void> => {
       const origin = scope.current
       const isCurrent = () =>
         scope.current === origin &&
@@ -99,6 +114,7 @@ export function useMobileImageAttachment({
       }
       const attempt: AttachmentAttempt = { cancelFrame: null }
       inFlight.current = attempt
+      cancelRequested.current = false
       setPhase('picking')
       try {
         if (beforePick) {
@@ -116,23 +132,35 @@ export function useMobileImageAttachment({
             return
           }
         }
-        await attachMobileImageToTerminal(source, {
+        let uploadAnnounced = false
+        const common = {
           client,
           agent,
           terminal: activeHandle,
           deviceToken: deviceTokenRef.current,
           getConnectionId: getActiveWorktreeConnectionId,
-          pickImages: picker.pickImages,
+          // Files and gallery picks start one upload per item; the host is told once.
           onUploadStart: () => {
             setPhase('uploading')
-            onUploadStart()
+            if (!uploadAnnounced) {
+              uploadAnnounced = true
+              onUploadStart()
+            }
           },
           fitImage: fitMobileAgentImage,
           beforeTerminalSend,
+          shouldCancel: () => cancelRequested.current,
           isCurrent
-        })
+        }
+        if (source === 'files') {
+          await attachMobileFilesToTerminal({ ...common, pickFiles: picker.pickFiles })
+        } else if (source === 'gallery') {
+          await attachMobileGalleryToTerminal({ ...common, pickGallery: picker.pickGallery })
+        } else {
+          await attachMobileImageToTerminal(source, { ...common, pickImages: picker.pickImages })
+        }
       } catch (error) {
-        if (!isCurrent()) {
+        if (!isCurrent() || error instanceof MobileUploadCancelledError) {
           return
         }
         onError()
@@ -148,6 +176,10 @@ export function useMobileImageAttachment({
             translate('session.useImageAttachment.permissionDenied', 'Photo permission denied'),
             1500
           )
+          return
+        }
+        if (error instanceof MobileFileTooLargeError) {
+          showToast(error.message, 1500)
           return
         }
         if (getErrorMessage(error) === 'Clipboard image is too large') {
@@ -184,6 +216,7 @@ export function useMobileImageAttachment({
 
   return {
     attachImage,
+    cancelAttach,
     cancelPendingInlineAttachment,
     isAttachmentBusy: phase !== null,
     isAttaching: phase === 'uploading'

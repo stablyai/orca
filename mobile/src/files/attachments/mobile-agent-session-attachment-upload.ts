@@ -1,12 +1,13 @@
 import * as z from 'zod'
 import {
-  agentSessionAttachmentAppends,
   agentSessionAttachmentUploadDestination,
   base64DecodedByteLength,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../../src/shared/agent-session/agent-session-attachments'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+import { inMemoryBase64Chunks } from '../../platform/media-picking/picked-file-base64-chunks'
+import { MobileUploadCancelledError } from '../../platform/media-picking/media-picker-contract'
 
 const uploadSlotSchema = z.looseObject({ uploadId: z.string() })
 const storedAttachmentSchema = z.looseObject({
@@ -60,26 +61,59 @@ type MobileAgentSessionAttachmentRpcSender = Parameters<typeof attachmentUploadS
 
 export async function uploadMobileAgentSessionAttachment(
   client: MobileAgentSessionAttachmentRpcSender,
-  args: { sessionId: string; name: string; base64: string }
+  args: {
+    /** Omitted for a file headed to a terminal, which has no chat session. */
+    sessionId?: string
+    name: string
+    /** Bytes the host has acknowledged so far. */
+    onProgress?: (sentBytes: number) => void
+    /** Polled before each chunk; a true stops the upload and removes the partial file on the host. */
+    shouldCancel?: () => boolean
+  } & ({ byteLength: number; chunks: AsyncIterable<string> } | { base64: string })
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
+  const source =
+    'base64' in args
+      ? {
+          byteLength: base64DecodedByteLength(args.base64),
+          chunks: inMemoryBase64Chunks(args.base64)
+        }
+      : args
   const { uploadId } = attachmentUploadStart.interpret(
     await attachmentUploadStart.request(client, {
-      ...agentSessionAttachmentUploadDestination(args.sessionId),
+      ...(args.sessionId === undefined
+        ? {}
+        : agentSessionAttachmentUploadDestination(args.sessionId)),
       name: args.name,
-      byteLength: base64DecodedByteLength(args.base64)
+      byteLength: source.byteLength
     })
   )
   try {
-    for (const chunk of agentSessionAttachmentAppends(args.base64)) {
+    let offset = 0
+    for await (const contentBase64 of source.chunks) {
+      if (args.shouldCancel?.()) {
+        throw new MobileUploadCancelledError()
+      }
       attachmentUploadAppend.interpret(
-        await attachmentUploadAppend.request(client, { uploadId, ...chunk })
+        await attachmentUploadAppend.request(client, { uploadId, offset, contentBase64 })
       )
+      offset += base64DecodedByteLength(contentBase64)
+      args.onProgress?.(offset)
+    }
+    if (offset === 0) {
+      // Even an empty file needs one empty append before commit.
+      attachmentUploadAppend.interpret(
+        await attachmentUploadAppend.request(client, { uploadId, offset: 0, contentBase64: '' })
+      )
+    }
+    if (args.shouldCancel?.()) {
+      throw new MobileUploadCancelledError()
     }
     return attachmentUploadCommit.interpret(
       await attachmentUploadCommit.request(client, { uploadId })
     )
   } catch (error) {
     await attachmentUploadAbort.request(client, { uploadId }).catch(() => {})
-    throw error
+    // A request that fails because the user cancelled is the cancel, not a failure to report.
+    throw args.shouldCancel?.() ? new MobileUploadCancelledError() : error
   }
 }
