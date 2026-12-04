@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import type { TaskkillRoot } from '../../git/command-runner/process-capture/spawned-command-tree-kill'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import type { ClientChannel } from 'ssh2'
 import type { AutomationPrecheck } from '../../../shared/automations/automation-definition'
@@ -99,54 +100,27 @@ export function failedPrecheckResult(
   })
 }
 
-export function killLocalPrecheckProcessTree(
+export function killWindowsPrecheckProcessTree(
   child: Pick<ChildProcess, 'pid' | 'kill'> & TaskkillRoot
-): ReturnType<typeof setTimeout> | null {
+): void {
   const pid = child.pid
-  if (!pid) {
+  // An exited root's pid may be reused before close; only the handle kill is safe then.
+  if (
+    !pid ||
+    childProcessHasExited(child) ||
+    !admitSelfInitiatedTreeKill({
+      pid,
+      site: 'automation-precheck-timeout',
+      scope: 'win-taskkill-tree'
+    })
+  ) {
     child.kill()
-    return null
+    return
   }
-
-  if (process.platform === 'win32') {
-    // An exited root's pid may be reused before close; only the handle kill is safe then.
-    if (
-      childProcessHasExited(child) ||
-      !admitSelfInitiatedTreeKill({
-        pid,
-        site: 'automation-precheck-timeout',
-        scope: 'win-taskkill-tree'
-      })
-    ) {
-      child.kill()
-      return null
-    }
-    // Shell prechecks can leave descendants running after the root exits.
-    void runWindowsTaskkillTree(pid, WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS, child).then(
-      (treeEnded) => {
-        if (!treeEnded) {
-          child.kill()
-        }
-      }
-    )
-    return null
-  }
-
-  try {
-    process.kill(-pid, 'SIGTERM')
-  } catch {
-    child.kill()
-  }
-
-  const forceKillTimer = setTimeout(() => {
-    try {
-      process.kill(-pid, 'SIGKILL')
-    } catch {
-      /* Ignore errors from the final best-effort group kill. */
-    }
-  }, 2000)
-  forceKillTimer.unref?.()
-  return forceKillTimer
+  // Shell prechecks can leave descendants running after the root exits.
+  void runWindowsTaskkillTree(pid, WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS, child).then(
+    (treeEnded) => treeEnded || child.kill()
+  )
 }
 
 function runLocalPrecheck(
@@ -161,7 +135,6 @@ function runLocalPrecheck(
     let timedOut = false
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
-    let forceKillTimer: ReturnType<typeof setTimeout> | null = null
 
     const child = spawn(precheck.command, {
       cwd: target.cwd,
@@ -180,10 +153,6 @@ function runLocalPrecheck(
         clearTimeout(timeout)
         timeout = null
       }
-      if (forceKillTimer) {
-        clearTimeout(forceKillTimer)
-        forceKillTimer = null
-      }
       resolve(
         createPrecheckResult({
           precheck,
@@ -197,21 +166,33 @@ function runLocalPrecheck(
       )
     }
 
+    const timeoutError = `Precheck timed out after ${precheck.timeoutSeconds}s.`
+    // Why: close can come before SIGKILL reaches a member that ignored SIGTERM, or never while a
+    // descendant in its own session holds the pipes, so a timed-out POSIX precheck settles on the kill.
+    const posixGroup =
+      process.platform === 'win32' ? null : createPosixGroupTermination(child, () => undefined)
+
     timeout = setTimeout(() => {
       timedOut = true
-      forceKillTimer = killLocalPrecheckProcessTree(child)
-      // Why: on Windows an exited shell's `start /b` orphan holds the pipes and no kill reaches it, whether the
-      // shell exits before the timeout or after its tree kill; POSIX keeps them so the group SIGKILL still runs.
-      if (process.platform === 'win32') {
-        const releasePipes = (): void => {
+      if (posixGroup) {
+        void posixGroup.stop().then(() => {
           child.stdout?.destroy()
           child.stderr?.destroy()
-        }
-        if (childProcessHasExited(child)) {
-          releasePipes()
-        } else {
-          child.once('exit', releasePipes)
-        }
+          settle(null, timeoutError)
+        })
+        return
+      }
+      killWindowsPrecheckProcessTree(child)
+      // Why: on Windows an exited shell's `start /b` orphan holds the pipes and no kill reaches it, whether the
+      // shell exits before the timeout or after its tree kill.
+      const releasePipes = (): void => {
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+      }
+      if (childProcessHasExited(child)) {
+        releasePipes()
+      } else {
+        child.once('exit', releasePipes)
       }
     }, timeoutMs)
 
@@ -221,10 +202,13 @@ function runLocalPrecheck(
       settle(null, error.message)
     })
     child.on('close', (code) => {
-      settle(
-        timedOut || typeof code !== 'number' ? null : code,
-        timedOut ? `Precheck timed out after ${precheck.timeoutSeconds}s.` : null
-      )
+      if (!timedOut) {
+        settle(typeof code === 'number' ? code : null, null)
+      } else if (posixGroup) {
+        posixGroup.close()
+      } else {
+        settle(null, timeoutError)
+      }
     })
   })
 }

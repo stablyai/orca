@@ -1,3 +1,4 @@
+import type { AgentPickerEdit } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentDedicatedChoices } from '../../../../../../../shared/agent-launch/choices/agent-launch-choices'
@@ -88,4 +89,12 @@ export function buildHarnessSwitcherChatEntries(
     ]
   }
   return filtered
+}
+
+/**
+ * Whether a draft edit in another agent's pane is committed, and whether that closes the picker.
+ * Effort is a slider stepped by arrow keys, so no edit here closes it; a model pick or Use does.
+ */
+export function harnessDraftEditCommit(edit: AgentPickerEdit['kind']): { close: boolean } | null {
+  return edit === 'choice' || edit === 'speed' ? { close: false } : null
 }

@@ -6,7 +6,7 @@ import {
 } from './structured-agent-session-provider-switch-commit'
 import {
   filterSupportedSwitchOptions,
-  resolveCompatiblePermissionMode
+  queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
 
 /** Stages the pick of a card the writer just claimed. The delivery loop commits it right before
@@ -29,9 +29,18 @@ export async function stageQueuedStructuredAgentSessionTarget(
   if (!context.deps.resolveSwitchAccountHome) {
     throw new Error(`Could not resolve an account for ${target.agent}.`)
   }
+  const requestedPermissionMode = queuedPickPermissionMode(
+    target.agent,
+    target.permissionMode,
+    record.permissionMode
+  )
   let accountHome: AgentSessionAccountHome
   try {
-    accountHome = await context.deps.resolveSwitchAccountHome(target.agent, record)
+    accountHome = await context.deps.resolveSwitchAccountHome(
+      target.agent,
+      record,
+      requestedPermissionMode
+    )
   } catch {
     throw new Error(`Could not resolve an account for ${target.agent}.`)
   }
@@ -40,7 +49,7 @@ export async function stageQueuedStructuredAgentSessionTarget(
     return false
   }
   const options = filterSupportedSwitchOptions(context.deps.agents, target.agent, target.options)
-  const permissionMode = resolveCompatiblePermissionMode(
+  const permissionMode = queuedPickPermissionMode(
     target.agent,
     target.permissionMode,
     latest.permissionMode

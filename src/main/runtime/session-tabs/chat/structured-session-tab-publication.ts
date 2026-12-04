@@ -139,13 +139,26 @@ export function projectStructuredSessionTab(
     OrcaRuntimeService,
     'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot' | 'reopenClosedMobileSessionTab'
   > &
-    Partial<Pick<OrcaRuntimeService, 'resolveLocalStructuredSessionSnapshotWorktreeId'>>,
+    Partial<
+      Pick<
+        OrcaRuntimeService,
+        | 'resolveLocalStructuredSessionSnapshotWorktreeId'
+        | 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'
+      >
+    >,
   input: StructuredSessionRawPublicationInput,
   emit: (snapshot: RuntimeMobileSessionTabsSnapshot) => void
 ): void {
   const snapshotWorktreeId =
     runtime.resolveLocalStructuredSessionSnapshotWorktreeId?.(input.workspaceId) ??
     input.workspaceId
+  // Hydrate persisted terminals/editors before seeding a first chat snapshot on a windowless host.
+  if (
+    input.eligible?.() !== false &&
+    !runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)?.tabs.length
+  ) {
+    runtime.hydrateHeadlessMobileSessionTabsFromWorkspaceSession?.(snapshotWorktreeId)
+  }
   const existing = runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
   const id =
     input.tabId && isReopenedChatTabId(input.tabId) ? input.tabId : mobileChatTabId(input.sessionId)
