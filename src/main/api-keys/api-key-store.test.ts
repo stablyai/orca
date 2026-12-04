@@ -130,6 +130,40 @@ describe('ApiKeyStore', () => {
     expect(await store.valueWithEntry(id)).toEqual({ ok: false, reason: 'not-found' })
   })
 
+  it('refuses a second env-allowed key that would fill a variable another one fills', async () => {
+    const store = newStore()
+    const first = await store.add({ ...input, envAllowed: true })
+    expect(first.ok).toBe(true)
+    for (const clash of [
+      { name: 'OTHER_KEY', envName: 'WEATHER_KEY' },
+      { name: 'OTHER_KEY', envName: 'WEATHER_KEY_BASE_URL' },
+      { name: 'WEATHER_KEY_BASE_URL' }
+    ]) {
+      expect(await store.add({ ...input, ...clash, envAllowed: true })).toMatchObject({
+        ok: false,
+        reason: 'duplicate',
+        message: expect.stringMatching(/WEATHER_KEY.* goes in the env variable WEATHER_KEY/)
+      })
+    }
+    // A key kept out of env fills no variable, and an edit doesn't clash with the key's own copy.
+    const second = await store.add({ ...input, name: 'OTHER_KEY', envName: 'WEATHER_KEY' })
+    expect(second.ok).toBe(true)
+    const { value: _value, note: _note, ...fields } = input
+    const id = second.ok ? second.entry.id : ''
+    expect(
+      await store.update({
+        ...fields,
+        id,
+        name: 'OTHER_KEY',
+        envName: 'WEATHER_KEY',
+        envAllowed: true
+      })
+    ).toMatchObject({ ok: false, reason: 'duplicate' })
+    const firstId = first.ok ? first.entry.id : ''
+    const edited = await store.update({ ...fields, id: firstId, envAllowed: true, note: 'n' })
+    expect(edited.ok).toBe(true)
+  })
+
   it('refuses a save checked against a copy whose reach changed since, and keeps the newer one', async () => {
     const store = newStore()
     const added = await store.add(input)

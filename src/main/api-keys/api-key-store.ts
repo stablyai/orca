@@ -29,7 +29,7 @@ import {
   unsealApiKeyValue,
   type ApiKeyVaultFile
 } from './api-key-vault-file'
-import { sameApiKeyReach, withoutAskAccess } from './api-key-reach'
+import { apiKeyNameTaken, sameApiKeyReach, withoutAskAccess } from './api-key-reach'
 
 /** Today's count after a use was counted, or the count that is already at the key's limit. */
 export type ApiKeyUseCount =
@@ -135,12 +135,9 @@ export class ApiKeyStore {
       return { ok: false, reason: 'invalid', message: valueProblem }
     }
     const fields = checked.fields
-    if (read.value.entries.some((entry) => entry.name === fields.name)) {
-      return {
-        ok: false,
-        reason: 'duplicate',
-        message: `A key named ${fields.name} already exists.`
-      }
+    const taken = apiKeyNameTaken(read.value.entries, null, fields)
+    if (taken) {
+      return { ok: false, reason: 'duplicate', message: taken }
     }
     const id = this.newId()
     const sealed = sealApiKeyValue('api-key', id, input.value)
@@ -204,12 +201,9 @@ export class ApiKeyStore {
       return { ok: false, reason: 'invalid', message: checked.message }
     }
     const fields = checked.fields
-    if (read.value.entries.some((entry) => entry.id !== input.id && entry.name === fields.name)) {
-      return {
-        ok: false,
-        reason: 'duplicate',
-        message: `A key named ${fields.name} already exists.`
-      }
+    const taken = apiKeyNameTaken(read.value.entries, input.id, fields)
+    if (taken) {
+      return { ok: false, reason: 'duplicate', message: taken }
     }
     const values = { ...read.value.values }
     if (input.value !== undefined) {

@@ -1,5 +1,9 @@
 import type { ApiKeyEntry, ApiKeyFields } from '../../shared/api-keys/api-keys-types'
-import { apiKeyEnvName, checkApiKeyFields } from '../../shared/api-keys/api-key-validation'
+import {
+  apiKeyEnvName,
+  apiKeyEnvVariables,
+  checkApiKeyFields
+} from '../../shared/api-keys/api-key-validation'
 import { apiKeyLimitsWidened } from '../../shared/api-keys/api-key-use-limits'
 
 /** `ask` is the default, so it is stored as absent, as saved logins store it. */
@@ -11,6 +15,30 @@ export function withoutAskAccess<T extends { agentAccess: { mode: string } }>(
   }
   const { agentAccess: _ask, ...rest } = fields
   return rest
+}
+
+/**
+ * Why a key saved as `fields` (with `id` when it is an edit) can't sit beside `entries`: another key
+ * has its name, or both are env-allowed and would fill the same variable (one's own or `_BASE_URL`
+ * one), so a program's environment could hold only one of them. Null when it can.
+ */
+export function apiKeyNameTaken(
+  entries: readonly ApiKeyEntry[],
+  id: string | null,
+  fields: Pick<ApiKeyFields, 'name' | 'envAllowed' | 'envName'>
+): string | null {
+  const others = entries.filter((entry) => entry.id !== id)
+  if (others.some((entry) => entry.name === fields.name)) {
+    return `A key named ${fields.name} already exists.`
+  }
+  const mine: string[] = fields.envAllowed ? apiKeyEnvVariables(fields) : []
+  for (const other of others.filter((entry) => entry.envAllowed)) {
+    const shared = apiKeyEnvVariables(other).find((variable) => mine.includes(variable))
+    if (shared) {
+      return `The key ${other.name} already goes in the env variable ${shared}. Give this key another env name.`
+    }
+  }
+  return null
 }
 
 /**
