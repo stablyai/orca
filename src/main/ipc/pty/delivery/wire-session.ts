@@ -130,6 +130,7 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     session.clearPendingPtyData()
     session.pendingOverflowMarkedPtys.clear()
     session.rendererDeliveryRestoreNeededPtys.clear()
+    session.announcedSpawnedIncarnationByPty.clear()
     // Hold sends until the replacement dispatcher exists, or dropped sends recreate permanent debt.
     session.rendererPtyDispatcherReady = false
     // Recover if the readiness handshake never arrives; a real handshake cancels the watchdog.
