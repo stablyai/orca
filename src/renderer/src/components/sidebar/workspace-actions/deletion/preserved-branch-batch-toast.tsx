@@ -35,11 +35,18 @@ function PreservedBranchBatchToastCard({
     '{{count}} workspaces removed',
     { count: workspaceCount, defaultValue_one: '{{count}} workspace removed' }
   )
-  const branchesToReview = t(
-    'auto.components.sidebar.preserved.branch.batch.toast.branchesToReview',
-    '{{count}} branches to review',
-    { count: branches.length, defaultValue_one: '{{count}} branch to review' }
-  )
+  const branchesLine =
+    actionableCount > 0
+      ? t(
+          'auto.components.sidebar.preserved.branch.batch.toast.branchesToReview',
+          '{{count}} branches to review',
+          { count: actionableCount, defaultValue_one: '{{count}} branch to review' }
+        )
+      : t(
+          'auto.components.sidebar.preserved.branch.batch.toast.0e0379f24a',
+          '{{count}} branches kept',
+          { count: branches.length, defaultValue_one: '{{count}} branch kept' }
+        )
 
   return (
     <div
@@ -53,7 +60,7 @@ function PreservedBranchBatchToastCard({
             {removedWorkspaces}
           </span>
           <span className="block text-sm leading-5 font-semibold text-popover-foreground [overflow-wrap:anywhere]">
-            {branchesToReview}
+            {branchesLine}
           </span>
         </div>
         {actionableCount > 0 ? (

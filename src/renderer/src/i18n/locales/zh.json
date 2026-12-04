@@ -7891,7 +7891,10 @@
                 "d42f1f14e0_one": "重试 {{count}} 分支",
                 "d42f1f14e0_other": "重试 {{count}} 分支",
                 "cea24c2b7d": "{{count}} 工作区已删除",
-                "d42f1f14e0": "重试 {{count}} 分支"
+                "d42f1f14e0": "重试 {{count}} 分支",
+                "0e0379f24a_one": "保留 {{count}} 分支",
+                "0e0379f24a_other": "保留 {{count}} 分支",
+                "0e0379f24a": "保留 {{count}} 分支"
               }
             }
           }

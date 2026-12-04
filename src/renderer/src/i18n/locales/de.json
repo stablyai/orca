@@ -8716,7 +8716,10 @@
                 "d42f1f14e0_one": "Für {{count}} Branch erneut versuchen",
                 "d42f1f14e0_other": "Für {{count}} Branches erneut versuchen",
                 "cea24c2b7d": "{{count}} Arbeitsbereiche entfernt",
-                "d42f1f14e0": "Für {{count}} Branches erneut versuchen"
+                "d42f1f14e0": "Für {{count}} Branches erneut versuchen",
+                "0e0379f24a_one": "{{count}} Branch beibehalten",
+                "0e0379f24a_other": "{{count}} Branches beibehalten",
+                "0e0379f24a": "{{count}} Branches beibehalten"
               }
             }
           }

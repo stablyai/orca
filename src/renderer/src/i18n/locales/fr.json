@@ -8493,7 +8493,11 @@
                 "d42f1f14e0_other": "Réessayer {{count}} branches",
                 "d42f1f14e0_many": "Réessayer {{count}} branches",
                 "cea24c2b7d": "{{count}} espaces de travail supprimés",
-                "d42f1f14e0": "Réessayer {{count}} branches"
+                "d42f1f14e0": "Réessayer {{count}} branches",
+                "0e0379f24a_one": "{{count}} branche conservée",
+                "0e0379f24a_other": "{{count}} branches conservées",
+                "0e0379f24a_many": "{{count}} branches conservées",
+                "0e0379f24a": "{{count}} branches conservées"
               }
             }
           }

@@ -13791,7 +13791,11 @@
                 "d42f1f14e0_other": "Tentar Novamente {{count}} Branches",
                 "cea24c2b7d": "{{count}} espaços de trabalho removidos",
                 "d42f1f14e0": "Tentar {{count}} Branches Novamente",
-                "d42f1f14e0_many": "Tentar Novamente {{count}} Branches"
+                "d42f1f14e0_many": "Tentar Novamente {{count}} Branches",
+                "0e0379f24a_one": "{{count}} branch mantida",
+                "0e0379f24a_other": "{{count}} branches mantidas",
+                "0e0379f24a_many": "{{count}} branches mantidas",
+                "0e0379f24a": "{{count}} branches mantidas"
               }
             }
           }

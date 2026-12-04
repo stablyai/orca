@@ -9083,7 +9083,10 @@
                 "d42f1f14e0": "Retry {{count}} Branches",
                 "branchesToReview_one": "{{count}} branch to review",
                 "branchesToReview_other": "{{count}} branches to review",
-                "review": "Review"
+                "review": "Review",
+                "0e0379f24a_one": "{{count}} branch kept",
+                "0e0379f24a_other": "{{count}} branches kept",
+                "0e0379f24a": "{{count}} branches kept"
               }
             }
           }
