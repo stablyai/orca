@@ -4,6 +4,9 @@
     "composite": false,
     "incremental": false,
     "noEmit": false,
+    // Why: this pass only emits declarations. tc:node (tsconfig.node.json) already checks every
+    // source here, and a second full check of the desktop graph is what the CI runner has no memory for.
+    "noCheck": true,
     "noEmitOnError": true,
     "declaration": true,
     "emitDeclarationOnly": true,

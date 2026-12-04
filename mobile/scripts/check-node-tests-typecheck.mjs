@@ -26,8 +26,7 @@ const LEAKED_NATIVE_GLOBALS = [
   /\/expo\/types\/metro-require\.d\.ts$/
 ]
 const toPosix = (filePath) => filePath.replaceAll('\\', '/')
-// Each checker holds its own copy of the types it resolves, so more of them than cores costs memory
-// and buys no time: with eight, the 4-core CI runner shut down during this check.
+// More checkers than cores buy no time, and each holds its own copy of the types it resolves.
 const CHECKERS = String(Math.min(8, os.availableParallelism()))
 
 // The test bodies are the roots of the node test config, so no second list names them.
