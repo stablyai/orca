@@ -167,6 +167,7 @@ describe('ACP session_info_update title sync', () => {
     notifyTitle({ title: 'Renamed Session' })
     notifyTitle({ title: '   ' })
     notifyTitle({ title: null })
+    notifyTitle({ title: 'Renamed Session' })
     notifyTitle({ title: 'Subagent Title' }, CHILD_SESSION)
 
     notifyTitle({ title: 'Second Title' })
