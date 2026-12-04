@@ -63,13 +63,15 @@ export function useNativeChatHarnessSwitch(args: {
   const supported = target.kind === 'local' || remoteSupported
   // Why the draft: the pick must outlive remounts and restarts until a send carries it.
   const scopeKey = structuredAgentSessionDraftScopeKey(sessionId)
+  // Unreleased or unsupported, nothing reads a pick, so typing never wakes this hook.
+  const watchesPick = supported && isAgentSessionProviderSwitchReleased()
   const subscribe = useCallback(
-    (listener: () => void) => subscribeToNativeChatComposerDraft(scopeKey, listener),
-    [scopeKey]
+    (listener: () => void) =>
+      watchesPick ? subscribeToNativeChatComposerDraft(scopeKey, listener) : () => {},
+    [scopeKey, watchesPick]
   )
-  const picked = useSyncExternalStore(
-    subscribe,
-    () => readNativeChatComposerDraft(scopeKey).targetSelection
+  const picked = useSyncExternalStore(subscribe, () =>
+    watchesPick ? readNativeChatComposerDraft(scopeKey).targetSelection : undefined
   )
 
   const switchTo = useCallback(
