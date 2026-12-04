@@ -4,6 +4,7 @@ import type { ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
 import type { ApiKeyAgentDeps } from './api-key-agent'
 import { ENTRIES, entry, setup, terminalAgent, VALUES } from './api-key-agent.test-fixtures'
 import {
+  API_KEY_RUN_NOT_RECORDED_DETAIL,
   apiKeyEnvForBotLaunch,
   apiKeyEnvForRun,
   endApiKeyRun,
@@ -133,10 +134,31 @@ describe('apiKeyEnvForRun', () => {
     expect(run.env.ASK_BASE_URL.startsWith(`${origin}/`)).toBe(true)
     expect(run.env.ASK_BASE_URL.split('/')[3]).not.toBe(run.env.ALLOW_BASE_URL.split('/')[3])
     expect(noValueIn(JSON.stringify(run))).toEqual([])
-    expect(audit).toHaveLength(2)
+    expect(audit).toHaveLength(4)
     expect(audit[0]).toMatchObject({ action: 'key-env', launch: 'keys-run', program: 'node' })
-    expect(audit.map((line) => line.result)).toEqual(['granted', 'granted'])
+    expect(audit.map((line) => [line.keyName, line.result])).toEqual([
+      ['ASK', 'started'],
+      ['ALLOW', 'started'],
+      ['ASK', 'granted'],
+      ['ALLOW', 'granted']
+    ])
+    expect(audit[2]?.useId).toBe(audit[0]?.useId)
+    expect(audit[3]?.useId).toBe(audit[1]?.useId)
+    expect(audit[0]?.useId).not.toBe(audit[1]?.useId)
     expect(JSON.stringify(audit)).not.toContain('--token=abc')
+  })
+
+  it('makes no grant, and the program does not run, when the started lines cannot be written', async () => {
+    const fake = setup()
+    fake.breakAudit()
+    const gateway = gatewayFor(fake.deps)
+    const add = vi.spyOn(gateway.grants, 'add')
+    const run = await apiKeyEnvForRun(fake.deps, gateway, terminalAgent, {
+      keys: ['ASK', 'ALLOW'],
+      command: ['node']
+    })
+    expect(run).toEqual({ status: 'failed', detail: API_KEY_RUN_NOT_RECORDED_DETAIL })
+    expect(add).not.toHaveBeenCalled()
   })
 
   it('makes no grant when the person declines, and refuses a key kept from programs unasked', async () => {
@@ -159,7 +181,7 @@ describe('apiKeyEnvForRun', () => {
     expect(kept.decide).not.toHaveBeenCalled()
   })
 
-  it('records no grant for a run that failed partway, and ends the grants it made', async () => {
+  it('records every key of a run that failed partway as failed, and ends the grants it made', async () => {
     const fake = setup()
     const gateway = gatewayFor(fake.deps)
     const realAdd = gateway.grants.add.bind(gateway.grants)
@@ -176,7 +198,12 @@ describe('apiKeyEnvForRun', () => {
       command: ['node']
     })
     expect(run.status).toBe('failed')
-    expect(fake.audit.map((line) => [line.keyName, line.result])).toEqual([['ALLOW', 'failed']])
+    expect(fake.audit.map((line) => [line.keyName, line.result])).toEqual([
+      ['ASK', 'started'],
+      ['ALLOW', 'started'],
+      ['ASK', 'failed'],
+      ['ALLOW', 'failed']
+    ])
     const first = made[0]
     expect(first).not.toBeNull()
     expect(first && gateway.grants.live(first.token)).toBeNull()
@@ -215,6 +242,25 @@ describe('apiKeyEnvForBotLaunch', () => {
     const second = await apiKeyEnvForBotLaunch(deps, gateway, { botId: 'bot-1', sessionId: 's1' })
     expect(gateway.grants.live(tokenOf(first))).toBeNull()
     expect(gateway.grants.live(tokenOf(second))).not.toBeNull()
+  })
+
+  it('records a started line before each grant, and grants nothing when it cannot be written', async () => {
+    const fake = setup()
+    const gateway = gatewayFor(fake.deps)
+    const add = vi.spyOn(gateway.grants, 'add')
+    await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's1' })
+    expect(fake.audit.map((line) => [line.keyName, line.result])).toEqual([
+      ['ALLOW', 'started'],
+      ['ALLOW', 'granted']
+    ])
+    expect(fake.audit[1]?.useId).toBe(fake.audit[0]?.useId)
+
+    fake.breakAudit()
+    add.mockClear()
+    expect(
+      await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's2' })
+    ).toEqual({})
+    expect(add).not.toHaveBeenCalled()
   })
 })
 
