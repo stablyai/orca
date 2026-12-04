@@ -53,7 +53,11 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Save a remote Orca runtime environment from a pairing code',
     usage: 'orca environment add --name <name> --pairing-code <code> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'pairing-code', 'name'],
-    examples: ['orca environment add --name work-laptop --pairing-code orca://pair?code=...']
+    notes: [
+      'Run it on the Orca that should use the other one, such as an `orca serve` server with no window. Make the code on the other Orca with `orca pair`, or in Settings → Remote Orca Servers → Share this computer.',
+      'Quote the code: unquoted, a shell such as zsh reads its ? as a file pattern.'
+    ],
+    examples: ['orca environment add --name work-laptop --pairing-code "orca://pair?code=..."']
   },
   {
     path: ['environment', 'list'],
