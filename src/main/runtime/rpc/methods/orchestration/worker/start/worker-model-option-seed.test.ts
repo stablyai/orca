@@ -227,6 +227,20 @@ it.each<Scenario>([
       }
     },
     expected: { model: 'gemini-4-neon-medium', permissionMode: 'full-access' }
+  },
+  {
+    name: 'DSH --model and --effort seed structured chat workers directly',
+    agent: 'dsh',
+    model: 'deepseek-official/deepseek-v4-flash',
+    effort: 'max',
+    settings: {
+      nativeChatPermissionMode: 'full-access'
+    },
+    expected: {
+      model: 'deepseek-official/deepseek-v4-flash',
+      effort: 'max',
+      permissionMode: 'full-access'
+    }
   }
 ])('$name', async (scenario) => {
   const { db, runtime } = createWorkerReleaseFixture()
