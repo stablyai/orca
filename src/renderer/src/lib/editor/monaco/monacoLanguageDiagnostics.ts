@@ -6,9 +6,13 @@ import { delayUnlessAborted } from '../../../../../shared/concurrency/abort-awar
 const MARKER_OWNER = 'orca-language-diagnostics'
 const LINT_MARKER_OWNER = 'orca-project-lint'
 const DIAGNOSTICS_DELAY_MS = 300
-const LINT_RETRY_DELAY_MS = 1_000
+const DIAGNOSTICS_RETRY_DELAY_MS = 1_000
+const MAX_TYPE_CHECK_RETRIES = 2
 
-type DiagnosticItems = Extract<LanguageNavigationResult, { kind: 'diagnostics' }>['items']
+type DiagnosticItems = Exclude<
+  Extract<LanguageNavigationResult, { kind: 'diagnostics' }>['items'],
+  'unavailable'
+>
 
 export function installMonacoLanguageDiagnostics(
   monaco: typeof Monaco,
@@ -63,6 +67,7 @@ export function installMonacoLanguageDiagnostics(
     model: Monaco.editor.ITextModel,
     signal: AbortSignal
   ): Promise<void> => {
+    let typeCheckRetries = 0
     while (!signal.aborted && !model.isDisposed() && model.isAttachedToEditor()) {
       const result = await query(model, signal)
       if (signal.aborted || model.isDisposed()) {
@@ -72,12 +77,18 @@ export function installMonacoLanguageDiagnostics(
         clearMarkers(model)
         return
       }
-      setMarkers(model, MARKER_OWNER, result.items)
+      if (result.items !== 'unavailable') {
+        setMarkers(model, MARKER_OWNER, result.items)
+        typeCheckRetries = 0
+      }
       if (result.lint !== 'pending') {
         setMarkers(model, LINT_MARKER_OWNER, result.lint ?? [])
-        return
+        if (result.items !== 'unavailable' || typeCheckRetries >= MAX_TYPE_CHECK_RETRIES) {
+          return
+        }
+        typeCheckRetries++
       }
-      await delayUnlessAborted(LINT_RETRY_DELAY_MS, signal)
+      await delayUnlessAborted(DIAGNOSTICS_RETRY_DELAY_MS, signal)
     }
   }
 

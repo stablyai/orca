@@ -33,7 +33,6 @@ export class LanguageServerDocumentSync {
   private readonly documents = new Map<string, OpenDocument>()
   private openClose = false
   private change: 0 | 1 | 2 = 0
-  private nextVersion = 0
 
   constructor(
     private readonly root: string,
@@ -46,6 +45,11 @@ export class LanguageServerDocumentSync {
     const change = options?.change ?? sync
     this.change = change === 1 || change === 2 ? change : 0
     this.openClose = options ? options.openClose === true : this.change !== 0
+    if (!this.openClose && this.change !== 0) {
+      throw new Error(
+        'Language server requires document changes without open and close notifications'
+      )
+    }
   }
 
   clear(): void {
@@ -58,13 +62,6 @@ export class LanguageServerDocumentSync {
     sourceLanguage: string,
     signal: AbortSignal
   ): Promise<void> {
-    if (!this.openClose && this.change === 0) {
-      const source = input.documents.find(({ relativePath }) => relativePath === input.relativePath)
-      if (source && source.text !== (await readDocumentText(sourceUri, signal))) {
-        throw new Error('Language server cannot synchronize unsaved text')
-      }
-      return
-    }
     const next = new Map<string, Pick<LanguageNavigationDocument, 'text' | 'languageId'>>()
     for (let offset = 0; offset < input.documents.length; offset += DOCUMENT_PATH_CONCURRENCY) {
       throwIfSignalAborted(signal)
@@ -79,6 +76,9 @@ export class LanguageServerDocumentSync {
             doc.relativePath === input.relativePath
               ? sourceUri
               : await workspaceDocumentUri(this.root, doc.relativePath)
+          if (!this.openClose && (!uri || doc.text !== (await readDocumentText(uri, signal)))) {
+            throw new Error('Language server cannot synchronize unsaved text')
+          }
           return uri ? { uri, doc } : null
         })
       )
@@ -88,6 +88,9 @@ export class LanguageServerDocumentSync {
         }
       }
     }
+    if (!this.openClose) {
+      return
+    }
     if (!next.has(sourceUri)) {
       next.set(sourceUri, {
         text: await readDocumentText(sourceUri, signal),
@@ -95,54 +98,47 @@ export class LanguageServerDocumentSync {
       })
     }
     throwIfSignalAborted(signal)
+    if (
+      this.change === 0 &&
+      [...next].some(([uri, doc]) => {
+        const previous = this.documents.get(uri)
+        return previous?.languageId === doc.languageId && previous.text !== doc.text
+      })
+    ) {
+      throw new Error('Language server cannot synchronize unsaved text')
+    }
     for (const [uri, previous] of this.documents) {
       if (next.get(uri)?.languageId !== previous.languageId) {
-        if (this.openClose) {
-          this.connection.notify('textDocument/didClose', { textDocument: { uri } })
-        } else {
-          const text = await readDocumentText(uri, signal).catch(() => undefined)
-          throwIfSignalAborted(signal)
-          if (text !== undefined) {
-            await this.syncDocument(uri, { languageId: previous.languageId, text }, signal)
-          }
-        }
+        this.connection.notify('textDocument/didClose', { textDocument: { uri } })
         this.documents.delete(uri)
         this.publishedDiagnostics?.close(uri)
       }
     }
     for (const [uri, doc] of next) {
-      await this.syncDocument(uri, doc, signal)
-    }
-    if (this.change === 0 && this.documents.get(sourceUri)?.text !== next.get(sourceUri)?.text) {
-      throw new Error('Language server cannot synchronize unsaved text')
+      this.syncDocument(uri, doc)
     }
   }
 
-  private async syncDocument(
+  private syncDocument(
     uri: string,
-    doc: Pick<LanguageNavigationDocument, 'text' | 'languageId'>,
-    signal: AbortSignal
-  ): Promise<void> {
-    throwIfSignalAborted(signal)
+    doc: Pick<LanguageNavigationDocument, 'text' | 'languageId'>
+  ): void {
     const previous = this.documents.get(uri)
-    if (doc.text === previous?.text || (previous && this.change === 0)) {
+    if (doc.text === previous?.text) {
       return
     }
-    const version = this.openClose ? (previous?.version ?? -1) + 1 : this.nextVersion++
+    const version = (previous?.version ?? -1) + 1
     const { text, languageId } = doc
-    if (!previous && this.openClose) {
+    if (!previous) {
       this.publishedDiagnostics?.expect(uri, version, true)
       this.connection.notify('textDocument/didOpen', {
         textDocument: { uri, version, text, languageId }
       })
     } else {
-      const previousText =
-        this.change === 2 ? (previous?.text ?? (await readDocumentText(uri, signal))) : undefined
-      throwIfSignalAborted(signal)
       const range =
-        previousText === undefined
-          ? undefined
-          : { start: { line: 0, character: 0 }, end: documentEnd(previousText) }
+        this.change === 2
+          ? { start: { line: 0, character: 0 }, end: documentEnd(previous.text) }
+          : undefined
       this.publishedDiagnostics?.expect(uri, version, false)
       this.connection.notify('textDocument/didChange', {
         textDocument: { uri, version },

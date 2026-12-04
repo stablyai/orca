@@ -111,7 +111,7 @@ export const languageNavigationResultSchema = lazyZodSchema(() =>
     }),
     z.strictObject({
       kind: z.literal('diagnostics'),
-      items: diagnosticItems,
+      items: z.union([diagnosticItems, z.literal('unavailable')]),
       lint: z.union([diagnosticItems, z.literal('pending')]).optional()
     }),
     z.strictObject({ kind: z.literal('unavailable') })

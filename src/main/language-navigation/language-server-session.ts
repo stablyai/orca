@@ -15,7 +15,8 @@ const INITIALIZE_TIMEOUT_MS = 10_000
 const QUERY_TIMEOUT_MS = 25_000
 
 export type LanguageServerQueryResult =
-  | Extract<LanguageNavigationResult, { kind: 'ok' | 'diagnostics' }>
+  | Extract<LanguageNavigationResult, { kind: 'ok' }>
+  | { kind: 'diagnostics'; items: Awaited<ReturnType<typeof pullLanguageDiagnostics>> }
   | { kind: 'diagnostics-pending' }
 
 export class LanguageServerSession {

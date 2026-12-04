@@ -62,7 +62,7 @@ export async function queryWorkspaceLanguageNavigation(
   if (types?.kind !== 'diagnostics' && !lint) {
     return LANGUAGE_NAVIGATION_UNAVAILABLE
   }
-  const items = types?.kind === 'diagnostics' ? types.items : []
+  const items = types?.kind === 'diagnostics' ? types.items : 'unavailable'
   if (lint?.kind === 'diagnostics-pending') {
     return { kind: 'diagnostics', items, lint: 'pending' }
   }

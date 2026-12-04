@@ -33,7 +33,6 @@ type SessionEntry = {
   lifetime: AbortController
   queue: Promise<unknown>
   pending: number
-  stale: boolean
   idleTimer?: ReturnType<typeof setTimeout>
 }
 
@@ -72,9 +71,6 @@ export class LanguageNavigationService {
     // Serialize full document snapshots with their query so two views can't mix draft versions.
     const result = session.queue.then(async () => {
       const server = await waitForPromiseWithSignal(session.ready, combined)
-      if (session.stale) {
-        throw new Error('Language server index is stale')
-      }
       return server.query(input, combined)
     })
     session.queue = result.then(
@@ -114,7 +110,7 @@ export class LanguageNavigationService {
     input: LanguageNavigationServiceQuery
   ): SessionEntry {
     const previous = this.sessions.get(key)
-    if (previous?.signature === signature && !previous.stale) {
+    if (previous?.signature === signature) {
       this.sessions.delete(key)
       this.sessions.set(key, previous)
       return previous
@@ -142,13 +138,12 @@ export class LanguageNavigationService {
           void this.closeEntry(key, entry, false, error)
         },
         () => {
-          entry.stale = true
+          void this.closeEntry(key, entry, false, new Error('Language server index is stale'))
         }
       ),
       lifetime,
       queue: Promise.resolve(),
-      pending: 0,
-      stale: false
+      pending: 0
     }
     this.sessions.set(key, entry)
     void entry.ready.catch(() => {
