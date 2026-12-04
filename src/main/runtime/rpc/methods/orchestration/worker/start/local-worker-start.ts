@@ -1,5 +1,5 @@
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
-import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
+import { resolveLocalWorkerStartLaunch } from './launch/worker-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type {

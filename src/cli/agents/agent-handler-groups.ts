@@ -16,7 +16,7 @@ export const AGENT_HANDLER_GROUPS: readonly HandlerGroup[] = [
   ...(AGENT_HOOK_CONSENT_ACTIVE ? [AGENT_HOOK_QUESTION_GROUP] : []),
   {
     name: 'agent-launch',
-    keys: ['agent launch'],
+    keys: ['agent launch', 'agent resume'],
     load: async () => (await import('./agent-launch.js')).AGENT_LAUNCH_HANDLERS
   },
   {

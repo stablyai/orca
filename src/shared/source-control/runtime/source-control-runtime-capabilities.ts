@@ -32,6 +32,7 @@ export const GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE =
 // Kept for pre-#50123 clients; v1.4.286 also advertised it while retiring agy -p, so do not gate on it.
 export const ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY =
   'git.antigravity-configured-model.v1' as const
+export const DOUBAO_SSH_MODEL_DISCOVERY_CAPABILITY = 'git.doubao-ssh-model-discovery.v1' as const
 // Hosts with this capability execute Antigravity headless text generation rather than falling back.
 export const ANTIGRAVITY_HEADLESS_GENERATION_RUNTIME_CAPABILITY =
   'git.antigravity-headless-generation.v1' as const
@@ -49,6 +50,7 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY,
   HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY,
+  DOUBAO_SSH_MODEL_DISCOVERY_CAPABILITY,
   ANTIGRAVITY_HEADLESS_GENERATION_RUNTIME_CAPABILITY,
   GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,

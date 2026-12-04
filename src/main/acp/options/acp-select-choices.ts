@@ -102,6 +102,18 @@ export function acpSelectByCategory(
   return option?.type === 'select' ? option : null
 }
 
+/** With no category, the dedicated permission option is identified by ID. */
+export function acpPermissionSelect(
+  options: readonly SessionConfigOption[],
+  config: AcpDialect['permissionConfig']
+): SelectOption | null {
+  if (!config || config.category) {
+    return acpSelectByCategory(options, config?.category ?? 'mode')
+  }
+  const option = options.find((entry) => entry.id === config.defaultId)
+  return option?.type === 'select' ? option : null
+}
+
 /** An agent may list an on/off thinking switch beside its effort levels; effort is the longer menu. */
 export function acpEffortOption(options: readonly SessionConfigOption[]): SelectOption | null {
   let effort: SelectOption | null = null

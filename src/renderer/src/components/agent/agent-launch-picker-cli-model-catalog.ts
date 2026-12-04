@@ -11,8 +11,15 @@ import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-generation-client'
 
 /** Agents with no structured chat have no host model catalog, so they list models through their CLI. */
-export function agentPickerListsCliModels(entry: Pick<AgentPickerEntry, 'agent'>): boolean {
+export function agentPickerListsCliModels(
+  entry: Pick<AgentPickerEntry, 'agent'>,
+  connectionId?: string
+): boolean {
+  if (connectionId && entry.agent === 'doubao') {
+    return getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
+  }
   return (
+    !connectionId &&
     !isNativeChatAgent(entry.agent) &&
     getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
   )
@@ -20,13 +27,25 @@ export function agentPickerListsCliModels(entry: Pick<AgentPickerEntry, 'agent'>
 
 export async function readAgentPickerCliModelCatalog(
   agent: AgentPickerEntry['agent'],
-  runtime: RuntimeGitContext
+  runtime: RuntimeGitContext,
+  signal?: AbortSignal
 ): Promise<AgentSessionModelCatalogResult> {
   const catalog = getAgentSessionOptionCatalog(agent)
   if (!catalog) {
     return { origin: 'unknown' }
   }
-  const result = await discoverRuntimeCommitMessageModels(runtime, agent)
+  const result = await discoverRuntimeCommitMessageModels(runtime, agent, signal)
+  if (agent === 'doubao') {
+    if (!result.success) {
+      if (result.unavailable) {
+        return { origin: 'unknown', unavailable: result.unavailable }
+      }
+      throw Object.assign(new Error(result.error), { code: result.code })
+    }
+    if (result.catalogOrigin === 'probe' && !result.models.length) {
+      return { origin: 'probe', models: [], fetchedAt: Date.now() }
+    }
+  }
   // Only a real listing may replace the seed: the picker retires saved picks missing from it.
   const discovered =
     result.success && result.catalogOrigin === 'probe'

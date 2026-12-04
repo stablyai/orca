@@ -136,7 +136,9 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillSourceOwner: 'codebuddy'
   },
   // DSH ACP exposes no slash command protocol; prompts go directly to the model.
-  dsh: null
+  dsh: null,
+  // Doubao ACP exposes its own session commands; Orca does not scan separate skill folders for it.
+  doubao: null
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

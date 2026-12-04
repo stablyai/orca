@@ -1,3 +1,4 @@
+import { readDoubaoModelList } from '../../../shared/agent-session/options/model-catalog/doubao-model-list-probe'
 import { buildClaudeModelListArgs } from '../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import type { CommitMessageModel } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
@@ -47,6 +48,15 @@ export function finalizeModelDiscoveryOutput(
       error: formatAgentCliFailureMessage(spec.label, stdout, stderr, code)
     }
   }
+  if (spec.id === 'doubao') {
+    const listed = readDoubaoModelList(stdout) ?? readDoubaoModelList(stderr)
+    if (!listed) {
+      return { success: false, error: 'Could not read the Doubao model list.' }
+    }
+    return listed.length
+      ? discoveredModelsResult(spec, listed)
+      : staticModelDiscoveryResult(spec, [], spec.defaultModelId, 'probe')
+  }
   const parse =
     spec.modelDiscovery && 'parse' in spec.modelDiscovery ? spec.modelDiscovery.parse : null
   let models = parse?.(stdout) ?? []
@@ -81,7 +91,7 @@ export function discoveredModelsResult(
   const defaultModelId =
     spec.defaultModelId === 'default' || models.some((model) => model.id === spec.defaultModelId)
       ? spec.defaultModelId
-      : models[0].id
+      : (models.find((model) => model.isDefault)?.id ?? models[0].id)
   return staticModelDiscoveryResult(spec, models, defaultModelId, 'probe')
 }
 

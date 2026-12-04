@@ -274,6 +274,12 @@ export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder 
   }
 })
 
+// Doubao rebuilds its system prompt from the folder's AGENTS.md at every start, reopens included.
+export const deliverDoubaoInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, 'AGENTS.md', 'Doubao', text)
+  return {}
+})
+
 async function instructionsRoot(dataDirectory: string, sessionId: string): Promise<string> {
   const root = join(dataDirectory, 'acp-instructions')
   await clearEarlierRunsOnce(root, sessionId, (path) => rm(path, { recursive: true, force: true }))

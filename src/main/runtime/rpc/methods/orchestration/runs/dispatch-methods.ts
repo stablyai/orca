@@ -164,7 +164,12 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: orcaSessionIdOrHandle(to, db),
         devMode: params.devMode,
-        ...resolveDispatchCliTarget(runtime.getTerminalOrchestrationCliTarget(to), observedAgent)
+        ...resolveDispatchCliTarget(
+          runtime.getTerminalOrchestrationCliTarget(to),
+          observedAgent,
+          undefined,
+          to
+        )
       })
 
       let injected = false

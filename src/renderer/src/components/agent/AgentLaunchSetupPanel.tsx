@@ -24,7 +24,7 @@ import {
   CommandGroup,
   CommandItem
 } from '@/components/ui/command'
-import { Button } from '@/components/ui/button'
+import { AgentCatalogStatus } from './AgentCatalogStatus'
 import { useTranslate } from '@/i18n/use-translate'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -286,22 +286,14 @@ export function AgentLaunchSetupPanel({
         ) : (
           <CommandList className="max-h-56 min-h-0 scroll-py-0" data-focus-behavior="page">
             {catalogMessage && !searching ? (
-              <div
-                className="flex items-center gap-2 px-2.5 py-2 text-xs text-muted-foreground"
-                role="status"
-              >
-                <span className="min-w-0 flex-1">{catalogMessage}</span>
-                {state.catalogRetryable && ownerKey ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => retryAgentPickerCatalog(ownerKey, entry.agent)}
-                  >
-                    {t('agentPicker.retryModels', 'Retry')}
-                  </Button>
-                ) : null}
-              </div>
+              <AgentCatalogStatus
+                message={catalogMessage}
+                onRetry={
+                  state.catalogRetryable && ownerKey
+                    ? () => retryAgentPickerCatalog(ownerKey, entry.agent)
+                    : undefined
+                }
+              />
             ) : null}
             {searching && !results.length && !agentResults.length && !choiceResults.length ? (
               <div className="flex h-9 items-center px-2.5 text-xs text-muted-foreground">
