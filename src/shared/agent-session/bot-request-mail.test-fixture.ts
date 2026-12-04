@@ -48,10 +48,11 @@ export function botRequestMailFixture({
   const payload = notes ?? JSON.stringify({ botRequest: view })
   const to = `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`
   const header = `──── From: ${BOT_REQUEST_FIXTURE_SENDER.toUpperCase()} (${BOT_REQUEST_FIXTURE_SENDER}) (${purpose}) ────`
-  const lines = [header, `Subject: ${subject}`, body, `[Payload: ${payload}]`]
+  // Orca writes no body line for a subject alone.
+  const lines = [header, `Subject: ${subject}`, ...(body ? [body] : []), `[Payload: ${payload}]`]
   const subjectStart = header.length + 1 + 'Subject: '.length
   const bodyStart = subjectStart + subject.length + 1
-  const payloadStart = bodyStart + body.length + 1 + '[Payload: '.length
+  const payloadStart = (body ? bodyStart + body.length + 1 : bodyStart) + '[Payload: '.length
   const text = [
     ...lines,
     `[Reply: orca orchestration reply --id ${messageId} --from ${to} --body "..."]`,
@@ -87,7 +88,7 @@ export function botRequestMailFixture({
             from: BOT_REQUEST_FIXTURE_SENDER,
             content: {
               subject: [subjectStart, subjectStart + subject.length],
-              body: [bodyStart, bodyStart + body.length],
+              ...(body ? { body: [bodyStart, bodyStart + body.length] as const } : {}),
               payload: [payloadStart, payloadStart + payload.length]
             }
           }
