@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { publishDictationMeter } from '../../dictation/dictation-meter-store'
 import { useBotVoiceCall, type BotVoiceCall } from './use-bot-voice-call'
+import { readReplySpeech, stopReplySpeech } from './reply-speech-player'
 
 const spoken: string[] = []
 
@@ -110,4 +111,16 @@ it("never reads the previous turn's reply while the sent message hasn't landed",
   act(() => vi.advanceTimersByTime(1000))
   expect(spoken).toEqual(['Done.'])
   expect(call().phase).toBe('speaking')
+})
+
+it("shows the call's speech on the reply it reads, whose Stop sends the call back to listening", async () => {
+  const { view, Harness, sent, call } = startCallAndSend()
+  view.rerender(<Harness messages={sent} isWorking />)
+  view.rerender(
+    <Harness messages={[...sent, message('a2', 'assistant', 'Done.')]} isWorking={false} />
+  )
+  act(() => vi.advanceTimersByTime(1000))
+  expect(readReplySpeech()).toEqual({ key: 'a2', status: 'speaking' })
+  await act(async () => stopReplySpeech('a2'))
+  expect(call().phase).toBe('listening')
 })
