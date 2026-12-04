@@ -3,6 +3,7 @@ import {
   JOURNAL_ASYNC_QUESTION_ROWS,
   JOURNAL_PERSON_PROMPT_ROWS
 } from './database/journal-async-question-index'
+import { hasJournalLookupIndex } from './journal-sql-index-presence'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import {
   readJournalDomainStopStates,
@@ -38,12 +39,23 @@ export function* sqlJournalStatusItems(
       predicates.push('turn_marker=1')
       single = true
       break
+    case 'next-execution-turn':
+      predicates.push(
+        'root=1 AND turn_id IS NOT NULL AND queue_command_turn=0',
+        '(sequence,sequence_index,ordinal)>(?,?,?)'
+      )
+      params.push(selection.after.sequence, selection.after.sequenceIndex, selection.after.ordinal)
+      indexedBy = 'INDEXED BY journal_items_teardown_turn'
+      ascending = single = true
+      break
     case 'turns':
       predicates.push('turn_id IS NOT NULL')
       if (selection.root) {
         predicates.push('root=1')
         // Without stats SQLite ties on journal_items_status_turn and scans subagent turns.
-        indexedBy = 'INDEXED BY journal_items_root_turn_position'
+        indexedBy = hasJournalLookupIndex(scope.db, 'journal_items_root_turn_position')
+          ? 'INDEXED BY journal_items_root_turn_position'
+          : 'INDEXED BY journal_items_status_turn'
       }
       ascending = selection.direction === 'asc'
       single = selection.first === true
@@ -127,10 +139,25 @@ export function* sqlJournalStatusItems(
       )
       predicates.push('(sequence,sequence_index,ordinal)>(?,?,?)')
       params.push(selection.after.sequence, selection.after.sequenceIndex, selection.after.ordinal)
+      if (selection.turnItemId !== undefined) {
+        predicates.push('turn_item_id=?')
+        params.push(selection.turnItemId)
+        indexedBy = 'INDEXED BY journal_items_status_tool'
+        // Most calls end the walk immediately. Grow the page only for a teardown suffix.
+        limit = 1
+      }
+      if (selection.before) {
+        predicates.push('(sequence,sequence_index,ordinal)<(?,?,?)')
+        params.push(
+          selection.before.sequence,
+          selection.before.sequenceIndex,
+          selection.before.ordinal
+        )
+      }
       if (selection.running) {
         indexedBy = 'INDEXED BY journal_items_unsettled'
       }
-      single = true
+      single = selection.turnItemId === undefined
       break
   }
   if ('floor' in selection && selection.floor) {

@@ -6,9 +6,17 @@ import { writeCredentialFileAtomic } from '../credentials/integration-credential
 import type { AntigravityAccountSummary } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
+import {
+  sanitizeStoredAntigravityUsage,
+  type StoredAntigravityUsage
+} from './native-account-usage-reading'
+
+export type { StoredAntigravityUsage }
 
 export type StoredAntigravityAccount = AntigravityAccountSummary & {
   credentials: string
+  /** Last-known successful quota readings cached per runtime target so inactive rows never swap agy's login. */
+  usage?: StoredAntigravityUsage[]
 }
 /** agy's login as Orca last read it, keyed by the fingerprint its keychain item had then, so a
  *  later listing can name it without reading the secret, which may raise a keychain dialog. */
@@ -18,6 +26,8 @@ export type VerifiedAntigravityLogin = {
   subject: string | null
   authMethod: string
   accountId: string | null
+  /** Digest of the checked OAuth grant, retained only in the encrypted vault. */
+  oauthGrant?: string
   /** When the login's access token expires; absent where agy saved none, and in older vaults. */
   expiresAt?: number
   /** The login has no refresh token, so agy can't renew it once its access token expires. */
@@ -27,6 +37,7 @@ export type VerifiedAntigravityLogin = {
 }
 export type AntigravityAccountVault = {
   accounts: StoredAntigravityAccount[]
+  accountOrder?: string[]
   selectedAccountId: string | null
   /** Older builds drop it when they write the vault; Orca then reads the login again on request. */
   verifiedLogin?: VerifiedAntigravityLogin
@@ -66,6 +77,8 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
     nullableString(value.subject) &&
     typeof value.authMethod === 'string' &&
     nullableString(value.accountId) &&
+    (value.oauthGrant === undefined ||
+      (typeof value.oauthGrant === 'string' && /^[a-f0-9]{64}$/.test(value.oauthGrant))) &&
     (value.expiresAt === undefined || Number.isFinite(value.expiresAt)) &&
     (value.cannotRefresh === undefined || value.cannotRefresh === true) &&
     (value.expiryRead === undefined || value.expiryRead === true)
@@ -74,7 +87,15 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
 
 function requireProtection(): void {
   const secrets = getSecretStore()
-  if (!secrets.isEncryptionAvailable() || secrets.describeProtectionGap() !== null) {
+  // A gap alone is not a refusal: a headless server seals with a key kept beside its credential
+  // directory and always reports that gap, so gating on the gap makes saving impossible there (#50266).
+  // Writers here differ by what they promise: profile-cloud-session-sealing.ts accepts the same
+  // kinds, mcp-server-set-key-secret.ts demands a real OS keychain, and
+  // browser-password-vault-file.ts refuses on any gap. Kind `none` is the Electron `basic_text`
+  // backend, whose built-in key leaves the file readable — and a store that cannot describe its
+  // seal is treated as unsealed, per the SecretStore contract.
+  const sealing = secrets.describeSealing?.()
+  if (!secrets.isEncryptionAvailable() || sealing?.kind === 'none' || !sealing) {
     throw new Error(
       'Protected secret storage is unavailable; Antigravity accounts were not changed.'
     )
@@ -138,12 +159,17 @@ export function createEncryptedAntigravityAccountStore(
             }
           }
           return {
-            // Older builds cached quota readings in `usage`; drop them so the next write removes them.
             accounts: value.accounts.map(
-              ({ usage: _usage, ...account }: StoredAntigravityAccount & { usage?: unknown }) =>
-                account
+              ({ usage, ...account }: StoredAntigravityAccount & { usage?: unknown }) => {
+                const validUsage = sanitizeStoredAntigravityUsage(usage)
+                return validUsage ? { ...account, usage: validUsage } : account
+              }
             ),
             selectedAccountId: value.selectedAccountId,
+            ...(Array.isArray(value.accountOrder) &&
+            value.accountOrder.every((id): id is string => typeof id === 'string')
+              ? { accountOrder: value.accountOrder }
+              : {}),
             // A malformed cache only costs a read on request, so it never fails the vault.
             ...(isVerifiedLogin(value.verifiedLogin)
               ? {
@@ -153,6 +179,9 @@ export function createEncryptedAntigravityAccountStore(
                     subject: value.verifiedLogin.subject,
                     authMethod: value.verifiedLogin.authMethod,
                     accountId: value.verifiedLogin.accountId,
+                    ...(value.verifiedLogin.oauthGrant
+                      ? { oauthGrant: value.verifiedLogin.oauthGrant }
+                      : {}),
                     ...(value.verifiedLogin.expiresAt === undefined
                       ? {}
                       : { expiresAt: value.verifiedLogin.expiresAt }),

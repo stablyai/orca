@@ -41,6 +41,7 @@ import {
   acpDeferredPermissionHooks,
   deferAcpPermissionMode
 } from '../../options/acp-deferred-permission-mode'
+import { createAcpReadingControl } from '../acp-session-lane-slot'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
 
 type AcpHandshakeInput = {
@@ -59,6 +60,7 @@ type AcpHandshakeInput = {
     clear: () => void
     /** The attach window is over: what the agent replayed in it, when it was kept. */
     finishLoad: () => AcpLoadHistoryFrame[] | null
+    setReadingPaused?: (paused: boolean) => void
   }
   onSettled: AcpStructuredTurnsDeps['settle']
   onSessionLost: AcpStructuredTurnsDeps['sessionLost']
@@ -149,7 +151,11 @@ export async function initializeAcpStructuredSession(
                 cwd,
                 mcpServers: launch.mcpServers ?? [],
                 sessionId: resume.sessionId,
-                ...acpSessionStartMeta(spec, meta),
+                ...acpSessionStartMeta(
+                  spec,
+                  meta,
+                  sessionMetaRefused ? undefined : launch.resumeSessionMeta
+                ),
                 ...setup
               },
               acceptSession
@@ -173,7 +179,8 @@ export async function initializeAcpStructuredSession(
       signal: input.signal,
       now,
       warn: (fields) => deps.logger?.warn(ACP_REOPEN_FAILED, { ...fields, sessionId }),
-      reopenIn
+      reopenIn,
+      catchUpOnRestoreFailure: Boolean(backend)
     })
     if ('reopened' in outcome) {
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
@@ -200,6 +207,8 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
+  // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
+  child.releaseSpawnWindow?.()
   if (backend && resume?.lossKeys.some(({ reason }) => acpIsBackendReplacementReason(reason))) {
     options.replacedBackend = true
   }
@@ -240,6 +249,8 @@ export async function initializeAcpStructuredSession(
     agentName,
     reopen: started.kind !== 'new',
     wanted: acquire.permissionMode,
+    launchVersion: launch.version,
+    agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
   // A load restores the conversation's own model, so only a new session runs the launch choice.
@@ -258,13 +269,9 @@ export async function initializeAcpStructuredSession(
     mintLinkId: deps.mintLinkId
   })
   const reading = liveLane
-  child.unbindReadingControl = acquire.events?.bindReadingControl?.({
-    pauseReading: () => connection.pauseReading(),
-    resumeReading: () => {
-      connection.resumeReading()
-      reading.retry()
-    }
-  })
+  child.unbindReadingControl = acquire.events?.bindReadingControl?.(
+    createAcpReadingControl(connection, reading, input.lanes.setReadingPaused)
+  )
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
@@ -283,6 +290,7 @@ export async function initializeAcpStructuredSession(
     withdrawRequests: () => prompts.withdrawAll(),
     lane: liveLane,
     agentName,
+    dialect: spec.dialect,
     compactCommand: spec.dialect.compactCommand,
     now,
     settle: onSettled,
@@ -299,6 +307,7 @@ export async function initializeAcpStructuredSession(
   if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
   }
+  spec.onAuthObserved?.(true, launch)
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),

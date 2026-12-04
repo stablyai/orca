@@ -8,6 +8,8 @@ import {
   type MainRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
+import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraQuickFilters',
@@ -75,6 +77,15 @@ export function registerUIHandlers(
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
       store.updateUI(args)
+    }
+  })
+
+  // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
+  ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
+    if (!isWslMoveWindowWriteHeld()) {
+      const liveKeys =
+        Array.isArray(live) && live.every((key) => typeof key === 'string') ? live : undefined
+      activityMarkRegistryFor(store).apply(patch, liveKeys)
     }
   })
 

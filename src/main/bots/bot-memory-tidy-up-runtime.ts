@@ -11,6 +11,8 @@ import { botTurns, runtimeBotAutomationSessions } from './bot-automation-session
 import { systemBackgroundRunPower } from './bot-background-run-power'
 import { requireStructuredHost } from './bot-chat-session'
 import { botChatReads } from './bot-chat-reads'
+import { withoutExpiredAttachmentReferencesInText } from './bot-chat-attachment-references'
+import { agentSessionAttachmentStoreRoot } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { tidyUpNoteBody } from '../../shared/bots/bot-tidy-up'
 import { noteInChat, writeInChat } from './bot-chat-status-line'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
@@ -127,6 +129,13 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
         }
       }
       return chats
+    },
+    stripExpiredAttachments: async (text) => {
+      const host = await requireStructuredHost(runtime)
+      return withoutExpiredAttachmentReferencesInText(
+        agentSessionAttachmentStoreRoot(host.deps.journalDatabase.stateDirectory),
+        text
+      )
     },
     busy: (bot) => botSessions(bot).some(({ sessionId }) => botTurns.running(sessionId)),
     memory: runtime.bots.memory,

@@ -3,7 +3,6 @@ import { resolveTerminalNotificationOwner } from '@/attention/notification-subje
 import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
-import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { createTerminalGitHubPRLinkDetector } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import { createCommandCodeOutputStatusDetector } from '../../../../../../shared/agent-status/output/command-code-output-status'
 import { createOsc133CommandFinishedScanner } from '../../../../../../shared/terminal/output/terminal-osc133-command-finished'
@@ -46,7 +45,12 @@ export type ParkedTerminalByteWatcherOptions = {
 
 function startActiveParkedByteWatcherCycle(
   options: ParkedTerminalByteWatcherOptions,
-  context: { promoted: boolean; markRuntimeTitleWritten: () => void }
+  context: {
+    promoted: boolean
+    tookOverFromOtherTab: boolean
+    handoffTitle?: string
+    markRuntimeTitleWritten: () => void
+  }
 ): ActiveParkedByteWatcherCycle {
   const { ptyId, tabId, worktreeId, paneId } = options
   const remoteRuntimePty = isRemoteRuntimePtyId(ptyId)
@@ -57,13 +61,14 @@ function startActiveParkedByteWatcherCycle(
     options.workspaceOwner ??
     resolveTerminalNotificationOwner(state, worktreeId, { paneKey, ptyId }) ??
     undefined
+  // Prefer the bucket’s verified live title over an incoming tab’s initialTitle; fall back to initialTitle only on non-promoted registration when the bucket has no title yet.
   const initialTitle = context.promoted
-    ? (readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, tabId, paneId) ??
-      options.initialTitle)
-    : options.initialTitle
+    ? context.handoffTitle
+    : (context.handoffTitle ?? options.initialTitle)
 
   let cycleActive = true
   let stopped = false
+  let detachedForHandoff = false
 
   const sideEffects = createParkedTerminalSideEffectCallbacks({
     ptyId,
@@ -166,8 +171,11 @@ function startActiveParkedByteWatcherCycle(
             })
           }
         },
-        // Request a title snapshot when promoted after another tab's watcher closed, or on cold-start registration.
-        restoreTitleOnRegister: context.promoted || options.restoreTitleOnRegister === true
+        // Request a title snapshot after any shared-PTY handoff (promotion or cross-tab takeover), or on cold-start registration.
+        restoreTitleOnRegister:
+          context.promoted ||
+          context.tookOverFromOtherTab ||
+          options.restoreTitleOnRegister === true
       })
     : null
 
@@ -199,26 +207,41 @@ function startActiveParkedByteWatcherCycle(
     processor === null ? null : subscribeToPtyData(ptyId, processLiveData)
 
   return {
-    deactivate: () => {
+    detachForHandoff: () => {
+      if (stopped || detachedForHandoff) {
+        return
+      }
+      detachedForHandoff = true
       cycleActive = false
+      unsubscribeByteParsers?.()
+      unregisterFactConsumer?.({ deferFlush: true })
     },
     stop: () => {
       if (stopped) {
         return
       }
       stopped = true
-      cycleActive = false
-      // Drop the per-cycle processor gauge before store/IPC cleanup can throw and strand it.
-      processor?.disposePendingSideEffectGauge()
-      // Unhide before reveal remount registers handlers so main resumes delivery and emits its restore marker.
-      releaseHiddenDeliveryClaim?.()
-      unsubscribeByteParsers?.()
-      unregisterFactConsumer?.()
-      // Dispose old policy state before the revealed pane’s parsers take over.
-      processor?.clearAccumulatedState()
-      commandFinishedScanner?.reset()
-      commandStatusPolicy.dispose()
-      sideEffects.clearTimers()
+      try {
+        // Drop the per-cycle processor gauge before store/IPC cleanup can throw and strand it.
+        processor?.disposePendingSideEffectGauge()
+        try {
+          // Unhide before reveal remount registers handlers so main resumes delivery and emits its restore marker.
+          releaseHiddenDeliveryClaim?.()
+        } finally {
+          if (!detachedForHandoff) {
+            unsubscribeByteParsers?.()
+          }
+          // Solo dispose flushes queued burst facts while callbacks stay active; aborted handoff flushes into the open handoff buffer.
+          unregisterFactConsumer?.()
+        }
+      } finally {
+        cycleActive = false
+        // Dispose old policy state before the revealed pane’s parsers take over.
+        processor?.clearAccumulatedState()
+        commandFinishedScanner?.reset()
+        commandStatusPolicy.dispose()
+        sideEffects.clearTimers()
+      }
     }
   }
 }
@@ -230,6 +253,8 @@ export function startParkedTerminalByteWatcher(
     ptyId: options.ptyId,
     tabId: options.tabId,
     paneId: options.paneId,
+    drivesTabTitle: options.drivesTabTitle ?? true,
+    initialTitle: options.initialTitle,
     startCycle: (context) => startActiveParkedByteWatcherCycle(options, context)
   })
 }

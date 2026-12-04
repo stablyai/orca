@@ -198,6 +198,7 @@ export class BotItemLinkJoin {
           title: worker?.title ?? null,
           state: read ? workerState(worker) : 'unknown',
           ...(worker?.rest ? { rest: worker.rest } : {}),
+          ...(worker?.agent ? { agent: worker.agent } : {}),
           // A paired server's released worker also has no handle, though it ran.
           ...(worker?.startFailed && worker.host === 'local'
             ? { neverStarted: true as const }

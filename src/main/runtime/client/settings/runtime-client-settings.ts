@@ -2,6 +2,9 @@ import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-laun
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { isArtifactSharingEnabled } from '../../../../shared/artifacts/artifact-sharing-gate'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
+import { isTeamFeatureBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { isAgentSkillSharingEnabled } from '../../../../shared/skills/sharing/agent-skill-sharing-gate'
 import { applyPRBotAuthorOverride } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { TASK_PROVIDERS } from '../../../../shared/work-items/task-providers'
@@ -101,6 +104,8 @@ export class RuntimeClientSettingsController {
         : null,
       githubProjects: settings.githubProjects,
       experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
+      experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
+      worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
       compactWorktreeCards: settings.compactWorktreeCards === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',
@@ -121,7 +126,12 @@ export class RuntimeClientSettingsController {
       // Omitted without a service: clients treat absence as "ask the host", which names the real cause.
       ...(this.sharingServices?.artifacts() === false
         ? {}
-        : { artifactSharingEnabled: isArtifactSharingEnabled(settings) }),
+        : {
+            artifactSharingEnabled: isArtifactSharingEnabled(settings),
+            artifactSharingBlockedByTeam: isTeamFeatureBlocked(
+              ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
+            )
+          }),
       worktreeVisibilityDefaults: settings.worktreeVisibilityDefaults ?? { external: 'hide' },
       workspaceCleanupPolicy: settings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules(),
       ...(this.sharingServices?.skills() === false
@@ -155,6 +165,14 @@ export class RuntimeClientSettingsController {
   async update(updates: RuntimeClientSettingsUpdate) {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
+    }
+    if (updates.artifactSharingEnabled !== undefined) {
+      if (this.sharingServices?.artifacts() === false) {
+        throw new SharingUnavailableOnHostError()
+      }
+      if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
+        throw new Error('Artifact sharing is turned off by your team.')
+      }
     }
     const beforeSettings = this.store.getSettings()
     const before = beforeSettings.agentStatusHooksEnabled !== false
@@ -276,11 +294,8 @@ export class RuntimeClientSettingsController {
   private reconcileManagedAgentHooks(): Promise<void> {
     const generation = ++this.reconciliationGeneration
     const reconciliation = this.reconciliationTail.then(async () => {
-      if (generation !== this.reconciliationGeneration) {
-        return
-      }
       const settings = this.store?.getSettings()
-      if (!settings) {
+      if (generation !== this.reconciliationGeneration || !settings) {
         return
       }
       const { applyAgentStatusHooksEnabled } =

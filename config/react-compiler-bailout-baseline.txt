@@ -248,7 +248,7 @@
 1 src/renderer/src/components/ports/WorkspacePortScanner.tsx
 2 src/renderer/src/components/provider-accounts/AntigravityChatAuthForm.tsx
 1 src/renderer/src/components/pull-request-page/checks/tab.tsx
-2 src/renderer/src/components/pull-request-page/comments/composer.tsx
+1 src/renderer/src/components/pull-request-page/comments/composer.tsx
 1 src/renderer/src/components/pull-request-page/comments/reply-form.tsx
 1 src/renderer/src/components/pull-request-page/conversation/tab.tsx
 1 src/renderer/src/components/pull-request-page/files/combined-diff-viewer.tsx
@@ -503,9 +503,8 @@
 3 src/renderer/src/components/task-page/use-task-page-detail-routing.ts
 1 src/renderer/src/components/task-page/use-task-page-global-effects.ts
 8 src/renderer/src/components/task-page/use-task-page-provider-metadata.ts
-38 src/renderer/src/components/task-page/use-task-page-provider-state.ts
+37 src/renderer/src/components/task-page/use-task-page-provider-state.ts
 31 src/renderer/src/components/task-page/use-task-page-repo-selection.ts
-13 src/renderer/src/components/task-page/use-task-page-runtime-hosts.ts
 3 src/renderer/src/components/task-page/use-task-page-source-summary.ts
 1 src/renderer/src/components/task-page/use-task-page-store-bindings.ts
 5 src/renderer/src/components/task-page/use-task-page-workspace-actions.ts

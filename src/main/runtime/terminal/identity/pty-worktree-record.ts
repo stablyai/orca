@@ -16,18 +16,14 @@ import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/sessio
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { inferWorktreeIdFromPtyId } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import {
-  mainDecidesLeafLiveness,
-  mainPaneRecordFacts,
-  noteMainPaneRecordChange,
-  withoutPaneClaim
-} from '../surface/main-terminal-surfaces'
+import { mainDecidesLeafLiveness, withoutPaneClaim } from '../surface/main-terminal-surfaces'
+import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
 import {
   recordPtySurfaceClaim,
   SURFACE_CLAIM_WITHOUT_STANDING
 } from '../surface/pty-recorded-surface-topology'
 import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
-import { followExportedPaneKeys } from './exported-pane-key-follow'
+import { followExportedPaneKeys, hasConnectedExportedPaneKey } from './exported-pane-key-follow'
 
 export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceRepoScanRefresh {
   /** Switch-on, a pane main owns is no proof its terminal runs: its record decides (L80). */
@@ -277,7 +273,11 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
 
   /** Moves agent status keyed by a re-homed terminal's exported pane key to the pane it is in. */
   protected followExportedPaneKeys(): void {
-    followExportedPaneKeys(this.ptysById.values(), (pty) => this.paneOfPty(pty).paneKey)
+    if (!hasConnectedExportedPaneKey(this.ptysById.values())) {
+      return
+    }
+    const paneOf = this.captureTerminalPaneReader()
+    followExportedPaneKeys(this.ptysById.values(), (pty) => paneOf(pty).paneKey)
   }
 
   protected makeRuntimePaneKey(

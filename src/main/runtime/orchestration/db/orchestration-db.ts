@@ -48,6 +48,8 @@ class OrchestrationDbCore {
   pendingMailHandBacks: MailHandBack[] = []
   /** The runtime's wake for mail a settlement handed to a Run, called once the transaction ends. */
   mailHandBackListener: ((handBack: MailHandBack) => void) | undefined
+  /** Told after a Run binds or changes its coordinator so pending gone reports and escalations redrive. */
+  runCoordinatorBoundListener: ((runId: string) => void) | undefined
   /** Told which mailboxes mail was read from, after the consuming write commits. */
   mailReadListener: ((mailboxes: string[]) => void) | undefined
   /** Whether that listener wants reads now; false skips reading which mailboxes they came from. */
@@ -72,6 +74,8 @@ class OrchestrationDbCore {
   workerAutoReleaseEnabled: (() => boolean) | undefined
   /** PTYs whose pointers were released this session; title edges skip the release write for them. */
   readonly releasedPointerPtyIds = new Set<string>()
+  /** In-memory listeners woken when `orchestration.brief` stamps `brief_fetched_at`. */
+  readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
 
   constructor(dbPath: (string & {}) | ':memory:') {
     this.db = new Database(dbPath)
@@ -197,6 +201,13 @@ class OrchestrationDbCore {
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_incarnation_updated
         ON worker_terminal_resources(process_incarnation, updated_at DESC)
         WHERE process_incarnation IS NOT NULL;
+      -- Named by INDEXED BY in the dispatch-link joins, so they must exist however the file was made.
+      CREATE INDEX IF NOT EXISTS idx_tasks_id_title
+        ON tasks(id, task_title, display_name);
+      CREATE INDEX IF NOT EXISTS idx_worker_dispatches_dispatch_worktree
+        ON worker_dispatches(dispatch_id, worktree_id);
+      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner_worktree
+        ON worker_terminal_resources(owner_dispatch_id, worktree_id);
     `)
     installUnreadWorkerReportDispatchesSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
@@ -289,6 +300,7 @@ class OrchestrationDbCore {
       listener()
     }
     this.closeListeners.clear()
+    this.briefFetchedListeners.clear()
     this.db.close()
   }
 }
