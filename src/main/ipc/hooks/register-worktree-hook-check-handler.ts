@@ -6,7 +6,11 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
+import {
+  ABORTED_HOOK_INSPECTION,
+  inspectWorkspaceHooks,
+  resolveHookInspectionSignal
+} from '../../workspace-hooks/workspace-hook-inspection'
 import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
@@ -28,8 +32,13 @@ export function registerWorktreeHookCheckHandler(
         hostId?: ExecutionHostId
         background?: boolean
         createSource?: SetupHooksCreateSource
+        inspectionToken?: string
       }
     ) => {
+      const inspectionSignal = resolveHookInspectionSignal(args.inspectionToken)
+      if (inspectionSignal === 'expired') {
+        return ABORTED_HOOK_INSPECTION
+      }
       const repo = resolveRepoForExecutionHost(store, args.repoId, args.hostId)
       if (!repo) {
         const repoIdExists = store.getRepos().some((candidate) => candidate.id === args.repoId)
@@ -72,7 +81,7 @@ export function registerWorktreeHookCheckHandler(
         }
       }
 
-      return inspectWorkspaceHooks(repo, args.background)
+      return inspectWorkspaceHooks(repo, args.background, inspectionSignal)
     }
   )
 }

@@ -92,14 +92,25 @@ export async function listWorktreesStrict(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
+  return annotateSparseCheckoutStatus(
+    repoPath,
+    await listRegisteredWorktreesStrict(repoPath, options),
+    options
+  )
+}
+
+/** Registration checks need current Git records without checkout presentation metadata. */
+export async function listRegisteredWorktreesStrict(
+  repoPath: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<GitWorktreeInfo[]> {
   const worktrees = (await readWorktreeList(repoPath, options)).map((worktree) => {
     const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
     return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
   })
-  const visibleWorktrees = options.includeCreatePreparations
+  return options.includeCreatePreparations
     ? worktrees
     : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-  return annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
 }
 
 export async function annotateSparseCheckoutStatus(

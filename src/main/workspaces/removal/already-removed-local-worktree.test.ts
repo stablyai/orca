@@ -76,7 +76,14 @@ async function branchHead(name: string): Promise<string> {
   ).trim()
 }
 
-const repo = () => ({ id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 })
+const repo = () => ({
+  id: 'repo',
+  path: repoPath,
+  displayName: 'repo',
+  badgeColor: '',
+  addedAt: 0,
+  hookSettings: { mode: 'override' as const, scripts: { setup: '', archive: 'teardown' } }
+})
 const gate = async () => ({
   finish: async (removed: boolean) => void calls.push(`gate:${removed}`)
 })
@@ -95,8 +102,7 @@ function deleteThroughRuntime(
     localOptions: {},
     hasLocalOptions: false,
     force: false,
-    runHooks: true,
-    allowFailedArchiveHook: false,
+    archiveHook: { runHooks: true, allowFailedArchiveHook: false },
     allowUnverifiedPtyStop: false,
     deleteBranch: true,
     isArchive: false,
@@ -143,13 +149,15 @@ const removeWorktreeInHook = () =>
   git(['worktree', 'remove', '--force', worktreePath], repoPath).then(() => undefined)
 
 describe.each([
-  ['runtime', deleteThroughRuntime],
-  ['desktop', deleteThroughDesktop]
-])('%s delete after the archive hook', (_name, deleteWorkspace) => {
+  ['runtime', deleteThroughRuntime, { archiveHookRan: true }],
+  ['desktop', deleteThroughDesktop, {}]
+])('%s delete after the archive hook', (_name, deleteWorkspace, expectedBase) => {
   it('finishes the delete when the hook already removed the worktree', async () => {
     archiveHook = removeWorktreeInHook
 
-    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({})
+    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual(
+      expectedBase
+    )
     expect(calls).toEqual(['stopPtys', 'gate:true', 'purge'])
     // Same -d policy as a normal delete: the merged branch goes.
     expect(await branchHead('feature')).toBe('')
@@ -163,6 +171,7 @@ describe.each([
     archiveHook = removeWorktreeInHook
 
     await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({
+      ...expectedBase,
       preservedBranch: { branchName: 'feature', head }
     })
     expect(await branchHead('feature')).toBe(head)
@@ -186,7 +195,9 @@ describe.each([
     await git(['checkout', '-q', '--detach'], worktreePath)
     archiveHook = removeWorktreeInHook
 
-    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({})
+    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual(
+      expectedBase
+    )
     expect(calls).toEqual(['stopPtys', 'gate:true', 'purge'])
   })
 
@@ -215,7 +226,7 @@ describe('runtime archive after the hook removed the worktree', () => {
 
     await expect(
       deleteThroughRuntime(registered, { ...archive, beforeCheckoutDelete: markArchived })
-    ).resolves.toEqual({})
+    ).resolves.toEqual({ archiveHookRan: true })
     expect(calls).toEqual(['stopPtys', 'markArchived', 'gate:true', 'purge'])
     expect(await branchHead('feature')).toBe(registered.head)
   })

@@ -45,8 +45,8 @@ export class FolderWorkspacePersistenceOperations {
   }
 
   /** Keyed, not a scan (`findFolderWorkspace`). */
-  getFolderWorkspace(id: string): FolderWorkspace | undefined {
-    return findFolderWorkspace(this.state.folderWorkspaces ?? [], id)
+  getFolderWorkspace(id: string, requireUniqueId = false): FolderWorkspace | undefined {
+    return findFolderWorkspace(this.state.folderWorkspaces ?? [], id, requireUniqueId)
   }
 
   createFolderWorkspace(input: {

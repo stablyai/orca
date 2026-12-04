@@ -32,6 +32,7 @@ export type RuntimeRepositoryCommandSurface = {
   listVisibleProjectGroups: RuntimeProjectGroupController['listVisibleGroups']
   listVisibleFolderWorkspaces: RuntimeProjectGroupController['listVisibleFolderWorkspaces']
   getVisibleFolderWorkspace: RuntimeProjectGroupController['getVisibleFolderWorkspace']
+  getFolderArchiveTarget: RuntimeProjectGroupController['getFolderArchiveTarget']
   checkProjectGroupHooks: RuntimeProjectGroupController['checkGroupHooks']
   createProjectGroup: RuntimeProjectGroupController['createGroup']
   updateProjectGroup: RuntimeProjectGroupController['updateGroup']
@@ -134,6 +135,7 @@ export function installRuntimeRepositoryCommandSurface(
     listVisibleProjectGroups: groups.listVisibleGroups.bind(groups),
     listVisibleFolderWorkspaces: groups.listVisibleFolderWorkspaces.bind(groups),
     getVisibleFolderWorkspace: groups.getVisibleFolderWorkspace.bind(groups),
+    getFolderArchiveTarget: groups.getFolderArchiveTarget.bind(groups),
     checkProjectGroupHooks: groups.checkGroupHooks.bind(groups),
     createProjectGroup: groups.createGroup.bind(groups),
     updateProjectGroup: groups.updateGroup.bind(groups),

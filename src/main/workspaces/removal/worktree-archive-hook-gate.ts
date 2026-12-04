@@ -11,7 +11,13 @@ export function gateWorktreeRemovalOnArchiveHook(args: {
   worktreePath: string
   result: ArchiveHookRunResult
   allowFailure: boolean
+  shutdownSignal?: AbortSignal
 }): ArchiveHookOverride | undefined {
+  if (args.shutdownSignal?.aborted) {
+    throw new Error(
+      'Orca is shutting down. The archive hook was interrupted and the workspace was kept. Retry removal after restarting Orca.'
+    )
+  }
   if (args.result.success) {
     return undefined
   }

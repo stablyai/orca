@@ -1,10 +1,28 @@
 import { z } from 'zod'
 import { WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type {
+  RuntimeWorktreeRecord,
+  RuntimeWorktreeRemoveResult
+} from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
+import type { CommandHandler } from '../dispatch/dispatch'
+import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { getRequiredWorktreeSelector } from '../workspace-selection/workspace-selector'
+import { removeIfFolderWorkspace } from './folder-workspace-mutations'
+import {
+  archiveHookReport,
+  assertArchiveHookPinSupported,
+  formatArchiveHookLine,
+  getArchiveHookChoice,
+  printRemovalHookWarnings,
+  resolveArchiveHookRequest
+} from './worktree-archive-hook-choice'
+import { refuseRemovalFromOwnTerminal } from './worktree-removal-caller-terminal-refusal'
+import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
+import { printPreservedBranchWarning } from './worktree-removal-warnings'
 
 export type WorktreeRemovalRequest = {
   worktree: string
@@ -12,6 +30,8 @@ export type WorktreeRemovalRequest = {
   force: boolean
   deleteBranch?: boolean
   runHooks: boolean
+  /** The desktop-approved archive content; newer hosts refuse when what would run differs. */
+  approvedArchiveHash?: string
   allowFailedArchiveHook: boolean
 }
 
@@ -39,6 +59,9 @@ export async function requestWorktreeRemoval(
               'invalid_runtime_response',
               'The Orca host returned an invalid status response.'
             )
+          }
+          if (request.approvedArchiveHash !== undefined) {
+            assertArchiveHookPinSupported(parsed.data.capabilities)
           }
           if (
             parsed.data.capabilities?.includes(WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY)
@@ -68,3 +91,53 @@ export async function requestWorktreeRemoval(
 }
 
 const BranchPolicyStatus = z.object({ capabilities: z.array(z.string()).optional() })
+
+export const runWorktreeRemoval: CommandHandler = async ({ flags, client, cwd, json }) => {
+  const archiveChoice = getArchiveHookChoice(flags)
+  await refuseCurrentForRemoval(flags, cwd, client)
+  const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+  if (await removeIfFolderWorkspace(client, flags, worktree, json)) {
+    return
+  }
+  const resolved = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    worktree
+  })
+  const hostId = resolved.result.worktree.hostId
+  if (!hostId) {
+    throw new RuntimeClientError(
+      'worktree_host_unresolved',
+      'Orca cannot tell which host owns this workspace. Refresh projects and try again.'
+    )
+  }
+  await refuseRemovalFromOwnTerminal(client, resolved.result.worktree)
+  const archive = await resolveArchiveHookRequest(client, archiveChoice, async () => ({
+    worktreeId: resolved.result.worktree.id,
+    hostId
+  }))
+  const removal = await requestWorktreeRemoval(client, {
+    // The approval covers this checkout; a selector could match another one by now.
+    worktree: `id:${resolved.result.worktree.id}`,
+    hostId,
+    force: flags.get('force') === true,
+    deleteBranch: flags.get('delete-branch') === true,
+    runHooks: archive.runHooks,
+    ...(archive.approvedArchiveHash ? { approvedArchiveHash: archive.approvedArchiveHash } : {}),
+    // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
+    allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
+  })
+  const archiveHook = archiveHookReport(archive, removal.result)
+  const result = { ...removal, result: { ...removal.result, archiveHook } }
+  printRemovalHookWarnings(result.result, archiveHook, json)
+  printPreservedBranchWarning(result.result, json)
+  printResult(result, json, (value) =>
+    // Hosts that predate waiting answer on acceptance.
+    [
+      value.removing
+        ? 'removed: false\nOrca is still deleting the checkout in the background.'
+        : value.removed === true
+          ? 'removed: true'
+          : 'Removal is not confirmed.',
+      formatArchiveHookLine(value.archiveHook)
+    ].join('\n')
+  )
+}

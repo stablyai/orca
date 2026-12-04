@@ -10,6 +10,7 @@ export type HooksApi = {
     hostId?: ExecutionHostId
     background?: boolean
     createSource?: SetupHooksCreateSource
+    inspectionToken?: string
   }) => Promise<{
     status?: 'ok' | 'error'
     hasHooks: boolean

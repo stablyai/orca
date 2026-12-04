@@ -1,6 +1,7 @@
+import { archiveHookRanFrom } from '../../../../shared/worktree/removal/archive-hook-decision'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
@@ -8,14 +9,18 @@ import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/ar
 import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { runHook, getEffectiveHooks } from '../../../workspace-hooks/hooks'
-import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { runHook } from '../../../workspace-hooks/hooks'
+import { loadArchiveHooksForRemoval } from '../../../workspace-hooks/archive-hook-trust-content'
+import { mergeWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { prepareRegisteredLocalWorktreeRemoval } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
+import type {
+  ArchiveHookRemovalOptions,
+  RuntimeWorktreeRemovalTarget
+} from '../catalog/runtime-worktree-selection'
 import {
   removesInBackground,
   startBackgroundWorktreeRemoval,
@@ -30,7 +35,7 @@ import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-remo
 
 /** Runs after the previous same-repo removal was accepted; see runSerializedWorktreeRemovalAcceptance. */
 export function removeRuntimeRegisteredLocalWorktree(
-  args: Parameters<typeof acceptRuntimeRegisteredLocalWorktreeRemoval>[0]
+  args: RegisteredLocalWorktreeRemovalArgs
 ): Promise<RemoveWorktreeResult & { warning?: string }> {
   return runSerializedWorktreeRemovalAcceptance(
     args.repo.path,
@@ -40,12 +45,17 @@ export function removeRuntimeRegisteredLocalWorktree(
         await waitForWorktreeRemovalAcceptance(args.target.id)
         return { removing: true }
       }
-      return acceptRuntimeRegisteredLocalWorktreeRemoval(args)
+      // Held from before the archive hook: quitting mid-hook must not strand a half-torn-down checkout.
+      const accept = () => acceptRuntimeRegisteredLocalWorktreeRemoval(args)
+      return removesInBackground(args.registeredWorktree.path, args.localOptions) ||
+        args.archiveHook.runHooks === true
+        ? worktreeRemovalLifetime.withPreparation(accept)
+        : accept()
     }
   )
 }
 
-async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
+type RegisteredLocalWorktreeRemovalArgs = {
   repo: Repo
   target: RuntimeWorktreeRemovalTarget
   registeredWorktree: GitWorktreeInfo
@@ -54,9 +64,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
   force: boolean
-  runHooks: boolean
-  /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
-  allowFailedArchiveHook: boolean
+  /** allowFailedArchiveHook waives a FAILED hook, never implied by `force` (#19334). */
+  archiveHook: ArchiveHookRemovalOptions
   allowUnverifiedPtyStop: boolean
   deleteBranch: boolean
   /** This removal archives the workspace rather than deleting it. */
@@ -78,48 +87,79 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   /** Fired when Git finished, not on acceptance. */
   onRemoved: () => void
   publish: () => void
-}): Promise<RemoveWorktreeResult & { warning?: string }> {
+}
+
+async function acceptRuntimeRegisteredLocalWorktreeRemoval(
+  args: RegisteredLocalWorktreeRemovalArgs
+): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
-  const hooks = getEffectiveHooks(repo)
-  let warning: string | undefined
-  // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
-  let archiveHookOverride: ArchiveHookOverride | undefined
-  if (
-    hooks?.scripts.archive &&
-    args.runHooks &&
-    !(await nativeWindowsMarkerMissing(canonicalPath, localOptions)) &&
-    !(await isCheckoutMarkerAbsentForArchiveHook(canonicalPath, localOptions))
-  ) {
-    const result = await runHook(
-      'archive',
-      canonicalPath,
-      repo,
-      undefined,
-      args.hasLocalOptions ? localOptions : undefined,
-      { identity: { worktreeId: args.target.id } }
-    )
-    archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
-      worktreePath: canonicalPath,
-      result,
-      allowFailure: args.allowFailedArchiveHook
-    })
-  } else if (hooks?.scripts.archive && !args.runHooks) {
-    warning = `orca.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
-    console.warn(`[hooks] ${warning}`)
-  }
-
-  const linkedPaths = getWorktreeSharedLinkPaths(repo)
-  const prepared = await prepareRegisteredLocalWorktreeRemoval({
+  const signal = worktreeRemovalLifetime.signal
+  const { hooks, sharedDirectories } = await waitForPromiseWithSignal(
+    loadArchiveHooksForRemoval(repo, args.archiveHook, signal),
+    signal
+  )
+  const linkedPaths = mergeWorktreeSharedLinkPaths(repo.symlinkPaths, sharedDirectories)
+  const preflight = {
     repo,
     registeredWorktree,
     force: args.force,
     localOptions,
     hasLocalOptions: args.hasLocalOptions,
     linkedPaths
-  })
+  }
+  // A hook that releases resources must not run for a delete the lock/dirty/identity checks would refuse.
+  let prepared = await waitForPromiseWithSignal(
+    prepareRegisteredLocalWorktreeRemoval(preflight),
+    signal
+  )
+  if (prepared && args.isArchive && prepared.guard.markerOptions.forbidAnyMarker) {
+    throw new Error('Only a linked Git worktree that is still on disk can be archived.')
+  }
+  let warning: string | undefined
+  // Archive refusal precedes PTY stop and Git deletion; failure must leave them untouched (#19334).
+  let archiveHookOverride: ArchiveHookOverride | undefined
+  let archiveHookRan: boolean | null = false
+  if (
+    prepared &&
+    hooks?.scripts.archive &&
+    args.archiveHook.runHooks === true &&
+    !prepared.markerMissing &&
+    !prepared.guard.markerOptions.forbidAnyMarker &&
+    !(await isCheckoutMarkerAbsentForArchiveHook(canonicalPath, localOptions))
+  ) {
+    const originalGuard = prepared.guard
+    const result = await runHook(
+      'archive',
+      canonicalPath,
+      repo,
+      undefined,
+      args.hasLocalOptions ? localOptions : undefined,
+      { identity: { worktreeId: args.target.id }, hooks, signal }
+    )
+    archiveHookRan = archiveHookRanFrom(result)
+    archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
+      worktreePath: canonicalPath,
+      result,
+      allowFailure: args.archiveHook.allowFailedArchiveHook === true,
+      shutdownSignal: signal
+    })
+    // The hook may move the branch, change lock/dirty state, or remove the checkout itself. Keep the original identity guard.
+    prepared = await waitForPromiseWithSignal(
+      prepareRegisteredLocalWorktreeRemoval({ ...preflight, checkoutGuard: originalGuard }),
+      signal
+    )
+    if (prepared) {
+      await originalGuard.verify()
+    }
+  } else if (hooks?.scripts.archive && args.archiveHook.runHooks !== true) {
+    warning = `orca.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
+    console.warn(`[hooks] ${warning}`)
+  }
+
   const acceptedFields = {
     ...(archiveHookOverride ? { archiveHookOverride } : {}),
+    archiveHookRan,
     ...(warning ? { warning } : {})
   }
   if (!prepared) {
@@ -201,7 +241,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         if (notifyRemoved) {
           args.onRemoved()
         }
-        return result
+        // A request joining this delete later still learns whether the hook ran.
+        return { ...result, archiveHookRan }
       },
       publish: () => args.publish(),
       admissionFailed: () => gate.finish(false)
@@ -209,7 +250,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     await waitForWorktreeRemovalAcceptance(args.target.id)
     return { removing: true, ...acceptedFields }
   }
-  return background ? worktreeRemovalLifetime.withPreparation(prepare) : prepare()
+  return prepare()
 }
 
 export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<

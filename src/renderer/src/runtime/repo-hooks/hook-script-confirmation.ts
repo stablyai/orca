@@ -43,10 +43,24 @@ export function isDesktopHookRepoTrusted(
   scriptKind?: OrcaHookTrustKind,
   hostId?: ExecutionHostId
 ): boolean {
+  return isHookOwnerTrusted(
+    state,
+    repoId,
+    context,
+    sharedArchiveFolder(state, repoId, scriptKind, hostId)
+  )
+}
+
+function isHookOwnerTrusted(
+  state: AppState,
+  repoId: string,
+  context: HookTrustContext,
+  sharedFolder: string | null
+): boolean {
   return context === 'vm'
     ? canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
     : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId, {
-        sharedFolderArchive: sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null
+        sharedFolderArchive: sharedFolder !== null
       })
 }
 
@@ -57,6 +71,39 @@ export type HookTrustApproval = { decision: 'run' | 'skip'; approvedContentHash?
 
 export const SKIP: HookTrustApproval = { decision: 'skip' }
 export const RUN_ANY: HookTrustApproval = { decision: 'run' }
+
+/** What the confirmation decides without asking; no `approval` means it would prompt. */
+export async function approvalWithoutPrompt(
+  state: AppState,
+  repoId: string,
+  scriptKind: OrcaHookTrustKind,
+  scriptContent: string,
+  hostId?: ExecutionHostId,
+  context: HookTrustContext = 'workspace'
+): Promise<{
+  approval?: HookTrustApproval
+  versionOnly: boolean
+  contentHash: string
+  sharedFolder: string | null
+}> {
+  const versionOnly = usesVersionedHookTrust(state, repoId, context)
+  const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, hostId)
+  if (isHookOwnerTrusted(state, repoId, context, sharedFolder)) {
+    return { approval: RUN_ANY, versionOnly, contentHash: '', sharedFolder }
+  }
+  const contentHash = await hashOrcaHookScript(scriptContent)
+  // A folder archive's own approval of this content still counts, as on the phone.
+  const approved =
+    !scriptContent ||
+    ((versionOnly || sharedFolder !== null) &&
+      isOrcaHookContentApproved(state.trustedOrcaHooks, repoId, scriptKind, contentHash))
+  return {
+    ...(approved ? { approval: { decision: 'run', approvedContentHash: contentHash } } : {}),
+    versionOnly,
+    contentHash,
+    sharedFolder
+  }
+}
 
 export async function confirmScriptContent(
   state: AppState,
@@ -72,26 +119,23 @@ export async function confirmScriptContent(
   if (isCancelled() || signal?.aborted) {
     return SKIP
   }
-  if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
-    return RUN_ANY
-  }
-
-  const versionOnly = usesVersionedHookTrust(state, repoId, context)
-  const contentHash = await hashOrcaHookScript(scriptContent)
+  const settled = await approvalWithoutPrompt(
+    state,
+    repoId,
+    scriptKind,
+    scriptContent,
+    hostId,
+    context
+  )
   if (isCancelled() || signal?.aborted) {
     return SKIP
   }
+  if (settled.approval) {
+    return settled.approval
+  }
+  const { versionOnly, contentHash, sharedFolder } = settled
   const approved: HookTrustApproval = { decision: 'run', approvedContentHash: contentHash }
   const existingHash = state.trustedOrcaHooks[repoId]?.[scriptKind]?.contentHash
-  const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, hostId)
-  // A folder archive's own approval of this content still counts, as on the phone.
-  if (
-    !scriptContent ||
-    ((versionOnly || sharedFolder !== null) &&
-      isOrcaHookContentApproved(state.trustedOrcaHooks, repoId, scriptKind, contentHash))
-  ) {
-    return approved
-  }
 
   const repo = findHookRepo(state, repoId, hostId)
   const repoName = repo?.displayName ?? 'this repository'

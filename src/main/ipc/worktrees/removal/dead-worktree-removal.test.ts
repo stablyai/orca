@@ -435,8 +435,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       localOptions: {},
       hasLocalOptions: false,
       force: false,
-      runHooks: true,
-      allowFailedArchiveHook: false,
+      archiveHook: { runHooks: true, allowFailedArchiveHook: false },
       allowUnverifiedPtyStop: false,
       deleteBranch: true,
       isArchive: false,
@@ -452,7 +451,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
 
     expect(accepted.warning).toBeUndefined()
     expect(runHookSpy).not.toHaveBeenCalled()
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookRan: false })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('preserve\n')
   })
 
