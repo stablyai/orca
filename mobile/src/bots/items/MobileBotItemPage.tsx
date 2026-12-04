@@ -310,6 +310,7 @@ export function MobileBotItemPage({
                 <MobileBotItemActivity
                   item={item}
                   events={view.events}
+                  botName={item.owner.name ?? bot.name}
                   attachments={{ client, onOpenFile }}
                   botAvatar={mobileBotAvatarSource(bot)}
                   pending={pending}

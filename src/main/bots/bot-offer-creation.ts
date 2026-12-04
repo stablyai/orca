@@ -34,6 +34,7 @@ export type BotOfferCreationDeps = {
 
 export function botOfferCreation(deps: BotOfferCreationDeps) {
   const creating = new Map<string, Promise<BotOfferCreated>>()
+  const pendingSourceNotices = new Map<string, () => void>()
   const saved = async (store: BotStore) => {
     await persistBotStore(store)
     deps.notify()
@@ -43,7 +44,24 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
       requireBotOfferStore(store)
       const result = await work(store)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+      for (const [botId, publish] of pendingSourceNotices) {
+        pendingSourceNotices.delete(botId)
+        publish()
+      }
       return result
+    })
+  const updateSource = <T>(
+    botId: string,
+    write: (store: BotOfferStore) => { state: T; changed: boolean },
+    publish: () => void
+  ) =>
+    journal((store) => {
+      const { state, changed } = write(store)
+      // A failed flush leaves the row staged, so its notice survives until the next successful flush.
+      if (changed) {
+        pendingSourceNotices.set(botId, publish)
+      }
+      return state
     })
 
   /** The card's bot, made and recorded together, or the one it already made (null once deleted). */
@@ -119,5 +137,10 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
     creating.set(key, creation)
     return creation
   }
-  return { local, journal, remote: botRemoteOfferCreation({ ...deps, queue: journal }) }
+  return {
+    local,
+    journal,
+    updateSource,
+    remote: botRemoteOfferCreation({ ...deps, queue: journal })
+  }
 }
