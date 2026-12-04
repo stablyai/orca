@@ -8,6 +8,12 @@ import {
   isAgentStatusHooksEnabledForAgent,
   isAgentStatusHooksSwitchedOnForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  ensureAgentHookBirthProof,
+  runAfterAgentHookBirthProof
+} from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof-pending'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import type { ProfilePreferences } from '../../persistence/loading-store/profile-preferences/profile-preferences'
@@ -38,16 +44,24 @@ export function stopOrcadAgentListeners(server: AgentHookServer): void {
  * Call `readinessPublished` once readiness is out; work held off the ready path starts then.
  */
 export function startOrcadManagedAgentHooks(
-  store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged'>,
+  store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged'> &
+    Parameters<typeof ensureAgentHookBirthProof>[0],
   setStatusHooksEnabled: (enabled: boolean) => void,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): { readinessPublished: () => void; onRemoteRuntimeClientReady?: () => void } {
   const published = Promise.withResolvers<void>()
   let stopping = false
   const agentView = getClaudeAgentViewService()
-  void agentView.reconcile(store.getSettings())
+  // Null on every host but one a desktop just proved new to Orca; then hook setup waits for its record.
+  const birthProof = ensureAgentHookBirthProof(store, getProfileUserDataPath())
+  runAfterAgentHookBirthProof(birthProof, () => {
+    void agentView.reconcile(store.getSettings())
+  })
   const removeSettingsListener = store.onSettingsChanged((updates, settings) => {
-    void agentView.reconcile(settings)
+    const pending = pendingAgentHookBirthProof()
+    runAfterAgentHookBirthProof(pending, () => {
+      void agentView.reconcile(pending ? store.getSettings() : settings)
+    })
     if ('agentStatusHooksEnabled' in updates) {
       setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
     }
@@ -61,24 +75,28 @@ export function startOrcadManagedAgentHooks(
   startCodexHooks({
     pathReady: shouldHydrateShellPath ? hydrateAgentCliShellPath() : Promise.resolve(),
     // Every orcad host defers this; it pays off on WSL, where finding codex stats Windows-drive PATH.
-    startAfter: published.promise,
+    startAfter: birthProof?.then(() => published.promise) ?? published.promise,
     isEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex'),
     shouldWarmAnswer: () => isAgentStatusHooksSwitchedOnForAgent(getSettings(), 'codex'),
     resolveLaunchHome: () => null
   })
   void adoptLoginShellAgentHomes().then(() =>
-    reconcileStartupManagedAgentHooks({
-      getSettings,
-      isQuitting: () => stopping,
-      shouldHydrateShellPath
-    })
+    runAfterAgentHookBirthProof(birthProof, () =>
+      reconcileStartupManagedAgentHooks({
+        getSettings,
+        isQuitting: () => stopping,
+        shouldHydrateShellPath
+      })
+    )
   )
   // Grok's, Cursor's and Droid's own MCP files follow this host's list.
   void published.promise.then(() => registerCleanup(startMcpAgentFileSync()))
-  try {
-    refreshInstalledOpenCodeStatusPlugins(getSettings())
-  } catch (error) {
-    console.warn('[orcad] could not refresh OpenCode status plugins:', error)
-  }
+  runAfterAgentHookBirthProof(birthProof, () => {
+    try {
+      refreshInstalledOpenCodeStatusPlugins(getSettings())
+    } catch (error) {
+      console.warn('[orcad] could not refresh OpenCode status plugins:', error)
+    }
+  })
   return { readinessPublished: () => published.resolve() }
 }

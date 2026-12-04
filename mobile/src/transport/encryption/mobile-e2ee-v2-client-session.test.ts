@@ -14,6 +14,8 @@ vi.mock('expo-crypto', () => ({
 import { deriveSharedKey } from './e2ee'
 import { MobileE2EEV2ClientSession } from './mobile-e2ee-v2-client-session'
 import { MobileE2EEV2PhysicalChannel } from './mobile-e2ee-v2-physical-channel'
+import { MOBILE_PAIRED_E2EE_PRIMITIVES } from './mobile-paired-e2ee-primitives'
+import { pairedE2EENativeCodec, providePairedE2EENativeBindings } from './paired-e2ee-native-codec'
 import { derivePairedE2EEV2KeySchedule as deriveMobileE2EEV2KeySchedule } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
 
 const desktop = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
@@ -163,5 +165,73 @@ describe('mobile E2EE v2 client session', () => {
     expect(ctx.errors.map((error) => error.message)).toEqual([
       'Too many E2EE v2 decryption failures'
     ])
+  })
+
+  it('adopts native boxKeyPair ({ publicKey, secretKey }) and falls back to JS if it throws', () => {
+    try {
+      const pair = nacl.box.keyPair()
+      const baseSodium = {
+        fromBase64: (value: string) => {
+          const decoded = Buffer.from(value, 'base64')
+          if (decoded.toString('base64') !== value) {
+            throw new Error('non-canonical')
+          }
+          return decoded.buffer.slice(decoded.byteOffset, decoded.byteOffset + decoded.byteLength)
+        },
+        toBase64: (value: ArrayBuffer) => Buffer.from(value).toString('base64'),
+        secretboxOpen: (box: ArrayBuffer, nonce: ArrayBuffer, key: ArrayBuffer) => {
+          const out = nacl.secretbox.open(
+            new Uint8Array(box),
+            new Uint8Array(nonce),
+            new Uint8Array(key)
+          )
+          if (!out) {
+            throw new Error('bad mac')
+          }
+          return out.slice().buffer
+        },
+        secretboxSeal: (message: ArrayBuffer, nonce: ArrayBuffer, key: ArrayBuffer) => {
+          const out = nacl.secretbox(
+            new Uint8Array(message),
+            new Uint8Array(nonce),
+            new Uint8Array(key)
+          )
+          return out.slice().buffer
+        }
+      }
+      const stubCodec = {
+        gunzip: () => new TextEncoder().encode('ok'),
+        decodeUtf8: (input: Uint8Array) => new TextDecoder().decode(input),
+        brotliDecompress: async () => new Uint8Array(0)
+      }
+      let throwOnSecondCall = false
+      providePairedE2EENativeBindings(() => ({
+        codec: stubCodec,
+        sodium: {
+          ...baseSodium,
+          boxKeyPair: () => {
+            if (throwOnSecondCall) {
+              throw new Error('native boom')
+            }
+            return {
+              publicKey: pair.publicKey.slice().buffer,
+              secretKey: pair.secretKey.slice().buffer
+            }
+          }
+        }
+      }))
+      expect(pairedE2EENativeCodec()?.generateBoxKeyPair).toBeDefined()
+      const nativeGenerated = MOBILE_PAIRED_E2EE_PRIMITIVES.generateKeyPair()
+      expect(nativeGenerated.publicKey).toEqual(pair.publicKey)
+      expect(nativeGenerated.secretKey).toEqual(pair.secretKey)
+
+      // Runtime throw must fall back cleanly to JS keypair generation instead of breaking connects.
+      throwOnSecondCall = true
+      const fallback = MOBILE_PAIRED_E2EE_PRIMITIVES.generateKeyPair()
+      expect(fallback.publicKey).toHaveLength(32)
+      expect(fallback.secretKey).toHaveLength(32)
+    } finally {
+      providePairedE2EENativeBindings(() => null)
+    }
   })
 })

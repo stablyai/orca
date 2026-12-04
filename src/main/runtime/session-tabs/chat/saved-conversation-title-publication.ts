@@ -8,6 +8,7 @@ import { structuredChatDisplayName } from '../../../../shared/agent-session/view
 import { agentSessionRecordShownName } from '../../agent-session/records/agent-session-record-shown-name'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 
 export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends OrcaRuntimeWithScheduleMobileSessionTabsChanged {
   private labelChangesTracker?: StructuredConversationLabelChanges
@@ -36,14 +37,17 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
       }
     })
     // Desktop chat renames reach main through saved window sessions only.
-    this.store?.onWorkspaceSessionWritten?.((hostId) => this.refreshSavedConversationTitles(hostId))
+    this.store?.onWorkspaceSessionWritten?.((hostId, workspaces, refs) =>
+      this.refreshSavedConversationTitles(hostId, workspaces, refs)
+    )
   }
 
   override storeMobileSessionSnapshot(
     workspaceId: string,
-    snapshot: RuntimeMobileSessionTabsSnapshot
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    projectedOrder?: MainSessionTabRows
   ): RuntimeMobileSessionTabsSnapshot {
-    const stored = super.storeMobileSessionSnapshot(workspaceId, snapshot)
+    const stored = super.storeMobileSessionSnapshot(workspaceId, snapshot, projectedOrder)
     if (stored.tabs.some((tab) => tab.type === 'agent-session')) {
       this.labelChanges.seed(workspaceId)
     } else {
@@ -57,7 +61,11 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
     super.notifyMobileSessionTabsRemoved(workspaceId)
   }
 
-  private refreshSavedConversationTitles(hostId: ExecutionHostId | null): void {
+  private refreshSavedConversationTitles(
+    hostId: ExecutionHostId | null,
+    workspaces?: ReadonlySet<string>,
+    refs?: ReadonlySet<string>
+  ): void {
     const nameStore = getStructuredAgentSessionHost()?.deps?.store ?? null
     const sourceChanged = nameStore !== this.titleNameStore
     this.titleNameStore = nameStore
@@ -66,7 +74,7 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
       this.titleRoutesDirty || (this.titleWorktrees?.deref() ?? null) !== (worktrees ?? null)
     this.titleRoutesDirty = false
     this.titleWorktrees = worktrees ? new WeakRef(worktrees) : undefined
-    const changes = this.labelChanges.reconcile(hostId, routesDirty)
+    const changes = this.labelChanges.reconcile(hostId, routesDirty, workspaces, refs)
     if (sourceChanged) {
       for (const [workspaceId, snapshot] of this.mobileSessionTabsByWorktree) {
         const aliases = this.labelChanges.aliasesFor(workspaceId)

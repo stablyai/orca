@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { formatBotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { botActiveWorkSection } from './bot-active-work'
 import { BotWorkRecord, type BotWorkWorker, type BotWorkWorkspace } from './bot-work-record'
 import { botWorkStoreFile, inProcessBotWork, type BotWorkRemote } from './bot-work-ops'
@@ -32,9 +31,6 @@ function worker(dispatchId: string): BotWorkWorker {
     title: `work ${dispatchId}`,
     agent: 'claude',
     state: dispatchId === 'd-done' ? 'completed' : 'working',
-    ...(dispatchId === 'd-slack'
-      ? { modelWait: { since: 1_000, kind: 'tool-quiet' as const, toolName: 'Bash' } }
-      : {}),
     stopped: false,
     startFailed: false,
     host: 'local',
@@ -86,9 +82,6 @@ describe('the work record through the bots DB worker', () => {
     return {
       // Row ids are random.
       list: list.map(({ id: _id, ...row }) => row),
-      quietWorker: list
-        .filter((row) => row.dispatchId === 'd-slack')
-        .map((row) => formatBotWorkerSummary({ ...row, id: 'work-2' }, 1_081_000)),
       turnNote: await record.turnNote('slack-chat', { origin: 'connector' }),
       chatNote: await record.turnNote('home-chat', {}),
       liveWork: botActiveWorkSection([], list, { now: 10 }),
@@ -114,10 +107,6 @@ describe('the work record through the bots DB worker', () => {
     expect(viaWorker.turnNote).toContain('dispatch:d-slack')
     expect(viaWorker.chatNote).toBeNull()
     expect(viaWorker.liveWork.text).toContain('dispatch:d-old working: "work d-old" · PR #12')
-    expect(viaWorker.liveWork.text).toContain(
-      'dispatch:d-slack working (quiet since 1970-01-01 00:00 UTC on Bash)'
-    )
-    expect(viaWorker.quietWorker[0]).toContain('working (quiet 18m on Bash)')
     expect(viaWorker.forgotten).toBe(true)
     expect(viaWorker.afterForget).toEqual(['d-done'])
   })

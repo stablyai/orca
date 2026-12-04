@@ -2,8 +2,9 @@ import type { StructuredAgentContextUsage } from '../agent-session/conversation-
 
 /** Reduce provider context breakdowns to the rows shown by the composer ring. */
 export type NativeChatContextUsageSummary = {
-  usedTokens: number
-  windowTokens: number
+  /** Null, with the window, when the provider states only a percentage. */
+  usedTokens: number | null
+  windowTokens: number | null
   percentage: number
   estimated: boolean
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
@@ -17,19 +18,26 @@ const CRITICAL_PERCENTAGE = 90
 export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
   filled: number
   critical: boolean
-  used: string
-  window: string
+  /** Null when the provider states only a percentage. */
+  tokens: { used: string; window: string } | null
 } {
   return {
     filled: Math.min(Math.max(usage.percentage, 0), 100),
     critical: usage.percentage >= CRITICAL_PERCENTAGE,
-    used: formatContextTokenCount(usage.usedTokens),
-    window: formatContextTokenCount(usage.windowTokens)
+    tokens:
+      usage.usedTokens === null || usage.windowTokens === null
+        ? null
+        : {
+            used: formatContextTokenCount(usage.usedTokens),
+            window: formatContextTokenCount(usage.windowTokens)
+          }
   }
 }
 
-function rowPercentage(tokens: number, windowTokens: number): number {
-  return windowTokens > 0 ? Math.round((tokens / windowTokens) * 1000) / 10 : 0
+function rowPercentage(tokens: number, windowTokens: number | null): number {
+  return windowTokens !== null && windowTokens > 0
+    ? Math.round((tokens / windowTokens) * 1000) / 10
+    : 0
 }
 
 export function summarizeContextUsage(
