@@ -16,7 +16,9 @@ export function WorkspaceCreationTabs(props: {
         Platform.OS === 'web' && !props.disabled
           ? (event) => {
               const key = event.nativeEvent.key
-              if (key !== 'ArrowLeft' && key !== 'ArrowRight') return
+              if (key !== 'ArrowLeft' && key !== 'ArrowRight') {
+                return
+              }
               event.preventDefault()
               props.onSelect(props.selected === 'chat' ? 'worktree' : 'chat')
               requestAnimationFrame(() => {
