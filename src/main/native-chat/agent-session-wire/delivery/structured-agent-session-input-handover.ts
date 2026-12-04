@@ -85,6 +85,12 @@ export async function beginStructuredAgentSessionInputHandover(
       ...(deps.clearProviderHandoff
         ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
         : {}),
+      ...(deps.captureTurnBaseline
+        ? {
+            captureTurnBaseline: (clientMessageId: string, signal?: AbortSignal) =>
+              deps.captureTurnBaseline!(sessionId, clientMessageId, signal)
+          }
+        : {}),
 
       admitFreshInput: createFreshInputAdmission(
         deps,

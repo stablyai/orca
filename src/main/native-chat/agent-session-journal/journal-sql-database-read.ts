@@ -4,6 +4,11 @@ import {
   type PRWatchRead,
   type PRWatchReadValues
 } from '../../github/pr-watch/pr-watch-storage'
+import {
+  readRewindCheckpointStorage,
+  type RewindCheckpointRead,
+  type RewindCheckpointReadValues
+} from '../checkpoints/rewind-checkpoint-storage'
 import { loadAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
 import type { LoadedAgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
 import {
@@ -56,6 +61,7 @@ export type JournalRetiredHead = { sessionId: string; epoch: string | null; gene
 
 export type JournalSqlDatabaseRead =
   | { kind: 'pr-watch'; operation: PRWatchRead }
+  | { kind: 'rewind-checkpoints'; operation: RewindCheckpointRead }
   | { kind: 'records'; unreconciled?: true }
   | { kind: 'receipt'; scope: CommandReceiptScope; operationId: string }
   | { kind: 'epoch'; sessionId: string }
@@ -82,6 +88,10 @@ export type JournalSqlDatabaseRead =
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
+  | {
+      kind: 'rewind-checkpoints'
+      value: RewindCheckpointReadValues[RewindCheckpointRead['kind']]
+    }
   | { kind: 'records'; records: JournalSqlStoredRecords }
   | { kind: 'receipt'; receipt: ReturnType<typeof readCommandReceipt> }
   | { kind: 'epoch'; epoch: string | null }
@@ -126,6 +136,11 @@ function read(
   switch (operation.kind) {
     case 'pr-watch':
       return { kind: 'pr-watch', value: readPRWatchStorage(db, operation.operation) }
+    case 'rewind-checkpoints':
+      return {
+        kind: 'rewind-checkpoints',
+        value: readRewindCheckpointStorage(db, operation.operation)
+      }
     case 'records': {
       const records = loadAgentSessionStoreRows(db, operation.unreconciled)
       return {

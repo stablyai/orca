@@ -68,6 +68,7 @@ import type { StructuredAgentSessionStartupLimits } from '../startup/structured-
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionSwitchResult } from '../../../../shared/agent-session/requests/agent-session-switch-execution'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
+import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 export type StructuredAgentSessionCaller = {
   callerKey: string
@@ -313,6 +314,8 @@ export type StructuredAgentSessionHostDeps = {
   isBotHome?: (workspaceId: string) => boolean
   /** Carries the user's chat name into the agent's own conversation; never delays the caller. */
   nameProviderConversation?: (record: AgentSessionRecord) => void
+  /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */
+  rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
 
 /** Whether a turn of this session that ended with this outcome is no news. */
@@ -363,6 +366,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   turnContext?: StructuredAgentSessionTurnContext | undefined
   /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
   clearProviderHandoff?: () => Promise<void>
+  /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
+  captureTurnBaseline?: (clientMessageId: string, signal?: AbortSignal) => Promise<void>
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<

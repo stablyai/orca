@@ -54,6 +54,7 @@ import {
   CreateSupportParams,
   FindParams,
   HistoryParams,
+  RewindCheckpointParams,
   RewindParams,
   SendParams,
   SleepWorkspaceParams,
@@ -80,6 +81,20 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       requireStructuredCapability(ctx)
       await ensureHostInstalled(ctx)
       return requireSessionHost(ctx, params.envelope.sessionId).rewind(callerFor(ctx), params)
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.rewindCheckpoint',
+    permission: 'workspace',
+    params: RewindCheckpointParams,
+    handler: async (params, ctx) => {
+      requireStructuredCapability(ctx)
+      await ensureHostInstalled(ctx)
+      return requireSessionHost(ctx, params.sessionId).checkRewindCheckpoint(
+        params.sessionId,
+        params.itemId,
+        ctx.signal
+      )
     }
   }),
   defineMethod({
