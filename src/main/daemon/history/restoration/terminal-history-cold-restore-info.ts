@@ -57,7 +57,7 @@ export type IncrementalLogReplay = {
   resizeModel: string | undefined
 }
 
-/** Resolve true after taking over the emulator; false must leave it untouched. */
+/** Runs inside HistoryReader's replay semaphore (do not re-enter HistoryReader or await I/O); resolve true after taking over the emulator, false leaves it untouched. */
 export type IncrementalLogReplayContinuation = (replayed: IncrementalLogReplay) => Promise<boolean>
 
 type RestoredSnapshot = {

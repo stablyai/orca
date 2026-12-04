@@ -41,10 +41,15 @@ export async function foldDurableHistorySnapshot(opts: {
   const continueLogReplay =
     pendingRecords.length > 0 && !opts.isFirstTake
       ? async (replayed: IncrementalLogReplay): Promise<boolean> => {
-          if (
-            replaysLikeConpty(replayed.resizeModel) !== replaysLikeConpty(opts.resizeModel) ||
-            (requiredSeq !== undefined && replayed.lastBatchSeq !== requiredSeq)
-          ) {
+          if (requiredSeq !== undefined && replayed.lastBatchSeq !== requiredSeq) {
+            console.warn(
+              '[history] durable continuity unproven; using live snapshot:',
+              opts.sessionId
+            )
+            folded.snapshot = liveSnapshot
+            return true
+          }
+          if (replaysLikeConpty(replayed.resizeModel) !== replaysLikeConpty(opts.resizeModel)) {
             return false
           }
           try {

@@ -1,6 +1,6 @@
-// Guards the durable-history fold behind every reveal of a background terminal: with output in both
-// the log and the daemon queue it replayed checkpoint + log, serialized all 5,000 rows, then parsed
-// that serialization again in a second emulator just to append the queue.
+// Guards PR #56598: the durable-history fold behind every reveal of a background terminal replayed
+// checkpoint + log, serialized all 5,000 rows, then parsed that serialization again in a second
+// emulator just to append the daemon queue.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -76,6 +76,14 @@ describe('durable history fold replay work', () => {
     expect(await countFoldWork({ pendingRecords: [] })).toMatchObject({
       emulators: 1,
       fullSerializations: 1
+    })
+  })
+
+  it('skips full serialization when continuity seq does not match', async () => {
+    expect(await countFoldWork({ requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ + 1 })).toEqual({
+      emulators: 1,
+      fullSerializations: 0,
+      rebased: false
     })
   })
 })
