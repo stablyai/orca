@@ -1,42 +1,40 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSecretPrompt } from '../agent-secrets/agent-secret-caller'
+import { describe, expect, it } from 'vitest'
+import {
+  untranslated,
+  type AgentSecretPrompt,
+  type AgentSecretTranslate
+} from '../agent-secrets/agent-secret-caller'
+import type { ApiKeyAgentDeps } from './api-key-agent'
 import { approveApiKeyGrant, approveApiKeyUse } from './api-key-approval'
 import { ENTRIES, setup, terminalAgent } from './api-key-agent.test-fixtures'
 
-const { keysOnly } = vi.hoisted(() => ({ keysOnly: { on: false } }))
-
-vi.mock('../i18n/main-i18n', () => ({
-  translateMain: (key: string, text: string, named?: Record<string, string>) =>
-    keysOnly.on
-      ? `<${key}>`
-      : text.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => named?.[name] ?? '')
-}))
+/** A catalog lookup that gives back each line's id, so a test sees every line went through it. */
+const idsOnly: AgentSecretTranslate = (key) => `<${key}>`
 
 const ask = ENTRIES[0]
 const audited = { kind: 'local-cli' as const, id: null, verified: false }
 const request = { kind: 'request' as const, method: 'GET', target: 'https://api.svc.test/v1' }
 const program = { kind: 'program' as const, program: 'node', command: 'node app.js' }
 
-/** The prompt each call put to the person. */
+/** The prompt each call put to the person, worded through `translate`. */
 async function prompts(
-  ...calls: ((deps: ReturnType<typeof setup>['deps']) => Promise<unknown>)[]
+  translate: AgentSecretTranslate,
+  ...calls: ((deps: ApiKeyAgentDeps) => Promise<unknown>)[]
 ): Promise<AgentSecretPrompt[]> {
   const asked: AgentSecretPrompt[] = []
   for (const call of calls) {
     const { deps, decide } = setup({ allowed: false, reason: 'declined' })
+    deps.translate = translate
     await call(deps)
-    asked.push(...decide.mock.calls.map((args) => (args as unknown as [AgentSecretPrompt])[0]))
+    asked.push(...decide.mock.calls.map(([prompt]) => prompt))
   }
   return asked
 }
 
-beforeEach(() => {
-  keysOnly.on = false
-})
-
 describe('the API key approval prompt', () => {
   it('fills the caller, key, request and command into the English text', async () => {
     const [use, grant] = await prompts(
+      untranslated,
       (deps) => approveApiKeyUse(deps, ask, terminalAgent, audited, request),
       (deps) => approveApiKeyGrant(deps, ask, terminalAgent, audited, program)
     )
@@ -47,8 +45,8 @@ describe('the API key approval prompt', () => {
   })
 
   it('takes every line from the localization catalog', async () => {
-    keysOnly.on = true
     const [use, grant] = await prompts(
+      idsOnly,
       (deps) => approveApiKeyUse(deps, ask, terminalAgent, audited, request),
       (deps) => approveApiKeyGrant(deps, ask, terminalAgent, audited, program)
     )
@@ -80,12 +78,11 @@ describe('the API key approval prompt', () => {
   })
 
   it('takes the past-limit lines from the catalog too', async () => {
-    keysOnly.on = true
     const bot = { ...terminalAgent, bot: { kind: 'bot' as const, botId: 'bot-1', name: 'Bot' } }
     const allow = ENTRIES[2]
     const pastLimit =
-      (count: () => Promise<unknown>) => async (deps: ReturnType<typeof setup>['deps']) => {
-        deps.store.countUse = count as typeof deps.store.countUse
+      (count: ApiKeyAgentDeps['store']['countUse']) => async (deps: ApiKeyAgentDeps) => {
+        deps.store.countUse = count
         return approveApiKeyUse(
           deps,
           allow,
@@ -95,6 +92,7 @@ describe('the API key approval prompt', () => {
         )
       }
     const [over, uncounted] = await prompts(
+      idsOnly,
       pastLimit(async () => ({ ok: false, reason: 'over-limit', count: 3, limit: 3 })),
       pastLimit(async () => ({ ok: false, reason: 'unavailable', message: 'disk full' }))
     )
