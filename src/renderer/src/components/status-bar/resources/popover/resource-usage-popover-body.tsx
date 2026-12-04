@@ -30,6 +30,7 @@ export function renderResourceUsagePopoverBody(
     setPopoverBodyNode,
     unifiedRepos,
     resourceSnapshot,
+    memoryUnavailable,
     sortOption,
     setSortOption,
     memoryMetricCopy,
@@ -52,6 +53,7 @@ export function renderResourceUsagePopoverBody(
     setPopoverBodyNode: (node: HTMLDivElement | null) => void
     unifiedRepos: UnifiedProjectGroup[]
     resourceSnapshot: MemorySnapshot | null
+    memoryUnavailable: boolean
     sortOption: SortOption
     setSortOption: Dispatch<SetStateAction<SortOption>>
     memoryMetricCopy: ReturnType<typeof getResourceMemoryMetricCopy>
@@ -83,6 +85,7 @@ export function renderResourceUsagePopoverBody(
     sharedAgentUsage === null &&
     browserProcesses === null &&
     runtimeHostNotices.length === 0
+  const unattributedTerminalCount = resourceSnapshot?.unattributedTerminalCount ?? 0
   return (
     <div
       ref={setPopoverBodyNode}
@@ -154,10 +157,24 @@ export function renderResourceUsagePopoverBody(
           </p>
         )}
 
+        {unattributedTerminalCount > 0 && (
+          <p className="px-2 py-1.5 text-2xs text-muted-foreground tabular-nums">
+            {t('resourceManager.terminalsNotMeasured', '{{count}} terminals not measured', {
+              count: unattributedTerminalCount,
+              defaultValue_one: '{{count}} terminal not measured'
+            })}
+          </p>
+        )}
+
         {!resourceSnapshot && !daemonUnreachable && (
-          <div className={cn(RESOURCE_ROW_CLS, 'text-muted-foreground hover:bg-transparent')}>
+          <div
+            role="status"
+            className={cn(RESOURCE_ROW_CLS, 'text-muted-foreground hover:bg-transparent')}
+          >
             <ResourceRowLead level={0}>
-              {t('auto.components.status.bar.ResourceUsageStatusSegment.888dad8c55', 'Loading…')}
+              {memoryUnavailable
+                ? t('resourceManager.memoryUnavailable', 'Memory unavailable')
+                : t('auto.components.status.bar.ResourceUsageStatusSegment.888dad8c55', 'Loading…')}
             </ResourceRowLead>
           </div>
         )}

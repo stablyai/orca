@@ -6,7 +6,7 @@ import type {
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { listRegisteredPtys } from './pty-registry'
+import { countPtysWithoutPid, listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
 import { enumerateHostProcesses } from './host-process-index'
@@ -101,7 +101,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     hasBrowserProcesses
   } = readElectronAppMetrics(getAppEnvironment(), processIndex)
   const claimed = new Set<number>()
-  const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
+  const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed).filter(
+    ({ pty, rows }) => rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
+  )
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
     ...root,
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
@@ -236,6 +238,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const snapshot: MemorySnapshot = {
     app: { ...appBuckets, history: readAppMemoryHistory() },
     worktrees,
+    unattributedTerminalCount: countPtysWithoutPid(),
     ...(asPaired ? {} : { agentProcesses }),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),
     host,

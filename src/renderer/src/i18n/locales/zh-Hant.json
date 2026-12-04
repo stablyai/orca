@@ -26239,7 +26239,9 @@
       "tooltip": "{{agent}} 聊天，包括在其下執行的行程"
     },
     "browserProcesses": "瀏覽器分頁",
-    "sharedAgentProcesses": "共用代理程式行程"
+    "sharedAgentProcesses": "共用代理程式行程",
+    "memoryUnavailable": "無法取得記憶體資訊",
+    "terminalsNotMeasured_other": "{{count}} 個終端機未測量"
   },
   "browserExtensions": {
     "permission": {
