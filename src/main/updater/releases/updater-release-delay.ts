@@ -120,8 +120,8 @@ export async function fetchOlderReleaseTags(
     return null
   }
   const targetPlatform = options.platform ?? process.platform
-  const targetArch =
-    options.arch ?? (targetPlatform === process.platform ? process.arch : undefined)
+  // Never fall back to the local relayer's architecture when checking a remote host that omitted arch.
+  const targetArch = options.arch ?? (options.platform === undefined ? process.arch : undefined)
   const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)

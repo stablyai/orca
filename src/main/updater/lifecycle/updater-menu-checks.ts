@@ -96,19 +96,21 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     if (checkAlreadyInFlight) {
       this.backgroundCheckPromotedToUserInitiated = true
       this.rearmActiveUpdateCheckStallTimer()
+      const hasExplicitCheckOptions =
+        checkVariant !== 'default' ||
+        options?.ignoreUpdateDelay !== undefined ||
+        targetTag !== undefined
       const shouldQueueLocalBehindRemote =
         !remoteCheck &&
+        !hasExplicitCheckOptions &&
         this.activeCheckContext?.remote === true &&
         !hasPinnedTarget &&
         !this.pendingUserInitiatedCheckAfterInFlight
       if (
         !shouldIgnoreUnpinnedDuringPin &&
-        (checkVariant !== 'default' ||
-          options?.ignoreUpdateDelay !== undefined ||
-          targetTag !== undefined ||
-          shouldQueueLocalBehindRemote)
+        (hasExplicitCheckOptions || shouldQueueLocalBehindRemote)
       ) {
-        // Queue explicit channel, delay-bypass, pinned targetTag, or local check behind an unpinned remote check.
+        // Queue explicit channel, delay-bypass, pinned targetTag, or local publishing-window fallback behind an unpinned remote check.
         this.pendingUserInitiatedCheckAfterInFlight = {
           options: {
             ...this.getOptionsForUpdateCheckVariant(checkVariant),
@@ -117,7 +119,8 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
               : {}),
             ...(targetTag !== undefined ? { targetTag } : {})
           },
-          ...(remoteCheck ? { remoteCheck: true } : {})
+          ...(remoteCheck ? { remoteCheck: true } : {}),
+          ...(shouldQueueLocalBehindRemote ? { onlyOnReleaseNotReady: true } : {})
         }
       }
       return
