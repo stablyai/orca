@@ -1,26 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import {
-  closeSync,
-  existsSync,
-  lstatSync,
-  openSync,
-  readSync,
-  renameSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { constants as fsConstants, type BigIntStats } from 'node:fs'
+import { lstat, open, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import {
-  fsyncDirectory,
-  fsyncFile,
-  removeDatabaseWithSidecars
-} from './journal-domain-vacuum-files'
+import { fsyncDirectory, removeDatabaseWithSidecars } from './journal-domain-vacuum-files'
 import {
   JOURNAL_PENDING_COMPACT_FILE,
   journalDomainPendingCompactPath,
   journalDomainPendingManifestPath,
   type JournalDatabaseFileRevision,
-  type JournalDatabaseLogicalRevision,
   type JournalDatabaseStatRevision,
   type JournalPendingVacuumSwapManifest
 } from './journal-domain-vacuum-paths'
@@ -31,71 +18,84 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** O(1) read of SQLite header bytes 24..27 (`file_change_counter`) without opening SQLite. */
-export function readSqliteFileChangeCounter(dbPath: string): number | null {
-  let fd: number | undefined
-  try {
-    fd = openSync(dbPath, 'r')
-    const buf = Buffer.alloc(4)
-    return readSync(fd, buf, 0, 4, 24) === 4 ? buf.readUInt32BE(0) : null
-  } catch {
-    return null
-  } finally {
-    if (fd !== undefined) {
-      closeSync(fd)
-    }
+const READ_REGULAR_FILE = fsConstants.O_RDONLY | fsConstants.O_NONBLOCK | fsConstants.O_NOFOLLOW
+
+function statRevision(stat: BigIntStats): JournalDatabaseStatRevision {
+  return {
+    dev: String(stat.dev),
+    ino: String(stat.ino),
+    size: String(stat.size),
+    mtimeNs: String(stat.mtimeNs),
+    ctimeNs: String(stat.ctimeNs)
   }
 }
 
-/** Reads stat-only file metadata without opening/closing any fd (safe while holding POSIX fcntl locks). */
-export function readDatabaseStatRevision(dbPath: string): {
-  revision: JournalDatabaseStatRevision
-  walSize: number
-  hasRollbackJournal: boolean
-} | null {
+async function statIfPresent(path: string): Promise<BigIntStats | null> {
   try {
-    const st = lstatSync(dbPath, { bigint: true })
-    if (!st.isFile()) {
+    return await lstat(path, { bigint: true })
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return null
     }
-    const walPath = `${dbPath}-wal`
-    let walSize = 0
-    if (existsSync(walPath)) {
-      walSize = Number(lstatSync(walPath, { bigint: true }).size)
+    throw error
+  }
+}
+
+type JournalRevision<T> = { revision: T; walSize: number; hasRollbackJournal: boolean }
+
+/** Does not open or close a descriptor, which could release the process's POSIX SQLite locks. */
+export async function readDatabaseStatRevision(
+  dbPath: string
+): Promise<JournalRevision<JournalDatabaseStatRevision> | null> {
+  try {
+    const main = await lstat(dbPath, { bigint: true })
+    if (!main.isFile()) {
+      return null
     }
+    const [wal, rollback] = await Promise.all([
+      statIfPresent(`${dbPath}-wal`),
+      statIfPresent(`${dbPath}-journal`)
+    ])
     return {
-      revision: {
-        dev: String(st.dev),
-        ino: String(st.ino),
-        size: String(st.size),
-        mtimeNs: String(st.mtimeNs),
-        ctimeNs: String(st.ctimeNs)
-      },
-      walSize,
-      hasRollbackJournal: existsSync(`${dbPath}-journal`)
+      revision: statRevision(main),
+      walSize: Number(wal?.size ?? 0n),
+      hasRollbackJournal: rollback !== null
     }
   } catch {
     return null
   }
 }
 
-export function readDatabaseFileRevision(dbPath: string): {
-  revision: JournalDatabaseFileRevision
-  walSize: number
-  hasRollbackJournal: boolean
-} | null {
-  const statRev = readDatabaseStatRevision(dbPath)
-  if (!statRev) {
+/** Read the SQLite header only before this process has a database connection. */
+export async function readDatabaseFileRevision(
+  dbPath: string
+): Promise<JournalRevision<JournalDatabaseFileRevision> | null> {
+  try {
+    const file = await open(dbPath, READ_REGULAR_FILE)
+    try {
+      const initial = await file.stat({ bigint: true })
+      if (!initial.isFile()) {
+        return null
+      }
+      const bytes = Buffer.alloc(4)
+      const { bytesRead } = await file.read(bytes, 0, bytes.length, 24)
+      const final = await readDatabaseStatRevision(dbPath)
+      if (
+        bytesRead !== bytes.length ||
+        !final ||
+        !statRevisionsEqual(statRevision(initial), final.revision)
+      ) {
+        return null
+      }
+      return {
+        ...final,
+        revision: { ...final.revision, changeCounter: bytes.readUInt32BE(0) }
+      }
+    } finally {
+      await file.close()
+    }
+  } catch {
     return null
-  }
-  const changeCounter = readSqliteFileChangeCounter(dbPath)
-  if (changeCounter === null) {
-    return null
-  }
-  return {
-    revision: { ...statRev.revision, changeCounter },
-    walSize: statRev.walSize,
-    hasRollbackJournal: statRev.hasRollbackJournal
   }
 }
 
@@ -119,36 +119,52 @@ export function fileRevisionsEqual(
   return statRevisionsEqual(a, b) && a.changeCounter === b.changeCounter
 }
 
-export function writePendingSwapManifest(
+export async function writePendingSwapManifest(
   dbPath: string,
   manifest: JournalPendingVacuumSwapManifest,
   platform = process.platform
-): void {
+): Promise<void> {
+  const contents = JSON.stringify(manifest)
+  if (Buffer.byteLength(contents) > MAX_MANIFEST_BYTES) {
+    throw new Error('Journal compaction manifest is too large')
+  }
   const manifestPath = journalDomainPendingManifestPath(dbPath)
   const tmpPath = `${manifestPath}.${process.pid}.${randomUUID()}.tmp`
+  const file = await open(tmpPath, 'wx', 0o600)
   try {
-    writeFileSync(tmpPath, JSON.stringify(manifest), { flag: 'wx', mode: 0o600 })
-    fsyncFile(tmpPath)
-    renameSync(tmpPath, manifestPath)
-  } finally {
-    rmSync(tmpPath, { force: true })
+    try {
+      await file.writeFile(contents)
+      await file.sync()
+    } finally {
+      await file.close()
+    }
+    await rename(tmpPath, manifestPath)
+  } catch (error) {
+    await rm(tmpPath, { force: true })
+    throw error
   }
-  fsyncDirectory(dirname(dbPath), platform)
+  await fsyncDirectory(dirname(dbPath), platform)
 }
 
-export function readPendingSwapManifest(dbPath: string): JournalPendingVacuumSwapManifest | null {
+export async function readPendingSwapManifest(
+  dbPath: string
+): Promise<JournalPendingVacuumSwapManifest | null> {
   try {
-    const fd = openSync(journalDomainPendingManifestPath(dbPath), 'r')
+    const file = await open(journalDomainPendingManifestPath(dbPath), READ_REGULAR_FILE)
     let parsed: unknown
     try {
-      const buffer = Buffer.alloc(MAX_MANIFEST_BYTES + 1)
-      const size = readSync(fd, buffer)
-      if (size > MAX_MANIFEST_BYTES) {
+      const info = await file.stat()
+      if (!info.isFile() || info.size > MAX_MANIFEST_BYTES) {
         return null
       }
-      parsed = JSON.parse(buffer.toString('utf8', 0, size))
+      const buffer = Buffer.alloc(MAX_MANIFEST_BYTES + 1)
+      const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
+      if (bytesRead !== info.size) {
+        return null
+      }
+      parsed = JSON.parse(buffer.toString('utf8', 0, bytesRead))
     } finally {
-      closeSync(fd)
+      await file.close()
     }
     if (!isRecord(parsed)) {
       return null
@@ -204,7 +220,7 @@ export function readPendingSwapManifest(dbPath: string): JournalPendingVacuumSwa
   }
 }
 
-export function removePendingSwapArtifacts(dbPath: string): void {
-  rmSync(journalDomainPendingManifestPath(dbPath), { force: true })
-  removeDatabaseWithSidecars(journalDomainPendingCompactPath(dbPath))
+export async function removePendingSwapArtifacts(dbPath: string): Promise<void> {
+  await rm(journalDomainPendingManifestPath(dbPath), { force: true })
+  await removeDatabaseWithSidecars(journalDomainPendingCompactPath(dbPath))
 }

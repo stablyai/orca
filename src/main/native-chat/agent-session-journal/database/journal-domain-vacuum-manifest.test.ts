@@ -11,7 +11,7 @@ import {
   type JournalPendingVacuumSwapManifest
 } from './journal-domain-vacuum-paths'
 
-it('leaves only the previous entry when manifest publication fails', () => {
+it('leaves only the previous entry when manifest publication fails', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'orca-journal-vacuum-manifest-'))
   try {
     const dbPath = join(directory, 'agent-session-domain.db')
@@ -39,15 +39,15 @@ it('leaves only the previous entry when manifest publication fails', () => {
       }
     }
     mkdirSync(manifestPath)
-    expect(() => writePendingSwapManifest(dbPath, manifest)).toThrow()
+    await expect(writePendingSwapManifest(dbPath, manifest)).rejects.toThrow()
     expect(readdirSync(directory)).toEqual([JOURNAL_PENDING_MANIFEST_FILE])
 
     rmSync(manifestPath, { recursive: true })
-    writePendingSwapManifest(dbPath, manifest)
-    expect(readPendingSwapManifest(dbPath)).toEqual(manifest)
+    await writePendingSwapManifest(dbPath, manifest)
+    await expect(readPendingSwapManifest(dbPath)).resolves.toEqual(manifest)
 
     writeFileSync(manifestPath, ' '.repeat(8192) + JSON.stringify(manifest))
-    expect(readPendingSwapManifest(dbPath)).toBeNull()
+    await expect(readPendingSwapManifest(dbPath)).resolves.toBeNull()
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

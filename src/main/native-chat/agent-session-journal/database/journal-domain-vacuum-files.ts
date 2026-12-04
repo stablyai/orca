@@ -1,14 +1,5 @@
-import {
-  accessSync,
-  closeSync,
-  constants as fsConstants,
-  fsyncSync,
-  openSync,
-  rmSync,
-  statSync,
-  statfsSync
-} from 'node:fs'
-import { readdir, rm } from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
+import { access, open, readdir, rm, stat, statfs } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -44,9 +35,9 @@ export function isProcessDead(pid: number): boolean {
   }
 }
 
-export function removeDatabaseWithSidecars(path: string): void {
+export async function removeDatabaseWithSidecars(path: string): Promise<void> {
   for (const suffix of ['', '-wal', '-shm', '-journal'] as const) {
-    rmSync(`${path}${suffix}`, { force: true })
+    await rm(`${path}${suffix}`, { force: true })
   }
 }
 
@@ -54,31 +45,22 @@ function isErrorCode(error: unknown, code: string): boolean {
   return error instanceof Error && 'code' in error && error.code === code
 }
 
-export function fsyncFile(path: string): void {
-  let fd: number | undefined
-  try {
-    fd = openSync(path, 'r+')
-    fsyncSync(fd)
-  } finally {
-    if (fd !== undefined) {
-      closeSync(fd)
-    }
-  }
-}
-
-export function fsyncDirectory(directory: string, platform = process.platform): void {
+export async function fsyncDirectory(
+  directory: string,
+  platform = process.platform
+): Promise<void> {
   if (platform === 'win32') {
     return
   }
-  const fd = openSync(directory, 'r')
+  const handle = await open(directory, 'r')
   try {
-    fsyncSync(fd)
+    await handle.sync()
   } finally {
-    closeSync(fd)
+    await handle.close()
   }
 }
 
-function resolveSqliteTempDirectory(platform = process.platform): string {
+async function resolveSqliteTempDirectory(platform = process.platform): Promise<string> {
   if (platform === 'win32') {
     return tmpdir()
   }
@@ -93,8 +75,8 @@ function resolveSqliteTempDirectory(platform = process.platform): string {
       continue
     }
     try {
-      if (statSync(candidate).isDirectory()) {
-        accessSync(candidate, fsConstants.W_OK | fsConstants.X_OK)
+      if ((await stat(candidate)).isDirectory()) {
+        await access(candidate, fsConstants.W_OK | fsConstants.X_OK)
         return candidate
       }
     } catch {
@@ -121,22 +103,22 @@ export async function removeAbandonedCompactionFiles(
 }
 
 /** Verifies `stateDirectory` and any distinct temp volume have >= 1.25x DB+WAL bytes free (fail-closed). */
-export function checkJournalVacuumDiskSpace(
+export async function checkJournalVacuumDiskSpace(
   dbPath: string,
   stateDirectory: string,
   options: {
     platform?: NodeJS.Platform
-    statfs?: (path: string) => { bavail: number | bigint; bsize: number | bigint }
-    stat?: (path: string) => { size: number; dev: number }
+    statfs?: (path: string) => Promise<{ bavail: number | bigint; bsize: number | bigint }>
+    stat?: (path: string) => Promise<{ size: number; dev: number }>
     tempDirectory?: string
   } = {}
-): JournalVacuumDiskSpaceCheck {
-  const stat = options.stat ?? ((path: string) => statSync(path))
-  const statfs = options.statfs ?? ((path: string) => statfsSync(path))
-  const dbSize = stat(dbPath).size
+): Promise<JournalVacuumDiskSpaceCheck> {
+  const statFile = options.stat ?? stat
+  const statVolume = options.statfs ?? statfs
+  const dbSize = (await statFile(dbPath)).size
   let walSize = 0
   try {
-    walSize = stat(`${dbPath}-wal`).size
+    walSize = (await statFile(`${dbPath}-wal`)).size
   } catch (error) {
     if (!isErrorCode(error, 'ENOENT')) {
       throw error
@@ -144,7 +126,7 @@ export function checkJournalVacuumDiskSpace(
   }
   const currentDbBytes = dbSize + walSize
   const requiredBytes = Math.ceil(currentDbBytes * JOURNAL_VACUUM_COMPACTION_FREE_RATIO)
-  const dbFs = statfs(stateDirectory)
+  const dbFs = await statVolume(stateDirectory)
   const dbFreeBytes = Number(dbFs.bavail) * Number(dbFs.bsize)
   if (dbFreeBytes < requiredBytes) {
     return {
@@ -155,10 +137,15 @@ export function checkJournalVacuumDiskSpace(
       freeBytes: dbFreeBytes
     }
   }
-  const tempDirectory = options.tempDirectory ?? resolveSqliteTempDirectory(options.platform)
-  const separateTempDevice = stat(tempDirectory).dev !== stat(stateDirectory).dev
+  const tempDirectory =
+    options.tempDirectory ?? (await resolveSqliteTempDirectory(options.platform))
+  const [tempStat, stateStat] = await Promise.all([
+    statFile(tempDirectory),
+    statFile(stateDirectory)
+  ])
+  const separateTempDevice = tempStat.dev !== stateStat.dev
   if (separateTempDevice) {
-    const tempFs = statfs(tempDirectory)
+    const tempFs = await statVolume(tempDirectory)
     const tempFreeBytes = Number(tempFs.bavail) * Number(tempFs.bsize)
     if (tempFreeBytes < requiredBytes) {
       return {
