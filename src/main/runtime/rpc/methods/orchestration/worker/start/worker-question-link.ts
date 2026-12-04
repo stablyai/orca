@@ -43,9 +43,10 @@ export function prepareWorkerQuestionLink(
   return {
     linkedParams,
     withLink: <T>(started: T): T => {
-      const reminder = open
-        ? formatOpenQuestionReminder(open, followUpReminderDispatchId(followUpOf, started))
-        : undefined
+      const reminder =
+        open && isQuestionOpen(db, open.id)
+          ? formatOpenQuestionReminder(open, followUpReminderDispatchId(followUpOf, started))
+          : undefined
       return withOpenQuestion(reminder, withQuestionLink(questionLink, started))
     }
   }

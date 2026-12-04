@@ -8,7 +8,10 @@ import {
 
 type SendQuestionContext = Pick<
   RpcContext,
-  'runtime' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
+  | 'runtime'
+  | 'orchestrationCompatibilityEvidence'
+  | 'orchestrationCompatibilityCallerAuthority'
+  | 'orchestrationCaller'
 >
 
 /** Links `--for <question>` on an active local Dispatch and wraps its send receipt with the outcome. */
@@ -29,6 +32,7 @@ export function withSendDispatchQuestion(
   const caller = resolveOrchestrationCaller(ctx.runtime, {
     callerTerminalHandle: from,
     callerEvidence: ctx.orchestrationCompatibilityEvidence,
+    callerAuthority: ctx.orchestrationCompatibilityCallerAuthority,
     callerSession: ctx.orchestrationCaller
   })
   revalidateLegacyCoordinator?.()

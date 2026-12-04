@@ -214,9 +214,14 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         : result
     printResult(rendered, json, (value) => {
       const warnings = 'warnings' in value ? (value.warnings ?? []) : []
+      const unlinked = formatUnlinkedQuestion(value)
       const withWarnings = (line: string): string =>
         withReceiptNext(
-          [line, ...warnings.map((warning) => `Warning: ${warning.message}`)].join('\n'),
+          [
+            line,
+            ...(unlinked ? [`Question not linked: ${unlinked}`] : []),
+            ...warnings.map((warning) => `Warning: ${warning.message}`)
+          ].join('\n'),
           value
         )
       if ('message' in value) {
@@ -236,24 +241,18 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         )
       }
       if ('recorded' in value) {
-        if ('item' in value.recorded) {
-          return withWarnings(
-            `Status recorded on item ${value.recorded.item} of ${value.recorded.bot}`
-          )
-        }
         return withWarnings(
-          `Progress note recorded on task ${value.recorded.taskId} (${value.recorded.dispatchId})`
+          'item' in value.recorded
+            ? `Status recorded on item ${value.recorded.item} of ${value.recorded.bot}`
+            : `Progress note recorded on task ${value.recorded.taskId} (${value.recorded.dispatchId})`
         )
       }
       if ('relay' in value) {
-        if (value.relay.destination === 'worker') {
-          return withWarnings(
-            `Queued ${value.relay.messageId} for worker Dispatch ${value.relay.dispatchId}`
-          )
-        }
-        return withWarnings(
-          `Queued ${value.relay.messageId} for Run home (Dispatch ${value.relay.dispatchId})`
-        )
+        const target =
+          value.relay.destination === 'worker'
+            ? `worker Dispatch ${value.relay.dispatchId}`
+            : `Run home (Dispatch ${value.relay.dispatchId})`
+        return withWarnings(`Queued ${value.relay.messageId} for ${target}`)
       }
       return withWarnings(
         `Sent ${value.messages.length} message${value.messages.length === 1 ? '' : 's'} to ${value.recipients} recipient${value.recipients === 1 ? '' : 's'}`
@@ -277,17 +276,18 @@ type SendFields = {
   next?: string
 }
 
+function formatUnlinkedQuestion(value: OrchestrationSendResult): string | undefined {
+  const fq = 'forQuestion' in value ? value.forQuestion : undefined
+  return fq && !fq.linked ? `${fq.question}: ${fq.why ?? 'not linked'}` : undefined
+}
+
 // The message row echoes what the caller just sent; only its id is new.
 function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }>): SendFields {
   const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
-  const forQuestion = 'forQuestion' in value ? value.forQuestion : undefined
   const common = {
     lifecycle: lifecycle?.action,
     autoReleaseAt: lifecycle && 'autoReleaseAt' in lifecycle ? lifecycle.autoReleaseAt : undefined,
-    questionNotLinked:
-      forQuestion && !forQuestion.linked
-        ? `${forQuestion.question}: ${forQuestion.why ?? 'not linked'}`
-        : undefined,
+    questionNotLinked: formatUnlinkedQuestion(value),
     warnings: value.warnings?.length ? value.warnings.map((warning) => warning.message) : undefined,
     next: value.next
   }
@@ -295,14 +295,9 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
     return { messageId: value.message.id, ...common }
   }
   if ('recorded' in value) {
-    if ('item' in value.recorded) {
-      return { recordedOnItem: value.recorded.item, ...common }
-    }
-    return {
-      recordedOnTask: value.recorded.taskId,
-      dispatchId: value.recorded.dispatchId,
-      ...common
-    }
+    return 'item' in value.recorded
+      ? { recordedOnItem: value.recorded.item, ...common }
+      : { recordedOnTask: value.recorded.taskId, dispatchId: value.recorded.dispatchId, ...common }
   }
   if ('relay' in value) {
     return {
