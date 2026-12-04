@@ -113,6 +113,7 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     // Unreadable expiry fails open to today's never-expiring offer.
     offerExpiresAt: isTimestamp(device.offerExpiresAt) ? device.offerExpiresAt : undefined,
     ticket: device.ticket === true ? true : undefined,
+    bearerRetired: device.bearerRetired === true ? true : undefined,
     exchangeToken: isExchangeDeviceToken(device.exchangeToken) ? device.exchangeToken : undefined,
     exchangeTokenHash: isPairingTokenHash(device.exchangeTokenHash)
       ? device.exchangeTokenHash
