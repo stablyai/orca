@@ -55,7 +55,7 @@ it.each(['exit', 'lost reply'])(
         { type: 'update', path: head },
         { type: 'create', path: join(commonDirPath, 'worktrees', 'linked', 'locked') }
       ])
-      expect(worker.controls.spawned).toBe(2)
+      expect(worker.controls.spawned).toBe(failure === 'exit' ? 2 : 1)
     } finally {
       await polling.unsubscribe()
       vi.useRealTimers()
