@@ -14188,7 +14188,7 @@
           "08db7947d8": "Satır İçi Görüntüler"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Copilot CLI oturum açma bilgileri okunamadı."
+          "statusLoadFailed": "Copilot CLI oturum açma bilgileri okunamadı"
         },
         "CursorAccountsSection": {
           "source": {

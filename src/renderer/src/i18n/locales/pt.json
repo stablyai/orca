@@ -10533,7 +10533,7 @@
           "placeholder": "Detectado automaticamente"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Não foi possível ler as informações de login do Copilot CLI."
+          "statusLoadFailed": "Não foi possível ler as informações de login do Copilot CLI"
         },
         "CursorAccountsSection": {
           "source": {

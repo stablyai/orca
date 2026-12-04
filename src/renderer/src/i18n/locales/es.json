@@ -13411,7 +13411,7 @@
           "updateServerDefaults": "Actualiza este servidor para configurar los valores predeterminados de visibilidad."
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "No se pudo leer la información de inicio de sesión de Copilot CLI."
+          "statusLoadFailed": "No se pudo leer la información de inicio de sesión de Copilot CLI"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Panel de Cursor",

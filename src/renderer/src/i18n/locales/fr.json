@@ -14044,7 +14044,7 @@
           "08db7947d8": "Images en ligne"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Impossible de lire les informations de connexion de Copilot CLI."
+          "statusLoadFailed": "Impossible de lire les informations de connexion de Copilot CLI"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",

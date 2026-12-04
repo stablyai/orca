@@ -13362,7 +13362,7 @@
           "08db7947d8": "インライン画像"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Copilot CLI のサインイン情報を読み取れませんでした。"
+          "statusLoadFailed": "Copilot CLI のサインイン情報を読み取れませんでした"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor ダッシュボード",

@@ -14573,7 +14573,7 @@
           "08db7947d8": "Изображения в терминале"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Не удалось прочитать данные входа в Copilot CLI."
+          "statusLoadFailed": "Не удалось прочитать данные входа в Copilot CLI"
         },
         "CursorAccountsSection": {
           "source": {

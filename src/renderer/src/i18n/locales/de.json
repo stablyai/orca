@@ -14185,7 +14185,7 @@
           "08db7947d8": "Eingebettete Bilder"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Die Anmeldeinformationen der Copilot CLI konnten nicht gelesen werden."
+          "statusLoadFailed": "Der Anmeldestatus der Copilot CLI konnte nicht gelesen werden"
         },
         "CursorAccountsSection": {
           "source": {

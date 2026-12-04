@@ -14024,7 +14024,7 @@
           "08db7947d8": "內嵌影像"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "無法讀取 Copilot CLI 登入資訊。"
+          "statusLoadFailed": "無法讀取 Copilot CLI 登入資訊"
         },
         "CursorAccountsSection": {
           "source": {

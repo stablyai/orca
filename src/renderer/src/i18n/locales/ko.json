@@ -13480,7 +13480,7 @@
           "08db7947d8": "인라인 이미지"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Copilot CLI 로그인 정보를 읽을 수 없습니다."
+          "statusLoadFailed": "Copilot CLI 로그인 정보를 읽을 수 없습니다"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor 대시보드",
