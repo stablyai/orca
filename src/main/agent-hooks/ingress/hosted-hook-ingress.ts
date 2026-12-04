@@ -154,13 +154,14 @@ export function startHostedHookIngress({
         deadline.unref()
         pending.set(id, finish)
         const response: HookHttpResponse = {
-          async end(status, json, confirm = false) {
+          async end(...args) {
+            const confirm = args[2]
             if (replied || !pending.has(id)) {
               return false
             }
             replied = true
             delivery = confirm ? Promise.withResolvers<boolean>() : undefined
-            const sent = send({ type: 'reply', id, status, json, confirm })
+            const sent = send({ type: 'reply', id, args })
             if (!sent || !confirm) {
               finish(sent)
             }

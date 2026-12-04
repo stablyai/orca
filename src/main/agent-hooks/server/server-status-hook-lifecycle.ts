@@ -12,6 +12,7 @@ import type { AgentHookSource } from '../../../shared/agent-hook-listener/transp
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plugin-hooks'
+import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
 
 export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerRuntimeEnv {
@@ -20,6 +21,13 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   protected readonly claudePermissionHooks = new ClaudePermissionHookHolds()
   private statusHookInitialization: Promise<void> | null = null
   private restoredOwnersChecked: Promise<void> = Promise.resolve()
+
+  protected stopStatusHookLifecycle(): void {
+    this.claudeContinuations.requests.clear()
+    this.claudeAgentViews.close()
+    this.claudePermissionHooks.drain()
+    clearAgentToolCallInputs()
+  }
 
   /** Settles once replayed hooks are in and each replayed pane's agent was probed once. */
   whenRestoredOwnersChecked(): Promise<void> {
@@ -121,6 +129,12 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     // A row moving to another pane is not its Claude ending; the mod keeps its original pane key.
     const replaced =
       before?.payload.agentType === 'claude' && after && after.payload.agentType !== 'claude'
+    if (
+      before &&
+      (!after || after.agentPresence?.ended || before.payload.agentType !== after.payload.agentType)
+    ) {
+      clearAgentToolCallInputs(before.paneKey)
+    }
     if (before && (!after || after.agentPresence?.ended || replaced)) {
       const sessionId = before.providerSession?.id
       const forgotten = this.claudeAgentViews.forget(before.paneKey, sessionId)
@@ -148,6 +162,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     this.statusHookGeneration += 1
     this.server?.setStatusGeneration?.(this.statusHookGeneration)
     if (!enabled) {
+      clearAgentToolCallInputs()
       this.claudeAgentViews.release()
       this.flushStatusPersistSync()
       this.stopOpenCodeBinderLoop()

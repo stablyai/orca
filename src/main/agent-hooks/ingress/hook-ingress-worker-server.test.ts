@@ -28,8 +28,7 @@ it('publishes a bound port that accepts hooks through shutdown', async () => {
         port1.postMessage({
           type: 'reply',
           id: event.id,
-          status: 204,
-          confirm: false
+          args: [204, undefined, false, true]
         } satisfies HookIngressInput)
       }
     })
@@ -44,6 +43,7 @@ it('publishes a bound port that accepts hooks through shutdown', async () => {
       signal: AbortSignal.timeout(2_000)
     })
     expect(response.status).toBe(204)
+    expect(response.headers.get('x-orca-tool-hooks')).toBe('1')
     port1.postMessage({ type: 'shutdown' } satisfies HookIngressInput)
     await Promise.race([stopped, once(port2, 'close', { signal: AbortSignal.timeout(2_000) })])
   } finally {
@@ -63,7 +63,7 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
   let droppedTools = 0
   let draining = false
   const acknowledge = (id: number) => {
-    send({ type: 'reply', id, status: 204, confirm: false })
+    send({ type: 'reply', id, args: [204] })
     send({ type: 'handled', id })
   }
   try {

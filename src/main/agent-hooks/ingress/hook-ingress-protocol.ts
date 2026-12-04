@@ -1,5 +1,5 @@
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import type { HookHttpRequest } from './hook-http-request'
+import type { HookHttpRequest, HookHttpResponse } from './hook-http-request'
 
 export type HookIngressInput =
   | { type: 'shutdown' }
@@ -7,7 +7,7 @@ export type HookIngressInput =
   | { type: 'diagnosticsReceived' }
   | { type: 'generation'; generation: number }
   | { type: 'timeout'; id: number; ms: number }
-  | { type: 'reply'; id: number; status: number; json?: string; confirm: boolean }
+  | { type: 'reply'; id: number; args: Parameters<HookHttpResponse['end']> }
 
 export type HookIngressOutput =
   | { type: 'listening'; port: number }

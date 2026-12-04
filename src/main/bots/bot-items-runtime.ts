@@ -26,7 +26,7 @@ import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-sche
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
-import { ProducerRevision } from '../runtime/sidebar-inputs/producer-revision'
+import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -61,7 +61,7 @@ function isHomeChat(
 
 export class BotItemsHost {
   private readonly stores = new Map<string, TrackedBotItems>()
-  readonly itemWrites = new ProducerRevision()
+  readonly itemWrites = new BotItemWriteRevisions()
   readonly join: BotItemLinkJoin
   private readonly workerLinks: BotItemWorkerLinks
   private mailing: Promise<void> | null = null
@@ -155,7 +155,7 @@ export class BotItemsHost {
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */
   dispose(): void {
-    this.itemWrites.bump()
+    this.itemWrites.closed()
     this.usageLimitWaits.stop()
     this.stores.clear()
   }

@@ -97,16 +97,18 @@ export async function respondAfterAgentToolPluginHooks(
   owner: AgentToolCallOwner | null
 ): Promise<void> {
   // The usual case: no plugin listens, so answer at once without reading the call.
-  if (!owner || (!pluginHookWanted('agent.tool.before') && !pluginHookWanted('agent.tool.after'))) {
-    await response.end(204)
+  const wantsToolHooks =
+    pluginHookWanted('agent.tool.before') || pluginHookWanted('agent.tool.after')
+  if (!owner || !wantsToolHooks) {
+    await response.end(204, undefined, false, wantsToolHooks)
     return
   }
   // Why: the body is read, so the slowloris cap must not cut off a plugin still deciding.
   response.setTimeout(0)
   const answer = await answerAgentToolPluginHooks(source, body, headers, owner)
   if (answer) {
-    await response.end(200, answer)
+    await response.end(200, answer, false, wantsToolHooks)
     return
   }
-  await response.end(204)
+  await response.end(204, undefined, false, wantsToolHooks)
 }

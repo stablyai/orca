@@ -23,7 +23,7 @@ export type HookHttpRequest = {
 }
 
 export type HookHttpResponse = {
-  end: (status: number, json?: string, confirm?: boolean) => Promise<boolean>
+  end: (status: number, json?: string, confirm?: boolean, toolHooks?: boolean) => Promise<boolean>
   onClose: (listener: (delivered: boolean) => void) => void
   setTimeout: (ms: number) => void
 }
@@ -90,7 +90,7 @@ export function createHookHttpServer(
 
 function asHookResponse(req: IncomingMessage, res: ServerResponse): HookHttpResponse {
   return {
-    end(status, json, confirm) {
+    end(status, json, confirm, toolHooks) {
       if (res.writableEnded || res.destroyed) {
         return Promise.resolve(false)
       }
@@ -100,6 +100,9 @@ function asHookResponse(req: IncomingMessage, res: ServerResponse): HookHttpResp
             res.once('close', () => resolve(res.writableFinished))
           })
         : Promise.resolve(true)
+      if (toolHooks !== undefined) {
+        res.setHeader('x-orca-tool-hooks', toolHooks ? '1' : '0')
+      }
       res.writeHead(status, json === undefined ? undefined : { 'content-type': 'application/json' })
       res.end(json)
       return delivery

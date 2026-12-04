@@ -236,8 +236,8 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
       case 'reply': {
         const slot = pending.get(message.id)
         if (slot) {
-          slot.replied = !message.confirm
-          void slot.response.end(message.status, message.json, message.confirm).then(slot.done)
+          slot.replied = !message.args[2]
+          void slot.response.end(...message.args).then(slot.done)
         }
       }
     }
