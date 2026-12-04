@@ -28,7 +28,6 @@
 3 src/renderer/src/runtime/hosted-terminals/recovery/adoption/web-session-terminal-recovery-snapshot-validation.ts
 1 src/renderer/src/runtime/hosted-terminals/recovery/surfaces/web-session-terminal-orphan-recovery-surface.ts
 2 src/renderer/src/runtime/hosted-terminals/recovery/surfaces/web-session-terminal-orphan-topology.ts
-3 src/renderer/src/runtime/local-structured-session-tabs-sync/snapshot-projection.ts
 3 src/renderer/src/runtime/native-chat/tab-retirement/structured-agent-session-tab-retirement.ts
 10 src/renderer/src/runtime/sync-runtime-graph/mobile-session-group-projection.ts
 2 src/renderer/src/runtime/sync-runtime-graph/mobile-session-snapshots.ts
@@ -78,6 +77,7 @@
 12 src/renderer/src/store/slices/tabs/rename-worktree-layout.ts
 2 src/renderer/src/store/slices/tabs/tab-group-reference-repair.ts
 4 src/renderer/src/store/slices/tabs/tab-group-state.ts
+3 src/renderer/src/store/slices/tabs/tab-pin-actions.ts # moved from tabs-label-actions.ts
 9 src/renderer/src/store/slices/tabs/tabs-close-actions.ts
 14 src/renderer/src/store/slices/tabs/tabs-create-actions.ts
 22 src/renderer/src/store/slices/tabs/tabs-drag-preview-actions.ts
@@ -87,7 +87,6 @@
 12 src/renderer/src/store/slices/tabs/tabs-group-actions.ts
 1 src/renderer/src/store/slices/tabs/tabs-host-mirroring.ts
 1 src/renderer/src/store/slices/tabs/tabs-hydration.ts
-6 src/renderer/src/store/slices/tabs/tab-pin-actions.ts # moved from tabs-label-actions.ts
 2 src/renderer/src/store/slices/tabs/tabs-label-actions.ts
 10 src/renderer/src/store/slices/tabs/tabs-move-actions.ts
 4 src/renderer/src/store/slices/tabs/tabs-reconciliation-batch.ts # split from tabs-reconciliation.ts (9 -> 2 + 4)
@@ -113,12 +112,12 @@
 3 src/renderer/src/store/terminals/sleep/terminal-shutdown-state.ts
 1 src/renderer/src/store/terminals/tabs/creation/terminal-tab-agent-launch-pane.ts
 10 src/renderer/src/store/terminals/tabs/creation/terminal-tab-creation.ts
-2 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-appearance.ts
+1 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-appearance.ts
 3 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-presentation.ts
 2 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-title-batch.ts
 7 src/renderer/src/store/terminals/tabs/terminal-tab-navigation.ts
 3 src/renderer/src/store/workspace-layout/frames/frame-dropped-terminal-tab-records.ts
 2 src/renderer/src/store/workspace-layout/frames/frame-terminal-rows.ts
 7 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-held-tabs.ts
-4 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-slices.ts
+3 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-slices.ts
 10 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts

@@ -308,9 +308,10 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   /** Drop a never-scanned mobile pending credential after a failed Anywhere mint. */
   discardPendingMobilePairingDevice(deviceId: string): void {
     const device = this.deviceRegistry?.getDevice(deviceId)
-    const unrevoked =
-      device?.relayBinding !== undefined && !this.queueRelayDeviceRevoke(device.relayBinding)
-    if (!device || device.scope !== 'mobile' || device.lastSeenAt !== 0 || unrevoked) {
+    if (!device || device.scope !== 'mobile' || device.lastSeenAt !== 0) {
+      return
+    }
+    if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
       return
     }
     try {
