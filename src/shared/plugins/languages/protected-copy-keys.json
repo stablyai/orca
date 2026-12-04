@@ -1,6 +1,5 @@
 {
   "keys": [
-    "accounts.automaticSwitch.acceptRisk",
     "accounts.automaticSwitch.cancel",
     "accounts.automaticSwitch.confirm",
     "accounts.automaticSwitch.dialogTitle",
