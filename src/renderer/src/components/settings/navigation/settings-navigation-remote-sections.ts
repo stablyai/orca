@@ -14,8 +14,6 @@ import {
   getSettingsCheckoutsSearchEntry,
   groupSettingsCheckoutsByHost
 } from './settings-checkout-list'
-import { selectSettingsCheckoutHostLabel } from './SettingsProjectNavRow'
-import { useAppStore } from '@/store'
 import { getSshPaneSearchEntries } from '@/components/settings/ssh/ssh-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -200,8 +198,7 @@ export function buildProjectSettingsSections(
     ...buildSettingsProjectList(repos, projectGrouping).map((settingsProject) => {
       const { project, representativeRepoId, setups } = settingsProject
       const representativeRepo = reposById.get(representativeRepoId) ?? repos[0]
-      const hostGroups = groupSettingsCheckoutsByHost(setups)
-      const hostCount = hostGroups.length
+      const hostCount = groupSettingsCheckoutsByHost(setups).length
       const hostSummary =
         hostCount > 1
           ? t('auto.hooks.useSettingsNavigationMetadata.projectHostsSummary', '{{value0}} hosts', {
@@ -214,11 +211,7 @@ export function buildProjectSettingsSections(
         t
       )
       if (!isFolderRepo(representativeRepo)) {
-        const state = useAppStore.getState()
-        const hostLabels = hostGroups.map(([first]) =>
-          selectSettingsCheckoutHostLabel(state, first, t)
-        )
-        searchEntries.push(getSettingsCheckoutsSearchEntry(setups, t, hostLabels))
+        searchEntries.push(getSettingsCheckoutsSearchEntry(setups, t))
       }
       return {
         id: `repo-${representativeRepoId}`,
