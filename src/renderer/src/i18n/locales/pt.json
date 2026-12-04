@@ -11609,6 +11609,9 @@
           "cancel": "Cancelar",
           "confirm": "Remover",
           "unknownHost": "Host desconhecido"
+        },
+        "DeepSeekAccountsSection": {
+          "subtitle": "Acompanhe o saldo pré-pago da API DeepSeek na barra de status e no celular."
         }
       },
       "right": {

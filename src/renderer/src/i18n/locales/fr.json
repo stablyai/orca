@@ -15061,6 +15061,9 @@
           "shownPluginCount_other": "{{count}} plugins correspondants affichés, dont celui-ci",
           "samePublisher": "Autres éléments répertoriés sous {{value0}}",
           "shownPluginCount_many": "{{count}} plugins correspondants affichés, dont celui-ci"
+        },
+        "DeepSeekAccountsSection": {
+          "subtitle": "Suivez votre solde prépayé de l’API DeepSeek dans la barre d’état et sur mobile."
         }
       },
       "right": {

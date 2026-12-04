@@ -15245,6 +15245,9 @@
             "optional": "içindeki yer tutuculardan biri boşsa bu bölüm gösterilmez",
             "namedUsagePools": "adlandırılmış kullanım havuzları, örn. Antigravity ve Cursor plan havuzları"
           }
+        },
+        "DeepSeekAccountsSection": {
+          "subtitle": "DeepSeek API ön ödemeli bakiyenizi durum çubuğunda ve mobilde takip edin."
         }
       },
       "right": {
