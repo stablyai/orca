@@ -24,9 +24,11 @@ import {
   listUnreadBotGroupRoomMail,
   markBotGroupOperationsDelivered,
   retargetBotGroupMessage,
+  runBotGroupTransaction,
   updateBotGroupMessage,
   type BotGroupMessagesDbMethods
 } from './bot-group-messages-db'
+import { bindBotGroupPeerMail, getBotGroupPeerMailOperation } from './bot-group-peer-mail-db'
 import {
   deleteBotGroupReplyIntent,
   ensureBotGroupReplyIntents,
@@ -104,6 +106,8 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_pending (operation_id TEXT PRIMARY KEY, group_id TEXT NOT NULL, context TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS bot_group_worker_operations (dispatch_id TEXT PRIMARY KEY, operation_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_worker_operation ON bot_group_worker_operations(operation_id);
+    CREATE TABLE IF NOT EXISTS bot_group_peer_mail_operations (message_id TEXT PRIMARY KEY, operation_id TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS bot_group_peer_mail_operation ON bot_group_peer_mail_operations(operation_id);
     CREATE INDEX IF NOT EXISTS bot_group_messages_room ON bot_group_messages(group_id, sequence);
     CREATE INDEX IF NOT EXISTS bot_group_messages_thread
       ON bot_group_messages(group_id, coalesce(json_extract(record, '$.threadId'), ''), sequence);
@@ -230,24 +234,13 @@ export function putBotGroup(this: OrchestrationDbConnection, group: BotGroup): v
     .run(group.id, JSON.stringify({ ...group, remoteMembers: group.remoteMembers ?? [] }))
 }
 
-export function runBotGroupTransaction(this: OrchestrationDbConnection, work: () => void): void {
-  this.db.exec('SAVEPOINT bot_group_write')
-  try {
-    work()
-    this.db.exec('RELEASE bot_group_write')
-  } catch (error) {
-    this.db.exec('ROLLBACK TO bot_group_write')
-    this.db.exec('RELEASE bot_group_write')
-    throw error
-  }
-}
-
 export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string): void {
   const ofGroup = 'SELECT id FROM bot_group_messages WHERE group_id = ?'
   const ops = `SELECT operation_id FROM bot_group_operations WHERE message_id IN (${ofGroup})`
   runBotGroupTransaction.call(this, () => {
     for (const statement of [
       `DELETE FROM bot_group_worker_operations WHERE operation_id IN (${ops})`,
+      `DELETE FROM bot_group_peer_mail_operations WHERE operation_id IN (${ops})`,
       `DELETE FROM bot_group_operations WHERE message_id IN (${ofGroup})`,
       `DELETE FROM bot_group_remote_asks WHERE message_id IN (${ofGroup})`,
       'DELETE FROM bot_group_pending WHERE group_id = ?',
@@ -260,8 +253,7 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
   })
 }
 
-type BotGroupReadDbMethods = BotGroupMessagesDbMethods & typeof botGroupReplyDbMethods
-export type BotGroupStoreDbMethods = BotGroupReadDbMethods & {
+export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
   ensureBotGroupTables: typeof ensureBotGroupTables
   listBotGroups: typeof listBotGroups
   listBotGroupListing: typeof listBotGroupListing
@@ -277,7 +269,9 @@ export type BotGroupStoreDbMethods = BotGroupReadDbMethods & {
   putBotGroup: typeof putBotGroup
   runBotGroupTransaction: typeof runBotGroupTransaction
   deleteBotGroup: typeof deleteBotGroup
-}
+  bindBotGroupPeerMail: typeof bindBotGroupPeerMail
+  getBotGroupPeerMailOperation: typeof getBotGroupPeerMailOperation
+} & typeof botGroupReplyDbMethods
 
 export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
@@ -307,6 +301,8 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     retargetBotGroupMessage,
     bindBotGroupWorker,
     getBotGroupWorkerOperation,
+    bindBotGroupPeerMail,
+    getBotGroupPeerMailOperation,
     listPendingBotGroupTurns,
     getBotGroupPendingContext,
     markBotGroupOperationsDelivered,

@@ -20,7 +20,7 @@ import {
   raceDeadline,
   resolveNormalizedAntigravityTargetKey
 } from './antigravity-target-usage-read'
-import { RateLimitServiceAccountRefresh } from './service-account-refresh'
+import { RateLimitServiceSwitchUsage } from './service-switch-usage'
 
 // Why: a hung WSL probe must not pin the renderer's owner usage read forever.
 const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
@@ -30,7 +30,7 @@ const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 
 type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
 
-export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
+export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceSwitchUsage {
   /** A WSL distro's selected-account readings; never switches this desktop's fetch target or publishes state (#42644). */
   async readUsageForRuntimeTarget(
     target: RateLimitRuntimeTarget,

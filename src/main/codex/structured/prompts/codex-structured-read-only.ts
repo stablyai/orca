@@ -44,6 +44,8 @@ export function codexReadOnlyThreadConfig(
   return {
     'features.plugins': false,
     web_search: 'disabled',
+    // On Windows, disable login shells so Codex wraps PowerShell commands with -NoProfile.
+    ...(process.platform === 'win32' ? { allow_login_shell: false } : {}),
     ...(mode === 'reply-only' ? REPLY_ONLY_FEATURES_OFF : {})
   }
 }

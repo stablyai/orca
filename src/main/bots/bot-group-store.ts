@@ -16,7 +16,6 @@ import {
   listBotGroups,
   listLegacyBotGroups,
   putBotGroup,
-  runBotGroupTransaction,
   setBotGroupLatest,
   setBotGroupSidebarOrder,
   type BotGroupLatestOrder,
@@ -37,8 +36,13 @@ import {
   listPendingBotGroupTurns,
   markBotGroupOperationsDelivered,
   retargetBotGroupMessage,
+  runBotGroupTransaction,
   updateBotGroupMessage
 } from '../runtime/orchestration/db/bot-groups/bot-group-messages-db'
+import {
+  bindBotGroupPeerMail,
+  getBotGroupPeerMailOperation
+} from '../runtime/orchestration/db/bot-groups/bot-group-peer-mail-db'
 import {
   deleteBotGroupReplyIntent,
   listBotGroupReplyIntents,
@@ -73,6 +77,8 @@ type BotGroupStoreBackendKeys =
   | 'retargetBotGroupMessage'
   | 'bindBotGroupWorker'
   | 'getBotGroupWorkerOperation'
+  | 'bindBotGroupPeerMail'
+  | 'getBotGroupPeerMailOperation'
   | 'listPendingBotGroupTurns'
   | 'getBotGroupPendingContext'
   | 'markBotGroupOperationsDelivered'
@@ -124,6 +130,9 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
     bindBotGroupWorker: (dispatchId, operationId) =>
       bindBotGroupWorker.call(conn, dispatchId, operationId),
     getBotGroupWorkerOperation: (dispatchId) => getBotGroupWorkerOperation.call(conn, dispatchId),
+    bindBotGroupPeerMail: (messageId, operationId) =>
+      bindBotGroupPeerMail.call(conn, messageId, operationId),
+    getBotGroupPeerMailOperation: (messageId) => getBotGroupPeerMailOperation.call(conn, messageId),
     listPendingBotGroupTurns: () => listPendingBotGroupTurns.call(conn),
     getBotGroupPendingContext: (operationId) => getBotGroupPendingContext.call(conn, operationId),
     markBotGroupOperationsDelivered: (operationIds) =>
@@ -251,7 +260,6 @@ export class BotGroupStore {
   get roomReplies(): Pick<BotGroupStoreBackend, keyof typeof botGroupReplyDbMethods> {
     return this.backend
   }
-
   reserveReplyIntent(...args: Parameters<typeof reserveBotGroupReplyIntent>) {
     return this.backend.reserveBotGroupReplyIntent(...args)
   }
@@ -287,6 +295,16 @@ export class BotGroupStore {
   /** The group operation that started this worker. */
   workerOperation(dispatchId: string): string | null {
     return this.backend.getBotGroupWorkerOperation(dispatchId)
+  }
+
+  /** Links a cross-machine message sent by a member to the room turn that sent it. */
+  bindPeerMail(messageId: string, operationId: string): void {
+    this.backend.bindBotGroupPeerMail(messageId, operationId)
+  }
+
+  /** The group operation that sent this cross-machine message. */
+  peerMailOperation(messageId: string): string | null {
+    return this.backend.getBotGroupPeerMailOperation(messageId)
   }
 
   /** Every turn, in any group, whose native admission is still owed. */

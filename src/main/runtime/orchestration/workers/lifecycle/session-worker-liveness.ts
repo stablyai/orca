@@ -1,3 +1,4 @@
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { SessionPartyReader } from '../../addressing/session-party-reader'
 import type { FleetAgentStatusEvidence } from '../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { FleetSessionObservation } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
@@ -89,7 +90,11 @@ export function createSessionWorkerLivenessReader(
     | readonly FleetAgentStatusEvidence[]
     | ((paneKey: string) => FleetAgentStatusEvidence | undefined),
   records: AgentSessionRecordReader | null = readAgentSessionRecordStore(),
-  options: { parties?: SessionPartyReader | null; includeResumeGuidance?: true } = {}
+  options: {
+    parties?: SessionPartyReader | null
+    includeResumeGuidance?: true
+    includeLatestActivity?: true
+  } = {}
 ): (worker: SessionWorkerSubject) => FleetSessionObservation | undefined {
   // A chat assignee's party, from the database unless a caller read its rows already.
   const { parties = db } = options
@@ -106,7 +111,23 @@ export function createSessionWorkerLivenessReader(
   }
   const live = (sessionId: string): FleetSessionObservation => {
     const activity = activityFor(sessionId)
-    return activity ? { status: 'live', activity } : { status: 'live' }
+    if (!activity) {
+      return { status: 'live' }
+    }
+    if (options.includeLatestActivity && activity.activity.state === 'working') {
+      const summary = getStructuredAgentSessionHost()?.readStatusSummary(sessionId)
+      if (
+        summary?.hostExecutionOwned &&
+        summary.status === 'working' &&
+        summary.updatedAt > activity.clock.at
+      ) {
+        return {
+          status: 'live',
+          activity: { ...activity, clock: { kind: 'observed', at: summary.updatedAt } }
+        }
+      }
+    }
+    return { status: 'live', activity }
   }
   return (worker) => {
     const handle = worker.agentTerminalHandle
