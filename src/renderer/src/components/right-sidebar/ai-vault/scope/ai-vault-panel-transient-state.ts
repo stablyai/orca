@@ -1,11 +1,10 @@
 import { useState, useSyncExternalStore } from 'react'
-import type { AiVaultScope } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { DEFAULT_AI_VAULT_SCOPE } from './ai-vault-scope-state'
+import { DEFAULT_AI_VAULT_SCOPE, type AiVaultPanelScope } from './ai-vault-scope-state'
 
 const MAX_COLLAPSED_GROUPS = 512
 
 type AiVaultPanelTransientState = {
-  preferredScope: AiVaultScope
+  preferredScope: AiVaultPanelScope
   collapsedGroups: ReadonlySet<string>
 }
 
@@ -41,7 +40,7 @@ function createPanelState() {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    selectScope: (preferredScope: AiVaultScope) => {
+    selectScope: (preferredScope: AiVaultPanelScope) => {
       if (snapshot.preferredScope !== preferredScope) {
         update({ ...snapshot, preferredScope })
       }

@@ -5,10 +5,7 @@ import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-c
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useRepos } from '@/store/repos/use-repository-catalog'
 import { useAiVaultPanelSessions } from '../session-list/ai-vault-session-filters'
-import {
-  deriveAiVaultScopeSessionPaths,
-  deriveAiVaultWorkspaceScopePaths
-} from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
+import { deriveAiVaultWorkspaceScopePaths } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
 import {
   countAiVaultViewAdjustments,
   DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
@@ -34,6 +31,7 @@ import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
 import { useAiVaultPanelHostScope } from '../scope/ai-vault-host-scope'
 import { useAiVaultPanelScope } from '../scope/use-ai-vault-panel-scope'
 import { usePersistedAiVaultViewOptions } from '../scope/use-persisted-ai-vault-view-options'
+import { useAiVaultPanelScanScope } from '../scope/use-ai-vault-panel-scan-scope'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { AiVaultScanIssueBanners } from '../scanning/AiVaultScanIssueBanners'
 import { useAiVaultSessionDeleteAction } from '../session-actions/ai-vault-session-delete-action'
@@ -133,28 +131,30 @@ export default function AiVaultPanel({
     [activeRepo, activeWorktree, allWorktrees, projectHostSetupProjection, repos]
   )
   const activeProjectKey = projectScopeContext.activeProjectKey
-  const { scope, preferredScope, handleScopeChange, collapsedGroups, toggleGroup } =
-    useAiVaultPanelScope({
-      activeProjectKey,
-      activeWorktreePath,
-      local: workspace !== undefined
-    })
+  const {
+    scope: panelScope,
+    preferredScope,
+    handleScopeChange,
+    collapsedGroups,
+    toggleGroup
+  } = useAiVaultPanelScope({
+    activeProjectKey,
+    activeWorktreePath,
+    local: workspace !== undefined
+  })
   const [query, setQuery, querySubmitted] = useAiVaultPanelQuery(initialQuery, {
     preferredScope,
     activeWorktreeId,
     activeProjectKey
   })
   const projectLabelByKey = projectScopeContext.projectLabelByKey
-  // Sent to the scanner so scoped views surface sessions older than the global cap.
-  const scopePaths = useMemo(
-    () =>
-      deriveAiVaultScopeSessionPaths(activeWorktree ?? null, allWorktrees, {
-        scope,
-        activeProjectKey,
-        projectHostSetupProjection
-      }),
-    [activeProjectKey, activeWorktree, allWorktrees, projectHostSetupProjection, scope]
-  )
+  const { scope, scopePaths, scopeOnly, bookmarks } = useAiVaultPanelScanScope({
+    panelScope,
+    activeWorktree: activeWorktree ?? null,
+    allWorktrees,
+    activeProjectKey,
+    projectHostSetupProjection
+  })
   const {
     error,
     loading,
@@ -163,7 +163,7 @@ export default function AiVaultPanel({
     scanResult,
     sessions: history,
     loadedSessionLimit
-  } = useAiVaultSessionRefresh(scopePaths, executionHostScope, sessionLimit, scope !== 'all')
+  } = useAiVaultSessionRefresh(scopePaths, executionHostScope, sessionLimit, scopeOnly)
   // Send scope identity: the host owns project worktree enumeration, and hundreds of paths cannot fit a request.
   const searchWithin = useMemo(
     () =>
@@ -185,7 +185,7 @@ export default function AiVaultPanel({
   )
   const requestedScanKey = aiVaultLocalScanKey({
     scopePaths,
-    scopeOnly: scope !== 'all',
+    scopeOnly,
     includeAntigravityIdeSessions: true,
     limit: sessionLimit === 'unlimited' ? undefined : sessionLimit,
     unlimited: sessionLimit === 'unlimited'
@@ -244,10 +244,13 @@ export default function AiVaultPanel({
     projectLabelByKey,
     hideEmptySessions,
     alwaysHideEmptySessions,
+    bookmarkKeys: bookmarks?.keys,
     searchHits,
     // A group room's member rows list once, in the group's home.
     roomRows: useAiVaultGroupRoomRows()
   })
+  // Bookmarks scans whole folders, so only the bookmarked rows count as listed.
+  const listedCount = bookmarks ? filteredSessions.length : sessions.length
   const searchHitHostLabels = useMemo(
     () => (searching ? aiVaultSearchHitHostLabels(filteredSessions, hostScopeOptions, t) : null),
     [filteredSessions, hostScopeOptions, searching, t]
@@ -283,7 +286,7 @@ export default function AiVaultPanel({
         hasScanResult={Boolean(scanResult)}
         activeWorktreePath={activeWorktreePath}
         activeProjectKey={activeProjectKey}
-        scope={scope}
+        scope={panelScope}
         executionHostScope={executionHostScope}
         hostScopeOptions={hostScopeOptions}
         agents={agents}
@@ -331,9 +334,9 @@ export default function AiVaultPanel({
                 onChange={setSearchSort}
               />
             )
-          : sessions.length > 0 && (
+          : listedCount > 0 && (
               <AiVaultSessionListBar
-                label={aiVaultSessionCountLabel(filteredSessions.length, sessions.length, t)}
+                label={aiVaultSessionCountLabel(filteredSessions.length, listedCount, t)}
                 value={sort}
                 menu={aiVaultBrowseSortMenu(t)}
                 onChange={setSort}
@@ -357,6 +360,7 @@ export default function AiVaultPanel({
             noAgentsSelected={agents.length === 0}
             error={error}
             vaultScope={scope}
+            bookmarks={bookmarks ?? undefined}
             buildResumeStartup={launchActions.buildResumeStartup}
             getSessionResumeState={getSessionResumeState}
             getSessionResumeActions={getSessionResumeActions}
@@ -377,7 +381,8 @@ export default function AiVaultPanel({
             {...rowHandlers}
           />
         )}
-        {!searching && (
+        {/* A scope-only bookmark scan already holds every bookmarked session it can find. */}
+        {!searching && !(bookmarks && scopeOnly) && (
           <AiVaultShowMoreSessionsRow
             loaded={sessions.length + (scanResult?.hiddenRowCount ?? 0)}
             loadedSessionLimit={loadedSessionLimit}
