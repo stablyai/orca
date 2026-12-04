@@ -8,6 +8,9 @@ import { localizedCreateFailure } from '../../hosted-review/provider-actions/hos
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
 import { resolveBlockedCreateReviewNoticeMessage } from './source-control-create-review-blocked-action'
 import { useSourceControlActionDispatch } from './use-action-dispatch'
+import { runCreatePrIntentReviewStep } from './create-pr-intent-review-step'
+import type { CreatePrIntentRunSnapshot } from './create-pr-intent-run-snapshot'
+import type { CreatePrIntentRunToken } from './create-pr-intent-flow'
 
 afterEach(() => {
   cleanup()
@@ -130,12 +133,47 @@ describe('clicking Create PR from the dropdown', () => {
 
   it('pushes then creates when only ahead, but never force pushes a rebased branch on its own', () => {
     const ahead = renderDispatch(blocked('needs_push'))
-    expect(ahead.runCreatePrIntent).toHaveBeenCalledTimes(1)
+    expect(ahead.runCreatePrIntent).toHaveBeenCalledWith({ allowForcePush: false })
     expect(ahead.handleCreatePullRequest).not.toHaveBeenCalled()
 
     const rebased = renderDispatch(blocked('needs_sync'))
     expect(rebased.handleCreatePullRequest).toHaveBeenCalledTimes(1)
     expect(rebased.runCreatePrIntent).not.toHaveBeenCalled()
     expect(rebased.runRemoteAction).not.toHaveBeenCalled()
+  })
+})
+
+describe('the push-and-create run started from an ahead-only click', () => {
+  it('stops at the Force Push notice if the branch was rebased before the run read it', async () => {
+    const runRemoteAction = vi.fn(async () => ({ status: 'ok' as const }))
+    const createHostedReviewForCreatePrIntent = vi.fn(async () => true)
+    const setCreatePrIntentNotice = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; the step reads only these snapshot fields.
+    const snapshot = {
+      abortIfStale: () => false,
+      entries: [],
+      refreshIntentSnapshot: async () => true,
+      upstreamStatus: REBASED
+    } as unknown as CreatePrIntentRunSnapshot
+    await runCreatePrIntentReviewStep({
+      allowForcePush: false,
+      createHostedReviewForCreatePrIntent,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by this path.
+      operationTarget: {} as Parameters<typeof runCreatePrIntentReviewStep>[0]['operationTarget'],
+      readHostedReviewCreationEligibilityForIntent: vi.fn(async () => blocked('needs_sync')),
+      refreshBranchCompareForCreatePrIntent: vi.fn(async () => undefined),
+      runRemoteAction,
+      setCreatePrIntentNotice,
+      snapshot,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only branch is read on this path.
+      token: { branch: 'feature' } as CreatePrIntentRunToken
+    })
+    expect(runRemoteAction).not.toHaveBeenCalled()
+    expect(createHostedReviewForCreatePrIntent).not.toHaveBeenCalled()
+    expect(setCreatePrIntentNotice).toHaveBeenLastCalledWith({
+      tone: 'destructive',
+      message:
+        'Create PR failed: force push your rebased branch first, then create the pull request.'
+    })
   })
 })
