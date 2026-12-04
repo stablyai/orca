@@ -65,6 +65,7 @@ export function fetchAntigravityReadingForTarget(options: {
   target: LocalAccountRuntimeTarget
   targetKey: string
   networkProxySettings?: NetworkProxySettings
+  accountSwitchingEnabled: () => boolean
   isStillValid: () => boolean
 }): Promise<ProviderRateLimits | null> {
   return import('../providers/antigravity/antigravity-usage-fetcher')
@@ -73,7 +74,8 @@ export function fetchAntigravityReadingForTarget(options: {
         ? fetchAntigravityRateLimits({
             signal: options.signal,
             target: options.target,
-            networkProxySettings: options.networkProxySettings
+            networkProxySettings: options.networkProxySettings,
+            accountSwitchingEnabled: options.accountSwitchingEnabled
           })
         : null
     )

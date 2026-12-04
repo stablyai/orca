@@ -29,6 +29,7 @@ import {
   attachUnverifiedTerminalPromptRecovery,
   didAnotherRuntimeHandleTerminalPrompt
 } from './connection/terminal-prompt-mutation-recovery'
+import { recordRuntimeEnvironmentUsage } from '../../shared/remote-runtime/host-store/runtime-environment-usage-record'
 import {
   createRuntimeSourceFence,
   type RuntimeSourceFence
@@ -158,8 +159,7 @@ export class RuntimeClient {
           timeoutMs: effectiveTimeoutMs,
           signal: options?.signal,
           envelope,
-          requestSelection: options?.requestSelection,
-          recordUsage: options?.recordUsage
+          requestSelection: options?.requestSelection
         })
       } catch (error) {
         throw recover(error, null)
@@ -167,7 +167,11 @@ export class RuntimeClient {
       if (response.ok === false) {
         throw recover(new RuntimeRpcFailureError(response), null)
       }
-      this.remoteCompat.recordUsage(response._meta.runtimeId, options?.recordUsage)
+      if (this.environmentSelector) {
+        recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
+          runtimeId: response._meta.runtimeId
+        })
+      }
       return response
     }
     const { metadata, response } = await sendLocalRuntimeRequest<TResult>({
