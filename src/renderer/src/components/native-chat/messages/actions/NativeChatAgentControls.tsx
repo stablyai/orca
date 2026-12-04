@@ -35,6 +35,7 @@ export function NativeChatAgentControls({
     // a button's 5px inset so the first 14px glyph sits on the reply's edge.
     <div
       data-native-chat-find-skip
+      data-native-chat-reply-actions
       className={cn('-ml-1.25 flex h-5 items-center gap-1', className)}
     >
       {/* A visual line means nothing pasted outside Orca, so the copy leaves it out. An image-only

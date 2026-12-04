@@ -7,13 +7,17 @@ import type {
 import type { NativeChatTranscriptRowContext } from '../../messages/rows/NativeChatTranscriptRow'
 import { buildNativeChatTranscriptSlots } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatTranscriptRowStack } from './NativeChatTranscriptItems'
+import { NativeChatTranscriptRow } from '../../messages/rows/NativeChatTranscriptRow'
 import { workerDockFixturePane } from '../../tools/tasks/dock/worker-dock-pane-fixture'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import {
+  BOT_GROUP_TRANSCRIPT_COLUMN_CLASS,
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   nativeChatAppearanceStyle
 } from '../../appearance/native-chat-appearance-style'
+import { NativeChatTranscriptColumn } from '../../NativeChatTranscriptColumn'
+import { MAX_NATIVE_CHAT_FONT_SIZE } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
   NativeChatWorkerChipHost,
   NativeChatWorkerChipSlot,
@@ -280,3 +284,105 @@ function RealList() {
 
 /** The real list at its end under the real "3 running" pill, with the last turn's subagent summary to open. */
 export const listRosterAtEnd = defineFixture({ width: 640, render: () => <RealList /> })
+
+const staticContext: NativeChatTranscriptRowContext = {
+  expandSignal: false,
+  revealedDiff: null,
+  taskListPredecessors: new Map(),
+  expandedTurnIds: new Set(),
+  onToggleExpandedTurn: () => {},
+  onScrollMessageToTop: () => {},
+  readerAtEnd: () => false,
+  onRevealDiff: () => {}
+}
+
+// A prompt with the "New" line opening the reply under it, as a reader coming back sees it.
+const newLineMessages: NativeChatMessage[] = [
+  row('new-ask', 'user', [text('Summarize the parser change in one line.')]),
+  row('new-reply', 'assistant', [text('The parser now has a test for empty input.')])
+]
+
+function PromptWithNewLine() {
+  const slots = buildNativeChatTranscriptSlots({
+    messages: newLineMessages,
+    turnKeys: newLineMessages.map(() => 'new-ask'),
+    liveTurnKey: undefined,
+    receipts: new Map(),
+    turnStatuses: { active: null, completedByTurn: {} },
+    turnDiffs: new Map(),
+    expandedTurnKeys: new Set(),
+    isWorking: false,
+    lifecycleWorking: false
+  })
+  const marker = {
+    key: 'new-reply',
+    place: 'above-row' as const,
+    arriving: false,
+    onArrived: () => {},
+    onDismiss: () => {}
+  }
+  return (
+    <div className="native-chat-appearance flex flex-col gap-4 bg-chat-pane p-4">
+      {slots.map((slot, index) => (
+        <NativeChatTranscriptRow
+          key={slot.kind === 'message' ? slot.message.id : index}
+          slot={slot}
+          context={staticContext}
+          newRowsMarker={
+            slot.kind === 'message' && slot.message.id === marker.key ? marker : undefined
+          }
+          newRowsMarkerBelow={
+            slots[index + 1]?.kind === 'message' &&
+            (slots[index + 1] as { message: NativeChatMessage }).message.id === marker.key
+          }
+        />
+      ))}
+    </div>
+  )
+}
+
+/** A prompt, then the "New" line above the reply under it. */
+export const promptNewLine = defineFixture({ width: 560, render: () => <PromptWithNewLine /> })
+
+// A group chat's column as BotGroupChat draws it: clipped sideways, in a scroller with no gutter.
+function GroupChatColumn({ fontSize }: { fontSize?: number }) {
+  const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+  const slots = buildNativeChatTranscriptSlots({
+    messages: newLineMessages,
+    turnKeys: newLineMessages.map(() => 'new-ask'),
+    liveTurnKey: undefined,
+    receipts: new Map(),
+    turnStatuses: { active: null, completedByTurn: {} },
+    turnDiffs: new Map(),
+    expandedTurnKeys: new Set(),
+    isWorking: false,
+    lifecycleWorking: false
+  })
+  return (
+    <div
+      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} h-[260px]`}
+      style={nativeChatAppearanceStyle({
+        theme,
+        ...(fontSize ? { nativeChatAppearance: { fontSize } } : {})
+      })}
+    >
+      <div
+        data-fixture-group-scroller=""
+        className="scrollbar-sleek h-full overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable_both-edges]"
+      >
+        <NativeChatTranscriptColumn className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}>
+          <NativeChatTranscriptRowStack slots={slots} context={staticContext} />
+        </NativeChatTranscriptColumn>
+      </div>
+    </div>
+  )
+}
+
+/** A group chat's reply and its actions in a narrow pane, at the default chat text size. */
+export const groupChatActions = defineFixture({ width: 360, render: () => <GroupChatColumn /> })
+
+/** The same at the largest chat text size. */
+export const groupChatActionsLarge = defineFixture({
+  width: 360,
+  render: () => <GroupChatColumn fontSize={MAX_NATIVE_CHAT_FONT_SIZE} />
+})

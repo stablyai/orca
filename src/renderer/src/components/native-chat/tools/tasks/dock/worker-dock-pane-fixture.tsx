@@ -87,7 +87,7 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
     const frame = requestAnimationFrame(toEnd)
     const observer = new ResizeObserver(toEnd)
     for (const child of element.children) {
-      observer.observe(child)
+      observer.observe(child, { box: 'border-box' })
     }
     return () => {
       cancelAnimationFrame(frame)
