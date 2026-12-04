@@ -20,6 +20,7 @@ import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
+import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
 import { withSendDispatchQuestion } from './send-question-link'
 import { resolveLocalDispatchSendTarget } from './send-dispatch-target'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
@@ -222,17 +223,6 @@ export const ORCHESTRATION_SEND_METHODS = [
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
         }
-        const withSendReceipt = withSendDispatchQuestion(
-          {
-            ctx: context,
-            from,
-            dispatchId: addressedDispatchId,
-            forQuestion: params.forQuestion,
-            paired: Boolean(federatedTarget),
-            revalidateLegacyCoordinator
-          },
-          withSendWarnings
-        )
         const federatedControl = sendFederatedControlMail({
           params,
           runtime,
@@ -242,11 +232,25 @@ export const ORCHESTRATION_SEND_METHODS = [
           messageRunId,
           revalidateLegacyCoordinator,
           recordMutationReceipt,
-          withSendWarnings: withSendReceipt
+          withSendWarnings: (sent) =>
+            withQuestionLink(
+              params.forQuestion ? unlinkedOnPairedComputer(params.forQuestion) : undefined,
+              withSendWarnings(sent)
+            )
         })
         if (federatedControl !== undefined) {
           return federatedControl
         }
+        const withSendReceipt = withSendDispatchQuestion(
+          {
+            ctx: context,
+            from,
+            dispatchId: addressedDispatchId,
+            forQuestion: params.forQuestion,
+            revalidateLegacyCoordinator
+          },
+          withSendWarnings
+        )
         // Before storing, as arrival does: a waiter the nudge resolves is gone by the time the receipt reads.
         const takenByWaiter = runtime.hasMessageWaiterFor(to, params.type ?? 'status')
         const { receipt: sent, finishPublication } = sendPointToPointMessage({

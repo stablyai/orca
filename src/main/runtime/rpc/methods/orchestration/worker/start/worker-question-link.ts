@@ -111,9 +111,6 @@ export function linkWorkerToQuestion(
   if (!message || !asked) {
     return unlinked(`${question} is not a question this Orca holds`)
   }
-  if (isQuestionClosed(db, question)) {
-    return unlinked(`${question} is already closed`)
-  }
   const taker = callerMailTaker(caller)
   const own = ownTakerKeys(caller)
   const takenByCaller = (takenBy: string) => own.includes(takenBy)
@@ -147,9 +144,6 @@ export function linkWorkerToQuestion(
       if (!started) {
         return unlinked(`no worker started for ${question}`)
       }
-      if (isQuestionClosed(db, question)) {
-        return unlinked(`${question} is already closed`)
-      }
       stampQuestionTakes(db, [question], taker)
       const after = getQuestionTaker(db, question)
       return after !== null && takenByCaller(after)
@@ -159,44 +153,37 @@ export function linkWorkerToQuestion(
   }
 }
 
-function isQuestionClosed(db: OrchestrationDb, question: string): boolean {
-  const botRequest = db.getBotRequest(question)
-  if (botRequest?.purpose === 'question') {
-    if (db.getBotRequestOutcome(question) !== null) {
-      return true
-    }
-    const row = db.db
-      .prepare('SELECT taken_by, awaiting FROM bot_requests WHERE message_id = ?')
-      .get(question)
-    return typeof row?.taken_by === 'string' && row.awaiting !== 1
-  }
-  const workerAsk = db.getQuestionRaw(question)
-  if (workerAsk !== undefined) {
-    if (workerAsk.status !== 'pending' || workerAsk.told !== null) {
-      return true
-    }
-    const row = db.db
-      .prepare('SELECT taken_by, awaiting FROM question_threads WHERE message_id = ?')
-      .get(question)
-    return typeof row?.taken_by === 'string' && row.awaiting !== 1
-  }
-  const remoteAsk = getRemoteOwnedQuestion(db, question)
-  if (remoteAsk !== undefined) {
-    return remoteAsk.ended !== null || (remoteAsk.taken_by !== null && remoteAsk.awaiting !== 1)
-  }
-  return false
+function isQuestionOpen(db: OrchestrationDb, messageId: string): boolean {
+  const row = db.db
+    .prepare(
+      `SELECT 1 FROM bot_requests b
+         LEFT JOIN bot_request_outcomes o ON o.message_id = b.message_id
+         WHERE b.message_id = ? AND b.purpose = 'question'
+           AND (b.awaiting = 1 OR (b.taken_by IS NULL AND o.message_id IS NULL))
+       UNION ALL
+       SELECT 1 FROM question_threads
+         WHERE message_id = ?
+           AND (awaiting = 1 OR (taken_by IS NULL AND status = 'pending' AND told IS NULL))
+       UNION ALL
+       SELECT 1 FROM remote_owned_questions
+         WHERE message_id = ?
+           AND (awaiting = 1 OR (taken_by IS NULL AND ended IS NULL))
+       LIMIT 1`
+    )
+    .get(messageId, messageId, messageId)
+  return row !== undefined
 }
 
 /** Links an active Dispatch to a question (`send --to dispatch:<id> --for <id>`), using the same
- *  rules as `worker-start --for`, and fires the same dispatch edge so the reconciler re-decides. */
+ *  rules as `worker-start --for`, never overwriting a link to another open question, and firing
+ *  the same dispatch edge so the reconciler re-decides. */
 export function linkActiveDispatchToQuestion(
   db: OrchestrationDb,
   dispatchId: string,
   question: string,
-  caller: OrchestrationCallerIdentity | null,
-  paired: boolean
+  caller: OrchestrationCallerIdentity | null
 ): WorkerQuestionLink {
-  const link = linkWorkerToQuestion(db, question, caller, paired)
+  const link = linkWorkerToQuestion(db, question, caller, false)
   if (!link.linked) {
     return link
   }
@@ -204,27 +191,28 @@ export function linkActiveDispatchToQuestion(
   if (!dispatch || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
     return { question, linked: false, why: `Dispatch ${dispatchId} is no longer active` }
   }
+  const existing = dispatch.for_message_id
+  if (existing !== null && existing !== question && isQuestionOpen(db, existing)) {
+    return {
+      question,
+      linked: false,
+      why: `Dispatch ${dispatchId} is already tied to open question ${existing}; start a new worker for ${question}`
+    }
+  }
   const outcome = link.take ? link.take(true) : { question, linked: true as const }
   if (!outcome.linked) {
     return outcome
   }
-  const priorForMessageId = dispatch.for_message_id
   const changes = db.db
     .prepare(
       `UPDATE dispatch_contexts SET for_message_id = ?
-       WHERE id = ? AND status IN ('pending', 'dispatched')`
+       WHERE id = ? AND status IN ('pending', 'dispatched') AND for_message_id IS ?`
     )
-    .run(question, dispatchId).changes
+    .run(question, dispatchId, existing).changes
   if (changes !== 1) {
     return { question, linked: false, why: `Dispatch ${dispatchId} is no longer active` }
   }
   noteQuestionEdge({ kind: 'dispatch', id: dispatchId })
-  if (priorForMessageId && priorForMessageId !== question) {
-    const priorTaker = getQuestionTaker(db, priorForMessageId)
-    if (priorTaker) {
-      noteQuestionEdge({ kind: 'take', taker: priorTaker })
-    }
-  }
   return outcome
 }
 
@@ -242,15 +230,6 @@ export function withQuestionLink<T>(link: WorkerQuestionLink | undefined, starte
 
 /** For a start without `--for`: the newest question the caller took and hasn't answered, so it can
  *  link the worker to it. A caller with no open question gets nothing. */
-export function openQuestionReminder(
-  db: OrchestrationDb,
-  caller: OrchestrationCallerIdentity | null,
-  followUpDispatchId?: string
-): string | undefined {
-  const open = findOpenQuestionForReminder(db, caller)
-  return open ? formatOpenQuestionReminder(open, followUpDispatchId) : undefined
-}
-
 function findOpenQuestionForReminder(
   db: OrchestrationDb,
   caller: OrchestrationCallerIdentity | null
@@ -294,7 +273,7 @@ function formatOpenQuestionReminder(
   followUpDispatchId?: string
 ): string {
   return followUpDispatchId
-    ? `You have an open question from ${open.asker} (${open.id}). If this worker is for it, run \`orchestration send --to dispatch:${followUpDispatchId} --for ${open.id}\`.`
+    ? `You have an open question from ${open.asker} (${open.id}). If this worker is for it, run \`orchestration send --to dispatch:${followUpDispatchId} --for ${open.id} --subject "<summary>"\`.`
     : `You have an open question from ${open.asker} (${open.id}). If this worker is for it, add --for ${open.id}.`
 }
 

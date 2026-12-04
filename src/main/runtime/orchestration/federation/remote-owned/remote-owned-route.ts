@@ -23,11 +23,7 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
-import {
-  inServerTerms,
-  seedNamedRemoteDispatches,
-  serverNeverAnswered
-} from './remote-owned-answers'
+import { inServerTerms, seedNamedDispatches, serverNeverAnswered } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
 import { refuseRemoteItemMail } from './remote-owned-item-mail'
 import { OrchestrationError } from '../../orchestration-error'
@@ -36,7 +32,10 @@ import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
-import { withForwardedSendQuestionLink } from '../../../rpc/methods/orchestration/messaging/send-question-link'
+import {
+  unlinkedOnPairedComputer,
+  withQuestionLink
+} from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
@@ -123,17 +122,11 @@ export async function routeRemoteOwnedCall(
     // The answer never runs this Orca's reply, so its question's ending is recorded here.
     recordRemoteAskAnswered(db, subject.questionId)
   }
+  const forQuestion =
+    request.method === 'orchestration.send' ? stringField(values, 'forQuestion') : undefined
   return {
     handled: true,
-    result:
-      request.method === 'orchestration.send'
-        ? withForwardedSendQuestionLink(
-            ctx,
-            stringField(values, 'from') ?? 'unknown',
-            stringField(values, 'forQuestion'),
-            result
-          )
-        : result
+    result: forQuestion ? withQuestionLink(unlinkedOnPairedComputer(forQuestion), result) : result
   }
 }
 
@@ -299,7 +292,7 @@ async function forwardToLink(
       ...(forward ? { requestId: forward.key } : {}),
       whileLink: ['open']
     })
-    seedNamedRemoteDispatches(db, subject, answer)
+    seedNamedDispatches(db, subject, answer)
     return inServerTerms(answer, { server, forward, link })
   } catch (error) {
     const explained = explainRemoteServerFailure(error, { server, method, params, dispatchId })

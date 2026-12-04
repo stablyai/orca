@@ -35,8 +35,9 @@ export function answeredWorktreeId(answer: unknown): string | null {
 }
 
 /** A Dispatch the server's answer names (a follow-up it started for the subject) is its; record it
- *  so commands about it route there and it lists under the subject's chat. */
-export function seedNamedRemoteDispatches(
+ *  so commands about it route there and it lists under the subject's chat. One the queue recorded
+ *  first (an older server's, or a background-wait follow-up) gets what it is missing. */
+export function seedNamedDispatches(
   db: OrchestrationDb,
   subject: { link: RemoteRunLinkRow; dispatchId?: string },
   answer: unknown

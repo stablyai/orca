@@ -3,9 +3,7 @@ import type { SendRecipientWarning } from './recipient-routing'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
 import {
   linkActiveDispatchToQuestion,
-  linkWorkerToQuestion,
-  withQuestionLink,
-  type WorkerQuestionLink
+  withQuestionLink
 } from '../worker/start/worker-question-link'
 
 type SendQuestionContext = Pick<
@@ -13,57 +11,32 @@ type SendQuestionContext = Pick<
   'runtime' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
 >
 
-/** Links an active (or paired) Dispatch target to `--for <question>` on `orchestration.send`. */
-export function linkSendDispatchQuestion(args: {
-  ctx: SendQuestionContext
-  from: string
-  dispatchId: string | undefined
-  forQuestion: string | undefined
-  paired: boolean
-  revalidateLegacyCoordinator?: () => string
-}): WorkerQuestionLink | undefined {
-  const { ctx, from, dispatchId, forQuestion, paired, revalidateLegacyCoordinator } = args
+/** Links `--for <question>` on an active local Dispatch and wraps its send receipt with the outcome. */
+export function withSendDispatchQuestion(
+  args: {
+    ctx: SendQuestionContext
+    from: string
+    dispatchId: string | undefined
+    forQuestion: string | undefined
+    revalidateLegacyCoordinator?: () => string
+  },
+  withSendWarnings: <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
+): <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] } {
+  const { ctx, from, dispatchId, forQuestion, revalidateLegacyCoordinator } = args
   if (forQuestion === undefined || !dispatchId) {
-    return undefined
+    return withSendWarnings
   }
-  const db = ctx.runtime.getOrchestrationDb()
   const caller = resolveOrchestrationCaller(ctx.runtime, {
     callerTerminalHandle: from,
     callerEvidence: ctx.orchestrationCompatibilityEvidence,
     callerSession: ctx.orchestrationCaller
   })
-  if (paired) {
-    return linkWorkerToQuestion(db, forQuestion, caller, true)
-  }
   revalidateLegacyCoordinator?.()
-  return linkActiveDispatchToQuestion(db, dispatchId, forQuestion, caller, false)
-}
-
-/** Links `--for` on an active/paired send and returns a receipt wrapper carrying the link outcome. */
-export function withSendDispatchQuestion(
-  args: Parameters<typeof linkSendDispatchQuestion>[0],
-  withSendWarnings: <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
-): <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] } {
-  const questionLink = linkSendDispatchQuestion(args)
-  return (receipt) => withQuestionLink(questionLink, withSendWarnings(receipt))
-}
-
-/** Attaches the paired-worker `--for` result to a forwarded `orchestration.send` receipt. */
-export function withForwardedSendQuestionLink<T>(
-  ctx: SendQuestionContext,
-  from: string,
-  forQuestion: string | undefined,
-  result: T
-): T {
-  if (forQuestion === undefined) {
-    return result
-  }
-  const link = linkSendDispatchQuestion({
-    ctx,
-    from,
-    dispatchId: 'remote',
+  const questionLink = linkActiveDispatchToQuestion(
+    ctx.runtime.getOrchestrationDb(),
+    dispatchId,
     forQuestion,
-    paired: true
-  })
-  return withQuestionLink(link, result)
+    caller
+  )
+  return (receipt) => withQuestionLink(questionLink, withSendWarnings(receipt))
 }

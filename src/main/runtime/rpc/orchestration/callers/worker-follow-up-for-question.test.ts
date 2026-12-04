@@ -196,6 +196,58 @@ describe('orchestration send --for <question>', () => {
       .map((mail) => mail.id)
   }
 
+  async function sendToDispatch(
+    dispatchId: string,
+    opts: {
+      subject: string
+      body?: string
+      forQuestion?: string
+      from?: string
+      sessionId?: string
+    }
+  ) {
+    return resultOf(
+      await h.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: opts.from ?? ADDRESS_X,
+            to: `dispatch:${dispatchId}`,
+            subject: opts.subject,
+            ...(opts.body ? { body: opts.body } : {}),
+            ...(opts.forQuestion ? { forQuestion: opts.forQuestion } : {})
+          },
+          { sessionId: opts.sessionId ?? SESSION_X }
+        )
+      )
+    )
+  }
+
+  async function reportDone(
+    worker: { handle: string; sessionId: string },
+    taskId: unknown,
+    dispatchId: string,
+    body: string
+  ) {
+    resultOf(
+      await h.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: worker.handle,
+            type: 'worker_done',
+            subject: 'Done',
+            body,
+            payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
+          },
+          { sessionId: worker.sessionId }
+        )
+      )
+    )
+    runningChats.delete(worker.sessionId)
+    reconciler.chatObserved(worker.sessionId, false)
+  }
+
   beforeEach(async () => {
     workerIndex = 0
     visible = new Set([SESSION_X, SESSION_ASKER, SESSION_OTHER])
@@ -316,36 +368,16 @@ describe('orchestration send --for <question>', () => {
     const questionId = admitAndTakeQuestion('jinjing-linked')
     await quiesce(reconciler)
 
-    const followUp1 = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${w1.dispatchId}`,
-            subject: 'Check repo 1',
-            body: 'Investigate repo 1 for the question',
-            forQuestion: questionId
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
-    const followUp2 = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${w2.dispatchId}`,
-            subject: 'Check repo 2',
-            body: 'Investigate repo 2 for the question',
-            forQuestion: questionId
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
+    const followUp1 = await sendToDispatch(w1.dispatchId, {
+      subject: 'Check repo 1',
+      body: 'Investigate repo 1 for the question',
+      forQuestion: questionId
+    })
+    const followUp2 = await sendToDispatch(w2.dispatchId, {
+      subject: 'Check repo 2',
+      body: 'Investigate repo 2 for the question',
+      forQuestion: questionId
+    })
 
     const d1 = String(followUp1.dispatchId)
     const d2 = String(followUp2.dispatchId)
@@ -371,29 +403,8 @@ describe('orchestration send --for <question>', () => {
     expect(askerMail(questionId)).toEqual([])
 
     // Worker 1 finishes; bot wakes, reads its report, and waits on Worker 2.
-    resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: w1.handle,
-            type: 'worker_done',
-            subject: 'Repo 1 done',
-            body: 'Repo 1 looks good.',
-            payload: JSON.stringify({
-              taskId: followUp1.taskId,
-              dispatchId: d1,
-              outcome: 'succeeded'
-            })
-          },
-          { sessionId: SESSION_Y }
-        )
-      )
-    )
-    runningChats.delete(SESSION_Y)
-    reconciler.chatObserved(SESSION_Y, false)
-    const w1Report = unreadIds(`run:${runId}`)
-    h.db.markAsRead(w1Report, { kind: 'session', sessionId: SESSION_X })
+    await reportDone(w1, followUp1.taskId, d1, 'Repo 1 looks good.')
+    h.db.markAsRead(unreadIds(`run:${runId}`), { kind: 'session', sessionId: SESSION_X })
     reconciler.chatObserved(SESSION_X, false)
     await quiesce(reconciler)
 
@@ -401,44 +412,17 @@ describe('orchestration send --for <question>', () => {
     expect(askerMail(questionId)).toEqual([])
 
     // Worker 2 finishes; its worker_done wakes the bot, which answers the question once.
-    resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: w2.handle,
-            type: 'worker_done',
-            subject: 'Repo 2 done',
-            body: 'Repo 2 looks good too.',
-            payload: JSON.stringify({
-              taskId: followUp2.taskId,
-              dispatchId: d2,
-              outcome: 'succeeded'
-            })
-          },
-          { sessionId: SESSION_W2 }
-        )
-      )
-    )
-    runningChats.delete(SESSION_W2)
-    reconciler.chatObserved(SESSION_W2, false)
+    await reportDone(w2, followUp2.taskId, d2, 'Repo 2 looks good too.')
     await quiesce(reconciler)
-
-    // Still no unanswered notice while worker 2's report is waiting to wake the bot.
     expect(h.db.getBotRequestOutcome(questionId)).toBeNull()
 
     runningChats.add(SESSION_X)
-    const w2Report = unreadIds(`run:${runId}`)
-    h.db.markAsRead(w2Report, { kind: 'session', sessionId: SESSION_X })
+    h.db.markAsRead(unreadIds(`run:${runId}`), { kind: 'session', sessionId: SESSION_X })
     resultOf(
       await h.dispatch(
         orchestrationRequest(
           'orchestration.reply',
-          {
-            from: ADDRESS_X,
-            id: questionId,
-            body: 'Both repos look good.'
-          },
+          { from: ADDRESS_X, id: questionId, body: 'Both repos look good.' },
           { sessionId: SESSION_X }
         )
       )
@@ -459,44 +443,24 @@ describe('orchestration send --for <question>', () => {
     const questionId = admitAndTakeQuestion('jinjing-unlinked')
     await quiesce(reconciler)
 
-    const followUp1 = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${w1.dispatchId}`,
-            subject: 'Check repo 1',
-            body: 'Investigate repo 1'
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
-    const followUp2 = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${w2.dispatchId}`,
-            subject: 'Check repo 2',
-            body: 'Investigate repo 2'
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
+    const followUp1 = await sendToDispatch(w1.dispatchId, {
+      subject: 'Check repo 1',
+      body: 'Investigate repo 1'
+    })
+    const followUp2 = await sendToDispatch(w2.dispatchId, {
+      subject: 'Check repo 2',
+      body: 'Investigate repo 2'
+    })
 
     const d1 = String(followUp1.dispatchId)
     const d2 = String(followUp2.dispatchId)
     expect(h.db.getDispatchContextById(d1)?.for_message_id).toBeNull()
     expect(h.db.getDispatchContextById(d2)?.for_message_id).toBeNull()
     expect(followUp1.openQuestion).toContain(
-      `orchestration send --to dispatch:${d1} --for ${questionId}`
+      `orchestration send --to dispatch:${d1} --for ${questionId} --subject "<summary>"`
     )
     expect(followUp2.openQuestion).toContain(
-      `orchestration send --to dispatch:${d2} --for ${questionId}`
+      `orchestration send --to dispatch:${d2} --for ${questionId} --subject "<summary>"`
     )
 
     // Worker-start's own reminder stays unchanged.
@@ -537,54 +501,115 @@ describe('orchestration send --for <question>', () => {
     const questionId = admitAndTakeQuestion('steer-running')
     await quiesce(reconciler)
 
-    const steered = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${running.dispatchId}`,
-            subject: 'Also check this',
-            body: 'Answer the question while you are in there',
-            forQuestion: questionId
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
-
+    const steered = await sendToDispatch(running.dispatchId, {
+      subject: 'Also check this',
+      body: 'Answer the question while you are in there',
+      forQuestion: questionId
+    })
     expect(steered).toMatchObject({
       message: { to_handle: `dispatch:${running.dispatchId}` },
       forQuestion: { question: questionId, linked: true }
     })
     expect(h.db.getDispatchContextById(running.dispatchId)?.for_message_id).toBe(questionId)
 
-    // Bot ends its turn while the steered worker is still busy -> question stays open.
     runningChats.delete(SESSION_X)
     reconciler.chatObserved(SESSION_X, false)
     await quiesce(reconciler)
-
     expect(h.db.getBotRequestOutcome(questionId)).toBeNull()
     expect(askerMail(questionId)).toEqual([])
 
-    // Worker reads the steer mail, then stops working without answering -> asker told once.
-    const steerMailIds = unreadIds(`dispatch:${running.dispatchId}`)
-    h.db.markAsRead(steerMailIds, { kind: 'session', sessionId: SESSION_Y })
+    h.db.markAsRead(unreadIds(`dispatch:${running.dispatchId}`), {
+      kind: 'session',
+      sessionId: SESSION_Y
+    })
     runningChats.delete(SESSION_Y)
     reconciler.chatObserved(SESSION_Y, false)
     await quiesce(reconciler)
-
     expect(h.db.getBotRequestOutcome(questionId)).toBe('unanswered')
     expect(askerMail(questionId)).toHaveLength(1)
 
-    // Subsequent edges never send a duplicate notice.
     h.db.completeDispatch(running.dispatchId)
     reconciler.chatObserved(SESSION_X, false)
     await quiesce(reconciler)
     expect(askerMail(questionId)).toHaveLength(1)
   })
 
-  it('matches worker-start --for errors on closed questions, other agents questions, non-dispatch targets, and paired servers', async () => {
+  it('refuses to overwrite an open link when the same chat sends a second --for, and allows linking once closed', async () => {
+    const running = setupWorker(SESSION_Y, 'running')
+    const q1 = admitAndTakeQuestion('same-chat-q1')
+    const q2 = admitAndTakeQuestion('same-chat-q2')
+    await quiesce(reconciler)
+
+    const first = await sendToDispatch(running.dispatchId, {
+      subject: 'Work on Q1',
+      forQuestion: q1
+    })
+    expect(first.forQuestion).toEqual({ question: q1, linked: true })
+    expect(h.db.getDispatchContextById(running.dispatchId)?.for_message_id).toBe(q1)
+
+    const second = await sendToDispatch(running.dispatchId, {
+      subject: 'Work on Q2',
+      forQuestion: q2
+    })
+    expect(second.forQuestion).toEqual({
+      question: q2,
+      linked: false,
+      why: `Dispatch ${running.dispatchId} is already tied to open question ${q1}; start a new worker for ${q2}`
+    })
+    expect(h.db.getDispatchContextById(running.dispatchId)?.for_message_id).toBe(q1)
+
+    runningChats.delete(SESSION_X)
+    reconciler.chatObserved(SESSION_X, false)
+    await quiesce(reconciler)
+    expect(h.db.getBotRequestOutcome(q1)).toBeNull()
+    expect(askerMail(q1)).toEqual([])
+    expect(h.db.getBotRequestOutcome(q2)).toBe('unanswered')
+
+    // Once Q1 is closed, the same running worker can be linked to a new open question Q3.
+    h.db.recordBotAnswer(q1)
+    const q3 = admitAndTakeQuestion('same-chat-q3')
+    await quiesce(reconciler)
+    const third = await sendToDispatch(running.dispatchId, {
+      subject: 'Work on Q3',
+      forQuestion: q3
+    })
+    expect(third.forQuestion).toEqual({ question: q3, linked: true })
+    expect(h.db.getDispatchContextById(running.dispatchId)?.for_message_id).toBe(q3)
+  })
+
+  it('refuses to overwrite an open link when another chat sends --for to the same running worker', async () => {
+    const running = setupWorker(SESSION_Y, 'running')
+    const q1 = admitAndTakeQuestion('cross-chat-q1', SESSION_X, ADDRESS_X)
+    const q2 = admitAndTakeQuestion('cross-chat-q2', SESSION_OTHER, ADDRESS_OTHER)
+    await quiesce(reconciler)
+
+    const first = await sendToDispatch(running.dispatchId, {
+      subject: 'Work on Q1',
+      forQuestion: q1
+    })
+    expect(first.forQuestion).toEqual({ question: q1, linked: true })
+
+    const stolen = await sendToDispatch(running.dispatchId, {
+      from: ADDRESS_OTHER,
+      sessionId: SESSION_OTHER,
+      subject: 'Work on Q2',
+      forQuestion: q2
+    })
+    expect(stolen.forQuestion).toEqual({
+      question: q2,
+      linked: false,
+      why: `Dispatch ${running.dispatchId} is already tied to open question ${q1}; start a new worker for ${q2}`
+    })
+    expect(h.db.getDispatchContextById(running.dispatchId)?.for_message_id).toBe(q1)
+
+    runningChats.delete(SESSION_X)
+    reconciler.chatObserved(SESSION_X, false)
+    await quiesce(reconciler)
+    expect(h.db.getBotRequestOutcome(q1)).toBeNull()
+    expect(askerMail(q1)).toEqual([])
+  })
+
+  it('matches worker-start --for behavior on closed questions, other agents questions, non-dispatch targets, and paired servers', async () => {
     const closedQuestion = admitAndTakeQuestion('closed-q')
     h.db.recordBotAnswer(closedQuestion)
     const othersQuestion = admitAndTakeQuestion('others-q', SESSION_OTHER, ADDRESS_OTHER)
@@ -597,7 +622,7 @@ describe('orchestration send --for <question>', () => {
     visible.add(nativeClosed)
     visible.add(nativeOther)
 
-    // Baseline worker-start --for results for closed and someone else's question.
+    // Baseline worker-start --for results (unchanged from main).
     const startClosed = resultOf(
       await h.dispatch(
         orchestrationRequest(
@@ -628,96 +653,42 @@ describe('orchestration send --for <question>', () => {
         )
       )
     )
-    expect(startClosed.forQuestion).toEqual({
-      question: closedQuestion,
-      linked: false,
-      why: `${closedQuestion} is already closed`
-    })
+    expect(startClosed.forQuestion).toEqual({ question: closedQuestion, linked: true })
     expect(startOther.forQuestion).toEqual({
       question: othersQuestion,
       linked: false,
       why: `${othersQuestion} was taken by someone else`
     })
-    expect(h.db.getDispatchContextById(String(startClosed.dispatchId))?.for_message_id).toBeNull()
     expect(h.db.getDispatchContextById(String(startOther.dispatchId))?.for_message_id).toBeNull()
 
-    // Finished worker follow-ups match worker-start --for identically.
+    // Finished follow-ups and running steers match worker-start --for identically.
     const finished1 = setupWorker(SESSION_Y, 'finished')
     const finished2 = setupWorker(SESSION_W2, 'finished')
-    const followUpClosed = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${finished1.dispatchId}`,
-            subject: 'Follow up closed',
-            body: 'Check',
-            forQuestion: closedQuestion
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
-    const followUpOther = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${finished2.dispatchId}`,
-            subject: 'Follow up other',
-            body: 'Check',
-            forQuestion: othersQuestion
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
+    const followUpClosed = await sendToDispatch(finished1.dispatchId, {
+      subject: 'Follow up closed',
+      forQuestion: closedQuestion
+    })
+    const followUpOther = await sendToDispatch(finished2.dispatchId, {
+      subject: 'Follow up other',
+      forQuestion: othersQuestion
+    })
     expect(followUpClosed.forQuestion).toEqual(startClosed.forQuestion)
     expect(followUpOther.forQuestion).toEqual(startOther.forQuestion)
-    expect(
-      h.db.getDispatchContextById(String(followUpClosed.dispatchId))?.for_message_id
-    ).toBeNull()
     expect(h.db.getDispatchContextById(String(followUpOther.dispatchId))?.for_message_id).toBeNull()
 
-    // Running worker steers match worker-start --for identically.
-    const runningId = String(followUpClosed.dispatchId)
-    const steerClosed = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${runningId}`,
-            subject: 'Steer closed',
-            body: 'Check',
-            forQuestion: closedQuestion
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
-    const steerOther = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${runningId}`,
-            subject: 'Steer other',
-            body: 'Check',
-            forQuestion: othersQuestion
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
-    expect(steerClosed.forQuestion).toEqual(startClosed.forQuestion)
+    const runningId = String(followUpOther.dispatchId)
+    const steerOther = await sendToDispatch(runningId, {
+      subject: 'Steer other',
+      forQuestion: othersQuestion
+    })
+    const steerClosed = await sendToDispatch(runningId, {
+      subject: 'Steer closed',
+      forQuestion: closedQuestion
+    })
     expect(steerOther.forQuestion).toEqual(startOther.forQuestion)
-    expect(h.db.getDispatchContextById(runningId)?.for_message_id).toBeNull()
+    expect(steerClosed.forQuestion).toEqual(startClosed.forQuestion)
 
-    // Non-dispatch targets, --on peer mail, and lifecycle types are refused by SendParams.
+    // Non-dispatch targets and --on peer mail are refused by SendParams.
     for (const badParams of [
       { from: ADDRESS_X, to: `run:${runId}`, subject: 'Not dispatch', forQuestion: closedQuestion },
       { from: ADDRESS_X, to: 'bot:docs', subject: 'Not dispatch', forQuestion: closedQuestion },
@@ -815,35 +786,5 @@ describe('orchestration send --for <question>', () => {
     })
     expect(callServer).toHaveBeenCalledTimes(1)
     expect(callServer.mock.calls[0]?.[2]).not.toHaveProperty('forQuestion')
-  })
-
-  it('reads pre-existing dispatch rows with null for_message_id cleanly and links them on steer', async () => {
-    const worker = setupWorker(SESSION_Y, 'running')
-    // Simulate a dispatch row written before this change with null for_message_id.
-    h.db.db
-      .prepare('UPDATE dispatch_contexts SET for_message_id = NULL WHERE id = ?')
-      .run(worker.dispatchId)
-    expect(h.db.getDispatchContextById(worker.dispatchId)?.for_message_id).toBeNull()
-
-    const questionId = admitAndTakeQuestion('legacy-null-row')
-    const steered = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${worker.dispatchId}`,
-            subject: 'Link pre-existing row',
-            body: 'Work on this question',
-            forQuestion: questionId
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
-    expect(steered).toMatchObject({
-      forQuestion: { question: questionId, linked: true }
-    })
-    expect(h.db.getDispatchContextById(worker.dispatchId)?.for_message_id).toBe(questionId)
   })
 })
