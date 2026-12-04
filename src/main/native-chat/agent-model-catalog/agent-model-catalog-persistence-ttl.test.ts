@@ -620,3 +620,28 @@ it('corrupt persisted catalog db falls back to discovery without throwing', asyn
   ])
   await harness.store.flushPersistence()
 })
+
+it('preserves an inputStamp observed before hydration finishes and marks mismatched rows due', async () => {
+  const dir = await createTempStateDir()
+  const clock = { now: 1_000_000 }
+
+  const first = createHarness({ agent: 'codex', now: () => clock.now, inputStamp: () => 'stamp-1' })
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  await first.service.prewarm()
+  expect(first.runs).toHaveLength(1)
+  await first.store.flushPersistence()
+
+  clock.now += 1_000
+  const second = createHarness({
+    agent: 'codex',
+    now: () => clock.now,
+    inputStamp: () => 'stamp-2'
+  })
+  // Simulate observeInputs arriving before persistence.load() resolves.
+  second.store.observeInputs(second.fingerprint, 'stamp-2')
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  expect(second.store.shouldRefresh(second.fingerprint)).toBe(true)
+  await second.service.prewarm()
+  expect(second.runs).toHaveLength(1)
+  expect(second.store.get(second.fingerprint)?.inputStamp).toBe('stamp-2')
+})
