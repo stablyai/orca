@@ -182,6 +182,9 @@ export function getUpdateManifestNamesForPlatform(
   if (isWindowsArm64Build(platform, arch)) {
     return [`${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
   }
+  if (platform === 'linux' && arch) {
+    return [arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${arch}.yml`]
+  }
   return PLATFORM_UPDATE_MANIFESTS[platform] ?? []
 }
 

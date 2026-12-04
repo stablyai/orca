@@ -71,10 +71,10 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     const checkAlreadyInFlight =
       this.backgroundCheckLaunchPending || this.currentStatus.state === 'checking'
     const hasPinnedTarget =
-      this.activeCheckHasPinnedTarget ||
+      this.activeCheckContext?.pinned === true ||
       this.pendingUserInitiatedCheckAfterInFlight?.options.targetTag !== undefined
     const shouldIgnoreUnpinnedDuringPin =
-      checkAlreadyInFlight && targetTag === undefined && hasPinnedTarget
+      checkAlreadyInFlight && remoteCheck && targetTag === undefined && hasPinnedTarget
     if (!shouldIgnoreUnpinnedDuringPin) {
       if (checkVariant === 'prerelease') {
         this.clearPrereleaseFallbackContext()
@@ -96,13 +96,19 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     if (checkAlreadyInFlight) {
       this.backgroundCheckPromotedToUserInitiated = true
       this.rearmActiveUpdateCheckStallTimer()
+      const shouldQueueLocalBehindRemote =
+        !remoteCheck &&
+        this.activeCheckContext?.remote === true &&
+        !hasPinnedTarget &&
+        !this.pendingUserInitiatedCheckAfterInFlight
       if (
         !shouldIgnoreUnpinnedDuringPin &&
         (checkVariant !== 'default' ||
           options?.ignoreUpdateDelay !== undefined ||
-          targetTag !== undefined)
+          targetTag !== undefined ||
+          shouldQueueLocalBehindRemote)
       ) {
-        // Queue explicit channel, delay-bypass, or pinned targetTag requests after the active check settles.
+        // Queue explicit channel, delay-bypass, pinned targetTag, or local check behind an unpinned remote check.
         this.pendingUserInitiatedCheckAfterInFlight = {
           options: {
             ...this.getOptionsForUpdateCheckVariant(checkVariant),
@@ -120,7 +126,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     // Set only for a fresh launch so an unconsumed bypass cannot leak into a later background check.
     this.ignoreUpdateDelayOnce = Boolean(options?.ignoreUpdateDelay)
     const attemptId = this.beginUpdateCheckAttempt()
-    this.activeCheckHasPinnedTarget = targetTag !== undefined
+    this.activeCheckContext = { remote: remoteCheck, pinned: targetTag !== undefined }
     const autoUpdater = this.getAutoUpdater()
     const launch = (): Promise<unknown> | undefined => {
       if (

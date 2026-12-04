@@ -109,7 +109,7 @@ export abstract class UpdaterState {
   protected updateCheckSilentSettleTimer: ReturnType<typeof setTimeout> | null = null
   protected updateCheckAttemptSequence = 0
   protected activeUpdateCheckAttemptId: number | null = null
-  protected activeCheckHasPinnedTarget = false
+  protected activeCheckContext: { remote: boolean; pinned: boolean } | null = null
   protected activeUpdateCheckLaunchAttemptId: number | null = null
   protected activeUpdateCheckEventAttemptId: number | null = null
   protected updateAvailableEventPendingAttemptId: number | null = null

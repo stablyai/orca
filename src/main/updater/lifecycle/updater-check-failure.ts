@@ -1,4 +1,4 @@
-import { isBenignCheckFailure } from '../releases/updater-fallback'
+import { isBenignCheckFailure, isMissingUpdateManifestFailure } from '../releases/updater-fallback'
 import { ReleaseFeedPreflightError } from './updater-state'
 import type { CheckFailureSource } from './updater-state'
 import { UpdaterReleaseFeed } from '../releases/updater-release-feed'
@@ -69,6 +69,7 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
       return this.pendingCheckFailurePromise
     }
 
+    const wasRemoteCheck = this.activeCheckContext?.remote === true
     const handleFailure = async (): Promise<void> => {
       if (
         isBenignCheckFailure(message) ||
@@ -83,7 +84,8 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
           this.sendSettledCheckStatus({
             state: 'error',
             ...updaterCodedMessage(
-              this.isStableReleaseNotReadyFailure(sourceError)
+              this.isStableReleaseNotReadyFailure(sourceError) ||
+                (wasRemoteCheck && isMissingUpdateManifestFailure(message))
                 ? 'releaseNotReady'
                 : 'updateServerUnreachable'
             ),

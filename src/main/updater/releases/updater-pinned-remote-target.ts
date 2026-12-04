@@ -115,6 +115,7 @@ export async function isPinnedInstallAllowedByDelay(
     now,
     probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
     ...(options.hostPlatform ? { platform: options.hostPlatform } : {}),
+    ...(options.hostArch ? { arch: options.hostArch } : {}),
     ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
     signal: options.signal
@@ -136,7 +137,12 @@ export async function isPinnedInstallAllowedByDelay(
   const older = await fetchOlderReleaseTags(
     (list) => list.some((entry) => entry.tag === tag),
     now,
-    { platform: options.hostPlatform, requiredAsset, signal: options.signal }
+    {
+      platform: options.hostPlatform,
+      arch: options.hostArch,
+      requiredAsset,
+      signal: options.signal
+    }
   )
   const staged = older?.find((entry) => entry.tag === tag)
   return staged !== undefined && isReleaseOldEnough(staged, now - minReleaseAgeMs)

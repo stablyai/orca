@@ -46,8 +46,13 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
 
   protected launchPendingUserInitiatedCheckAfterInFlight(pending: PendingUserInitiatedCheck): void {
     this.pendingUserInitiatedCheckAfterInFlight = null
+    this.activeCheckContext = {
+      remote: Boolean(pending.remoteCheck),
+      pinned: pending.options.targetTag !== undefined
+    }
     setTimeout(() => {
       // Wait one tick for electron-updater to clear its promise or the modifier check dedupes into the stable check.
+      this.activeCheckContext = null
       if (this.currentStatus.state === 'checking') {
         this.currentStatus = { state: 'idle' }
       }
@@ -80,20 +85,17 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
 
   protected finishActiveUpdateCheckAttempt(): void {
     this.activeUpdateCheckAttemptId = null
-    this.activeCheckHasPinnedTarget = false
+    this.activeCheckContext = null
     this.activeUpdateCheckLaunchAttemptId = null
     this.activeUpdateCheckEventAttemptId = null
     this.clearUpdateCheckTimers()
   }
 
   protected getActiveUpdateCheckEventAttemptId(): number | null {
-    if (this.activeUpdateCheckAttemptId === null) {
-      return null
-    }
-    if (this.activeUpdateCheckEventAttemptId !== this.activeUpdateCheckAttemptId) {
-      return null
-    }
-    return this.activeUpdateCheckAttemptId
+    return this.activeUpdateCheckAttemptId !== null &&
+      this.activeUpdateCheckEventAttemptId === this.activeUpdateCheckAttemptId
+      ? this.activeUpdateCheckAttemptId
+      : null
   }
 
   protected isActiveUpdateCheckAttempt(attemptId: number): boolean {
@@ -101,10 +103,10 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
   }
 
   protected markUpdateCheckEventAttempt(): boolean {
-    if (this.activeUpdateCheckAttemptId === null) {
-      return false
-    }
-    if (this.activeUpdateCheckLaunchAttemptId !== this.activeUpdateCheckAttemptId) {
+    if (
+      this.activeUpdateCheckAttemptId === null ||
+      this.activeUpdateCheckLaunchAttemptId !== this.activeUpdateCheckAttemptId
+    ) {
       return false
     }
     this.activeUpdateCheckEventAttemptId = this.activeUpdateCheckAttemptId
@@ -112,10 +114,9 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
   }
 
   protected markUpdateCheckLaunched(attemptId: number): void {
-    if (!this.isActiveUpdateCheckAttempt(attemptId)) {
-      return
+    if (this.isActiveUpdateCheckAttempt(attemptId)) {
+      this.activeUpdateCheckLaunchAttemptId = attemptId
     }
-    this.activeUpdateCheckLaunchAttemptId = attemptId
   }
 
   protected markUpdateAvailableEventPending(attemptId: number | null): void {
@@ -123,10 +124,9 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
   }
 
   protected clearUpdateAvailableEventPending(attemptId: number | null): void {
-    if (this.updateAvailableEventPendingAttemptId !== attemptId) {
-      return
+    if (this.updateAvailableEventPendingAttemptId === attemptId) {
+      this.updateAvailableEventPendingAttemptId = null
     }
-    this.updateAvailableEventPendingAttemptId = null
   }
 
   protected armUpdateCheckStallTimer(attemptId: number): void {
