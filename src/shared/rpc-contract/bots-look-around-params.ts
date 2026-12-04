@@ -6,6 +6,7 @@ import {
   SUGGESTION_LIMITS
 } from '../bots/bot-look-around'
 import { OFFER_SOURCES } from '../bots/bot-connector-offer'
+import { TEAMS_OFFER_SOURCE } from '../teams/teams-bot-offer'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
 const text = (max: number, missing: string) => z.string().trim().min(1, missing).max(max)
@@ -63,13 +64,17 @@ export const BotConnectorOffer = lazyZodSchema(() =>
   z
     .object({
       callerSessionId: requiredString('Run this from your chat.'),
-      source: z.enum(OFFER_SOURCES),
+      source: z.enum([...OFFER_SOURCES, TEAMS_OFFER_SOURCE]),
       workspace: z.string().trim().min(1).max(200).optional()
     })
-    .refine((offer) => offer.source !== 'google' || offer.workspace === undefined, {
-      message: 'Google takes no --workspace.',
-      path: ['workspace']
-    })
+    .refine(
+      (offer) =>
+        (offer.source !== 'google' && offer.source !== 'teams') || offer.workspace === undefined,
+      {
+        message: 'Google and Teams take no --workspace.',
+        path: ['workspace']
+      }
+    )
 )
 
 export type BotConnectorOfferParams = z.infer<typeof BotConnectorOffer>

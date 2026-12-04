@@ -14,6 +14,7 @@ import { GOOGLE_METHODS } from './google'
 import { GOOGLE_READ_METHODS } from './google-read'
 import { GOOGLE_FILES_METHODS } from './google-files'
 import { GOOGLE_WRITE_METHODS } from './google-write'
+import { TEAMS_METHODS } from './teams'
 import { SPEECH_METHODS } from './speech/speech'
 import { EMULATOR_METHODS } from './emulator/emulator'
 import { GITLAB_METHODS } from './source-control/gitlab/gitlab'
@@ -135,6 +136,7 @@ const SERVICE_RPC_METHODS = [
   ...GOOGLE_READ_METHODS,
   ...GOOGLE_FILES_METHODS,
   ...GOOGLE_WRITE_METHODS,
+  ...TEAMS_METHODS,
   ...SPEECH_METHODS,
   ...EMULATOR_METHODS,
   ...GITLAB_METHODS,

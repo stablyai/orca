@@ -22,15 +22,19 @@ import {
   WORKFLOW_WAIT_RECIPE
 } from './automation-event-words'
 import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
-import { GOOGLE_TRIGGER_OPTIONS } from '../google/google-event-trigger-spec'
-import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
+import {
+  HOST_CHECKED_SOURCES,
+  isHostCheckedSource
+} from '../../shared/automation-host-checked-triggers'
+import { hostCheckedTriggerOptions } from './host-checked-trigger-spec'
+import { triggerRunNote } from './automation-trigger-run-note'
 
 // Offered only for a bot whose host's Orca Cloud takes webhooks.
 const ALL_SOURCES: readonly AutomationEventSource[] = [
   'slack',
   'github',
   'linear',
-  ...GOOGLE_EVENT_SOURCES,
+  ...HOST_CHECKED_SOURCES,
   'webhook'
 ]
 
@@ -56,10 +60,8 @@ export function formatAutomationTriggerOptions(
     if (source === 'webhook') {
       return WEBHOOK_TRIGGER_OPTIONS
     }
-    if (isGoogleTrigger({ source })) {
-      return bot && !heard?.includes(source)
-        ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`orca google bot "${bot.name}" --on\`.`
-        : GOOGLE_TRIGGER_OPTIONS[source]
+    if (isHostCheckedSource(source)) {
+      return hostCheckedTriggerOptions(source, bot, heard)
     }
     const words: Record<string, string> = EVENT_WORDS[source]
     if (bot && !heard?.includes(source)) {
@@ -113,7 +115,7 @@ export function formatAutomationTriggerOptions(
     ...(bot?.cloudSignedOut ? [signedOutTriggerOptionsNote(bot)] : []),
     ...sources,
     'Besides these, only a time starts one: `--trigger` for a schedule, or `--once --by <ISO time>` alone for a one-time reminder ("in 10 minutes"). For an event that isn\'t listed, tell your owner instead of polling for it on a schedule. This list grows as connectors and Orca update: run this again before saying an event can\'t start one.',
-    "A run gets your prompt, then the event: its source, kind and time; for Slack, the channel id and message ts (and thread ts in a thread); then, quoted, who did it, where, a link and the text. With --results-to thread (the default when only these events start it), the run answers in the event's thread: `orca bot reply` posts there, and so does its final message. `orca skills get orca-cli --reference automations` has each source's fields."
+    triggerRunNote(offeredEventSources(only, bot))
   ].join('\n\n')
 }
 

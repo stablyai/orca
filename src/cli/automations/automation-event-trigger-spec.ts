@@ -19,12 +19,12 @@ import {
   formatWebhookTrigger,
   parseWebhookTrigger
 } from '../webhooks/webhook-trigger-spec'
+import { isHostCheckedTrigger } from '../../shared/automation-host-checked-triggers'
 import {
-  describeGoogleTrigger,
-  formatGoogleTrigger,
-  parseGoogleTrigger
-} from '../google/google-event-trigger-spec'
-import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+  describeHostCheckedTrigger,
+  formatHostCheckedTrigger,
+  parseHostCheckedTrigger
+} from './host-checked-trigger-spec'
 
 const FILTER_KEYS = [
   'in',
@@ -104,8 +104,8 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
   if (isWebhookTrigger(trigger)) {
     return formatWebhookTrigger(trigger)
   }
-  if (isGoogleTrigger(trigger)) {
-    return formatGoogleTrigger(trigger)
+  if (isHostCheckedTrigger(trigger)) {
+    return formatHostCheckedTrigger(trigger)
   }
   return [
     `${trigger.source}.${trigger.event}`,
@@ -128,8 +128,9 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
   if (head[3] === 'webhook.call') {
     return parseWebhookTrigger(spec, entriesOf(spec, rest))
   }
-  if (head[3] === 'gmail.new_email' || head[3] === 'calendar.starting_soon') {
-    return parseGoogleTrigger(spec, head[3], entriesOf(spec, rest))
+  const hostChecked = parseHostCheckedTrigger(spec, head[3], () => entriesOf(spec, rest))
+  if (hostChecked) {
+    return hostChecked
   }
   const filters = filtersOf(spec, rest)
   const sourceEvent = eventOf(head[3])
@@ -225,8 +226,8 @@ export function describeAutomationEventTrigger(trigger: AutomationEventTrigger):
   if (isWebhookTrigger(trigger)) {
     return describeWebhookTrigger(trigger)
   }
-  if (isGoogleTrigger(trigger)) {
-    return describeGoogleTrigger(trigger)
+  if (isHostCheckedTrigger(trigger)) {
+    return describeHostCheckedTrigger(trigger)
   }
   const words: Record<string, string> = EVENT_WORDS[trigger.source]
   return [
