@@ -90,7 +90,7 @@ import {
 import { latestTerminalRetirementProof } from '../../../../runtime/hosted-terminals/recovery/surfaces/web-session-terminal-orphan-recovery-surface-index'
 import {
   confirmMirrorRestoredTerminal,
-  mirrorRestoredPaneAwaitsConfirmation,
+  mirrorRestoredPaneNeedsHostRead,
   type MirrorRestoredTerminalAttach
 } from '../../../../runtime/hosted-terminals/recovery/panes/mirror-restored-terminal-confirmation'
 import {
@@ -1335,7 +1335,7 @@ export function createRemoteRuntimePtyTransport(
     // Only panes restored from the local mirror wait for a host read; every other attach keeps its timing.
     const mirrorAttach =
       worktreeId &&
-      mirrorRestoredPaneAwaitsConfirmation(
+      mirrorRestoredPaneNeedsHostRead(
         currentRuntimeEnvironmentId,
         worktreeId,
         tabId,
@@ -1350,6 +1350,10 @@ export function createRemoteRuntimePtyTransport(
       !destroyed &&
       (expectedAttachGeneration === undefined || expectedAttachGeneration === attachGeneration) &&
       (expectedLifecycleEpoch === undefined || expectedLifecycleEpoch === lifecycleEpoch)
+    // The host read above can outlive this attach; a destroyed or superseded one must not send more reads.
+    if (!isCurrent()) {
+      return undefined
+    }
     const hostTabId = toHostSessionTabId(tabId)
     const paneHandle = options.sessionId
       ? getRemoteRuntimeTerminalHandle(options.sessionId)

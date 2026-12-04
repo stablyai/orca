@@ -1,25 +1,35 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { collectTerminalLayoutPaneLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import { useAppStore } from '../../../../store/index'
 import { classifyMirrorRestoredTerminal } from './mirror-restored-terminal-verdict'
 
 export type MirrorRestoredTerminalAttach = 'proceed' | 'tab-gone' | 'leaf-gone'
+export type MirrorRestoredTabOutcome = 'confirmed' | 'gone' | 'released'
+
+// 'unverified': the host gave no verdict, so the pane attached as before and its next attach reads the host again.
+type PaneState = MirrorRestoredTerminalAttach | 'unverified'
 
 const rendererBootAt = Date.now()
-const confirmedTabs = new Set<string>()
-const settledPanes = new Map<string, MirrorRestoredTerminalAttach>()
+const tabOutcomes = new Map<string, MirrorRestoredTabOutcome>()
+const tabOutcomeWaiters = new Map<string, Set<(outcome: MirrorRestoredTabOutcome) => void>>()
+const paneStates = new Map<string, PaneState>()
 const restoredLeavesByTab = new Map<string, ReadonlySet<string>>()
 
 function tabKey(environmentId: string, worktreeId: string, tabId: string): string {
   return `${environmentId}\0${worktreeId}\0${tabId}`
 }
 
+// Only web-terminal surface tabs reach confirmation, so only they may qualify; others keep today's behavior.
 function isMirrorRestoredTerminalTab(
   environmentId: string,
   worktreeId: string,
   tabId: string
 ): boolean {
+  if (!isWebTerminalSurfaceTabId(tabId)) {
+    return false
+  }
   const tab = (useAppStore.getState()?.tabsByWorktree?.[worktreeId] ?? []).find(
     (candidate) => candidate.id === tabId
   )
@@ -42,6 +52,23 @@ function restoredLeaves(key: string, tabId: string): ReadonlySet<string> {
   return leaves
 }
 
+function restoredPaneKey(key: string, tabId: string, leafId: string | undefined): string {
+  const restoredLeafId = leafId && restoredLeaves(key, tabId).has(leafId) ? leafId : undefined
+  return `${key}\0${restoredLeafId ?? ''}`
+}
+
+function settleTab(key: string, outcome: MirrorRestoredTabOutcome): void {
+  if (tabOutcomes.get(key) === 'gone') {
+    return
+  }
+  tabOutcomes.set(key, outcome)
+  const waiters = tabOutcomeWaiters.get(key)
+  tabOutcomeWaiters.delete(key)
+  for (const resolve of waiters ?? []) {
+    resolve(outcome)
+  }
+}
+
 export function mirrorRestoredTerminalAwaitsConfirmation(
   environmentId: string,
   worktreeId: string,
@@ -49,16 +76,52 @@ export function mirrorRestoredTerminalAwaitsConfirmation(
 ): boolean {
   return (
     isMirrorRestoredTerminalTab(environmentId, worktreeId, tabId) &&
-    !confirmedTabs.has(tabKey(environmentId, worktreeId, tabId))
+    !tabOutcomes.has(tabKey(environmentId, worktreeId, tabId))
   )
 }
 
-function restoredPaneKey(key: string, tabId: string, leafId: string | undefined): string {
-  const restoredLeafId = leafId && restoredLeaves(key, tabId).has(leafId) ? leafId : undefined
-  return `${key}\0${restoredLeafId ?? ''}`
+/** Resolves once the tab's first host read settles; `timeout` lets a push requeue instead of waiting forever. */
+export function waitForMirrorRestoredTabOutcome(
+  environmentId: string,
+  worktreeId: string,
+  tabId: string,
+  timeoutMs: number
+): Promise<MirrorRestoredTabOutcome | 'timeout'> {
+  const key = tabKey(environmentId, worktreeId, tabId)
+  const settled = tabOutcomes.get(key)
+  if (settled) {
+    return Promise.resolve(settled)
+  }
+  return new Promise((resolve) => {
+    const waiters = tabOutcomeWaiters.get(key) ?? new Set()
+    const onSettled = (outcome: MirrorRestoredTabOutcome): void => {
+      clearTimeout(timer)
+      resolve(outcome)
+    }
+    const timer = setTimeout(() => {
+      waiters.delete(onSettled)
+      resolve('timeout')
+    }, timeoutMs)
+    waiters.add(onSettled)
+    tabOutcomeWaiters.set(key, waiters)
+  })
 }
 
-/** A restored pane may name a leaf the host closed; reports about it wait until its attach confirms it. */
+/** The attach path reads the host first for a restored pane that has no settled verdict yet. */
+export function mirrorRestoredPaneNeedsHostRead(
+  environmentId: string,
+  worktreeId: string,
+  tabId: string,
+  leafId: string | undefined
+): boolean {
+  if (!isMirrorRestoredTerminalTab(environmentId, worktreeId, tabId)) {
+    return false
+  }
+  const key = tabKey(environmentId, worktreeId, tabId)
+  return paneStates.get(restoredPaneKey(key, tabId, leafId)) !== 'proceed'
+}
+
+/** A restored pane may name a leaf the host closed; reports about it wait until its first host read. */
 export function mirrorRestoredPaneAwaitsConfirmation(
   environmentId: string,
   worktreeId: string,
@@ -69,7 +132,8 @@ export function mirrorRestoredPaneAwaitsConfirmation(
     return false
   }
   const key = tabKey(environmentId, worktreeId, tabId)
-  return settledPanes.get(restoredPaneKey(key, tabId, leafId)) !== 'proceed'
+  const state = paneStates.get(restoredPaneKey(key, tabId, leafId))
+  return state !== 'proceed' && state !== 'unverified'
 }
 
 /** Why: a tab restored from the local mirror after a host restart may have been closed elsewhere; confirm it before any call names it. */
@@ -89,27 +153,34 @@ export async function confirmMirrorRestoredTerminal(args: {
   const restoredLeafId =
     args.leafId && restoredLeaves(key, tabId).has(args.leafId) ? args.leafId : undefined
   const paneKey = restoredPaneKey(key, tabId, args.leafId)
-  const settled = settledPanes.get(paneKey)
-  if (settled) {
+  const settled = paneStates.get(paneKey)
+  if (settled && settled !== 'unverified') {
     return settled
+  }
+  // No verdict: attach as before and release the push/report gates; a later attach asks the host again.
+  const release = (): MirrorRestoredTerminalAttach => {
+    paneStates.set(paneKey, 'unverified')
+    settleTab(key, 'released')
+    return 'proceed'
   }
   let snapshot: RuntimeMobileSessionTabsResult
   try {
     snapshot = await args.listHostTabs()
   } catch {
-    return 'proceed'
+    return release()
   }
   const verdict = classifyMirrorRestoredTerminal(snapshot, hostTabId, restoredLeafId)
   if (verdict === 'unknown') {
-    return 'proceed'
+    return release()
   }
   if (verdict === 'present' || verdict === 'leaf-gone') {
-    confirmedTabs.add(key)
     const attach = verdict === 'present' ? 'proceed' : 'leaf-gone'
-    settledPanes.set(paneKey, attach)
+    paneStates.set(paneKey, attach)
+    settleTab(key, 'confirmed')
     return attach
   }
-  settledPanes.set(paneKey, 'tab-gone')
+  paneStates.set(paneKey, 'tab-gone')
+  settleTab(key, 'gone')
   console.info(
     '[remote-runtime-pty] dropping mirror-restored terminal tab the host no longer has',
     {

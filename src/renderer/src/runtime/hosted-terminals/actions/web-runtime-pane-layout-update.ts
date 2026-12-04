@@ -13,7 +13,10 @@ import {
   isWebRuntimeSessionActive
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { mirrorRestoredTerminalAwaitsConfirmation } from '../recovery/panes/mirror-restored-terminal-confirmation'
+import {
+  mirrorRestoredTerminalAwaitsConfirmation,
+  waitForMirrorRestoredTabOutcome
+} from '../recovery/panes/mirror-restored-terminal-confirmation'
 
 // Push remote geometry to its host or the next authoritative snapshot reverts it.
 export async function updateWebRuntimePaneLayout(args: {
@@ -34,9 +37,20 @@ export async function updateWebRuntimePaneLayout(args: {
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
     return false
   }
-  // A mirror-restored tab may already be closed on the host; push only after it is confirmed.
+  // A mirror-restored tab may already be closed on the host; push (renames included) once its attach has asked the host.
   if (mirrorRestoredTerminalAwaitsConfirmation(environmentId, args.worktreeId, args.tabId)) {
-    return true
+    const outcome = await waitForMirrorRestoredTabOutcome(
+      environmentId,
+      args.worktreeId,
+      args.tabId,
+      15_000
+    )
+    if (outcome === 'gone') {
+      return true
+    }
+    if (outcome === 'timeout') {
+      return false
+    }
   }
   // Frame-drawn geometry uses layout.apply (sizes, moves, chat pane); only rename still needs this push.
   if (!args.renamedLeafIds?.length && isServerFrameDrawnWorkspace(environmentId, args.worktreeId)) {
