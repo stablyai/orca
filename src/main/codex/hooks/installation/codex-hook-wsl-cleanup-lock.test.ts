@@ -41,6 +41,12 @@ vi.mock('./codex-wsl-hook-install-plan', async (importOriginal) => {
 import { CodexHookService } from './codex-hook-service-implementation'
 import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 
+async function flushAsyncTurns(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+}
+
 describe('CodexHookService WSL stale cleanup lock revalidation', () => {
   const runtimeHome = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.local\\share\\orca\\codex-accounts\\a'
   const tomlPath = pathWin32.join(runtimeHome, 'config.toml')
@@ -102,13 +108,13 @@ describe('CodexHookService WSL stale cleanup lock revalidation', () => {
 
     // Queue generation A's stale-trust removal behind the active config lock.
     callbacks[0]({ status: 'missing' })
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushAsyncTurns()
 
     // Start generation B while A is queued, advancing the home's reconciliation generation.
     await service.installForRuntimeHome(runtimeHome, { runtime: 'wsl', wslDistro: 'Ubuntu' })
     releaseLock.resolve()
     await holder
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushAsyncTurns()
 
     expect(mocks.removeStaleWslTrust).not.toHaveBeenCalled()
   })
@@ -152,13 +158,13 @@ describe('CodexHookService WSL stale cleanup lock revalidation', () => {
     await lockEntered.promise
 
     settledCallback!({ status: 'missing' })
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushAsyncTurns()
 
     // Distro stops before cleanup acquires the config lock.
     blocked = true
     releaseLock.resolve()
     await holder
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushAsyncTurns()
 
     expect(mocks.removeStaleWslTrust).not.toHaveBeenCalled()
   })

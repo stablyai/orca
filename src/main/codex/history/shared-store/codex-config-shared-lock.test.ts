@@ -7,9 +7,17 @@ import { CodexConfigMirror } from '../../../codex-accounts/managed-homes/codex-c
 import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { writeSharedSqliteHome } from './codex-account-sqlite-home-config'
 
-const renameHook = vi.hoisted(() => ({
-  onRename: undefined as ((source: string, target: string) => Promise<void>) | undefined
-}))
+const renameHook = vi.hoisted(
+  (): { onRename: ((source: string, target: string) => Promise<void>) | undefined } => ({
+    onRename: undefined
+  })
+)
+
+async function flushAsyncTurns(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+}
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
@@ -57,7 +65,11 @@ describe('shared config.toml mutation lock', () => {
     writeFileSync(systemConfigPath, 'model = "updated-by-mirror"\n', 'utf8')
 
     const mirror = new CodexConfigMirror(
-      { getSettings: () => ({ codexManagedAccounts: [] }) as never },
+      {
+        getSettings: () => {
+          throw new Error('unexpected getSettings call')
+        }
+      },
       (candidatePath) => candidatePath
     )
 
@@ -86,7 +98,7 @@ describe('shared config.toml mutation lock', () => {
       .then(() => {
         mirrorCompletedBeforeRename = true
       })
-    await new Promise((resolve) => setTimeout(resolve, 25))
+    await flushAsyncTurns()
     expect(mirrorCompletedBeforeRename).toBe(false)
 
     allowRename.resolve()
@@ -110,7 +122,11 @@ describe('shared config.toml mutation lock', () => {
     writeFileSync(join(systemHome, 'config.toml'), 'model = "mirrored"\n', 'utf8')
 
     const mirror = new CodexConfigMirror(
-      { getSettings: () => ({ codexManagedAccounts: [] }) as never },
+      {
+        getSettings: () => {
+          throw new Error('unexpected getSettings call')
+        }
+      },
       (candidatePath) => candidatePath
     )
 
@@ -134,7 +150,7 @@ describe('shared config.toml mutation lock', () => {
         order.push('mirror-done')
       })
 
-    await new Promise((resolve) => setTimeout(resolve, 25))
+    await flushAsyncTurns()
     expect(order).toEqual(['trust-enter'])
 
     release.resolve()
