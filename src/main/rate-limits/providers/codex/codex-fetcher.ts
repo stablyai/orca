@@ -16,10 +16,6 @@ import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/code
 import { resolveCodexCommand } from '../../../codex-cli/command'
 // Import the pure helper directly so CLI-command mocks do not replace it.
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
-import {
-  resolveCodexHomeProcessLockKey,
-  withCodexHomeProcessLock
-} from '../../../codex-cli/codex-home-process-lock'
 import { isCodexStateDbBackfillPending } from '../../../codex/history/index/codex-state-db'
 import {
   hasCodexStateDbBackfillRecoveryGivenUp,
@@ -29,10 +25,7 @@ import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { getMainHttpClient } from '../../../network/http-client'
 import { codexAuthPresenceRefusal, probeCodexAuthPresence } from './codex-auth-presence'
-import {
-  clearCodexCredentialStoreSignedOut,
-  recordCodexCredentialStoreSignedOut
-} from './codex-credential-store-signed-out-backoff'
+import { readCodexUsageThroughProcessGate } from './codex-usage-probe-gate'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
 import {
   fetchCodexRateLimitsViaBackend,
@@ -274,17 +267,15 @@ async function readCodexRateLimits(
 
   let rpcFailure: ProviderRateLimits
   try {
-    const rpcResult = await withCodexHomeProcessLock(
-      resolveCodexHomeProcessLockKey(options?.codexHomePath),
+    const rpcResult = await readCodexUsageThroughProcessGate(
+      options?.codexHomePath,
+      credentialStore,
       () => fetchViaRpc(options)
     )
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
     if (rpcResult.status === 'ok' || rpcResult.status === 'unavailable') {
-      if (credentialStore && rpcResult.status === 'ok') {
-        clearCodexCredentialStoreSignedOut(credentialStore.home)
-      }
       if (rpcResult.status === 'unavailable' && wslBackendResult) {
         return wslBackendResult
       }
@@ -292,7 +283,6 @@ async function readCodexRateLimits(
       return options?.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
     }
     if (credentialStore && isCodexSignInMissingError(rpcResult.error)) {
-      recordCodexCredentialStoreSignedOut(credentialStore)
       return codexUnavailable('Codex not signed in', 'unavailable')
     }
     if (isCodexAuthError(rpcResult.error)) {

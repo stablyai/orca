@@ -132,7 +132,7 @@ export class CodexAccountIdentity {
           const fromCodex = await this.readCredentialStoreAccount()
           if (fromCodex?.hasAuth) {
             // A sign-in made outside Orca (`codex login`) ends the usage signed-out backoff.
-            clearCodexCredentialStoreSignedOut()
+            clearCodexCredentialStoreSignedOut(this.systemCodexHomePath())
           }
           if (fromCodex && (fromCodex.hasAuth || !this.hasEnvApiKey())) {
             return fromCodex

@@ -12,12 +12,20 @@ vi.mock('../../../worker-thread-child-process/worker-thread-child-process', () =
 
 import { fetchCodexRateLimits } from './codex-fetcher'
 import { clearCodexCredentialStoreSignedOut } from './codex-credential-store-signed-out-backoff'
+import * as authPresence from './codex-auth-presence'
+import {
+  resolveCodexHomeProcessLockKey,
+  withCodexHomeProcessLock
+} from '../../../codex-cli/codex-home-process-lock'
 
 const homes: string[] = []
 const SIGN_IN_MISSING = {
   error: { code: -32600, message: 'codex account authentication required to read rate limits' }
 }
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })))
 
 function homeWithoutAuthJson(config: string): string {
@@ -94,25 +102,48 @@ describe('Codex usage for a sign-in kept in the OS credential store', () => {
     expect(spawn).not.toHaveBeenCalled()
   })
 
-  it('starts Codex at most once per backoff window for a signed-out home', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    spawn.mockImplementation(() => fakeAppServer(SIGN_IN_MISSING))
-    const codexHomePath = homeWithoutAuthJson('cli_auth_credentials_store = "auto"\n')
-    const poll = () => fetchCodexRateLimits({ codexHomePath })
+  it.each(['auto', 'keyring'])(
+    'starts Codex at most once per backoff window for signed-out %s storage',
+    async (mode) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      spawn.mockImplementation(() => fakeAppServer(SIGN_IN_MISSING))
+      const codexHomePath = homeWithoutAuthJson(`cli_auth_credentials_store = "${mode}"\n`)
+      const poll = () => fetchCodexRateLimits({ codexHomePath })
 
-    for (let i = 0; i < 5; i++) {
-      expect(await poll()).toMatchObject({ status: 'unavailable', error: 'Codex not signed in' })
-      vi.advanceTimersByTime(30_000)
+      const authProbe = vi.spyOn(authPresence, 'probeCodexAuthPresence')
+      const gate = Promise.withResolvers<void>()
+      const heldLock = withCodexHomeProcessLock(
+        resolveCodexHomeProcessLockKey(codexHomePath),
+        () => gate.promise
+      )
+      const concurrentPolls = Array.from({ length: 5 }, poll)
+      try {
+        await Promise.all(authProbe.mock.results.map((result) => result.value))
+      } finally {
+        gate.resolve()
+      }
+      await heldLock
+      const concurrentResults = await Promise.all(concurrentPolls)
+      expect(concurrentResults.every((result) => result.status === 'unavailable')).toBe(true)
+      expect(spawn).toHaveBeenCalledTimes(1)
+
+      for (let i = 0; i < 5; i++) {
+        expect(await poll()).toMatchObject({ status: 'unavailable', error: 'Codex not signed in' })
+        vi.advanceTimersByTime(30_000)
+      }
+      expect(spawn).toHaveBeenCalledTimes(1)
+
+      vi.advanceTimersByTime(5 * 60_000)
+      await poll()
+      await poll()
+      expect(spawn).toHaveBeenCalledTimes(2)
+
+      writeFileSync(
+        join(codexHomePath, 'config.toml'),
+        `cli_auth_credentials_store = "${mode}"\n# changed\n`
+      )
+      await poll()
+      expect(spawn).toHaveBeenCalledTimes(3)
     }
-    expect(spawn).toHaveBeenCalledTimes(1)
-
-    vi.advanceTimersByTime(5 * 60_000)
-    await poll()
-    await poll()
-    expect(spawn).toHaveBeenCalledTimes(2)
-
-    writeFileSync(join(codexHomePath, 'config.toml'), 'cli_auth_credentials_store = "keyring"\n')
-    await poll()
-    expect(spawn).toHaveBeenCalledTimes(3)
-  })
+  )
 })
