@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
@@ -30,6 +30,7 @@ const WORKTREE_ID = folderWorkspaceKey(FOLDER_ID)
 const THREAD = { source: 'slack' as const, externalId: 'T0TEAM:C0ORCA:1794827703.256489:U0BOT' }
 const CLOUD_FEATURES = new Set<string>([CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE])
 const CURSOR = { epoch: 'e1', sequence: 20 }
+const FIXED_NOW = 1_800_000_000_000
 const SCOPE: AgentSessionExecutionLocation = {
   executionHostId: LOCAL_EXECUTION_HOST_ID,
   wslDistro: null,
@@ -308,7 +309,7 @@ function createHarness(initialLink: ExternalConversationLink = BASE_LINK): Harne
             scope: SCOPE,
             sessionId: SESSION_ID,
             promptId: pendingApproval?.itemId ?? 'approval',
-            raisedAt: Date.now()
+            raisedAt: currentRow?.stateStartedAt ?? 1_000
           }
         })
       }
@@ -376,9 +377,14 @@ function createHarness(initialLink: ExternalConversationLink = BASE_LINK): Harne
 }
 
 let activeHarness: Harness | null = null
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(FIXED_NOW)
+})
 afterEach(() => {
   activeHarness?.cleanup()
   activeHarness = null
+  vi.useRealTimers()
 })
 
 describe('local and adopted turn ends in a thread-linked bot chat', () => {
@@ -412,7 +418,7 @@ describe('local and adopted turn ends in a thread-linked bot chat', () => {
     const delivery = await seam.send(host, THREAD, 'delivery-1', { text: 'check deploy' })
     expect(delivery.outcome).toBe('accepted')
 
-    const turnStart = Date.now() + 1_000
+    const turnStart = FIXED_NOW + 1_000
     harness.setActiveTurn(opener)
     harness.setRow(statusRow('working', turnStart))
     expect(events).toEqual([
