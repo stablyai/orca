@@ -11,12 +11,11 @@ import { BotItemError } from './bot-item-error'
 import { BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
 import {
-  assertBotItemCloseForceArgs,
   assertBotItemText,
   assertCheckedLinksUnchanged,
   linkWords,
   mailsItemChat,
-  resolveBotItemCloseFields,
+  prepareBotItemClose,
   uniqueBotItemLinks,
   type BotItemBotActor,
   type BotItemCloseOptions,
@@ -72,20 +71,7 @@ export class BotItemsWrites extends BotItemsEdits {
     now = Date.now(),
     options?: BotItemCloseOptions
   ): BotItemWriteOutcome {
-    assertBotItemText('note', note)
-    assertBotItemText('note', options?.reason)
-    assertBotItemCloseForceArgs({
-      to,
-      note: to === 'done' ? note : undefined,
-      reason: to === 'canceled' ? note : options?.reason,
-      force: options?.force
-    })
-    const { closeNote, forceReason } = resolveBotItemCloseFields({
-      to,
-      note,
-      reason: options?.reason,
-      force: options?.force
-    })
+    const { closeNote, forceReason } = prepareBotItemClose(to, note, options)
     return this.transaction(() => {
       const item = this.requireItem(uid)
       this.requireOwnerWrite(item, actor)

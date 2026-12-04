@@ -56,6 +56,22 @@ export function resolveBotItemCloseFields({ to, note, reason, force }: CloseForc
   return { closeNote, ...(forceReason ? { forceReason } : {}) }
 }
 
+export function prepareBotItemClose(
+  to: 'done' | 'canceled',
+  note: string | undefined,
+  options?: BotItemCloseOptions
+): { closeNote: string | null; forceReason?: string } {
+  assertBotItemText('note', note)
+  assertBotItemText('note', options?.reason)
+  assertBotItemCloseForceArgs({
+    to,
+    note: to === 'done' ? note : undefined,
+    reason: to === 'canceled' ? note : options?.reason,
+    force: options?.force
+  })
+  return resolveBotItemCloseFields({ to, note, reason: options?.reason, force: options?.force })
+}
+
 /** Refuses a guarded close if a brand-new link arrived while the host checked PR/worker state. */
 export function assertCheckedLinksUnchanged(
   item: Pick<BotItemRecord, 'number'>,
