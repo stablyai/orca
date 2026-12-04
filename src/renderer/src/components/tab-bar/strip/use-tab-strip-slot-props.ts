@@ -13,13 +13,11 @@ export function useTabStripSlotProps(tabId: string, isActive: boolean): TabStrip
   const isTabDragActive = useTabDragActive()
   const docks = isActive && !isTabDragActive
   return {
+    // Docking styles live in main.css, scoped to an enabled strip scroller.
     className: cn(
       'flex h-full items-center',
       TAB_CONTAINER_WIDTH_CLASSES,
-      TAB_RENAME_WIDTH_CLASSES,
-      // Paint the strip's own surface behind the sticky dock so translucent pills never bleed scrolling tabs through.
-      docks &&
-        'sticky inset-x-0 z-10 bg-tab-bar [[data-unfocused-split-group]_&]:bg-strip-bg-unfocused-group'
+      TAB_RENAME_WIDTH_CLASSES
     ),
     'data-tab-strip-slot': tabId,
     'data-active-tab-dock': docks ? '' : undefined

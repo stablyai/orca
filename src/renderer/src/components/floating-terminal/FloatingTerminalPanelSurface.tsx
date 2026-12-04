@@ -117,7 +117,7 @@ export function renderFloatingTerminalPanelSurface(
         {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
           <div
             ref={setDragRootNode}
-            className="relative flex h-full w-full min-h-0 flex-col overflow-hidden rounded-lg border border-floating-border bg-card"
+            className="relative flex h-full w-full min-h-0 flex-col overflow-hidden rounded-lg border border-floating-border bg-card [--tab-dock-base:var(--card)]"
           >
             <div
               className="flex h-9 shrink-0 cursor-grab items-center border-b border-strip-border bg-[var(--bg-titlebar,var(--tab-bar,var(--card)))] active:cursor-grabbing"

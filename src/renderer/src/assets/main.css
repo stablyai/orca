@@ -1531,6 +1531,11 @@ body[data-modal-overlay-open]
   scrollbar-width: none;
 }
 
+/* Keeps the docked tab's z-index local, so it never covers chrome beside the strip (floating panel resize edge). */
+.terminal-tab-strip {
+  isolation: isolate;
+}
+
 .terminal-tab-strip::-webkit-scrollbar,
 .project-view-tab-strip::-webkit-scrollbar {
   width: 0;
@@ -1565,9 +1570,41 @@ body[data-modal-overlay-open]
   mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 1.5rem), transparent);
 }
 
-.terminal-tab-strip[data-active-tab-dock-disabled] > [data-active-tab-dock] {
-  position: relative;
-  z-index: auto;
+/* The active tab docks flush to the scroll edge (sticky stops at the strip padding without the negative inset).
+   Above z-10 so inactive tabs' close buttons passing underneath never stack over it. */
+.terminal-tab-strip:not([data-active-tab-dock-disabled]) > [data-active-tab-dock] {
+  position: sticky;
+  inset-inline: calc(-1 * var(--tab-strip-inset));
+  z-index: 11;
+  container-type: scroll-state;
+  --tab-dock-fill: var(--tab-bar, var(--card));
+}
+
+[data-unfocused-split-group] .terminal-tab-strip > [data-active-tab-dock] {
+  --tab-dock-fill: var(--strip-bg-unfocused-group);
+}
+
+/* Only while docked: an opaque backing, a gap wider on each side, hides tabs scrolling underneath.
+   The strip fill is flattened over the page so a translucent strip neither shows tabs through nor darkens. */
+@container not scroll-state(stuck: none) {
+  .terminal-tab-strip > [data-active-tab-dock]::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline: calc(-1 * var(--tab-strip-gap));
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(var(--tab-dock-fill), var(--tab-dock-fill)),
+      var(--tab-dock-base, var(--background));
+  }
+}
+
+/* Browsers without scroll-state queries keep an always-on backing behind the docked slot. */
+@supports not (container-type: scroll-state) {
+  .terminal-tab-strip:not([data-active-tab-dock-disabled]) > [data-active-tab-dock] {
+    background: var(--tab-dock-fill);
+  }
 }
 
 /* SortableTab renders activity as a DOM child, reserving ::before/::after for drop-indicator feedback. */
