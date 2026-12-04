@@ -248,6 +248,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       if (provider === 'antigravity') {
         this.antigravityFetchQueued = null
         this.antigravityFetchStartedAt = 0
+        this.antigravityTargetUsageReads.abortAll()
         if (this.isAntigravityFetching) {
           this.antigravityInFlightAborted = true
         }
