@@ -325,6 +325,28 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     ).rejects.toThrow(/stopping/)
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'starts no fallback endpoint probe for a torn daemon record once it is cancelled',
+    async () => {
+      const profile = await makeProfile()
+      // A record that is handed over only when written to, and then turns out torn.
+      const pidPath = getDaemonPidPath(profile.runtimeDir, 9001)
+      await mkdir(dirname(pidPath), { recursive: true })
+      execFileSync('mkfifo', [pidPath])
+      const stop = new AbortController()
+      const scan = listLiveDaemonGenerations(profile.runtimeDir, stop.signal)
+      scan.catch(() => {})
+
+      const record = await open(pidPath, 'w')
+      stop.abort(new Error('stopping'))
+      await record.write('{"pid":')
+      await record.close()
+
+      // Without the cancel, the absent endpoint is probed and the scan answers that nothing is live.
+      await expect(scan).rejects.toThrow(/stopping/)
+    }
+  )
+
   it('reads no further slot marker once it is cancelled', async () => {
     const profile = await profileAfterTwoUpdates()
     // Markers that answer only when written to: the pass reads C's first, then B's.

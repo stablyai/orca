@@ -63,4 +63,30 @@ describe('reattachments while an install holds terminal admission closed', () =>
     )
     await expect(admission.admit('starts-late')).resolves.toMatchObject({ attachOnly: true })
   })
+
+  it('does not make the install wait for a reattachment that arrives after it closed admission', async () => {
+    let answer: (rows: string[]) => void = () => {}
+    const admission = new TerminalUpdateAdmission(
+      () => new Promise<string[]>((resolve) => (answer = resolve))
+    )
+    const earlier = await admission.admit(undefined)
+    const releaseLease = admission.acquireCloseLease()
+    // The daemon has not answered yet: this reattachment is still being decided.
+    const late = admission.admit('session-1')
+
+    earlier.release()
+    // Without the fix the late reattachment is counted and the install's wait times out.
+    await expect(admission.waitForSpawnsToSettle(20)).resolves.toBe(true)
+
+    answer(['session-1'])
+    const admitted = await late
+    expect(admitted.attachOnly).toBe(true)
+    admitted.release()
+    releaseLease()
+    // A spawn admitted once the lease is gone is waited for as before.
+    const next = await admission.admit(undefined)
+    await expect(admission.waitForSpawnsToSettle(20)).resolves.toBe(false)
+    next.release()
+    await expect(admission.waitForSpawnsToSettle(20)).resolves.toBe(true)
+  })
 })

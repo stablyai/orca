@@ -90,10 +90,14 @@ export class TerminalUpdateAdmission {
     reattachSessionId: string | undefined
   ): Promise<{ release: () => void; attachOnly: boolean }> {
     // Counted before any await, so a census closing admission meanwhile waits for this spawn.
-    this.spawnsInFlight += 1
+    // Under an install's lease a request can only attach or be refused: the install does not wait for it.
+    const counted = this.closeLeases === 0
+    if (counted) {
+      this.spawnsInFlight += 1
+    }
     let released = false
     const release = (): void => {
-      if (released) {
+      if (released || !counted) {
         return
       }
       released = true
