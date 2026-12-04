@@ -137,7 +137,12 @@ export function useBotSidebarArrangement(
       }
     }
   ).map(({ id }) => id)
-  const shownIds = useOrderHeldWhileEngaged(ranked, view.sortBy, 'bots')
+  const shownIds = useOrderHeldWhileEngaged(
+    ranked,
+    view.sortBy,
+    'bots',
+    view.sortBy === 'recent' && view.oldestFirst === true
+  )
   return useMemo(() => {
     const byId = new Map(entries.map((entry) => [entry.id, entry]))
     return shownIds.flatMap((id) => byId.get(id) ?? [])

@@ -1,5 +1,5 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, Users } from 'lucide-react'
+import { ArrowUpWideNarrow, GitBranch, Moon, Pause, Users } from 'lucide-react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
@@ -124,6 +124,14 @@ export function BotSidebarOptionsMenu({
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
       />
+      {view.sortBy === 'recent' ? (
+        <FilterToggleRow
+          icon={<ArrowUpWideNarrow className="size-3.5" />}
+          label={t('bots.options.oldestFirst', 'Oldest first')}
+          checked={view.oldestFirst === true}
+          onChange={(oldestFirst) => setView({ oldestFirst })}
+        />
+      ) : null}
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow
