@@ -182,7 +182,7 @@ export function MobileAgentSectionList(props: {
           onPress={actions.onShowMoreGroups}
         />
       </View>
-    ) : null
+    ) : undefined
 
   return (
     <AgentRowVisibilityContext value={viewability.store}>
@@ -195,7 +195,7 @@ export function MobileAgentSectionList(props: {
         renderSectionHeader={renderSectionHeader}
         renderSectionFooter={renderSectionFooter}
         ItemSeparatorComponent={AgentSeparator}
-        ListEmptyComponent={props.empty}
+        ListEmptyComponent={props.empty ?? undefined}
         ListFooterComponent={groupsMore}
         initialNumToRender={12}
         maxToRenderPerBatch={12}
