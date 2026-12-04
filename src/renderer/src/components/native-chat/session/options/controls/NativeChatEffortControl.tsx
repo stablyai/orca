@@ -14,10 +14,10 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatEffortSlider } from './NativeChatEffortSlider'
+import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import {
   effortLevelUnderUltracode,
   effortSliderLevels,
-  isDefaultEffortLevel,
   ULTRACODE_EFFORT
 } from './native-chat-effort-levels'
 
@@ -83,10 +83,11 @@ export function NativeChatEffortControl({
   }
   // A single read-only level still shows on the track, as a disabled slider.
   const off = gone || !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
-  // No effort chosen is the agent's own default, shown on its Default stop when it has one.
+  // In a launch draft no effort chosen means the agent's own default (its sentinel stop); a live
+  // session that hasn't reported its effort stays unset.
   const level = ultracodeOn
     ? effortLevelUnderUltracode(stops, remembered)
-    : (current ?? stops.find(isDefaultEffortLevel)?.value)
+    : (current ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
   // A current value outside the stops (set by Arguments) is announced by name, not as a level.
   const unsetChoice = ultracodeOn
     ? undefined

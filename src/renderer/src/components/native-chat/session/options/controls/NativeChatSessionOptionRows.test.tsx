@@ -70,7 +70,7 @@ it('reserves the same Fast and Ultracode width beside the track in every footer'
   }
 })
 
-it("shows no chosen effort on the agent's Default stop, and an unknown one as unset without it", () => {
+it("shows no chosen effort on a launch draft's Default stop, and an unreported live one as unset", () => {
   const levels = (choices: string[]): SessionOptionDescriptor => {
     const descriptor = effort(choices)
     return descriptor.kind.type === 'select'
@@ -79,7 +79,9 @@ it("shows no chosen effort on the agent's Default stop, and an unknown one as un
   }
   for (const [options, expected] of [
     [[levels(['__text_action_default__', 'low', 'high'])], '__text_action_default__'],
-    [[levels(['low', 'high'])], undefined]
+    [[levels(['low', 'high'])], undefined],
+    // A live session's own `default` is a real level: an unreported effort is not assumed to be it.
+    [[levels(['default', 'low', 'high'])], undefined]
   ] as const) {
     render(
       <NativeChatSessionOptionRows
