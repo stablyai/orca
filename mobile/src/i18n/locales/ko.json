@@ -8819,7 +8819,6 @@
     "workspacesAddedLater": "나중에 추가하는 워크스페이스",
     "appliesBusy_other": "새 세션에 적용됨 · 사용 중인 세션 {{count}}개",
     "appliesWithBusy": "새 세션에 적용됨 · {{count}}개 사용 중",
-    "restartSessions_other": "세션 {{count}}개 다시 시작",
     "restartSkippedOnly_other": "세션 {{count}}개를 다시 시작하지 못했습니다(사용 중이거나 닫힘)",
     "restartNoneLeft": "다시 시작할 세션이 없습니다",
     "restartedWithSkipped_other": "세션 {{count}}개를 다시 시작했습니다 · {{skipped}}개 건너뜀",

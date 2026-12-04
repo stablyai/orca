@@ -8821,8 +8821,6 @@
     "appliesBusy_one": "Yeni oturumlarda geçerli olur · {{count}} meşgul oturum",
     "appliesBusy_other": "Yeni oturumlarda geçerli olur · {{count}} meşgul oturum",
     "appliesWithBusy": "Yeni oturumlarda geçerli olur · {{count}} meşgul",
-    "restartSessions_one": "{{count}} oturumu yeniden başlat",
-    "restartSessions_other": "{{count}} oturumu yeniden başlat",
     "restartSkippedOnly_one": "{{count}} oturum yeniden başlatılamadı (meşgul veya kapalı)",
     "restartSkippedOnly_other": "{{count}} oturum yeniden başlatılamadı (meşgul veya kapalı)",
     "restartNoneLeft": "Yeniden başlatılması gereken oturum yoktu",

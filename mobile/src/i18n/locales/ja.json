@@ -8353,7 +8353,6 @@
     "workspacesAddedLater": "今後追加されるワークスペース",
     "appliesBusy_other": "新しいセッションに適用 · {{count}} 件のセッションが使用中",
     "appliesWithBusy": "新しいセッションに適用 · {{count}} 件が使用中",
-    "restartSessions_other": "{{count}} 件のセッションを再起動",
     "restartSkippedOnly_other": "{{count}} 件のセッションを再起動できませんでした（使用中または終了済み）",
     "restartNoneLeft": "再起動が必要なセッションはありませんでした",
     "restartedWithSkipped_other": "{{count}} 件のセッションを再起動しました · {{skipped}} 件をスキップ",

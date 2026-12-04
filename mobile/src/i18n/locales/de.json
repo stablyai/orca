@@ -8399,8 +8399,6 @@
     "appliesBusy_one": "Gilt für neue Sitzungen · {{count}} beschäftigte Sitzung",
     "appliesBusy_other": "Gilt für neue Sitzungen · {{count}} beschäftigte Sitzungen",
     "appliesWithBusy": "Gilt für neue Sitzungen · {{count}} beschäftigt",
-    "restartSessions_one": "{{count}} Sitzung neu starten",
-    "restartSessions_other": "{{count}} Sitzungen neu starten",
     "restartSkippedOnly_one": "{{count}} Sitzung konnte nicht neu gestartet werden (beschäftigt oder geschlossen)",
     "restartSkippedOnly_other": "{{count}} Sitzungen konnten nicht neu gestartet werden (beschäftigt oder geschlossen)",
     "restartNoneLeft": "Keine Sitzung musste neu gestartet werden",
