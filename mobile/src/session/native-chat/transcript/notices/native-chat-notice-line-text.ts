@@ -2,6 +2,8 @@ import type { NativeChatTextBlock } from '../../../../../../src/shared/native-ch
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import { nativeChatOrcaStopRowText } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
+import { botCodedText } from '../../../../../../src/shared/bots/bot-failure-copy'
+import { TIDY_UP_OFF_NOTE_COPY } from '../../../../../../src/shared/bots/bot-look-around-off-note'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatOrcaStopSay } from './native-chat-orca-stop-copy'
 import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
@@ -34,6 +36,14 @@ export function noticeLineText(
           'Look around turned off: the last {{count}} look failed. Turn it back on in Settings.'
       }
     )
+  }
+  if (notice.tidyUpOff) {
+    const { count, error, failure } = notice.tidyUpOff
+    return t('chat.tidyUpOff.turnedOff', TIDY_UP_OFF_NOTE_COPY.turnedOffOther, {
+      count,
+      error: botCodedText(error, failure, t),
+      defaultValue_one: TIDY_UP_OFF_NOTE_COPY.turnedOffOne
+    })
   }
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   if (failure?.kind === 'usageLimitReached') {
