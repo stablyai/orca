@@ -1,5 +1,6 @@
 // Item rows as SQLite holds them, read loosely: a field a later build wrote, or one it can't read,
 // falls back instead of throwing.
+import { resolve } from 'node:path'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import {
   BOT_ITEM_EVENT_KINDS,
@@ -15,6 +16,7 @@ import type {
   BotItemEventRecord,
   BotItemLinkRecord,
   BotItemMadeBy,
+  BotItemReassignTarget,
   BotItemRecord,
   BotItemSource
 } from './bot-items-schema'
@@ -95,6 +97,8 @@ export function itemRecordOf(row: SqliteRow): BotItemRecord {
     uid: text(row, 'uid'),
     number: integer(row, 'number'),
     ownerBotId: text(row, 'owner_bot_id'),
+    assigneeKind: row.assignee_kind === 'owner' ? 'owner' : null,
+    reassignEvent: optionalInteger(row, 'reassign_event'),
     chatId: text(row, 'chat_id'),
     source: sourceOf(json(row, 'source')),
     madeBy: madeByOf(json(row, 'made_by')),
@@ -148,4 +152,27 @@ export function eventViewOf(event: BotItemEventRecord): BotItemEvent {
     data: event.data,
     at: event.createdAt
   }
+}
+
+export function relativeFileLinkResolutions(links: readonly BotItemLinkRecord[], folder: string) {
+  return links
+    .filter((l) => l.kind === 'file' && !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(l.ref))
+    .map((l) => ({ oldRef: l.ref, nextRef: resolve(folder, l.ref), addedEvent: l.addedEvent }))
+}
+
+export function reassignEventData(
+  item: BotItemRecord,
+  target: BotItemReassignTarget,
+  fromBotName?: string | null,
+  note?: string
+): Record<string, unknown> {
+  const from =
+    item.assigneeKind === 'owner'
+      ? { kind: 'owner' }
+      : { kind: 'bot', botId: item.ownerBotId, name: fromBotName ?? null }
+  const to =
+    target.kind === 'owner'
+      ? { kind: 'owner' }
+      : { kind: 'bot', botId: target.botId, name: target.name }
+  return note ? { from, to, note } : { from, to }
 }

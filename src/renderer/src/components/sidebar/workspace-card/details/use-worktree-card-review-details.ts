@@ -41,16 +41,19 @@ export function useWorktreeCardReviewDetails({
       : null
     : null
   const isFolder = repo ? isFolderRepo(repo) : folderWorkspaceId !== null
-  // Why: project groups gate folder workspaces, so folder paths stay hidden from identity surfaces until that capability exists.
+  const hasPathIdentityEnabled = cardProps.includes('branch')
   const branchIdentityDisplay = !isFolder && branch.length > 0 ? branch : undefined
+  // Why: without project groups a folder path is opt-in (Card display › Folder path), so hovers and
+  // cards that never showed it keep hiding it until someone turns that row on.
+  const folderPathIdentityDisplay =
+    isFolder && (hasProjectGroups || hasPathIdentityEnabled) && worktree.path.trim().length > 0
+      ? worktree.path
+      : undefined
   // A Perforce copy's stream is its branch; it stays out of `branch` so no PR lookup runs for it.
   const perforceStreamIdentityDisplay =
     isFolder && worktree.perforceStream ? streamShortName(worktree.perforceStream) : undefined
-  const folderPathIdentityDisplay =
-    isFolder && hasProjectGroups && worktree.path.trim().length > 0 ? worktree.path : undefined
   const identityDisplay =
     branchIdentityDisplay ?? perforceStreamIdentityDisplay ?? folderPathIdentityDisplay
-  const hasPathIdentityEnabled = cardProps.includes('branch')
   const showIdentityInNewCard = newCardStyle && hasPathIdentityEnabled && Boolean(identityDisplay)
   const folderMetaRowContent = newCardStyle
     ? hasPathIdentityEnabled && Boolean(perforceStreamIdentityDisplay ?? folderPathIdentityDisplay)

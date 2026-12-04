@@ -49,6 +49,9 @@ export function settleServerLayoutOwnerEnv(
   env: Env = process.env,
   buildEnabled = LAYOUT_OWNER_BUILD_ENABLED
 ): void {
+  if (!buildEnabled) {
+    return
+  }
   const { owner, warning } = resolveHostLayoutOwner({
     server: true,
     env,
