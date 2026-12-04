@@ -31343,17 +31343,5 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办"
-  },
-  "agentHookConsent": {
-    "safe": {
-      "remove": "在支持“移除”的情况下，可随时在“设置 › 代理”中移除钩子"
-    },
-    "settings": {
-      "installing": "正在安装…",
-      "removing": "正在移除…",
-      "hostTitle": "{{host}} 上的代理状态钩子",
-      "hostUnavailable": "主机不可用",
-      "hostDescription": "“安装”和“移除”修改的是 {{host}} 上的智能体设置，而非此电脑上的设置"
-    }
   }
 }
