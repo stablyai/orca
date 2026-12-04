@@ -32238,5 +32238,9 @@
     "itemNeedsYou": "Ждёт вас",
     "accessContextExpires": "Запрос доступа · {{source}} · Истекает через {{left}}",
     "toDo": "К действию"
+  },
+  "lsp": {
+    "startupFailed": "Не удалось запустить языковой сервер {{language}}",
+    "tryAgain": "Повторить"
   }
 }

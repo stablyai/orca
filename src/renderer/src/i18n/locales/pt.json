@@ -32153,5 +32153,9 @@
     "itemNeedsYou": "Precisa de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
     "toDo": "A fazer"
+  },
+  "lsp": {
+    "startupFailed": "Falha ao iniciar o servidor de linguagem {{language}}",
+    "tryAgain": "Tentar de novo"
   }
 }

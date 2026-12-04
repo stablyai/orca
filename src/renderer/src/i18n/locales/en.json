@@ -32640,5 +32640,9 @@
     "removal": {
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
+  },
+  "lsp": {
+    "startupFailed": "{{language}} language server failed to start",
+    "tryAgain": "Try again"
   }
 }
