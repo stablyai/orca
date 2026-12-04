@@ -1259,6 +1259,8 @@
           "never": "Never",
           "allow": "Allow these bots without asking",
           "noBots": "You have no bots yet.",
+          "botsOff": "Bots are turned off, so Orca cannot list them here.",
+          "botById": "Bot {{id}}",
           "deletedBot": "Deleted bot",
           "hint": "Only bots can be allowed, because Orca can check which bot is asking. Other agents are always asked.",
           "authFailed": "Agent access was not changed: Orca could not confirm it is you.",
@@ -1273,7 +1275,8 @@
           "pairedDevice": "Agent on a paired device",
           "agent": "Agent on this computer",
           "title": "Agent sign-ins",
-          "empty": "No agent has used this login."
+          "empty": "No agent has used this login.",
+          "unavailable": "Could not read the agent sign-ins for this login."
         }
       },
       "memorySaver": {
