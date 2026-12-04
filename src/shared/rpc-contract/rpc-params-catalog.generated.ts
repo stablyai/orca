@@ -102,15 +102,10 @@ import {
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams
 } from './accounts/accounts-params'
-import {
-  AgentHookAnswerOpenQuestionParams,
-  AgentHookAnswerParams,
-  AgentHookDecideParams,
-  AgentHookQuestionParams,
-  PrepareCodexForWslPaneParams
-} from './accounts/agent-hooks-params'
+import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
 import {
   AntigravityAccountMutationParams,
+  AntigravityAccountReorderParams,
   AntigravityAccountSelectParams,
   AntigravityAccountTargetParams,
   AntigravityChatApiKeySaveParams,
@@ -223,9 +218,11 @@ import {
   BotItemsOwnerList,
   BotItemsOwnerMark,
   BotItemsOwnerOpened,
+  BotItemsOwnerReassign,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus,
+  BotItemsReassign,
   BotItemsSet,
   BotItemsShow
 } from './bots-items-params'
@@ -763,6 +760,7 @@ import {
 } from './orchestration/orchestration-gates-params'
 import {
   AskParams,
+  BriefParams,
   CheckParams,
   DispatchParams,
   DispatchShowParams,
@@ -1220,6 +1218,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityMoveUnheldTerminals': AntigravityUnheldTerminalsParams,
   'accounts.antigravityReadCurrent': AntigravityAccountTargetParams,
   'accounts.antigravityRemove': AntigravityAccountMutationParams,
+  'accounts.antigravityReorder': AntigravityAccountReorderParams,
   'accounts.antigravitySelect': AntigravityAccountSelectParams,
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
@@ -1269,13 +1268,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
-  'agentHooks.answer': AgentHookAnswerParams,
-  'agentHooks.answerOpenQuestion': AgentHookAnswerOpenQuestionParams,
-  'agentHooks.decide': AgentHookDecideParams,
-  'agentHooks.openQuestion': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
-  'agentHooks.question': AgentHookQuestionParams,
-  'agentHooks.statuses': null,
   'agentSession.accountUsage': OptionsParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
@@ -1451,9 +1444,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.owner.list': BotItemsOwnerList,
   'bots.items.owner.mark': BotItemsOwnerMark,
   'bots.items.owner.opened': BotItemsOwnerOpened,
+  'bots.items.owner.reassign': BotItemsOwnerReassign,
   'bots.items.owner.show': BotItemsOwnerShow,
   'bots.items.owner.snooze': BotItemsOwnerSnooze,
   'bots.items.owner.status': BotItemsOwnerStatus,
+  'bots.items.reassign': BotItemsReassign,
   'bots.items.set': BotItemsSet,
   'bots.items.show': BotItemsShow,
   'bots.kickoff.retry': BotChat,
@@ -2103,6 +2098,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orcad.terminalCensus': OrcadTerminalCensusParamsSchema,
   'orchestration.approvalAnswer': ApprovalAnswerParams,
   'orchestration.ask': AskParams,
+  'orchestration.brief': BriefParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
   'orchestration.dispatch': DispatchParams,
