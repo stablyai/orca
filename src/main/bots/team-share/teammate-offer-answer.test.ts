@@ -31,17 +31,27 @@ it('records a teammate’s decline and refuses accept/create offer calls at the 
     .parse(await r.call('mate-desk', 'bots.list', undefined))
   expect(listed.bots[0]?.offerAnswers).toEqual([{ cardId: 'offer-card-1', dismissed: true }])
 
-  // Recording a non-decline (sent/accept) offer answer via bots.update is refused.
-  const badUpdate = await r.send('mate-desk', 'bots.update', {
+  // Recording a sent answer for a non-create card (such as Google connect) still succeeds for a teammate,
+  // while the teammate's bots.list view keeps sent choices stripped.
+  await r.call('mate-desk', 'bots.update', {
     botId: TEAMMATE.botId,
     updates: {
-      offerAnswer: { cardId: 'offer-card-2', sent: { chosen: ['ws-1'] }, claim: true }
+      offerAnswer: {
+        cardId: 'offer-google-1',
+        sent: { chosen: ['mate@example.com'] },
+        claim: true
+      }
     }
   })
-  expect(badUpdate.ok).toBe(false)
-  if (!badUpdate.ok) {
-    expect(badUpdate.error.code).toBe('invalid_argument')
-  }
+  const saved = r.profile.getBots().find((entry) => entry.id === TEAMMATE.botId)
+  expect(saved?.offerAnswers).toContainEqual({
+    cardId: 'offer-google-1',
+    sent: { chosen: ['mate@example.com'] }
+  })
+  const afterGoogle = z
+    .object({ bots: z.array(ListedBot) })
+    .parse(await r.call('mate-desk', 'bots.list', undefined))
+  expect(afterGoogle.bots[0]?.offerAnswers).toEqual([{ cardId: 'offer-card-1', dismissed: true }])
 
   // Non-decline bots.offer.answer is refused at the server.
   const acceptAnswer = await r.send('mate-desk', 'bots.offer.answer', {

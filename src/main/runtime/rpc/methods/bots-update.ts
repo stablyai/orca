@@ -4,7 +4,7 @@ import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
-import { InvalidArgumentError, type RpcContext } from '../core'
+import type { RpcContext } from '../core'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
@@ -16,14 +16,6 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const { members, addMembers: added, permissionMode } = params.updates
   if (members !== undefined || added !== undefined || permissionMode !== undefined) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
-  }
-  const { offerAnswer } = params.updates
-  if (
-    context.callerScope?.kind === 'bot-share' &&
-    offerAnswer !== undefined &&
-    (offerAnswer.sent !== undefined || offerAnswer.release === 'sent')
-  ) {
-    throw new InvalidArgumentError('Only the owner can accept offer cards.')
   }
   const bot = await context.runtime.bots.update(params.botId, params.updates)
   if (params.updates.skillProjects !== undefined) {
