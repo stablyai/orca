@@ -165,6 +165,14 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     category: 'monitoring'
   },
   {
+    id: 'logbrew',
+    name: 'LogBrew',
+    line: 'Look into errors with their logs, traces and releases',
+    url: 'https://logbrew.co/mcp',
+    signIn: 'browser',
+    category: 'monitoring'
+  },
+  {
     id: 'cloudflare',
     name: 'Cloudflare',
     line: 'Manage Workers, DNS and the rest of an account',
