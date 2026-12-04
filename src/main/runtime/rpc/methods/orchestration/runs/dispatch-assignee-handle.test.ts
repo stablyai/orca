@@ -26,24 +26,24 @@ it.each(['term_f42a8628', 'term_f42a', LOCAL_HANDLE])(
 )
 
 it.each([
-  { worker: LOCAL_HANDLE, connectionId: null, hostScope: { kind: 'local', hostId: 'local' } },
+  { worker: LOCAL_HANDLE, connectionId: null, host: 'local' },
   {
     worker: deriveRemoteRuntimeTerminalCreateHandle('paired-client', WORKTREE_ID, 'create-1'),
     connectionId: 'ssh-destination',
-    hostScope: { kind: 'ssh', targetId: 'ssh-destination' }
+    host: 'SSH'
   }
 ])(
-  'allows a bound $hostScope.kind terminal to escalate after dispatch',
-  async ({ worker, connectionId, hostScope }) => {
+  'allows a bound $host terminal to escalate after dispatch',
+  async ({ worker, connectionId }) => {
     const { db, runtime, ctx, activeRunId } = harness.setup()
     const task = db.createTask({ spec: 'Report a blocker' })
     vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
     runtime.registerPty('pty_worker', WORKTREE_ID, connectionId)
     runtime.registerPreAllocatedHandleForPty('pty_worker', worker)
+    expect(runtime.getTerminalPtyIdForHandle(worker)).toBe('pty_worker')
     await harness.call('orchestration.dispatch', { task: task.id, to: worker }, ctx)
     const dispatch = db.getDispatchContext(task.id)
     expect(dispatch?.assignee_handle).toBe(worker)
-    expect(dispatch?.host_scope).toBe(JSON.stringify(hostScope))
     expect(db.getWorkerDispatch(dispatch!.id)).toBeUndefined()
 
     await expect(
