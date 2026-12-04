@@ -220,6 +220,15 @@ describe('apiKeyEnvForRun', () => {
     ).toBe("x 'a\\u061cb\\u00ad' 'c\\u2060\\u2064d' 'e\\u{e0041}' 'f\\ud800'")
   })
 
+  it('shows a line break and the text of its escape differently', () => {
+    const lineBreak = shownCommandLine(['x', 'a\nb'])
+    const escapeText = shownCommandLine(['x', 'a\\u000ab'])
+    expect(lineBreak).toBe("x 'a\\u000ab'")
+    expect(escapeText).toBe("x 'a\\\\u000ab'")
+    expect(shownCommandLine(['x', "a\\'b"])).toBe("x 'a\\\\'\\''b'")
+    expect(programName('C:\\tools\\run\u000ame.exe')).toBe('run\\u000ame.exe')
+  })
+
   it('refuses, unasked and unrecorded, a command too long to show in full', async () => {
     const fake = setup()
     const long = ['node', 'x'.repeat(700)]
@@ -312,6 +321,33 @@ describe('apiKeyEnvForBotLaunch', () => {
     expect(gateway.grants.live(tokenOf(second))).not.toBeNull()
   })
 
+  it("lets an older launch that gets here late neither get keys nor end the newer launch's", async () => {
+    const fake = setup()
+    const gateway = gatewayFor(fake.deps)
+    const newer = await apiKeyEnvForBotLaunch(fake.deps, gateway, {
+      botId: 'bot-1',
+      sessionId: 's1',
+      fence: 2
+    })
+    const lines = fake.audit.length
+    const older = await apiKeyEnvForBotLaunch(fake.deps, gateway, {
+      botId: 'bot-1',
+      sessionId: 's1',
+      fence: 1
+    })
+    expect(older).toEqual({})
+    expect(gateway.grants.live(newer.ALLOW_BASE_URL.split('/')[3])).not.toBeNull()
+    expect(fake.audit).toHaveLength(lines)
+    // The same fence again is a newer try of that launch: it takes over from the first.
+    const again = await apiKeyEnvForBotLaunch(fake.deps, gateway, {
+      botId: 'bot-1',
+      sessionId: 's1',
+      fence: 2
+    })
+    expect(gateway.grants.live(newer.ALLOW_BASE_URL.split('/')[3])).toBeNull()
+    expect(gateway.grants.live(again.ALLOW_BASE_URL.split('/')[3])).not.toBeNull()
+  })
+
   it('records a started line before each grant, and grants nothing when it cannot be written', async () => {
     const fake = setup()
     const gateway = gatewayFor(fake.deps)
@@ -377,8 +413,15 @@ describe('apiKeyEnvForBotLaunch', () => {
       for (const line of fake.audit) {
         results.set(line.useId ?? '', [...(results.get(line.useId ?? '') ?? []), line.result])
       }
-      expect([...results.values()].every((one) => one[0] === 'started' && one.length === 2)).toBe(
-        true
+      // Held at its started line, the overtaken launch records that it failed; held before that,
+      // it records nothing. Only the relaunch's use is granted.
+      expect([...results.values()].sort()).toEqual(
+        held === 'list'
+          ? [['started', 'granted']]
+          : [
+              ['started', 'failed'],
+              ['started', 'granted']
+            ]
       )
     }
   })
