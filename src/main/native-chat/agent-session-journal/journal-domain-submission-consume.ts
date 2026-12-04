@@ -40,9 +40,10 @@ type JournalDomainQueueSelection = {
   picksWaitFor?: string
 }
 
-// Read only while picks wait (switching on); a malformed payload reads as no sender, never throws.
+// Read only while picks wait (switching on): the sender's kind, '' for a person, and NULL for a
+// payload that isn't JSON, which goes on to be decoded (and refused) exactly as before.
 const FROM_KIND = `CASE WHEN json_valid(card.payload_json)
-  THEN json_extract(card.payload_json,'$.body.from.kind') END`
+  THEN coalesce(json_extract(card.payload_json,'$.body.from.kind'),'') END`
 
 export type JournalDomainQueuePick =
   | { kind: 'selected'; card: QueuedMessageRow | null; owed?: QueuedMessageOwed }
@@ -77,7 +78,7 @@ export function nextJournalDomainQueueCard(
       FROM journal_queue_cards AS card WHERE card.session_id=? AND card.epoch=?
         AND card.state IN ('waiting','returned')
         ${after ? 'AND (card.position,card.message_id)>(?,?)' : ''}
-        ${pastWaitingPick ? `AND ${FROM_KIND}='agent'` : ''}
+        ${pastWaitingPick ? `AND (${FROM_KIND} IS NULL OR ${FROM_KIND}='agent')` : ''}
       ORDER BY card.position,card.message_id LIMIT 64`)
       .all(
         selection.now,
@@ -106,7 +107,7 @@ export function nextJournalDomainQueueCard(
       // Past a waiting pick, a person's cards wait behind it; other agents' cards (mail, a task's
       // own preamble) may go, since the work the pick waits on can need them. Skipped undecoded,
       // edit hold or not, as later pages are.
-      if (pastWaitingPick && row.from_kind !== 'agent') {
+      if (pastWaitingPick && typeof row.from_kind === 'string' && row.from_kind !== 'agent') {
         after = { position: Number(row.position), messageId: String(row.message_id) }
         continue
       }
