@@ -1,10 +1,7 @@
 import { withProfileStateWriteTransaction } from '../database/profile-state-write-transaction'
 import type Database from '../../../sqlite/sync-database'
 import { readCurrentAutomationRunsState } from '../automation-runs/profile-state-automation-runs-storage'
-import {
-  PROFILE_STATE_DOCUMENT_VERSION,
-  PROFILE_STATE_META_REVISION
-} from '../database/profile-state-database-schema'
+import { PROFILE_STATE_DOCUMENT_VERSION } from '../database/profile-state-database-schema'
 import './profile-state-documents'
 import {
   ProfileStateRevisionConflictError,
@@ -13,7 +10,8 @@ import {
 } from './profile-state-document-validation'
 import {
   readProfileStateRevision,
-  assertProfileStateDocumentRevision
+  assertProfileStateDocumentRevision,
+  upsertProfileStateRevisionSql
 } from '../database/profile-state-revision'
 import { clearProfileStateAutomationRuns } from '../automation-runs/profile-state-automation-runs'
 import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
@@ -307,16 +305,10 @@ export function writeProfileStateDomains(
     const retireMirrorWrites = prepared.some(({ domain }) => domain === 'folderWorkspaces')
     if (changed || retireMirrorWrites) {
       // A legacy writer only advances its revision, leaving our recovery evidence in place.
-      db.exec(`
-        ${retireMirrorWrites ? CLEAR_SLACK_MIRROR_WRITES_SQL : ''}
-        ${
-          changed
-            ? `INSERT INTO profile_state_meta (key, value)
-          VALUES ('${PROFILE_STATE_META_REVISION}', '${nextRevision}')
-          ON CONFLICT(key) DO UPDATE SET value = excluded.value;`
-            : ''
-        }
-      `)
+      db.exec(
+        (retireMirrorWrites ? CLEAR_SLACK_MIRROR_WRITES_SQL : '') +
+          (changed ? upsertProfileStateRevisionSql(nextRevision) : '')
+      )
     }
     return {
       changed,

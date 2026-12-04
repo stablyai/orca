@@ -13,6 +13,12 @@ import {
 } from '../documents/profile-state-document-validation'
 import { hasProfileStateDocumentPartsTables } from '../document-parts/profile-state-document-parts'
 
+export function upsertProfileStateRevisionSql(revision: number): string {
+  return `INSERT INTO profile_state_meta (key, value)
+    VALUES ('${PROFILE_STATE_META_REVISION}', '${revision}')
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value;`
+}
+
 export function readProfileStateRevision(db: Database.Database): number {
   const row = db
     .prepare('SELECT value FROM profile_state_meta WHERE key = ?')
