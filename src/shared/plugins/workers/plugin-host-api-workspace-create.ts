@@ -35,6 +35,10 @@ const workspaceCreateParams = lazyZodSchema(() =>
           'baseBranch must be a branch or ref name'
         )
         .optional(),
+      /** Makes the new workspace a child of this one, by the id `workspace.list` gives; it must be a
+       *  workspace of the same project on the same host (host API 1.11; older hosts refuse it with
+       *  `invalid_params`). */
+      parentWorkspaceId: pluginWorkspaceIdSchema.optional(),
       /** Starts this agent in the new workspace once its setup has run; also needs `agent:launch`. */
       agent: pluginAgentSchema.optional(),
       /** Sent to `agent` as its first message. */
@@ -83,8 +87,9 @@ const agentResumeResult = lazyZodSchema(() =>
 export const PLUGIN_WORKSPACE_CREATE_API = {
   'workspace.create': spec({
     summary:
-      "Creates a workspace (a new branch and worktree) in a Git project, local or SSH, and returns its id; with `agent`, starts that agent there once setup has run, in the background unless `open`; if the agent fails after the workspace exists, the error names its id. Orca's workspace-create and agent hooks run as for any create.",
+      "Creates a workspace (a new branch and worktree) in a Git project, local or SSH, and returns its id; with `agent`, starts that agent there once setup has run, in the background unless `open`; if the agent fails after the workspace exists, the error names its id. With `parentWorkspaceId`, the new workspace is a child of that workspace of the same project, as `orca worktree create --parent-worktree` makes it; any other id is refused and nothing is created. Orca's workspace-create and agent hooks run as for any create.",
     since: 8,
+    paramsSince: { parentWorkspaceId: 11 },
     scope: 'any-workspace',
     capability: 'workspace:create',
     paramCapabilities: { agent: 'agent:launch' },

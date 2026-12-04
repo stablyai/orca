@@ -9,6 +9,7 @@ import {
   pluginHostEffect as effect,
   pluginHostRpc as rpc,
   pluginRuntimeErrorIs,
+  pluginWorkspaceSelector as workspaceSelector,
   type PluginRuntimeRpc
 } from './plugin-host-runtime-call'
 import { resolvePluginProject, type PluginProjectTarget } from './plugin-host-project-target'
@@ -78,6 +79,14 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
       throw new PluginHostCallError('action_failed', 'folder projects have no worktrees')
     }
     const existing = await projectWorktrees(call, project)
+    const parentId = params.parentWorkspaceId
+    // A parent elsewhere is refused before anything is created.
+    if (parentId && !existing.some((worktree) => listedId(worktree) === parentId)) {
+      throw new PluginHostCallError(
+        'action_failed',
+        'parentWorkspaceId names no workspace of this project on its host'
+      )
+    }
     const open = params.open === true
     // A creature no workspace of the project uses; a later clash gets a suffix from the host.
     const name =
@@ -95,6 +104,7 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
         ? { displayName: name, displayNameKind: 'user' }
         : { nameWasGenerated: true, displayNameKind: 'generated' }),
       ...(params.baseBranch ? { baseBranch: params.baseBranch } : {}),
+      ...(parentId ? { parentWorktree: workspaceSelector(parentId) } : {}),
       setupDecision: params.setup === 'skip' ? 'skip' : 'inherit',
       activate: open,
       // A plugin moves this window only: paired clients are not steered.
