@@ -35,6 +35,9 @@ type JournalDomainQueueSelection = {
   mailOnly?: boolean
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
   mailJoinsTurn?: boolean
+  /** The agent the chat runs while it owes work: a card picked for another agent waits unclaimed,
+   *  and only agent mail, which that work may need, goes past it. */
+  picksWaitFor?: string
 }
 
 export type JournalDomainQueuePick =
@@ -51,6 +54,7 @@ export function nextJournalDomainQueueCard(
   const { steer, automatic } = selection
   let after: { position: number; messageId: string } | undefined
   let pastUnavailableMail = false
+  let pastWaitingPick = false
   for (;;) {
     const rows = db
       .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
@@ -106,6 +110,17 @@ export function nextJournalDomainQueueCard(
         continue
       }
       const mail = orchestrationMailNotice(card.body.from)
+      if (
+        selection.picksWaitFor !== undefined &&
+        card.targetSelection &&
+        card.targetSelection.agent !== selection.picksWaitFor
+      ) {
+        pastWaitingPick = true
+        continue
+      }
+      if (pastWaitingPick && !mail) {
+        return { kind: 'selected', card: null }
+      }
       const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
       if (steer && (card.body.command || !joins)) {
         continue

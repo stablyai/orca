@@ -157,6 +157,8 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 
 /** Conversation state outlives its provider children. */
 export type StructuredAgentSessionHostSession = {
+  /** The claimed send whose agent pick is resolving its account; delivery waits until it lands. */
+  pickResolving?: string
   workChanged?: () => void
   activityRead?: Promise<void>
   switchCommand?: {
@@ -205,7 +207,8 @@ export type StructuredAgentSessionHostDeps = {
   /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
   resolveSwitchAccountHome?: (
     agent: StructuredAgentId,
-    record: AgentSessionRecord
+    record: AgentSessionRecord,
+    permissionMode?: string
   ) => Promise<AgentSessionAccountHome>
   /** Release gate for send-bound agent selections; production uses the shared gate. */
   isProviderSwitchReleased?: () => boolean

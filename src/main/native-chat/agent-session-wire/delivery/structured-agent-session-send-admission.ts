@@ -20,6 +20,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
 export type StructuredSendAdmissionParams = {
@@ -105,11 +106,24 @@ export async function admitStructuredAgentSessionSend(
     params.envelope.expectedRuntimeFence !== null &&
     params.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
   )
+  // A pick's own options are chosen for its agent; a cross-agent pick never carries the outgoing ones.
+  const pickOptions = targetSelection?.options
+    ? {
+        options: filterSupportedSwitchOptions(
+          ctx.agents,
+          targetSelection.agent,
+          targetSelection.options
+        )
+      }
+    : targetSelection && targetSelection.agent !== record?.provider
+      ? { options: undefined }
+      : null
   // Never bake the outgoing harness's model/effort onto a send composed for a previous or pending harness.
   const captured =
-    pendingSwitch || staleOptionsAgent || staleSwitchFence
+    pickOptions ??
+    (pendingSwitch || staleOptionsAgent || staleSwitchFence
       ? { options: undefined }
-      : captureStructuredExecutionOptions(ctx, params.options, params.selection)
+      : captureStructuredExecutionOptions(ctx, params.options, params.selection))
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
