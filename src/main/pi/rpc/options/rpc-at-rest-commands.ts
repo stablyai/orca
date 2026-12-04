@@ -21,8 +21,10 @@ import {
   type PiSessionlessProbeConnection
 } from './rpc-model-catalog-probe'
 import { readPiRpcCommands } from './rpc-options'
+import { PI_RPC_FAMILY_PI, type PiRpcFamily } from '../pi-rpc-family'
 
 export type PiAtRestCommandDeps = {
+  family?: PiRpcFamily
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
@@ -67,16 +69,17 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
   private readonly drain: () => Promise<void>
 
   constructor(deps: PiAtRestCommandDeps) {
+    const family = deps.family ?? PI_RPC_FAMILY_PI
     const admission = new PrioritySemaphore(2)
     const lifetime = new AbortController()
     const completions = new Set<Promise<unknown>>()
     super({
-      label: 'pi-commands',
+      label: `${family.agent}-commands`,
       scanTimeoutMs: SCAN_TIMEOUT_MS,
       missingWorkspaceIsFailure: true,
       resolveWorkspacePath: deps.resolveWorkspacePath,
       accepts: (record) =>
-        record.provider === 'pi' &&
+        record.provider === family.agent &&
         supportsSupervisedProviderChildLocation(record.location) &&
         isLegacyAgentSessionAccountHome(record.accountHome),
       scan: (record, cwd, isCurrent, _generation, contextSignal, admitted, demand) => {
@@ -106,7 +109,8 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
             signal.throwIfAborted()
             const version = await checkPiRpcVersion(
               { command, prefixArgs, cwd, env },
-              deps.probeVersion
+              deps.probeVersion,
+              family.minimumVersions
             )
             signal.throwIfAborted()
             if (version.status === 'tooOld') {
@@ -121,7 +125,8 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
               prefixArgs,
               cwd,
               ...piRpcSessionlessEnvironment(env),
-              fullAccess: true
+              fullAccess: true,
+              family
             })
             const result = await runAgentModelCatalogSession(
               () =>
@@ -129,8 +134,8 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
                   ...launch,
                   args: [...launch.args, '--no-session']
                 }),
-              (connection) => readPiRpcCommands(connection),
-              { label: 'pi-commands', signal, timeoutMs: PROBE_TIMEOUT_MS }
+              (connection) => readPiRpcCommands(connection, family.commandsRequest),
+              { label: `${family.agent}-commands`, signal, timeoutMs: PROBE_TIMEOUT_MS }
             )
             return { commands: result.commands, fromAgent: true }
           } finally {
