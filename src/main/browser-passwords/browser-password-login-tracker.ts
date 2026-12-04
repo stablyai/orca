@@ -12,10 +12,15 @@ export type BrowserPasswordSucceededLogin = {
   username: string | null
 }
 
-/** How a submitted login ended: worked, rejected by the site, or the tab moved on before a verdict. */
-export type BrowserPasswordLoginOutcome = 'succeeded' | 'failed' | 'abandoned'
+/**
+ * How a submitted login ended: worked, rejected by the site, no answer while the form stayed up
+ * (a slow page looks the same as a refusal), or the tab moved on before a verdict.
+ */
+export type BrowserPasswordLoginOutcome = 'succeeded' | 'failed' | 'unconfirmed' | 'abandoned'
 
 type OutcomeListener = (outcome: BrowserPasswordLoginOutcome) => void
+/** One registration. Cancel matches it, not the function, so one function can be registered twice. */
+type ListenerSlot = { hear: OutcomeListener }
 
 type Attempt = {
   origin: string
@@ -25,7 +30,7 @@ type Attempt = {
   // started; loaded: the next document is ready and we wait to see if the form comes back.
   stage: 'submitted' | 'navigating' | 'loaded'
   cancelTimer: (() => void) | null
-  listener: OutcomeListener | null
+  listener: ListenerSlot | null
 }
 
 type UsernameCandidate = { site: string; username: string; at: number }
@@ -74,7 +79,7 @@ export class BrowserPasswordLoginTracker {
   private pendingCapture: { origin: string; capture: BrowserPasswordGuestCapture } | null = null
   private attempt: Attempt | null = null
   private usernameCandidates: UsernameCandidate[] = []
-  private nextAttemptListener: OutcomeListener | null = null
+  private nextAttemptListener: ListenerSlot | null = null
 
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
 
@@ -83,12 +88,13 @@ export class BrowserPasswordLoginTracker {
    * just before Orca submits, so the verdict it gets is for its own submit and no earlier one.
    */
   awaitNextAttemptOutcome(listener: OutcomeListener): () => void {
-    this.nextAttemptListener = listener
+    const slot: ListenerSlot = { hear: listener }
+    this.nextAttemptListener = slot
     return () => {
-      if (this.nextAttemptListener === listener) {
+      if (this.nextAttemptListener === slot) {
         this.nextAttemptListener = null
       }
-      if (this.attempt?.listener === listener) {
+      if (this.attempt?.listener === slot) {
         this.attempt.listener = null
       }
     }
@@ -115,7 +121,8 @@ export class BrowserPasswordLoginTracker {
     this.startAttempt(origin, capture, 'submitted')
     this.schedule(SAME_DOCUMENT_FAILURE_MS, () => {
       if (this.attempt?.stage === 'submitted') {
-        this.endAttempt('failed')
+        // Not saved, as Proton does, but not called a refusal either: the site may still answer.
+        this.endAttempt('unconfirmed')
       }
     })
   }
@@ -186,13 +193,15 @@ export class BrowserPasswordLoginTracker {
     capture: BrowserPasswordGuestCapture,
     stage: Attempt['stage']
   ): void {
+    const replaced = this.attempt?.listener ?? null
     this.cancelTimer()
     this.pendingCapture = null
-    // A newer submit replaces the old attempt, which then never gets a verdict of its own.
-    this.attempt?.listener?.('abandoned')
     const listener = this.nextAttemptListener
     this.nextAttemptListener = null
     this.attempt = { origin, capture, stage, cancelTimer: null, listener }
+    // A newer submit replaces the old attempt, which then never gets a verdict of its own. Told only
+    // now, so a listener that calls back into the tracker finds the new attempt, not the old one.
+    replaced?.hear('abandoned')
   }
 
   private awaitSettle(): void {
@@ -216,8 +225,13 @@ export class BrowserPasswordLoginTracker {
     this.attempt = null
     this.pendingCapture = null
     const username = attempt.capture.username || this.takeUsername(attempt.origin)
-    attempt.listener?.('succeeded')
-    this.options.onLoginSucceeded({ origin: attempt.origin, capture: attempt.capture, username })
+    // The save offer first, so a listener that throws cannot drop it; the listener hears even if
+    // the offer throws.
+    try {
+      this.options.onLoginSucceeded({ origin: attempt.origin, capture: attempt.capture, username })
+    } finally {
+      attempt.listener?.hear('succeeded')
+    }
   }
 
   navigationFailed(): void {
@@ -229,7 +243,7 @@ export class BrowserPasswordLoginTracker {
     this.cancelTimer()
     this.pendingCapture = null
     this.attempt = null
-    listener?.(outcome)
+    listener?.hear(outcome)
   }
 
   private schedule(delayMs: number, run: () => void): void {

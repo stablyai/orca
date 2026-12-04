@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { translateResult } from './agent-browser-bridge-result'
 import {
   rememberBrowserPasswordAgentFilledValue,
@@ -13,6 +13,8 @@ function envelope(reply: unknown): string {
 }
 
 describe('translateResult scrubs a password Orca filled', () => {
+  // Files sharing a worker can leave a fill behind, and the first test needs none.
+  beforeEach(() => resetBrowserPasswordAgentFilledValuesForTests())
   afterEach(() => resetBrowserPasswordAgentFilledValuesForTests())
 
   it('passes replies through untouched while no tab has a fill', () => {

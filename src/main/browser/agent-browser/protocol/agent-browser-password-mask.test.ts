@@ -11,11 +11,13 @@ describe('maskPasswordValueLengths', () => {
       `  - textbox "Username" [ref=e1]: e2e-alice`,
       `  - textbox "Password" [ref=e2]: ${bullets(25)}`,
       `  - textbox "PIN" [ref=e3]: ${bullets(4)}`,
+      `  - textbox "Code" [ref=e5] hint="name:otp": ${bullets(6)}`,
       '  - button "Sign in" [ref=e4]'
     ].join('\n')
     const masked = String(maskPasswordValueLengths(snapshot))
-    expect(masked).toContain(`textbox "Password" [ref=e2]: ${PASSWORD_VALUE_MASK}\n`)
-    expect(masked).toContain(`textbox "PIN" [ref=e3]: ${PASSWORD_VALUE_MASK}\n`)
+    expect(masked).toContain('textbox "Password" [ref=e2]: ••••••••\n')
+    expect(masked).toContain('textbox "PIN" [ref=e3]: ••••••••\n')
+    expect(masked).toContain('textbox "Code" [ref=e5] hint="name:otp": ••••••••\n')
     expect(masked).not.toContain(bullets(9))
     expect(masked).toContain('textbox "Username" [ref=e1]: e2e-alice')
   })
@@ -24,7 +26,9 @@ describe('maskPasswordValueLengths', () => {
     const text = [
       '- textbox "Password" [ref=e2]',
       `- heading "${bullets(3)}" [ref=e5]: ${bullets(3)}`,
-      `- textbox "Note" [ref=e6]: a${bullets(3)}`
+      `- textbox "Note" [ref=e6]: a${bullets(3)}`,
+      `- textbox "Note" [ref=e6]: abc: ${bullets(3)}`,
+      `- heading "Type into the textbox" [ref=e7]: ${bullets(3)}`
     ].join('\n')
     expect(maskPasswordValueLengths(text)).toBe(text)
   })
