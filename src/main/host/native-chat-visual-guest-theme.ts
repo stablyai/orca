@@ -13,124 +13,90 @@ import { browserSiteDisplayController } from '../browser/site-settings/display/b
 import { isNativeChatVisualGuestLocation } from '../native-chat/conversation-files/native-chat-visual-guest-location'
 import { localBrowserProfileIdForSession } from '../browser/sessions/profiles/browser-session-local-profile'
 
-type HostVisualGuestThemeState = {
-  theme: NativeChatVisualGuestTheme | null
-  readonly guests: Map<number, WebContents>
-  readonly watched: WeakSet<WebContents>
-}
-
-const hosts = new Map<WebContents, HostVisualGuestThemeState>()
-let ipcInstalled = false
-
-function handlePublish(event: IpcMainEvent, value: NativeChatVisualTheme): void {
-  // Always answer sync preload publishes immediately so non-registered windows never stall on GC.
-  event.returnValue = null
-  const host = hosts.get(event.sender)
-  if (!host || event.senderFrame !== event.sender.mainFrame) {
-    return
-  }
-  if (
-    !value ||
-    !['light', 'dark'].includes(value.colorScheme) ||
-    !value.tokens ||
-    Object.values(value.tokens).some((token) => typeof token !== 'string')
-  ) {
-    return
-  }
-  const next = nativeChatVisualGuestTheme(value)
-  if (next.css === host.theme?.css && next.colorScheme === host.theme.colorScheme) {
-    return
-  }
-  host.theme = next
-  for (const guest of host.guests.values()) {
-    if (!guest.isDestroyed()) {
-      browserSiteDisplayController.setGuestColorSchemeFallback(guest, host.theme.colorScheme)
-      guest.send(NATIVE_CHAT_VISUAL_GUEST_THEME_UPDATE, host.theme)
+/** Install before the host loads: an unanswered synchronous preload request blocks its guest. */
+export function installNativeChatVisualGuestTheme(window: BrowserWindow): void {
+  let theme: NativeChatVisualGuestTheme | null = null
+  const guests = new Map<number, WebContents>()
+  const watched = new WeakSet<WebContents>()
+  const publish = (event: IpcMainEvent, value: NativeChatVisualTheme): void => {
+    if (event.sender !== window.webContents) {
+      return
+    }
+    event.returnValue = null
+    if (event.senderFrame !== event.sender.mainFrame) {
+      return
+    }
+    if (
+      !value ||
+      !['light', 'dark'].includes(value.colorScheme) ||
+      !value.tokens ||
+      Object.values(value.tokens).some((token) => typeof token !== 'string')
+    ) {
+      return
+    }
+    const next = nativeChatVisualGuestTheme(value)
+    if (next.css === theme?.css && next.colorScheme === theme.colorScheme) {
+      return
+    }
+    theme = next
+    for (const guest of guests.values()) {
+      if (!guest.isDestroyed()) {
+        browserSiteDisplayController.setGuestColorSchemeFallback(guest, theme.colorScheme)
+        guest.send(NATIVE_CHAT_VISUAL_GUEST_THEME_UPDATE, theme)
+      }
     }
   }
-}
-
-function handleRead(event: IpcMainEvent): void {
-  event.returnValue = null
-  const guest = event.sender
-  const hostContents = guest.hostWebContents
-  const host = hostContents ? hosts.get(hostContents) : undefined
-  if (
-    !host ||
-    !host.theme ||
-    guest.isDestroyed() ||
-    guest.getType() !== 'webview' ||
-    event.senderFrame !== guest.mainFrame ||
-    !isNativeChatVisualGuestLocation(
-      event.senderFrame.url,
-      nativeChatScratchRootFor(getProfileUserDataPath())
-    )
-  ) {
-    return
-  }
-  browserSiteDisplayController.onGuestDocumentStart(guest, {
-    url: event.senderFrame.url,
-    profileId: localBrowserProfileIdForSession(guest.session),
-    colorScheme: host.theme.colorScheme
-  })
-  host.guests.set(guest.id, guest)
-  if (!host.watched.has(guest)) {
-    host.watched.add(guest)
-    guest.on('did-navigate', (_event, url) => {
-      if (
-        !isNativeChatVisualGuestLocation(url, nativeChatScratchRootFor(getProfileUserDataPath()))
-      ) {
-        browserSiteDisplayController.setGuestColorSchemeFallback(guest, undefined)
-        host.guests.delete(guest.id)
-      } else {
-        browserSiteDisplayController.onMainFrameNavigationCommitted(guest.id)
-      }
+  const read = (event: IpcMainEvent): void => {
+    const guest = event.sender
+    if (guest.hostWebContents !== window.webContents) {
+      return
+    }
+    if (
+      !theme ||
+      guest.isDestroyed() ||
+      guest.getType() !== 'webview' ||
+      event.senderFrame !== guest.mainFrame ||
+      !isNativeChatVisualGuestLocation(
+        event.senderFrame.url,
+        nativeChatScratchRootFor(getProfileUserDataPath())
+      )
+    ) {
+      event.returnValue = null
+      return
+    }
+    browserSiteDisplayController.onGuestDocumentStart(guest, {
+      url: event.senderFrame.url,
+      profileId: localBrowserProfileIdForSession(guest.session),
+      colorScheme: theme.colorScheme
     })
-    guest.once('destroyed', () => {
-      browserSiteDisplayController.onGuestRetired(guest.id)
-      host.guests.delete(guest.id)
-    })
+    guests.set(guest.id, guest)
+    if (!watched.has(guest)) {
+      watched.add(guest)
+      guest.on('did-navigate', (_event, url) => {
+        if (
+          !isNativeChatVisualGuestLocation(url, nativeChatScratchRootFor(getProfileUserDataPath()))
+        ) {
+          browserSiteDisplayController.setGuestColorSchemeFallback(guest, undefined)
+          guests.delete(guest.id)
+        } else {
+          browserSiteDisplayController.onMainFrameNavigationCommitted(guest.id)
+        }
+      })
+      guest.once('destroyed', () => {
+        browserSiteDisplayController.onGuestRetired(guest.id)
+        guests.delete(guest.id)
+      })
+    }
+    event.returnValue = theme
   }
-  event.returnValue = host.theme
-}
-
-function ensureIpcHandlersInstalled(): void {
-  if (ipcInstalled) {
-    return
-  }
-  ipcInstalled = true
-  ipcMain.on(NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH, handlePublish)
-  ipcMain.on(NATIVE_CHAT_VISUAL_GUEST_THEME_READ, handleRead)
-}
-
-function uninstallIpcHandlersIfEmpty(): void {
-  if (!ipcInstalled || hosts.size > 0) {
-    return
-  }
-  ipcInstalled = false
-  ipcMain.removeListener(NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH, handlePublish)
-  ipcMain.removeListener(NATIVE_CHAT_VISUAL_GUEST_THEME_READ, handleRead)
-}
-
-/** Install before the host loads: one shared IPC handler answers every window without O(W) listeners. */
-export function installNativeChatVisualGuestTheme(window: BrowserWindow): void {
-  const contents = window.webContents
-  if (hosts.has(contents)) {
-    return
-  }
-  const state: HostVisualGuestThemeState = {
-    theme: null,
-    guests: new Map<number, WebContents>(),
-    watched: new WeakSet<WebContents>()
-  }
-  hosts.set(contents, state)
-  ensureIpcHandlersInstalled()
-  contents.once('destroyed', () => {
-    hosts.delete(contents)
-    for (const guest of state.guests.values()) {
+  ipcMain.on(NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH, publish)
+  ipcMain.on(NATIVE_CHAT_VISUAL_GUEST_THEME_READ, read)
+  window.webContents.on('destroyed', () => {
+    ipcMain.removeListener(NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH, publish)
+    ipcMain.removeListener(NATIVE_CHAT_VISUAL_GUEST_THEME_READ, read)
+    for (const guest of guests.values()) {
       browserSiteDisplayController.setGuestColorSchemeFallback(guest, undefined)
     }
-    state.guests.clear()
-    uninstallIpcHandlersIfEmpty()
+    guests.clear()
   })
 }
