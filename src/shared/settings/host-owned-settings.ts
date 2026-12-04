@@ -26,10 +26,7 @@ export type AutomaticAccountSwitchProvider = OrderedAccountProvider | 'antigravi
 export type AutomaticAccountSwitchHistory = Partial<
   Record<
     AutomaticAccountSwitchProvider,
-    {
-      through: number
-      advances: (AccountOrderAdvance & { exhaustedAt: number })[]
-    }
+    { through: number; advances: (AccountOrderAdvance & { exhaustedAt: number })[] }
   >
 >
 export type AutomaticAccountSwitchSettings = {
@@ -69,8 +66,9 @@ export function automaticAccountSwitchAfter(
     return Infinity
   }
   const acceptedAt = automaticAccountSwitchAcceptedAt(settings.automaticAccountSwitching)
-  const history = settings.automaticAccountSwitchHistory?.[provider]
-  return acceptedAt === undefined ? Infinity : Math.max(acceptedAt - 1, history?.through ?? 0)
+  return acceptedAt === undefined
+    ? Infinity
+    : Math.max(acceptedAt - 1, settings.automaticAccountSwitchHistory?.[provider]?.through ?? 0)
 }
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */

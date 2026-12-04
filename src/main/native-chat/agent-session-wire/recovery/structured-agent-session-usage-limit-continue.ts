@@ -100,8 +100,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
-  private tickSwitchEvidence = (): Promise<void> =>
-    this.tick(!this.deps.switchRetries?.takeDiscovery())
+  private tickSwitchEvidence = (): Promise<void> => this.tick(true)
 
   /** Only a loaded chat with a cut has a schedule whose state can change; an unknown reset gains
    *  or loses one as the chat's account moves. */
@@ -157,7 +156,6 @@ export class StructuredAgentSessionUsageLimitContinue {
     const closed = [...this.shown].filter((id) => !shown.has(id))
     this.shown = shown
     closed.forEach((id) => this.told.forEach((listener) => listener(id)))
-    closed.forEach((id) => this.deps.switchRetries?.forgetCut(id))
     for (const id of [...this.attempts.keys()].filter((id) => !shown.has(id))) {
       this.attempts.delete(id)
     }
@@ -171,7 +169,6 @@ export class StructuredAgentSessionUsageLimitContinue {
     read: HostUsageLimitCut | null
   ): AgentSessionStatusSummary['usageLimitContinue'] => {
     this.noteLimitedCut(id, read)
-    this.deps.switchRetries?.noteCut(id, read, this.deps.host, this.tickSwitchEvidence)
     const cut = read && this.holds.withSwitchReset(id, read)
     // A cut Orca can never continue shows only the manual actions, whatever the setting.
     if (!cut || !this.holds.schedulable(id, cut, this.deps.now())) {

@@ -104,19 +104,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
             const current = this.inactiveClaudeCache.get(account.id) ?? null
             const applied = this.mergeInactiveClaudeFetch(fresh, before, current, startedAt)
             this.inactiveClaudeCache.set(account.id, applied)
-            if (applied !== current && applied.usageMetadata?.readingAccount?.runtime === 'host') {
-              this.notifySwitchUsage('claude')
-              if (request) {
-                this.publishAccountUsage(
-                  {
-                    provider: 'claude',
-                    accountId: account.id,
-                    rateLimits: applied,
-                    isFetching: false
-                  },
-                  true
-                )
-              }
+            if (applied !== current) {
+              this.inactiveReadingApplied('claude', account.id, applied, request !== undefined)
             }
           } else {
             this.inactiveClaudeCache.delete(account.id)
@@ -267,14 +256,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       const cached = this.inactiveCodexCache.get(account.id) ?? null
       const applied = this.applyStalePolicy(fresh, cached)
       this.inactiveCodexCache.set(account.id, applied)
-      if (applied !== cached && applied.usageMetadata?.readingAccount?.runtime === 'host') {
-        this.notifySwitchUsage('codex')
-        if (forSwitch) {
-          this.publishAccountUsage(
-            { provider: 'codex', accountId: account.id, rateLimits: applied, isFetching: false },
-            true
-          )
-        }
+      if (applied !== cached) {
+        this.inactiveReadingApplied('codex', account.id, applied, forSwitch)
       }
     } catch {
       // Isolate per-account failures so sibling previews continue.
@@ -291,18 +274,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.inactiveClaudeCache.delete(accountId)
     this.inactiveClaudeFetching.delete(accountId)
     this.pushToRenderer()
-  }
-
-  protected isCurrentInactiveClaudeAccount(accountId: string): boolean {
-    return (this.inactiveClaudeAccountsResolver?.() ?? []).some(
-      (account) => account.id === accountId
-    )
-  }
-
-  protected isCurrentInactiveCodexAccount(accountId: string): boolean {
-    return (this.inactiveCodexAccountsResolver?.() ?? []).some(
-      (account) => account.id === accountId
-    )
   }
 
   protected pruneInactiveClaudeState(): void {

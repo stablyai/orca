@@ -156,12 +156,14 @@ function beginAccountSwitch(
                   isCurrent: (candidate) =>
                     isCurrent(candidate) && auto.automaticSwitchAfter?.(provider) === currentAfter
                 },
-                (trigger, read) =>
-                  retries.track(
-                    provider,
-                    context.acquireAborts.begin(trigger.id, false, true),
-                    read
-                  )
+                async (trigger, read) => {
+                  const guard = context.acquireAborts.begin(trigger.id, false, true)
+                  try {
+                    await read(AbortSignal.any([guard.signal, retries.readAborts.signal]))
+                  } finally {
+                    guard.end()
+                  }
+                }
               )
               .catch(warn)
           }

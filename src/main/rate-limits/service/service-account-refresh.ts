@@ -20,14 +20,11 @@ import type {
 export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceInactiveAccounts {
   /** Unselected accounts on the selected login's home (System default, legacy accounts) reuse its reading. */
   protected claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>> {
-    const reads = new Map<string, Promise<ProviderRateLimits>>()
     const active = this.state.claude
     const home = this.usageReadingAccounts.claude?.home
     // Why idle only: a running refresh keeps the old reading in state until it lands.
-    if (!this.isFetching && home && (active?.status === 'ok' || active?.status === 'error')) {
-      reads.set(home, Promise.resolve(active))
-    }
-    return reads
+    const settled = active?.status === 'ok' || active?.status === 'error'
+    return new Map(!this.isFetching && home && settled ? [[home, Promise.resolve(active)]] : [])
   }
 
   async refresh(

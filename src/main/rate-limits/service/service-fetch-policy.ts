@@ -104,6 +104,35 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     this.providerUsageGate.abort(provider)
   }
 
+  protected inactiveReadingApplied(
+    provider: 'claude' | 'codex',
+    accountId: string,
+    reading: ProviderRateLimits,
+    forSwitch: boolean
+  ): void {
+    if (reading.usageMetadata?.readingAccount?.runtime === 'host') {
+      this.notifySwitchUsage(provider)
+    }
+    if (forSwitch) {
+      this.publishAccountUsage(
+        { provider, accountId, rateLimits: reading, isFetching: false },
+        true
+      )
+    }
+  }
+
+  protected isCurrentInactiveClaudeAccount(accountId: string): boolean {
+    return (this.inactiveClaudeAccountsResolver?.() ?? []).some(
+      (account) => account.id === accountId
+    )
+  }
+
+  protected isCurrentInactiveCodexAccount(accountId: string): boolean {
+    return (this.inactiveCodexAccountsResolver?.() ?? []).some(
+      (account) => account.id === accountId
+    )
+  }
+
   protected claudeUsageFetchSignal(signal: AbortSignal, allowDisabled = false): AbortSignal {
     const signals = [signal, this.claudeUsageAbortController.signal]
     return AbortSignal.any(

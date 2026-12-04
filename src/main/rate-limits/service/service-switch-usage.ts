@@ -9,12 +9,7 @@ export abstract class RateLimitServiceSwitchUsage extends RateLimitServiceAccoun
     isCurrent: () => boolean,
     signal?: AbortSignal
   ): Promise<void> {
-    const fetchTarget = () =>
-      provider === 'claude'
-        ? this.claudeFetchTarget
-        : provider === 'codex'
-          ? this.codexFetchTarget
-          : this.antigravityFetchTarget
+    const fetchTarget = () => this[`${provider}FetchTarget` as const]
     const target = fetchTarget()
     const current = () =>
       !this.publicationStopped && !signal?.aborted && isCurrent() && fetchTarget() === target
@@ -26,25 +21,11 @@ export abstract class RateLimitServiceSwitchUsage extends RateLimitServiceAccoun
       if (provider === 'antigravity') {
         await this.fetchAntigravityOnly()
       } else {
-        const readSelected = async () => {
-          if (this.isFetching) {
-            await this.waitForFetchIdle()
-          }
-          if (current() && this.requestUsageReading(provider, { notWithinMs: 10_000 })) {
-            await this.waitForFetchIdle()
-          }
-        }
-        const [active, backup] = await Promise.allSettled([
-          readSelected(),
-          provider === 'claude'
-            ? this.fetchInactiveClaudeAccountsOnOpen(false, { ids, isCurrent: current, signal })
-            : this.fetchInactiveCodexAccountsOnOpen({ ids, isCurrent: current, signal })
-        ])
-        for (const result of [active, backup]) {
-          if (result.status === 'rejected') {
-            throw result.reason
-          }
-        }
+        this.requestUsageReading(provider, { notWithinMs: 10_000 })
+        const request = { ids, isCurrent: current, signal }
+        await (provider === 'claude'
+          ? this.fetchInactiveClaudeAccountsOnOpen(false, request)
+          : this.fetchInactiveCodexAccountsOnOpen(request))
       }
     } finally {
       this.switchUsageInFlight.delete(provider)
