@@ -8,18 +8,19 @@ import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 function useAgentAge(at: number): string {
   const t = useMobileTranslation()
   const select = useCallback((now: number) => (at > 0 ? formatTimeAgo(at, now, t) : ''), [at, t])
-  return useSharedNowSnapshot(30_000, select)
+  return useSharedNowSnapshot(30_000, select, at > 0)
 }
 
 /** An agent row's age: the only part of a row the 30 s clock redraws. */
 export function AgentRelativeTime(props: { at: number; style?: StyleProp<TextStyle> }) {
-  return <Text style={props.style}>{useAgentAge(props.at)}</Text>
+  const age = useAgentAge(props.at)
+  return <Text style={props.style}>{age}</Text>
 }
 
 type AgedLabel = { at: number; spokenLabel: (age: string) => string }
-
 /** A row's pressable, whose spoken label carries the current age without redrawing the row it wraps. */
 export function AgentAgedPressable(props: Omit<PressableProps, 'accessibilityLabel'> & AgedLabel) {
   const { at, spokenLabel, ...pressable } = props
-  return <Pressable {...pressable} accessibilityLabel={spokenLabel(useAgentAge(at))} />
+  const age = useAgentAge(at)
+  return <Pressable {...pressable} accessibilityLabel={spokenLabel(age)} />
 }
