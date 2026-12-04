@@ -53,7 +53,9 @@ describe('strict bare repository worktree listing', () => {
 
       await expect(
         withBareRepositoryPolicy('explicit', () => listRegisteredWorktreeCatalog(barePath))
-      ).rejects.toThrow(/safe\.bareRepository is explicit.*Re-add the repository explicitly/)
+      ).rejects.toThrow(
+        /safe\.bareRepository is explicit.*Adjust safe\.bareRepository to permit this scan/
+      )
 
       await expect(
         withBareRepositoryPolicy('explicit', () => listWorktrees(barePath))
