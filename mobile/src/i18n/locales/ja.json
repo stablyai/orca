@@ -3489,7 +3489,7 @@
       "runCommandAgain": "/{{command}} をもう一度実行してください。",
       "runCommandWhenDone": "終わったら /{{command}} を実行してください。",
       "runtimeNotInstalled": "{{agent}} はこのチャットを実行しているコンピューターにインストールされていません。最新バージョンの Orca でチャットからインストールしてください。",
-      "autoPermissionUnavailable": "このコンピューターまたはアカウントでは、{{agent}} の「自動で承認」は利用できません。別の権限を選んでから、メッセージをもう一度送信してください。",
+      "autoPermissionUnavailable": "このコンピューターまたはアカウントでは、{{agent}} の「代わりに承認」は利用できません。別の権限を選んでから、メッセージをもう一度送信してください。",
       "sendAgainToTryOnceMore": "メッセージをもう一度送信して、再度お試しください。",
       "sendToTryAgain": "もう一度試すには、メッセージを送信してください。",
       "sessionNotRestored": "{{agent}} は以前のセッションを再開できなかったため、このチャットは新しいセッションで続行します。{{agent}} は以前のメッセージを覚えていません。",

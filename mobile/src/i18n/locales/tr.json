@@ -3489,7 +3489,7 @@
       "runCommandAgain": "/{{command}} komutunu yeniden çalıştırın.",
       "runCommandWhenDone": "Tamamlandığında /{{command}} komutunu çalıştırın.",
       "runtimeNotInstalled": "Bu sohbetin çalıştığı bilgisayarda {{agent}} yüklü değil. Orca'nın güncel bir sürümünde sohbet içinden yükleyin.",
-      "autoPermissionUnavailable": "{{agent}} bu bilgisayarda veya hesapta Benim için onayla seçeneğini sunmuyor. Başka bir izin seçin, ardından mesajınızı göndermeyi yeniden deneyin.",
+      "autoPermissionUnavailable": "{{agent}} bu bilgisayarda veya hesapta “Benim yerime onayla” seçeneğini sunmuyor. Başka bir izin seçin, ardından mesajınızı göndermeyi yeniden deneyin.",
       "sendAgainToTryOnceMore": "Tekrar denemek için mesajınızı yeniden gönderin.",
       "sendToTryAgain": "Tekrar denemek için mesajınızı gönderin.",
       "sessionNotRestored": "{{agent}} önceki oturumunu yeniden açamadığı için bu sohbet yeni bir oturumda devam ediyor. {{agent}} önceki mesajları hatırlamıyor.",

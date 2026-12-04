@@ -3500,7 +3500,7 @@
       "runCommandAgain": "请重新运行 /{{command}}",
       "runCommandWhenDone": "完成后再运行 /{{command}}",
       "runtimeNotInstalled": "运行此聊天的计算机上未安装 {{agent}}。请在最新版本的 Orca 中从聊天里安装",
-      "autoPermissionUnavailable": "{{agent}} 在这台电脑或此账户上不提供“为我批准”。请选择其他权限，然后重新发送消息。",
+      "autoPermissionUnavailable": "{{agent}} 在这台电脑或此账户上不提供“替我批准”。请选择其他权限，然后重新发送消息。",
       "sendAgainToTryOnceMore": "请重新发送你的消息，再试一次",
       "sendToTryAgain": "请发送你的消息以重试",
       "sessionNotRestored": "{{agent}} 无法重新打开之前的会话，因此此聊天将在新会话中继续。{{agent}} 不记得之前的消息",

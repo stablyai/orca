@@ -3512,7 +3512,7 @@
       "runCommandAgain": "/{{command}}을(를) 다시 실행하세요.",
       "runCommandWhenDone": "작업이 끝나면 /{{command}}을(를) 실행하세요.",
       "runtimeNotInstalled": "{{agent}}이(가) 이 채팅을 실행하는 컴퓨터에 설치되어 있지 않습니다. 최신 버전의 Orca에서 채팅을 통해 설치하세요.",
-      "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘나 대신 승인’을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
+      "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘대신 승인’을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
       "sendAgainToTryOnceMore": "메시지를 다시 보내 한 번 더 시도하세요.",
       "sendToTryAgain": "다시 시도하려면 메시지를 보내세요.",
       "sessionNotRestored": "{{agent}}이(가) 이전 세션을 다시 열 수 없어 이 채팅은 새 세션에서 계속됩니다. {{agent}}은(는) 이전 메시지를 기억하지 않습니다.",

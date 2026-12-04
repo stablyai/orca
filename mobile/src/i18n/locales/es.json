@@ -5868,7 +5868,7 @@
       "trigger": "Desencadenante",
       "output": "Salida",
       "noOutput": "Salida no disponible.",
-      "outputTruncated": "Salida truncada por el ordenador",
+      "outputTruncated": "Salida truncada por el host",
       "loadingRuns": "Cargando ejecuciones…",
       "loading": "Cargando…",
       "hourly": "Cada hora",

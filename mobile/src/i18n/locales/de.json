@@ -3504,7 +3504,7 @@
       "runCommandAgain": "/{{command}} erneut ausführen.",
       "runCommandWhenDone": "Nach Abschluss /{{command}} ausführen.",
       "runtimeNotInstalled": "{{agent}} ist auf dem Computer, auf dem dieser Chat läuft, nicht installiert. Die Installation über den Chat in einer aktuellen Orca-Version durchführen.",
-      "autoPermissionUnavailable": "{{agent}} bietet „Für mich genehmigen“ auf diesem Computer oder mit diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
+      "autoPermissionUnavailable": "{{agent}} bietet „Genehmigen lassen“ auf diesem Computer oder mit diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
       "sendAgainToTryOnceMore": "Die Nachricht erneut senden, um es noch einmal zu versuchen.",
       "sendToTryAgain": "Die Nachricht senden, um es erneut zu versuchen.",
       "sessionNotRestored": "{{agent}} konnte die frühere Sitzung nicht erneut öffnen, daher wird dieser Chat in einer neuen Sitzung fortgesetzt. {{agent}} erinnert sich nicht an die früheren Nachrichten.",
