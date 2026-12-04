@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { hashOrcaHookScript } from './orca-hook-trust'
+import { resolveHookExecutionHostName } from './hook-execution-host-label'
 import { findHookRepo } from './hook-owner-resolution'
 
 export type HookTrustContext = 'workspace' | 'vm' | 'automation'
@@ -67,7 +68,9 @@ export async function confirmScriptContent(
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
   signal?: AbortSignal,
   skippedSetupReview?: SkippedSetupReview,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  /** The host that runs the script, shown in the prompt; never used for trust lookups. */
+  executionHostId: ExecutionHostId | undefined = hostId
 ): Promise<HookTrustApproval> {
   if (isCancelled() || signal?.aborted) {
     return SKIP
@@ -95,6 +98,11 @@ export async function confirmScriptContent(
 
   const repo = findHookRepo(state, repoId, hostId)
   const repoName = repo?.displayName ?? 'this repository'
+  // VM recipes run on the desktop and VM-context hooks run inside the new VM, not on executionHostId.
+  const executionHostName =
+    scriptKind === 'vmRecipe' || context === 'vm'
+      ? null
+      : resolveHookExecutionHostName(state, repo, executionHostId)
   const previouslyApproved = versionOnly && Boolean(existingHash)
 
   const decision = await new Promise<'run' | 'trust' | 'skip'>((resolve) => {
@@ -127,6 +135,7 @@ export async function confirmScriptContent(
       repoWideTrust: !isOrcaHookRepoIdOnSeveralHosts(state.repos, repoId),
       automation: context === 'automation',
       ...(sharedFolder ? { sharedFolder } : {}),
+      ...(executionHostName ? { executionHostName } : {}),
       ...(skippedSetupReview ? { skippedSetupReview } : {}),
       onResolve: settle,
       // Why: eviction must fail closed without stranding the singleton trust queue.

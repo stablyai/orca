@@ -186,15 +186,15 @@ export async function ensureHooksApproved(
     }
 
     let scriptContent = ''
+    let inspectedHostId: ExecutionHostId | undefined
     try {
       if (scriptKind === 'issueCommand') {
         // Repo-provided commands need trust; untracked user overrides do not. Pass hostId to disambiguate same-ID repos, as checkRuntimeHooks does.
         // A launch is a user act: it may start the repo's stopped WSL distro.
-        const result = await readRuntimeIssueCommand(
-          hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
-          repoId,
-          { wakeWslDistro: true }
-        )
+        inspectedHostId = hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId)
+        const result = await readRuntimeIssueCommand(inspectedHostId, repoId, {
+          wakeWslDistro: true
+        })
         if (isUserOwnedIssueCommand(result)) {
           return RUN_ANY
         }
@@ -220,10 +220,13 @@ export async function ensureHooksApproved(
         const group = state.projectGroups.find(
           (entry) => projectGroupHookTrustKey(entry) === repoId
         )
+        inspectedHostId = group
+          ? getRepoExecutionHostId(group)
+          : hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId)
         const result = group
-          ? await checkRuntimeGroupHooks(getRepoExecutionHostId(group), group.id)
+          ? await checkRuntimeGroupHooks(inspectedHostId, group.id)
           : await checkRuntimeHooks(
-              hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
+              inspectedHostId,
               repoId,
               scriptKind === 'setup' && createSource ? { createSource } : {}
             )
@@ -252,7 +255,8 @@ export async function ensureHooksApproved(
       isCancelled,
       signal,
       undefined,
-      context
+      context,
+      inspectedHostId
     )
   })
 }

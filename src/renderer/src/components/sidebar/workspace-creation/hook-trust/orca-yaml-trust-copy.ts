@@ -101,12 +101,13 @@ export function getTitle(
   }
 }
 
-// Templates embed <code>orca.yaml</code> and <repo/> and <folder/> slots filled by the component.
+// Templates embed <code>orca.yaml</code> and <repo/>, <host/>, and <folder/> slots filled by the component.
 export function getDescription(
   kind: ScriptKind,
   previouslyApproved: boolean,
   t: Translate = translate,
-  sharedFolder = false
+  sharedFolder = false,
+  onHost = false
 ): string {
   if (kind === 'archive' && sharedFolder) {
     return previouslyApproved
@@ -143,21 +144,40 @@ export function getDescription(
         )
     }
   }
+  if (onHost) {
+    switch (kind) {
+      case 'setup':
+        return t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.setupRunOnHostBody',
+          "This repository's <code>orca.yaml</code> runs on <host/> when this workspace is created. Only run if you trust <repo/>."
+        )
+      case 'archive':
+        return t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.archiveRunOnHostBody',
+          "This repository's <code>orca.yaml</code> runs on <host/> when this workspace is removed. Only run if you trust <repo/>."
+        )
+      case 'issueCommand':
+        return t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.issueCommandRunOnHostBody',
+          "This repository's <code>orca.yaml</code> runs on <host/> when this workspace launches with a linked issue. Only run if you trust <repo/>."
+        )
+    }
+  }
   switch (kind) {
     case 'setup':
       return t(
         'auto.components.sidebar.OrcaYamlTrustDialog.setupRunBody',
-        "This repository's <code>orca.yaml</code> runs on your machine when this workspace is created. Only run if you trust <repo/>."
+        "This repository's <code>orca.yaml</code> runs on this machine when this workspace is created. Only run if you trust <repo/>."
       )
     case 'archive':
       return t(
         'auto.components.sidebar.OrcaYamlTrustDialog.archiveRunBody',
-        "This repository's <code>orca.yaml</code> runs on your machine when this workspace is removed. Only run if you trust <repo/>."
+        "This repository's <code>orca.yaml</code> runs on this machine when this workspace is removed. Only run if you trust <repo/>."
       )
     case 'issueCommand':
       return t(
         'auto.components.sidebar.OrcaYamlTrustDialog.issueCommandRunBody',
-        "This repository's <code>orca.yaml</code> runs on your machine when this workspace launches with a linked issue. Only run if you trust <repo/>."
+        "This repository's <code>orca.yaml</code> runs on this machine when this workspace launches with a linked issue. Only run if you trust <repo/>."
       )
     case 'vmRecipe':
       return t(
