@@ -6,6 +6,7 @@ import {
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { chatSessionForTabId } from '../tab-reference/copied-tab-reference'
@@ -123,7 +124,9 @@ function formatAgentRow(row: AgentConversationRow): string {
     `  id: ${address(row)}`,
     ...(row.title ? [`  title: ${row.title}`] : []),
     ...(row.lastAssistantMessage
-      ? [`  last reply: ${row.lastAssistantMessage.replace(/\s+/g, ' ').slice(0, 200)}`]
+      ? [
+          `  last reply: ${sliceAtCodeUnitLimit(row.lastAssistantMessage.replace(/\s+/g, ' '), 200)}`
+        ]
       : [])
   ].join('\n')
 }

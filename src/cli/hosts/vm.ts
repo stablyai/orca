@@ -10,6 +10,10 @@ import {
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import { getEphemeralVmRecipeResultWarnings } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
 import { redactEphemeralVmRecipeDiagnosticText } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../shared/text/surrogate-safe-text-slice'
 // This module uses Node fs/path; exporting it through the shared barrel would break browser bundles.
 import { doctorEphemeralVmRecipe } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor'
 import {
@@ -108,8 +112,10 @@ function capTranscriptStream(value: string): string {
     return redacted
   }
   const half = Math.floor(MAX_TRANSCRIPT_STREAM_CHARS / 2)
-  const omitted = redacted.length - half * 2
-  return `${redacted.slice(0, half)}\n…[${omitted} chars omitted]…\n${redacted.slice(-half)}`
+  const head = sliceAtCodeUnitLimit(redacted, half)
+  const tail = sliceTailAtCodeUnitLimit(redacted, half)
+  const omitted = redacted.length - head.length - tail.length
+  return `${head}\n…[${omitted} chars omitted]…\n${tail}`
 }
 
 async function doctorRecipeWithProvision(
@@ -246,7 +252,7 @@ function buildProvisionFailureRemediation(stderr: string, stdout: string): strin
   const redactedStdout = redactEphemeralVmRecipeDiagnosticText(stdout).trim()
   const detail = redactedStderr || redactedStdout
   return detail
-    ? `Check recipe output. Last captured output: ${detail.slice(-500)}`
+    ? `Check recipe output. Last captured output: ${sliceTailAtCodeUnitLimit(detail, 500)}`
     : 'Check recipe stderr and ensure stdout contains the VM recipe result JSON.'
 }
 
