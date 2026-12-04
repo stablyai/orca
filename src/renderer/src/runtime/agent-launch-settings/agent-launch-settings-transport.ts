@@ -25,10 +25,7 @@ export type AgentLaunchSettingsOwner = {
   runtimeId?: string
 }
 
-type SettingsListener = (
-  owner: AgentLaunchSettingsOwner,
-  mutation: AgentLaunchSettingsMutation
-) => void
+type SettingsListener = (owner: AgentLaunchSettingsOwner) => void
 const settingsListeners = new Set<SettingsListener>()
 
 export function subscribeHostAgentLaunchSettings(listener: SettingsListener): () => void {
@@ -193,7 +190,7 @@ export async function mutateHostAgentLaunchSettings(
     { expectedEnvironmentPairingRevision: owner.pairingRevision, signal, timeoutMs: 15_000 }
   )
   if (!signal?.aborted) {
-    settingsListeners.forEach((listener) => listener(owner, mutation))
+    settingsListeners.forEach((listener) => listener(owner))
   }
   return result.settings
 }

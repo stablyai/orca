@@ -95,6 +95,24 @@ export function isPairedMobileDevice(device: DeviceEntry): boolean {
   return device.scope === 'mobile' && device.lastSeenAt > 0
 }
 
+// Hide a mobile bearer anchor once one or more persistent mobile key forks replace it.
+export function isSupersededMobileTokenRow(
+  device: DeviceEntry,
+  devices: readonly DeviceEntry[]
+): boolean {
+  return (
+    device.scope === 'mobile' &&
+    device.credentialKind === undefined &&
+    devices.some(
+      (candidate) =>
+        candidate.scope === 'mobile' &&
+        candidate.credentialKind === 'device-key' &&
+        candidate.ephemeral !== true &&
+        candidate.forkedFrom === device.deviceId
+    )
+  )
+}
+
 // Only unscanned token rows are rotatable pairing offers; keyed rows never are.
 export function isPendingTokenRow(device: DeviceEntry): boolean {
   return (

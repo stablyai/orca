@@ -207,6 +207,7 @@ export type WorktreeSlice = {
       heldChatMessage?: string
       heldChatAttachments?: PendingWorktreeCreation['heldChatAttachments']
       heldChatSkills?: PendingWorktreeCreation['heldChatSkills']
+      queuedChatMessages?: PendingWorktreeCreation['queuedChatMessages']
       chatInputHandedOff?: boolean
       chatHandedOffAt?: number
     }

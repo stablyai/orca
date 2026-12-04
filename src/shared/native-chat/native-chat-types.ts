@@ -1,5 +1,5 @@
 import type { BotTidyUpNote } from '../bots/bot-tidy-up'
-import type { LookAroundOffNote } from '../bots/bot-look-around-off-note'
+import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
 import type {
   NativeChatBotCardFields,
@@ -95,6 +95,8 @@ export type NativeChatTextBlock = {
   tidyUp?: BotTidyUpNote
   /** Failed looks turned Look around off: the line says how many. */
   lookAroundOff?: LookAroundOffNote
+  /** Failed tidy-ups turned Tidy-up off: the line says how many and the last error. */
+  tidyUpOff?: TidyUpOffNote
 } & NativeChatBotCardFields
 
 /** Tool arguments remain unknown because provider shapes differ; renderers preview the serialized payload. */
