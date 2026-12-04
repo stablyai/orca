@@ -1,5 +1,5 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { persistRewindRecord, settleUnsupportedClaudeRewind } from './structured-rewind-record'
+import { persistRewindRecord, settleUnranRewind } from './structured-rewind-record'
 
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type {
@@ -119,7 +119,12 @@ export async function applyStructuredRewindRecovery(
   }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
   if (target?.provider === 'claude' && !rewind.providerFork) {
-    await settleUnsupportedClaudeRewind(deps, sessionId, fence, rewind)
+    await settleUnranRewind(deps, sessionId, fence, rewind, 'unsupported')
+    return
+  }
+  // A kept old agent may still run the discarded turns, so only a proven stop lets it complete.
+  if (rewind.phase === 'prepared' && rewind.portable) {
+    await settleUnranRewind(deps, sessionId, fence, rewind, 'provider-refused')
     return
   }
   const { alreadyReplaced, cut } = await rewindJournalCut(
@@ -130,7 +135,7 @@ export async function applyStructuredRewindRecovery(
   if (!alreadyReplaced && !cut) {
     throw new Error('agent_session_rewind:invalid-target')
   }
-  if (rewind.phase === 'prepared' && (rewind.providerFork || rewind.portable)) {
+  if (rewind.phase === 'prepared' && rewind.providerFork) {
     rewind = { ...rewind, phase: 'provider-succeeded' }
     await persistRewindRecord(store, sessionId, fence, rewind)
   } else if (rewind.phase === 'prepared') {

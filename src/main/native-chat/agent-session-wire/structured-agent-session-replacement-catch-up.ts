@@ -9,8 +9,10 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { refusedBeforeWrite } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import type { JournalContinuationContext } from '../agent-session-journal/journal-reads'
 import { writeContinuationContext } from './recovery/structured-agent-session-continuation-context'
 import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
+import { portableRewindContextId } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 
 export function replacementOwingCatchUp(record: AgentSessionRecord | null | undefined) {
   const chain = record?.providerHandleChain
@@ -38,11 +40,21 @@ export function owedHistoryCatchUp(
   if (replacement) {
     return { linkId: replacement.linkId, beforeFence: replacement.mintedAtFence }
   }
-  const announce = record ? formatAgentTypeLabel(record.provider) : undefined
-  if (record?.rewind?.phase === 'completed' && record.rewind.portable) {
-    return { linkId: `rewind-${record.rewind.operationId}`, announce }
+  if (!record) {
+    return undefined
   }
-  return record?.forkedFrom?.portable ? { linkId: `fork-${record.sessionId}`, announce } : undefined
+  // A later /clear or harness switch mints a newer context, which owes nothing or brings its own.
+  const context = record.providerContextBoundary?.operationId
+  const announce = formatAgentTypeLabel(record.provider)
+  const rewind = record.rewind
+  if (rewind?.phase === 'completed' && rewind.portable) {
+    return context === portableRewindContextId(rewind.operationId)
+      ? { linkId: `rewind-${rewind.operationId}`, announce }
+      : undefined
+  }
+  return record.forkedFrom?.portable && context === undefined
+    ? { linkId: `fork-${record.sessionId}`, announce }
+    : undefined
 }
 
 type CatchUp = {
@@ -72,6 +84,34 @@ function failureKey(sessionId: string, clientMessageId: string): string {
   return `${sessionId}:${clientMessageId}`
 }
 
+// Catch-ups an accepted send carried; accepted is final, so their receipts need no further reads.
+const deliveredCatchUps = new BoundedMap<string, true>({ maxEntries: MAX_TRACKED_FAILED_LINKS })
+
+/** Leaves out messages sent after the one carrying the history: each reaches the agent itself. */
+function withoutLaterSends(context: JournalContinuationContext): JournalContinuationContext {
+  const later = new Set(
+    context.submissions
+      .filter((submission) => submission.dispatchState === 'pending')
+      .map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
+  )
+  if (later.size === 0) {
+    return context
+  }
+  const indexes = new Map<number, number>()
+  const items = context.items.filter((item, index) => {
+    if (later.has(item.itemId)) {
+      return false
+    }
+    indexes.set(index, indexes.size)
+    return true
+  })
+  const continued = context.continued.flatMap((part) => {
+    const index = indexes.get(part.index)
+    return index === undefined ? [] : [{ ...part, index }]
+  })
+  return { ...context, items, continued }
+}
+
 export async function readReplacementCatchUp(
   journal: Pick<AgentSessionJournal, 'reads' | 'stateDirectory'>,
   input: {
@@ -90,7 +130,7 @@ export async function readReplacementCatchUp(
   }
   const clientMessageId = `history-catch-up:${input.linkId}`
   const key = failureKey(input.sessionId, clientMessageId)
-  if ((failedAttempts.get(key) ?? 0) >= MAX_CATCH_UP_FAILURES) {
+  if ((failedAttempts.get(key) ?? 0) >= MAX_CATCH_UP_FAILURES || deliveredCatchUps.get(key)) {
     return null
   }
   try {
@@ -109,10 +149,13 @@ export async function readReplacementCatchUp(
       }
       if (!previous || !refusedBeforeWrite(previous)) {
         failedAttempts.delete(key)
+        if (!previous || previous.dispatchState === 'accepted') {
+          deliveredCatchUps.set(key, true)
+        }
         return null
       }
     }
-    const context = await journal.reads.continuationContext(
+    const read = await journal.reads.continuationContext(
       {
         beforeFence: input.beforeFence,
         excludeSubmission: input.submissionId,
@@ -123,6 +166,7 @@ export async function readReplacementCatchUp(
     if (input.signal?.aborted) {
       return null
     }
+    const context = withoutLaterSends(read)
     // Nothing kept: the receipt alone settles it, so later turns are never handed back to the agent.
     if (context.items.length === 0) {
       return { sessionId: input.sessionId, linkId: input.linkId, clientMessageId, text: null }

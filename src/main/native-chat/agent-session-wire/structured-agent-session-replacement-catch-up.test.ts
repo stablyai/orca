@@ -684,6 +684,7 @@ it('hands a portable rewind its kept history once, and nothing when none was kep
   const { sessionId } = record
   record.provider = 'pi'
   record.providerHandleChain = []
+  record.providerContextBoundary = { operationId: 'rewind:rewind-op', afterFence: 1, clearedAt: 1 }
   record.rewind = {
     operationId: 'rewind-op',
     callerKey: 'caller',
@@ -742,6 +743,11 @@ it('hands a portable rewind its kept history once, and nothing when none was kep
       expect(await send('second', 'Second message')).toBe('Second message')
 
       record.rewind = { ...record.rewind, operationId: 'rewind-again' }
+      record.providerContextBoundary = {
+        operationId: 'rewind:rewind-again',
+        afterFence: 2,
+        clearedAt: 2
+      }
       const carried = await send('third', 'After the second rewind')
       expect(carried).toContain('Second message')
       expect(carried.endsWith('After the second rewind')).toBe(true)

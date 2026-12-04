@@ -3,7 +3,10 @@ import {
   type UsageLimitContinueIdentity
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import {
+  portableRewindContextId,
+  type AgentSessionRewindRecord
+} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 import { settleAgentSessionOperationInto } from '../ownership/agent-session-operation-admission'
@@ -83,7 +86,7 @@ export function commitAgentSessionRewindCompletion(
     ...(rewind.portable
       ? {
           providerContextBoundary: {
-            operationId: `rewind:${rewind.operationId}`,
+            operationId: portableRewindContextId(rewind.operationId),
             afterFence: fence,
             clearedAt: Date.now()
           }

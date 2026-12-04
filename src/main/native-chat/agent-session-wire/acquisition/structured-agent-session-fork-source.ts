@@ -158,7 +158,9 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       fail(
         `${name} could not find this response in the current chat. Open the chat again and try again.`
       )
+    // A portable fork copies this chat's own rows, inherited ones included, so it never needs the original.
     if (
+      !portable &&
       record.forkedFrom &&
       isInheritedAgentSessionItem(
         snapshot.items,
