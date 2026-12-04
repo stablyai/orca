@@ -9,6 +9,7 @@ import {
   connectorThreadNote,
   type ConnectorMessageTiming
 } from '../../shared/connector-asker-prompt'
+import { connectorDirectMessageNote } from '../../shared/connectors/slack-direct-message'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { placeLaunchTarget } from './connector-places'
@@ -60,9 +61,10 @@ function bareMentionNote(delivery: {
 function deliveryNote(
   delivery: Parameters<typeof bareMentionNote>[0],
   inTurn: TurnAutomations | null,
-  thread: string | null = null
+  // Where it was asked: a thread's or a DM's read.
+  place: string | null = null
 ): { note?: string } {
-  const notes = [bareMentionNote(delivery) ?? thread, inTurn?.note ?? null].filter(
+  const notes = [bareMentionNote(delivery) ?? place, inTurn?.note ?? null].filter(
     (note): note is string => note !== null
   )
   return notes.length === 0 ? {} : { note: notes.join('\n\n') }
@@ -240,13 +242,14 @@ export function dispatchDelivery(
       const target = startTarget!
       const { agent, prompt, asker } = delivery
       const inTurn = knownRequest ? null : prepareAutomations(delivery)
-      const thread = asker ? connectorThreadNote(key.source, asker) : null
+      const place =
+        (asker ? connectorThreadNote(key.source, asker) : null) ?? connectorDirectMessageNote(key)
       const input = {
         agent,
         target,
         prompt,
         ...(asker ? { asker } : {}),
-        ...deliveryNote(delivery, inTurn, thread),
+        ...deliveryNote(delivery, inTurn, place),
         ...sentTiming(delivery, msLeft),
         ...together,
         ...reply
@@ -267,7 +270,7 @@ export function dispatchDelivery(
         text,
         ...(asker ? { asker } : {}),
         ...(delivery.resume ? { resume: true as const } : {}),
-        ...deliveryNote(delivery, inTurn),
+        ...deliveryNote(delivery, inTurn, connectorDirectMessageNote(key)),
         ...sentTiming(delivery, msLeft),
         ...together,
         ...reply
