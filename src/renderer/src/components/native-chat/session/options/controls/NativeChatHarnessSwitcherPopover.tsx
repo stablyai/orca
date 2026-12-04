@@ -5,7 +5,7 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
-import { AgentPickerAgentTabs } from '../../../../agent/AgentPickerAgentRail'
+import { AgentPickerAgentTabs } from '../../../../agent/AgentPickerAgentTabs'
 import { AgentLaunchSetupPanel } from '../../../../agent/AgentLaunchSetupPanel'
 import {
   useAgentPickerDraftScope,

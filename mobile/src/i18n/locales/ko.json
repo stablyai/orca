@@ -898,9 +898,7 @@
       "pausedState": "일시 중지됨",
       "queuedState": "대기 중",
       "resume": "재개",
-      "resumeSending": "대기 중인 메시지 전송 재개",
-      "foldedNextFrom": "{{summary}}, 다음 보낸 사람 {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, 다음: {{message}}"
+      "resumeSending": "대기 중인 메시지 전송 재개"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -2430,7 +2428,17 @@
       "openFailed": "이 PDF를 열 수 없습니다.",
       "opening": "PDF 여는 중…",
       "updateRequired": "PDF를 열려면 Orca 모바일을 업데이트하세요.",
-      "needsNewerOrca": "PDF를 열려면 더 최신 버전이 필요합니다."
+      "needsNewerOrca": "PDF를 열려면 더 최신 버전이 필요합니다.",
+      "noViewer": "이 휴대폰에 PDF를 열 수 있는 앱이 없습니다."
+    },
+    "documentPreview": {
+      "openFailed": "이 문서를 열 수 없습니다.",
+      "updateRequired": "Office 문서를 열려면 Orca 모바일을 업데이트하세요.",
+      "opening": "문서 여는 중…",
+      "open": "문서 열기",
+      "needsNewerOrca": "Office 문서를 열려면 더 최신 버전이 필요합니다.",
+      "noViewer": "이 휴대폰에 이 문서를 열 수 있는 앱이 없습니다.",
+      "tooLarge": "256MB보다 큰 파일은 휴대폰에서 열 수 없습니다"
     },
     "unsavedEditsOffer": {
       "changedSince": "{{time}} 편집 이후 데스크톱에서 변경됨",

@@ -176,6 +176,8 @@ export async function spawnAcpStructuredConnection(input: {
             let opened: AcpStructuredConnection
             if (input.sharedServers && !relayed) {
               const accountKey = sharedLaunchAccountKey(spawning)
+              const readDirectLoginRevision =
+                accountKey === '' ? spawning.spec.launchAccount?.directLoginRevision : undefined
               const authSignature = spawning.antigravityChatAuth
                 ? JSON.stringify(spawning.antigravityChatAuth)
                 : undefined
@@ -190,6 +192,7 @@ export async function spawnAcpStructuredConnection(input: {
                   version: spawning.version,
                   accountKey,
                   authSignature,
+                  ...(readDirectLoginRevision ? { loginRevision: readDirectLoginRevision } : {}),
                   sharedToolProvider: spec.sharedToolProcess ? spec.agent : undefined,
                   privateTempDirectory: spec.privateTempDirectory,
                   agent: spec.agent,

@@ -2,6 +2,8 @@
 // Preserve session.tabs row/ID/group shapes for older phones/desktops. Runtime adds live handles/status/theme/drafts/certificate errors/document versions and publication fences.
 
 import { browserRow } from './old-client-session-browser-row'
+import { withReportedView } from './old-client-reported-view'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { defaultAgentChatLabel } from '../../agent-session/conversation-naming/agent-session-chat-label'
 import { resolveTerminalTabTitle } from '../tab-groups/tab-title-resolution'
 import type {
@@ -69,24 +71,28 @@ export function projectSessionTabs(
   /** The rows last published under this view: a group it never picked a tab in keeps the one shown. */
   shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
 ): ProjectedSessionTabs {
-  if (reported) {
+  if (ORCA_LAYOUT_OWNER_IS_MAIN && reported) {
     view = withReportedView(view, key, workspace, reported)
   }
   const activeGroupId = resolveActiveGroupId(workspace, view.activeGroupIdByWorktree?.[key])
   const byId = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
-  const groupViews = Object.fromEntries(
-    workspace.groups.map((group) => [
-      group.id,
-      groupSelection(group, view.groups[key]?.[group.id], byId, shown)
-    ])
-  )
+  const groupViews = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? Object.fromEntries(
+        workspace.groups.map((group) => [
+          group.id,
+          groupSelection(group, view.groups[key]?.[group.id], byId, shown)
+        ])
+      )
+    : (view.groups[key] ?? {})
   const scope: Scope = {
     key,
     workspace,
     view,
     facts,
     generatedTitlesEnabled,
-    ...(reported?.editorFiles ? { reportedEditorFiles: reported.editorFiles } : {}),
+    ...(ORCA_LAYOUT_OWNER_IS_MAIN && reported?.editorFiles
+      ? { reportedEditorFiles: reported.editorFiles }
+      : {}),
     activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null
   }
   const tabs: RuntimeMobileSessionSnapshotTab[] = []
@@ -159,43 +165,17 @@ function groupSelection(
   return kept ? { ...resolved, activeTabId: kept } : resolved
 }
 
-/** The workspace's saved view with each fact the report names in its place. Holds only this workspace's
- *  entries, which is all a projection reads, so a large partition's maps are not copied per workspace. */
-function withReportedView(
-  view: SessionTabsView,
-  key: string,
-  workspace: WorkspaceLayout,
-  reported: ReportedWorkspaceView
-): SessionTabsView {
-  const groups = { ...view.groups[key] }
-  for (const [groupId, activeTabId] of Object.entries(reported.activeTabByGroup ?? {})) {
-    groups[groupId] = { ...groups[groupId], activeTabId }
-  }
-  for (const [groupId, recentTabIds] of Object.entries(reported.recentTabsByGroup ?? {})) {
-    groups[groupId] = { activeTabId: groups[groupId]?.activeTabId ?? null, recentTabIds }
-  }
-  const panes: SessionTabsView['panes'] = {}
-  for (const tab of workspace.tabs) {
-    const pane = view.panes[tab.entityId]
-    if (pane) {
-      panes[tab.entityId] = pane
-    }
-  }
-  for (const [tabId, activeLeafId] of Object.entries(reported.focusedLeafByTab ?? {})) {
-    panes[tabId] = { expandedLeafId: panes[tabId]?.expandedLeafId ?? null, activeLeafId }
-  }
-  for (const [tabId, expandedLeafId] of Object.entries(reported.expandedLeafByTab ?? {})) {
-    panes[tabId] = { activeLeafId: panes[tabId]?.activeLeafId ?? null, expandedLeafId }
-  }
-  const activeGroupIdByWorktree = reported.activeGroupId ? { [key]: reported.activeGroupId } : {}
-  return { ...view, activeGroupIdByWorktree, groups: { [key]: groups }, panes }
-}
-
 /** As a window restores it: the saved group while the workspace has it, else the first group. */
 function resolveActiveGroupId(
   workspace: WorkspaceLayout,
   saved: string | undefined
 ): string | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    if (saved && workspace.groups.some((group) => group.id === saved)) {
+      return saved
+    }
+    return groupsInLayoutOrder(workspace)[0]?.id ?? null
+  }
   // An empty group is main's alone: older clients never see one.
   const shown = (id: string) =>
     workspace.groups.some((group) => group.id === id && group.tabOrder.length > 0)

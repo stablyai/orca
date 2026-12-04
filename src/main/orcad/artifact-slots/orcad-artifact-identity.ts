@@ -11,7 +11,6 @@ import {
   orcadMobileWebAssetFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
-import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
   COMPAT_SERVER_TARGETS,
   SERVER_TARGETS
@@ -36,8 +35,12 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
       () => true,
       () => false
     )
-  const standaloneBin = orcadStandaloneExecutable(process.platform)
-  if (await pathExists(standaloneBin)) {
+  const standaloneBin = (await pathExists('orcad.exe'))
+    ? 'orcad.exe'
+    : (await pathExists('orcad'))
+      ? 'orcad'
+      : null
+  if (standaloneBin) {
     if (
       (await pathExists(ORCAD_SERVER_TARGET_FILENAME)) &&
       (await pathExists(ORCAD_MOBILE_WEB_MANIFEST))
@@ -66,7 +69,7 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
       }
       return filenames
     }
-    const exeSuffix = process.platform === 'win32' ? '.exe' : ''
+    const exeSuffix = standaloneBin.endsWith('.exe') ? '.exe' : ''
     const candidates = [
       standaloneBin,
       `bin/orca-terminal-host${exeSuffix}`,
