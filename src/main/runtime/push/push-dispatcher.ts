@@ -16,7 +16,7 @@ import {
   type MobilePushDeliveryMode
 } from './mobile-push-delivery-policy'
 import { captureNotificationReplyTarget } from './notification-reply-target'
-import { dropDeadPushRegistrations, livePushTargets } from './push-live-targets'
+import { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 import type { DesktopPushPrompt } from './desktop-push-prompt'
 import {
@@ -39,7 +39,7 @@ import type {
   PushTarget
 } from './push-dispatch-contract'
 export type { PushDispatcherRegistry } from './push-dispatch-contract'
-export { dropDeadPushRegistrations, livePushTargets } from './push-live-targets'
+export { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
 
 const PUSH_RETRY_DELAY_MS = 2_000
 // Split requests at the gateway's per-send limit so extra paired phones still receive notifications.
@@ -62,11 +62,13 @@ export class PushDispatcher {
   private readonly coverage: ExecutionHostPushCoverage | undefined
   private readonly replyFor: PushDispatcherOptions['replyFor']
   private readonly replyCategory: PushDispatcherOptions['replyCategory']
+  private readonly onRegistrationsDropped: (() => void) | undefined
 
   constructor(options: PushDispatcherOptions) {
     this.coverage = options.coverage
     this.replyFor = options.replyFor
     this.replyCategory = options.replyCategory
+    this.onRegistrationsDropped = options.onRegistrationsDropped
     this.client = options.client
     this.registry = options.registry
     this.prompt = options.prompt
@@ -271,7 +273,9 @@ export class PushDispatcher {
             this.outcomes.record(entry.status)
           }
         }
-        dropDeadPushRegistrations(this.registry, targets, result.results)
+        if (dropDeadPushRegistrations(this.registry, targets, result.results)) {
+          this.onRegistrationsDropped?.()
+        }
         return new Set(
           result.results.flatMap((entry) =>
             entry.status === 'queued' ? [entry.registrationId] : []

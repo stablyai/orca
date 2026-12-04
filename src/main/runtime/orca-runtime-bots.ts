@@ -47,7 +47,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
     this.servedOrcaProfileId = profileId
   }
   /** The host's access-request store, once the desktop connector starts it; null on a host without one. */
-  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered'> | null = null
+  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered' | 'cachedPendingCount'> | null =
+    null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
 

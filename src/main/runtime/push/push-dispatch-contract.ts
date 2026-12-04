@@ -20,6 +20,7 @@ export type PushDispatcherOptions = {
   scheduleRetry?: (run: () => void, delayMs: number) => void
   prompt?: DesktopPushPrompt
   coverage?: ExecutionHostPushCoverage
+  onRegistrationsDropped?: () => void
   replyFor?: (event: MobileNotificationEvent) => NotificationReplyTarget | null
   replyCategory?: Pick<PushReplyCategoryGate, 'allows' | 'refresh' | 'refuse'>
 }

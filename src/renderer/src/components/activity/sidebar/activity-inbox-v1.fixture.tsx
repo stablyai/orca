@@ -22,6 +22,7 @@ import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
 import { ActivityInboxToolbar } from '../inbox/ActivityInboxToolbar'
 import { ActivityInboxRowHandlersContext } from '../inbox/ActivityInboxRowControls'
 import { createActivityInboxSelection } from '../inbox/activity-inbox-selection'
+import { NO_ACTIVITY_INBOX_RANKS, orderActivityInboxEntries } from '../inbox/activity-inbox-order'
 import {
   isActivityInboxEntryNews,
   needsActivityInboxAttention
@@ -103,7 +104,8 @@ function BotsHeader() {
 
 const noop = (): void => {}
 
-/** The inbox as ActivityInbox draws it: the toolbar, then one flat list, newest first; read rows stay dimmed. */
+/** The inbox as ActivityInbox draws it: the toolbar, then one flat list, unread above read and newest first in
+ *  each; read rows stay at a lighter title weight. */
 const NO_PICKS: readonly string[] = []
 
 function InboxPreview({
@@ -118,7 +120,8 @@ function InboxPreview({
     selection.set(picked)
     return { selection, toggleRead: noop, clear: noop }
   })
-  const shown = unreadsOnly ? INBOX_ENTRIES.filter(needsActivityInboxAttention) : INBOX_ENTRIES
+  const { ordered } = orderActivityInboxEntries(NO_ACTIVITY_INBOX_RANKS, INBOX_ENTRIES)
+  const shown = unreadsOnly ? ordered.filter(needsActivityInboxAttention) : ordered
   const pickable = shown.filter(isActivityInboxEntryNews)
   const pickedEntries = pickable.filter((entry) => picked.includes(entry.key))
   return (
@@ -269,7 +272,7 @@ export const inboxPicking = defineFixture({
   )
 })
 
-/** Unreads on: read rows are hidden, to-dos stay. */
+/** Unreads on: read outcomes are hidden; to-dos and every bot item still in Needs you stay. */
 export const inboxUnreads = defineFixture({
   width: 340,
   setup: railSetup({ body: 'agents', activity: true }),
