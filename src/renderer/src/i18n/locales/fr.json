@@ -20457,6 +20457,7 @@
           "openSettings": "Ouvrir les paramètres Artifacts",
           "sharing": "Partage…",
           "sharePublicLink": "Partager le lien public",
+          "shareAnyway": "Partager quand même",
           "publishedDescription": "Toute personne disposant de ce lien peut consulter le fichier partagé.",
           "checkingLink": "Recherche d'un lien existant…",
           "checkFailed": "Impossible de rechercher un lien existant.",
@@ -22163,6 +22164,8 @@
       "visualImageNotAnImage": "Ce n’est pas un fichier image",
       "visualImageTooLarge": "Image trop volumineuse",
       "visualImageUnavailable": "Image indisponible",
+      "visualShareImagesLeftOut_one": "{{count}} image ne peut pas figurer dans la copie partagée et s’affichera comme espace réservé : {{names}}",
+      "visualShareImagesLeftOut_other": "{{count}} images ne peuvent pas figurer dans la copie partagée et s’afficheront comme espaces réservés : {{names}}",
       "visualLoading": "Chargement de la visualisation",
       "visualOpenInNewTab": "Ouvrir dans un nouvel onglet",
       "resumeCommand": {

@@ -20309,6 +20309,7 @@
           "openSettings": "開啟成品設定",
           "sharing": "正在分享…",
           "sharePublicLink": "產生連結",
+          "shareAnyway": "仍要分享",
           "publishedDescription": "任何取得此連結的人都能檢視分享的檔案。",
           "checkingLink": "正在檢查是否已有連結…",
           "checkFailed": "無法檢查是否已有連結。",
@@ -21926,6 +21927,8 @@
       "visualImageNotAnImage": "不是圖片檔案",
       "visualImageTooLarge": "圖片太大",
       "visualImageUnavailable": "圖片無法使用",
+      "visualShareImagesLeftOut_one": "{{count}} 張圖片無法放入分享的副本，將以預留位置顯示：{{names}}",
+      "visualShareImagesLeftOut_other": "{{count}} 張圖片無法放入分享的副本，將以預留位置顯示：{{names}}",
       "visualLoading": "正在載入視覺化",
       "visualOpenInNewTab": "在新分頁中開啟",
       "queuedMessages": {

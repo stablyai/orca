@@ -21152,6 +21152,7 @@
           "openSettings": "Открыть настройки артефактов",
           "sharing": "Публикация…",
           "sharePublicLink": "Создать ссылку",
+          "shareAnyway": "Всё равно поделиться",
           "publishedDescription": "Любой, у кого есть эта ссылка, сможет просмотреть опубликованный файл.",
           "checkingLink": "Поиск существующей ссылки…",
           "checkFailed": "Не удалось проверить, существует ли ссылка.",
@@ -22958,6 +22959,8 @@
       "visualImageNotAnImage": "Это не файл изображения",
       "visualImageTooLarge": "Изображение слишком большое",
       "visualImageUnavailable": "Изображение недоступно",
+      "visualShareImagesLeftOut_one": "Изображения ({{count}}) не войдут в общую копию и будут показаны заглушками: {{names}}",
+      "visualShareImagesLeftOut_other": "Изображения ({{count}}) не войдут в общую копию и будут показаны заглушками: {{names}}",
       "visualLoading": "Загрузка визуализации",
       "visualOpenInNewTab": "Открыть в новой вкладке",
       "queuedMessages": {

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ArrowRight, Loader2, Share2 } from 'lucide-react'
-import type { ArtifactWriteRequest } from '../../../../shared/artifacts/artifacts'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -11,7 +10,11 @@ import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { ArtifactPublishedLinkPanel } from './ArtifactPublishedLinkPanel'
 import { getPublishedArtifactLink } from './artifact-published-link-client'
-import { publishArtifactFromSurface } from './artifact-publish-flow'
+import {
+  publishArtifactFromSurface,
+  type ArtifactRequestSource,
+  type PreparedArtifactRequest
+} from './artifact-publish-flow'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
 
 type PublishedLinkLookup = {
@@ -32,7 +35,7 @@ export function ArtifactPublishButton({
   onOpenChange
 }: {
   sourceKey: string
-  createRequest: () => Promise<ArtifactWriteRequest>
+  createRequest: ArtifactRequestSource
   className?: string
   /** For a toolbar whose other buttons use a different style. */
   variant?: React.ComponentProps<typeof Button>['variant']
@@ -51,6 +54,8 @@ export function ArtifactPublishButton({
   const open = controlledOpen ?? ownOpen
   const setOpen = onOpenChange ?? setOwnOpen
   const [publishing, setPublishing] = useState(false)
+  // A read whose notice the sharer has to see before it goes out.
+  const [held, setHeld] = useState<PreparedArtifactRequest | null>(null)
   const [lookupRevision, setLookupRevision] = useState(0)
   const [linkLookup, setLinkLookup] = useState<PublishedLinkLookup | null>(null)
   const lookupSequence = useRef(0)
@@ -140,7 +145,11 @@ export function ArtifactPublishButton({
     }
     setPublishing(true)
     try {
-      const result = await publishArtifactFromSurface(createRequest)
+      const confirmed = held
+      setHeld(null)
+      const result = confirmed
+        ? await publishArtifactFromSurface(async () => confirmed.request)
+        : await publishArtifactFromSurface(createRequest, setHeld)
       if (result) {
         if (lookupKey) {
           setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl: result.item.shareUrl })
@@ -159,7 +168,15 @@ export function ArtifactPublishButton({
 
   const label = t('auto.components.artifacts.ArtifactPublishButton.a4a49da6af', 'Share as artifact')
   return (
-    <Popover open={open} onOpenChange={(nextOpen) => !busy && setOpen(nextOpen)}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!busy) {
+          setHeld(null)
+          setOpen(nextOpen)
+        }
+      }}
+    >
       {anchorRef ? (
         <PopoverAnchor
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DOM refs are transiently null before mount, though Radix's virtualRef type omits that lifecycle state.
@@ -323,6 +340,20 @@ export function ArtifactPublishButton({
                 onClick={() => setLookupRevision((current) => current + 1)}
               >
                 {t('auto.components.artifacts.ArtifactPublishButton.tryAgain', 'Try again')}
+              </Button>
+            </div>
+          ) : held ? (
+            <div className="space-y-2">
+              <p className="text-xs leading-5 text-muted-foreground">{held.notice}</p>
+              <Button
+                type="button"
+                size="sm"
+                className="w-full"
+                disabled={!signedIn || !sharingEnabled || busy}
+                onClick={() => void publish()}
+              >
+                {publishing ? <Loader2 className="animate-spin" /> : <Share2 />}
+                {t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')}
               </Button>
             </div>
           ) : publishedLink ? (

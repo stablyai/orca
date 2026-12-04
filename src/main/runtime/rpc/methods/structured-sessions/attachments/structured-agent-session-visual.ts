@@ -16,6 +16,7 @@ import { readNativeChatVisualFile } from '../../../../../native-chat/conversatio
 import { readNativeChatVisualImageFile } from '../../../../../native-chat/conversation-files/native-chat-visual-image-read'
 import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
+import { resolveChatScratchSelectorFolder } from '../../../../files/chat-scratch-file-root'
 
 // Room in a reply for its fields besides the image's base64.
 const IMAGE_REPLY_FIELDS_BYTES = 512
@@ -57,7 +58,12 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
     share: SHARE_BY_SESSION,
     params: ReadVisualImageParams,
     handler: async (params, ctx): Promise<AgentSessionReadVisualImageResult> => {
-      const folder = await visualFolder(ctx, params.sessionId)
+      const folder = params.sessionId
+        ? await visualFolder(ctx, params.sessionId)
+        : ((await resolveChatScratchSelectorFolder(params.scratchFolder ?? '')) ?? {
+            ok: false as const,
+            error: 'session_not_found' as const
+          })
       if (typeof folder !== 'string') {
         return folder
       }

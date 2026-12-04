@@ -14,6 +14,7 @@ import {
   createNativeChatVisualShownPages,
   type NativeChatVisualImageCall
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-image-loading'
+import type { NativeChatVisualImageLabels } from '../../../../../../shared/native-chat/visuals/native-chat-visual-images'
 
 export type NativeChatVisualIdentity = {
   target: RuntimeClientTarget
@@ -37,12 +38,20 @@ const MAX_SHOWN_CHARS = 64 * 1024 * 1024
 
 // Raw pages as the host sent them, for revalidation; `shown` adds the image reads each last showed.
 const cache = new Map<string, NativeChatVisualDocument>()
-const shown = createNativeChatVisualShownPages<NativeChatVisualDocument>(MAX_SHOWN_CHARS, () => ({
-  not_found: translate('components.native-chat.visualImageNotFound', 'Image not found'),
-  not_an_image: translate('components.native-chat.visualImageNotAnImage', 'Not an image file'),
-  too_large: translate('components.native-chat.visualImageTooLarge', 'Image too large'),
-  unavailable: translate('components.native-chat.visualImageUnavailable', 'Image unavailable')
-}))
+/** What a placeholder says for each image that can't be shown. */
+export function nativeChatVisualImageLabels(): NativeChatVisualImageLabels {
+  return {
+    not_found: translate('components.native-chat.visualImageNotFound', 'Image not found'),
+    not_an_image: translate('components.native-chat.visualImageNotAnImage', 'Not an image file'),
+    too_large: translate('components.native-chat.visualImageTooLarge', 'Image too large'),
+    unavailable: translate('components.native-chat.visualImageUnavailable', 'Image unavailable')
+  }
+}
+
+const shown = createNativeChatVisualShownPages<NativeChatVisualDocument>(
+  MAX_SHOWN_CHARS,
+  nativeChatVisualImageLabels
+)
 const inFlight = new Map<string, Promise<NativeChatVisualReadOutcome>>()
 // A fresh read still waiting behind another; later saves join it instead of queueing their own.
 const queuedFresh = new Map<string, Promise<NativeChatVisualReadOutcome>>()
@@ -59,13 +68,17 @@ export function peekCachedNativeChatVisual(
   return shown.peek(nativeChatVisualKey(identity))
 }
 
-function imageCall(identity: NativeChatVisualIdentity): NativeChatVisualImageCall {
+/** Image reads on the chat's host, for its chat or (for a shared copy) its scratch folder. */
+export function nativeChatVisualImageCall(
+  target: RuntimeClientTarget,
+  scope: { sessionId: string } | { scratchFolder: string }
+): NativeChatVisualImageCall {
   return async (params) => {
     try {
       return await callRuntimeRpc<AgentSessionReadVisualImageResult>(
-        identity.target,
+        target,
         'agentSession.readVisualImage',
-        { sessionId: identity.sessionId, ...params },
+        { ...scope, ...params },
         { timeoutMs: READ_TIMEOUT_MS }
       )
     } catch (error) {
@@ -86,7 +99,12 @@ async function inlineImages(
     return outcome
   }
   const chat = nativeChatVisualKey({ ...identity, file: '' })
-  const document = await shown.inline(key, chat, outcome.document, imageCall(identity))
+  const document = await shown.inline(
+    key,
+    chat,
+    outcome.document,
+    nativeChatVisualImageCall(identity.target, { sessionId: identity.sessionId })
+  )
   return document === 'abandoned' ? { ok: false, reason: 'unavailable' } : { ok: true, document }
 }
 

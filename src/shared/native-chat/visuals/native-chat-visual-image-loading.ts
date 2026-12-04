@@ -172,6 +172,8 @@ export async function readNativeChatVisualImages(args: {
   call: NativeChatVisualImageCall
   previous: (src: string) => ImageLoaded | undefined
   wanted: () => boolean
+  /** The page's image budget when smaller than usual, such as a shared copy's size limit. */
+  maxBytes?: number
 }): Promise<NativeChatVisualImages | 'abandoned'> {
   const uses = new Map<string, number>()
   for (const { src } of findNativeChatVisualImageRefs(args.html)) {
@@ -180,7 +182,7 @@ export async function readNativeChatVisualImages(args: {
   const reads = new Map<string, NativeChatVisualImageRead>()
   const revisions: string[] = []
   // Charged per use, since each embeds its own copy, and for bytes fetched then refused.
-  let budget = NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES
+  let budget = Math.min(NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES, args.maxBytes ?? Infinity)
   let stopped = false
   for (const [src, count] of [...uses].slice(0, NATIVE_CHAT_VISUAL_IMAGES_MAX_COUNT)) {
     if (!args.wanted()) {

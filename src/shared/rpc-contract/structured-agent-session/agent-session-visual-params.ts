@@ -47,7 +47,10 @@ export type AgentSessionReadVisualResult =
 export const ReadVisualImageParams = lazyZodSchema(() =>
   z
     .object({
-      sessionId: SessionId,
+      // The chat whose page names the image, or its scratch folder (`path:<folder>`) for a copy
+      // of the page being shared from wherever it was opened.
+      sessionId: SessionId.optional(),
+      scratchFolder: z.string().startsWith('path:').max(4096).optional(),
       // As the page wrote it: an absolute or file: path, or one relative to the chat's folder.
       src: z.string().refine(isNativeChatVisualImageSrc, 'Invalid visual image source'),
       knownRevision: Revision.optional(),
@@ -57,6 +60,7 @@ export const ReadVisualImageParams = lazyZodSchema(() =>
       maxBytes: z.number().int().min(0).max(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES).optional()
     })
     .strict()
+    .refine((params) => (params.sessionId === undefined) !== (params.scratchFolder === undefined))
 )
 
 export type AgentSessionVisualImageReadError =
