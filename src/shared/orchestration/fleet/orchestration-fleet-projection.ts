@@ -85,13 +85,9 @@ export type FleetLiveness =
     }
   | { verdict: 'exited'; source: 'resource_release' | 'worker_stop' | 'execution_host' }
 
-/** A live turn past its model or tool silence limit. `toolReturnedAt` dates a completed tool. */
-export type FleetModelWait = {
-  since: number
-  toolReturnedAt?: number
-  kind?: 'tool-quiet'
-  toolName?: string
-}
+/** A live worker's turn is open but its model has sent nothing since `since`, past the model-wait
+ *  limit. `toolReturnedAt`: the quiet began when its last tool call returned. */
+export type FleetModelWait = { since: number; toolReturnedAt?: number }
 
 /** The structured host's verdict on a chat-mode worker, which has no terminal hook stream. */
 export type FleetSessionObservation =

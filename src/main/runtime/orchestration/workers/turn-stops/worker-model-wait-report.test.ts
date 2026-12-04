@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -83,7 +84,8 @@ describe('the model-wait notice', () => {
     const body: AgentJournalItemBody = {
       kind: 'status',
       tone: 'warning',
-      text: words,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: inject hostile saved retry text to exercise redaction after the read.
+      text: words as AgentSessionFailureSentence,
       failure: { kind: 'providerRetrying' }
     }
     const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}

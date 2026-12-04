@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -8,13 +8,65 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
+import { hostJournal } from './chat-model-wait-journal'
 
 const SESSION = testOrcaSessionId('7a1c3e55-2b8d-4f90-9c16-3d5e8f0a7b42')
 const MINUTE = 60_000
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+})
+
+it.each([256, 2560])('bounds seed invalidations across %s intervening rows', async (count) => {
+  const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  })
+  const sessions = rig.host.collaboratorsForTests().sessions
+  const { journal } = sessions.get(SESSION)!
+  setStructuredAgentSessionHost(rig.host)
+  const visit = vi.spyOn(journal.reads, 'visitItems').mockImplementationOnce(({ signal }) => {
+    return new Promise((resolve) =>
+      signal?.addEventListener('abort', () => resolve(), { once: true })
+    )
+  })
+  const release = hostJournal.observe(
+    SESSION,
+    () => {},
+    () => {}
+  )
+  onTestFinished(release)
+  const signal = visit.mock.calls[0]?.[0].signal
+  expect(signal?.aborted).toBe(false)
+
+  const body: AgentJournalItemBody = { kind: 'message', role: 'assistant', blocks: [] }
+  const publish = (revision: number, start: number, length: number) =>
+    sessions.publish(SESSION, 'commit', {
+      cursor: journal.cursor(),
+      inputChanged: false,
+      keys: [],
+      items: [],
+      inputKeys: [],
+      effects: [],
+      publication: {
+        items: Array.from({ length }, (_, offset) => {
+          const sequence = start + offset
+          return { itemId: `message-${sequence}`, body, revision, sequence, observedAt: Date.now() }
+        }),
+        cards: [],
+        receipts: []
+      }
+    })
+  publish(1, 0, count)
+  expect(signal?.aborted).toBe(false)
+  publish(2, 0, 255)
+  expect(signal?.aborted).toBe(false)
+  publish(2, 255, count - 255)
+  expect(signal?.aborted).toBe(true)
 })
 afterEach(() => {
   vi.useRealTimers()

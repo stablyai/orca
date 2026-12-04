@@ -36,6 +36,20 @@ export const WORKER_QUIET_TOOL_WAIT_MS = 15 * 60_000
 
 const LAST_SEEN_MAX_CHARS = 300
 
+export function canReportWorkerModelWait(
+  db: OrchestrationDb,
+  target: WorkerTurnStopDispatch
+): boolean {
+  const dispatchId = workerTurnStopDispatchId(target)
+  const presence = readWorkerPresence(db, dispatchId)?.presence
+  // At rest or gone, the worker's own report says what happened.
+  return (
+    (presence === undefined || presence === 'working') &&
+    !db.isWorkerStopRequested(dispatchId) &&
+    (target.kind !== 'local' || isOpen(db, dispatchId))
+  )
+}
+
 /** Ensures the coordinator was told once per stretch. */
 export function reportWorkerModelWait(
   db: OrchestrationDb,
@@ -44,25 +58,17 @@ export function reportWorkerModelWait(
   deps: WorkerTurnStopReportDeps
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  const presence = readWorkerPresence(db, dispatchId)?.presence
-  // At rest or gone, the worker's own report says what happened; a stop the coordinator asked for is no news.
-  if (
-    (presence !== undefined && presence !== 'working') ||
-    db.isWorkerStopRequested(dispatchId) ||
-    (target.kind === 'local' && !isOpen(db, dispatchId))
-  ) {
+  if (!canReportWorkerModelWait(db, target)) {
     return false
   }
   const toolName = notice.toolName ? modelWaitLastSeenLine(notice.toolName) : undefined
   const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
-  if (notice.kind !== 'retrying' && notice.onStallRecorded) {
+  if (notice.kind === 'waiting' && notice.onStallRecorded) {
     const clear = recordWorkerModelWaitStall(
       dispatchId,
-      notice.kind === 'tool-quiet'
-        ? { since, kind: 'tool-quiet', ...(toolName ? { toolName } : {}) }
-        : notice.toolReturnedAt === undefined
-          ? { since }
-          : { since, toolReturnedAt: notice.toolReturnedAt }
+      notice.toolReturnedAt === undefined
+        ? { since }
+        : { since, toolReturnedAt: notice.toolReturnedAt }
     )
     notice.onStallRecorded(clear)
   }
