@@ -268,10 +268,23 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       onBinary: (socket, bytes) => {
         this.handleWebSocketBinaryMessage(bytes, socket.ws)
       },
-      onReady: (socket) => {
+      onReady: (socket, firstPairedDevice) => {
         connectionLog.record('connected', socket)
         if (socket.transport.transport === 'direct') {
           this.authenticatedSourceRecorder.note(socket.transport.sourceClass)
+        }
+        if (firstPairedDevice) {
+          this.emitDesktopPairingNotification({
+            kind: 'device-paired',
+            deviceId: firstPairedDevice.deviceId,
+            deviceName: firstPairedDevice.name,
+            scope: firstPairedDevice.scope,
+            source:
+              socket.transport.transport === 'relay'
+                ? 'relay'
+                : (socket.transport.sourceClass ?? 'private'),
+            pairedAt: Date.now()
+          })
         }
         this.mobileRelayPairingProvider?.onDemandStateChanged?.()
         if (socket.clientCapabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY)) {

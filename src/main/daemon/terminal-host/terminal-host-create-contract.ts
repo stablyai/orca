@@ -32,6 +32,7 @@ export type CreateOrAttachOptions = {
   shellReadySupported?: boolean
   shellReadyTimeoutMs?: number
   historySeedChunks?: readonly string[]
+  historySeedAfterContent?: true
   startupIngress?: PtyStartupIngressIntent
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
@@ -51,8 +52,10 @@ export type CreateOrAttachResult = {
   isNew: boolean
   snapshot: TerminalSnapshot | null
   pid: number | null
+  rootStartedAtMs?: number
   shellState: ShellReadyState
   historySeeded?: boolean
+  historySeedShellPosition?: string
   launchAgent?: TuiAgent
   launchNote?: DaemonLaunchNote | null
   wslDistro: string | null

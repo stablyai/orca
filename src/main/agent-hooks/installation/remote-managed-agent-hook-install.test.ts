@@ -60,6 +60,7 @@ it.each([
     }
     let stopping = false
     const store = {
+      profileBornThisLoad: false,
       getSettings: () => settings,
       updateSettings: (updates: Partial<GlobalSettings>) => {
         settings = { ...settings, ...updates }
@@ -131,6 +132,14 @@ it.each([
     )
     cleanups.push(() => remote.close())
     expect((await remote.request('status.get', { probe: true }, 5000)).ok).toBe(true)
+    // A host that already used Orca holds no question, says so to no one, and takes no answer.
+    expect(await remote.request('agentHooks.openQuestion', undefined, 5000)).toMatchObject({
+      ok: true,
+      result: { open: false }
+    })
+    expect(
+      await remote.request('agentHooks.answerOpenQuestion', { choice: 'dont-ask-again' }, 5000)
+    ).toMatchObject({ ok: false })
     expect(await readFile(configFile, 'utf8')).toBe(repairedConfig)
     expect(settings.agentHookConsent).toEqual({ codex: 'declined' })
   }

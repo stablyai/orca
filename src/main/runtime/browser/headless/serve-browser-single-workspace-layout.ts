@@ -3,8 +3,8 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import {
-  loadWorkspaceLayout,
-  loadWorkspaceLayoutParts
+  loadWorkspaceLayoutParts,
+  loadWorkspaceLayoutWithoutReport
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
@@ -125,7 +125,7 @@ export function applySingleWorkspaceBrowserLayout(
 ): WorkspaceSessionState | null {
   // Shared or unplaced terminal rows may belong to another workspace; fall back to a whole load so ownership stays exact.
   if (hasSharedOrUnplacedTerminalRow(session, worktreeId)) {
-    const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
+    const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
     const applied = applyLayoutCommand(loaded.layout, command, {
       mintId: randomUUID,
       mintLeafId: randomUUID,

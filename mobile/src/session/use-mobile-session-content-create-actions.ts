@@ -182,9 +182,7 @@ export function useMobileSessionContentCreateActions(
           (tab) => tab.type === 'browser' && tab.browserPageId === createdPageId
         )
         if (publishedTab) {
-          if (pendingBrowserFocusPageIdRef.current === createdPageId) {
-            pendingBrowserFocusPageIdRef.current = null
-          }
+          pendingBrowserFocusPageIdRef.current = null
           switchSessionTabRef?.current?.(publishedTab)
           return true
         }

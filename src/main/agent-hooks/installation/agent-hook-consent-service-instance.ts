@@ -8,10 +8,12 @@ import {
   AGENT_HOOK_QUESTION_BODY,
   AGENT_HOOK_QUESTION_CHOICES,
   AGENT_HOOK_QUESTION_TITLE,
+  type AgentHookOpenQuestion,
   type AgentHookQuestion,
   type AgentHookQuestionChoice
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-question'
 import type {
+  AgentHookAnswerResult,
   ConsentServiceStore,
   createAgentHookConsentService
 } from './agent-hook-consent-service'
@@ -75,6 +77,26 @@ export async function readAgentHookQuestion(
     : { ask: false }
 }
 
+/** The question this host holds for all its agents, or none: only a host that is asked first has one. */
+export async function readAgentHookOpenQuestion(
+  store: HostStore,
+  hostId: string
+): Promise<AgentHookOpenQuestion> {
+  const service = await loadAgentHookConsentService(store, {
+    shouldHydrateShellPath: getAppEnvironment().isPackaged()
+  })
+  const question = service.openQuestion(hostId)
+  return question
+    ? {
+        open: true,
+        ...question,
+        title: AGENT_HOOK_QUESTION_TITLE,
+        body: AGENT_HOOK_QUESTION_BODY,
+        choices: AGENT_HOOK_QUESTION_CHOICES
+      }
+    : { open: false }
+}
+
 /** Applies a terminal answer. Only Install and Install for all write agent files; Not now saves nothing. */
 export async function answerAgentHookQuestion(
   store: HostStore,
@@ -85,5 +107,18 @@ export async function answerAgentHookQuestion(
     shouldHydrateShellPath: getAppEnvironment().isPackaged()
   })
   // An answer counts only while the question is still open; a stale or replayed one changes nothing.
-  return choice === 'not-now' ? [] : service.answerQuestion(agent, choice)
+  return choice === 'not-now' ? [] : ((await service.answerQuestion(choice, agent))?.statuses ?? [])
+}
+
+/** An answer to the host's question from its CLI or a connected client; null when this host is not asked. */
+export async function answerAgentHookOpenQuestion(
+  store: HostStore,
+  choice: AgentHookQuestionChoice,
+  agent?: AgentHookTarget,
+  pinned?: { hostId: string; questionId: string }
+): Promise<AgentHookAnswerResult | null> {
+  const service = await loadAgentHookConsentService(store, {
+    shouldHydrateShellPath: getAppEnvironment().isPackaged()
+  })
+  return service.answerQuestion(choice, agent, pinned, true)
 }

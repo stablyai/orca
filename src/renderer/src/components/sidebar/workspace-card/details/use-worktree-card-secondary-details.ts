@@ -233,7 +233,7 @@ export function useWorktreeCardSecondaryDetails({
     },
     [linearIssue, openTaskPage]
   )
-  // Experimental v1 draws the PR in its status lane; v2 draws reviews beside the title; Classic lists it with details.
+  // PR focused (v1) draws the PR in its status lane; v2 draws reviews beside the title; Classic lists it with details.
   const reviewInStatusLane = newCardStyle && !newCardStyleV2
   const hasDetailAttachments = newCardStyleV2
     ? getReadonlyWorkspaceAttachments(worktree).some((item) => item.type === 'issue')
