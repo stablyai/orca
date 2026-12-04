@@ -18,11 +18,7 @@ export function countProviderRelayStates(relays: ReadonlyMap<string, ProviderRel
 export class ProviderRelayCloseState {
   private closingCount = 0
   private liveClosingCount = 0
-  private treeUnproven: boolean
-
-  constructor(private readonly requireTreeProof = false) {
-    this.treeUnproven = requireTreeProof
-  }
+  private treeUnproven = false
 
   get treeCloseUnproven(): boolean {
     return this.treeUnproven || this.closingCount > 0
@@ -35,17 +31,12 @@ export class ProviderRelayCloseState {
   canRemove(wasLive: boolean, { root, tree, selfExit }: ProviderProcessCloseResult): boolean {
     return (
       root === 'exited' &&
-      (tree === 'exited' ||
-        (!this.requireTreeProof && (selfExit === true || (!wasLive && !this.treeCloseUnproven))))
+      (tree === 'exited' || selfExit === true || (!wasLive && !this.treeCloseUnproven))
     )
   }
 
-  private treeExited({ root, tree, selfExit }: ProviderProcessCloseResult): boolean {
-    return root === 'exited' && (tree === 'exited' || (!this.requireTreeProof && selfExit === true))
-  }
-
-  proveTreeExited(result: ProviderProcessCloseResult): boolean {
-    const proven = this.treeExited(result)
+  proveTreeExited({ root, tree, selfExit }: ProviderProcessCloseResult): boolean {
+    const proven = root === 'exited' && (tree === 'exited' || selfExit === true)
     this.treeUnproven ||= !proven
     return proven
   }
@@ -62,14 +53,9 @@ export class ProviderRelayCloseState {
     }
     try {
       const result = await managed.close(tree, grace === 'brief' ? { grace } : undefined)
-      if (this.treeExited(result)) {
+      if (result.root === 'exited' && (result.tree === 'exited' || result.selfExit === true)) {
         this.treeUnproven = false
-      } else if (
-        this.requireTreeProof ||
-        wasLive ||
-        this.treeUnproven ||
-        this.liveClosingCount > 0
-      ) {
+      } else if (wasLive || this.treeUnproven || this.liveClosingCount > 0) {
         this.treeUnproven = true
       }
       return result

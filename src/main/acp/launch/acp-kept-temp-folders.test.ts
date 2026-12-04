@@ -1,9 +1,18 @@
+import { EventEmitter } from 'node:events'
 import { access, chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-relay-protocol'
+import { ProviderRelayHost } from '../../daemon/provider-relay/provider-relay-host'
+import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import type {
+  ProviderProcessCloseResult,
+  ProviderProcessTree
+} from '../../provider-process/provider-process-close'
 import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
 import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
@@ -467,6 +476,191 @@ describe('acp-kept-temp-folders', () => {
       expect(result.removed).toBe(totalFolders)
       // Strictly O(D): at most 1 listing RPC per daemon instance, regardless of 100 vs 1,000 folders.
       expect(listInstance).toHaveBeenCalledTimes(daemonInstances.length)
+    }
+  })
+
+  it('settles a fenced child that exits on its own before its first close across close, retention, sweep, and daemon idle', async () => {
+    const dataDirectory = await makeTempDir('orca-kept-temp-natural-exit-')
+    const runtimeDir = await makeTempDir('orca-kept-temp-natural-runtime-')
+    const processes: { finishNaturally: () => void }[] = []
+    const host = new ProviderRelayHost({
+      runtimeDir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      daemonInstance: 'natural-exit-start',
+      platform: 'linux',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: runtimeDir,
+        spawn: () => {
+          const child = Object.assign(new EventEmitter(), {
+            pid: 51_510 + processes.length,
+            stdin: new PassThrough(),
+            stdout: new PassThrough(),
+            stderr: new PassThrough(),
+            kill: () => true,
+            ready: Promise.resolve()
+          })
+          type ExitEvent = {
+            code: number | null
+            signal: NodeJS.Signals | null
+            processless: boolean
+          }
+          const listeners: ((exit: ExitEvent) => void)[] = []
+          let exited = false
+          let resolveExit = (): void => {}
+          const exitPromise = new Promise<void>((resolve) => {
+            resolveExit = resolve
+          })
+          const finishNaturally = (): void => {
+            if (exited) {
+              return
+            }
+            exited = true
+            child.stdout.end()
+            for (const listener of listeners) {
+              listener({ code: 0, signal: null, processless: false })
+            }
+            resolveExit()
+          }
+          processes.push({ finishNaturally })
+          const managed = {
+            child,
+            supervised: false,
+            processless: false,
+            get rootVerdict() {
+              return exited ? 'exited' : 'live'
+            },
+            get rootExitObserved() {
+              return exited
+            },
+            lastCloseResult: null,
+            get exitStatus() {
+              return exited ? { code: 0, signal: null, processless: false } : null
+            },
+            exitPromise,
+            executableMissing: false,
+            spawnAbsence: null,
+            stderrTail: () => '',
+            onExit: (listener: (exit: ExitEvent) => void) => {
+              listeners.push(listener)
+            },
+            terminateTree: async () => ({ root: 'exited', tree: 'exited' }),
+            close: async (tree?: ProviderProcessTree): Promise<ProviderProcessCloseResult> => {
+              await tree?.capture()
+              const verdict = tree ? await tree.reap() : 'exited'
+              finishNaturally()
+              return { root: 'exited', tree: verdict }
+            },
+            closeWriter: async (): Promise<ProviderProcessCloseResult> => ({
+              root: 'exited',
+              tree: 'exited'
+            })
+          }
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ProviderRelay reads only these ManagedProviderProcess members.
+          return managed as unknown as ManagedProviderProcess
+        },
+        reaper: (child, deps) => createClaudeChildTreeReaper(child, { ...deps, platform: 'linux' })
+      })
+    })
+    const client = fakeDaemonClient('natural-exit-start', 1001, 1_000, async (type, payload) => {
+      if (type !== 'relayList') {
+        throw new Error(`Unexpected daemon request: ${type}`)
+      }
+      const record = typeof payload === 'object' && payload !== null ? payload : {}
+      const relayIds =
+        'relayIds' in record && Array.isArray(record.relayIds)
+          ? record.relayIds.filter((id): id is string => typeof id === 'string')
+          : undefined
+      const spawnFenceProof = 'spawnFenceProof' in record && record.spawnFenceProof === true
+      return {
+        daemonInstance: 'natural-exit-start',
+        ...host.list(relayIds, undefined, spawnFenceProof)
+      }
+    })
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const reservation = await reserveAcpKeptTempFolder(client, {
+        dataDirectory,
+        agent: 'antigravity'
+      })
+      expect(reservation).not.toBeNull()
+      const root = await acpKeptTempRoot(dataDirectory, 'antigravity')
+      tempDirs.push(root)
+      const firstSpawn = await host.spawn(
+        {
+          command: '/usr/bin/agy',
+          args: ['acp'],
+          cwd: reservation!.folder.path,
+          env: {},
+          ownerExecutable: '/usr/local/bin/orca-provider-exec',
+          spawnFence: reservation!.spawnFence
+        },
+        reservation!.chatKey,
+        undefined,
+        'antigravity'
+      )
+      expect('relayId' in firstSpawn).toBe(true)
+      if (!('relayId' in firstSpawn)) {
+        return
+      }
+      await reservation!.folder.removeIfProvenExited(false)
+      // Child exits naturally before its first close(), so the reaper never captured while live.
+      processes[0]!.finishNaturally()
+      await new Promise((resolve) => setImmediate(resolve))
+      const listed = host.list().relays
+      expect(listed).toHaveLength(1)
+      expect(listed[0]?.exit).toEqual({ code: 0, signal: null })
+      expect(listed[0]?.treeCloseUnproven).toBeUndefined()
+
+      clock.mockReturnValue(reservation!.spawnFence.deadlineAtMs)
+      await expect(
+        sweepAcpKeptTempRoot(root, {
+          listClients: async () => [client],
+          listInstance: async () => ({
+            daemonInstance: 'natural-exit-start',
+            ...host.list(undefined, undefined, true)
+          })
+        })
+      ).resolves.toEqual({ scanned: 1, removed: 1, preserved: 0 })
+      expect(await exists(reservation!.folder.path)).toBe(false)
+
+      await expect(host.close(firstSpawn.relayId, undefined)).resolves.toBe(true)
+      expect(host.list().relays).toEqual([])
+      expect(host.idle()).toBe(true)
+
+      // A second naturally-exiting fenced relay without host.close() clears on retention expiry.
+      const secondSpawn = await host.spawn(
+        {
+          command: '/usr/bin/agy',
+          args: ['acp'],
+          cwd: runtimeDir,
+          env: {},
+          ownerExecutable: '/usr/local/bin/orca-provider-exec',
+          spawnFence: {
+            instance: 'natural-exit-start',
+            deadlineAtMs: reservation!.spawnFence.deadlineAtMs + 60_000
+          }
+        },
+        'acp-shared:antigravity:natural-retention',
+        undefined,
+        'antigravity'
+      )
+      expect('relayId' in secondSpawn).toBe(true)
+      processes[1]!.finishNaturally()
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(host.idle()).toBe(false)
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+      expect(host.list().relays).toEqual([])
+      expect(host.idle()).toBe(true)
+    } finally {
+      vi.useRealTimers()
+      clock.mockRestore()
+      await host.dispose()
     }
   })
 })

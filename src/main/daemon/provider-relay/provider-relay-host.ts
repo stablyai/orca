@@ -136,7 +136,7 @@ export class ProviderRelayHost {
         platform: this.platform,
         inheritedEnv: {},
         ownerExecutable: spec.ownerExecutable,
-        ...providerRelayProcessOptions(this.platform, Boolean(spec.spawnFence)),
+        ...providerRelayProcessOptions(this.platform),
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
@@ -149,7 +149,6 @@ export class ProviderRelayHost {
       chatKey,
       agent: typeof agent === 'string' && agent.length <= MAX_CHAT_KEY_CHARS ? agent : null,
       managed,
-      requireTreeProof: Boolean(spec.spawnFence),
       // A command the agent moved to its own process group must not outlive a close.
       tree: reaper(managed.child, {
         site: 'daemon-provider-relay-close',
