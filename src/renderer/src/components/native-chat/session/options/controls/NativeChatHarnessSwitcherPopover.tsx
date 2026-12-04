@@ -23,11 +23,12 @@ import { nativeChatSessionOptionActionLabel } from '../../../../../../../shared/
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { NativeChatHarnessAgentModelPane } from './NativeChatHarnessAgentModelPane'
+import { HarnessPaneStatus } from './HarnessPaneStatus'
 import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
-import { usePaneSearchQuery } from './native-chat-harness-switcher-opening'
+import { opensOnSessionList, usePaneSearchQuery } from './native-chat-harness-switcher-opening'
 import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
 import {
   buildHarnessSwitcherChatEntries,
@@ -107,6 +108,11 @@ function HarnessSwitcherBody({
   const showingLiveActive = currentPaneAgent === harnessSwitch.activeAgent
   // Any pane change (rail, search pick, Cancel) remounts the input empty; the query clears with it.
   const [searchQuery, setSearchQuery] = usePaneSearchQuery(currentPaneAgent)
+  // The live chat lists its session's own models while the launch catalog is unread, empty or unknown.
+  const liveFromSession =
+    showingLiveActive && model.kind.type === 'select' && opensOnSessionList(false, paneEntry)
+  // A picked agent not listed yet never shows the running agent's controls under it.
+  const pickUnlisted = !paneEntry && !showingLiveActive
   const refused = () => {
     if (isTuiAgent(harnessSwitch.selectedAgent)) {
       onSelectPane(harnessSwitch.selectedAgent)
@@ -167,14 +173,17 @@ function HarnessSwitcherBody({
         }
         return
       }
-      // A refusal keeps the picker open.
-      void harnessSwitch.switchTo(result.entry.agent, picked, result.model.label).then((ok) => {
-        if (!ok) {
-          refused()
-        } else if (close) {
-          onClose()
-        }
-      })
+      // A search pick edits the staged choices rather than replacing them; a refusal keeps it open.
+      const staged = stagedHarnessSwitchOptions(result.entry.agent, harnessSwitch)
+      void harnessSwitch
+        .switchTo(result.entry.agent, { ...staged, ...picked }, result.model.label)
+        .then((ok) => {
+          if (!ok) {
+            refused()
+          } else if (close) {
+            onClose()
+          }
+        })
     },
     onPickAgent: (entry, close) => {
       selectRailAgent(entry.agent)
@@ -206,7 +215,9 @@ function HarnessSwitcherBody({
           paneRef={railPane.paneRef}
         />
       ) : null}
-      {!paneEntry ? (
+      {pickUnlisted ? (
+        frame(<HarnessPaneStatus />)
+      ) : !paneEntry || liveFromSession ? (
         <>
           {frame(
             model.kind.type === 'select' && !model.action ? (
@@ -284,7 +295,11 @@ function HarnessSwitcherBody({
           onClose={onClose}
         />
       )}
-      {paneEntry && showingLiveActive && liveModelPane && extraOptions.length > 0 ? (
+      {paneEntry &&
+      !liveFromSession &&
+      showingLiveActive &&
+      liveModelPane &&
+      extraOptions.length > 0 ? (
         <NativeChatSessionOptionRows
           options={extraOptions}
           shownReason={null}

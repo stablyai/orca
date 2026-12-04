@@ -387,3 +387,34 @@ it("returns a refused model click to the saved pick's checked row", async () => 
   })
   expect(commitOf(commits.at(-1) ?? '').highlighted).toBe('GPT-6.2-Sol')
 })
+
+it("never shows the running agent's controls under a pick that isn't listed", () => {
+  render(
+    <Harness
+      onCommitRows={noop}
+      entries={[entry('claude', 'Claude')]}
+      picked={{ agent: 'codex', model: 'GPT-6.2-Sol' }}
+    />
+  )
+  expect(screen.queryByText('Loading models…')).not.toBeNull()
+  expect(screen.queryByRole('option', { name: /Sonnet 5\.5/ })).toBeNull()
+})
+
+it('keeps a staged level when a search pick names only another model of that agent', async () => {
+  const onSwitch = vi.fn()
+  render(
+    <Harness
+      onCommitRows={noop}
+      onSwitch={onSwitch}
+      picked={{ agent: 'codex', model: 'GPT-6.2-Sol', effort: 'high' }}
+    />
+  )
+  const search = screen.getByPlaceholderText('Search all models and agents…')
+  await act(async () => {
+    fireEvent.change(search, { target: { value: 'GPT-6.1 Terra' } })
+  })
+  await act(async () => {
+    fireEvent.keyDown(search, { key: 'Enter' })
+  })
+  expect(onSwitch).toHaveBeenCalledWith('codex', { model: 'GPT-6.1 Terra', effort: 'high' })
+})
