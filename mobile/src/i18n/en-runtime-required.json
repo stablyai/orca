@@ -185,7 +185,6 @@
       "codexAsk": "Codex sandbox: read-only until a request is approved.",
       "codexNoSandbox": "No Codex sandbox.",
       "codexOwnSandbox": "Codex uses its configured sandbox.",
-      "confirm": "Give access",
       "confirmApproveMany": "They can approve its prompts",
       "confirmApproveOne": "{{person}} can approve its prompts",
       "confirmComputer": "Run commands and change files",
@@ -203,7 +202,6 @@
       "controlNone": "Anyone you add can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
       "controlOne": "{{person}} can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
       "decideFailed": "Couldn’t save your answer. Try again.",
-      "decline": "Decline",
       "descriptionOne": "{{person}} will be able to ask {{name}} from {{place}} and, through it, work on {{computer}} as you: run commands, open and change files, use your connected accounts, and approve its requests.",
       "executionComputer": "the computer this agent runs on",
       "fixAsk": "Start new conversations in Ask for approval",
@@ -256,7 +254,6 @@
       "titleMany": "Give {{count}} people access to {{name}}?",
       "titleOne": "Give {{person}} access to {{name}}?",
       "trust": "Add only people you’d trust at your keyboard.",
-      "undo": "Undo",
       "whatTheyCanDo": "What {{person}} can do",
       "whoCanAsk": "Who can ask {{name}}",
       "whoeverAskedApproves": "If it asks, whoever asked can approve.",
@@ -437,6 +434,9 @@
       "folderItems_other": "{{count}} items"
     },
     "items": {
+      "activity": {
+        "startedAfterActor": "started:"
+      },
       "needYouCount_one": "{{count}} item needs you",
       "needYouCount_other": "{{count}} items need you",
       "pill": {
@@ -975,6 +975,10 @@
     "goal": {
       "checks_one": "{{count}} check",
       "checks_other": "{{count}} checks"
+    },
+    "lookAroundOff": {
+      "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
     },
     "mcp": {
       "status": {

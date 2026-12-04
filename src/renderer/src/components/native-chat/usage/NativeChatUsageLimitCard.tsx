@@ -128,10 +128,12 @@ export function NativeChatUsageLimitCard({
     accountBackAt ?? Infinity,
     accountRecovery?.validUntil ?? Infinity
   )
+  // An untimed forecast expires on the next read; it does not own a timer.
   const accountResetPassed = useUsageLimitContinueClock(
     phase !== 'ready' && !scheduled && Number.isFinite(accountWaitEndsAt)
       ? accountWaitEndsAt
-      : undefined
+      : undefined,
+    accountBackAt !== undefined
   )
   const limitedAccount =
     view.usageLimitLimitedAccount ??
@@ -139,11 +141,7 @@ export function NativeChatUsageLimitCard({
       ? accountRecovery.currentLabel
       : undefined)
   // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
-  useUsageLimitLocalDay(
-    phase === 'waiting' ||
-      (phase === 'unknown' &&
-        (scheduled !== null || (!accountResetPassed && accountBackAt !== undefined)))
-  )
+  useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))
   const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
   const manualToday = manualAt === undefined ? true : isUsageLimitResetToday(manualAt)
   const autoCopyKey = autoToday

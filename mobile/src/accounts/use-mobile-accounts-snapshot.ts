@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import { normalizeProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
 import { AccountsSnapshotError, decodeAccountsSnapshot } from './accounts-snapshot'
@@ -6,7 +6,8 @@ import type { AccountsSnapshot } from './accounts-snapshot'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { holdsRestoredHostQueryData } from '../query/host-query-persistence'
 import { useHostQuery } from '../query/host-query'
-import { useHostSettingsChangeSignal } from '../query/settings-change-signal'
+import { useHostEventStreamReady } from '../query/host-event-router'
+import { HostSettingsChangeEventsContext } from '../query/settings-query-signal'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
@@ -39,7 +40,11 @@ export function useMobileAccountsSnapshot({
   const t = useMobileTranslation()
   const queryClient = useQueryClient()
   const { data, dataUpdatedAt } = useQuery(accountsSnapshotOptions(hostId))
-  const orderSignalled = useHostSettingsChangeSignal(hostId, client)
+  const settingsEventsSupported = useContext(HostSettingsChangeEventsContext)
+  const orderSignalled = useHostEventStreamReady(
+    settingsEventsSupported ? hostId : undefined,
+    settingsEventsSupported ? client : null
+  )
   const {
     data: savedOrder,
     dataUpdatedAt: orderReadAt,

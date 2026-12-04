@@ -151,7 +151,11 @@ export async function initializeAcpStructuredSession(
                 cwd,
                 mcpServers: launch.mcpServers ?? [],
                 sessionId: resume.sessionId,
-                ...acpSessionStartMeta(spec, meta),
+                ...acpSessionStartMeta(
+                  spec,
+                  meta,
+                  sessionMetaRefused ? undefined : launch.resumeSessionMeta
+                ),
                 ...setup
               },
               acceptSession
@@ -245,6 +249,8 @@ export async function initializeAcpStructuredSession(
     agentName,
     reopen: started.kind !== 'new',
     wanted: acquire.permissionMode,
+    launchVersion: launch.version,
+    agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
   // A load restores the conversation's own model, so only a new session runs the launch choice.

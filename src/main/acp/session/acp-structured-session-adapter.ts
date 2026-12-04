@@ -1,3 +1,4 @@
+import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 import { readAgyQuotaLaunch, witnessAgyQuotaPrompt } from './acp-antigravity-quota-witness'
 
@@ -51,6 +52,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
+  private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
   /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {
@@ -58,6 +60,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
+    this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
   }
 
   generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
@@ -89,7 +92,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         { ...input, signal: attempt.signal },
         attempt,
         this.now,
-        this.graceMs
+        this.graceMs,
+        this.sharedServers
       )
     } catch (error) {
       throw acpAcquireFailure(error)
@@ -315,8 +319,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   }
 
   acknowledgeSessionRelease = (sessionId: string): void => {
-    const session = this.children.sessions.get(sessionId)
-    if (session?.ended) {
+    if (this.children.sessions.get(sessionId)?.ended) {
       this.children.sessions.delete(sessionId)
     }
   }
@@ -343,14 +346,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children.starts.failedSessionIds().includes(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId, false)
 
-  async closeAll(): Promise<void> {
-    this.children.endings.clear()
-    await this.children.closeAll([
-      this.atRestCommands?.closeAll?.(),
-      this.copies.closeAll(),
-      this.textTasks.closeAll()
-    ])
-  }
+  closeAll = (): Promise<void> =>
+    sharedPool.closeAdapterWithSharedServers(
+      this.children,
+      [this.atRestCommands?.closeAll?.(), this.copies.closeAll(), this.textTasks.closeAll()],
+      this.sharedServers
+    )
 
   private readonly now = (): number => (this.deps.now ?? Date.now)()
 }

@@ -23,6 +23,25 @@ export type AntigravityAccountLogin = {
   vault: AntigravityAccountVault
   current: AntigravityNativeCredential | null
 }
+
+export async function writeAntigravitySelectionCredential(
+  backend: AntigravityCredentialBackend,
+  selected: StoredAntigravityAccount,
+  current: AntigravityNativeCredential | null,
+  wrote?: () => void,
+  beforeWrite?: () => void
+): Promise<void> {
+  try {
+    await backend.write(selected.credentials, current?.contents ?? null, beforeWrite)
+  } catch (error) {
+    if (error instanceof Error && 'published' in error && error.published === true) {
+      wrote?.()
+    }
+    throw error
+  }
+  wrote?.()
+}
+
 export function requireVerifiedLogin(result: AntigravityAccountLogin): AntigravityAccountLogin {
   if (result.vault.pendingAutomaticSelection) {
     throw new Error('Antigravity account switching could not be verified; refresh before retrying.')

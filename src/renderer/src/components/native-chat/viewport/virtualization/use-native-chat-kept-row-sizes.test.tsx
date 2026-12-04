@@ -4,12 +4,18 @@ import { Activity, useRef } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
+import { bumpMermaidViewEpoch } from '@/components/editor/diagrams/mermaid-view-epoch'
 import {
   measureNativeChatRowElement,
+  mermaidDiagramCountChanged,
   syncVirtualizerKeptRowSizesOnSwap,
   useNativeChatKeptRowSizesEffects,
   type KeptRowSizes
 } from './use-native-chat-kept-row-sizes'
+import {
+  MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS,
+  useNativeChatRetiredMeasurements
+} from './use-native-chat-retired-measurements'
 
 type FakeVirtualizer = {
   itemSizeCache: Map<VirtualItem['key'], number>
@@ -22,6 +28,10 @@ type FakeVirtualizer = {
   indexFromElement: (el: Element) => number
   getVirtualItems: () => VirtualItem[]
   measure: ReturnType<typeof vi.fn>
+  takeSnapshot: () => VirtualItem[]
+  getTotalSize: () => number
+  resizeItem: ReturnType<typeof vi.fn>
+  scrollToOffset: ReturnType<typeof vi.fn>
   setVirtualItems: (next: VirtualItem[]) => void
 }
 
@@ -65,10 +75,33 @@ function createFakeVirtualizer(initialItems: VirtualItem[]): FakeVirtualizer {
     measure: vi.fn(() => {
       itemSizeCache.clear()
     }),
+    takeSnapshot: () => currentItems.slice(),
+    getTotalSize: () => 0,
+    resizeItem: vi.fn(),
+    scrollToOffset: vi.fn(),
     setVirtualItems(next: VirtualItem[]) {
       currentItems = next
     }
   }
+}
+
+function RetiredHarness({
+  itemKeys,
+  virtualizer,
+  transcriptKey
+}: {
+  itemKeys: readonly string[]
+  virtualizer: FakeVirtualizer
+  transcriptKey: string
+}): null {
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  useNativeChatRetiredMeasurements({
+    itemKeys,
+    scrollRef,
+    virtualizer: asVirtualizer(virtualizer),
+    transcriptKey
+  })
+  return null
 }
 
 function Harness({
@@ -300,4 +333,67 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
       }
     }
   )
+
+  it('drops Mermaid diagram changes when the virtualizer swaps transcripts', () => {
+    const chatARows = [makeItem(0, 'a0', 80)]
+    const chatBRows = [makeItem(0, 'b0', 120)]
+    const virtualizer = createFakeVirtualizer(chatARows)
+    const handle = asVirtualizer(virtualizer)
+    const keepRows = vi.fn()
+    const renderChat = (transcriptKey: string, rows: VirtualItem[]): React.JSX.Element => (
+      <Harness
+        virtualizer={virtualizer}
+        transcriptKey={transcriptKey}
+        kept={{ width: 800, rows }}
+        keepRows={keepRows}
+        virtualItems={rows}
+      />
+    )
+
+    const { rerender } = render(renderChat('chat-a', chatARows))
+    const rowEl = document.createElement('div')
+    rowEl.setAttribute('data-index', '0')
+    measureNativeChatRowElement(rowEl, makeResizeEntry(80), handle)
+    rowEl.innerHTML = '<div class="mermaid-block"><svg></svg></div>'
+    bumpMermaidViewEpoch()
+    measureNativeChatRowElement(rowEl, makeResizeEntry(320), handle)
+    expect(mermaidDiagramCountChanged(handle, 'a0')).toBe(true)
+
+    virtualizer.setVirtualItems(chatBRows)
+    rerender(renderChat('chat-b', chatBRows))
+    expect(mermaidDiagramCountChanged(handle, 'a0')).toBe(false)
+  })
+
+  it('prunes retired row keys from the Mermaid tracker on compaction while retaining active ones', () => {
+    const rows = [makeItem(0, 'keep-0', 80), makeItem(1, 'retired-0', 80)]
+    const virtualizer = createFakeVirtualizer(rows)
+    const handle = asVirtualizer(virtualizer)
+
+    for (const row of rows) {
+      const el = document.createElement('div')
+      el.setAttribute('data-index', String(row.index))
+      measureNativeChatRowElement(el, makeResizeEntry(80), handle)
+      el.innerHTML = '<div class="mermaid-block"><svg></svg></div>'
+      bumpMermaidViewEpoch()
+      measureNativeChatRowElement(el, makeResizeEntry(320), handle)
+    }
+    expect(mermaidDiagramCountChanged(handle, 'keep-0')).toBe(true)
+    expect(mermaidDiagramCountChanged(handle, 'retired-0')).toBe(true)
+
+    const initialKeys = [
+      'keep-0',
+      'retired-0',
+      ...Array.from({ length: MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS - 1 }, (_, i) => `old-${i}`)
+    ]
+    const { rerender } = render(
+      <RetiredHarness itemKeys={initialKeys} virtualizer={virtualizer} transcriptKey="chat-a" />
+    )
+    rerender(
+      <RetiredHarness itemKeys={['keep-0']} virtualizer={virtualizer} transcriptKey="chat-a" />
+    )
+
+    expect(virtualizer.measure).toHaveBeenCalledTimes(1)
+    expect(mermaidDiagramCountChanged(handle, 'retired-0')).toBe(false)
+    expect(mermaidDiagramCountChanged(handle, 'keep-0')).toBe(true)
+  })
 })

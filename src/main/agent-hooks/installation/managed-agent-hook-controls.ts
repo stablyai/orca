@@ -14,7 +14,6 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
-import { getHookConfigFailure } from './configuration/hook-config-failure'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
   MANAGED_AGENT_HOOK_INSTALLERS,
@@ -26,10 +25,7 @@ import {
 } from './managed-agent-hook-registry'
 
 type ManagedHookSettings = Partial<
-  Pick<
-    GlobalSettings,
-    'agentCmdOverrides' | 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookConsent'
-  >
+  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
 > | null
 
 type InstallOptions = {
@@ -73,8 +69,7 @@ function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallSt
     state: 'error',
     configPath: '',
     managedHooksPresent: false,
-    detail: error instanceof Error ? error.message : String(error),
-    ...getHookConfigFailure(error)
+    detail: error instanceof Error ? error.message : String(error)
   }
 }
 

@@ -48,12 +48,14 @@ import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
 export function AntigravityAccountsSection({
   owner,
   accountSwitchingEnabled,
+  reorderEnabled,
   target,
   label,
   ownerPlatform
 }: {
   owner: RuntimeClientTarget
   accountSwitchingEnabled: boolean
+  reorderEnabled: boolean
   target: AntigravityAccountTarget
   label: string
   ownerPlatform?: string | null
@@ -74,7 +76,7 @@ export function AntigravityAccountsSection({
   const ownerKind = owner.kind
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
   const remoteCanReorder = useRuntimeEnvironmentCapability(
-    accountSwitchingEnabled && state && state.accounts.length > 1 ? environmentId : null,
+    reorderEnabled && state && state.accounts.length > 1 ? environmentId : null,
     ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY
   )
   const windowsHost = ownerPlatform === 'win32' && target.runtime === 'host'
@@ -304,7 +306,7 @@ export function AntigravityAccountsSection({
           windowsHost={windowsHost}
           run={(action, accountId) => void run(action, accountId)}
           reorder={
-            accountSwitchingEnabled && (ownerKind === 'local' || remoteCanReorder)
+            reorderEnabled && (ownerKind === 'local' || remoteCanReorder)
               ? (ids) => void run('Reorder', ids)
               : undefined
           }

@@ -17,6 +17,7 @@ import {
   antigravityAccountState,
   antigravityLoginMatches,
   refreshSavedAntigravityLogin,
+  type AntigravityLoginView,
   type AntigravityQuietRead
 } from './native-account-login-view'
 import {
@@ -31,6 +32,7 @@ import {
   type AntigravityCredentialBackend,
   reconcilePendingAntigravitySelection,
   requireVerifiedLogin,
+  writeAntigravitySelectionCredential,
   type AntigravitySelectionGuard
 } from './native-account-selection-commit'
 
@@ -89,13 +91,7 @@ export class AntigravityAccountService {
 
   private async listKeychainLogin(fingerprint: string, persist: boolean) {
     const vault = await this.store.read()
-    const login = await this.logins.listed(vault, fingerprint, persist)
-    return antigravityAccountState(
-      orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
-      login,
-      Boolean(this.launchRestore),
-      this.now()
-    )
+    return this.summary(vault, await this.logins.listed(vault, fingerprint, persist))
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
@@ -266,8 +262,7 @@ export class AntigravityAccountService {
   ) {
     const switching = !current || !this.matches(selected, current)
     if (switching) {
-      await this.backend.write(selected.credentials, current?.contents ?? null, beforeWrite)
-      wrote?.()
+      await writeAntigravitySelectionCredential(this.backend, selected, current, wrote, beforeWrite)
     }
     const { current: readback, fingerprint } = await this.logins.read()
     this.logins.note(fingerprint, readback)
@@ -318,7 +313,10 @@ export class AntigravityAccountService {
   }
 
   private state({ vault, current }: AntigravityAccountLogin): AntigravityAccountState {
-    const login = current ? this.logins.view(vault, current) : null
+    return this.summary(vault, current ? this.logins.view(vault, current) : null)
+  }
+
+  private summary(vault: AntigravityAccountVault, login: AntigravityLoginView | 'unread' | null) {
     return antigravityAccountState(
       orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
       login,

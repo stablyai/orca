@@ -174,12 +174,16 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
       return
     }
-    const principal = devicePrincipalOf(device)
+    const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
     if (this.stagedReplies.answerRead(request, device.deviceId, reply)) {
       return
     }
     // Use authenticated scope for dispatcher permissions, never request scope.
-    const callerScope = callerScopeOf(device)
+    const transport = authenticatedSocket?.transport
+    const callerScope = callerScopeOf(
+      device,
+      transport?.transport === 'direct' && transport.hasUpgradeOrigin === true
+    )
 
     // Relay bypasses local dispatcher checks; admit only mobile-allowlisted methods.
     if (device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)) {
@@ -266,7 +270,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           authenticatedSocket && this.deviceRegistry
             ? {
                 registerDeviceKey: (params) =>
-                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params),
+                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params, () =>
+                    this.announcePairedDevicesChanged()
+                  ),
                 exchangePairingTicket: (params) =>
                   exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params),
                 ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)

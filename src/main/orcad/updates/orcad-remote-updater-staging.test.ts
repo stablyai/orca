@@ -517,8 +517,12 @@ async function extractedRelease(
   }
 }
 
-const answer = (fullVersion: string): string =>
-  `printf '{"type":"orca_profile_state_ready","nonce":"%s","runtime":"node","runtimeVersion":"${NODE_VERSION}","artifactVersion":"${fullVersion}","sqliteVersion":"3.0.0","revision":1,"liveDaemonProtocols":[9001],"daemonProtocol":{"protocolVersion":9001,"previousProtocolVersions":[]}}\\n' "$3"`
+/** What a candidate prints; `commit` is the declaration a build makes only if it waits for its cutover's commit. */
+const answer = (
+  fullVersion: string,
+  commit = '"candidateCommit":{"supervisorIpc":"1","heldIngress":true},'
+): string =>
+  `printf '{"type":"orca_profile_state_ready","nonce":"%s","runtime":"node","runtimeVersion":"${NODE_VERSION}","artifactVersion":"${fullVersion}","sqliteVersion":"3.0.0","revision":1,${commit}"liveDaemonProtocols":[9001],"daemonProtocol":{"protocolVersion":9001,"previousProtocolVersions":[]}}\\n' "$3"`
 
 function stage(
   profile: Profile,
@@ -605,6 +609,30 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
       })
     ).rejects.toMatchObject({ name: 'AbortError' })
   })
+
+  it.each([
+    ['predates the commit protocol', ''],
+    [
+      'speaks another supervisor protocol',
+      '"candidateCommit":{"supervisorIpc":"0","heldIngress":true},'
+    ],
+    ['does not hold agent work', '"candidateCommit":{"supervisorIpc":"1","heldIngress":false},']
+  ])(
+    'refuses a healthy release that %s, before anything can ask for a restart',
+    async (_name, commit) => {
+      const profile = await makeProfile()
+      await profile.slot(C, sha('c'))
+      await profile.record(C, null)
+
+      await expect(
+        stage(profile, await extractedRelease(profile, D, answer(D, commit)))
+      ).rejects.toThrow(/does not support supervised updates/)
+
+      expect(existsSync(profile.slotDir(D))).toBe(false)
+      expect(existsSync(join(profile.remoteRoot, 'orcad-pending-activation.json'))).toBe(false)
+      expect(existsSync(profile.slotDir(C))).toBe(true)
+    }
+  )
 
   it('stops a blocked preflight on cancel, leaves no lock behind, and stages on retry', async () => {
     const profile = await makeProfile()

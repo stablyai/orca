@@ -5,8 +5,33 @@
  */
 export function installBrowserPasskeyRequestWatch(
   report: (pending: boolean) => void,
-  mayAskSystem: () => boolean
+  mayAskSystem: () => boolean,
+  supportsSystemPasskeys: boolean
 ): () => void {
+  // Chromium reports hybrid QR and conditional UI as supported even when Electron has no UI for them.
+  if (!supportsSystemPasskeys && typeof PublicKeyCredential !== 'undefined') {
+    const pkc: {
+      isConditionalMediationAvailable?: () => Promise<boolean>
+      getClientCapabilities?: () => Promise<Record<string, boolean>>
+    } = PublicKeyCredential
+    if (typeof pkc.isConditionalMediationAvailable === 'function') {
+      pkc.isConditionalMediationAvailable = () => Promise.resolve(false)
+    }
+    if (typeof pkc.getClientCapabilities === 'function') {
+      const originalCapabilities = pkc.getClientCapabilities
+      pkc.getClientCapabilities = async function () {
+        const capabilities = await originalCapabilities.call(pkc)
+        return {
+          ...capabilities,
+          hybridTransport: false,
+          conditionalGet: false,
+          conditionalCreate: false,
+          immediateGet: false,
+          passkeyPlatformAuthenticator: Boolean(capabilities.userVerifyingPlatformAuthenticator)
+        }
+      }
+    }
+  }
   // Insecure documents have no credentials API.
   if (typeof CredentialsContainer === 'undefined') {
     return () => {}
