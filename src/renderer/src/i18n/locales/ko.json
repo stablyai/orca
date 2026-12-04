@@ -14485,6 +14485,10 @@
           "shownPluginCount_one": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "shownPluginCount_other": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "samePublisher": "{{value0}}(으)로 등록된 다른 플러그인"
+        },
+        "CopilotAccountsSection": {
+          "ghMismatch": "GitHub CLI에 @{{ghLogin}} 계정으로 로그인되어 있습니다. @{{copilotLogin}} 계정의 Copilot CLI 캐시를 사용합니다.",
+          "staleUsage": "마지막으로 확인된 사용량입니다. 최신 새로 고침에 실패했습니다({{reason}})"
         }
       },
       "right": {

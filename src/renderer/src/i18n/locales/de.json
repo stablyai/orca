@@ -15245,6 +15245,10 @@
           "shownPluginCount_one": "{{count}} passendes Plugin angezeigt, einschließlich dieses Plugins",
           "shownPluginCount_other": "{{count}} passende Plugins angezeigt, einschließlich dieses Plugins",
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
+        },
+        "CopilotAccountsSection": {
+          "ghMismatch": "GitHub CLI ist als @{{ghLogin}} angemeldet. Verwendet wird der Copilot-CLI-Cache für @{{copilotLogin}}.",
+          "staleUsage": "Zuletzt bekannte Nutzung. Die letzte Aktualisierung ist fehlgeschlagen ({{reason}})"
         }
       },
       "right": {

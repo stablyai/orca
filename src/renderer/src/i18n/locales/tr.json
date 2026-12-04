@@ -15245,6 +15245,10 @@
             "optional": "içindeki yer tutuculardan biri boşsa bu bölüm gösterilmez",
             "namedUsagePools": "adlandırılmış kullanım havuzları, örn. Antigravity ve Cursor plan havuzları"
           }
+        },
+        "CopilotAccountsSection": {
+          "ghMismatch": "GitHub CLI’da @{{ghLogin}} olarak oturum açık. @{{copilotLogin}} için Copilot CLI önbelleği kullanılıyor.",
+          "staleUsage": "Bilinen son kullanım. Son yenileme başarısız oldu ({{reason}})"
         }
       },
       "right": {

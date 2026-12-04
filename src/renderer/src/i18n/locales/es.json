@@ -14689,6 +14689,10 @@
           "shownPluginCount_other": "{{count}} complementos coincidentes mostrados, incluido este",
           "samePublisher": "Más elementos incluidos como {{value0}}",
           "shownPluginCount_many": "{{count}} complementos coincidentes mostrados, incluido este"
+        },
+        "CopilotAccountsSection": {
+          "ghMismatch": "La sesión de GitHub CLI está iniciada como @{{ghLogin}}. Se usa la caché de Copilot CLI de @{{copilotLogin}}.",
+          "staleUsage": "Último uso conocido. No se pudo actualizar ({{reason}})"
         }
       },
       "right": {

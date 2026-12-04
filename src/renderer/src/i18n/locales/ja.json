@@ -14363,6 +14363,10 @@
           "shownPluginCount_one": "これを含む {{count}} 件の一致するプラグインを表示",
           "shownPluginCount_other": "これを含む {{count}} 件の一致するプラグインを表示",
           "samePublisher": "{{value0}} として掲載された他のプラグイン"
+        },
+        "CopilotAccountsSection": {
+          "ghMismatch": "GitHub CLI では @{{ghLogin}} としてサインインしています。@{{copilotLogin}} の Copilot CLI キャッシュを使用しています。",
+          "staleUsage": "最後に確認できた使用量です。直近の更新に失敗しました（{{reason}}）"
         }
       },
       "right": {

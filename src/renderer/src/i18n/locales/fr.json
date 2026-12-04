@@ -15061,6 +15061,10 @@
           "shownPluginCount_other": "{{count}} plugins correspondants affichés, dont celui-ci",
           "samePublisher": "Autres éléments répertoriés sous {{value0}}",
           "shownPluginCount_many": "{{count}} plugins correspondants affichés, dont celui-ci"
+        },
+        "CopilotAccountsSection": {
+          "ghMismatch": "La session GitHub CLI est ouverte avec @{{ghLogin}}. Le cache Copilot CLI de @{{copilotLogin}} est utilisé.",
+          "staleUsage": "Dernière utilisation connue. La dernière actualisation a échoué ({{reason}})"
         }
       },
       "right": {
