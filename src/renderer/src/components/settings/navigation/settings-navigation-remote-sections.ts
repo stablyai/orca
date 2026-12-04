@@ -10,6 +10,7 @@ import {
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
+import { groupSettingsCheckoutsByHost } from './settings-checkout-list'
 import { getSshPaneSearchEntries } from '@/components/settings/ssh/ssh-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -192,17 +193,18 @@ export function buildProjectSettingsSections(
         : []
     }),
     ...buildSettingsProjectList(repos, projectGrouping).map((settingsProject) => {
-      const { project, representativeRepoId, setups, checkoutLabel } = settingsProject
+      const { project, representativeRepoId, setups } = settingsProject
       const representativeRepo = reposById.get(representativeRepoId) ?? repos[0]
+      const hostCount = groupSettingsCheckoutsByHost(setups).length
       const hostSummary =
-        setups.length > 1
+        hostCount > 1
           ? t('auto.hooks.useSettingsNavigationMetadata.projectHostsSummary', '{{value0}} hosts', {
-              value0: setups.length
+              value0: hostCount
             })
           : (setups[0]?.path ?? representativeRepo.path)
       return {
         id: `repo-${representativeRepoId}`,
-        title: checkoutLabel ?? project.displayName,
+        title: project.displayName,
         description: `${getRepoKindLabel(project)} • ${hostSummary}`,
         icon: SlidersHorizontal,
         searchEntries: getRepositoryPaneSearchEntries(

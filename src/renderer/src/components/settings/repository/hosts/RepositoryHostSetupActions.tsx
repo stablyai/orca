@@ -46,7 +46,7 @@ type RepositoryHostSetupActionsProps = {
     setupState: 'not-set-up'
     setupMethod: 'provisioned'
   }) => Promise<ProjectHostSetupCreateResult | null>
-  onSetupReady: (hostId: ExecutionHostId) => void
+  onSetupReady: (setup: ProjectHostSetup) => void
 }
 
 type SetupStep = 'choose' | 'existing' | 'clone' | 'planned'
@@ -85,10 +85,6 @@ export function RepositoryHostSetupActions({
   const canUsePathActions =
     canUseSetupTargetHost && (setupTargetHostOption?.canUsePathActions ?? false)
 
-  if (setupHostOptions.length === 0) {
-    return null
-  }
-
   const resetFlow = (): void => {
     setIsOpen(false)
     setStep('choose')
@@ -114,7 +110,7 @@ export function RepositoryHostSetupActions({
       })
       if (result) {
         resetFlow()
-        onSetupReady(setupTargetHostId)
+        onSetupReady(result.setup)
       }
     } finally {
       setIsSettingUp(false)
@@ -138,7 +134,7 @@ export function RepositoryHostSetupActions({
       })
       if (result) {
         resetFlow()
-        onSetupReady(setupTargetHostId)
+        onSetupReady(result.setup)
       }
     } finally {
       setIsCloning(false)
@@ -168,28 +164,24 @@ export function RepositoryHostSetupActions({
 
   if (!isOpen) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/20 p-3">
-        <div className="min-w-0 space-y-1">
-          <Label className="text-sm font-semibold">
-            {t('auto.components.settings.RepositoryPane.hostAvailability', 'Host availability')}
-          </Label>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.RepositoryPane.hostAvailabilityHelp',
-              'Add this same project on another connected host.'
-            )}
-          </p>
-        </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => setIsOpen(true)}>
+      <div data-settings-row="" className="py-1.5">
+        <Button
+          type="button"
+          variant="ghost-inset"
+          size="sm"
+          className="w-full justify-start"
+          disabled={setupHostOptions.length === 0}
+          onClick={() => setIsOpen(true)}
+        >
           <Plus className="size-4" />
-          {t('auto.components.settings.RepositoryPane.addToAnotherHost', 'Add to another host')}
+          {t('settings.projects.addToAnotherHost', 'Add to another host…')}
         </Button>
       </div>
     )
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-background p-3">
+    <div data-settings-row="" className="space-y-3 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <Label className="text-sm font-semibold">
