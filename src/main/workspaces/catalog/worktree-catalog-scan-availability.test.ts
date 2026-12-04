@@ -75,6 +75,7 @@ it('lists external checkouts only while their bare store is available', async ()
   const project = join(scratch, 'projects', 'project')
   const seed = join(scratch, 'seed')
   const store = join(scratch, 'bare.git')
+  const offlineStore = join(scratch, 'offline.git')
   const checkout = join(scratch, 'checkout')
   await mkdir(project, { recursive: true })
   await git(scratch, 'init', '-qb', 'main', seed)
@@ -91,10 +92,12 @@ it('lists external checkouts only while their bare store is available', async ()
     WorktreeCatalogUnavailableError
   )
 
-  await rename(store, join(scratch, 'offline.git'))
+  await rename(store, offlineStore)
   await expect(listRegisteredWorktreeCatalog(project)).rejects.toSatisfy(
     isUnavailableWorktreeCatalogRoot
   )
+  await rename(offlineStore, store)
+  expect(await listsWorktree(project, checkout)).toBe(true)
 })
 
 it('rejects an ancestor repository whose only rows under the empty mount are unproven', async () => {

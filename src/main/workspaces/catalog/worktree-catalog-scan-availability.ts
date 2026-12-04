@@ -7,6 +7,7 @@ import {
   waitForPromiseWithSignal
 } from '../../../shared/concurrency/abort-signal-reason'
 import { toWslExecutionSpace } from '../../../shared/file-access/wsl-paths'
+import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
 import { isUnavailablePathError } from '../../filesystem/path-availability-watch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -28,7 +29,8 @@ export function isUnavailableWorktreeCatalogRoot(error: unknown): boolean {
   return (
     error instanceof WorktreeCatalogUnavailableError ||
     isUnavailablePathError(error) ||
-    isNotGitRepositoryError(error)
+    isNotGitRepositoryError(error) ||
+    /^fatal: gitfile does not point to a valid repository:/im.test(readGitCommandFailureText(error))
   )
 }
 
