@@ -1,5 +1,4 @@
-import { join } from 'node:path'
-import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'
@@ -178,17 +177,13 @@ export function createClaudeModelCatalogProbe(
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
     return {
-      inputStamp: await agentModelCatalogInputStamp({
+      inputStamp: await claudeModelCatalogInputStamp({
         command,
         prefixArgs,
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [
-          join(configDir, 'settings.json'),
-          // Gateway model discovery lists from this cache, which Claude Code rewrites on its own.
-          join(configDir, 'cache', 'gateway-models.json')
-        ],
-        credentialFiles: [join(configDir, '.credentials.json')]
+        configDir,
+        settings: configuredArgs.extraArgs.settings
       }),
       identity: {
         command,
