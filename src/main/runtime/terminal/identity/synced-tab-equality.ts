@@ -30,14 +30,22 @@ export function buildReplacedLeaves(
   existing: ReadonlyMap<string, Mutable<RuntimeLeafRecord>>,
   ownedLeaves: WeakMap<RuntimeLeafRecord, Mutable<RuntimeLeafRecord>>,
   trackKept: boolean,
-  leafCandidates: { clear: () => void; set: (key: string, value: string) => void }
-): { next: Map<string, Mutable<RuntimeLeafRecord>>; kept: number } | null {
+  leafCandidates: { clear: () => void; set: (key: string, value: string) => void },
+  processlessBindings: ReadonlyMap<string, string>
+): {
+  next: Map<string, Mutable<RuntimeLeafRecord>>
+  kept: number
+  keptProcessless: number
+  changedProcessless: string[]
+} | null {
   if (inputs === existing || leavesMatchOwned(inputs, existing, ownedLeaves)) {
     return null
   }
   const next = new Map<string, Mutable<RuntimeLeafRecord>>()
+  const changedProcessless: string[] = []
   leafCandidates.clear()
   let kept = 0
+  let keptProcessless = 0
   for (const [key, input] of inputs) {
     if (trackKept && existing.has(key)) {
       kept += 1
@@ -46,8 +54,17 @@ export function buildReplacedLeaves(
     ownedLeaves.set(owned, owned)
     next.set(key, owned)
     leafCandidates.set(key, owned.leafId)
+    if (owned.ptyId === null) {
+      const previous = existing.get(key)
+      if (previous?.ptyId !== null || previous.leafId !== owned.leafId) {
+        changedProcessless.push(key)
+      }
+      if (processlessBindings.has(key)) {
+        keptProcessless += 1
+      }
+    }
   }
-  return { next, kept }
+  return { next, kept, keptProcessless, changedProcessless }
 }
 
 function sameLayoutNode(a: RuntimeSyncedTab['layout'], b: RuntimeSyncedTab['layout']): boolean {
