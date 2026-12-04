@@ -37,7 +37,7 @@ export function SettingsSearchField({
 }: SettingsSearchFieldProps): React.JSX.Element {
   const t = useTranslate()
   const searchShortcutCombos = useShortcutKeyComboDetails('settings.search')
-  // The focus Settings opens with gets no ring; focus that returns later (Tab, the shortcut) does.
+  // The focus Settings opens with gets no ring; focus that comes back later from the keyboard does.
   const [showFocusRing, setShowFocusRing] = useState(!searchAutoFocus)
 
   return (
@@ -84,6 +84,8 @@ export function SettingsSearchField({
             type="button"
             variant="ghost"
             size="icon-xs"
+            // Keep focus in the field so a click on clear doesn't bring back the keyboard ring.
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               onQueryChange('')
               searchInputRef?.current?.focus()
