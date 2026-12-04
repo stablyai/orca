@@ -13,6 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import type { BotRef } from '@/lib/bot-hosts'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
+import { activateBrowserWorkspaceTab } from '@/lib/browser/workspace/browser-workspace-tab-activation'
 import { useAppStore } from '@/store'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { useBotComputerLabel } from '../use-bot-host-label'
@@ -57,25 +58,50 @@ export function SlackConfigTokenBrowser({
     const request = beginOrcaLaunch()
     try {
       // A paired-only desktop may have no local project. This workspace always uses its local profile.
-      const { openWorkspaceBrowserTab } = await loadWorkspaceBrowser()
+      const { openWorkspaceBrowserTabForLink } = await loadWorkspaceBrowser()
       if (request.aborted) {
         return
       }
-      const pageId = await openWorkspaceBrowserTab({
+      const opened = await openWorkspaceBrowserTabForLink({
         workspaceId: FLOATING_TERMINAL_WORKTREE_ID,
         url: SLACK_APPS_URL,
-        intent: { kind: 'url' }
+        intent: { kind: 'url' },
+        // The setup owns revealing the local panel without enabling it in Settings.
+        focusOnCreate: false,
+        linkContext: {
+          linkIntent: null,
+          isCurrentRequest: () => !request.aborted,
+          reuseWebsite: true
+        }
       })
+      if (request.aborted) {
+        return
+      }
+      if (opened.status !== 'opened') {
+        showBrowserOpenFailure(null)
+        return
+      }
+      const { worktreeId, browserWorkspaceId, browserPageId, executionHostId } = opened.result
       const state = useAppStore.getState()
       if (
-        !request.aborted &&
-        pageId &&
-        revealFloatingWorkspacePanel(state, {
+        !revealFloatingWorkspacePanel(state, {
           openForWindow: state.openFloatingWorkspaceForWindow
         })
       ) {
-        onOpenedInOrca(pageId)
+        return
       }
+      if (
+        !activateBrowserWorkspaceTab({
+          worktreeId,
+          workspaceId: browserWorkspaceId,
+          pageId: browserPageId,
+          executionHostId
+        })
+      ) {
+        showBrowserOpenFailure(null)
+        return
+      }
+      onOpenedInOrca(browserPageId)
     } catch (error) {
       if (!request.aborted) {
         showBrowserOpenFailure(error)
@@ -91,6 +117,7 @@ export function SlackConfigTokenBrowser({
         linkIntent: null,
         isCurrentRequest: () => !request.aborted,
         foreground: true,
+        reuseWebsite: true,
         initialNavigationSignal: request
       },
       onBrowserOpenComplete: ({ pageId }) => {
