@@ -5,7 +5,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import {
   botNeedsYouCount,
-  botNow,
+  botNowForReader,
   botWaitingChats,
   type BotNeed,
   type BotNow
@@ -17,12 +17,17 @@ import { useBotChatTree } from './use-bot-chat-tree'
 import { useBotConnectorEntries, type BotConnectorEntry } from './bot-connector-entries'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { usePairedServerAsks } from './use-paired-server-asks'
+import { useBotOthersWorkScope } from '@/lib/bot-own-work'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>
 
 /** What needs the owner and what is working, for the panel header, Activity tab and list, and panel toggle. */
 export function useBotNow(bot: Bot | null): BotNowView {
+  // Other people's chats, workers and runs stay listed, uncounted (`botNowForReader`).
+  const others = useBotOthersWorkScope(bot)
+  const agentHostId = bot?.hostId ?? LOCAL_EXECUTION_HOST_ID
   const activity = useBotActivity(bot)
   const chatState = useAppStore((s) =>
     bot?.chatSessionId
@@ -42,8 +47,13 @@ export function useBotNow(bot: Bot | null): BotNowView {
   )
   const pairedAsks = usePairedServerAsks(bot)
   return useMemo(
-    () => botNow({ activity, chatState, connectors, accessRequests, waitingChats, pairedAsks }),
-    [activity, chatState, connectors, accessRequests, waitingChats, pairedAsks]
+    () =>
+      botNowForReader(
+        { activity, chatState, connectors, accessRequests, waitingChats, pairedAsks },
+        others,
+        agentHostId
+      ),
+    [activity, chatState, connectors, accessRequests, waitingChats, pairedAsks, others, agentHostId]
   )
 }
 

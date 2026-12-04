@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
+import { installBrowserGuestUnloadPolicy } from './navigation/browser-guest-unload-policy'
 import {
   prepareBrowserPageAttach,
   admitBrowserPageAttach,
@@ -71,12 +72,18 @@ function attach(
       getActiveIndex: () => 1,
       restore: vi.fn(() => load)
     },
-    close: () => {
+    close: ({ waitForBeforeUnload }: { waitForBeforeUnload?: boolean } = {}) => {
+      if (waitForBeforeUnload) {
+        events.emit('-before-unload-fired', { preventDefault: () => {} }, true)
+        return
+      }
+      events.emit('close')
       destroyed = true
       events.emit('destroyed')
     }
   }) as unknown as Electron.WebContents
   associateBrowserPageAttach(guest)
+  installBrowserGuestUnloadPolicy(guest)
   startBrowserPageAttach(guest)
   startNavigation(guest)
   const resolveLoad = finishLoad
@@ -102,7 +109,7 @@ it('delivers the authorized private attach once and strips native history before
   expect(first.guest.loadURL).toHaveBeenCalledWith(raw)
   first.finishLoad()
   await waitForBrowserPageReady(pageId, first.guest)
-  expect(reserveBrowserPageDiscard(pageId, first.guest)).toBe(true)
+  expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(true)
   const second = attach(82)
   expect(second.guest.navigationHistory.restore).toHaveBeenCalledWith({
     entries: [
@@ -142,4 +149,32 @@ it('returns a safe private attach failure while keeping ordinary load diagnostic
   const pending = waitForBrowserPageReady(pageId, first.guest)
   first.failLoad(Object.assign(new Error(`ERR_FAILED ${raw}`), { url: raw }))
   await expect(pending).rejects.toThrow('Private navigation failed.')
+})
+
+it('keeps the guest alive when beforeunload prevents discard', async () => {
+  const first = attach(85)
+  first.finishLoad()
+  await waitForBrowserPageReady(pageId, first.guest)
+  const preventEvent = { defaultPrevented: false, preventDefault: vi.fn() }
+  first.guest.close = vi.fn(() => {
+    first.guest.emit('will-prevent-unload', preventEvent)
+    first.guest.emit('-before-unload-fired', { preventDefault: vi.fn() }, false)
+  })
+
+  expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(false)
+  expect(first.guest.close).toHaveBeenCalledWith({ waitForBeforeUnload: true })
+  expect(preventEvent.preventDefault).not.toHaveBeenCalled()
+  expect(first.guest.isDestroyed()).toBe(false)
+})
+
+it('aborts an in-flight discard probe when the page closes explicitly', async () => {
+  const first = attach(86)
+  first.finishLoad()
+  await waitForBrowserPageReady(pageId, first.guest)
+  first.guest.close = vi.fn()
+
+  const pending = reserveBrowserPageDiscard(pageId, first.guest)
+  closeBrowserMemoryPage(pageId)
+
+  expect(await pending).toBe(false)
 })

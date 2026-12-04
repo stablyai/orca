@@ -1,5 +1,8 @@
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { shallow } from 'zustand/shallow'
 import type { AgentSessionLaunchRequest } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
@@ -42,7 +45,8 @@ export function readAgentMenuLaunchFacts(
   // Only the host and its capabilities are read, so skip building the full route input.
   const { owner, executionHostId } = resolveAgentLaunchOwner(state, workspace)
   const host = parseExecutionHostId(executionHostId)
-  const status = host?.kind === 'runtime' ? statuses.get(host.environmentId) : undefined
+  const status =
+    host?.kind === 'runtime' ? runtimeHostStatusEntry(statuses, host.environmentId) : undefined
   const contact = runtimeHostContactForEntry(status)
   return {
     executionHostId,
