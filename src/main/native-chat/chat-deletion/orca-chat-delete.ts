@@ -240,16 +240,16 @@ export async function deleteOrcaChat(
     runtime,
     chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
   )
-  const handover = bot
-    ? await handOverBotChatToHome(runtime, bot, {
-        sessionIds: chat.records.map((r) => r.sessionId),
-        chatId: chat.root,
-        chatTitle,
-        reason: 'deleted'
-      })
-    : null
+  if (bot) {
+    await handOverBotChatToHome(runtime, bot, {
+      sessionIds: chat.records.map((r) => r.sessionId),
+      chatId: chat.root,
+      chatTitle,
+      reason: 'deleted'
+    })
+  }
   for (const record of chat.records) {
-    if (!handover?.handedOver) {
+    if (!bot) {
       // It never reads for its Runs again: their open worker asks are told now.
       retireChatRuns(runtime, record.sessionId)
     }

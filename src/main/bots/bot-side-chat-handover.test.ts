@@ -358,6 +358,25 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     expect(res).toEqual({ handedOver: true, targetSessionId: HOME, notified: false })
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(activeRun.id)!)).toBe(HOME)
     expect(retargeted).toEqual(['auto-keep'])
+
+    // Transient Home-open failure during side-chat delete still transfers SQLite custody to saved Home.
+    const fallbackSide = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1204')
+    expect(await attachRig(rig.host, fallbackSide, 'thread-fallback', botLocation)).toMatchObject({
+      ok: true
+    })
+    const fbRun = createCoordRun(db, 'fallback custody run', fallbackSide)
+    const fbTask = db.createTask({ runId: fbRun.id, spec: 'still running' })
+    addDispatch(db, fbTask.id, 'term_fb')
+    const failingHomeRt = asRuntime({
+      ...runtime,
+      ensureStructuredAgentSessionHost: vi
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('home host unavailable'))
+    })
+    expect(await deleteOrcaChat(failingHomeRt, fallbackSide)).toEqual({ outcome: 'deleted' })
+    expect(currentRunCoordinatorOrcaSessionId(db.getRun(fbRun.id)!)).toBe(HOME)
+    expect(messagesFor(db, HOME).some((m) => m.payload?.includes(fallbackSide))).toBe(true)
   })
 
   it('hands over Runs on direct side-chat close and Home /new replacement, flushes/rolls back durable Home save, suppresses during bot delete, and blocks sender spoofing', async () => {

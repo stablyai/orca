@@ -57,14 +57,9 @@ export function prepareClosingBotSideChatHandover(
     !skip && rt?.bots && rt.getOrchestrationDb ? botOfSession(rt.bots, sessionId, host) : null
   const rec = bot ? host.deps.store.getConversation(sessionId) : null
   const root = bot ? toOrcaId(sessionId) : null
+  const isHome = Boolean(bot?.chatSessionId && rootOf(bot.chatSessionId) === root)
   const isBg = Boolean(rt?.lookAround && isBotBackgroundRun(rt.lookAround, rec ?? { sessionId }))
-  if (
-    !bot ||
-    !root ||
-    (bot.chatSessionId && rootOf(bot.chatSessionId) === root) ||
-    isBg ||
-    suppressed.has(bot.id)
-  ) {
+  if (!bot || !root || isHome || isBg || suppressed.has(bot.id)) {
     return null
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: production callers pass full runtime.
@@ -112,9 +107,9 @@ function unbindFinishedRuns(
 function readSideChatRuns(db: OrchestrationDb, from: readonly OrcaSessionId[]) {
   const bound = [
     ...new Set(
-      from.flatMap((id) =>
+      from.flatMap((orcaSessionId) =>
         db
-          .runsBoundToCoordinator({ orcaSessionId: id, paneKey: null, terminalHandle: null })
+          .runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null })
           .map((r) => r.id)
       )
     )
@@ -128,22 +123,22 @@ function readSideChatRuns(db: OrchestrationDb, from: readonly OrcaSessionId[]) {
   }
   const rj = JSON.stringify(bound)
   const mj = JSON.stringify(bound.map((id) => `run:${id}`))
-  const sql = `SELECT DISTINCT run_id FROM dispatch_contexts WHERE run_id ${J} AND status IN ('pending', 'dispatched') UNION SELECT DISTINCT run_id FROM remote_dispatches WHERE run_id ${J} AND status IN ('pending', 'dispatched') AND task_settled_here = 0 UNION SELECT DISTINCT l.run_id FROM remote_run_links l JOIN remote_placements rp ON rp.conversation_id = l.conversation_id WHERE l.run_id ${J} AND l.state = 'open' AND rp.state = 'reserved' UNION SELECT DISTINCT run_id FROM tasks WHERE run_id ${J} AND status IN ('pending', 'ready', 'dispatched', 'blocked') UNION SELECT DISTINCT run_id FROM decision_gates WHERE run_id ${J} AND status = 'pending' UNION SELECT DISTINCT substr(to_handle, 5) AS run_id FROM messages WHERE to_handle ${J} AND read = 0 AND delivery_contract = 'current_delivery' UNION SELECT DISTINCT run_id FROM question_threads WHERE run_id ${J} AND status = 'pending' UNION SELECT DISTINCT run_id FROM remote_owned_questions WHERE run_id ${J} AND ended IS NULL UNION SELECT DISTINCT substr(m.from_handle, 5) AS run_id FROM messages m JOIN bot_requests br ON br.message_id = m.id WHERE m.from_handle ${J} AND m.type <> 'heartbeat' AND m.type IN ('question', 'handoff') AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = br.message_id) UNION SELECT DISTINCT substr(asker, 5) AS run_id FROM peer_questions_out WHERE asker ${J} AND awaiting = 1`
+  const sql = `SELECT DISTINCT run_id FROM dispatch_contexts WHERE run_id ${J} AND status IN ('pending', 'dispatched') UNION SELECT DISTINCT run_id FROM remote_dispatches WHERE run_id ${J} AND status IN ('pending', 'dispatched') AND task_settled_here = 0 UNION SELECT DISTINCT l.run_id FROM remote_run_links l JOIN remote_placements rp ON rp.conversation_id = l.conversation_id WHERE l.run_id ${J} AND l.state = 'open' AND rp.state = 'reserved' UNION SELECT DISTINCT run_id FROM tasks WHERE run_id ${J} AND status IN ('pending', 'ready', 'dispatched', 'blocked') UNION SELECT DISTINCT run_id FROM decision_gates WHERE run_id ${J} AND status = 'pending' UNION SELECT DISTINCT substr(to_handle, 5) AS run_id FROM messages WHERE to_handle ${J} AND read = 0 AND delivery_contract = 'current_delivery' UNION SELECT DISTINCT run_id FROM question_threads WHERE run_id ${J} AND status = 'pending' UNION SELECT DISTINCT run_id FROM remote_owned_questions WHERE run_id ${J} AND ended IS NULL UNION SELECT DISTINCT substr(m.from_handle, 5) AS run_id FROM messages m JOIN bot_requests br ON br.message_id = m.id WHERE m.from_handle ${J} AND m.type <> 'heartbeat' AND m.type IN ('question', 'handoff') AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = br.message_id)`
   const runIds = db.db
     .prepare(sql)
-    .all(rj, rj, rj, rj, rj, mj, rj, rj, mj, mj)
+    .all(rj, rj, rj, rj, rj, mj, rj, rj, mj)
     .flatMap((row) => strCol(row, 'run_id') ?? [])
   const active = new Set(runIds)
+  const t = `COALESCE(NULLIF(TRIM(t.display_name), ''), NULLIF(TRIM(t.task_title), ''))`
+  const wSql = `SELECT d.id AS id, ${t} AS title FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id AND t.run_id = d.run_id WHERE d.run_id ${J} AND d.status IN ('pending', 'dispatched') UNION ALL SELECT rd.dispatch_id AS id, ${t} AS title FROM remote_dispatches rd LEFT JOIN tasks t ON t.id = rd.task_id AND t.run_id = rd.run_id WHERE rd.run_id ${J} AND rd.status IN ('pending', 'dispatched') AND rd.task_settled_here = 0 LIMIT ?`
+  const aj = JSON.stringify(runIds)
   const workers = runIds.length
     ? db.db
-        .prepare(
-          `SELECT d.id AS id, COALESCE(NULLIF(TRIM(t.display_name), ''), NULLIF(TRIM(t.task_title), '')) AS title FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id AND t.run_id = d.run_id WHERE d.run_id ${J} AND d.status IN ('pending', 'dispatched') UNION ALL SELECT rd.dispatch_id AS id, COALESCE(NULLIF(TRIM(t.display_name), ''), NULLIF(TRIM(t.task_title), '')) AS title FROM remote_dispatches rd LEFT JOIN tasks t ON t.id = rd.task_id AND t.run_id = rd.run_id WHERE rd.run_id ${J} AND rd.status IN ('pending', 'dispatched') AND rd.task_settled_here = 0 LIMIT ?`
+        .prepare(wSql)
+        .all(aj, aj, LIMIT)
+        .flatMap((row) =>
+          strCol(row, 'id') ? [{ id: strCol(row, 'id')!, title: clip(strCol(row, 'title')) }] : []
         )
-        .all(JSON.stringify(runIds), JSON.stringify(runIds), LIMIT)
-        .flatMap((row) => {
-          const id = strCol(row, 'id')
-          return id ? [{ id, title: clip(strCol(row, 'title')) }] : []
-        })
     : []
   return { runIds, finished: bound.filter((id) => !active.has(id)), workers }
 }
@@ -196,24 +191,24 @@ export async function handOverBotChatToHome(
           matchIds.has(a.bot.chat?.sessionId ?? '')
       )
     const isHome = Boolean(bot.chatSessionId && rootOf(bot.chatSessionId) === chatId)
-    let runs = readSideChatRuns(db, fromIds)
     let target = toOrcaId(tgt)
+    let runs: ReturnType<typeof readSideChatRuns>
     let handedOver = false
     let items: BotItemRecord[] = []
     let totalItems = 0
     if (isRep && target) {
+      runs = readSideChatRuns(db, fromIds)
       unbindFinishedRuns(db, runs.finished, fromIds)
       handedOver = runs.runIds.length > 0 && move(target)
     } else {
       const store = !isRep ? await rt.botItems?.existingStore?.().catch(() => null) : null
+      const chatIds = [...matchIds]
       const listed = await store
-        ?.list({
-          botId: bot.id,
-          statuses: BOT_ITEM_OPEN_STATUSES,
-          chatIds: [...matchIds],
-          limit: LIMIT
-        })
+        ?.list({ botId: bot.id, statuses: BOT_ITEM_OPEN_STATUSES, chatIds, limit: LIMIT })
         .catch(() => null)
+      if (suppressed.has(bot.id)) {
+        return EMPTY
+      }
       items = listed?.items ?? []
       totalItems = listed
         ? BOT_ITEM_OPEN_STATUSES.reduce((n, s) => n + (listed.counts[s] ?? 0), 0)
@@ -226,9 +221,14 @@ export async function handOverBotChatToHome(
         return EMPTY
       }
       if (tgt === undefined) {
-        const { botHomeMailSession } = await import('./bot-mail-chat')
-        target = toOrcaId(await botHomeMailSession(rt, bot).catch(() => null))
+        const mod = await import('./bot-mail-chat')
+        const ensured = await mod.botHomeMailSession(rt, bot).catch(() => null)
+        // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
+        target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(bot.chatSessionId))
         runs = readSideChatRuns(db, fromIds)
+      }
+      if (suppressed.has(bot.id)) {
+        return EMPTY
       }
       void ((isRep || !isHome) && unbindFinishedRuns(db, runs.finished, fromIds))
       if (!target || (!isRep && rootOf(target) === chatId)) {
@@ -252,26 +252,21 @@ export async function handOverBotChatToHome(
         const extra = totalItems > items.length ? ` (+${totalItems - items.length} more)` : ''
         const fmtItem = (x: BotItemRecord) =>
           `#${x.number}${clip(x.title) ? ` "${clip(x.title)}"` : ''} (${x.status === 'working' ? 'in progress' : x.status.replace('_', ' ')})`
-        const wStr = runs.workers
-          .map((w) => (w.title ? `dispatch:${w.id} ("${w.title}")` : `dispatch:${w.id}`))
-          .join(', ')
-        const aStr = activeAutos.map((a) => `"${clip(a.name) ?? a.id}"`).join(', ')
-        const lead = isRep
-          ? `Your previous Home Chat (${label}) was replaced. Its active orchestration Runs and chat-bound waits were handed over here.`
-          : `Side chat ${label} was ${reason}. Orca handed its custody over to Home Chat, so worker reports, item mail, and linked waits now route here.`
-        const wLine = wStr
-          ? `Active workers: ${wStr}.`
+        const fmtWorker = (w: { id: string; title: string | null }) =>
+          w.title ? `dispatch:${w.id} ("${w.title}")` : `dispatch:${w.id}`
+        const wLine = runs.workers.length
+          ? `Active workers: ${runs.workers.map(fmtWorker).join(', ')}.`
           : runs.runIds.length
             ? `Handed over ${runIds.length} active ${runIds.length === 1 ? 'Run' : 'Runs'} with pending worker mail or questions.`
             : ''
-        const body = [
-          lead,
-          items.length ? `Open items: ${items.map(fmtItem).join(', ')}${extra}.` : '',
-          wLine,
-          aStr ? `Active waits/automations routed here: ${aStr}.` : ''
-        ]
-          .filter(Boolean)
-          .join('\n')
+        const lead = isRep
+          ? `Your previous Home Chat (${label}) was replaced. Its active orchestration Runs and chat-bound waits were handed over here.`
+          : `Side chat ${label} was ${reason}. Orca handed its custody over to Home Chat, so worker reports, item mail, and linked waits now route here.`
+        const aLine = activeAutos.length
+          ? `Active waits/automations routed here: ${activeAutos.map((a) => `"${clip(a.name) ?? a.id}"`).join(', ')}.`
+          : ''
+        const iLine = items.length ? `Open items: ${items.map(fmtItem).join(', ')}${extra}.` : ''
+        const body = [lead, iLine, wLine, aLine].filter(Boolean).join('\n')
         const subject = isRep
           ? 'Inherited active work from replaced Home Chat'
           : `Side chat ${clip(chatTitle, 50) ? `"${clip(chatTitle, 50)}"` : chatId.slice(0, 8)} ${reason === 'deleted' ? 'was deleted' : 'closed'}`
