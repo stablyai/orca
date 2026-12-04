@@ -1,18 +1,14 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HostedWorker, type HostedWorkerSupervisor } from './hosted-worker'
-import type {
-  UtilityWorkerPort,
-  UtilityWorkerPortEvent,
-  UtilityWorkerPortRequest
-} from './utility-worker-host-protocol'
+import type { UtilityWorkerPort, UtilityWorkerPortEvent } from './utility-worker-host-protocol'
 
 class FakeUtilityPort extends EventEmitter implements UtilityWorkerPort<UtilityWorkerPortEvent> {
-  readonly sent: UtilityWorkerPortRequest[] = []
+  readonly sent: unknown[] = []
   closed = false
 
   postMessage(message: unknown): void {
-    this.sent.push(message as UtilityWorkerPortRequest)
+    this.sent.push(message)
   }
 
   start(): void {}
