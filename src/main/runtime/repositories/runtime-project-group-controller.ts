@@ -36,9 +36,10 @@ import {
   assertUniqueIdWhenRequired,
   type FolderWorkspaceMutationOptions
 } from './folder-workspace-unique-id-mutation'
-import type {
-  deleteFolderWorkspaceRow,
-  FolderWorkspaceDeleteOptions
+import {
+  resolveFolderArchiveTarget,
+  type deleteFolderWorkspaceRow,
+  type FolderWorkspaceDeleteOptions
 } from './folder-workspace-deletion'
 import {
   assertWslMoveRepoWritable,
@@ -70,7 +71,14 @@ export class RuntimeProjectGroupController {
     return runtimeVisibleFolderWorkspace(this.deps.getStore(), folderWorkspaceId)
   }
 
-  async checkGroupHooks(groupId: string, options: { background?: boolean } = {}) {
+  getFolderArchiveTarget(folderWorkspaceId: string) {
+    return resolveFolderArchiveTarget(this.deps, folderWorkspaceId)
+  }
+
+  async checkGroupHooks(
+    groupId: string,
+    options: { background?: boolean; signal?: AbortSignal } = {}
+  ) {
     const group = this.listGroups().find((entry) => entry.id === groupId)
     const owner = group && projectGroupHookOwner(group)
     if (!owner) {

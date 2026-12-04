@@ -5,7 +5,7 @@ import {
   SUBMODULE_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { listRegisteredWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import {
@@ -37,6 +37,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
   linkedPaths: readonly string[]
+  checkoutGuard?: AcceptedCheckoutGuard
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
 }): Promise<{
   refreshed: GitWorktreeInfo
@@ -47,8 +48,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
   const canonicalWorktreePath = registeredWorktree.path
   const refreshedWorktrees = hasLocalOptions
-    ? await listWorktreesStrict(repo.path, localOptions)
-    : await listWorktreesStrict(repo.path)
+    ? await listRegisteredWorktreesStrict(repo.path, localOptions)
+    : await listRegisteredWorktreesStrict(repo.path)
   const refreshed = findRegisteredDeletableWorktree(
     repo.path,
     canonicalWorktreePath,
@@ -77,7 +78,9 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
   }
-  const guard = await captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions)
+  const guard =
+    args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions))
+  await args.checkoutGuard?.verify()
   const ignoredLinkedPaths = force
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)

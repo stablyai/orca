@@ -1201,6 +1201,7 @@ import {
   SkillUploadCommitRequestSchema
 } from '../skills/sharing/skill-upload-session-contract'
 import { NetworkPortForwardAttachParams } from '../workspace/ports/port-forward-loopback-host'
+import { ArchiveHookApprovalParams } from '../worktree/removal/archive-hook-decision'
 
 // Why: the host parses params with these schemas, so a client that matches this map
 // matches the dispatcher. Clients must import it for types only — parsing a params
@@ -2452,6 +2453,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.activate': WorktreeActivate,
   'worktree.adoptProvisionedRoot': WorktreeAdoptProvisionedRoot,
   'worktree.archive': WorktreeArchive,
+  'worktree.archiveHookApproval': ArchiveHookApprovalParams,
   'worktree.autoName.availability': WorktreeAutoNameParams,
   'worktree.autoName.dismiss': WorktreeAutoNameParams,
   'worktree.autoName.retry': WorktreeAutoNameParams,
