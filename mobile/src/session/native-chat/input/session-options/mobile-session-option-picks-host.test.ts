@@ -217,6 +217,7 @@ function mountSelectionController(args: { client: RpcClient; sessionId: string }
   return current.controller
 }
 
+// Each test starts a real desktop RPC server and pairs a phone over an encrypted WebSocket.
 describe('phone structured option picks over real RPC', { timeout: 60_000 }, () => {
   it('keeps a model picked in a bot chat on that bot and leaves the global last pick alone', async () => {
     const desktop = await startDesktop({
