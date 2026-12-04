@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { markQoderWorkspaceTrusted } from '../../qoder/workspace-trust'
 import { markQwenWorkspaceTrusted } from '../../qwen-code/workspace-trust'
+import { markFreehandWorkspaceTrusted } from '../../freehand/workspace-trust'
 import {
   type AgentTrustPreset,
   markAntigravityWorkspaceTrusted,
@@ -56,7 +57,8 @@ export const AGENT_TRUST_INHERITS_FROM_A_HOME: Record<AgentTrustPreset, boolean>
   'qoder-cn': true,
   'qwen-code': true,
   antigravity: false,
-  kimi: false
+  kimi: false,
+  freehand: true
 }
 
 /** Exact-folder agents that load project config (Kimi: MCP servers) from a trusted home or root. */
@@ -72,7 +74,8 @@ export const AGENT_TRUST_KEYED_BY_START_FOLDER: Record<AgentTrustPreset, boolean
   'qoder-cn': false,
   'qwen-code': false,
   antigravity: false,
-  kimi: true
+  kimi: true,
+  freehand: true
 }
 
 // Claude stores resolved paths; resolve also collapses .. when realpath fails.
@@ -128,6 +131,13 @@ async function writePreset(
       return markKimiWorkspaceTrusted(
         storedPath,
         host.kimiHome || join(host.agentHome, '.kimi-code')
+      )
+    case 'freehand':
+      return markFreehandWorkspaceTrusted(
+        storedPath,
+        host.agentEnv ?? {},
+        host.agentHome,
+        host.homes
       )
   }
 }

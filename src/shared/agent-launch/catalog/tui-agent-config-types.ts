@@ -17,6 +17,7 @@ export type DraftPasteMarkerSignal =
   | 'zcode-composer-prompt'
   | 'antigravity-composer-prompt'
   | 'copilot-composer-prompt'
+  | 'freehand-composer-prompt'
 
 /** Submit signals may also ask for a grace (`readyAfterMs`); only the paste waiters honour it. */
 export type DraftPasteReadySignal = DraftPasteMarkerSignal | 'opencode-agent-row'
@@ -55,6 +56,7 @@ export type TuiAgentConfig = {
     | 'qoder-cn'
     | 'qwen-code'
     | 'kimi'
+    | 'freehand'
   /** Agent-specific signal that the composer is ready for paste, stronger than the default quiet-render window. */
   draftPasteReadySignal?: DraftPasteMarkerSignal
   /** Signal before a paste that Enter follows, for agents that show their composer before it can submit; defaults to `draftPasteReadySignal`. */

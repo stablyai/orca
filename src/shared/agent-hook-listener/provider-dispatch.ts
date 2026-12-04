@@ -8,6 +8,7 @@ import type { AgentHookEventPayload } from './listener-event'
 import { readLastCommandCodeUserPromptEntryFromTranscript } from './command-code-transcript'
 import { readGrokHomeEnvelope } from './grok-result-discovery'
 import { readFirstString } from './interactive-tool'
+import { readString } from './tool-input-preview'
 import type { HookListenerState } from './listener-state'
 import type { ExtractedPromptText } from './prompt-fields'
 import { isNewTurnEvent } from './provider-event-routing'
@@ -35,6 +36,8 @@ import { normalizeDshEvent } from './providers/dsh/dsh-events'
 import { normalizeZCodeEvent } from './providers/zcode/zcode-events'
 import { normalizeJcodeEvent } from './providers/jcode/jcode-events'
 import { normalizeKiroEvent } from './providers/kiro/kiro-events'
+import { normalizeFreehandEvent } from './providers/freehand/freehand-events'
+import { readFreehandTurnContext } from './providers/freehand/freehand-turn-context'
 
 export type ProviderDispatchResult = {
   payload: ParsedAgentStatusPayload | null
@@ -257,6 +260,30 @@ export function normalizeProviderEvent(input: {
     }
     case 'kiro':
       payload = normalizeKiroEvent(state, eventName, promptText, paneKey, hookPayload)
+      break
+    case 'freehand': {
+      const snapshot = readFreehandTurnContext(eventName, hookPayload)
+      hasTranscriptPromptEvidence = snapshot.prompt !== null
+      promptInteractionKey = snapshot.prompt?.interactionKey
+      resolvedPromptText = snapshot.prompt?.text ?? ''
+      if (promptText && extractedPrompt.source !== 'message') {
+        resolvedPromptText = promptText
+      }
+      payload = normalizeFreehandEvent(
+        state,
+        eventName,
+        resolvedPromptText,
+        paneKey,
+        hookPayload,
+        snapshot
+      )
+      const turnStatus = readString(hookPayload, 'status')
+      const turnFailed = Boolean(turnStatus && turnStatus !== 'replied' && turnStatus !== 'done')
+      if (snapshot.lastAssistantMessage && !turnFailed) {
+        state.eventReplyCandidate = snapshot.lastAssistantMessage
+      }
+      break
+    }
   }
   const replyCandidate = state.eventReplyCandidate
   state.eventReplyCandidate = undefined

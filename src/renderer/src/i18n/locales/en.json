@@ -3157,7 +3157,8 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "freehand_label": "Freehand"
         },
         "skill": {
           "cli": {

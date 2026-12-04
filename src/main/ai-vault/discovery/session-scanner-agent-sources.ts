@@ -269,7 +269,20 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     // Exclude log, SQLite and materialized-projection sidecars.
     filePredicate: (filePath) => basename(filePath) === 'session.jsonl'
   },
-  dsh: DSH_AGENT_SOURCE
+  dsh: DSH_AGENT_SOURCE,
+  freehand: {
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(
+        options.freehandSessionsDir ??
+          join(process.env.FREEHAND_HOME?.trim() || join(homedir(), '.freehand'), 'sessions'),
+        wslHomeDirs,
+        ['.freehand', 'sessions']
+      ),
+    extensions: ['.json'],
+    directoryPredicate: (name, depth) => depth === 0 && !name.startsWith('.'),
+    filePredicate: (filePath) => basename(filePath) === 'session.json',
+    contentDependencyPath: (filePath) => join(dirname(filePath), 'log', 'journal.jsonl')
+  }
 }
 
 export function sessionDeleteAgentSource(agent: AiVaultFileDeletableAgent): AiVaultAgentSource {

@@ -40,5 +40,6 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   zcode: 37,
   openclaw: 38,
   jcode: 39,
-  reasonix: 40
+  reasonix: 40,
+  freehand: 41
 }

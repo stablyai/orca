@@ -210,8 +210,10 @@ export function parseHookEnvelope(
     readFirstString(record, ['hook_event_name', 'hookEventName', 'hook_type', 'hookType']) ??
     ('hook_event_name' in hookPayload ? hookPayload.hook_event_name : undefined) ??
     ('hookEventName' in hookPayload ? hookPayload.hookEventName : undefined) ??
-    // Only jcode uses event for lifecycle; other providers may use it for unrelated data.
-    (source === 'jcode' && 'event' in hookPayload ? hookPayload.event : undefined)
+    // Only jcode and Freehand use `event` for lifecycle; other providers may use it for unrelated data.
+    ((source === 'jcode' || source === 'freehand') && 'event' in hookPayload
+      ? hookPayload.event
+      : undefined)
   return {
     record,
     paneKey,

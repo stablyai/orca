@@ -13,7 +13,10 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
-type AiVaultLogSession = Pick<AiVaultSession, 'agent' | 'filePath' | 'executionHostId'>
+type AiVaultLogSession = Pick<
+  AiVaultSession,
+  'agent' | 'filePath' | 'executionHostId' | 'logFilePath'
+>
 
 function worktreeStillExists(state: AppState, worktreeId: string): boolean {
   if (findFirstIndexedWorktree(selectWorktreesByRepo(state) ?? {}, worktreeId)) {

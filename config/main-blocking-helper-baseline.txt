@@ -31,7 +31,7 @@
 2 src/main/agent-launch/trust/agent-workspace-trust-spawn.ts
 3 src/main/agent-launch/trust/agent-workspace-trust.ts
 1 src/main/agent-launch/trust/antigravity-workspace-trust-ownership.ts
-8 src/main/agent-launch/trust/execution-host-workspace-trust.ts
+9 src/main/agent-launch/trust/execution-host-workspace-trust.ts # +1 markFreehandWorkspaceTrusted: sync read-modify-write like qwen-code/workspace-trust.ts so concurrent launches and sync hook install cannot lose entries
 3 src/main/ai-vault-search/session-search-child-service.ts
 4 src/main/ai-vault-search/session-search-enablement.ts
 2 src/main/ai-vault-search/storage/session-search-schema.ts
@@ -488,6 +488,8 @@
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
 6 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential moves the OpenCode Go credential SQLite reads off main (opencode-go-api-key-source.ts was 4 sync SQLite uses); its only sync step is the entry stat at worker spawn
+6 src/main/freehand/hook-service.ts # one-shot startup/toggle/uninstall hook install paths matching sibling ManagedAgentHookService providers
+4 src/main/freehand/workspace-trust.ts # Freehand fresh-launch trust: sync read-modify-write after async git-root lookup, matching qwen-code/workspace-trust.ts so concurrent launches and sync Freehand hook install cannot lose entries
 1 src/main/git/command-runner/git-exec-file-sync.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
@@ -1476,12 +1478,14 @@
 3 src/shared/agent-hook-listener/grok-result-discovery.ts
 1 src/shared/agent-hook-listener/normalization/normalize-hook-payload.ts
 4 src/shared/agent-hook-listener/pane-provider-session.ts
-4 src/shared/agent-hook-listener/provider-dispatch.ts
+5 src/shared/agent-hook-listener/provider-dispatch.ts # +1 readFreehandTurnContext bounded hook snapshot matching codex/muse/jcode
 7 src/shared/agent-hook-listener/providers/codex/codex-events.ts
 1 src/shared/agent-hook-listener/providers/codex/codex-subagent-identity.ts
 1 src/shared/agent-hook-listener/providers/codex/codex-subagent-reviewer.ts
 2 src/shared/agent-hook-listener/providers/codex/codex-subagent-roster.ts
 3 src/shared/agent-hook-listener/providers/codex/codex-subagent-transcript.ts
+7 src/shared/agent-hook-listener/providers/freehand/freehand-session-files.ts # bounded session file read on Freehand hook events, matching jcode-session-files.ts
+1 src/shared/agent-hook-listener/providers/freehand/freehand-turn-context.ts # hook snapshot wrapper over freehand-session-files.ts, matching jcode-turn-prompt.ts
 1 src/shared/agent-hook-listener/providers/grok/grok-session-paths.ts
 1 src/shared/agent-hook-listener/providers/grok/grok-tool-fields.ts
 3 src/shared/agent-hook-listener/providers/jcode/jcode-session-files.ts

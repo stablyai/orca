@@ -221,6 +221,7 @@
 2 src/main/filesystem/rolling-file-backup.ts # +1 Windows-only chmod inside the existing sync backup copy: clears the read-only attribute so a later rename over the backup cannot fail (STA-16113)
 2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts
+2 src/main/freehand/hook-service.ts # one-shot startup/toggle/uninstall hook install paths matching sibling ManagedAgentHookService providers
 5 src/main/git/repositories/discovery/repo-detection.ts
 13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 1 src/main/git/source-control/ignores/huge-folder-ignore.ts
@@ -524,6 +525,7 @@
 1 src/main/zcode/hook-config-json.ts
 9 src/shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-cursor.ts
 1 src/shared/agent-hook-listener/providers/codex/codex-subagent-roster.ts
+2 src/shared/agent-hook-listener/providers/freehand/freehand-session-files.ts # bounded session file read on Freehand hook events, matching jcode-session-files.ts
 3 src/shared/agent-hook-listener/providers/grok/grok-session-paths.ts
 2 src/shared/agent-hook-listener/providers/jcode/jcode-session-files.ts
 1 src/shared/agent-hook-listener/providers/muse/muse-session-log.ts

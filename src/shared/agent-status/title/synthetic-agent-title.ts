@@ -20,7 +20,8 @@ export const SYNTHETIC_AGENT_TITLE_AGENTS = [
   'droid',
   'hermes',
   'devin',
-  'zcode'
+  'zcode',
+  'freehand'
 ] as const satisfies readonly TuiAgent[]
 
 export const SYNTHETIC_AGENT_TITLE_PROFILES: Record<string, SyntheticAgentTitleProfile> = {
@@ -82,6 +83,13 @@ export const SYNTHETIC_AGENT_TITLE_PROFILES: Record<string, SyntheticAgentTitleP
     idleLabel: 'ZCode ready',
     // Captured zcode-composer-ready.txt has no OSC 0/1/2; synthesize every state for tui-idle detection.
     // Its endlessly repainting ASCII banner also prevents quiescence detection.
+    synthesizeWorkingTitle: true
+  },
+  freehand: {
+    workingLabel: 'Freehand',
+    permissionLabel: 'Freehand - action required',
+    idleLabel: 'Freehand ready',
+    // Freehand emits no OSC 0/2 title; synthesize working and rest titles from hooks.
     synthesizeWorkingTitle: true
   }
 }
