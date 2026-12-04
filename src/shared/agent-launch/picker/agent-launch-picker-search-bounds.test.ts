@@ -116,6 +116,21 @@ it('bounds a named agent search however wide its catalog', () => {
   expect(
     searchAgentPickerModels([named], 'codex').some((row) => row.model.id === 'codex-special')
   ).toBe(false)
+  // One named agent's tied matches don't push out another named agent's match.
+  const tied = searchAgentPickerModels(
+    [
+      withModels(
+        { ...entry(0), label: 'Codex' },
+        Array.from({ length: 60 }, (_, i) => `code-codex-${i}`)
+      ),
+      withModels({ ...coders, label: 'OpenCode' }, [
+        ...Array.from({ length: 60 }, (_, i) => `llama-${i}`),
+        'code-special'
+      ])
+    ],
+    'code'
+  )
+  expect(tied.some((row) => row.model.id === 'code-special')).toBe(true)
   const forty = Array.from({ length: 39 }, (_, i) => `model-${i}`)
   const shares = searchAgentPickerModels(
     [

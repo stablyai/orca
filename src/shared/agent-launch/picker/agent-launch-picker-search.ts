@@ -82,67 +82,101 @@ export function agentPickerSearchPattern(query: string): RegExp | null {
 }
 
 type RankedSetup = { setup: AgentPickerSetup; score: number }
+type Effort = AgentPickerModel['efforts'][number]
+type Match = { entry: AgentPickerEntry; model: AgentPickerModel; effort?: Effort; score: number }
+
+const normalizedEfforts = new WeakMap<Effort, string[]>()
+const effortTokens = (effort: Effort): string[] => {
+  let words = normalizedEfforts.get(effort)
+  if (!words) {
+    words = tokens(`${effort.value} ${effort.label}`)
+    normalizedEfforts.set(effort, words)
+  }
+  return words
+}
+
+// Kept in score order; an equal score stays after earlier ones, as a stable sort would.
+function keepBest(best: Match[], match: Match, limit: number): void {
+  // Full, a match no stronger than the last kept one can't displace it: one comparison, not a scan.
+  if (best.length >= limit && match.score <= (best.at(-1)?.score ?? -1)) {
+    return
+  }
+  const at = best.findIndex((kept) => kept.score < match.score)
+  if (at !== -1) {
+    best.splice(at, 0, match)
+    best.length = Math.min(best.length, limit)
+  } else if (best.length < limit) {
+    best.push(match)
+  }
+}
+
+function rankEntryMatches(
+  entry: AgentPickerEntry,
+  words: readonly string[],
+  best: Match[],
+  limit: number
+): void {
+  if (!entry.surfaces.length) {
+    return
+  }
+  const agentWords = tokens([entry.agent, entry.label, ...agentPickerEntryAliases(entry)].join(' '))
+  // Why: a model counts only where it matches a word better than the agent's name does, so
+  // `code` finds Codex's `code-special` without a query naming Codex admitting its whole catalog.
+  const agentScores = words.map((word) => score(word, agentWords))
+  if (agentScores.every((value) => value === 2)) {
+    return
+  }
+  for (const model of pickerModels(entry)) {
+    const modelWords = modelTokens(model)
+    const shown = words.map((word, i) => Math.max(agentScores[i], score(word, modelWords)))
+    if (!shown.some((value, i) => value > agentScores[i])) {
+      continue
+    }
+    // An effort can only add a word the agent and model don't already match exactly.
+    const effortQuery = shown.every((value) => value === 2)
+      ? []
+      : model.efforts.filter((effort) =>
+          words.some((word, i) => score(word, effortTokens(effort)) > shown[i])
+        )
+    const efforts = effortQuery.length ? effortQuery : [undefined]
+    for (const effort of efforts) {
+      const values = effort
+        ? words.map((word, i) => Math.max(shown[i], score(word, effortTokens(effort))))
+        : shown
+      if (!values.includes(0)) {
+        keepBest(best, { entry, model, effort, score: values.reduce((a, b) => a + b, 0) }, limit)
+      }
+    }
+  }
+}
 
 // Why bounded: only the best `limit` matches are kept while scanning, so a wide catalog builds no extra rows.
+// `fair` ranks each agent apart and takes their equal scores in turn, so one agent's ties can't fill the rows.
 function rankAgentPickerSetups(
   entries: readonly AgentPickerEntry[],
   words: readonly string[],
-  limit: number
+  limit: number,
+  fair = false
 ): RankedSetup[] {
-  const best: {
-    entry: AgentPickerEntry
-    model: AgentPickerModel
-    effort?: AgentPickerModel['efforts'][number]
-    score: number
-  }[] = []
-  for (const entry of entries) {
-    if (!entry.surfaces.length) {
-      continue
-    }
-    const agentWords = tokens(
-      [entry.agent, entry.label, ...agentPickerEntryAliases(entry)].join(' ')
-    )
-    // Why: a model counts only where it matches a word better than the agent's name does, so
-    // `code` finds Codex's `code-special` without a query naming Codex admitting its whole catalog.
-    const agentScores = words.map((word) => score(word, agentWords))
-    if (agentScores.every((value) => value === 2)) {
-      continue
-    }
-    for (const model of pickerModels(entry)) {
-      const modelWords = modelTokens(model)
-      if (!words.some((word, i) => score(word, modelWords) > agentScores[i])) {
-        continue
-      }
-      const effortQuery = model.efforts.filter((effort) =>
-        words.some(
-          (word, i) =>
-            score(word, tokens(`${effort.value} ${effort.label}`)) >
-            Math.max(agentScores[i], score(word, modelWords))
-        )
-      )
-      const efforts = effortQuery.length ? effortQuery : [undefined]
-      for (const effort of efforts) {
-        const effortWords = effort ? tokens(`${effort.value} ${effort.label}`) : []
-        const values = words.map((word) =>
-          score(word, [...agentWords, ...modelWords, ...effortWords])
-        )
-        if (values.some((value) => value === 0)) {
-          continue
-        }
-        const total = values.reduce((a, b) => a + b, 0)
-        // Full, a match no stronger than the last kept one can't displace it: one comparison, not a scan.
-        if (best.length >= limit && total <= (best.at(-1)?.score ?? -1)) {
-          continue
-        }
-        // Kept in score order; an equal score stays after earlier ones, as a stable sort would.
-        const at = best.findIndex((match) => match.score < total)
-        if (at !== -1) {
-          best.splice(at, 0, { entry, model, effort, score: total })
-          best.length = Math.min(best.length, limit)
-        } else if (best.length < limit) {
-          best.push({ entry, model, effort, score: total })
+  let best: Match[] = []
+  if (fair) {
+    const perEntry = entries.map((entry) => {
+      const kept: Match[] = []
+      rankEntryMatches(entry, words, kept, limit)
+      return kept
+    })
+    const turns = Math.max(0, ...perEntry.map((kept) => kept.length))
+    for (let turn = 0; turn < turns; turn += 1) {
+      for (const kept of perEntry) {
+        if (kept[turn]) {
+          best.push(kept[turn])
         }
       }
+    }
+    best = best.sort((a, b) => b.score - a.score).slice(0, limit)
+  } else {
+    for (const entry of entries) {
+      rankEntryMatches(entry, words, best, limit)
     }
   }
   return best.map(({ entry, model, effort, score: total }) => ({
@@ -213,7 +247,8 @@ export function searchAgentPickerModels(
   const namedMatches = rankAgentPickerSetups(
     entries.filter((entry) => namedAgents.has(entry.agent)),
     words,
-    limit
+    limit,
+    true
   )
   const plain = ({ setup }: RankedSetup) => setup.choices.options?.effort === undefined
   // Named agents take rows in turn up to `rows`; each shows the first `taken` of its list.
