@@ -952,10 +952,12 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     }
     const worktree = toRuntimeWorktreeSelector(worktreeId)
+    // Why: a background probe replaying the open is machinery and must not wake a slept terminal.
+    const openIntent = recovery.isProbingAfterDeadline ? 'automatic' : 'user'
     let activated: RuntimeMobileSessionTabsResult | undefined
     try {
       // Why: this runs when the pane itself is opened/attached — the user's wake gesture.
-      activated = await activateHostSessionSurface(hostTabId, worktree, 'user')
+      activated = await activateHostSessionSurface(hostTabId, worktree, openIntent)
     } catch (error) {
       // Activation cannot distinguish pre-hydration from true absence; only scoped inventory may prove removal (#21852).
       if (!isMissingHostSessionSurfaceError(error)) {
@@ -1005,7 +1007,7 @@ export function createRemoteRuntimePtyTransport(
                   })
                 })
               ).snapshot
-            : await activateHostSessionSurface(hostTabId, worktree, 'user', requestRemainingMs)
+            : await activateHostSessionSurface(hostTabId, worktree, openIntent, requestRemainingMs)
       } catch (error) {
         if (request === 'list') {
           throw error

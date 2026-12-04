@@ -113,7 +113,7 @@ describe('remote terminal slow retry after the recovery cutoff', () => {
     expect(pane.probes).toHaveLength(3)
   })
 
-  it('follows a proven host one pane a second, stops at the first failure, and never in a hidden window', async () => {
+  it('follows a proven host one pane a second and stops at the first pane that does not attach', async () => {
     const page = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} }
     vi.stubGlobal('document', page)
     const host = await latchedPanes(6)
@@ -137,10 +137,17 @@ describe('remote terminal slow retry after the recovery cutoff', () => {
     await vi.advanceTimersByTimeAsync(40_000)
     expect(probeCount(host)).toBe(5)
 
+    // A drain does not continue past a pane that closes mid-attempt.
     answering.add(host[4])
-    page.visibilityState = 'hidden'
-    host[4].state.markHealthy()
-    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    onProbe = (pane) => {
+      if (pane === host[4]) {
+        pane.state.dispose()
+      }
+    }
+    host[3].state.markHealthy()
+    await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_SLOW_RETRY_DRAIN_MS)
+    expect(host[4].probes).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(10 * REMOTE_RUNTIME_SLOW_RETRY_DRAIN_MS)
     expect(host[5].probes).toHaveLength(0)
   })
 
@@ -163,6 +170,13 @@ describe('remote terminal slow retry after the recovery cutoff', () => {
     visibilityListener()
     await vi.advanceTimersByTimeAsync(60_000)
     expect(hidden.probes).toHaveLength(1)
+    // Hiding the window ends the attempt in flight instead of letting it keep polling.
+    expect(hidden.state.isProbingAfterDeadline).toBe(true)
+    page.visibilityState = 'hidden'
+    visibilityListener()
+    expect(hidden.state.isProbingAfterDeadline).toBe(false)
+    expect(hidden.state.currentPhase).toBe('disconnected')
+    page.visibilityState = 'visible'
     hidden.state.dispose()
 
     probeable = false

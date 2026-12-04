@@ -19,6 +19,7 @@ export type RemoteRuntimePtySlowRetry = {
 export type HostSlowRetryMember = {
   readonly slowRetryStatus: HostSlowRetryStatus
   probeAfterDeadline(): boolean
+  abandonProbe(): void
   slowRetryEnded(): void
 }
 
@@ -55,6 +56,8 @@ function onVisibilityChange(): void {
     // Why dueAt survives: a window shown again owes the attempt it skipped, not a fresh wait.
     if (windowHidden()) {
       stopTimer(host)
+      // Why: an attempt in flight would keep polling the host from a window nobody sees.
+      host.lastProbed?.abandonProbe()
     } else {
       arm(host)
     }
@@ -162,23 +165,23 @@ export function syncRemoteRuntimePtyHostSlowRetry(
     }
     hosts.set(hostId, host)
   }
-  if (status === 'latched') {
-    host.outage.add(member)
-    host.latched.add(member)
-    if (host.lastProbed === member && host.draining) {
-      // Why: the host stopped answering for this pane, so the rest go back to the slow cadence.
+  if (host.lastProbed === member && status !== 'probing') {
+    host.lastProbed = null
+    if (host.draining && status !== 'recovered') {
+      // Why: only an attach continues a drain; a pane that failed, closed or left returns the rest to the slow cadence.
       host.draining = false
       host.attempt = 0
       stopTimer(host)
       host.dueAt = null
     }
+  }
+  if (status === 'latched') {
+    host.outage.add(member)
+    host.latched.add(member)
   } else {
     host.latched.delete(member)
   }
   if (status === 'recovered' || status === 'gone') {
-    if (host.lastProbed === member) {
-      host.lastProbed = null
-    }
     if (host.outage.delete(member) && status === 'recovered') {
       // Why only an attach: snapshots and republishes prove nothing, so they never reset the cadence.
       // Why a drain, not a burst: N panes attaching at once would crowd the host's call queue.

@@ -82,6 +82,13 @@ export class RemoteRuntimePtySlowProbeRecoveryState extends RemoteRuntimePtyReco
     return super.retryNow() || promoted
   }
 
+  /** Ends a probe in flight without an answer; the next tick tries again. */
+  abandonProbe(): void {
+    if (this.isProbingAfterDeadline) {
+      this.markDisconnected()
+    }
+  }
+
   /** The host's slow retry ended, so the latch is final until an outside trigger. */
   slowRetryEnded(): void {
     this.onChange?.()
