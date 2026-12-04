@@ -67,6 +67,8 @@ export type AgentSessionReserveRequest = {
   models?: AgentSessionAdmissionModels
   /** Reserved tab ids are checked before spawn and claimed only when the tab publishes. */
   surfaceTabId?: string
+  /** A guarded founding remains tabless until the caller admits publication. */
+  deferTabPublication?: true
   /** Seed an adopted handle to resume its conversation; absent means a fresh provider conversation. */
   adoptedHandleLink?: AgentSessionProviderHandleLink
   /** An adopting create's title, or the name its caller gave it (source `user`), saved with the record. */

@@ -38,6 +38,9 @@ export type StructuredAgentSessionCreateIntentInput = {
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+  assertActive?: () => void
+  /** The account is prepared only when an accepted first turn starts its provider. */
+  admittedPluginLaunch?: true
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

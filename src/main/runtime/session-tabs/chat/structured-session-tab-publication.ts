@@ -28,6 +28,8 @@ export type StructuredSessionTabPublicationInput = {
   activate: boolean
   navigation?: 'caller'
   capture?: (surface: StructuredSessionSurface) => void
+  /** Run at the tab store's write admission, after waiting for its queue. */
+  beforeCommit?: () => void
   workspaceAuthority?: {
     writerFence?: Int32Array
     check(): void
@@ -48,13 +50,17 @@ export type StructuredSessionTabPublicationInput = {
 export async function admitStructuredSessionTabPublication(
   input: Pick<
     StructuredSessionTabPublicationInput,
-    'sessionId' | 'tabId' | 'navigation' | 'workspaceAuthority'
+    'sessionId' | 'tabId' | 'navigation' | 'workspaceAuthority' | 'beforeCommit'
   >,
   restore: () => Promise<void>
 ): Promise<{ tabId: string; current: string | null; eligible: () => boolean }> {
   let host = getStructuredAgentSessionHost()
   let tabId = input.tabId ?? chatTabId(input.sessionId)
   let committed = false
+  const check = () => {
+    input.workspaceAuthority?.check()
+    input.beforeCommit?.()
+  }
   if (input.navigation === 'caller') {
     await restore()
     host = getStructuredAgentSessionHost()
@@ -63,7 +69,7 @@ export async function admitStructuredSessionTabPublication(
     }
     await host.setSessionTabVisibility(input.sessionId, true, newReopenedChatTabId(), {
       writerFence: input.workspaceAuthority?.writerFence,
-      check: () => input.workspaceAuthority?.check(),
+      check,
       capture: (winner) => {
         if (winner) {
           tabId = winner
@@ -80,7 +86,7 @@ export async function admitStructuredSessionTabPublication(
     const openingHost = host
     await openingHost
       .setSessionTabVisibility(input.sessionId, true, input.tabId, {
-        check: () => input.workspaceAuthority?.check(),
+        check,
         capture: (winner) => {
           if (winner) {
             tabId = winner
@@ -92,13 +98,18 @@ export async function admitStructuredSessionTabPublication(
         input.workspaceAuthority?.committed()
       })
       .catch((error: unknown) => {
-        input.workspaceAuthority?.check()
+        check()
+        if (input.beforeCommit) {
+          throw error
+        }
         openingHost.deps.logger.warn('recording an opened chat tab failed', {
           scope: 'tab-visibility-open',
           sessionId: input.sessionId,
           error
         })
       })
+  } else if (input.beforeCommit) {
+    throw new Error('Chat tab inventory is unavailable')
   }
   const current = host?.getSessionTabId(input.sessionId)
   if (isReopenedChatTabId(tabId) ? current !== tabId : current && isReopenedChatTabId(current)) {

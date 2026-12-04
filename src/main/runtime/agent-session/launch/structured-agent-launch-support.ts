@@ -17,8 +17,10 @@ import {
 import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
+  assertStructuredAgentResolutionCurrent,
   resolveAgainAfterRefreshOnMissingProgram,
-  type StructuredAgentCommandSettings
+  type StructuredAgentCommandSettings,
+  type StructuredAgentResolutionOperation
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
 import {
@@ -54,7 +56,8 @@ export async function observeStructuredAgentLaunch(
   agent: string,
   cwd: () => Promise<string>,
   runtime: LaunchSettingsRuntime,
-  refreshShellOnMiss: boolean
+  refreshShellOnMiss: boolean,
+  operation?: StructuredAgentResolutionOperation
 ): Promise<AgentCliVersionCheck | null> {
   const check = structuredAgentRuntimeMetadata(agent)?.launchCheck
   if (!check) {
@@ -66,20 +69,22 @@ export async function observeStructuredAgentLaunch(
   // Resolved as a launch resolves, sharing its refresh, so an agent installed since the shell was
   // last read counts and a found one never waits.
   const launch = await resolveAgainAfterRefreshOnMissingProgram(
-    async () =>
-      check.resolveLaunch(
-        await resolveHostStructuredAgentLaunchEnvironment(agent, settings),
-        settings
-      ),
+    async () => {
+      const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
+      assertStructuredAgentResolutionCurrent(operation)
+      return check.resolveLaunch(env, settings)
+    },
     refreshShellOnMiss ? refreshHostAgentBaseEnvironmentAfterMiss : undefined,
-    { env: ({ env }) => env, cwd: once }
+    { env: ({ env }) => env, cwd: once, signal: operation?.signal },
+    operation
   )
   return checkAgentCliVersion(
     {
       program: launch.command,
       prefixArgs: [...launch.prefixArgs, ...(check.versionArgs ?? [])],
       cwd: await once(),
-      env: launch.env
+      env: launch.env,
+      operation
     },
     check.minimumVersions
   )
@@ -106,7 +111,8 @@ export async function structuredAgentHostAlternativeReady(
 export async function structuredAgentLaunchAdmission(
   agent: string,
   cwd: () => Promise<string>,
-  runtime: LaunchSettingsRuntime
+  runtime: LaunchSettingsRuntime,
+  operation?: StructuredAgentResolutionOperation
 ): Promise<{
   supported: boolean
   installation?: AgentCliInstallationProblem
@@ -116,7 +122,7 @@ export async function structuredAgentLaunchAdmission(
     return { supported: await structuredAgentHostAlternativeReady(agent, runtime) }
   }
   try {
-    const release = await observeStructuredAgentLaunch(agent, cwd, runtime, true)
+    const release = await observeStructuredAgentLaunch(agent, cwd, runtime, true, operation)
     if (release?.status === 'tooOld' && isTuiAgent(agent)) {
       const { version: installedVersion, minimumVersion } = release
       return { supported: false, installation: { agent, installedVersion, minimumVersion } }
@@ -195,13 +201,16 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
   workspacePath: () => Promise<string>
   location: AgentSessionExecutionLocation
   runtime: LaunchSettingsRuntime
+  operation?: StructuredAgentResolutionOperation
 }): Promise<StructuredAgentSessionCreateSupport> {
   const { agent, location, runtime } = input
+  assertStructuredAgentResolutionCurrent(input.operation)
   const supportsLocation =
     structuredAgentRuntimeMetadata(agent)?.supportsLocation(location) ?? false
   const launch = supportsLocation
-    ? await structuredAgentLaunchAdmission(agent, input.workspacePath, runtime)
+    ? await structuredAgentLaunchAdmission(agent, input.workspacePath, runtime, input.operation)
     : null
+  assertStructuredAgentResolutionCurrent(input.operation)
   const support = resolveStructuredAgentSessionCreateSupport({
     location,
     adapterSupportsCreate: launch?.supported ?? false,
