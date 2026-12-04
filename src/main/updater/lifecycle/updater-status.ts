@@ -157,12 +157,24 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
   /** `force` re-delivers a status the renderer must not miss even when it repeats the current one. */
   protected sendStatus(status: UpdateStatus, options?: { force?: boolean }): void {
     const pendingUserInitiatedCheckOptions = this.pendingUserInitiatedCheckAfterInFlight
+    const isTerminalCheckStatus =
+      status.state === 'idle' ||
+      status.state === 'not-available' ||
+      status.state === 'available' ||
+      status.state === 'error'
+    const shouldSkipPublishingWindowOnlyPending =
+      pendingUserInitiatedCheckOptions?.onlyOnPublishingWindowFallback === true &&
+      isTerminalCheckStatus &&
+      (status.state !== 'not-available' ||
+        this.publishingWindowLastGoodCheck === null ||
+        pendingUserInitiatedCheckOptions.localJoined === true)
+    if (shouldSkipPublishingWindowOnlyPending) {
+      this.pendingUserInitiatedCheckAfterInFlight = null
+    }
     const shouldLaunchPendingUserInitiatedCheck =
       pendingUserInitiatedCheckOptions !== null &&
-      (status.state === 'idle' ||
-        status.state === 'not-available' ||
-        status.state === 'available' ||
-        status.state === 'error')
+      isTerminalCheckStatus &&
+      !shouldSkipPublishingWindowOnlyPending
     const shouldPreserveNudgeForPublishingWindow =
       this.publishingWindowLastGoodCheck !== null &&
       (status.state === 'idle' ||

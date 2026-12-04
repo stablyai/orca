@@ -53,6 +53,7 @@ export type PendingUserInitiatedCheck = {
   options: UpdateCheckOptions
   remoteCheck?: boolean
   localJoined?: boolean
+  onlyOnPublishingWindowFallback?: boolean
 }
 
 // Typed preflight context keeps UI routing independent of error-text matching.

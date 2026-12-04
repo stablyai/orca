@@ -160,7 +160,10 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
             ...(targetTag !== undefined ? { targetTag } : {})
           },
           ...(remoteCheck ? { remoteCheck: true } : {}),
-          ...(remoteCheck && targetTag === undefined && localWaiting ? { localJoined: true } : {})
+          ...(remoteCheck && targetTag === undefined && localWaiting ? { localJoined: true } : {}),
+          ...(!hasExplicitCheckOptions && shouldQueueRemoteBehindBackground
+            ? { onlyOnPublishingWindowFallback: true }
+            : {})
         }
       }
       return

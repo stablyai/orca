@@ -241,6 +241,9 @@ describe('remote server updater invariants', () => {
         this.currentStatus = { state: 'checking' }
         this.activeCheckContext = null
       }
+      finishAvailableForTest(version: string): void {
+        this.sendStatus({ state: 'available', version, changelog: null })
+      }
       getPendingCheck() {
         return this.pendingUserInitiatedCheckAfterInFlight
       }
@@ -355,12 +358,25 @@ describe('remote server updater invariants', () => {
     })
     expect(queuedThenLocalUpdater.isLocalJoined()).toBe(true)
 
-    // 6. Bare remote check during an unpromoted background check (before or after checking-for-update) queues
-    //    behind it without setting localJoined, whereas a local-promoted background check DOES.
+    // 6. Bare remote check during an unpromoted background check queues with onlyOnPublishingWindowFallback
+    //    so verified available offers publish immediately (no redundant probe) while publishing-window fallbacks recheck.
+    const remoteDuringBgAvailable = new InvariantUpdater()
+    remoteDuringBgAvailable.startBackgroundCheckForTest(true)
+    remoteDuringBgAvailable.checkForRemoteServerUpdate('rt_1', {})
+    expect(remoteDuringBgAvailable.getPendingCheck()).toMatchObject({
+      remoteCheck: true,
+      onlyOnPublishingWindowFallback: true
+    })
+    remoteDuringBgAvailable.finishAvailableForTest('2.1.0')
+    expect(remoteDuringBgAvailable.getStatus()).toMatchObject({
+      state: 'available',
+      version: '2.1.0'
+    })
+    expect(remoteDuringBgAvailable.getPendingCheck()).toBeNull()
+
     const remotePromotedBg = new InvariantUpdater()
     remotePromotedBg.startBackgroundCheckForTest(true)
     remotePromotedBg.checkForRemoteServerUpdate('rt_1', {})
-    expect(remotePromotedBg.getPendingCheck()).toMatchObject({ remoteCheck: true })
     expect(remotePromotedBg.getPendingCheck()?.localJoined).toBeUndefined()
     remotePromotedBg.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
     expect(remotePromotedBg.getPendingCheck()?.localJoined).toBeUndefined()
