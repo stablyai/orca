@@ -23,7 +23,6 @@ import {
 import {
   evaluateWorkspaceCleanupPass,
   hasNewCleanupEntry,
-  hasSameCleanupEntries,
   isWorkspaceCleanupRulesChangeEvent,
   listEnabledWorkspaceCleanupRules,
   partitionDecidedWorkspaceCleanups,
@@ -41,6 +40,7 @@ import {
   type WorkspaceCleanupGitEvidencePass
 } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import {
+  awakeMsOf,
   reportedWorkspaceCleanupNextRunAt,
   scheduledDelayAfterRun,
   SETTINGS_DEBOUNCE_MS,
@@ -60,6 +60,7 @@ export type WorkspaceCleanupRunnerDeps = {
 export class WorkspaceCleanupRunner {
   private readonly deps: WorkspaceCleanupRunnerDeps
   private current: Promise<WorkspaceCleanupRun> | null = null
+  private currentTrigger: WorkspaceCleanupRunTrigger | null = null
   private reportedRunning = false
   // Every caller asking for the same rules while one evaluation runs shares it: reopened pages, several clients.
   private readonly previews = new Map<string, Promise<WorkspaceCleanupPreview>>()
@@ -112,11 +113,14 @@ export class WorkspaceCleanupRunner {
     return this.current !== null
   }
 
-  /** Runs now, or joins the run already going: runs never overlap. */
-  runNow(
+  /** Runs now, or joins a run already going that reads fresh: runs never overlap. */
+  async runNow(
     trigger: Extract<WorkspaceCleanupRunTrigger, 'run-now' | 'cli'>
   ): Promise<WorkspaceCleanupRun> {
-    return this.current ?? this.track(this.execute(trigger))
+    while (this.current && this.currentTrigger === 'hourly') {
+      await this.current.catch(() => undefined)
+    }
+    return this.current ?? this.track(this.execute(trigger), trigger)
   }
 
   /** What a run would do now, removing nothing; `rules` previews other global rules. */
@@ -194,8 +198,7 @@ export class WorkspaceCleanupRunner {
         this.unsubscribe &&
         (this.enabledRules.size > 0 || this.chatHistory.isDue(trigger, Date.now()))
       ) {
-        const run = await (this.current ?? this.track(this.execute(trigger)))
-        ranMs = run.finishedAt - run.startedAt
+        ranMs = await awakeMsOf(() => this.current ?? this.track(this.execute(trigger), trigger))
       }
     } catch (error) {
       console.error('[workspace-cleanup] Scheduled run failed', error)
@@ -212,9 +215,6 @@ export class WorkspaceCleanupRunner {
     const chatHistoryWasOn = this.chatHistoryParts
     this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
     this.chatHistoryParts = this.chatHistory.enabledParts()
-    if (!hasSameCleanupEntries(this.enabledRules, previous)) {
-      this.evidenceReuse.clear()
-    }
     if (
       hasNewCleanupEntry(this.enabledRules, previous) ||
       hasNewCleanupEntry(this.chatHistoryParts, chatHistoryWasOn)
@@ -223,8 +223,12 @@ export class WorkspaceCleanupRunner {
     }
   }
 
-  private track(run: Promise<WorkspaceCleanupRun>): Promise<WorkspaceCleanupRun> {
+  private track(
+    run: Promise<WorkspaceCleanupRun>,
+    trigger: WorkspaceCleanupRunTrigger
+  ): Promise<WorkspaceCleanupRun> {
     this.current = run
+    this.currentTrigger = trigger
     this.reportedRunning = false
     void run.finally(() => {
       if (this.current === run) {
@@ -263,23 +267,15 @@ export class WorkspaceCleanupRunner {
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
       // Startup and user-asked runs read everything fresh; hourly runs reuse unchanged kept rows.
-      const evidencePass = this.evidenceReuse.beginPass({
-        reuse: trigger === 'hourly',
-        now: startedAt
-      })
+      const pass = this.evidenceReuse.beginPass({ reuse: trigger === 'hourly', now: startedAt })
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         this.enabledRules.size > 0
-          ? await this.evaluate(
-              this.globalRules(),
-              startedAt,
-              passAutomationIndex.read,
-              evidencePass
-            )
+          ? await this.evaluate(this.globalRules(), startedAt, passAutomationIndex.read, pass)
           : []
       const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(decided)
       rows.push(...keptRows)
-      evidencePass.commit(keptIds)
+      pass.commit(keptIds)
       // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
       const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>

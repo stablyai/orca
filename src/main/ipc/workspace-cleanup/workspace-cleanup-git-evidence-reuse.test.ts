@@ -5,10 +5,14 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { WorkspaceCleanupGitEvidence } from './workspace-cleanup-git-evidence'
+import type {
+  WorkspaceCleanupLocalGitEvidence,
+  WorkspaceCleanupRefGitEvidence
+} from './workspace-cleanup-git-evidence'
 import { WorkspaceCleanupGitEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
 import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 
+const NOW = 1_800_000_000_000
 const tempDirs: string[] = []
 
 afterEach(() => {
@@ -38,7 +42,7 @@ function commit(cwd: string, file: string): string {
   return git(cwd, ['rev-parse', 'HEAD'])
 }
 
-it('reuses only a kept, unchanged row and re-reads after a removal verdict, HEAD or base move', async () => {
+it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence after a base move', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-reuse-')))
   tempDirs.push(root)
   const repoPath = join(root, 'repo')
@@ -68,47 +72,65 @@ it('reuses only a kept, unchanged row and re-reads after a removal verdict, HEAD
     sortOrder: 0,
     lastActivityAt: 0
   }
-  // Unlanded HEAD: only the protections in this evidence keep the row.
-  const unlanded: WorkspaceCleanupGitEvidence = {
+  const local: WorkspaceCleanupLocalGitEvidence = {
     clean: true,
     upstreamAhead: null,
     upstreamBehind: null,
-    checkedAt: Date.now(),
-    merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
-    atRiskLocalFiles: { count: 0, samplePaths: [], complete: true },
-    blockers: ['unpushed-commits']
+    checkedAt: NOW,
+    dirtyFileCount: 0,
+    atRiskLocalFiles: { count: 0, samplePaths: [], complete: true }
   }
-  const readFresh = vi.fn(async () => unlanded)
+  // Unlanded HEAD: only the unpushed-commits protection keeps the row.
+  let refs: WorkspaceCleanupRefGitEvidence = {
+    merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
+    unpushed: 'unpushed-commits'
+  }
+  const readLocal = vi.fn(async () => local)
+  const readRefs = vi.fn(async () => refs)
   const memo = new WorkspaceCleanupGitEvidenceReuse()
-  const runPass = async (options: { reuse?: boolean; kept?: boolean } = {}): Promise<void> => {
-    const pass = memo.beginPass({ reuse: options.reuse ?? true, now: Date.now() })
+  const runPass = async (
+    options: { reuse?: boolean; kept?: boolean; now?: number } = {}
+  ): Promise<void> => {
+    const pass = memo.beginPass({ reuse: options.reuse ?? true, now: options.now ?? NOW })
     const repoRefs = createWorkspaceCleanupRepoRefs(repo)
-    await pass.forRepo(repo, {}, repoRefs).read(worktree, null, readFresh)
+    await pass.forRepo(repo, {}, repoRefs).read(worktree, null, { readLocal, readRefs })
     pass.commit(options.kept === false ? [] : [worktree.id])
   }
+  const reads = () => [readLocal.mock.calls.length, readRefs.mock.calls.length]
 
   await runPass()
   await runPass()
-  expect(readFresh).toHaveBeenCalledTimes(1)
+  expect(reads()).toEqual([1, 1])
 
   // A would-remove verdict drops the row, so the next pass reads it fresh.
   await runPass({ kept: false })
   await runPass()
-  expect(readFresh).toHaveBeenCalledTimes(2)
+  expect(reads()).toEqual([2, 2])
 
   // Startup and user-asked runs never reuse.
   await runPass({ reuse: false })
-  expect(readFresh).toHaveBeenCalledTimes(3)
+  expect(reads()).toEqual([3, 3])
 
   worktree = { ...worktree, head: commit(worktreePath, 'more.txt') }
   await runPass()
-  expect(readFresh).toHaveBeenCalledTimes(4)
+  expect(reads()).toEqual([4, 4])
 
-  // A fetch that moves the base can land an unlanded HEAD.
-  git(repoPath, ['update-ref', 'refs/remotes/origin/main', commit(repoPath, 'upstream.txt')])
+  // A fetch can land an unlanded HEAD, so only the ref reads repeat.
+  const moveBase = (file: string) =>
+    git(repoPath, ['update-ref', 'refs/remotes/origin/main', commit(repoPath, file)])
+  moveBase('upstream.txt')
   await runPass()
-  expect(readFresh).toHaveBeenCalledTimes(5)
+  expect(reads()).toEqual([4, 5])
 
+  // A clock set back, or a day passing, forces a full re-read.
+  await runPass({ now: NOW - 60_000 })
+  await runPass({ now: NOW + 24 * 60 * 60 * 1000 })
+  expect(reads()).toEqual([6, 7])
+
+  // A landed HEAD stays landed as the base moves.
+  refs = { merge: { headInDefaultBranch: true, aheadOfDefault: 0 }, unpushed: null }
+  await runPass({ reuse: false })
+  moveBase('later.txt')
   await runPass()
-  expect(readFresh).toHaveBeenCalledTimes(5)
+  expect(reads()).toEqual([7, 8])
 })

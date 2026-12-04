@@ -57,7 +57,7 @@ export function partitionDecidedWorkspaceCleanups(decided: readonly DecidedClean
   return { keptRows, keptIds, removals }
 }
 
-/** Every owned workspace with its verdict now; preview and runs share it so they never disagree. */
+/** Every owned workspace with its verdict now; an hourly run may keep a row on evidence up to a day old. */
 export async function evaluateWorkspaceCleanupPass(args: {
   store: RuntimeStore
   runtime: OrcaRuntimeService
@@ -186,11 +186,4 @@ export function hasNewCleanupEntry(
     }
   }
   return false
-}
-
-export function hasSameCleanupEntries(
-  next: ReadonlySet<string>,
-  previous: ReadonlySet<string>
-): boolean {
-  return next.size === previous.size && !hasNewCleanupEntry(next, previous)
 }
