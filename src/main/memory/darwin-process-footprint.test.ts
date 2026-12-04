@@ -3,21 +3,25 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 
 const runProcess = vi.hoisted(() => vi.fn())
+const access = vi.hoisted(() => vi.fn())
 vi.mock('@orca/process-host', () => ({ runProcess }))
 vi.mock(import('node:fs/promises'), async (importOriginal) => ({
   ...(await importOriginal()),
-  access: () => Promise.resolve()
+  access
 }))
 
-const START = 1_000_000
+const WALL_CLOCK_START = 1_000_000_000
 const HELPER = new Map([[42, 1_000]])
 const TOP = new Map([[42, 2 * 1024 ** 2]])
 const failing = new Set<string>()
+let monotonicMs = 0
 
 beforeEach(() => {
   vi.resetModules()
-  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.useFakeTimers({ toFake: ['Date'], now: WALL_CLOCK_START })
   failing.clear()
+  access.mockReset()
+  access.mockResolvedValue(undefined)
   runProcess.mockReset()
   runProcess.mockImplementation(async (spec: ProcessSpec) => {
     const name = basename(spec.program)
@@ -33,35 +37,63 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function at(offsetMs: number): number {
-  vi.setSystemTime(START + offsetMs)
-  return Date.now()
+async function loadReader(): Promise<
+  (atMs: number) => Promise<ReadonlyMap<number, number> | null>
+> {
+  const { readDarwinProcessFootprints } = await import('./darwin-process-footprint')
+  return (atMs) => {
+    monotonicMs = atMs
+    return readDarwinProcessFootprints(() => monotonicMs)
+  }
 }
 
-async function loadReader(): Promise<(now: number) => Promise<ReadonlyMap<number, number> | null>> {
-  return (await import('./darwin-process-footprint')).readDarwinProcessFootprints
+function probeError(code: string): Error {
+  return Object.assign(new Error(code), { code })
 }
 
 it('retries failed footprint sources after a cooldown instead of disabling them for the session', async () => {
   const read = await loadReader()
   failing.add('orca-process-footprint').add('top')
-  expect(await read(at(0))).toBeNull()
-  expect(await read(at(59_999))).toBeNull()
+  expect(await read(0)).toBeNull()
+  expect(await read(59_999)).toBeNull()
   expect(runProcess).toHaveBeenCalledTimes(2)
 
   failing.delete('top')
-  expect(await read(at(60_000))).toEqual(TOP)
+  expect(await read(60_000)).toEqual(TOP)
   expect(runProcess).toHaveBeenCalledTimes(4)
 
   failing.clear()
-  expect(await read(at(120_000))).toEqual(HELPER)
+  expect(await read(120_000)).toEqual(HELPER)
 })
 
-it('stops serving a footprint sample older than 10 s once sampling fails', async () => {
+it('ages samples and retry cooldowns by monotonic time when the wall clock moves backward', async () => {
   const read = await loadReader()
-  expect(await read(at(0))).toEqual(HELPER)
+  expect(await read(0)).toEqual(HELPER)
 
+  vi.setSystemTime(WALL_CLOCK_START - 3_600_000)
   failing.add('orca-process-footprint').add('top')
-  expect(await read(at(10_000))).toEqual(HELPER)
-  expect(await read(at(10_001))).toBeNull()
+  expect(await read(10_000)).toEqual(HELPER)
+  expect(await read(10_001)).toBeNull()
+
+  failing.clear()
+  expect(await read(69_999)).toBeNull()
+  expect(await read(70_000)).toEqual(HELPER)
+})
+
+it('caches a missing helper but re-probes after a transient probe error', async () => {
+  const read = await loadReader()
+  access.mockRejectedValue(probeError('ENOENT'))
+  expect(await read(0)).toEqual(TOP)
+  expect(await read(60_000)).toEqual(TOP)
+  expect(access).toHaveBeenCalledTimes(1)
+
+  vi.resetModules()
+  const reprobe = await loadReader()
+  access.mockReset()
+  access.mockRejectedValueOnce(probeError('EIO')).mockResolvedValue(undefined)
+  expect(await reprobe(0)).toEqual(TOP)
+  expect(await reprobe(59_999)).toEqual(TOP)
+  expect(access).toHaveBeenCalledTimes(1)
+  expect(await reprobe(60_000)).toEqual(HELPER)
+  expect(access).toHaveBeenCalledTimes(2)
 })
