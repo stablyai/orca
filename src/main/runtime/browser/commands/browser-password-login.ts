@@ -34,7 +34,7 @@ export class RuntimeBrowserPasswordLogin {
 
   private async desktopTab(
     params: BrowserCommandTargetParams
-  ): Promise<ResolvedBrowserPageWebContents> {
+  ): Promise<ResolvedBrowserPageWebContents & { worktreeId: string | undefined }> {
     if (!params.page) {
       throw new BrowserError(
         'invalid_argument',
@@ -49,7 +49,8 @@ export class RuntimeBrowserPasswordLogin {
       )
     }
     const target = await this.targets.resolveBrowserCommandTarget(params)
-    return this.targets.resolveBrowserPageWebContents(target.worktreeId, target.browserPageId)
+    const tab = this.targets.resolveBrowserPageWebContents(target.worktreeId, target.browserPageId)
+    return { ...tab, worktreeId: target.worktreeId }
   }
 
   async browserPasswordLogins(
@@ -83,7 +84,10 @@ export class RuntimeBrowserPasswordLogin {
       networkTaint: () =>
         bridge.holdsPageNetworkState(tab.browserPageId)
           ? 'Network capture or interception is on for this tab and would record the password. Run `orca browser capture stop` / `intercept disable` first.'
-          : null
+          : null,
+      // Why: a capture, route, screenshot or download the agent queued on this page before the
+      // login ends, and shows in networkTaint, before the fill; none runs while it fills.
+      inPageTurn: (work) => bridge.runInPageTurn(tab.worktreeId, tab.browserPageId, work)
     })
   }
 }
