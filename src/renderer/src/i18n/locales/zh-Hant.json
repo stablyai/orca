@@ -26241,7 +26241,8 @@
     "browserProcesses": "瀏覽器分頁",
     "sharedAgentProcesses": "共用代理程式行程",
     "memoryUnavailable": "無法取得記憶體資訊",
-    "terminalsNotMeasured_other": "{{count}} 個終端機未測量"
+    "terminalsNotMeasured_other": "{{count}} 個終端機未測量",
+    "unmeasuredTerminals": "未測量的終端機"
   },
   "browserExtensions": {
     "permission": {

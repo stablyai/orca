@@ -26610,7 +26610,8 @@
     "sharedAgentProcesses": "Paylaşılan ajan işlemleri",
     "memoryUnavailable": "Bellek kullanılamıyor",
     "terminalsNotMeasured_one": "{{count}} terminal ölçülmedi",
-    "terminalsNotMeasured_other": "{{count}} terminal ölçülmedi"
+    "terminalsNotMeasured_other": "{{count}} terminal ölçülmedi",
+    "unmeasuredTerminals": "Ölçülmeyen terminaller"
   },
   "browserExtensions": {
     "permission": {

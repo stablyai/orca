@@ -26778,7 +26778,8 @@
     "sharedAgentProcesses": "Gemeinsame Agentenprozesse",
     "memoryUnavailable": "Arbeitsspeicher nicht verfügbar",
     "terminalsNotMeasured_one": "{{count}} Terminal nicht gemessen",
-    "terminalsNotMeasured_other": "{{count}} Terminals nicht gemessen"
+    "terminalsNotMeasured_other": "{{count}} Terminals nicht gemessen",
+    "unmeasuredTerminals": "Nicht gemessene Terminals"
   },
   "browserExtensions": {
     "permission": {

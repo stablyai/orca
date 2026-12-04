@@ -26313,7 +26313,8 @@
     "browserProcesses": "浏览器标签页",
     "sharedAgentProcesses": "共享智能体进程",
     "memoryUnavailable": "内存不可用",
-    "terminalsNotMeasured_other": "{{count}} 个终端未测量"
+    "terminalsNotMeasured_other": "{{count}} 个终端未测量",
+    "unmeasuredTerminals": "未测量的终端"
   },
   "browserExtensions": {
     "permission": {

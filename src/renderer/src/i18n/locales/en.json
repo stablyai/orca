@@ -27472,7 +27472,8 @@
     "killAllSessionsMenu": "Kill all sessions…",
     "memoryUnavailable": "Memory unavailable",
     "terminalsNotMeasured_one": "{{count}} terminal not measured",
-    "terminalsNotMeasured_other": "{{count}} terminals not measured"
+    "terminalsNotMeasured_other": "{{count}} terminals not measured",
+    "unmeasuredTerminals": "Unmeasured terminals"
   },
   "browserExtensions": {
     "permission": {

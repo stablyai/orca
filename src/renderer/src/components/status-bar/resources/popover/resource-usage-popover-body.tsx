@@ -94,8 +94,10 @@ export function renderResourceUsagePopoverBody(
       ? [{ hostId: host.hostId, hostLabel: host.hostLabel, count: host.unattributedTerminalCount }]
       : []
   )
-  const hasUnattributedTerminals =
-    unattributedTerminalCount > 0 || pairedUnattributedTerminals.length > 0
+  const unmeasuredNoteLineCount =
+    (unattributedTerminalCount > 0 ? 1 : 0) + pairedUnattributedTerminals.length
+  const hasUnattributedTerminals = unmeasuredNoteLineCount > 0
+  const unmeasuredNotesCanOverflow = unmeasuredNoteLineCount > 3
   return (
     <div
       ref={setPopoverBodyNode}
@@ -180,12 +182,19 @@ export function renderResourceUsagePopoverBody(
       </div>
 
       {hasUnattributedTerminals && (
-        <div className="scrollbar-sleek max-h-20 shrink-0 space-y-0.5 overflow-y-auto px-3 py-1.5 text-2xs text-muted-foreground tabular-nums">
+        <div
+          role="region"
+          aria-label={t('resourceManager.unmeasuredTerminals', 'Unmeasured terminals')}
+          tabIndex={unmeasuredNotesCanOverflow ? 0 : undefined}
+          className="scrollbar-sleek max-h-20 shrink-0 space-y-0.5 overflow-y-auto px-3 py-1.5 text-2xs text-muted-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
           {unattributedTerminalCount > 0 && (
-            <p className="truncate">{formatUnmeasuredTerminals(unattributedTerminalCount, t)}</p>
+            <p className="shrink-0 truncate">
+              {formatUnmeasuredTerminals(unattributedTerminalCount, t)}
+            </p>
           )}
           {pairedUnattributedTerminals.map((host) => (
-            <p key={host.hostId} className="flex min-w-0 items-center gap-1">
+            <p key={host.hostId} className="flex min-w-0 shrink-0 items-center gap-1">
               <span className="min-w-0 truncate" title={host.hostLabel}>
                 {host.hostLabel}
               </span>

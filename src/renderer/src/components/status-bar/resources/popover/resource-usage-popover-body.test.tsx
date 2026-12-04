@@ -142,17 +142,43 @@ it('renders the unmeasured-terminals note outside the scrollable list container 
   expect(scrollList?.contains(localNote)).toBe(false)
   expect(scrollList?.contains(hostLabelEl)).toBe(false)
 
+  expect(notesContainer?.getAttribute('role')).toBe('region')
+  expect(notesContainer?.getAttribute('aria-label')).toBe('Unmeasured terminals')
+  expect(notesContainer?.getAttribute('tabindex')).toBeNull()
   expect(notesContainer?.className).toContain('shrink-0')
   expect(notesContainer?.className).toContain('px-3')
   expect(notesContainer?.className).toMatch(/\bmax-h-\S+/)
   expect(notesContainer?.className).toContain('overflow-y-auto')
+  expect(notesContainer?.className).toContain('focus-visible:outline-none')
+  expect(notesContainer?.className).toContain('focus-visible:ring-2')
+  expect(notesContainer?.className).toContain('focus-visible:ring-inset')
+  expect(notesContainer?.className).toContain('focus-visible:ring-ring')
+  expect(localNote.className).toContain('shrink-0')
 
   expect(pairedRow?.className).toContain('flex')
   expect(pairedRow?.className).toContain('min-w-0')
+  expect(pairedRow?.className).toContain('shrink-0')
   expect(hostLabelEl.className).toContain('truncate')
   expect(hostLabelEl.getAttribute('title')).toBe(longHostLabel)
   expect(countEl.className).toContain('shrink-0')
   expect(countEl.className).toContain('whitespace-nowrap')
+
+  cleanup()
+  renderBody({
+    resourceSnapshot: makeSnapshot(1),
+    memoryUnavailable: false,
+    runtimeHostResources: [
+      { hostId: 'runtime:env-1', hostLabel: 'host-1', worktrees: [], unattributedTerminalCount: 2 },
+      { hostId: 'runtime:env-2', hostLabel: 'host-2', worktrees: [], unattributedTerminalCount: 3 },
+      { hostId: 'runtime:env-3', hostLabel: 'host-3', worktrees: [], unattributedTerminalCount: 1 },
+      { hostId: 'runtime:env-4', hostLabel: 'host-4', worktrees: [], unattributedTerminalCount: 4 },
+      { hostId: 'runtime:env-5', hostLabel: 'host-5', worktrees: [], unattributedTerminalCount: 2 },
+      { hostId: 'runtime:env-6', hostLabel: 'host-6', worktrees: [], unattributedTerminalCount: 1 }
+    ]
+  })
+  const overflowRegion = screen.getByRole('region', { name: 'Unmeasured terminals' })
+  expect(overflowRegion.getAttribute('tabindex')).toBe('0')
+  expect(screen.getByText('1 terminal not measured').className).toContain('shrink-0')
 
   cleanup()
   renderBody({

@@ -27514,7 +27514,8 @@
     "terminalsNotMeasured_one": "{{count}} терминал не измерен",
     "terminalsNotMeasured_few": "{{count}} терминала не измерены",
     "terminalsNotMeasured_many": "{{count}} терминалов не измерены",
-    "terminalsNotMeasured_other": "{{count}} терминалов не измерены"
+    "terminalsNotMeasured_other": "{{count}} терминалов не измерены",
+    "unmeasuredTerminals": "Неизмеренные терминалы"
   },
   "browserExtensions": {
     "install": {

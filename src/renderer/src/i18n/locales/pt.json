@@ -27062,7 +27062,8 @@
     "memoryUnavailable": "Memória indisponível",
     "terminalsNotMeasured_one": "{{count}} terminal não medido",
     "terminalsNotMeasured_many": "{{count}} terminais não medidos",
-    "terminalsNotMeasured_other": "{{count}} terminais não medidos"
+    "terminalsNotMeasured_other": "{{count}} terminais não medidos",
+    "unmeasuredTerminals": "Terminais não medidos"
   },
   "browserTab": {
     "agentDriving": "Um agente está usando esta página",

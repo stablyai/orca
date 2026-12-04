@@ -26364,7 +26364,8 @@
     "memoryUnavailable": "Mémoire indisponible",
     "terminalsNotMeasured_one": "{{count}} terminal non mesuré",
     "terminalsNotMeasured_many": "{{count}} terminaux non mesurés",
-    "terminalsNotMeasured_other": "{{count}} terminaux non mesurés"
+    "terminalsNotMeasured_other": "{{count}} terminaux non mesurés",
+    "unmeasuredTerminals": "Terminaux non mesurés"
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",
