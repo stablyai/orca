@@ -203,7 +203,7 @@ async function workForTitleChanges(size: number) {
     store.getState().updateTabTitle('tab-9-a', 'Claude Code — Unfenced write')
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
     main.faultNextSave('loseReply')
-    store.getState().updateTabTitle('tab-10-a', 'Claude Code — Lost reply')
+    store.getState().updateTabTitle('tab-10-a', '⠙ Claude Code — Lost reply')
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
     store.getState().updateTabTitle('tab-10-a', '✳ Claude Code — Latest reply')
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
