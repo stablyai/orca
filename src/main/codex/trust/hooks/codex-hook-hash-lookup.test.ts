@@ -20,7 +20,8 @@ const memoRead = vi.hoisted(
   (): {
     hold: { path: string; pause: () => Promise<void> } | undefined
     holdWrite: { prefix: string; pause: () => Promise<void> } | undefined
-  } => ({ hold: undefined, holdWrite: undefined })
+    holdStat: { path: string; skip: number; pause: () => Promise<void> } | undefined
+  } => ({ hold: undefined, holdWrite: undefined, holdStat: undefined })
 )
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -35,6 +36,18 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         await hold.pause()
       }
       return contents
+    },
+    stat: async (...args: Parameters<typeof original.stat>) => {
+      const holdStat = memoRead.holdStat
+      if (holdStat && holdStat.path === args[0]) {
+        if (holdStat.skip > 0) {
+          holdStat.skip -= 1
+        } else {
+          memoRead.holdStat = undefined
+          await holdStat.pause()
+        }
+      }
+      return original.stat(...args)
     },
     writeFile: async (...args: Parameters<typeof original.writeFile>) => {
       const holdWrite = memoRead.holdWrite
@@ -74,6 +87,7 @@ afterEach(async () => {
   _internals.resetForTesting()
   memoRead.hold = undefined
   memoRead.holdWrite = undefined
+  memoRead.holdStat = undefined
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
@@ -317,4 +331,60 @@ it('returns the new binary memo answer rather than a stale remembered answer aft
 
   // Reading known answer must observe versionB's memoized refusal, never stale remembered answerA.
   expect(await readKnownCodexHookAnswerAsync(codexBin)).toEqual(refusalB)
+})
+
+it('prefers a refusal remembered during post-memo re-fingerprinting over stale memo hashes', async () => {
+  const oldVersion = 'codex-cli shim-old-version'
+  const upgradedVersion = 'codex-cli shim-upgraded-refused'
+  const shim = await writeProbe('codex', upgradedVersion)
+  const other = await writeProbe('other-upgraded', upgradedVersion)
+  const refusal = {
+    kind: 'refused',
+    codexVersion: upgradedVersion,
+    failure: 'upgraded shim refused'
+  } as const
+  await memoizeCodexHookAnswerAsync(shim, fingerprintCodexSync(shim)!, command, {
+    kind: 'hashes',
+    codexVersion: oldVersion,
+    hashes
+  })
+  await memoizeCodexHookAnswerAsync(other, fingerprintCodexSync(other)!, command, refusal)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  const realShim = await fs.realpath(shim)
+  const statPaused = Promise.withResolvers<void>()
+  const allowStat = Promise.withResolvers<void>()
+  memoRead.holdStat = {
+    path: realShim,
+    skip: 1,
+    pause: () => {
+      statPaused.resolve()
+      return allowStat.promise
+    }
+  }
+
+  const writePaused = Promise.withResolvers<void>()
+  const allowWrite = Promise.withResolvers<void>()
+  const pending = readKnownCodexHookAnswerAsync(shim)
+  let derivation: Promise<unknown> | undefined
+  try {
+    await statPaused.promise
+    memoRead.holdWrite = {
+      prefix: `${getCodexHookTrustMemoPath()}.`,
+      pause: () => {
+        writePaused.resolve()
+        return allowWrite.promise
+      }
+    }
+    derivation = resolveCodexHookAnswer(shim)
+    await writePaused.promise
+    allowStat.resolve()
+    expect(await pending).toEqual(refusal)
+  } finally {
+    allowStat.resolve()
+    allowWrite.resolve()
+    await pending.catch(() => undefined)
+    await derivation?.catch(() => undefined)
+    await _internals.drainDerivationsForTesting()
+  }
 })

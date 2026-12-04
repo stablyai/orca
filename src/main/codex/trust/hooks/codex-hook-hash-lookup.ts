@@ -236,11 +236,6 @@ export async function readKnownCodexHookAnswerAsync(
   }
   const knownBefore = answers.get(codexBinaryKey(codexPath))
   const memoized = await readMemoizedCodexHookAnswer(codexPath, command, fingerprint)
-  // Re-check disk identity and in-memory updates so a binary swap during the memo read cannot return stale hashes.
-  const latest = readCurrentAnswer(codexPath, command, fingerprint)
-  if (latest && latest !== current && latest.kind !== 'pending') {
-    return latest
-  }
   const knownAfter = answers.get(codexBinaryKey(codexPath))
   const refreshed =
     memoized !== null || knownAfter !== knownBefore
@@ -249,9 +244,13 @@ export async function readKnownCodexHookAnswerAsync(
   if (refreshed === null) {
     return codexNotFound(codexPath)
   }
+  // Read in-memory state after the final await so a newly remembered refusal beats stale memo hashes.
+  const latest = readCurrentAnswer(codexPath, command, refreshed)
   if (refreshed !== fingerprint) {
-    const swapped = readCurrentAnswer(codexPath, command, refreshed)
-    return swapped ?? (derivations.has(refreshed) ? CODEX_ANSWER_AWAITED : null)
+    return latest ?? (derivations.has(refreshed) ? CODEX_ANSWER_AWAITED : null)
+  }
+  if (latest && latest.kind !== 'pending') {
+    return latest
   }
   return memoized ?? (derivations.has(fingerprint) ? CODEX_ANSWER_AWAITED : latest)
 }
