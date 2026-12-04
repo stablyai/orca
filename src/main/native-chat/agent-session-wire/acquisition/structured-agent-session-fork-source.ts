@@ -25,6 +25,7 @@ import {
   agentConversationCopyRefusal
 } from '../../conversation-adoption/agent-conversation-copy-error'
 import { acpAgentName } from '../../../acp/session/acp-structured-agent-definitions'
+import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
@@ -151,11 +152,15 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         `${name} could not find this response in the current chat. Open the chat again and try again.`
       )
     let selected = boundary(capability)
-    // The agent's own copy reaches only its latest reply and needs its saved conversation; Orca copies the rest.
+    // The agent's own copy reaches only its latest reply and needs its saved conversation and an
+    // agent build that copies; Orca copies the rest.
     if (
       capability === 'tip' &&
       declared?.portableFork &&
-      (!selected.latest || !head || pendingClear)
+      (!selected.latest ||
+        !head ||
+        pendingClear ||
+        readAcpForkSupport(input.agent) === 'unsupported')
     ) {
       capability = 'portable'
       selected = boundary(capability)
