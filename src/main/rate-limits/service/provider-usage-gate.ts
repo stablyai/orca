@@ -208,17 +208,21 @@ export class ProviderUsageGate {
     reEnabled: boolean
     sharedReEnabled: boolean
     antigravityReEnabled: boolean
+    kimiReEnabled: boolean
     configuredOnlyChanged: boolean
   } {
     const nextState: InternalRateLimitState = { ...state }
     let stateChanged = false
     let sharedReEnabled = false
     let antigravityReEnabled = false
+    let kimiReEnabled = false
     let configuredOnlyChanged = false
 
     const markReEnabled = (provider: GatedUsageProvider): void => {
       if (provider === 'antigravity') {
         antigravityReEnabled = true
+      } else if (provider === 'kimi') {
+        kimiReEnabled = true
       } else {
         sharedReEnabled = true
       }
@@ -274,9 +278,10 @@ export class ProviderUsageGate {
     return {
       nextState,
       stateChanged,
-      reEnabled: sharedReEnabled || antigravityReEnabled,
+      reEnabled: sharedReEnabled || antigravityReEnabled || kimiReEnabled,
       sharedReEnabled,
       antigravityReEnabled,
+      kimiReEnabled,
       configuredOnlyChanged
     }
   }

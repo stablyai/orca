@@ -1,5 +1,6 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
@@ -259,6 +260,24 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       ...this.state,
       grok: this.applyStalePolicy(grok, previousState.grok)
     })
+  }
+
+  protected async runFetchKimiOnlyCycle(signal: AbortSignal): Promise<void> {
+    if (signal.aborted || !this.isProviderUsageEnabled('kimi')) {
+      return
+    }
+    const kimiProviderSignal = this.providerUsageAbortSignal('kimi')
+    const kimiSignal = AbortSignal.any([signal, kimiProviderSignal])
+    const previousKimi = this.state.kimi
+    this.lastActiveFailureRetryAtByProvider.kimi = Date.now()
+    this.updateState({ ...this.state, kimi: this.withFetchingStatus(previousKimi, 'kimi') })
+    const [settled] = await Promise.allSettled([this.fetchKimiWithResolvedHome(kimiSignal)])
+    if (signal.aborted || kimiProviderSignal.aborted || !this.isProviderUsageEnabled('kimi')) {
+      return
+    }
+    const kimi = settleSiblingProviderResult('kimi', settled)
+    this.trackActiveFailureStreak('kimi', kimi)
+    this.updateState({ ...this.state, kimi: this.applyStalePolicy(kimi, previousKimi) })
   }
 
   protected runFetchAntigravityOnlyCycle(

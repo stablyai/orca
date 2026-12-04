@@ -248,7 +248,7 @@ it('starts Claude backoff when a hold expires during full refresh preparation', 
   }
 })
 
-it('skips disabled Kimi usage, aborts an in-flight read on disable, and resumes when re-enabled with a viewer', async () => {
+it('skips disabled Kimi usage, aborts an in-flight read on disable, and resumes only Kimi when re-enabled', async () => {
   const service = new RateLimitService()
   let kimiEnabled = false
   const kimiHome = vi.fn(async () => ({
@@ -292,15 +292,88 @@ it('skips disabled Kimi usage, aborts an in-flight read on disable, and resumes 
     expect(afterAbort.kimi?.status).toBe('unavailable')
     expect(afterAbort.codex?.session?.usedPercent).toBe(36)
 
-    // Re-enabling Kimi while a viewer is active resumes Kimi usage automatically.
+    // Re-enabling Kimi while a viewer is active refreshes only Kimi, with zero sibling admissions.
     const releaseViewer = service.addUsageViewer()
     try {
+      vi.mocked(fetchCodexRateLimits).mockClear()
+      vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+      vi.mocked(fetchKimiRateLimits).mockClear()
       vi.mocked(fetchKimiRateLimits).mockImplementationOnce(async () => reading('kimi', 52))
       kimiEnabled = true
       service.reconcileProviderUsage()
       await vi.waitFor(async () => {
         expect((await service.getState()).kimi?.session?.usedPercent).toBe(52)
       })
+      expect(fetchKimiRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+
+      // Disabling and re-enabling stale Kimi during an active cycle queues only a Kimi-only refresh.
+      vi.setSystemTime(start + 305_000)
+      const codexStarted = Promise.withResolvers<void>()
+      const kimiStarted2 = Promise.withResolvers<void>()
+      const pendingCodex = Promise.withResolvers<ProviderRateLimits>()
+      const pendingKimi2 = Promise.withResolvers<ProviderRateLimits>()
+      vi.mocked(fetchCodexRateLimits).mockImplementationOnce(() => {
+        codexStarted.resolve()
+        return pendingCodex.promise
+      })
+      vi.mocked(fetchKimiRateLimits)
+        .mockImplementationOnce(() => {
+          kimiStarted2.resolve()
+          return pendingKimi2.promise
+        })
+        .mockImplementationOnce(async () => reading('kimi', 64))
+      vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+
+      const activeCycle = service.refresh()
+      await Promise.all([codexStarted.promise, kimiStarted2.promise])
+      kimiEnabled = false
+      service.reconcileProviderUsage()
+      kimiEnabled = true
+      service.reconcileProviderUsage()
+      pendingKimi2.resolve(reading('kimi', 11))
+      pendingCodex.resolve(reading('codex', 40))
+      await activeCycle
+      await vi.waitFor(async () => {
+        expect((await service.getState()).kimi?.session?.usedPercent).toBe(64)
+      })
+      expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchActiveClaudeRateLimits).toHaveBeenCalledTimes(1)
+    } finally {
+      releaseViewer()
+    }
+  } finally {
+    service.stop()
+  }
+})
+
+it('refreshes only Kimi when a viewer arrives after Kimi was re-enabled with fresh siblings', async () => {
+  const service = new RateLimitService()
+  let kimiEnabled = false
+  service.setProviderUsagePolicyResolver((provider) =>
+    provider === 'kimi' && !kimiEnabled ? 'disabled' : 'enabled'
+  )
+  vi.mocked(fetchCodexRateLimits).mockImplementation(async () => reading('codex', 36))
+
+  try {
+    expect((await service.refresh()).kimi?.status).toBe('unavailable')
+    kimiEnabled = true
+    service.reconcileProviderUsage()
+    expect((await service.getState()).kimi).toBeNull()
+
+    vi.mocked(fetchCodexRateLimits).mockClear()
+    vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+    vi.mocked(fetchKimiRateLimits).mockClear()
+    vi.mocked(fetchKimiRateLimits).mockImplementationOnce(async () => reading('kimi', 44))
+    const releaseViewer = service.addUsageViewer()
+    try {
+      const state = await service.refreshIfStale()
+      expect(state.kimi?.session?.usedPercent).toBe(44)
+      expect(state.codex?.session?.usedPercent).toBe(36)
+      expect(fetchKimiRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
     } finally {
       releaseViewer()
     }
