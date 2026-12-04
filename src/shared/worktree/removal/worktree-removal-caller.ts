@@ -26,9 +26,11 @@ export function worktreeRemovalCallerConflict(
     data: {
       ...(terminal ? { callerTerminal: caller.address } : { callerSession: caller.address }),
       worktreeId: target.id,
-      nextSteps: [terminal
-        ? 'Run the same command from a terminal in another workspace.'
-        : 'Run the same command from another workspace.']
+      nextSteps: [
+        terminal
+          ? 'Run the same command from a terminal in another workspace.'
+          : 'Run the same command from another workspace.'
+      ]
     }
   }
 }
