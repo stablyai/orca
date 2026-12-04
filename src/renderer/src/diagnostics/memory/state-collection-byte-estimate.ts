@@ -10,21 +10,19 @@ import {
 import {
   estimateChildrenBytes,
   SAMPLE_TARGET,
-  SAMPLE_WINDOW,
+  sampleWindowCap,
   type SampleBudget
 } from './weighted-child-byte-sample'
 
 const NODE_BUDGET_PER_SLICE = 4096
-const ENTRY_SCAN_BUDGET_PER_SLICE = 4096
-const ENTRY_DESCENT_RESERVE = 1024
-const OBJECT_PROBE_BUDGET_PER_SLICE = 16384
+const CHILD_BUDGET_PER_SLICE = 65536
+const PROBE_KEY_BUDGET_PER_SLICE = 16384
 const MAX_DEPTH = 12
 // Rows of one shape share their key strings; a record wider than this is keyed by ids it alone holds.
 const SHARED_SHAPE_MAX_KEYS = 64
 const BYTES_PER_KILOBYTE = 1024
 
 type EstimateContext = SampleBudget & {
-  entriesLeft: number
   seen: WeakSet<object>
 }
 
@@ -72,12 +70,15 @@ export function estimateStateCollectionKB(state: unknown, limit: number): Record
       }
       const ctx: EstimateContext = {
         nodesLeft: NODE_BUDGET_PER_SLICE,
-        entriesLeft: ENTRY_SCAN_BUDGET_PER_SLICE + ENTRY_DESCENT_RESERVE,
-        probesLeft: OBJECT_PROBE_BUDGET_PER_SLICE,
+        childrenLeft: CHILD_BUDGET_PER_SLICE,
+        probesLeft: PROBE_KEY_BUDGET_PER_SLICE,
         budgetHit: false,
         seen
       }
       const bytes = estimateValueBytes(sliceValue, 0, ctx)
+      if (!Number.isFinite(bytes)) {
+        continue
+      }
       totalBytes += bytes
       successfulSlices += 1
       if (ctx.budgetHit) {
@@ -113,11 +114,6 @@ export function estimateStateCollectionKB(state: unknown, limit: number): Record
 }
 
 function estimateValueBytes(value: unknown, depth: number, ctx: EstimateContext): number {
-  if (ctx.nodesLeft <= 0) {
-    ctx.budgetHit = true
-    return 0
-  }
-  ctx.nodesLeft -= 1
   const leaf = leafBytes(value)
   if (leaf !== null) {
     return leaf
@@ -129,68 +125,49 @@ function estimateValueBytes(value: unknown, depth: number, ctx: EstimateContext)
     return 0
   }
   ctx.seen.add(node)
-  if (depth >= MAX_DEPTH) {
+  if (ctx.nodesLeft <= 0 || depth >= MAX_DEPTH) {
     ctx.budgetHit = true
     return BYTES_OBJECT_BASE
   }
+  ctx.nodesLeft -= 1
+  const walkChild = (child: unknown): number => estimateValueBytes(child, depth + 1, ctx)
   const table = collectionTableBytes(node) ?? 0
   if (Array.isArray(node)) {
-    const windowLength = Math.min(node.length, SAMPLE_WINDOW)
-    return table + estimateChildren(node, windowLength, node.length, depth, ctx)
+    return table + estimateChildrenBytes(node, node.length, node.length, true, walkChild, ctx)
   }
   if (node instanceof Map) {
     return (
       table +
       estimateKeyBytes(node.size, node.keys()) +
-      estimateHashValues(node, node.values(), depth, ctx)
+      estimateHashValues(node, node.values(), walkChild, ctx)
     )
   }
   if (node instanceof Set) {
-    return table + estimateHashValues(node, node, depth, ctx)
+    return table + estimateHashValues(node, node, walkChild, ctx)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guards above leave only a non-null, non-collection object here.
   const plainObject = node as Record<string, unknown>
-  return BYTES_OBJECT_BASE + estimatePlainObjectEntries(plainObject, depth, ctx)
-}
-
-function estimateChildren(
-  window: ArrayLike<unknown>,
-  windowLength: number,
-  count: number,
-  depth: number,
-  ctx: EstimateContext
-): number {
-  return estimateChildrenBytes(
-    window,
-    windowLength,
-    count,
-    (child) => estimateValueBytes(child, depth + 1, ctx),
-    ctx
-  )
+  return BYTES_OBJECT_BASE + estimatePlainObjectEntries(plainObject, walkChild, ctx)
 }
 
 function estimateHashValues(
   collection: ReadonlyMap<unknown, unknown> | ReadonlySet<unknown>,
   values: Iterable<unknown>,
-  depth: number,
+  walkChild: (child: unknown) => number,
   ctx: EstimateContext
 ): number {
   if (holdsCensusBorrowedValues(collection)) {
     return 0
   }
-  const window: unknown[] = []
+  const cap = sampleWindowCap(ctx)
+  const head: unknown[] = []
   for (const value of values) {
-    if (window.length >= SAMPLE_WINDOW) {
+    if (head.length >= cap) {
       break
     }
-    if (ctx.entriesLeft <= 0) {
-      ctx.budgetHit = true
-      break
-    }
-    ctx.entriesLeft -= 1
-    window.push(value)
+    head.push(value)
   }
-  return estimateChildren(window, window.length, collection.size, depth, ctx)
+  return estimateChildrenBytes(head, head.length, collection.size, false, walkChild, ctx)
 }
 
 /** Keys are short ids of one format, so the first few stand for the rest. */
@@ -209,38 +186,36 @@ function estimateKeyBytes(count: number, keys: Iterable<unknown>): number {
 
 function estimatePlainObjectEntries(
   value: Record<string, unknown>,
-  depth: number,
+  walkChild: (child: unknown) => number,
   ctx: EstimateContext
 ): number {
+  const cap = sampleWindowCap(ctx)
+  const headKeys: string[] = []
+  const head: unknown[] = []
   let ownCount = 0
-  const windowKeys: string[] = []
-  const window: unknown[] = []
-  const entryFloor = depth === 0 ? ENTRY_DESCENT_RESERVE : 0
-  // Why: a leaking record must not turn a near-OOM breadcrumb into a full scan.
+  // Why count past the cap: V8 has listed every key by the first iteration, so only reads cost more.
   for (const key in value) {
-    if (ctx.entriesLeft <= entryFloor) {
-      ctx.budgetHit = true
-      break
-    }
-    ctx.entriesLeft -= 1
     if (!Object.hasOwn(value, key)) {
       continue
     }
     ownCount += 1
-    if (window.length < SAMPLE_WINDOW) {
-      windowKeys.push(key)
-      // Why read here: one enumeration serves counting and sampling, and a throwing getter costs one child.
-      try {
-        window.push(value[key])
-      } catch {
-        window.push(undefined)
-      }
+    if (head.length >= cap) {
+      continue
+    }
+    if (headKeys.length < SAMPLE_TARGET) {
+      headKeys.push(key)
+    }
+    // Why guarded: a throwing getter costs its own child, not the slice.
+    try {
+      head.push(value[key])
+    } catch {
+      head.push(undefined)
     }
   }
   return (
-    estimateChildren(window, window.length, ownCount, depth, ctx) +
+    estimateChildrenBytes(head, head.length, ownCount, false, walkChild, ctx) +
     (ownCount > SHARED_SHAPE_MAX_KEYS
-      ? ownCount * BYTES_HASH_ENTRY + estimateKeyBytes(ownCount, windowKeys)
+      ? ownCount * BYTES_HASH_ENTRY + estimateKeyBytes(ownCount, headKeys)
       : ownCount * BYTES_SLOT)
   )
 }

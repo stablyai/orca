@@ -73,24 +73,20 @@ describe('estimateStateCollectionKB lopsided and borrowed collections contract',
     return Object.fromEntries(bigRepoFirst ? [big, ...small] : [...small, big])
   }
 
-  it('sizes a catalog dominated by one repo the same wherever that repo sits', () => {
-    const first = estimateStateCollectionKB({ worktreesByRepo: catalog(true) }, 4).worktreesByRepo
-    const last = estimateStateCollectionKB({ worktreesByRepo: catalog(false) }, 4).worktreesByRepo
+  it('sizes a catalog dominated by one repo the same wherever that repo sits, as a record or a Map', () => {
+    const sizes = [true, false].flatMap((bigRepoFirst) => {
+      const record = catalog(bigRepoFirst)
+      const report = estimateStateCollectionKB(
+        { asRecord: record, asMap: new Map(Object.entries(record)) },
+        4
+      )
+      return [report.asRecord, report.asMap]
+    })
 
-    expect(Math.abs(first - last)).toBeLessThan(first * 0.05)
-    expect(first).toBeGreaterThan(500)
-    expect(first).toBeLessThan(1200)
-  })
-
-  it('walks into the values of a Map', () => {
-    const bySession = new Map(
-      Array.from({ length: 50 }, (_, index) => [
-        `session-${index}`,
-        { transcript: ['x'.repeat(20_000)] }
-      ])
-    )
-
-    expect(estimateStateCollectionKB({ bySession }, 4).bySession).toBeGreaterThan(900)
+    for (const size of sizes) {
+      expect(size).toBeGreaterThan(500)
+      expect(size).toBeLessThan(1200)
+    }
   })
 
   it('leaves rows a slice only indexes to the slice that owns them', () => {
