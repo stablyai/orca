@@ -210,6 +210,7 @@ export function installPreviewTerminalKeyHandler(args: {
         return consumeEvent(event)
       // Why: also claim the release so a kitty REPORT_EVENT_TYPES agent never receives half of a user-chosen chord.
       case 'copySessionId':
+      case 'resizeActivePane':
         if (!event.repeat) {
           nativeOnlyShortcutTracker.armKeyDown(event)
         }
@@ -220,7 +221,6 @@ export function installPreviewTerminalKeyHandler(args: {
       case 'copySelection':
       case 'equalizePaneSizes':
       case 'focusPane':
-      case 'resizeActivePane':
       case 'setTitle':
       case 'splitActivePane':
       case 'toggleExpandActivePane':
