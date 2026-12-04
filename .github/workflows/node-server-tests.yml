@@ -249,6 +249,7 @@ jobs:
         uses: actions/github-script@v8
         with:
           retries: 3
+          retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 15 * 60_000
             const pollIntervalMs = 10_000
@@ -739,6 +740,7 @@ jobs:
         uses: actions/github-script@v8
         with:
           retries: 3
+          retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 25 * 60_000
             const pollIntervalMs = 15_000
