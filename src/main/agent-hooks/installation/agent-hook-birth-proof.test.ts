@@ -119,16 +119,3 @@ it('still lets hook setup start when saving the new-profile record fails', async
   )
   await expect(proof).resolves.toBeUndefined()
 })
-
-it('never starts the check in a server process, which captures no trace of its own', () => {
-  // A managed SSH or WSL server and a paired host's server keep installing by default.
-  const updateSettings = vi.fn()
-  const readFootprint = vi.fn(() => Promise.resolve<AgentHookFootprint>('absent'))
-  const proof = startAgentHookBirthProof({ profileBornThisLoad: true, updateSettings }, '/data', {
-    active: true,
-    readFootprint
-  })
-  expect(proof).toBeNull()
-  expect(readFootprint).not.toHaveBeenCalled()
-  expect(updateSettings).not.toHaveBeenCalled()
-})

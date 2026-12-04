@@ -1,4 +1,4 @@
-import { isAgentStatusHooksSwitchedOnForAgent } from '../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabledForAgent } from '../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { prepareManagedWslCodexHomeBeforeShellLaunch } from '../../../../codex/hooks/installation/managed-wsl-home-shell-preflight'
 import { defineMethod } from '../../core'
 import { whenClientHooksReconciled } from '../../../client/settings/runtime-client-hook-reconcile'
@@ -74,8 +74,7 @@ export const AGENT_HOOK_METHODS = [
           ORCA_CODEX_HOME: params.orcaCodexHome,
           WSL_DISTRO_NAME: params.wslDistro
         },
-        // The guest's own default: this computer's new-profile record never applies inside WSL.
-        hooksEnabled: isAgentStatusHooksSwitchedOnForAgent(
+        hooksEnabled: isAgentStatusHooksEnabledForAgent(
           runtime.requireStore().getSettings(),
           'codex'
         )

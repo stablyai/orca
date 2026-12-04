@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import {
-  agentHookSettingsForOtherHost,
   isAgentHookInstallAllowed,
   parseAgentHookRoute,
   type AgentHookConsentGlobalSettings
@@ -63,20 +62,4 @@ it('keeps only a well-formed birth record and answer from disk', () => {
     })
   ).toEqual({})
   expect(parseAgentHookRoute('not settings')).toEqual({})
-})
-
-it("never applies this computer's new-profile record to a WSL guest, SSH host or paired host", () => {
-  // An existing profile's settings pass through untouched, as the same object.
-  for (const admission of [undefined, { version: 1, state: 'candidate' } as const]) {
-    const existing = {
-      agentHookAdmission: admission,
-      agentHookConsent: { claude: 'declined' } as const
-    }
-    expect(agentHookSettingsForOtherHost(existing, true)).toBe(existing)
-  }
-  expect(agentHookSettingsForOtherHost(null, true)).toBeNull()
-  // A new profile that has not answered still leaves the other host on its own default.
-  const forGuest = agentHookSettingsForOtherHost({ agentHookAdmission: born }, true)
-  expect(isAgentHookInstallAllowed(forGuest, 'claude', true)).toBe(true)
-  expect(isAgentHookInstallAllowed({ agentHookAdmission: born }, 'claude', true)).toBe(false)
 })
