@@ -86,11 +86,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
       return false
     }
-    const current = this.state[provider]
-    const limits =
-      current === providerDisabledUsageSnapshot(provider)
-        ? this.providerUsageGate.peekSuspendedReading(provider)
-        : current
+    const limits = this.usageReading(provider)
     const now = Date.now()
     if (this.isFetching || this.isRetryAfterActive(limits)) {
       return false
