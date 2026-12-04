@@ -24,10 +24,11 @@ function wedgedReopenServer(answersClose: boolean): Server {
   agent.on('initialize', (frame) =>
     agent.reply(frame, {
       protocolVersion: ACP_PROTOCOL_VERSION,
-      agentCapabilities: { sessionCapabilities: { resume: {}, close: {} } }
+      agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {} } }
     })
   )
   agent.on('session/new', (frame) => agent.reply(frame, { sessionId: 'new-session' }))
+  agent.on('session/prompt', (frame) => agent.reply(frame, { stopReason: 'end_turn' }))
   if (answersClose) {
     agent.on('session/close', (frame) => agent.reply(frame, {}))
   }
@@ -99,12 +100,25 @@ async function withPool(
   }
 }
 
-/** Reopens a saved session the server never answers, under a 50ms deadline. */
-async function timedOutReopen(lease: Awaited<ReturnType<AcpSharedServerPool['open']>>) {
-  const reopen = { sessionId: 'saved-session', resumePreference: 'resume' as const }
+/** Reopens a saved session the server never answers, under a 50ms deadline, and returns the
+ *  reopen request after checking Orca withdrew exactly that request on the wire. */
+async function timedOutReopen(
+  lease: Awaited<ReturnType<AcpSharedServerPool['open']>>,
+  server: Server,
+  method: 'session/resume' | 'session/load' = 'session/resume'
+) {
+  const reopen = {
+    sessionId: 'saved-session',
+    resumePreference: method === 'session/load' ? ('load' as const) : ('resume' as const)
+  }
   await expect(
     lease.start({ cwd: tmpdir(), mcpServers: [], ...reopen, reopenTimeoutMs: 50 })
-  ).rejects.toMatchObject({ method: 'session/resume', name: 'AcpRequestTimeoutError' })
+  ).rejects.toMatchObject({ method, name: 'AcpRequestTimeoutError' })
+  const request = server.agent.frames.find((frame) => frame.method === method)!
+  expect(request.params).not.toHaveProperty('reopenTimeoutMs')
+  const cancels = server.agent.frames.filter((frame) => frame.method === '$/cancel_request')
+  expect(cancels.map((frame) => frame.params)).toEqual([{ requestId: request.id }])
+  return request
 }
 
 it("bounds a saved session's reopen on a shared server and keeps its sibling usable", async () => {
@@ -112,9 +126,7 @@ it("bounds a saved session's reopen on a shared server and keeps its sibling usa
     const sibling = await open()
     await sibling.start({ cwd: tmpdir(), mcpServers: [] })
     const lease = await open()
-    await timedOutReopen(lease)
-    const resume = spawned[0]!.agent.frames.find((frame) => frame.method === 'session/resume')
-    expect(resume?.params).not.toHaveProperty('reopenTimeoutMs')
+    await timedOutReopen(lease, spawned[0]!)
     expect(await lease.close()).toBe(true)
     expect(spawned).toHaveLength(1)
     expect(spawned[0]!.stopped).toBe(false)
@@ -125,7 +137,7 @@ it("bounds a saved session's reopen on a shared server and keeps its sibling usa
 it('stops a solo shared server that answers neither the reopen nor its close, so the replacement opens on a new one', async () => {
   await withPool(false, async (open, spawned) => {
     const lease = await open()
-    await timedOutReopen(lease)
+    await timedOutReopen(lease, spawned[0]!)
     expect(await lease.close()).toBe(true)
     expect(spawned[0]!.stopped).toBe(true)
     const next = await open()
@@ -133,3 +145,32 @@ it('stops a solo shared server that answers neither the reopen nor its close, so
     expect((await next.start({ cwd: tmpdir(), mcpServers: [] })).sessionId).toBe('new-session')
   })
 })
+
+it.each(['session/resume', 'session/load'] as const)(
+  'keeps the owner of a timed-out %s until its close is proven, while a live sibling continues and a new chat opens on a new server',
+  async (method) => {
+    await withPool(false, async (open, spawned) => {
+      const sibling = await open()
+      await sibling.start({ cwd: tmpdir(), mcpServers: [] })
+      const lease = await open()
+      const request = await timedOutReopen(lease, spawned[0]!, method)
+      // The agent answers after the deadline: the start already failed, and nothing adopts it.
+      spawned[0]!.agent.reply(request, {})
+
+      // The unanswered close cannot prove the saved session ended, so the chat keeps its owner and
+      // the server drains for the sibling instead of taking new chats.
+      expect(await lease.close()).toBe(false)
+      const closes = spawned[0]!.agent.frames.filter((frame) => frame.method === 'session/close')
+      expect(closes.map((frame) => frame.params)).toEqual([{ sessionId: 'saved-session' }])
+      expect(spawned[0]!.stopped).toBe(false)
+      await expect(sibling.prompt([{ type: 'text', text: 'still here' }])).resolves.toMatchObject({
+        stopReason: 'end_turn'
+      })
+
+      const fresh = await open()
+      expect(spawned).toHaveLength(2)
+      expect((await fresh.start({ cwd: tmpdir(), mcpServers: [] })).sessionId).toBe('new-session')
+      expect(spawned[1]!.agent.frames.some((frame) => frame.method === method)).toBe(false)
+    })
+  }
+)

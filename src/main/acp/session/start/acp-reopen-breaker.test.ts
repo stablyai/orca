@@ -1,13 +1,26 @@
+import { EventEmitter } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { afterEach, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { afterEach, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
+import type { ProviderProcessExit } from '../../../provider-process/managed-provider-process'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
 import { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { AcpScriptedAgent } from '../../process/testing/acp-scripted-agent.test-support'
 import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
-import { ACP_REOPEN_FAILURE_TTL_MS } from './acp-reopen-breaker'
+import { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
+import type { AcpSharedServerProcess } from '../../shared-server/acp-shared-server-types'
+import {
+  AcpAgentError,
+  AcpAgentExitedError,
+  AcpRequestTimeoutError,
+  markAcpAuthenticateFailure
+} from '../../transport/acp-errors'
+import { ACP_REOPEN_FAILURE_TTL_MS, acpReopenBreaker } from './acp-reopen-breaker'
 import { initializeAcpStructuredSession } from './acp-structured-handshake'
 
 type Frame = Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0]
@@ -39,37 +52,48 @@ const hasty: AcpLaunchSpec = {
 }
 
 const opened: AcpScriptedAgent[] = []
-afterEach(() => {
+const cleanups: (() => Promise<void>)[] = []
+afterEach(async () => {
   for (const agent of opened.splice(0)) {
     agent.close()
   }
+  for (const cleanup of cleanups.splice(0)) {
+    await cleanup()
+  }
 })
+
+/** Where a start runs: by default a fresh agent process of its own, as a send's is; `shared` runs it
+ *  on a lease of a server other chats share. `send` is the acquire signal every attempt of one send
+ *  shares. */
+type StartOn = {
+  send?: AbortSignal
+  shared?: { lease: unknown; agent: AcpScriptedAgent }
+}
 
 let chats = 0
 /** A chat with a saved Antigravity session; each `start` is a fresh agent process, as a send's is. */
 function savedChat(spec: AcpLaunchSpec = ANTIGRAVITY_LAUNCH_SPEC) {
   const sessionId = `chat-${(chats += 1)}`
   const clock = { now: 1_000 }
-  const start = async (resume: Resume) => {
-    const agent = new AcpScriptedAgent()
-    opened.push(agent)
+  const start = async (resume: Resume, on: StartOn = {}) => {
+    const agent = on.shared?.agent ?? new AcpScriptedAgent()
+    if (!on.shared) {
+      opened.push(agent)
+    }
     agent.on('initialize', (frame) =>
       agent.reply(frame, {
         protocolVersion: 1,
         agentCapabilities: { sessionCapabilities: { resume: {} } }
       })
     )
-    const connection = new FakeAcpChild(
-      { command: 'agy', args: [], cwd: tmpdir(), env: {} },
-      {},
-      agent
-    )
+    const solo = new FakeAcpChild({ command: 'agy', args: [], cwd: tmpdir(), env: {} }, {}, agent)
+    const connection = on.shared?.lease ?? solo
     const child = { ended: false, closeRequested: false, journalClosed: null, connection, spec }
-    agent.on('session/resume', (frame) => resume(frame, agent, connection, child))
+    agent.on('session/resume', (frame) => resume(frame, agent, solo, child))
     agent.on('session/new', (frame) => agent.reply(frame, { sessionId: 'replacement', models }))
     let lane: AcpStructuredLane | undefined
     const input = {
-      acquire: { identity: { sessionId }, fence: 2, permissionMode: 'own' },
+      acquire: { identity: { sessionId }, fence: 2, permissionMode: 'own', signal: on.send },
       signal: new AbortController().signal,
       deps: { now: () => clock.now },
       launch: {
@@ -77,7 +101,7 @@ function savedChat(spec: AcpLaunchSpec = ANTIGRAVITY_LAUNCH_SPEC) {
         cwd: tmpdir(),
         env: {},
         resume: {
-          sessionId: 'saved',
+          sessionId: `saved-${sessionId}`,
           key: 'saved-key',
           cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}',
           mayBeUnsaved: async () => false,
@@ -181,4 +205,149 @@ it('reopens the saved session again when the failure says nothing about it', asy
   await stale.start(exits)
   stale.clock.now += ACP_REOPEN_FAILURE_TTL_MS
   expect((await stale.start(reopens)).sent).toEqual(['session/resume'])
+})
+
+it("lets only a later send replace a saved session whose reopen ended the agent, not the same send's next attempt", async () => {
+  const chat = savedChat()
+  const send = new AbortController().signal
+  expect((await chat.start(exits, { send })).replaces).toBeUndefined()
+  // The host may run a send's start again once the agent's exit is proven: that attempt reopens.
+  const again = await chat.start(exits, { send })
+  expect(again.sent).toEqual(['session/resume'])
+  expect(again.replaces).toBeUndefined()
+
+  const later = await chat.start(reopens, { send: new AbortController().signal })
+  expect(later.sent).toEqual(['session/new'])
+  expect(later.replaces).toMatchObject(replacement)
+})
+
+/** A server several chats share, as Antigravity runs one; `crash` ends it without Orca asking. */
+function sharedServer() {
+  const agent = new AcpScriptedAgent()
+  agent.on('initialize', (frame) =>
+    agent.reply(frame, {
+      protocolVersion: 1,
+      agentCapabilities: { sessionCapabilities: { resume: {}, close: {} } }
+    })
+  )
+  const listeners = new Set<(exit: ProviderProcessExit) => void>()
+  let exitStatus: ProviderProcessExit | null = null
+  const crash = () => {
+    exitStatus ??= { code: 1, signal: null, processless: false }
+    agent.close()
+    listeners.forEach((listener) => listener(exitStatus!))
+  }
+  const process: AcpSharedServerProcess = {
+    child: Object.assign(new EventEmitter(), {
+      pid: 45_000,
+      stdout: agent.stdout,
+      stdin: agent.stdin,
+      stderr: new PassThrough()
+    }),
+    get rootVerdict() {
+      return exitStatus ? ('exited' as const) : ('live' as const)
+    },
+    spawnAbsence: null,
+    get lastCloseResult() {
+      return exitStatus ? { root: 'exited' as const, tree: 'exited' as const } : null
+    },
+    get exitStatus() {
+      return exitStatus
+    },
+    stderrTail: () => '',
+    onExit: (listener) => (exitStatus ? listener(exitStatus) : listeners.add(listener)),
+    close: async () => {
+      crash()
+      return { root: 'exited', tree: 'exited' }
+    }
+  }
+  return { agent, process, crash }
+}
+
+it('counts a shared server ending only against the saved session whose reopen it ended', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'orca-reopen-breaker-shared-'))
+  const server = sharedServer()
+  const pool = new AcpSharedServerPool({
+    sessionCloseTimeoutMs: 50,
+    spawnProcess: () => server.process
+  })
+  cleanups.push(async () => {
+    await pool.closeAll()
+    await rm(home, { recursive: true, force: true })
+  })
+  const lease = async () => ({
+    agent: server.agent,
+    lease: await pool.open({
+      agent: 'antigravity',
+      dataDirectory: home,
+      version: '1.5.22',
+      launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+      options: {}
+    })
+  })
+  // One chat already reopened its session on the server; another chat's reopen is still pending.
+  const running = savedChat()
+  expect((await running.start(reopens, { shared: await lease() })).error).toBeUndefined()
+  const reopening = savedChat()
+  const pending = reopening.start(hangs, { shared: await lease() })
+  await vi.waitFor(() =>
+    expect(server.agent.frames.filter(({ method }) => method === 'session/resume')).toHaveLength(2)
+  )
+  server.crash()
+  expect((await pending).error).toBeInstanceOf(Error)
+
+  expect((await reopening.start(reopens)).sent).toEqual(['session/new'])
+  expect((await running.start(reopens)).sent).toEqual(['session/resume'])
+})
+
+/** An exit, outage or reopen deadline the breaker would count, but for the excluded circumstance. */
+const notCounted: [string, Partial<Parameters<typeof acpReopenBreaker>[0]>, Error][] = [
+  ['a stopped start', { signal: AbortSignal.abort() }, new AcpAgentExitedError('agy exited')],
+  [
+    'an exit whose outcome the relay lost',
+    {
+      connection: {
+        exited: true,
+        exitStatus: { code: null, signal: null, processless: false, outcomeLost: true },
+        lostBeforeExit: undefined
+      }
+    },
+    new AcpAgentExitedError('agy exited')
+  ],
+  [
+    'a failed sign-in request',
+    {},
+    markAcpAuthenticateFailure(
+      new AcpAgentError(-32603, 'Internal error', { errorName: 'ServerUnavailable' })
+    )
+  ],
+  ['a new session that timed out', {}, new AcpRequestTimeoutError('session/new', 50)],
+  ['a prompt that timed out', {}, new AcpRequestTimeoutError('session/prompt', 50)]
+]
+
+it.each(notCounted)('never counts %s against the saved session', (_name, start, error) => {
+  const breakerFor = (key: string) =>
+    acpReopenBreaker({
+      acquire: {},
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      connection: {
+        exited: true,
+        exitStatus: { code: 0, signal: null, processless: false },
+        lostBeforeExit: undefined
+      },
+      child: { closeRequested: false, journalClosed: null },
+      signal: new AbortController().signal,
+      abandoned: () => false,
+      now: () => 1_000,
+      key,
+      ...start
+    })!
+  const key = `uncounted-${_name}`
+  expect(breakerFor(key).failed(error)).toBe(false)
+  const next = breakerFor(key)
+  expect(next.skipsReopen).toBe(false)
+  // Nor as a first outage: a real one now is still only the first.
+  expect(
+    next.failed(new AcpAgentError(-32603, 'Internal error', { errorName: 'ServerUnavailable' }))
+  ).toBe(false)
 })

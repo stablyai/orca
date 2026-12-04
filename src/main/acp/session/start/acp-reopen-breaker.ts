@@ -3,6 +3,7 @@
 // session carrying the chat's history instead of reopening the saved one again.
 
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
@@ -12,7 +13,8 @@ import type { AcpStructuredConnection } from '../../process/acp-structured-conne
 import {
   AcpAgentExitedError,
   acpProviderOutageAnswer,
-  isAcpAuthenticateFailure
+  isAcpAuthenticateFailure,
+  temporaryAcpProviderAnswer
 } from '../../transport/acp-errors'
 import { acpAuthenticationRequired } from '../../turns/acp-prompt-failure'
 import {
@@ -21,29 +23,42 @@ import {
   type AcpSessionReopen,
   type AcpSessionReopenOutcome
 } from './acp-session-reopen-failure'
+import { withAcpStartupDiagnostic } from './acp-startup-diagnostic'
 
 /** `outage`: the agent answered that its service is unavailable. The others gave no answer. */
 export type AcpReopenFailureCause = 'outage' | 'timeout' | 'exited'
 
 export const ACP_REOPEN_FAILURE_TTL_MS = 15 * 60_000
 
+type AcpReopenFailure = {
+  cause: AcpReopenFailureCause
+  failedAt: number
+  /** The send whose start failed: its own later attempts reopen again, only a later send replaces. */
+  send: WeakRef<AbortSignal> | undefined
+}
+
 // The last failed reopen per chat and saved session, per app run: a restart forgets every failure
 // and tries each saved session again.
-const lastFailures = new BoundedMap<string, { cause: AcpReopenFailureCause; failedAt: number }>({
-  maxEntries: 256
-})
+const lastFailures = new BoundedMap<string, AcpReopenFailure>({ maxEntries: 256 })
 
-/** A failure older than the window says nothing. */
-function lastFailure(key: string, now: number): AcpReopenFailureCause | undefined {
+/** A failure older than the window says nothing, and one this send's own earlier attempt recorded
+ *  does not decide for it: an agent exit can end every reopen pending on it, healthy ones included. */
+function lastFailure(
+  key: string,
+  now: number,
+  send: AbortSignal | undefined
+): AcpReopenFailureCause | undefined {
   const failure = lastFailures.get(key)
   if (failure && now - failure.failedAt >= ACP_REOPEN_FAILURE_TTL_MS) {
     lastFailures.delete(key)
     return undefined
   }
-  return failure?.cause
+  return send && failure?.send?.deref() === send ? undefined : failure?.cause
 }
 
 type AcpReopenStart = {
+  /** Every attempt of one send shares its acquire signal; a later send begins a new one. */
+  acquire: { signal?: AbortSignal }
   spec: Pick<AcpLaunchSpec, 'reopenRecovery'> & { dialect: AcpDialect }
   connection: Pick<AcpStructuredConnection, 'kept' | 'exited' | 'exitStatus' | 'lostBeforeExit'>
   child: { closeRequested: boolean; journalClosed: unknown }
@@ -93,10 +108,10 @@ function acpReopenFailureCause(
 export type AcpReopenBreaker = {
   /** Bounds each reopen request, so a hung one fails well before the startup ceiling. */
   readonly timeoutMs: number
-  /** The last reopen hung or ended the agent: open the replacement without reopening. */
+  /** An earlier send's reopen hung or ended the agent: open the replacement without reopening. */
   readonly skipsReopen: boolean
   /** Remembers a failed reopen a resend would repeat. True when the agent answered an outage on
-   *  two starts running: it still answers, so this start can open the replacement itself. */
+   *  two sends running: it still answers, so this start can open the replacement itself. */
   failed(refusal: unknown): boolean
   reopened(): void
 }
@@ -107,7 +122,8 @@ export function acpReopenBreaker(start: AcpReopenStart & { key: string }): AcpRe
   if (!spec.reopenRecovery || start.connection.kept) {
     return null
   }
-  const prior = lastFailure(key, start.now())
+  const send = start.acquire.signal
+  const prior = lastFailure(key, start.now(), send)
   return {
     timeoutMs: spec.reopenRecovery.resumeTimeoutMs,
     skipsReopen: prior !== undefined && prior !== 'outage',
@@ -116,7 +132,7 @@ export function acpReopenBreaker(start: AcpReopenStart & { key: string }): AcpRe
       if (!cause) {
         return false
       }
-      lastFailures.set(key, { cause, failedAt: start.now() })
+      lastFailures.set(key, { cause, failedAt: start.now(), send: send && new WeakRef(send) })
       return cause === 'outage' && prior === 'outage'
     },
     reopened: () => {
@@ -125,11 +141,15 @@ export function acpReopenBreaker(start: AcpReopenStart & { key: string }): AcpRe
   }
 }
 
+/** `spent`: the replacement follows a repeated outage, whose reopen already spent this send's
+ *  retries. */
+export type AcpBreakerReopenOutcome<Opened> = AcpSessionReopenOutcome<Opened> & { spent?: true }
+
 /** Reopens a start's saved session, or replaces one whose reopen keeps failing. */
 export async function reopenAcpSessionUnderBreaker<Opened>(
   breaker: AcpReopenBreaker | null,
   reopen: AcpSessionReopen<Opened>
-): Promise<AcpSessionReopenOutcome<Opened>> {
+): Promise<AcpBreakerReopenOutcome<Opened>> {
   if (!breaker) {
     return reopenAcpSession(reopen)
   }
@@ -159,8 +179,22 @@ export async function reopenAcpSessionUnderBreaker<Opened>(
     const { connection } = reopen
     const over = connection.closed || connection.exited || reopen.abandoned()
     if (breaker.failed(refusal) && !over) {
-      return replaced(error)
+      return { ...replaced(error), spent: true }
     }
     throw error
   }
+}
+
+/** How a replacement that follows a repeated outage fails: the agent's temporary answer to the new
+ *  session is final for this send too, as the exhausted reopen's was. */
+export function acpSpentReplacementFailure(
+  error: unknown,
+  connection: AcpStructuredConnection,
+  dialect: AcpDialect
+): unknown {
+  if (!temporaryAcpProviderAnswer(error)) {
+    return error
+  }
+  withAcpStartupDiagnostic(error, connection, dialect)
+  return new AgentSessionStartFailure(error, 'never')
 }

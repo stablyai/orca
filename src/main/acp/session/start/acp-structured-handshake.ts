@@ -18,7 +18,11 @@ import {
   acpVerifyReplacementSession,
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
-import { acpReopenBreaker, reopenAcpSessionUnderBreaker } from './acp-reopen-breaker'
+import {
+  acpReopenBreaker,
+  acpSpentReplacementFailure,
+  reopenAcpSessionUnderBreaker
+} from './acp-reopen-breaker'
 import { acpSessionAuthOptions } from '../../protocol/acp-session-setup'
 import { acpStartWarningRows } from './acp-start-warning-rows'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
@@ -106,6 +110,7 @@ export async function initializeAcpStructuredSession(
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null = null
+  let spent = false
   let replayed: AcpLoadHistoryFrame[] | null = null
   const acceptSession = (accepted: NonNullable<typeof started>): void => {
     assertStarting()
@@ -180,7 +185,7 @@ export async function initializeAcpStructuredSession(
     if ('reopened' in outcome) {
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
     } else {
-      takeover = outcome.takeover
+      ;({ takeover, spent = false } = outcome)
     }
   }
   if (!started || !liveLane) {
@@ -196,7 +201,9 @@ export async function initializeAcpStructuredSession(
         },
         acceptSession
       )
-    )
+    ).catch((error: unknown) => {
+      throw spent ? acpSpentReplacementFailure(error, connection, spec.dialect) : error
+    })
     assertStarting()
   }
   if (!liveLane) {
