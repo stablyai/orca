@@ -48,6 +48,8 @@ export type DrainedLegacyRetirementHooks<T> = {
   canMonitorRecheck?: (target: T) => boolean
   isEligible: (target: T) => boolean
   shouldDefer?: () => boolean
+  /** Keep backoff rechecking after busy refusals or transient errors (relay-only hosts emit no PTY exits). */
+  alwaysMonitorRecheck?: boolean
   listSessionsAndRelays: (target: T) => Promise<DrainedLegacyInventory>
   requestIdleRetirement: (
     target: T
@@ -129,6 +131,9 @@ export class DrainedLegacyRetirementMonitor<T> {
     }
     this.clearRelayRecheck(target)
     this.inFlight.add(target)
+    if (this.hooks.alwaysMonitorRecheck === true) {
+      this.relayMonitored.add(target)
+    }
     let retired = false
     try {
       // Read-only inventory pre-check avoids fencing busy legacy daemons with requestIdleRetirement.
@@ -152,8 +157,8 @@ export class DrainedLegacyRetirementMonitor<T> {
       // Older v67 relay-only daemons omit liveRelays from listSessions; safety rests on server-side shutdownIfIdle refusal.
       const result = await this.hooks.requestIdleRetirement(target)
       if (result.state !== 'retiring') {
-        if (result.state === 'busy') {
-          this.relayMonitored.add(target)
+        if (result.state === 'unsupported') {
+          this.relayMonitored.delete(target)
         }
         return
       }
@@ -216,6 +221,7 @@ export function createLegacyClientRetirementMonitor(options: {
     isActive: (client) => options.isActive(client) && client.isConnected(),
     isEligible: (client) =>
       client.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION && client.isConnected(),
+    alwaysMonitorRecheck: true,
     listSessionsAndRelays: async (client) => {
       const result = await client.request<ListSessionsResult>('listSessions', undefined)
       return {

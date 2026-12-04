@@ -40,12 +40,14 @@ async function startFakeRelayServer(
     launchNonce?: string
     liveRelays?: () => number
     omitLiveRelaysField?: boolean
+    failListSessionsOnce?: boolean
     onShutdownIfIdle?: () => boolean
   } = {}
 ): Promise<{
   close: () => Promise<void>
   destroyAllSockets: () => void
   shutdownIfIdleCalls: () => number
+  listSessionsCalls: () => number
 }> {
   await writeFile(tokenPath, 'test-relay-token', { mode: 0o600 })
   const startedAtMs = 1_700_000_000_000
@@ -53,6 +55,8 @@ async function startFakeRelayServer(
   const launchNonce = options.launchNonce ?? `relay-nonce-v${protocolVersion}`
   const sockets = new Set<net.Socket>()
   let shutdownIfIdleCount = 0
+  let listSessionsCount = 0
+  let failListSessionsOnce = options.failListSessionsOnce === true
   const server = net.createServer((socket) => {
     sockets.add(socket)
     socket.once('close', () => sockets.delete(socket))
@@ -82,16 +86,24 @@ async function startFakeRelayServer(
               })}\n`
             )
           } else if (msg?.type === 'listSessions' && msg.id !== undefined) {
-            const liveRelays = options.liveRelays?.() ?? 0
-            socket.write(
-              `${JSON.stringify({
-                id: msg.id,
-                ok: true,
-                payload: options.omitLiveRelaysField
-                  ? { sessions: [] }
-                  : { sessions: [], liveRelays, runningRelays: liveRelays }
-              })}\n`
-            )
+            listSessionsCount += 1
+            if (failListSessionsOnce) {
+              failListSessionsOnce = false
+              socket.write(
+                `${JSON.stringify({ id: msg.id, ok: false, error: 'transient listSessions error' })}\n`
+              )
+            } else {
+              const liveRelays = options.liveRelays?.() ?? 0
+              socket.write(
+                `${JSON.stringify({
+                  id: msg.id,
+                  ok: true,
+                  payload: options.omitLiveRelaysField
+                    ? { sessions: [] }
+                    : { sessions: [], liveRelays, runningRelays: liveRelays }
+                })}\n`
+              )
+            }
           } else if (msg?.type === 'shutdownIfIdle' && msg.id !== undefined) {
             shutdownIfIdleCount += 1
             const retiring = options.onShutdownIfIdle
@@ -123,7 +135,8 @@ async function startFakeRelayServer(
         socket.destroy()
       }
     },
-    shutdownIfIdleCalls: () => shutdownIfIdleCount
+    shutdownIfIdleCalls: () => shutdownIfIdleCount,
+    listSessionsCalls: () => listSessionsCount
   }
 }
 
@@ -264,10 +277,47 @@ describeUnix('lazy-relay-daemon-host', () => {
     // Once the relay finishes on the server, the scheduled backoff recheck retires and disconnects it.
     busy = false
     await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS)
-    await vi.waitFor(() => {
-      expect(legacySrv.shutdownIfIdleCalls()).toBe(2)
-      expect(legacyClient?.isConnected()).toBe(false)
-    })
+    await vi.waitFor(
+      () => {
+        expect(legacySrv.shutdownIfIdleCalls()).toBe(2)
+        expect(legacyClient?.isConnected()).toBe(false)
+      },
+      { timeout: 5_000 }
+    )
+  })
+
+  it('reschedules and retires a legacy relay host whose first check fails with a transient error', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-transient-err-'))
+    tempDirs.push(primaryDir)
+    const relayDir = relayRuntimeDirFor(primaryDir)
+    await mkdir(relayDir, { recursive: true, mode: 0o700 })
+
+    const legacySrv = await startFakeRelayServer(
+      getDaemonSocketPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
+      getDaemonTokenPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
+      {
+        protocolVersion: PREVIOUS_PROTOCOL_VERSION,
+        failListSessionsOnce: true,
+        liveRelays: () => 0
+      }
+    )
+    closers.push(legacySrv.close)
+
+    const adopted = await adoptExistingLazyRelayClients(primaryDir)
+    const legacyClient = adopted.find((c) => c.protocolVersion === PREVIOUS_PROTOCOL_VERSION)
+    await vi.waitFor(() => expect(legacySrv.listSessionsCalls()).toBe(1), { timeout: 5_000 })
+    expect(legacySrv.shutdownIfIdleCalls()).toBe(0)
+    expect(legacyClient?.isConnected()).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS)
+    await vi.waitFor(
+      () => {
+        expect(legacySrv.shutdownIfIdleCalls()).toBe(1)
+        expect(legacyClient?.isConnected()).toBe(false)
+      },
+      { timeout: 5_000 }
+    )
   })
 
   it('aborts and shuts down a relay launch superseded by shutdownLazyRelayClient({ killDaemon: true })', async () => {

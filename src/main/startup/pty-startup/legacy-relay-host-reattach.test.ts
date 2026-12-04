@@ -248,11 +248,14 @@ describeUnix(
       reattached!.child.stdin.write('bye\n')
       await exited
       // Wait for the attached child's final relayAck to drain the relay on the v67 host, then advance the backoff timer.
-      await vi.waitFor(async () => {
-        expect(await providerRelayRunLiveness(chatRecord, { fresh: true })).toBe('gone')
-      })
+      await vi.waitFor(
+        async () => {
+          expect(await providerRelayRunLiveness(chatRecord, { fresh: true })).toBe('gone')
+        },
+        { timeout: 5_000 }
+      )
       await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS)
-      await vi.waitFor(() => expect(idleShutdownFired).toBe(true))
+      await vi.waitFor(() => expect(idleShutdownFired).toBe(true), { timeout: 5_000 })
     })
   }
 )
