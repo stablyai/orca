@@ -28,7 +28,8 @@ import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-clien
 import type { HookTrustApproval } from '@/runtime/repo-hooks/hook-script-confirmation'
 import {
   hasEffectiveLocalArchiveScript,
-  warnIfArchiveHookDidNotRun
+  warnIfArchiveHookDidNotRun,
+  type ArchiveHookWarningInput
 } from '../slices/worktrees/teardown/archive-hook-warning-toast'
 import {
   findFolderWorkspaceOwner,
@@ -103,9 +104,9 @@ export function createFolderWorkspaceDeleteAction(
         chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys)
       }
       if (removalOutcome.archiveWarning) {
+        const warning = removalOutcome.archiveWarning
         if (removalOutcome.deferredUnsupportedSharedCheck) {
           const { hostId, groupId } = removalOutcome.deferredUnsupportedSharedCheck
-          const warning = removalOutcome.archiveWarning
           void checkUnsupportedHostSharedArchiveScript(hostId, groupId).then((hasSharedScript) => {
             if (hasSharedScript) {
               warnIfArchiveHookDidNotRun({
@@ -115,7 +116,7 @@ export function createFolderWorkspaceDeleteAction(
             }
           })
         } else {
-          warnIfArchiveHookDidNotRun(removalOutcome.archiveWarning)
+          warnIfArchiveHookDidNotRun(warning)
         }
       }
       return true
@@ -179,22 +180,16 @@ function checkUnsupportedHostSharedArchiveScript(
   return probe
 }
 
+type FolderDeleteReply = {
+  deleted: boolean
+  archiveHookOverride?: ArchiveHookOverride
+  archiveHookSkipped?: ArchiveHookSkipped
+}
+
 type FolderWorkspaceOwnerRemovalOutcome = {
   deleted: boolean
-  archiveWarning?: {
-    forgetLocalOnly: false
-    archiveApproval: HookTrustApproval
-    removalResult: {
-      archiveHookOverride?: ArchiveHookOverride
-      archiveHookSkipped?: ArchiveHookSkipped
-    }
-    hasLocalArchiveScript: boolean
-    hostUnsupported: boolean
-  }
-  deferredUnsupportedSharedCheck?: {
-    hostId: ExecutionHostId
-    groupId: string
-  }
+  archiveWarning?: ArchiveHookWarningInput
+  deferredUnsupportedSharedCheck?: { hostId: ExecutionHostId; groupId: string }
 }
 
 /** Ordinary folder delete: ask about the group's Archive script when it has one, then remove on the owner host. */
@@ -232,23 +227,13 @@ async function deleteFolderWorkspaceOnOwner(
       : {})
   }
   const hasLocalArchiveScript = hasEffectiveLocalArchiveScript(owner?.hookSettings)
-  let reply: {
-    deleted: boolean
-    archiveHookOverride?: ArchiveHookOverride
-    archiveHookSkipped?: ArchiveHookSkipped
-  }
-  if (target.kind === 'local') {
-    const rawReply = await window.api.folderWorkspaces.delete(request)
-    reply = typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
-  } else {
-    reply = await callRuntimeRpc<{
-      deleted: boolean
-      archiveHookOverride?: ArchiveHookOverride
-      archiveHookSkipped?: ArchiveHookSkipped
-    }>(target, 'folderWorkspace.delete', request, {
-      timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
-    })
-  }
+  const rawReply =
+    target.kind === 'local'
+      ? await window.api.folderWorkspaces.delete(request)
+      : await callRuntimeRpc<FolderDeleteReply>(target, 'folderWorkspace.delete', request, {
+          timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
+        })
+  const reply: FolderDeleteReply = typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
   const needsDeferredUnsupportedSharedCheck =
     reply.deleted &&
     !supported &&
@@ -264,12 +249,7 @@ async function deleteFolderWorkspaceOnOwner(
           archiveWarning: {
             forgetLocalOnly: false,
             archiveApproval,
-            removalResult: {
-              ...(reply.archiveHookOverride
-                ? { archiveHookOverride: reply.archiveHookOverride }
-                : {}),
-              ...(reply.archiveHookSkipped ? { archiveHookSkipped: reply.archiveHookSkipped } : {})
-            },
+            removalResult: reply,
             hasLocalArchiveScript,
             hostUnsupported: !supported
           },

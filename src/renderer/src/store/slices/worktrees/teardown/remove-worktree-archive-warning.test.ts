@@ -3,6 +3,7 @@ import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/cre
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
+import { confirmScriptContent } from '@/runtime/repo-hooks/hook-script-confirmation'
 
 const { toastWarningSpy, callRuntimeRpcMock, supportsCapabilityMock } = vi.hoisted(() => ({
   toastWarningSpy: vi.fn(),
@@ -560,5 +561,45 @@ describe('removeWorktree archive hook warning', () => {
         })
       )
     })
+  })
+
+  it('preserves skipReason cancelled when the abort signal fires after the trust prompt opens', async () => {
+    const controller = new AbortController()
+    const store = createTestStore()
+    const closeModal = vi.fn()
+    const openModal = vi.fn(() => {
+      controller.abort()
+    })
+    seedStore(store, {
+      repos: [
+        {
+          id: REPO_ID,
+          path: '/tmp/repo-1',
+          displayName: 'repo-1',
+          badgeColor: '#000',
+          addedAt: 0
+        }
+      ],
+      trustedOrcaHooks: {},
+      openModal,
+      closeModal
+    })
+
+    const approval = await confirmScriptContent(
+      store.getState(),
+      REPO_ID,
+      'archive',
+      'sh scripts/orca-archive.sh',
+      'local',
+      () => controller.signal.aborted,
+      controller.signal
+    )
+
+    expect(approval).toEqual({
+      decision: 'skip',
+      skipReason: 'cancelled',
+      hasSharedScript: true
+    })
+    expect(closeModal).toHaveBeenCalledTimes(1)
   })
 })

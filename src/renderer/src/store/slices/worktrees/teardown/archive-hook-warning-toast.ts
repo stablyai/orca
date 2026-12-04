@@ -2,8 +2,10 @@ import { translate } from '@/i18n/i18n'
 import { openSetupScriptSettings } from '@/components/sidebar/setup-script-prompts/open-setup-script-settings'
 import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 import { findHookRepo } from '@/runtime/repo-hooks/hook-owner-resolution'
-import { showHookSkippedWarningToast } from '@/runtime/repo-hooks/hook-skipped-warning-toast'
-import type { HookTrustApproval } from '@/runtime/repo-hooks/hook-script-confirmation'
+import {
+  showHookSkippedWarningToast,
+  type HookTrustApproval
+} from '@/runtime/repo-hooks/hook-script-confirmation'
 import type { AppState } from '@/store/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -13,15 +15,18 @@ import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspa
 import type { WorkspaceHookOwner } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 
+type ArchiveRemovalResult = Pick<
+  RemoveWorktreeResult,
+  'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped' | 'warning'
+>
+
 /** True only when a local archive script is saved and not excluded by `shared-only` source policy. */
 export function hasEffectiveLocalArchiveScript(
   hookSettings: WorkspaceHookOwner['hookSettings']
 ): boolean {
   const localArchive = hookSettings?.scripts?.archive?.trim()
-  if (!localArchive) {
-    return false
-  }
-  return (
+  return Boolean(
+    localArchive &&
     resolveHookCommandSourcePolicy(hookSettings?.commandSourcePolicy, {
       hasLocalScript: true
     }) !== 'shared-only'
@@ -31,23 +36,25 @@ export function hasEffectiveLocalArchiveScript(
 export type ArchiveHookWarningInput = {
   forgetLocalOnly: boolean
   archiveApproval: HookTrustApproval
-  removalResult:
-    | Pick<
-        RemoveWorktreeResult,
-        'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped' | 'warning'
-      >
-    | undefined
-  /** Fallback when an older host omits archiveHookSkipped/warning while a local archive script exists. */
+  removalResult: ArchiveRemovalResult | undefined
   hasLocalArchiveScript?: boolean
-  /** True when the remote host predates archive hook support for this workspace kind. */
   hostUnsupported?: boolean
   onOpenProjectHooks?: () => void
 }
 
-export type ArchiveHookWarningCopy = {
-  message: string
-  description: string
-}
+export type ArchiveHookWarningCopy = { message: string; description: string }
+
+const manualHowToRun = (): string =>
+  translate(
+    'worktree.archiveWarning.manualHowToRun',
+    'Run the archive script manually from the repository, or check Project Settings › Hooks.'
+  )
+
+const reviewHowToRun = (): string =>
+  translate(
+    'worktree.archiveWarning.reviewHowToRun',
+    'Review it in Project Settings › Hooks, or run the archive script manually from the repository.'
+  )
 
 export function resolveArchiveHookWarningCopy(
   input: Omit<ArchiveHookWarningInput, 'onOpenProjectHooks'>
@@ -55,7 +62,6 @@ export function resolveArchiveHookWarningCopy(
   if (input.forgetLocalOnly || input.removalResult?.archiveHookRan === true) {
     return null
   }
-
   const override = input.removalResult?.archiveHookOverride
   if (override) {
     if (override.outcome === 'exited' && typeof override.exitCode === 'number') {
@@ -76,13 +82,9 @@ export function resolveArchiveHookWarningCopy(
         'worktree.archiveWarning.failedToStart',
         "Archive script didn't run: it failed to start or finish before deletion."
       ),
-      description: translate(
-        'worktree.archiveWarning.manualHowToRun',
-        'Run the archive script manually from the repository, or check Project Settings › Hooks.'
-      )
+      description: manualHowToRun()
     }
   }
-
   if (input.removalResult?.archiveHookSkipped?.reason === 'checkout-missing') {
     return {
       message: translate(
@@ -95,21 +97,17 @@ export function resolveArchiveHookWarningCopy(
       )
     }
   }
-
   const hostReportedSkipped =
     input.removalResult?.archiveHookSkipped !== undefined ||
-    (typeof input.removalResult?.warning === 'string' &&
-      input.removalResult.warning.includes('archive hook skipped'))
+    Boolean(input.removalResult?.warning?.includes('archive hook skipped'))
   const hasKnownArchiveScript =
     hostReportedSkipped ||
     (input.archiveApproval.decision === 'skip' &&
       (input.archiveApproval.hasSharedScript === true || input.hasLocalArchiveScript === true)) ||
     (input.hostUnsupported === true && input.hasLocalArchiveScript === true)
-
   if (!hasKnownArchiveScript) {
     return null
   }
-
   if (input.hostUnsupported) {
     return {
       message: translate(
@@ -122,7 +120,6 @@ export function resolveArchiveHookWarningCopy(
       )
     }
   }
-
   if (input.archiveApproval.decision === 'skip') {
     if (input.archiveApproval.skipReason === 'declined') {
       return {
@@ -130,10 +127,7 @@ export function resolveArchiveHookWarningCopy(
           'worktree.archiveWarning.unapproved',
           "Archive script didn't run: orca.yaml wasn't approved."
         ),
-        description: translate(
-          'worktree.archiveWarning.reviewHowToRun',
-          'Review it in Project Settings › Hooks, or run the archive script manually from the repository.'
-        )
+        description: reviewHowToRun()
       }
     }
     if (input.archiveApproval.skipReason === 'inspection-failed') {
@@ -142,10 +136,7 @@ export function resolveArchiveHookWarningCopy(
           'worktree.archiveWarning.trustCheckFailed',
           "Archive script didn't run: Orca couldn't verify orca.yaml trust before deletion."
         ),
-        description: translate(
-          'worktree.archiveWarning.manualHowToRun',
-          'Run the archive script manually from the repository, or check Project Settings › Hooks.'
-        )
+        description: manualHowToRun()
       }
     }
     return {
@@ -153,22 +144,15 @@ export function resolveArchiveHookWarningCopy(
         'worktree.archiveWarning.undecided',
         "Archive script didn't run: hook approval wasn't finished before deletion."
       ),
-      description: translate(
-        'worktree.archiveWarning.reviewHowToRun',
-        'Review it in Project Settings › Hooks, or run the archive script manually from the repository.'
-      )
+      description: reviewHowToRun()
     }
   }
-
   return {
     message: translate(
       'worktree.archiveWarning.notAttempted',
       "Archive script didn't run: it wasn't attempted during deletion."
     ),
-    description: translate(
-      'worktree.archiveWarning.manualHowToRun',
-      'Run the archive script manually from the repository, or check Project Settings › Hooks.'
-    )
+    description: manualHowToRun()
   }
 }
 
@@ -177,11 +161,10 @@ export function buildOpenProjectHooksAction(
   repoId: string,
   hostId: ExecutionHostId | undefined
 ): (() => void) | undefined {
-  if (!repoId || repoId.startsWith('group:')) {
-    return undefined
-  }
   const state = getState()
   if (
+    !repoId ||
+    repoId.startsWith('group:') ||
     typeof state.openSettingsPage !== 'function' ||
     typeof state.openSettingsTarget !== 'function' ||
     typeof state.setSettingsSearchQuery !== 'function'
@@ -208,14 +191,7 @@ export async function prepareWorktreeArchiveHookRemoval(
   runtimeEnvironmentId?: string | null
 ): Promise<{
   skipArchive: boolean
-  warn: (
-    removalResult:
-      | Pick<
-          RemoveWorktreeResult,
-          'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped' | 'warning'
-        >
-      | undefined
-  ) => boolean
+  warn: (removalResult: ArchiveRemovalResult | undefined) => boolean
 }> {
   const archiveApproval: HookTrustApproval = forgetLocalOnly
     ? { decision: 'skip' }
@@ -241,8 +217,7 @@ export function warnIfArchiveHookDidNotRun(input: ArchiveHookWarningInput): bool
     return false
   }
   showHookSkippedWarningToast({
-    message: copy.message,
-    description: copy.description,
+    ...copy,
     ...(input.onOpenProjectHooks
       ? {
           action: {

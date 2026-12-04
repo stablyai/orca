@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -10,6 +11,20 @@ import {
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { hashOrcaHookScript } from './orca-hook-trust'
 import { findHookRepo } from './hook-owner-resolution'
+
+export const HOOK_SKIPPED_WARNING_TOAST_MS = 15_000
+
+export function showHookSkippedWarningToast(args: {
+  message: string
+  description?: string
+  action?: { label: string; onClick: () => void }
+}): void {
+  toast.warning(args.message, {
+    duration: HOOK_SKIPPED_WARNING_TOAST_MS,
+    ...(args.description ? { description: args.description } : {}),
+    ...(args.action ? { action: args.action } : {})
+  })
+}
 
 export type HookTrustContext = 'workspace' | 'vm' | 'automation'
 export type SkippedSetupReview = 'created-branch' | 'automation'
@@ -116,6 +131,7 @@ export async function confirmScriptContent(
   const repoName = repo?.displayName ?? 'this repository'
   const previouslyApproved = versionOnly && Boolean(existingHash)
 
+  let cancelledByAbort = false
   const decision = await new Promise<'run' | 'trust' | 'skip'>((resolve) => {
     let settled = false
     const settle = (decision: 'run' | 'trust' | 'skip'): void => {
@@ -131,6 +147,7 @@ export async function confirmScriptContent(
       if (settled) {
         return
       }
+      cancelledByAbort = true
       settle('skip')
       state.closeModal()
     }
@@ -156,5 +173,7 @@ export async function confirmScriptContent(
     ? RUN_ANY
     : decision !== 'skip'
       ? approved
-      : skipHookApproval('declined', { hasSharedScript: true })
+      : skipHookApproval(cancelledByAbort || isCancelled() ? 'cancelled' : 'declined', {
+          hasSharedScript: true
+        })
 }

@@ -7,9 +7,13 @@ import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type * as BoundedFileReader from '../../shared/file-content/node-bounded-file-reader'
 
-const { boundedReadCounter } = vi.hoisted(() => ({
-  boundedReadCounter: { count: 0 }
-}))
+const { boundedReadCounter, pauseNextRead } = vi.hoisted(() => {
+  const pauseNextRead: { gate: Promise<void> | null } = { gate: null }
+  return {
+    boundedReadCounter: { count: 0 },
+    pauseNextRead
+  }
+})
 
 vi.mock('../../shared/file-content/node-bounded-file-reader', async (importOriginal) => {
   const actual = await importOriginal<typeof BoundedFileReader>()
@@ -17,6 +21,11 @@ vi.mock('../../shared/file-content/node-bounded-file-reader', async (importOrigi
     ...actual,
     readNodeFileWithinLimit: async (...args: Parameters<typeof actual.readNodeFileWithinLimit>) => {
       boundedReadCounter.count += 1
+      const gate = pauseNextRead.gate
+      if (gate) {
+        pauseNextRead.gate = null
+        await gate
+      }
       return actual.readNodeFileWithinLimit(...args)
     }
   }
@@ -187,5 +196,34 @@ describe('hasEffectiveArchiveScriptAsync performance contracts', () => {
     ).toBe(false)
     expect(canReadFilesystem).toHaveBeenCalledTimes(1)
     expect(boundedReadCounter.count).toBe(0)
+  })
+
+  it('starts a new load when orca.yaml changes while an earlier read is still in flight', async () => {
+    const repoPath = join(scratchDir, 'in-flight-change-repo')
+    await mkdir(repoPath, { recursive: true })
+    const yamlPath = join(repoPath, 'orca.yaml')
+    await writeFile(yamlPath, 'scripts:\n  setup: echo v1\n')
+    const target = owner(repoPath)
+
+    let releaseFirstRead!: () => void
+    pauseNextRead.gate = new Promise<void>((resolve) => {
+      releaseFirstRead = resolve
+    })
+    const firstLookup = hasEffectiveArchiveScriptAsync(target)
+    await vi.waitFor(() => {
+      expect(boundedReadCounter.count).toBe(1)
+    })
+
+    // Update file and mtime while the first read is paused; second lookup must not join v1.
+    await writeFile(yamlPath, 'scripts:\n  archive: echo v2\n')
+    const later = new Date(2_100_000_000_000)
+    await utimes(yamlPath, later, later)
+
+    const secondResult = await hasEffectiveArchiveScriptAsync(target)
+    expect(secondResult).toBe(true)
+    expect(boundedReadCounter.count).toBe(2)
+
+    releaseFirstRead()
+    await firstLookup
   })
 })

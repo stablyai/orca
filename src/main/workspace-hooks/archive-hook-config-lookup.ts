@@ -11,25 +11,18 @@ import { orcaYamlPath } from './hooks'
 
 const MAX_CACHED_ORCA_YAML_ENTRIES = 128
 
-type CachedOrcaYamlHooks = {
-  fingerprint: string
-  hooks: OrcaHooks | null
-}
-
-const cachedOrcaYamlHooks = new Map<string, CachedOrcaYamlHooks>()
+const cachedOrcaYamlHooks = new Map<string, { fingerprint: string; hooks: OrcaHooks | null }>()
 const inFlightOrcaYamlLoads = new Map<string, Promise<OrcaHooks | null>>()
 
-function orcaYamlStatFingerprint(fileStats: Stats): string {
-  return `${fileStats.mtimeMs}:${fileStats.ctimeMs}:${fileStats.size}:${fileStats.ino}`
-}
+const statFingerprint = (s: Stats): string => `${s.mtimeMs}:${s.ctimeMs}:${s.size}:${s.ino}`
 
-function rememberOrcaYamlHooks(yamlPath: string, entry: CachedOrcaYamlHooks): void {
-  cachedOrcaYamlHooks.delete(yamlPath)
-  cachedOrcaYamlHooks.set(yamlPath, entry)
+function rememberOrcaYamlHooks(path: string, fingerprint: string, hooks: OrcaHooks | null): void {
+  cachedOrcaYamlHooks.delete(path)
+  cachedOrcaYamlHooks.set(path, { fingerprint, hooks })
   if (cachedOrcaYamlHooks.size > MAX_CACHED_ORCA_YAML_ENTRIES) {
-    const oldestKey = cachedOrcaYamlHooks.keys().next().value
-    if (oldestKey !== undefined) {
-      cachedOrcaYamlHooks.delete(oldestKey)
+    const oldest = cachedOrcaYamlHooks.keys().next().value
+    if (oldest !== undefined) {
+      cachedOrcaYamlHooks.delete(oldest)
     }
   }
 }
@@ -47,42 +40,35 @@ export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null
     cachedOrcaYamlHooks.delete(yamlPath)
     return null
   }
-  const fingerprint = orcaYamlStatFingerprint(fileStats)
+  const fingerprint = statFingerprint(fileStats)
   const cached = cachedOrcaYamlHooks.get(yamlPath)
-  if (cached && cached.fingerprint === fingerprint) {
-    rememberOrcaYamlHooks(yamlPath, cached)
+  if (cached?.fingerprint === fingerprint) {
+    rememberOrcaYamlHooks(yamlPath, cached.fingerprint, cached.hooks)
     return cached.hooks
   }
-  const pending = inFlightOrcaYamlLoads.get(yamlPath)
+  // Key pending loads by path + stat fingerprint so edits during an in-flight read never serve stale hooks.
+  const loadKey = `${yamlPath}\0${fingerprint}`
+  const pending = inFlightOrcaYamlLoads.get(loadKey)
   if (pending) {
     return pending
   }
-  const load = (async (): Promise<OrcaHooks | null> => {
-    try {
-      const { buffer, stats: readStats } = await readNodeFileWithinLimit(
-        yamlPath,
-        MAX_ORCA_YAML_BYTES,
-        { regularFileOnly: true }
-      )
+  const load = readNodeFileWithinLimit(yamlPath, MAX_ORCA_YAML_BYTES, { regularFileOnly: true })
+    .then(({ buffer, stats: readStats }) => {
       const hooks = parseOrcaYaml(buffer.toString('utf-8'))
-      rememberOrcaYamlHooks(yamlPath, {
-        fingerprint: orcaYamlStatFingerprint(readStats),
-        hooks
-      })
+      rememberOrcaYamlHooks(yamlPath, statFingerprint(readStats), hooks)
       return hooks
-    } catch {
+    })
+    .catch(() => {
       cachedOrcaYamlHooks.delete(yamlPath)
       return null
-    }
-  })()
-  inFlightOrcaYamlLoads.set(yamlPath, load)
-  try {
-    return await load
-  } finally {
-    if (inFlightOrcaYamlLoads.get(yamlPath) === load) {
-      inFlightOrcaYamlLoads.delete(yamlPath)
-    }
-  }
+    })
+    .finally(() => {
+      if (inFlightOrcaYamlLoads.get(loadKey) === load) {
+        inFlightOrcaYamlLoads.delete(loadKey)
+      }
+    })
+  inFlightOrcaYamlLoads.set(loadKey, load)
+  return load
 }
 
 export async function hasEffectiveArchiveScriptAsync(
@@ -91,19 +77,18 @@ export async function hasEffectiveArchiveScriptAsync(
   options: { canReadFilesystem?: () => Promise<boolean> } = {}
 ): Promise<boolean> {
   const localArchive = repo.hookSettings?.scripts.archive?.trim()
-  const archivePolicy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
+  const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
     hasLocalScript: Boolean(localArchive)
   })
-  if (archivePolicy === 'local-only') {
+  if (policy === 'local-only') {
     return Boolean(localArchive)
   }
-  if (archivePolicy === 'run-both' && localArchive) {
+  if (policy === 'run-both' && localArchive) {
     return true
   }
   if (options.canReadFilesystem && !(await options.canReadFilesystem())) {
     return false
   }
-  const hooksRoot = worktreePath ?? repo.path
-  const yamlHooks = await loadHooksAsync(hooksRoot)
+  const yamlHooks = await loadHooksAsync(worktreePath ?? repo.path)
   return Boolean(getEffectiveHooksFromConfig(repo, yamlHooks)?.scripts.archive)
 }
