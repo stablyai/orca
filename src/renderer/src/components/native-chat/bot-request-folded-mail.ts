@@ -6,7 +6,8 @@ import { mailNoticeMessageIds } from '../../../../shared/bots/bot-request-card-v
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 
 const folded = new Set<string>()
-// The same IDs in fold order, so a transcript reads only the folds since its last read.
+// The same IDs in fold order, so a transcript reads only the folds since its last read. Like
+// `folded`, it holds each distinct folded mail ID once for the window's life.
 const foldOrder: string[] = []
 let publishPending = false
 const listeners = new Set<() => void>()

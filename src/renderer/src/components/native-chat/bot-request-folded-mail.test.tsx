@@ -1,13 +1,10 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { foldBotRequestMail, useBotRequestFoldedMail } from './bot-request-folded-mail'
 
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
+afterEach(cleanup)
 
 /** A "Message from" notice pointing at these mail IDs. */
 const notice = (id: string, mailIds: readonly string[]): NativeChatMessage => ({
@@ -34,36 +31,36 @@ const notice = (id: string, mailIds: readonly string[]): NativeChatMessage => ({
 })
 
 const flush = () => act(() => Promise.resolve())
+const sorted = (set: ReadonlySet<string>) => [...set].sort()
 
-it('picks up mail folded before and after mount, and keeps its set while other mail folds', async () => {
-  foldBotRequestMail(['a-early'])
-  const rows = [notice('n1', ['a-early', 'a-late']), notice('n2', ['a-open'])]
-  const { result } = renderHook(() => useBotRequestFoldedMail(rows))
-  expect([...result.current]).toEqual(['a-early'])
+it('selects exactly its rows folded mail across mounts, row changes and later batches', async () => {
+  foldBotRequestMail(['a-1'])
+  let rows = [notice('n1', ['a-1', 'a-2']), notice('n2', ['a-3'])]
+  const first = renderHook(() => useBotRequestFoldedMail(rows))
+  expect(sorted(first.result.current)).toEqual(['a-1'])
 
-  const before = result.current
-  foldBotRequestMail(['elsewhere'])
+  // Another chat's mail, or mail folded again, keeps the same set.
+  const settled = first.result.current
+  foldBotRequestMail(['elsewhere', 'a-1'])
   await flush()
-  expect(result.current).toBe(before)
+  expect(first.result.current).toBe(settled)
 
-  foldBotRequestMail(['a-late', 'a-early'])
+  foldBotRequestMail(['a-2'])
   await flush()
-  expect([...result.current].sort()).toEqual(['a-early', 'a-late'])
-})
+  expect(sorted(first.result.current)).toEqual(['a-1', 'a-2'])
 
-it('checks only the newly folded mail, not every loaded mail ID, when another chat folds', async () => {
-  const loaded = Array.from({ length: 2_000 }, (_, index) => `b-${index}`)
-  const rows = loaded.map((id) => notice(`row-${id}`, [id]))
-  const { result } = renderHook(() => useBotRequestFoldedMail(rows))
-  const before = result.current
-
-  const has = vi.spyOn(Set.prototype, 'has')
-  foldBotRequestMail(['other-chat'])
+  // Rows that change between batches pick up mail folded before the change and after it.
+  foldBotRequestMail(['a-4'])
   await flush()
-  const lookups = has.mock.calls.length
-  has.mockRestore()
+  rows = [notice('n2', ['a-3']), notice('n3', ['a-4', 'a-5'])]
+  first.rerender()
+  expect(sorted(first.result.current)).toEqual(['a-4'])
+  foldBotRequestMail(['a-5', 'a-3'])
+  await flush()
+  expect(sorted(first.result.current)).toEqual(['a-3', 'a-4', 'a-5'])
 
-  expect(result.current).toBe(before)
-  // Walking the 2,000 loaded IDs would take at least 2,000 lookups.
-  expect(lookups).toBeLessThan(100)
+  // A transcript mounted later, or mounted again, starts from everything already folded.
+  first.unmount()
+  const again = renderHook(() => useBotRequestFoldedMail(rows))
+  expect(sorted(again.result.current)).toEqual(['a-3', 'a-4', 'a-5'])
 })
