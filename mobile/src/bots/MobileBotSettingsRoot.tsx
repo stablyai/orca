@@ -1,5 +1,3 @@
-import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
-import { MobileBotPauseSettings } from './MobileBotPauseSettings'
 // The bot's Settings list in the desktop's order: its name and picture, then Agent, Schedule, Items,
 // Soul and memory, Access and Notifications, then Delete. Each group is one list; a page is one row here.
 import { Fragment, type ReactNode } from 'react'
@@ -117,7 +115,7 @@ export function MobileBotSettingsRoot(props: {
   /** A save is in flight, or the host is offline: switches wait. */
   locked: boolean
   open: (page: SettingsRootPage) => void
-  save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  pauseSettings: ReactNode
   setNotification: (key: keyof BotNotifications, on: boolean) => void
   onDelete: () => void
   /** Above the list, under the page's header. */
@@ -201,7 +199,7 @@ export function MobileBotSettingsRoot(props: {
             value={props.hostName}
             onPress={() => props.open('computer')}
           />
-          <MobileBotPauseSettings key={bot.id} bot={bot} locked={props.locked} save={props.save} />
+          {props.pauseSettings}
         </Section>
         {schedule.length > 0 ? (
           <Section title={t('bots.settings.schedule', 'Schedule')}>{schedule}</Section>

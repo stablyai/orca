@@ -10,9 +10,6 @@ import { STALE_THRESHOLD_MS } from '../rate-limits/service/service-types'
 type QuotaBot = Pick<Bot, 'agent' | 'quotaPauseEnabled' | 'quotaPausePercent'> & { model?: string }
 
 export function botQuotaMeter(bot: QuotaBot) {
-  if (bot.quotaPauseEnabled === false) {
-    return null
-  }
   if (bot.agent === 'opencode' || bot.agent === 'opencode2') {
     return bot.model?.startsWith('opencode-go/') ? 'opencodeGo' : null
   }
@@ -20,7 +17,12 @@ export function botQuotaMeter(bot: QuotaBot) {
   return metered.find((agent) => agent === bot.agent) ?? null
 }
 
-export function botQuotaIsLow(bot: QuotaBot, reading: ProviderRateLimits, now: number): boolean {
+export function botQuotaHasWindow(
+  bot: QuotaBot,
+  reading: ProviderRateLimits,
+  now: number,
+  accepts: (used: number) => boolean = () => true
+): boolean {
   const meter = botQuotaMeter(bot)
   if (
     !meter ||
@@ -32,10 +34,10 @@ export function botQuotaIsLow(bot: QuotaBot, reading: ProviderRateLimits, now: n
   ) {
     return false
   }
-  const threshold = bot.quotaPausePercent ?? DEFAULT_BOT_QUOTA_PAUSE_PERCENT
-  const low = (window: RateLimitWindow | undefined | null) =>
+  const matchesWindow = (window: RateLimitWindow | undefined | null) =>
     !!window &&
-    window.usedPercent > 100 - threshold &&
+    window.usedPercent >= 0 &&
+    accepts(window.usedPercent) &&
     window.usedPercent <= 100 &&
     (window.resetsAt === null || window.resetsAt > now)
   const model = bot.model?.toLowerCase()
@@ -50,21 +52,29 @@ export function botQuotaIsLow(bot: QuotaBot, reading: ProviderRateLimits, now: n
           (group === 'gemini models' && model.startsWith('gemini-')) ||
           (/^(?:third[- ]party|3p) models$/.test(group ?? '') &&
             /^(?:claude-|gpt-|llama-)/.test(model))
-        return matches && low(bucket)
+        return matches && matchesWindow(bucket)
       })
     )
   }
   if (
-    [reading.session, reading.weekly, reading.monthly].some(low) ||
-    (meter === 'claude' && model?.includes('fable') && low(reading.fableWeekly))
+    [reading.session, reading.weekly, reading.monthly].some(matchesWindow) ||
+    (meter === 'claude' && model?.includes('fable') && matchesWindow(reading.fableWeekly))
   ) {
     return true
   }
   if (meter === 'cursor') {
     const pools = reading.buckets?.filter((bucket) => bucket.name !== CURSOR_ON_DEMAND_BUCKET_NAME)
-    if (pools && pools.length >= 2 && pools.every(low)) {
+    if (pools && pools.length >= 2 && pools.every(matchesWindow)) {
       return true
     }
   }
   return false
+}
+
+export function botQuotaIsLow(bot: QuotaBot, reading: ProviderRateLimits, now: number): boolean {
+  const threshold = bot.quotaPausePercent ?? DEFAULT_BOT_QUOTA_PAUSE_PERCENT
+  return (
+    bot.quotaPauseEnabled !== false &&
+    botQuotaHasWindow(bot, reading, now, (used) => used > 100 - threshold)
+  )
 }

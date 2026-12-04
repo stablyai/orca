@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { BOT_QUOTA_AVAILABILITY } from '../../../src/shared/bots/bot-quota-pause-settings'
 import {
   BotActivityViewSchema,
   type BotActivityView,
@@ -12,6 +13,19 @@ import { botMemberSource, type BotMember } from '../../../src/shared/bot-types'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
 export type SheetBot = PhoneBot
+
+export const botQuotaRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.quotaAvailability',
+    method: 'bots.quotaAvailability',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'bot-quota-availability',
+      z.object({ availability: z.enum(BOT_QUOTA_AVAILABILITY) })
+    )
+  })
+)
 
 export const botUpdate = bindDeferredRpcOperation(
   defineRpcOperation({

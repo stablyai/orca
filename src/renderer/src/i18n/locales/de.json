@@ -27861,6 +27861,12 @@
     "terminalUnverifiable": "Orca konnte nicht prüfen, ob die WSL-Distribution {{distro}} läuft, und hat dieses Terminal daher nicht gestartet. Starte die Distribution und versuche es dann erneut."
   },
   "bots": {
+    "quotaAvailability": {
+      "readable": "Bei der letzten Prüfung konnte der Host das Kontingent dieses Bots lesen.",
+      "unsupported": "Dieser Agent und dieses Modell melden kein Kontingent.",
+      "unmatched": "Automatisches Pausieren ist nicht verfügbar. Der Host konnte das Kontingent keinem Abrechnungskonto dieses Bots zuordnen.",
+      "unavailable": "Das Kontingent ist unbestätigt. Automatisches Pausieren benötigt einen Messwert vom Host dieses Bots."
+    },
     "quotaResume": {
       "title": "{{name}} fortsetzen?",
       "description": "Beim Pausieren lag das verbleibende Kontingent unter {{percent}} %. Liegt es weiterhin unter dem aktuellen Grenzwert, kann der Bot erneut pausieren.",
@@ -30317,7 +30323,6 @@
     "settingsView": {
       "quotaPause": {
         "title": "Bei niedrigem Kontingent pausieren",
-        "detail": "Verwendet das verbleibende Kontingent, das Orca für diesen Agenten auslesen kann.",
         "invalid": "Eine ganze Zahl von 1 bis 100 eingeben.",
         "percent": "Grenzwert für verbleibendes Kontingent (%)"
       },

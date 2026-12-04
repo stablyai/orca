@@ -27710,6 +27710,12 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "quotaAvailability": {
+      "readable": "上次检查时，执行主机能读取此机器人的额度。",
+      "unsupported": "此代理与模型组合不提供额度读数。",
+      "unmatched": "自动暂停不可用。执行主机无法将额度与此机器人的计费账户匹配。",
+      "unavailable": "额度尚未核实。自动暂停需要此机器人执行主机的额度读数。"
+    },
     "quotaResume": {
       "title": "恢复 {{name}}？",
       "description": "上次暂停时，剩余额度低于 {{percent}}%。如果额度仍低于当前阈值，恢复后可能会再次暂停。",
@@ -29790,7 +29796,6 @@
     "settingsView": {
       "quotaPause": {
         "title": "额度不足时暂停",
-        "detail": "仅在 Orca 能读取剩余额度时生效。",
         "invalid": "请输入 1 到 100 之间的整数。",
         "percent": "剩余额度阈值（%）"
       },

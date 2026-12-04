@@ -6369,6 +6369,12 @@
     }
   },
   "bots": {
+    "quotaAvailability": {
+      "readable": "Lors de la dernière vérification, l’hôte a pu lire le quota de ce bot.",
+      "unsupported": "Cet agent et ce modèle ne communiquent pas de quota.",
+      "unmatched": "Pause automatique indisponible. L’hôte n’a pas pu associer le quota au compte de facturation de ce bot.",
+      "unavailable": "Quota non vérifié. La pause automatique nécessite un relevé de l’hôte de ce bot."
+    },
     "quotaResume": {
       "title": "Reprendre {{name}} ?",
       "description": "Le quota restant était inférieur à {{percent}} % lors de la suspension. Si le quota est toujours sous le seuil actuel, le bot risque de se suspendre à nouveau.",

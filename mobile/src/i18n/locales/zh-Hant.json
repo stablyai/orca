@@ -6192,6 +6192,12 @@
     }
   },
   "bots": {
+    "quotaAvailability": {
+      "readable": "上次檢查時，執行主機能讀取此機器人的額度。",
+      "unsupported": "此代理與模型組合不提供額度讀數。",
+      "unmatched": "自動暫停無法使用。執行主機無法將額度與此機器人的計費帳戶配對。",
+      "unavailable": "額度尚未核實。自動暫停需要此機器人執行主機的額度讀數。"
+    },
     "quotaResume": {
       "title": "恢復 {{name}}？",
       "description": "上次暫停時，剩餘額度低於 {{percent}}%。如果額度仍低於目前門檻，恢復後可能會再次暫停。",

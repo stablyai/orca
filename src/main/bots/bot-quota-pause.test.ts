@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -10,7 +10,9 @@ import type {
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BotUpdate } from '../../shared/rpc-contract/bots-lifecycle-params'
-import { watchBotQuota } from './bot-quota-pause'
+import { RateLimitService } from '../rate-limits/service/rate-limit-service'
+import { usageLimitAccountSources } from '../runtime/agent-session/installation/usage-limit-account-usage'
+import { botQuotaAvailability, watchBotQuota } from './bot-quota-pause'
 import { botQuotaIsLow } from './bot-quota-reading'
 
 vi.mock('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome', async (original) => ({
@@ -179,4 +181,50 @@ it('ignores 1% remaining, failed or expired readings, and a different model grou
       agy.updatedAt
     )
   ).toBe(true)
+})
+
+it('only reports a reading for the bot’s current billing setup, independent of its saved switch', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'bot-quota-'))
+  const store = createStore()
+  const runtime = new OrcaRuntimeService(store)
+  const bot = await runtime.bots.create({ name: 'Build', agent: 'codex' })
+  const reading = usage('codex', 0)
+  let current: ProviderRateLimits | null = reading
+  let account = { home: testState.dir, provenance: 'host' }
+  const rates = new RateLimitService()
+  vi.spyOn(rates, 'usageReading').mockImplementation(() => current)
+  vi.spyOn(rates, 'usageReadingAccount').mockImplementation(() => account)
+  vi.spyOn(runtime, 'getUsageRateLimits').mockReturnValue(rates)
+  const sources = usageLimitAccountSources({
+    rateLimits: () => rates,
+    settings: () => store.getSettings(),
+    shellEnvironment: async () => ({}),
+    shellEnvironmentRevision: () => 0,
+    claudeLaunchEnv: () => ({})
+  })
+  vi.spyOn(runtime, 'resolveStructuredAgentAccountHome').mockResolvedValue({
+    variable: 'CODEX_HOME',
+    path: testState.dir
+  })
+  vi.spyOn(runtime, 'usageAccountSources').mockReturnValue(sources)
+  const read = (target = bot) => botQuotaAvailability(runtime, target)
+  await expect(read()).resolves.toBe('readable')
+  await expect(read({ ...bot, quotaPauseEnabled: false })).resolves.toBe('readable')
+  await expect(read({ ...bot, agent: 'pi' })).resolves.toBe('unsupported')
+  account = { ...account, home: join(testState.dir, 'other-account') }
+  await expect(read()).resolves.toBe('unmatched')
+  account = { ...account, home: testState.dir }
+  current = null
+  await expect(read()).resolves.toBe('unavailable')
+  current = { ...reading, updatedAt: 0 }
+  await expect(read()).resolves.toBe('unavailable')
+  current = reading
+  writeFileSync(join(testState.dir, 'config.toml'), 'model_provider = "custom"')
+  await expect(read()).resolves.toBe('unmatched')
+  rmSync(join(testState.dir, 'config.toml'))
+  writeFileSync(
+    join(testState.dir, 'auth.json'),
+    JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'fixture' })
+  )
+  await expect(read()).resolves.toBe('unmatched')
 })

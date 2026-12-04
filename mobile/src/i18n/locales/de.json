@@ -6209,6 +6209,12 @@
     }
   },
   "bots": {
+    "quotaAvailability": {
+      "readable": "Bei der letzten Prüfung konnte der Host das Kontingent dieses Bots lesen.",
+      "unsupported": "Dieser Agent und dieses Modell melden kein Kontingent.",
+      "unmatched": "Automatisches Pausieren ist nicht verfügbar. Der Host konnte das Kontingent keinem Abrechnungskonto dieses Bots zuordnen.",
+      "unavailable": "Das Kontingent ist unbestätigt. Automatisches Pausieren benötigt einen Messwert vom Host dieses Bots."
+    },
     "quotaResume": {
       "title": "{{name}} fortsetzen?",
       "description": "Beim Pausieren lag das verbleibende Kontingent unter {{percent}} %. Liegt es weiterhin unter dem aktuellen Grenzwert, kann der Bot erneut pausieren.",

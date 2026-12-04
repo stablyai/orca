@@ -6369,6 +6369,12 @@
     }
   },
   "bots": {
+    "quotaAvailability": {
+      "readable": "En la última comprobación, el host pudo leer la cuota de este bot.",
+      "unsupported": "Este agente y modelo no indican su cuota.",
+      "unmatched": "La pausa automática no está disponible. El host no pudo asociar la cuota a la cuenta de facturación de este bot.",
+      "unavailable": "La cuota está sin verificar. La pausa automática necesita una lectura del host de este bot."
+    },
     "quotaResume": {
       "title": "¿Reanudar {{name}}?",
       "description": "Cuando se pausó el bot, quedaba menos del {{percent}} % de la cuota. Si sigue por debajo del umbral actual, puede volver a pausarse.",

@@ -1,3 +1,4 @@
+import { MobileBotPauseSettings } from './MobileBotPauseSettings'
 import { useState, type ReactNode } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
@@ -331,7 +332,15 @@ export function MobileBotSettingsTab(props: {
         online={props.online}
         locked={locked}
         open={setPage}
-        save={save}
+        pauseSettings={
+          <MobileBotPauseSettings
+            key={props.routeBot.hostKey + bot.id}
+            bot={bot}
+            client={props.online ? props.client : null}
+            locked={locked}
+            save={save}
+          />
+        }
         setNotification={(key, on) =>
           void save({ notifications: { ...bot.notifications, [key]: on } })
         }

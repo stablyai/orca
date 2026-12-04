@@ -9,6 +9,7 @@ import {
   agentSessionAccountHomesEqual
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { codexLaunchUsesOpenAiProvider } from '../codex/structured/launch/codex-structured-launch-args'
+import { isCodexSubscriptionAuth } from '../codex-accounts/credentials/codex-account-identity'
 import { MAX_AGENT_STATE_FILE_BYTES } from '../codex/configuration/agent-state-file-reader'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
 import type { Bot } from '../../shared/bot-types'
@@ -28,16 +29,17 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { usageLimitAccountSources } from '../runtime/agent-session/installation/usage-limit-account-usage'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../runtime/agent-session/launch/structured-agent-launch-support'
 
-async function usesCodexSubscriptionProvider(path: string, args: string[]): Promise<boolean> {
+async function codexHomeFile(home: string, name: string): Promise<string | null> {
   try {
-    const config = await readNodeFileWithinLimit(
-      join(path, 'config.toml'),
-      MAX_AGENT_STATE_FILE_BYTES,
-      { regularFileOnly: true }
-    )
-    return codexLaunchUsesOpenAiProvider(args, config.buffer.toString('utf8'))
+    const file = await readNodeFileWithinLimit(join(home, name), MAX_AGENT_STATE_FILE_BYTES, {
+      regularFileOnly: true
+    })
+    return file.buffer.toString('utf8')
   } catch (error) {
-    return isDefinitiveAbsence(error) && codexLaunchUsesOpenAiProvider(args)
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
   }
 }
 
@@ -53,31 +55,31 @@ export async function botQuotaAccountMatches(
   const settings = runtime.requireStore().getSettings()
   if (agent === 'claude' || agent === 'codex') {
     const home = await runtime.resolveStructuredAgentAccountHome(agent)
+    const path = agentSessionAccountHomePath(home)
+    if (!path) {
+      return false
+    }
+    const args = structuredAgentConfiguredArgs(agent, settings)
     if (agent === 'codex') {
       const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
-      if (env.OPENAI_BASE_URL || env.CHATGPT_BASE_URL) {
-        return false
-      }
-      const path = agentSessionAccountHomePath(home)
       if (
-        !path ||
-        !(await usesCodexSubscriptionProvider(path, structuredAgentConfiguredArgs(agent, settings)))
+        env.OPENAI_BASE_URL ||
+        env.CHATGPT_BASE_URL ||
+        !codexLaunchUsesOpenAiProvider(args, (await codexHomeFile(path, 'config.toml')) ?? '')
       ) {
         return false
       }
-    }
-    if (agent === 'claude') {
-      const path = agentSessionAccountHomePath(home)
+      // A fresh reading can outlive a switch to API-key billing in the same home.
+      const auth = await codexHomeFile(path, 'auth.json')
       if (
-        !path ||
-        !(await claudeBotUsesSubscription(
-          path,
-          botHomeFolder(bot),
-          structuredAgentConfiguredArgs(agent, settings)
-        ))
+        auth === null
+          ? env.OPENAI_API_KEY || env.CODEX_API_KEY
+          : !isCodexSubscriptionAuth(JSON.parse(auth))
       ) {
         return false
       }
+    } else if (!(await claudeBotUsesSubscription(path, botHomeFolder(bot), args))) {
+      return false
     }
     const scope = await sources.accountUsage(agent, home)
     return scope?.account?.read() === reading

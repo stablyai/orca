@@ -3,10 +3,57 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { dropUnreadBotRequests } from '../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import type { usageLimitAccountSources } from '../runtime/agent-session/installation/usage-limit-account-usage'
 import { botQuotaAccountMatches } from './bot-quota-account'
-import { botQuotaMeter, botQuotaIsLow } from './bot-quota-reading'
+import { botQuotaHasWindow, botQuotaMeter, botQuotaIsLow } from './bot-quota-reading'
 import type { Bot } from '../../shared/bot-types'
-import { DEFAULT_BOT_QUOTA_PAUSE_PERCENT } from '../../shared/bots/bot-quota-pause-settings'
+import {
+  DEFAULT_BOT_QUOTA_PAUSE_PERCENT,
+  type BotQuotaAvailability
+} from '../../shared/bots/bot-quota-pause-settings'
 import { botStartOptions } from './bot-start-options'
+
+function quotaTarget(runtime: OrcaRuntimeService, bot: Bot) {
+  return {
+    agent: bot.agent,
+    quotaPauseEnabled: bot.quotaPauseEnabled,
+    quotaPausePercent: bot.quotaPausePercent,
+    model: botStartOptions(() => runtime.requireStore().getSettings(), bot, true).model
+  }
+}
+
+export async function botQuotaAvailability(
+  runtime: OrcaRuntimeService,
+  bot: Bot
+): Promise<BotQuotaAvailability> {
+  const target = quotaTarget(runtime, bot)
+  const meter = botQuotaMeter(target)
+  if (!meter) {
+    return 'unsupported'
+  }
+  const rates = runtime.getUsageRateLimits()
+  const reading = rates?.usageReading(meter)
+  if (!reading || !rates || !botQuotaHasWindow(target, reading, Date.now())) {
+    return 'unavailable'
+  }
+  const sources = runtime.usageAccountSources()
+  const witness = sources.accountWitness(bot.agent)
+  const matches = await botQuotaAccountMatches(
+    runtime,
+    sources,
+    rates,
+    bot,
+    reading,
+    target.model
+  ).catch(() => null)
+  if (
+    matches === null ||
+    rates.usageReading(meter) !== reading ||
+    witness !== sources.accountWitness(bot.agent) ||
+    !botQuotaHasWindow(target, reading, Date.now())
+  ) {
+    return 'unavailable'
+  }
+  return matches ? 'readable' : 'unmatched'
+}
 
 export function watchBotQuota(
   runtime: OrcaRuntimeService,
@@ -20,29 +67,19 @@ export function watchBotQuota(
   let pending = false
   let running = false
 
-  const target = (bot: Bot) => ({
-    agent: bot.agent,
-    quotaPauseEnabled: bot.quotaPauseEnabled,
-    quotaPausePercent: bot.quotaPausePercent,
-    model: botStartOptions(() => runtime.requireStore().getSettings(), bot, true).model
-  })
-
   async function apply(): Promise<void> {
     const accounts = new Map<
       string,
       { reading: NonNullable<ReturnType<typeof rates.usageReading>>; matches: boolean }
     >()
     for (const bot of runtime.bots.list()) {
-      const launch = target(bot)
+      if (!watching || bot.paused || bot.quotaPauseEnabled === false) {
+        continue
+      }
+      const launch = quotaTarget(runtime, bot)
       const meter = botQuotaMeter(launch)
       const reading = meter && rates.usageReading(meter)
-      if (
-        !watching ||
-        bot.paused ||
-        !meter ||
-        !reading ||
-        !botQuotaIsLow(launch, reading, Date.now())
-      ) {
+      if (!meter || !reading || !botQuotaIsLow(launch, reading, Date.now())) {
         continue
       }
       const witness = sources.accountWitness(bot.agent)
@@ -64,14 +101,15 @@ export function watchBotQuota(
         }
         let paused = false
         await runtime.bots.update(bot.id, (current) => {
+          const currentTarget = quotaTarget(runtime, current)
           if (
             !watching ||
             current.paused ||
             current.agent !== bot.agent ||
-            target(current).model !== launch.model ||
+            currentTarget.model !== launch.model ||
             sources.accountWitness(current.agent) !== witness ||
             rates.usageReading(meter) !== reading ||
-            !botQuotaIsLow(target(current), reading, Date.now())
+            !botQuotaIsLow(currentTarget, reading, Date.now())
           ) {
             return null
           }
@@ -112,7 +150,14 @@ export function watchBotQuota(
   function sync(): void {
     const needed =
       runtime.bots.enabled() &&
-      runtime.bots.list().some((bot) => !bot.paused && botQuotaMeter(target(bot)))
+      runtime.bots
+        .list()
+        .some(
+          (bot) =>
+            !bot.paused &&
+            bot.quotaPauseEnabled !== false &&
+            botQuotaMeter(quotaTarget(runtime, bot))
+        )
     if (needed) {
       if (!watching) {
         const release = rates.addUsageViewer()

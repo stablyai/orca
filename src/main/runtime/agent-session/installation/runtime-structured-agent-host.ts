@@ -120,7 +120,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     }
   }
 
-  protected usageAccountSources() {
+  usageAccountSources() {
     return usageLimitAccountSources({
       rateLimits: () => this.accounts.usageRateLimits(),
       settings: () => this.requireStore().getSettings(),

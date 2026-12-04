@@ -67,8 +67,8 @@ export const BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY = 'bots.avatar-color.v1' as co
 // Host stores what a picture wears (bots.update and bots.create `avatarOutfit`); offered only where advertised, as colors are.
 export const BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY = 'bots.avatar-outfit.v1' as const
 
-// The host tracks automatic quota pauses and accepts a guarded resume and per-bot threshold.
-export const BOTS_QUOTA_PAUSE_RUNTIME_CAPABILITY = 'bots.quota-pause.v1' as const
+// Quota controls require the bot host to report whether it can verify this bot’s quota.
+export const BOTS_QUOTA_PAUSE_RUNTIME_CAPABILITY = 'bots.quota-pause.v2' as const
 
 // Host keeps a window's drawing of a mascot's look as the bot's Slack icon (bots.avatar.slackIcon.wanted, .upload);
 // an older host sends Slack the plain mascot, so a window draws one only where this is advertised.

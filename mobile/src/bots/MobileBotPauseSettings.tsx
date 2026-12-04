@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Text, View, type TextInputInstance } from 'react-native'
 import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
+import { botQuotaAvailabilityDetail } from '../../../src/shared/bots/bot-settings-row-lines'
 import { BOTS_QUOTA_PAUSE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import {
+  type BotQuotaAvailability,
   BotQuotaPausePercentSchema,
   DEFAULT_BOT_QUOTA_PAUSE_PERCENT
 } from '../../../src/shared/bots/bot-quota-pause-settings'
@@ -15,20 +17,45 @@ import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { spacing } from '../theme/mobile-theme'
-import type { SheetBot } from './bot-sheet-operations'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { botQuotaRead, type SheetBot } from './bot-sheet-operations'
 
 export function MobileBotPauseSettings({
   bot,
+  client,
   locked,
   save
 }: {
   bot: SheetBot
+  client: RpcClient | null
   locked: boolean
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const hasQuota = useRouteCapability(BOTS_QUOTA_PAUSE_RUNTIME_CAPABILITY)
+  const [availability, setAvailability] = useState<BotQuotaAvailability | null>(null)
+  const { id, agent, launch, quotaPauseEnabled } = bot
+  useEffect(() => {
+    setAvailability(null)
+    if (!client || !hasQuota) {
+      return
+    }
+    let current = true
+    void botQuotaRead
+      .request(client, { botId: id }, { failWhenDisconnected: true })
+      .then((reply) => botQuotaRead.interpret(reply).availability)
+      .catch(() => null)
+      .then((value) => {
+        if (current) {
+          setAvailability(value)
+        }
+      })
+    return () => {
+      current = false
+    }
+  }, [client, hasQuota, id, agent, launch?.model, quotaPauseEnabled])
+  const detail = botQuotaAvailabilityDetail(client ? availability : null, t)
   const [draft, setDraft] = useState<string | null>(null)
   const [requestedAt, setRequestedAt] = useState<number | null>(null)
   const input = useRef<TextInputInstance>(null)
@@ -57,40 +84,44 @@ export function MobileBotPauseSettings({
           title={title}
           wrapTitle
           subtitle={
-            invalid
-              ? t('bots.quotaPause.invalid', 'Enter a whole number from 1 to 100.')
-              : undefined
+            [detail, invalid && t('bots.quotaPause.invalid', 'Enter a whole number from 1 to 100.')]
+              .filter(Boolean)
+              .join(' ') || undefined
           }
+          subtitleLines={0}
           accessory={
-            <View style={styles.controls}>
-              <FieldTextInput
-                ref={input}
-                style={styles.input}
-                accessibilityLabel={t('bots.quotaPause.percent', 'Remaining quota threshold (%)')}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                selectTextOnFocus
-                editable={!locked}
-                value={draft ?? String(percent)}
-                onChangeText={setDraft}
-                onEndEditing={({ nativeEvent }) => {
-                  const result = BotQuotaPausePercentSchema.safeParse(Number(nativeEvent.text))
-                  if (result.success) {
-                    if (result.data !== percent) {
-                      void save({ quotaPausePercent: result.data })
+            availability !== 'unsupported' &&
+            availability !== 'unmatched' && (
+              <View style={styles.controls}>
+                <FieldTextInput
+                  ref={input}
+                  style={styles.input}
+                  accessibilityLabel={t('bots.quotaPause.percent', 'Remaining quota threshold (%)')}
+                  keyboardType="number-pad"
+                  returnKeyType="done"
+                  selectTextOnFocus
+                  editable={!locked}
+                  value={draft ?? String(percent)}
+                  onChangeText={setDraft}
+                  onEndEditing={({ nativeEvent }) => {
+                    const result = BotQuotaPausePercentSchema.safeParse(Number(nativeEvent.text))
+                    if (result.success) {
+                      if (result.data !== percent) {
+                        void save({ quotaPausePercent: result.data })
+                      }
+                      setDraft(null)
                     }
-                    setDraft(null)
-                  }
-                }}
-              />
-              <Text style={styles.unit}>%</Text>
-              <MobileSwitch
-                value={enabled}
-                disabled={locked}
-                accessibilityLabel={title}
-                onValueChange={(on) => void save({ quotaPauseEnabled: on })}
-              />
-            </View>
+                  }}
+                />
+                <Text style={styles.unit}>%</Text>
+                <MobileSwitch
+                  value={enabled}
+                  disabled={locked}
+                  accessibilityLabel={title}
+                  onValueChange={(on) => void save({ quotaPauseEnabled: on })}
+                />
+              </View>
+            )
           }
         />
       ) : null}

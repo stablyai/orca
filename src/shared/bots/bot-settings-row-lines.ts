@@ -1,4 +1,5 @@
-// The line under a bot's Look around and Memory upkeep settings, for the desktop and the phone.
+// Detail lines in a bot’s settings, shared by desktop and phone.
+import type { BotQuotaAvailability } from './bot-quota-pause-settings'
 import { lookedDay, type BotLookAround } from './bot-look-around'
 import { lookAroundEveryLabel } from './bot-look-around-every-label'
 import type { BotTidyUp } from './bot-tidy-up'
@@ -70,4 +71,29 @@ export function botTidyUpLine(
         when: tidiedWhen(lastTidiedAt, now, words)
       })}`
     : every
+}
+
+export function botQuotaAvailabilityDetail(
+  availability: BotQuotaAvailability | null,
+  t: Translate
+): string {
+  if (availability === 'readable') {
+    return t(
+      'bots.quotaAvailability.readable',
+      'At the last check, the host could read this bot’s quota.'
+    )
+  }
+  if (availability === 'unsupported') {
+    return t('bots.quotaAvailability.unsupported', 'This agent and model do not report quota.')
+  }
+  if (availability === 'unmatched') {
+    return t(
+      'bots.quotaAvailability.unmatched',
+      'Auto-pause unavailable. The host couldn’t match quota to this bot’s billing account.'
+    )
+  }
+  return t(
+    'bots.quotaAvailability.unavailable',
+    'Quota is unverified. Auto-pause needs a reading from this bot’s host.'
+  )
 }

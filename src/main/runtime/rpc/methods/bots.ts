@@ -39,6 +39,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { botSkillProjectViews, relinkBotSkills } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView, linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { botQuotaAvailability } from '../../../bots/bot-quota-pause'
 import { listedBotsFacts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
@@ -188,6 +189,17 @@ export const BOT_METHODS = [
   }),
   BOT_CREATE_METHOD,
   BOT_AGENT_CHOICES_METHOD,
+  defineMethod({
+    name: 'bots.quotaAvailability',
+    permission: 'workspace',
+    params: BotActivityRead,
+    handler: async (params, context) => ({
+      availability: await botQuotaAvailability(
+        context.runtime,
+        namedOrCallerBot(params, context).bot
+      )
+    })
+  }),
   ...BOT_CHATS_METHODS,
   ...BOT_CHAT_TREE_METHODS,
   ...BOT_MEMORY_METHODS,

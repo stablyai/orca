@@ -68,6 +68,7 @@ function stub(bot: Bot = builder): void {
     Reflect.set(window.api, api, unlinked)
   }
   const answers: Record<string, (params: Record<string, unknown>) => unknown> = {
+    'bots.quotaAvailability': () => ({ availability: 'readable' }),
     'bots.activity': () => ({
       activity: {
         workers: [],
