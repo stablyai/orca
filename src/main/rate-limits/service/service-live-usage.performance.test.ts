@@ -2,12 +2,14 @@ import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { providerLiveUsageAccounts } from '../../providers/accounts/provider-live-usage-accounts'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { RateLimitService } from './rate-limit-service'
 
+vi.mock('../providers/codex/codex-fetcher', () => ({ fetchCodexRateLimits: vi.fn() }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: vi.fn(async () => false)
 }))
@@ -594,55 +596,72 @@ it('preserves verified non-live source on unchanged frames, fences older fetches
     ])
     const reportA = service.bindCodexRateLimits('/tmp/orca-codex-merge-edge/a')
 
-    // 1. Deduped live confirmation at t2 fences an overlapping fetch started at t1 < t2 returning older 80%.
+    // 1. Deduped live confirmation with a rejected lower weekly window still refreshes session's
+    // observedAt in RateLimitService's WeakMap, fencing an overlapping fetch started at t1 < t2.
     reportA?.(
       codexFrame(
-        { limitId: 'codex', primary: { usedPercent: 100, windowDurationMins: 300, resetsAt } },
+        {
+          limitId: 'codex',
+          primary: { usedPercent: 100, windowDurationMins: 300, resetsAt },
+          secondary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: resetsAt + 86_400 }
+        },
         now
       )
     )
     const before = service.usageReading('codex')
     expect(before?.session?.usedPercent).toBe(100)
-    const fetchStartedAt = now + 1_000
+    const accountA = { accountId: 'acct-a', runtime: 'host' as const, wslDistro: null }
+    const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
+    const fetchStarted = Promise.withResolvers<void>()
+    const fetchDeferred = Promise.withResolvers<ProviderRateLimits>()
+    service.setCodexHomePathResolver(() => ({
+      kind: 'ready',
+      codexHomePath: '/tmp/orca-codex-merge-edge/a',
+      readingAccount: accountA
+    }))
+    vi.mocked(fetchCodexRateLimits).mockImplementationOnce(() => {
+      fetchStarted.resolve()
+      return fetchDeferred.promise
+    })
+    vi.setSystemTime(now + 1_000)
+    const inFlight = service.refreshCodexForTarget({ runtime: 'host', wslDistro: null })
+    await fetchStarted.promise
     vi.setSystemTime(now + 2_000)
-    // Duplicate confirmation within 10s dedupe window refreshes observedAt in place.
+    // Session confirms 100% while weekly sends a lower stale 10% (rejected); session timestamp must still advance.
     reportA?.(
       codexFrame(
-        { limitId: 'codex', primary: { usedPercent: 100, windowDurationMins: 300, resetsAt } },
+        {
+          limitId: 'codex',
+          primary: { usedPercent: 100, windowDurationMins: 300, resetsAt },
+          secondary: { usedPercent: 10, windowDurationMins: 10080, resetsAt: resetsAt + 86_400 }
+        },
         now + 2_000
       )
     )
     expect(service.usageReading('codex')).toBe(before)
-    const { mergeCodexFetchAlongsideLive } =
-      await import('../providers/codex/codex-live-usage-merge')
-    const accountA = { accountId: 'acct-a', runtime: 'host' as const, wslDistro: null }
-    const resolved = mergeCodexFetchAlongsideLive({
-      fresh: {
-        provider: 'codex',
-        session: {
-          usedPercent: 80,
-          windowMinutes: 300,
-          resetsAt: resetsMs,
-          resetDescription: null
-        },
-        weekly: null,
-        updatedAt: now + 3_000,
-        error: null,
-        status: 'ok',
-        usageMetadata: { source: 'cli', readingAccount: accountA, attemptedAccount: accountA }
+    vi.setSystemTime(now + 3_000)
+    fetchDeferred.resolve({
+      provider: 'codex',
+      session: { usedPercent: 80, windowMinutes: 300, resetsAt: resetsMs, resetDescription: null },
+      weekly: {
+        usedPercent: 55,
+        windowMinutes: 10_080,
+        resetsAt: resetsMs + 86_400_000,
+        resetDescription: null
       },
-      before,
-      beforeObserved: { session: now + 2_000 },
-      current: before,
-      currentObserved: { session: now + 2_000 },
-      startedAt: fetchStartedAt,
-      now: now + 3_000,
-      applyStalePolicy: (fresh) => fresh
+      updatedAt: now + 3_000,
+      error: null,
+      status: 'ok',
+      usageMetadata: { source: 'cli', readingAccount: accountA, attemptedAccount: accountA }
     })
-    expect(resolved.rateLimits.session?.usedPercent).toBe(100)
+    await inFlight
+    expect(service.usageReading('codex')?.session?.usedPercent).toBe(100)
+    expect(service.usageReading('codex')?.weekly?.usedPercent).toBe(55)
 
-    // 2. Unchanged live frame never downgrades a verified non-live 'cli' reading to 'live-session'.
-    const { mergeCodexLiveUsage } = await import('../providers/codex/codex-live-usage-merge')
+    // 2. Unchanged live frame never downgrades a verified non-live 'cli' reading to 'live-session',
+    // and an overlapping fetch that wins every field keeps its verified 'cli' source.
+    const { mergeCodexFetchAlongsideLive, mergeCodexLiveUsage } =
+      await import('../providers/codex/codex-live-usage-merge')
     const cliReading = {
       provider: 'codex' as const,
       session: { usedPercent: 20, windowMinutes: 300, resetsAt: resetsMs, resetDescription: null },
@@ -667,6 +686,21 @@ it('preserves verified non-live source on unchanged frames, fences older fetches
       rateLimits: null,
       refreshObservedAt: { session: now + 5_000 }
     })
+    const fullWinFetch = mergeCodexFetchAlongsideLive({
+      fresh: { ...cliReading, updatedAt: now + 5_000 },
+      before: null,
+      beforeObserved: undefined,
+      current: {
+        ...cliReading,
+        updatedAt: now + 1_000,
+        usageMetadata: { source: 'live-session', readingAccount: accountA }
+      },
+      currentObserved: { session: now + 1_000 },
+      startedAt: now + 4_000,
+      now: now + 5_000,
+      applyStalePolicy: (fresh) => fresh
+    })
+    expect(fullWinFetch.rateLimits.usageMetadata?.source).toBe('cli')
 
     // 3. Cold-start fetch settle stamps fieldObservedAt at startedAt, and error-preserved windows keep their old timestamp.
     const coldSettled = mergeCodexFetchAlongsideLive({

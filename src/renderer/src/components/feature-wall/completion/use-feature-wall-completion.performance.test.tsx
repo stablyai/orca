@@ -110,4 +110,75 @@ describe('useFeatureWallCompletion usage account reads', () => {
       }
     }
   )
+
+  it('re-reads accounts when membership changes while an earlier roster read is still in flight', async () => {
+    const firstCodex = Promise.withResolvers<{ accounts: { id: string }[] }>()
+    const secondCodex = Promise.withResolvers<{ accounts: { id: string }[] }>()
+    const claudeList = vi.fn(async (): Promise<{ accounts: { id: string }[] }> => ({
+      accounts: []
+    }))
+    const codexList = vi
+      .fn<() => Promise<{ accounts: { id: string }[] }>>()
+      .mockReturnValueOnce(firstCodex.promise)
+      .mockReturnValueOnce(secondCodex.promise)
+    const previousApi = window.api
+    const stubApi = {
+      ...previousApi,
+      claudeAccounts: { list: claudeList },
+      codexAccounts: { list: codexList }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stubs only the account list IPC methods called by useFeatureWallCompletion.
+    window.api = stubApi as unknown as typeof window.api
+    try {
+      useAppStore.setState({
+        settings: getDefaultSettings('/tmp/orca-feature-wall-race'),
+        fetchRateLimits: vi.fn(async () => {}),
+        rateLimits: { ...initial.rateLimits, claude: null, codex: null }
+      })
+      const { result } = renderHook(() =>
+        useFeatureWallCompletion(true, false, false, false, false)
+      )
+      act(() => {
+        result.current.markAgentStepVisited('usage')
+      })
+      expect(codexList).toHaveBeenCalledTimes(1)
+
+      // Membership changes before firstCodex settles -> must issue a fresh list read.
+      act(() => {
+        useAppStore.setState((state) => ({
+          settings: state.settings
+            ? {
+                ...state.settings,
+                codexManagedAccounts: [
+                  {
+                    id: 'acct-1',
+                    email: 'a@example.test',
+                    managedHomePath: '/tmp/codex-a',
+                    managedHomeRuntime: 'host',
+                    createdAt: 1,
+                    updatedAt: 1,
+                    lastAuthenticatedAt: 1
+                  }
+                ]
+              }
+            : state.settings
+        }))
+      })
+      expect(codexList).toHaveBeenCalledTimes(2)
+
+      // Newer second response resolves first (1 account), then stale first response resolves (0 accounts).
+      await act(async () => {
+        secondCodex.resolve({ accounts: [{ id: 'acct-1' }] })
+        await Promise.resolve()
+      })
+      expect(result.current.agentStepDone.usage).toBe(true)
+      await act(async () => {
+        firstCodex.resolve({ accounts: [] })
+        await Promise.resolve()
+      })
+      expect(result.current.agentStepDone.usage).toBe(true)
+    } finally {
+      window.api = previousApi
+    }
+  })
 })

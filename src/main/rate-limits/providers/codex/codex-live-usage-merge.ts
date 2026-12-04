@@ -82,13 +82,13 @@ export function mergeCodexLiveUsage(input: {
     isDeepStrictEqual(prev.extraUsage ?? null, m.extraUsage ?? null) &&
     usablePlan(prev.planType) === m.planType &&
     isDeepStrictEqual(prev.rateLimitResetCredits, m.rateLimitResetCredits)
-  if (unchanged) {
-    if (m.anyRejected) {
-      return null
-    }
-    if (prev?.usageMetadata?.source !== 'live-session' || now - prev.updatedAt < dedupeMs) {
-      return { rateLimits: null, refreshObservedAt: m.fieldObservedAt }
-    }
+  if (
+    unchanged &&
+    (m.anyRejected ||
+      prev?.usageMetadata?.source !== 'live-session' ||
+      now - prev.updatedAt < dedupeMs)
+  ) {
+    return { rateLimits: null, refreshObservedAt: m.fieldObservedAt }
   }
   const retryAtMs = prev?.usageMetadata?.retryAtMs
   const updatedAt = Math.min(now, Math.max(prev?.updatedAt ?? 0, obsAt))

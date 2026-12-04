@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FeatureWallWorkflowId } from '../../../../../shared/feature-education/explore/feature-wall-workflows'
 import type { AgentsStepId } from '../../../../../shared/feature-education/explore/agents-orchestration-steps'
 import type { WorkbenchStepId } from '../../../../../shared/feature-education/explore/workbench-steps'
@@ -70,7 +70,6 @@ export function useFeatureWallCompletion(
         : false)
 
   const [counts, setCounts] = useState({ claude: 0, codex: 0 })
-  const inFlightRef = useRef<Promise<{ claude: number; codex: number }> | null>(null)
   const persistedCompletion = usePersistedFeatureWallCompletion()
   const {
     visitedWorkflows,
@@ -91,18 +90,12 @@ export function useFeatureWallCompletion(
     markReviewStepCompleted
   } = persistedCompletion
 
-  const readCounts = useCallback(() => {
-    if (inFlightRef.current == null) {
-      inFlightRef.current = Promise.all([
-        window.api.claudeAccounts.list().catch(() => null),
-        window.api.codexAccounts.list().catch(() => null)
-      ])
-        .then(([c, x]) => ({ claude: c?.accounts.length ?? 0, codex: x?.accounts.length ?? 0 }))
-        .finally(() => {
-          inFlightRef.current = null
-        })
-    }
-    return inFlightRef.current
+  const readCounts = useCallback(async () => {
+    const [c, x] = await Promise.all([
+      window.api.claudeAccounts.list().catch(() => null),
+      window.api.codexAccounts.list().catch(() => null)
+    ])
+    return { claude: c?.accounts.length ?? 0, codex: x?.accounts.length ?? 0 }
   }, [])
 
   const refreshUsageAccountState = useCallback(async (): Promise<void> => {
