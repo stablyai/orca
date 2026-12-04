@@ -288,32 +288,35 @@ export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<Per
   const now = Date.now()
   let current = disk
   const stale = current?.topology !== requested
-  const due = current?.progress
-    ? stalledRoots.size < MAX_STALLED_READS &&
-      (current.progress.next < current.progress.pending.length ||
-        [...current.progress.deferred.keys()].some((stalledKey) => !stalledRoots.has(stalledKey)))
-    : !current || now - current.readAt >= DISK_READ_INTERVAL_MS
+  const progress = stale ? null : current?.progress
+  const resumable =
+    progress &&
+    (progress.next < progress.pending.length ||
+      [...progress.deferred.keys()].some((stalledKey) => !stalledRoots.has(stalledKey)))
+  const refreshDue = !current || now - current.readAt >= DISK_READ_INTERVAL_MS
+  // Deferred roots can stay blocked indefinitely, so the other disks still need refreshes.
+  const due = stalledRoots.size < MAX_STALLED_READS && (resumable || refreshDue)
   if (!current || (current.settled && (stale || due))) {
-    const progress = (!stale && current?.progress) || {
+    const scanProgress = (resumable && progress) || {
       pending: Array.from(roots, ([key, path]) => ({ key, path })),
       deferred: new Map(),
       next: 0,
       reordered: false,
       first: null
     }
-    const scan = readFullestDisk(requested, progress)
+    const scan = readFullestDisk(requested, scanProgress)
     const read = {
       topology: requested,
       readAt: now,
       settled: false,
-      progress,
+      progress: scanProgress,
       bounded: scan.then(({ reading }) => reading)
     }
     void scan.then(({ reading, complete }) => {
       // Keep the cursor when the scan reaches its deadline or both stalled slots are occupied.
       disk =
         topology === requested
-          ? { ...read, settled: true, readAt: Date.now(), progress: complete ? null : progress }
+          ? { ...read, settled: true, readAt: Date.now(), progress: complete ? null : scanProgress }
           : null
     })
     current = disk = read

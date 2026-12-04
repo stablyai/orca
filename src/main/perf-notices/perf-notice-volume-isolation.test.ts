@@ -111,3 +111,27 @@ it('resumes with the unprobed disks after two native reads outlive the scan', as
   await vi.advanceTimersByTimeAsync(15_000)
   expect(await resumed).toEqual({ disk: { freeBytes: GB, totalBytes: 500 * GB } })
 })
+
+it('refreshes reachable disks while a stalled ancestor still owns deferred paths', async () => {
+  const { readPerfNoticeSignals } = await import('./perf-notice-signals')
+  vi.useFakeTimers()
+  const hungChild = join(hungWorkspace, 'workspace')
+  let nowFull = false
+  statfs.mockImplementation((path: string) => {
+    if (path === hungWorkspace || path === hungChild) {
+      return new Promise(() => {})
+    }
+    return Promise.resolve(path === fullWorkspace && nowFull ? FULL : HEALTHY)
+  })
+  const store = diskStore([hungWorkspace, hungChild, fullWorkspace])
+
+  const initial = readPerfNoticeSignals(store)
+  await vi.advanceTimersByTimeAsync(15_000)
+  await expect(initial).resolves.toEqual({ disk: { freeBytes: 200 * GB, totalBytes: 500 * GB } })
+
+  nowFull = true
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  const refreshed = readPerfNoticeSignals(store)
+  await vi.advanceTimersByTimeAsync(15_000)
+  await expect(refreshed).resolves.toEqual({ disk: { freeBytes: GB, totalBytes: 500 * GB } })
+})
