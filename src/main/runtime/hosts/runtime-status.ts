@@ -6,6 +6,7 @@ import {
   BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY,
   BROWSER_HEADLESS_RUNTIME_CAPABILITY,
   BROWSER_IDENTITY_RUNTIME_CAPABILITY,
+  BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { PAGE_HOSTING_RUNTIME_CAPABILITIES } from './runtime-status-page-hosting-capabilities'
@@ -134,6 +135,12 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const olderUnreadHost = process.env.ORCA_E2E_OLDER_UNREAD_HOST === '1'
     const mobileWebBundle = hasValidBundledMobileWebBundle()
 
+    const settings = this.store?.getSettings?.()
+    const floatingWorkspaceEnabled = settings?.floatingTerminalEnabled === true
+    // Renderer-backed floating browser tabs mount only while the floating panel setting is enabled.
+    const supportsFloatingWorkspaceBrowser = hasRenderer
+      ? floatingWorkspaceEnabled
+      : hasOffscreen || hasHeadlessCommands || canHostClientPages
     const capabilitiesMask =
       (hasRenderer ? 1 : 0) |
       (hasOffscreen ? 1 << 1 : 0) |
@@ -158,7 +165,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (desktopBrowserBridge ? 1 << 20 : 0) |
       (olderUnreadHost ? 1 << 21 : 0) |
       (mobileWebBundle ? 1 << 22 : 0) |
-      (clientPagesTakeAnyProfile ? 1 << 23 : 0)
+      (clientPagesTakeAnyProfile ? 1 << 23 : 0) |
+      (floatingWorkspaceEnabled ? 1 << 24 : 0)
 
     let capabilities = this.cachedCapabilities
     if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
@@ -176,6 +184,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
             canBrowse ||
             hasHeadlessCommands ||
             canHostClientPages) &&
+          (capability !== BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY ||
+            supportsFloatingWorkspaceBrowser) &&
           // Nested-runtime E2E exercises legacy transport without maintaining an old binary.
           (!disableSharedControl || capability !== REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY) &&
           (!disablePairedParking || capability !== TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY) &&
@@ -257,7 +267,6 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
         })
       }
     }
-    const settings = this.store?.getSettings?.()
     const gitBashAvailable =
       process.platform === 'win32' ? readCachedGitBashAvailability() : undefined
     const terminalWindowsShell =
@@ -283,7 +292,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       machineName: this.readMachineName(),
       terminalWindowsShell,
       ...(gitBashAvailable !== undefined ? { gitBashAvailable } : {}),
-      floatingWorkspaceEnabled: settings?.floatingTerminalEnabled === true,
+      floatingWorkspaceEnabled,
       protocolVersion: RUNTIME_PROTOCOL_VERSION,
       minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
     }

@@ -1,10 +1,18 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../agent-launch/catalog/tui-agent-selection'
+import { isAgentHookInstallAllowed } from './agent-hook-consent'
 
 export type AgentStatusHooksSettings =
   | Partial<
-      Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookConsent'>
+      Pick<
+        GlobalSettings,
+        | 'agentStatusHooksEnabled'
+        | 'disabledTuiAgents'
+        | 'agentHookConsent'
+        | 'agentHookAdmission'
+        | 'agentHookPrompt'
+      >
     >
   | null
   | undefined
@@ -26,10 +34,14 @@ export function isAgentStatusHooksSwitchedOnForAgent(
   )
 }
 
-// Turning an agent off removes its hooks. Every automatic install must honor that switch.
+// Turning an agent off removes its hooks. Every automatic install must honor that switch, and a
+// profile that is asked first must have said yes for this agent.
 export function isAgentStatusHooksEnabledForAgent(
   settings: AgentStatusHooksSettings,
   agent: TuiAgent
 ): boolean {
-  return isAgentStatusHooksSwitchedOnForAgent(settings, agent)
+  return (
+    isAgentStatusHooksSwitchedOnForAgent(settings, agent) &&
+    isAgentHookInstallAllowed(settings, agent)
+  )
 }

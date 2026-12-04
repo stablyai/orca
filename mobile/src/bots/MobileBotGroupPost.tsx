@@ -51,6 +51,7 @@ export function MobileBotGroupPost({
               source: 'transcript',
               ...(message.automationRun ? { automationRun: message.automationRun } : {})
             }}
+            withoutMeta
           />
           {/* A room is read later, so your own posts keep their time, as the bots' turns do. */}
           <View style={[messageStyles.meta, styles.ownerTime]}>

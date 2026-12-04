@@ -295,14 +295,14 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
 
   protected buildResolvedWorktreeFromId(
     worktreeId: string,
-    repos: RepoRowExecutionHostLookup<Repo> = createRepoRowExecutionHostLookup(
-      this.store?.getRepos() ?? []
-    )
+    knownRepos?: RepoRowExecutionHostLookup<Repo>
   ): ResolvedWorktree | null {
     const parsed = splitWorktreeIdForFilesystem(worktreeId)
     if (!parsed?.repoId || !parsed.worktreePath) {
       return null
     }
+    // After the parse: floating and folder ids have no repo, and their polls must not index every repo.
+    const repos = knownRepos ?? createRepoRowExecutionHostLookup(this.store?.getRepos() ?? [])
     const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId, repos)
     if (!owner) {
       return null

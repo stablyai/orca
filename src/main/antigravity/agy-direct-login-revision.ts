@@ -21,13 +21,17 @@ export type ObserveDirectLoginGrantOptions = DirectLoginChangeOptions & {
 }
 
 type DirectLoginListener = (options: DirectLoginChangeOptions) => void
+export type AgySharedServerRetireScope = 'direct' | 'all'
+type SharedServerRetireListener = (scope: AgySharedServerRetireScope) => void
 
 let bootId = randomBytes(4).toString('hex')
 let directLoginRevision = 0
+let directSharedServerRevision = 0
 // Most recent verified effective-store grant ID seen in this process:
 // `undefined` = never observed yet, `null` = observed signed out, `string` = signed-in grant ID.
 let verifiedGrantId: string | null | undefined
 const listeners = new Set<DirectLoginListener>()
+const serverRetireListeners = new Set<SharedServerRetireListener>()
 
 /** Per-process nonce identifying direct-login IDs created in this Orca boot. */
 export function agyDirectLoginBootId(): string {
@@ -39,6 +43,11 @@ export function agyDirectLoginRevision(): number {
   return directLoginRevision
 }
 
+/** Monotonic count of host `agy` direct-login transitions (including sign-out) for shared-server pooling. */
+export function agyDirectSharedServerRevision(): number {
+  return directSharedServerRevision
+}
+
 /** Last verified effective-store grant ID observed in this process (`undefined` before first read). */
 export function agyVerifiedDirectLoginGrantId(): string | null | undefined {
   return verifiedGrantId
@@ -47,8 +56,26 @@ export function agyVerifiedDirectLoginGrantId(): string | null | undefined {
 /** Records a new host `agy` login and notifies usage-limit and idle-session subscribers. */
 export function noteAgyDirectLoginChanged(options: DirectLoginChangeOptions = {}): void {
   directLoginRevision += 1
+  directSharedServerRevision += 1
+  retireAgySharedServers('direct')
   for (const listener of listeners) {
     listener(options)
+  }
+}
+
+/** Retires pooled `agy` shared servers holding a stale login so idle ones stop immediately and
+ *  active siblings finish cleanly before exit. */
+export function retireAgySharedServers(scope: AgySharedServerRetireScope = 'all'): void {
+  for (const listener of serverRetireListeners) {
+    listener(scope)
+  }
+}
+
+/** Subscribes a shared-server pool to `agy` login invalidations; returns the unsubscribe callback. */
+export function onAgySharedServersRetire(listener: SharedServerRetireListener): () => void {
+  serverRetireListeners.add(listener)
+  return () => {
+    serverRetireListeners.delete(listener)
   }
 }
 
@@ -75,10 +102,19 @@ export function observeAgyDirectLoginGrant(
   }
   if (verifiedGrantId === undefined) {
     verifiedGrantId = grantId
+    if (grantId === null) {
+      directSharedServerRevision += 1
+      retireAgySharedServers('direct')
+    }
     return false
   }
   if (grantId === null) {
-    verifiedGrantId = null
+    if (verifiedGrantId !== null) {
+      verifiedGrantId = null
+      directSharedServerRevision += 1
+      beforeNotify?.()
+      retireAgySharedServers('direct')
+    }
     return false
   }
   if (verifiedGrantId === grantId) {
@@ -102,6 +138,8 @@ export function onAgyDirectLoginChanged(listener: DirectLoginListener): () => vo
 export function resetAgyDirectLoginRevisionForTesting(nextBootId?: string): void {
   bootId = nextBootId ?? randomBytes(4).toString('hex')
   directLoginRevision = 0
+  directSharedServerRevision = 0
   verifiedGrantId = undefined
   listeners.clear()
+  serverRetireListeners.clear()
 }
