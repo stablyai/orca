@@ -62,13 +62,20 @@ export async function antigravityUsesFileStoreAsync(env: NodeJS.ProcessEnv): Pro
   return CONTAINER_OR_WSL_MARKERS.some(([, pattern], index) => pattern.test(texts[index] ?? ''))
 }
 
-/** agy keeps its login in a file, not a keyring, in a remote or WSL session. */
+/** agy keeps its login in a file, not a keyring, in a remote or WSL session or when told to. */
 export function forcesAntigravityFileStore(
   env: NodeJS.ProcessEnv,
   platform?: NodeJS.Platform
 ): boolean {
-  return ['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION', 'WSL_DISTRO_NAME', 'WSL_INTEROP'].some(
-    (name) => Boolean(platform ? envValue(env, name, platform) : env[name])
+  const read = (name: string) => (platform ? envValue(env, name, platform) : env[name])
+  // agy 1.5.23 accepts only `1` or `true` in any case here.
+  const forced = read('AGY_CLI_FORCE_FILE_TOKEN_STORAGE')?.toLowerCase()
+  return (
+    forced === '1' ||
+    forced === 'true' ||
+    ['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION', 'WSL_DISTRO_NAME', 'WSL_INTEROP'].some((name) =>
+      Boolean(read(name))
+    )
   )
 }
 
