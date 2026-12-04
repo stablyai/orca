@@ -72,16 +72,20 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     if (!checkAlreadyInFlight) {
       this.restoreReleaseUpdateSource()
     }
-    const hasPinnedTarget =
-      this.activeCheckContext?.pinned === true ||
+    const hasQueuedPinnedTarget =
       this.pendingUserInitiatedCheckAfterInFlight?.options.targetTag !== undefined
+    const hasInFlightPinnedTarget = this.activeCheckContext?.pinned === true
+    const hasPinnedTarget = hasInFlightPinnedTarget || hasQueuedPinnedTarget
+    const hasExplicitRemoteOptions =
+      options?.includePrerelease !== undefined ||
+      options?.includePerfPrerelease !== undefined ||
+      options?.ignoreUpdateDelay !== undefined
     const shouldIgnoreUnpinnedDuringPin =
       checkAlreadyInFlight &&
       remoteCheck &&
       targetTag === undefined &&
-      checkVariant !== 'perf' &&
-      hasPinnedTarget
-    if (!shouldIgnoreUnpinnedDuringPin) {
+      (hasQueuedPinnedTarget || (hasInFlightPinnedTarget && !hasExplicitRemoteOptions))
+    if (!shouldIgnoreUnpinnedDuringPin && !(checkAlreadyInFlight && hasInFlightPinnedTarget)) {
       if (checkVariant === 'prerelease') {
         this.clearPrereleaseFallbackContext()
         if (team?.updateChannel === undefined) {
@@ -112,6 +116,11 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
         checkVariant !== 'default' ||
         options?.ignoreUpdateDelay !== undefined ||
         targetTag !== undefined
+      const shouldQueueRemoteBehindBackground =
+        remoteCheck &&
+        this.backgroundCheckLaunchPending &&
+        this.activeCheckContext === null &&
+        !this.pendingUserInitiatedCheckAfterInFlight
       if (!remoteCheck && !hasExplicitCheckOptions) {
         if (
           this.pendingUserInitiatedCheckAfterInFlight?.remoteCheck &&
@@ -136,7 +145,10 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
           }
         }
       }
-      if (!shouldIgnoreUnpinnedDuringPin && hasExplicitCheckOptions) {
+      if (
+        !shouldIgnoreUnpinnedDuringPin &&
+        (hasExplicitCheckOptions || shouldQueueRemoteBehindBackground)
+      ) {
         // Queue explicit channel, delay-bypass, or pinned targetTag requests after the active check settles.
         this.pendingUserInitiatedCheckAfterInFlight = {
           options: {

@@ -74,7 +74,8 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
     const handleFailure = async (): Promise<void> => {
       if (
         isBenignCheckFailure(message) ||
-        this.isRetryableReleaseFeedPreflightFailure(sourceError)
+        this.isRetryableReleaseFeedPreflightFailure(sourceError) ||
+        isMissingUpdateManifestFailure(message, sourceError)
       ) {
         // Transient feed failures need retries; persisting their timestamp would suppress the next startup check.
         console.warn('[updater] benign check failure:', message)

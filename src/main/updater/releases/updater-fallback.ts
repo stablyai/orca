@@ -101,8 +101,6 @@ export function isGitHubReleaseTransitionFailure(normalizedMessage: string): boo
     normalizedMessage.includes('latest.yml') ||
     normalizedMessage.includes('latest-arm64.yml') ||
     normalizedMessage.includes('latest-mac.yml') ||
-    normalizedMessage.includes('latest-linux.yml') ||
-    normalizedMessage.includes('latest-linux-arm64.yml') ||
     normalizedMessage.includes('no published versions on github')
   )
 }

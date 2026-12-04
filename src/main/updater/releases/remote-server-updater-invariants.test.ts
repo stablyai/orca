@@ -49,8 +49,13 @@ describe('remote server updater invariants', () => {
     const linux404 =
       'Cannot find latest-linux-arm64.yml in the latest release artifacts: HttpError: 404'
     expect(isMissingUpdateManifestFailure(linux404)).toBe(true)
-    expect(isBenignCheckFailure(linux404)).toBe(true)
-    expect(isBenignCheckFailure('Cannot find latest-linux.yml: HttpError: 404')).toBe(true)
+    expect(isMissingUpdateManifestFailure('Cannot find latest-linux.yml: HttpError: 404')).toBe(
+      true
+    )
+    const linuxParseErr =
+      'Cannot parse update info from latest-linux.yml in the latest release artifacts: YAMLException: unknown tag'
+    expect(isMissingUpdateManifestFailure(linuxParseErr)).toBe(false)
+    expect(isBenignCheckFailure(linuxParseErr)).toBe(false)
   })
 
   it('resolves Linux and Windows manifests by arch while preserving omitted remote arch in REST history', async () => {
@@ -241,8 +246,8 @@ describe('remote server updater invariants', () => {
       }
     }
 
-    // 1. Concurrent unpinned remote check must not reset allowPrerelease during an in-flight pinned RC check,
-    //    while an explicit remote perf check still queues behind the pin instead of being discarded.
+    // 1. Concurrent bare remote check must not reset allowPrerelease during an in-flight pinned RC check,
+    //    while explicit remote options (prerelease/delay/perf) queue behind the pin without mutating allowPrerelease early.
     const pinnedUpdater = new InvariantUpdater()
     pinnedUpdater.checkForRemoteServerUpdate('rt_1', { targetTag: 'v2.1.0-rc.1' })
     await vi.waitFor(() => {
@@ -251,6 +256,14 @@ describe('remote server updater invariants', () => {
     expect(pinnedUpdater.updaterStub.allowPrerelease).toBe(true)
     pinnedUpdater.checkForRemoteServerUpdate('rt_1', {})
     expect(pinnedUpdater.updaterStub.allowPrerelease).toBe(true)
+    pinnedUpdater.checkForRemoteServerUpdate('rt_1', {
+      includePrerelease: true,
+      ignoreUpdateDelay: true
+    })
+    expect(pinnedUpdater.getPendingCheck()?.options).toMatchObject({
+      includePrerelease: true,
+      ignoreUpdateDelay: true
+    })
     pinnedUpdater.checkForRemoteServerUpdate('rt_1', { includePerfPrerelease: true })
     expect(pinnedUpdater.getPendingCheck()?.options.includePerfPrerelease).toBe(true)
     pinnedUpdater.resolveCheck()
@@ -334,11 +347,13 @@ describe('remote server updater invariants', () => {
     })
     expect(queuedThenLocalUpdater.isLocalJoined()).toBe(true)
 
-    // 6. Remote-promoted background check must NOT mark a subsequent queued unpinned remote check as localJoined,
-    //    whereas a local-promoted background check DOES propagate localJoined to a queued unpinned remote check.
+    // 6. Bare remote check during an unpromoted background check queues behind it (so it never inherits
+    //    local publishing-window fallback) without setting localJoined, whereas a local-promoted background check DOES.
     const remotePromotedBg = new InvariantUpdater()
     remotePromotedBg.startBackgroundCheckForTest()
-    remotePromotedBg.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
+    remotePromotedBg.checkForRemoteServerUpdate('rt_1', {})
+    expect(remotePromotedBg.getPendingCheck()).toMatchObject({ remoteCheck: true })
+    expect(remotePromotedBg.getPendingCheck()?.localJoined).toBeUndefined()
     remotePromotedBg.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
     expect(remotePromotedBg.getPendingCheck()?.localJoined).toBeUndefined()
 

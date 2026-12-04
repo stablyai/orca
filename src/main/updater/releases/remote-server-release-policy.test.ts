@@ -690,8 +690,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
       )
       expect(autoUpdater.allowPrerelease).toBe(false)
 
-      // Unpinned checks (explicit prerelease or bare check on an RC-channel host) during an in-flight pin must not swallow it.
-      updater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
+      // A bare remote check on an RC-channel host during an in-flight pin must not toggle prerelease or swallow the pin.
       updater.channelOverride = 'rc'
       updater.checkForRemoteServerUpdate('rt_1', {})
       updater.finishPinnedAvailable('2.1.0')
