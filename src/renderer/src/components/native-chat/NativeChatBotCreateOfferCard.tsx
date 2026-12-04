@@ -336,6 +336,9 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
             size="inlineText"
             className="mt-1"
             aria-expanded={open}
+            aria-label={t('components.native-chat.botCreateOffer.details', 'Details of {{name}}', {
+              name: view.title
+            })}
             onClick={() => setOpen(!open)}
           >
             {t('components.native-chat.notices.details', 'Details')}

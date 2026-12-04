@@ -179,7 +179,7 @@ it('only shows a detailed offer’s facts while Details is expanded', async () =
   const user = userEvent.setup()
   const watches = 'Receipts in the Finance inbox'
   card({ ...offer, proposal: { ...offer.proposal, watches } })
-  const details = screen.getByRole('button', { name: 'Details' })
+  const details = screen.getByRole('button', { name: 'Details of Ledger' })
   expect(details.getAttribute('aria-expanded')).toBe('false')
   expect(screen.queryByText(watches)).toBeNull()
   await user.click(details)
@@ -222,7 +222,7 @@ it('keeps Edit and Create from racing, and reopens by the destination receipt ev
   const first = card()
   const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
   await waitFor(() => expect(create.disabled).toBe(false))
-  expect(screen.queryByRole('button', { name: 'Details' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Details of Ledger' })).toBeNull()
   expect(screen.getByRole('img', { name: 'Claude' }).parentElement?.textContent).toBe('Ledger')
   const host = screen.getByText('Runs on Studio server').parentElement
   expect(host?.querySelector('.lucide-server')).not.toBeNull()
