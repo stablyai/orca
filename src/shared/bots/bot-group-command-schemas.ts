@@ -67,4 +67,7 @@ export const BotGroupRenameThread = lazyZodSchema(() =>
   Room.required({ threadId: true }).extend({ title: ThreadName })
 )
 
+/** Sets which room opens by default for the group: a thread, or the original room when absent. */
+export const BotGroupSetMainThread = Room
+
 export const BotGroupDelete = GroupId

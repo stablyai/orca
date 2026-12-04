@@ -56,6 +56,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.groups.renameThread',
   'bots.groups.reorder',
   'bots.groups.send',
+  'bots.groups.setMainThread',
   'bots.groups.stop',
   'bots.groups.update',
   'bots.import.sources',

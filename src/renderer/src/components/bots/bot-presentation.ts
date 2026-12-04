@@ -115,6 +115,17 @@ export function botGroupRenameErrorMessage(error: unknown): string {
     : botErrorMessage(error)
 }
 
+/** A main-chat change's refusal; a host too old to set a group's main chat says to update it. */
+export function botGroupMainChatErrorMessage(error: unknown): string {
+  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found' && error.target
+    ? translate(
+        'bots.groups.setMainChatNeedsHostUpdate',
+        "Update Orca on {{host}} to change a group's main chat.",
+        { host: structuredAgentSessionTargetPlace(useAppStore.getState(), error.target, translate) }
+      )
+    : botErrorMessage(error)
+}
+
 export function botErrorMessage(error: unknown): string {
   const coded = botFailureMessage(error)
   if (coded) {

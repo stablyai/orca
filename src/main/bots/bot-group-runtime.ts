@@ -4,6 +4,7 @@ import type {
   BotGroupCreate,
   BotGroupRenameThread,
   BotGroupSend,
+  BotGroupSetMainThread,
   BotGroupUpdate
 } from '../../shared/bots/bot-group'
 import type {
@@ -32,6 +33,7 @@ import {
 } from './bot-group-delivery'
 import { stopBotGroup } from './bot-group-stop'
 import { renameBotGroupThread } from './bot-group-thread-rename'
+import { setBotGroupMainThread } from './bot-group-main-thread'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
 import {
   assertGroupPeerScope,
@@ -231,6 +233,8 @@ export class BotGroupRuntime {
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
+  setMainThread = (input: z.infer<typeof BotGroupSetMainThread>) =>
+    setBotGroupMainThread(this, input)
   read = (groupId: string, beforeSequence?: number, threadId?: string) =>
     readBotGroup(this, groupId, beforeSequence, threadId)
   stop = (groupId: string, botId?: string, threadId?: string) =>

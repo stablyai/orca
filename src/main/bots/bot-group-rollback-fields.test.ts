@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
+import {
+  botGroupMainRoomId,
+  type BotGroup,
+  type BotGroupMessage
+} from '../../shared/bots/bot-group'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { setBotGroupMainThread } from './bot-group-main-thread'
 import { remoteRoomMailArrived, settleStoredRoomMail } from './bot-group-remote-answers'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
@@ -30,7 +35,7 @@ afterEach(() => {
 function groupsOn(orchestration: OrchestrationDb, store: BotGroupStore): BotGroupRuntime {
   const runtime = { getOrchestrationDb: () => orchestration }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room mail reads only the store, the orchestration database and `changed`.
-  return { store, runtime, changed: () => {} } as unknown as BotGroupRuntime
+  return { store, runtime, queues: new Map(), changed: () => {} } as unknown as BotGroupRuntime
 }
 
 /** A group with Atlas from a paired computer, and a post that asked Atlas a question. */
@@ -132,6 +137,44 @@ describe('a rollback to a build that predates these fields', () => {
     const { groups, group } = room()
     groups.store.put({ ...group, remoteMembers: undefined })
     expect(groups.store.get(group.id).remoteMembers).toBeUndefined()
+  })
+
+  it('persists mainThreadId across rollbacks, clears back to the original room, and rejects missing threads', async () => {
+    const { db, groups, group } = room()
+    const withThread: BotGroup = {
+      ...group,
+      threads: [{ id: 'thread-1', createdAt: 2, members: [] }]
+    }
+    groups.store.put(withThread)
+
+    const marked = await setBotGroupMainThread(groups, { groupId: group.id, threadId: 'thread-1' })
+    expect(marked.mainThreadId).toBe('thread-1')
+    expect(marked.revision).toBe(group.revision)
+    expect(botGroupMainRoomId(groups.store.get(group.id))).toBe('thread-1')
+
+    // Simulate an older build writing the record back without mainThreadId.
+    const saved = db.prepare('SELECT record FROM bot_groups WHERE id = ?').get(group.id)!
+    const stripped = JSON.parse(String(saved.record))
+    delete stripped.mainThreadId
+    db.prepare(
+      'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
+    ).run(group.id, JSON.stringify(stripped))
+    expect(groups.store.get(group.id).mainThreadId).toBe('thread-1')
+
+    // Explicitly resetting back to the original room clears mainThreadId rather than triggering rollback preservation.
+    const reset = await setBotGroupMainThread(groups, { groupId: group.id })
+    expect(reset.mainThreadId).toBeUndefined()
+    expect(groups.store.get(group.id).mainThreadId).toBeUndefined()
+    expect(botGroupMainRoomId(groups.store.get(group.id))).toBe(group.id)
+
+    await expect(
+      setBotGroupMainThread(groups, { groupId: group.id, threadId: 'missing-thread' })
+    ).rejects.toThrow('This thread is no longer in the group.')
+
+    // If a stored mainThreadId points to a thread no longer present, resolution falls back to the original room.
+    expect(botGroupMainRoomId({ ...group, threads: [], mainThreadId: 'gone-thread' })).toBe(
+      group.id
+    )
   })
 })
 

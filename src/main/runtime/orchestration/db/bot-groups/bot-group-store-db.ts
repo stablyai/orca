@@ -38,6 +38,7 @@ export type BotGroupLatestOrder = { post: number } | { after: number; reply: num
 
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
+  ['bot_groups', 'mainThreadId'],
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks']
 ] as const
@@ -218,7 +219,14 @@ export function putBotGroup(this: OrchestrationDbConnection, group: BotGroup): v
     .prepare(
       'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
     )
-    .run(group.id, JSON.stringify({ ...group, remoteMembers: group.remoteMembers ?? [] }))
+    .run(
+      group.id,
+      JSON.stringify({
+        ...group,
+        remoteMembers: group.remoteMembers ?? [],
+        mainThreadId: group.mainThreadId ?? ''
+      })
+    )
 }
 
 export function runBotGroupTransaction(this: OrchestrationDbConnection, work: () => void): void {
