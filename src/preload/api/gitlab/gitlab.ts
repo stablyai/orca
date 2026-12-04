@@ -95,6 +95,7 @@ export const glApi = {
   closeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gitlab:closeMR', args),
@@ -102,6 +103,7 @@ export const glApi = {
   reopenMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gitlab:reopenMR', args),
@@ -109,6 +111,7 @@ export const glApi = {
   mergeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
       method?: 'merge' | 'squash' | 'rebase'
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
@@ -117,6 +120,7 @@ export const glApi = {
   updateMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
       updates: unknown
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>

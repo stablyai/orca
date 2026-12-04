@@ -27,6 +27,7 @@ type PendingRequest = {
 
 export type PairingCandidateClient = {
   sendRequest(method: string, params?: unknown): Promise<RpcResponse>
+  getTranscriptHashB64?: () => string | null
   close(): void
 }
 
@@ -214,6 +215,7 @@ export function connectMobileRelayForPairing(args: {
         }
       })
     },
+    getTranscriptHashB64: () => channel.getTranscriptHashB64(),
     close: () => {
       intentionallyClosed = true
       fail(new Error('relay pairing client closed'))

@@ -3834,6 +3834,7 @@
       "openFailed": "세션에서 열 수 없습니다."
     },
     "useDiffReviewSendActions": {
+      "sending": "전송 중…",
       "copyFailed": "리뷰 메모를 복사할 수 없습니다.",
       "inputLocked": "터미널 입력이 잠겨 있습니다.",
       "loadSessionsFailed": "에이전트 세션을 로드할 수 없습니다.",

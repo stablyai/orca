@@ -873,7 +873,8 @@
         "antigravityEnterprise": "Sends each chat’s first message to Antigravity to name it, which uses your Gemini Enterprise quota.",
         "antigravityApiKey": "Sends each chat’s first message to Antigravity to name it, billed to your Gemini API key.",
         "antigravityAgentPlatform": "Sends each chat’s first message to Antigravity to name it, billed to your Google Cloud project.",
-        "antigravityGoogle": "Sends each chat’s first message to Antigravity to name it, which uses your Antigravity quota on your Google account."
+        "antigravityGoogle": "Sends each chat’s first message to Antigravity to name it, which uses your Antigravity quota on your Google account.",
+        "followsThisComputer": "{{host}} follows this computer’s setting. Choose this computer in the Host menu at the top of Settings to change it."
       },
       "providers": {
         "title": "Providers",
@@ -2563,22 +2564,22 @@
         "previewTitle": "Couldn’t check your account",
         "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
         "rateLimitedDetail": "Wait a minute and try again.",
-        "expiredDetail": "Sign in again to check your account. If you started a deletion, check your email.",
+        "expiredDetail": "Sign in again to check your account.",
         "startRateLimitedDetail": "Nothing was changed. Wait a minute and try again.",
         "alreadyFrozenTitle": "Account already locked",
         "alreadyFrozenDetail": "Email <mail>help@stably.ai</mail> for help.",
         "afterFreezeTitle": "Deletion started, but hit a problem",
-        "afterFreezeDetail": "We’ve been notified. Check your email or contact <mail>help@stably.ai</mail>.",
-        "afterFreezeToast": "We’ve been notified. Check your email or contact help@stably.ai.",
-        "unknownOutcomeDetail": "Check your email or check again before retrying. Questions: <mail>help@stably.ai</mail>.",
+        "afterFreezeDetail": "We’ve been notified. Contact <mail>help@stably.ai</mail> if you need help.",
+        "afterFreezeToast": "We’ve been notified. Contact help@stably.ai if you need help.",
+        "unknownOutcomeDetail": "Check again before retrying. Questions: <mail>help@stably.ai</mail>.",
         "startTitle": "Couldn’t start deletion",
         "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>.",
         "unknownOutcomeTitle": "Couldn’t confirm deletion"
       },
       "toast": {
         "title": "Deleting your Orca account",
-        "description": "You’re signed out. We emailed {{email}}.",
-        "descriptionSignOutFailed": "We emailed {{email}}. Sign out manually to clear this device."
+        "description": "You’re signed out.",
+        "descriptionSignOutFailed": "Sign out manually to clear this device."
       },
       "dialogTitle": "Delete your Orca account?",
       "dialogDescription": "This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it.",
@@ -23251,6 +23252,8 @@
         "statusCanContinueAt": "You can continue at {{time}}.",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} is out of quota until {{time}}",
+        "allAccountsSpent": "All {{agent}} accounts are out",
+        "allAccountsSpentUntil": "All {{agent}} accounts are out · first back {{time}}",
         "statusAccountOutOfQuota": "{{account}} is out of quota until {{time}}.",
         "unnamedAccountOutOfQuota": "That account is out of quota until {{time}}",
         "statusUnnamedAccountOutOfQuota": "That account is out of quota until {{time}}.",
@@ -23531,6 +23534,10 @@
         "changes_other": "{{count}} changes",
         "reviewChanges_one": "Review {{count}} change",
         "reviewChanges_other": "Review {{count}} changes"
+      },
+      "lookAround": {
+        "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+        "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
       },
       "tookOver": "Took over {{workspace}}",
       "memoryUpdated": {
@@ -26617,6 +26624,15 @@
       "matchCount": "{{value0}} of {{value1}}",
       "clear": "Clear search",
       "clearButton": "Clear"
+    },
+    "automaticSwitch": {
+      "saveFailed": "Could not save automatic account switching",
+      "title": "Switch accounts automatically",
+      "dialogTitle": "Switch accounts automatically?",
+      "risk": "When an agent runs out of usage, Orca switches to your next saved account. Providers may restrict accounts that switch automatically.",
+      "acceptRisk": "I understand and accept this risk",
+      "cancel": "Cancel",
+      "confirm": "Turn on"
     }
   },
   "fileSearch": {
@@ -28114,6 +28130,7 @@
     "chatChoicesNote": "{{agent}} model or effort choices without a CLI flag apply to chats.",
     "composedChoicesNote": "{{agent}} effort and speed choices are included in the model argument.",
     "searchAgentModels": "Search {{agent}} models…",
+    "searchAllModelsAndAgents": "Search all models and agents",
     "moreModelsWithCount": "More models ({{total}})",
     "select": "Select agent",
     "promptPlaceholder": "Add a prompt (optional): / for skills, @ for files",
@@ -31459,6 +31476,7 @@
         "workerFinished": "Worker finished:",
         "anotherAgent": "Another agent",
         "workerStarted": "Worker started:",
+        "startedAfterActor": "started:",
         "you": "You",
         "snoozed": "snoozed this until {{when}}",
         "snoozedBare": "snoozed this",
@@ -32385,76 +32403,6 @@
     "searchPlaceholder": "Filter activity…",
     "clearSearch": "Clear search",
     "filterByStatusActive": "Filter: {{status}}"
-  },
-  "agentHookConsent": {
-    "safe": {
-      "onlyOrca": "Only active in Orca. {{agent}} outside Orca works exactly as before.",
-      "free": "Free: no tokens or usage.",
-      "asks": "{{agent}} still asks you before acting, just like today.",
-      "turnOff": "Turn off anytime in Settings › Agents.",
-      "remove": "Where Remove is available, you can remove hooks anytime in Settings › Agents.",
-      "writes": "Adds Orca’s hooks to"
-    },
-    "whatHooksDo": "What hooks do",
-    "declineFailed": "Couldn’t save your choice",
-    "declined": {
-      "title": "Didn’t install hooks for {{agent}}",
-      "description": "Install them anytime in Settings › Agents."
-    },
-    "close": "Close",
-    "title": "Orca works best with hooks",
-    "body": {
-      "claude": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose approval alerts and subagent tracking, and status is less accurate.",
-      "codex": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and details on what it’s waiting on, and status is less accurate.",
-      "other": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and workspace details, and status is less accurate."
-    },
-    "allAgents": "Install for all my agents",
-    "showAgents": "Show which agents",
-    "dontAsk": "Don’t ask again",
-    "install": "Install",
-    "installHooks": "Install hooks",
-    "approved": "Hooks approved for {{agent}}",
-    "installedMany": "Hooks installed for {{count}} agents",
-    "installed": "Hooks installed for {{agent}}",
-    "failed": "Couldn’t install hooks for {{agent}}",
-    "error": {
-      "titleSingle": "Couldn’t add hooks to {{agent}}",
-      "titleMany": "Couldn’t add hooks to {{count}} agents",
-      "parseReason": "Its settings file {{path}} has a syntax error, so Orca left it untouched.",
-      "parseReasonNoPath": "Its settings file has a syntax error, so Orca left it untouched.",
-      "writeReason": "Orca can’t write to {{path}}.",
-      "raceReason": "{{path}} changed while Orca was updating it.",
-      "otherReason": "Orca couldn’t update {{path}}.",
-      "parseFix": "Fix the file, then try again.",
-      "writeFix": "Check the file’s permissions, then try again.",
-      "retryFix": "Try again.",
-      "shortParse": "Syntax error in {{path}}",
-      "shortWrite": "Can’t write to {{path}}",
-      "shortRace": "{{path}} changed",
-      "shortOther": "Couldn’t update {{path}}",
-      "settingsFile": "the settings file"
-    },
-    "approvedNext": "Orca adds them where {{agent}} is installed, the next time it starts there.",
-    "installedNext": "They apply the next time each one starts.",
-    "retry": "Try again",
-    "removeFailed": "Couldn’t remove hooks for {{agent}}",
-    "settings": {
-      "checking": "Checking…",
-      "unreadable": "Couldn’t read its settings",
-      "installing": "Installing…",
-      "removing": "Removing…",
-      "installed": "Installed",
-      "inWsl": "Approved, added inside WSL",
-      "removeWslUnavailable": "Remove isn’t available for WSL yet",
-      "pending": "Added when it next starts",
-      "approved": "Approved, not added yet",
-      "notInstalled": "Not installed",
-      "retry": "Retry",
-      "remove": "Remove",
-      "hostTitle": "Agent status hooks on {{host}}",
-      "hostUnavailable": "Host unavailable",
-      "hostDescription": "Install and Remove change the agent settings on {{host}}, not on this computer."
-    }
   },
   "statusBar": {
     "attention": {

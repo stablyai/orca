@@ -1,0 +1,166 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { automaticAccountSwitchAfter } from '../../../../../shared/settings/host-owned-settings'
+import { indexAccountUsageObservations } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { ClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-router'
+import { installClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeStateFile } from '../../../../claude-accounts/sign-in/claude-account-folder'
+import { switchAccountAfterLimit } from '../../../../providers/accounts/automatic-account-switch'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION as SESSION
+} from './structured-agent-session-host-test-data.test-fixture'
+import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+
+const RESET = NOW + 60_000
+
+function reading(accountId: string, usedPercent: number): ProviderRateLimits {
+  return {
+    provider: 'claude',
+    status: 'ok',
+    session: { usedPercent, resetsAt: RESET, resetDescription: null, windowMinutes: 300 },
+    weekly: null,
+    updatedAt: NOW,
+    error: null,
+    usageMetadata: { readingAccount: { accountId, runtime: 'host', wslDistro: null } }
+  }
+}
+
+it('requires recorded acceptance and spends a settled limit event only once', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-auto-switch-'))
+  let settings = getDefaultSettings(root)
+  const ids = ['current', 'later', 'next']
+  settings.claudeManagedAccounts = ids.map((id) => ({
+    id,
+    email: `${id}@example.test`,
+    authMethod: 'subscription-oauth',
+    managedAuthPath: '',
+    createdAt: NOW,
+    lastAuthenticatedAt: NOW,
+    updatedAt: NOW
+  }))
+  settings.activeClaudeManagedAccountId = 'current'
+  settings.activeClaudeManagedAccountIdsByRuntime = { host: 'current', wsl: {} }
+  settings.providerAccountOrder = { claude: ['current', 'next', 'later'] }
+  const router = new ClaudeProfileRouter({
+    getSettings: () => settings,
+    dataRoot: root,
+    userHome: root,
+    env: {}
+  })
+  const home = { variable: 'CLAUDE_CONFIG_DIR', path: router.accountHome('current') }
+  const projects = join(home.path, 'projects')
+  const transcriptPath = join(projects, 'test.jsonl')
+  const exhausted = reading('current', 100)
+  const observations = indexAccountUsageObservations(exhausted, [
+    { accountId: 'later', rateLimits: reading('later', 30) },
+    { accountId: 'next', rateLimits: reading('next', 20) }
+  ])
+  const switches: string[] = []
+  let accountQueueIdle = true
+  let transcriptReads = 0
+  let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
+  try {
+    await mkdir(projects, { recursive: true })
+    await writeFile(transcriptPath, '{}\n')
+    for (const id of ids) {
+      const folder = router.accountHome(id)
+      await mkdir(folder, { recursive: true })
+      await writeFile(
+        claudeStateFile(folder, root),
+        JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
+      )
+      await writeFile(
+        join(folder, '.credentials.json'),
+        JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
+      )
+      if (id !== 'current') {
+        await symlink(projects, join(folder, 'projects'), 'junction')
+      }
+    }
+    installClaudeProfileRouter(router)
+    rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      attach: { accountHome: home },
+      acquiredAccountHome: () => home,
+      now: () => NOW + 1,
+      usageLimitAutoContinue: {
+        isAccountSwitchingEnabled: () => settings.experimentalAccountSwitching === true,
+        isEnabled: () => false,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        automaticSwitchAfter: (provider) => automaticAccountSwitchAfter(settings, provider),
+        switchAccountAfterLimit: (request) =>
+          switchAccountAfterLimit(request, {
+            settings: () => settings,
+            saveHistory: (automaticAccountSwitchHistory) => {
+              settings = { ...settings, automaticAccountSwitchHistory }
+            },
+            rateLimits: { usageReading: () => exhausted, cachedAccountUsage: () => observations },
+            launchEnv: () => ({}),
+            launchHome: async () => home,
+            accountUsage: async () => ({
+              scope: home.path,
+              account: { key: home.path, read: () => exhausted, refresh: () => false }
+            }),
+            transcript: async () => {
+              transcriptReads += 1
+              return transcriptPath
+            },
+            canPrepare: () => accountQueueIdle,
+            select: async (id, beforeCommit) => {
+              beforeCommit(() => true)
+              switches.push(id)
+              return { activeAccountId: id }
+            },
+            now: () => NOW + 1
+          })
+      }
+    })
+    const { host, store } = rig
+    await store.setSessionTabVisibility(SESSION, true)
+    const { journal } = await host.conversation(SESSION)
+    await appendUsageLimitedTurn(journal, {
+      resetsAt: RESET,
+      fence: store.getRecord(SESSION)!.lease.runtimeFence
+    })
+
+    await host.usageLimitContinue.tick()
+    expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(Infinity)
+    settings = { ...settings, automaticAccountSwitching: { acceptedAt: NOW - 1 } }
+    await host.usageLimitContinue.tick()
+    expect(switches).toEqual([])
+    expect(transcriptReads).toBe(0)
+    settings = { ...settings, experimentalAccountSwitching: true }
+    settings = { ...settings, automaticAccountSwitching: { acceptedAt: 0 } }
+    await host.usageLimitContinue.tick()
+    settings = { ...settings, automaticAccountSwitching: { acceptedAt: NOW + 1 } }
+    await host.usageLimitContinue.tick()
+    expect(switches).toEqual([])
+
+    accountQueueIdle = false
+    settings = { ...settings, automaticAccountSwitching: { acceptedAt: NOW - 1 } }
+    expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(NOW - 2)
+    await host.usageLimitContinue.tick()
+    expect(transcriptReads).toBe(0)
+    accountQueueIdle = true
+    await host.usageLimitContinue.tick()
+    // The selected source remains A here: a later sweep cannot spend the same cut again.
+    await host.usageLimitContinue.tick()
+    expect(switches).toEqual(['next'])
+    expect(transcriptReads).toBe(1)
+    expect(settings.automaticAccountSwitchHistory?.claude).toEqual({
+      through: NOW,
+      advances: [{ accountId: 'current', spentUntil: RESET, exhaustedAt: NOW }]
+    })
+  } finally {
+    await rig?.dispose()
+    installClaudeProfileRouter(undefined)
+    await rm(root, { recursive: true, force: true })
+  }
+})

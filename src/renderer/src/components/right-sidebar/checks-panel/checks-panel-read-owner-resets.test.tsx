@@ -2,6 +2,7 @@
 
 import { act, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
+import { fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChecksDetailPollingPolicy } from '../../../../../shared/github/checks/checks-detail-polling-policy'
 import { useChecksDetailTimer } from './refresh/use-checks-detail-timer'
@@ -9,6 +10,8 @@ import type { ChecksPanelPollingInput } from './refresh/use-checks-panel-polling
 import { useChecksPanelReviewData } from './review-data/use-checks-panel-review-data'
 import { ChecksList } from './presentation/checks-list'
 import { PRCommentsList } from './comments/comments-list'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import { refreshChecksPanelHostedReview } from './refresh/hosted-review-manual-refresh'
 import type { ChecksPanelManualRefreshInput } from './refresh/manual-refresh-dependencies'
 import { useAppStore } from '@/store/index'
@@ -226,6 +229,47 @@ describe('GitHub comments resets', () => {
     await act(async () => {})
     expect(set.setComments).toHaveBeenNthCalledWith(1, undefined)
     expect(fetchPRComments).toHaveBeenCalledTimes(reads + 1)
+  })
+})
+
+describe('comment draft owner', () => {
+  it('keeps the text while comments reload and drops it for another pull request', () => {
+    const comment = {
+      id: 1,
+      author: 'ann',
+      authorAvatarUrl: '',
+      body: 'Hi',
+      createdAt: '',
+      url: ''
+    }
+    const show = (selectionContextKey: string, comments: PRComment[]): void =>
+      act(() =>
+        root.render(
+          <TooltipProvider>
+            <PRCommentsList
+              comments={comments}
+              commentsError={null}
+              commentsLoading={false}
+              loadingSkeleton={comments.length === 0}
+              selectionContextKey={selectionContextKey}
+              onAddComment={async () => ({ ok: true })}
+            />
+          </TooltipProvider>
+        )
+      )
+    const textarea = (): HTMLTextAreaElement | null => container.querySelector('textarea')
+
+    show('cache::feature::acme/app::7::sha-1', [comment])
+    act(() => container.querySelector<HTMLElement>('[aria-label="Add comment"]')!.click())
+    act(() => {
+      fireEvent.change(textarea()!, { target: { value: 'typed for 7' } })
+    })
+    show('cache::feature::acme/app::7::sha-2', [])
+    expect(textarea()?.value).toBe('typed for 7')
+    show('cache::feature::acme/app::7::sha-2', [comment])
+    expect(textarea()?.value).toBe('typed for 7')
+    show('cache::other::acme/app::8::sha-3', [])
+    expect(textarea()).toBeNull()
   })
 })
 

@@ -38,6 +38,7 @@ export type QueuedRigProviderOptions = {
   /** The model its child reports running; otherwise the agent's own `default`. */
   reportsModel?: string
   reportsEffort?: string
+  readOptions?: NonNullable<StructuredAgentSessionAdapter['readOptions']>
   /** The first acquisition hands back a kept agent that had already ended (`KEPT_ENDED`);
    *  `during-startup`: its open fails as its connection closes. */
   endedBeforeAcquire?: true | 'during-startup'
@@ -90,6 +91,7 @@ export function createQueuedRigProvider(
     ...(options.reportsEffort ? { effort: options.reportsEffort } : {})
   })
   const scripted: StructuredAgentSessionAdapter = {
+    ...(options.readOptions ? { readOptions: options.readOptions } : {}),
     open: (input) =>
       options.endedBeforeAcquire === 'during-startup' &&
       input.acquisitionGeneration === KEPT_ENDED_GENERATION
