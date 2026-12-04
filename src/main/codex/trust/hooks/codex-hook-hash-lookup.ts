@@ -43,7 +43,6 @@ const answers = new Map<string, KnownAnswer>()
 const derivations = new Map<string, Promise<CodexHookAnswer>>()
 // Settles as soon as an answer is published, before advisory refusal persistence completes.
 const derivationAnswers = new Map<string, Promise<CodexHookAnswer>>()
-const derivationTokens = new Map<string, object>()
 const latestRunByPath = new Map<string, object>()
 // Only app main may spawn Codex after PATH hydration; other callers read the memo.
 let appPathReady: Promise<unknown> | null = null
@@ -93,17 +92,14 @@ function startDerivation(
   fingerprint: string,
   waitForMemo: boolean
 ): Promise<CodexHookAnswer> {
-  const key = codexBinaryKey(codexPath)
   let run = derivations.get(fingerprint)
   let ready = derivationAnswers.get(fingerprint)
-  let token = derivationTokens.get(fingerprint)
-  if (!run || !ready || !token) {
+  if (!run || !ready) {
     const answerReady = Promise.withResolvers<CodexHookAnswer>()
     const runToken = {}
     ready = answerReady.promise
-    token = runToken
     derivationAnswers.set(fingerprint, ready)
-    derivationTokens.set(fingerprint, runToken)
+    latestRunByPath.set(codexBinaryKey(codexPath), runToken)
     run = askCodexForHookHashes(
       codexPath,
       command,
@@ -117,13 +113,9 @@ function startDerivation(
       if (derivationAnswers.get(fingerprint) === ready) {
         derivationAnswers.delete(fingerprint)
       }
-      if (derivationTokens.get(fingerprint) === runToken) {
-        derivationTokens.delete(fingerprint)
-      }
     })
     derivations.set(fingerprint, run)
   }
-  latestRunByPath.set(key, token)
   return waitForMemo ? run : ready
 }
 
@@ -314,7 +306,6 @@ export const _internals = {
     answers.clear()
     derivations.clear()
     derivationAnswers.clear()
-    derivationTokens.clear()
     latestRunByPath.clear()
     appPathReady = null
   },

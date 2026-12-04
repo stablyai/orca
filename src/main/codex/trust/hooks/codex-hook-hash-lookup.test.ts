@@ -21,7 +21,8 @@ const memoRead = vi.hoisted(
     hold: { path: string; pause: () => Promise<void> } | undefined
     holdWrite: { prefix: string; pause: () => Promise<void> } | undefined
     holdStat: { path: string; skip: number; pause: () => Promise<void> } | undefined
-  } => ({ hold: undefined, holdWrite: undefined, holdStat: undefined })
+    holdAfterStat: { path: string; pause: () => Promise<void> } | undefined
+  } => ({ hold: undefined, holdWrite: undefined, holdStat: undefined, holdAfterStat: undefined })
 )
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -47,7 +48,13 @@ vi.mock('node:fs/promises', async (importOriginal) => {
           await holdStat.pause()
         }
       }
-      return original.stat(...args)
+      const info = await original.stat(...args)
+      const holdAfterStat = memoRead.holdAfterStat
+      if (holdAfterStat && holdAfterStat.path === args[0]) {
+        memoRead.holdAfterStat = undefined
+        await holdAfterStat.pause()
+      }
+      return info
     },
     writeFile: async (...args: Parameters<typeof original.writeFile>) => {
       const holdWrite = memoRead.holdWrite
@@ -88,6 +95,7 @@ afterEach(async () => {
   memoRead.hold = undefined
   memoRead.holdWrite = undefined
   memoRead.holdStat = undefined
+  memoRead.holdAfterStat = undefined
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
@@ -452,11 +460,26 @@ it('does not let an older hash derivation overwrite a newer binary refusal at th
     }
   }
 
+  const realCodexBin = await fs.realpath(codexBin)
+  const staleStatPaused = Promise.withResolvers<void>()
+  const allowStaleCaller = Promise.withResolvers<void>()
   const derivationA = resolveCodexHookAnswer(codexBin)
+  let staleCaller: Promise<unknown> | undefined
   let derivationB: Promise<unknown> | undefined
   let allowWriteB: PromiseWithResolvers<void> | undefined
   try {
     await writeAPaused.promise
+    // A second caller captures fingerprint A before the binary swap, then joins runA after B refuses.
+    memoRead.holdAfterStat = {
+      path: realCodexBin,
+      pause: () => {
+        staleStatPaused.resolve()
+        return allowStaleCaller.promise
+      }
+    }
+    staleCaller = lookupCodexHookAnswer(codexBin, command)
+    await staleStatPaused.promise
+
     // Replace codexBin on disk with versionB while derivationA is paused on memo persistence.
     await writeFile(
       codexBin,
@@ -468,6 +491,12 @@ it('does not let an older hash derivation overwrite a newer binary refusal at th
     // Derivation B publishes its refusal immediately; its memo write queues behind A.
     derivationB = resolveCodexHookAnswer(codexBin, false, false)
     expect(await derivationB).toEqual(refusalB)
+
+    // Releasing the stale caller joins in-flight runA; it must not re-arm runA's token over B.
+    allowStaleCaller.resolve()
+    for (let i = 0; i < 6; i += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
 
     // Hold B's queued memo write so disk still lacks B when A finishes.
     const writeBPaused = Promise.withResolvers<void>()
@@ -489,9 +518,11 @@ it('does not let an older hash derivation overwrite a newer binary refusal at th
     expect(await readKnownCodexHookAnswerAsync(codexBin)).toEqual(refusalB)
     allowWriteB.resolve()
   } finally {
+    allowStaleCaller.resolve()
     allowWriteA.resolve()
     allowWriteB?.resolve()
     await derivationA.catch(() => undefined)
+    await staleCaller?.catch(() => undefined)
     await derivationB?.catch(() => undefined)
     await _internals.drainDerivationsForTesting()
   }
