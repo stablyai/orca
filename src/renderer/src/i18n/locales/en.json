@@ -27004,6 +27004,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "No update yet"
+    },
     "installOnQuit": {
       "title": "Update ready to install",
       "summary": "Quit Orca. Reopen after installation.",
