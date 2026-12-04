@@ -15,7 +15,8 @@ import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { withReceiptNext } from '../receipt-next-text'
 import {
   findRunOlderRuntimeWillUnbind,
-  olderRuntimeUnboundRunNext
+  olderRuntimeUnboundRunNext,
+  requireSharedRunRuntime
 } from '../recovery/older-runtime-run-binding'
 import { ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 
@@ -23,6 +24,9 @@ const RUN_LIST_DEFAULT_LIMIT = 10
 
 export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   'orchestration run-create': async ({ flags, client, cwd, json }) => {
+    if (flags.has('shared')) {
+      await requireSharedRunRuntime(client)
+    }
     const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
     const unboundRunId = await findRunOlderRuntimeWillUnbind(client, from).catch(() => null)
     const result = await callOrchestrationMutation<{

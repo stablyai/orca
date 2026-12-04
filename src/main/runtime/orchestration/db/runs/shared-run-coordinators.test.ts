@@ -121,6 +121,35 @@ it('retains ordinary Run fencing and refuses a worker joining its own shared Run
   expect(db.getCoordinatedRun(first, run.id)?.consumer_generation).toBe(1)
 })
 
+it('refuses a departed creator rejoining while working a Dispatch in its original shared Run', () => {
+  const db = open()
+  const run = db.createRun({
+    objective: 'shared work',
+    shared: true,
+    coordinatorHandle: first.terminalHandle,
+    coordinatorPaneKey: first.paneKey
+  })
+  bind(db, run.id, second)
+  const other = db.createRun({
+    objective: 'other work',
+    coordinatorHandle: first.terminalHandle,
+    coordinatorPaneKey: first.paneKey
+  })
+  bind(db, other.id, first)
+  expect(db.getCoordinatedRun(first, run.id)).toBeUndefined()
+  expect(bind(db, run.id, first)?.consumer_generation).toBe(1)
+  bind(db, other.id, first)
+
+  const task = db.createTask({ runId: run.id, spec: 'delegated work' })
+  createRootDispatch(db, task.id, first.terminalHandle, first.paneKey)
+  expect(() => bind(db, run.id, first)).toThrow(
+    expect.objectContaining({ code: 'worker_cannot_coordinate_own_run' })
+  )
+  expect(db.getCoordinatedRun(first, run.id)).toBeUndefined()
+  expect(db.getCoordinatedRun(first, other.id)?.id).toBe(other.id)
+  expect(db.getCoordinatedRun(second, run.id)?.consumer_generation).toBe(1)
+})
+
 it('hands over a closed chat membership without fencing the other shared coordinators', () => {
   const db = open()
   const closed = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a01')

@@ -61,12 +61,13 @@ export function bindRun(
     }
     const explicitTakeover = params.takeoverLegacy === true
     // Why: before the legacy gate, so a worker never sees its --takeover-legacy recovery command.
-    const workerRefusal = sameBinding
-      ? null
-      : workerRunBindingRefusal(this, coordinator, params.runId, {
-          takeover: explicitTakeover,
-          bind: true
-        })
+    const workerRefusal =
+      sameBinding && !run.shared
+        ? null
+        : workerRunBindingRefusal(this, coordinator, params.runId, {
+            takeover: explicitTakeover,
+            bind: true
+          })
     if (workerRefusal) {
       throw workerRefusal
     }
