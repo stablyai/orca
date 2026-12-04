@@ -7,6 +7,7 @@ import type {
 } from '../../journal/agent-session-message-source'
 import type { NativeChatBlock } from '../../../native-chat/native-chat-types'
 import { orchestrationMailDisplayText } from './orchestration-mail-display-text'
+import { AGENT_STATUS_RULE } from '../../../orchestration/mailbox/agent-status-rule'
 
 export type BotRequestMailPurpose = 'question' | 'handoff'
 
@@ -43,6 +44,11 @@ const REPLY_LINE =
   /^\[Reply: orca(?:-dev|-ide)? orchestration reply --id (\S+)(?: --from \S+)? --body "\.\.\."\]$/
 // Orca's closing rule under every mail.
 const CLOSING_RULE = '─'.repeat(60)
+// What Orca adds below that rule as it delivers the mail to a chat (structured-mail-source.ts): its
+// agent-mail rule, where the chat's answer goes, or both.
+const AGENT_MAIL_NOTE = `[Agent mail. ${AGENT_STATUS_RULE}]`
+const PLACE_NOTE =
+  /^\[Orca: (?:your final message and `orca(?:-dev|-ide)? bot reply` \(with any files\) go to [^\n]+|this mail did not come from [^\n]+, so your final message stays in Orca)\.\]$/
 // Orca's notes are a few hundred characters; anything far larger is not them.
 const MAX_NOTES_CHARS = 64 * 1024
 
@@ -89,7 +95,7 @@ function readBotRequestMail(text: string, member: OrchestrationMailMessage): Bot
     return null
   }
   // The notes are the mail's last field, as Orca wraps them: only Orca's reply line for this very
-  // message and its closing rule follow them; the sender's subject and body come before.
+  // message, its closing rule and its delivery notes follow; the sender's subject and body come before.
   const [notesStart, notesEnd] = content.payload
   if (
     notesEnd - notesStart > MAX_NOTES_CHARS ||
@@ -101,7 +107,7 @@ function readBotRequestMail(text: string, member: OrchestrationMailMessage): Bot
   const replyStart = notesEnd + 2
   const replyEnd = text.indexOf('\n', replyStart)
   const reply = replyEnd === -1 ? null : REPLY_LINE.exec(text.slice(replyStart, replyEnd))
-  if (reply?.[1] !== member.messageId || text.slice(replyEnd + 1) !== CLOSING_RULE) {
+  if (reply?.[1] !== member.messageId || !closesAsOrcaDelivers(text.slice(replyEnd + 1))) {
     return null
   }
   const notes = requestNotes(text.slice(notesStart, notesEnd))
@@ -123,6 +129,24 @@ function readBotRequestMail(text: string, member: OrchestrationMailMessage): Bot
     false
   )
   return shown === undefined ? null : { purpose, messageId: member.messageId, text: shown }
+}
+
+/** Orca's closing rule, then nothing or only the notes Orca adds as it delivers. */
+function closesAsOrcaDelivers(end: string): boolean {
+  if (end === CLOSING_RULE) {
+    return true
+  }
+  if (!end.startsWith(`${CLOSING_RULE}\n\n`)) {
+    return false
+  }
+  const note = end.slice(CLOSING_RULE.length + 2)
+  if (note === AGENT_MAIL_NOTE) {
+    return true
+  }
+  const place = note.startsWith(`${AGENT_MAIL_NOTE}\n`)
+    ? note.slice(AGENT_MAIL_NOTE.length + 1)
+    : note
+  return PLACE_NOTE.test(place)
 }
 
 function requestNotes(json: string): Record<string, string> | null {

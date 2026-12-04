@@ -1,6 +1,7 @@
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import type { AgentMessageSource } from './journal/agent-session-message-source'
 import { parseOrcaSessionAddress } from './identity/orca-session-address'
+import { AGENT_STATUS_RULE } from '../orchestration/mailbox/agent-status-rule'
 import {
   BOT_REQUEST_MAIL_KINDS,
   type BotRequestMailPurpose
@@ -16,7 +17,8 @@ export function botRequestMailFixture({
   messageId = 'msg_bot_request',
   subject = 'Is the 2.14 install page ready to publish?',
   body = 'Check the Linux tarball steps against the new layout.',
-  notes
+  notes,
+  delivered
 }: {
   purpose?: BotRequestMailPurpose | 'status'
   messageId?: string
@@ -24,6 +26,9 @@ export function botRequestMailFixture({
   body?: string
   /** Replaces Orca's notes, for mail that doesn't match them. */
   notes?: string
+  /** What Orca adds below the mail as it delivers it to a chat: its agent-mail rule, where the
+   *  chat's answer goes (a Slack thread here), or both. */
+  delivered?: 'rule' | 'answers-there' | 'rule-and-stays'
 } = {}): NativeChatMessage & { from: AgentMessageSource } {
   const sender = 'Release Captain'
   const reply = `orca orchestration reply --id ${messageId} --body "<your answer>"`
@@ -53,10 +58,21 @@ export function botRequestMailFixture({
   const subjectStart = header.length + 1 + 'Subject: '.length
   const bodyStart = subjectStart + subject.length + 1
   const payloadStart = (body ? bodyStart + body.length + 1 : bodyStart) + '[Payload: '.length
+  const rule = `[Agent mail. ${AGENT_STATUS_RULE}]`
+  const place = 'the Slack thread in #docs'
+  const note =
+    delivered === 'rule'
+      ? rule
+      : delivered === 'answers-there'
+        ? `[Orca: your final message and \`orca bot reply\` (with any files) go to ${place}.]`
+        : delivered === 'rule-and-stays'
+          ? `${rule}\n[Orca: this mail did not come from ${place}, so your final message stays in Orca.]`
+          : null
   const text = [
     ...lines,
     `[Reply: orca orchestration reply --id ${messageId} --from ${to} --body "..."]`,
-    '─'.repeat(60)
+    '─'.repeat(60),
+    ...(note ? ['', note] : [])
   ].join('\n')
   return {
     id: messageId,
