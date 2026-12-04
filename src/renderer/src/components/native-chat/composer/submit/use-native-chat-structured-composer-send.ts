@@ -200,6 +200,7 @@ export function useNativeChatStructuredComposerSend({
           (!hostCommand || (current.text.trim() === '' && (current.images?.length ?? 0) === 0))
         )
       }
+      const targetSelection = structuredTransport.harnessSwitch?.targetSelection
       const prepareAttachments: StructuredAgentSessionAttachmentPreparation | undefined =
         stagedInput ? (input) => stagedInput.prepare(input, structuredTransport) : undefined
       return dispatchNativeChatStructuredComposerText(
@@ -209,6 +210,7 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
+          ...(targetSelection ? { targetSelection } : {}),
           ...(prepareAttachments
             ? { prepareAttachments, onSettled: () => stagedInput?.release() }
             : {})

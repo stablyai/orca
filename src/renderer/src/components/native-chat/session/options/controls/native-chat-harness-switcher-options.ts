@@ -7,6 +7,10 @@ import type {
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import {
+  nativeChatSessionChoiceShortLabel,
+  type NativeChatSessionOptionSay
+} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 
 export function switchOptionsFromChoices(
   choices: AgentDedicatedChoices
@@ -88,4 +92,32 @@ export function buildHarnessSwitcherChatEntries(
     ]
   }
   return filtered
+}
+
+/** The pill's options label; a pick of another agent shows through pendingSwitch, localized. */
+export function harnessSwitchOptionsLabel(
+  pendingSwitch: AgentSessionPendingProviderSwitchSummary | null,
+  liveOptionsLabel: string,
+  say: NativeChatSessionOptionSay
+): string {
+  if (!pendingSwitch) {
+    return liveOptionsLabel
+  }
+  return pendingSwitch.effort
+    ? nativeChatSessionChoiceShortLabel(
+        { value: pendingSwitch.effort, label: pendingSwitch.effort },
+        say,
+        'effort'
+      )
+    : ''
+}
+
+export function switchModelLabel(
+  entry: AgentPickerEntry,
+  choices: AgentDedicatedChoices
+): string | undefined {
+  if (typeof choices.model !== 'string' || !entry.catalog || !('models' in entry.catalog)) {
+    return undefined
+  }
+  return entry.catalog.models.find((item) => item.id === choices.model)?.label
 }
