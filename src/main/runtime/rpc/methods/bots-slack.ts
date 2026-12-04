@@ -5,11 +5,13 @@ import {
   type BotSlackResult
 } from '../../../../shared/connector-bot-slack-contract'
 import {
+  BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
   BotSlackBot,
   BotSlackGrant,
   BotSlackMembers,
   BotSlackPostAs,
   BotSlackSetUp,
+  BotSlackSetUpForAccount,
   BotSlackTeam
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import {
@@ -22,7 +24,9 @@ import {
   type BotSlackApp,
   type BotSlackLink
 } from '../../../../shared/bot-types'
-import { CONNECT_ACCOUNT_CHANGED } from '../../../connector-cloud/connector-connect'
+import { connectorSessionMatches } from '../../../connector-cloud/connector-transport'
+import { UNREADABLE_ANSWER } from '../../../connector-cloud/connector-cloud-request'
+import { CONNECT_ACCOUNT_CHANGED } from '../../../../shared/connectors/connector-cloud-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 
@@ -93,6 +97,58 @@ async function recordSlack(
   return error === undefined ? { ok: true, value: undefined } : { ok: false, error }
 }
 
+async function setUpSlackApp(
+  context: RpcContext,
+  botId: string,
+  teamId: string,
+  expectedAccountId?: string
+) {
+  const { runtime } = context
+  const cloud = runtime.getConnectorCloud()
+  const accountChanged = { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
+  const rejected = { ...UNREADABLE_ANSWER, ...accountChanged }
+  if (
+    expectedAccountId !== undefined &&
+    !connectorSessionMatches(expectedAccountId, cloud?.knownAccount())
+  ) {
+    return accountChanged
+  }
+  const setUp = async () => {
+    // The account can change while the host says hello, or while Slack prepares the app.
+    const account = cloud?.signedInAccount() ?? null
+    if (expectedAccountId !== undefined && !connectorSessionMatches(expectedAccountId, account)) {
+      return accountChanged
+    }
+    const result = await withHostCloudClient(context, (client) =>
+      client.setUpSlackApp(
+        botId,
+        teamId,
+        expectedAccountId === undefined
+          ? undefined
+          : () =>
+              connectorSessionMatches(expectedAccountId, cloud?.signedInAccount())
+                ? undefined
+                : rejected
+      )
+    )
+    if (result.ok) {
+      const current = cloud?.signedInAccount() ?? null
+      if (
+        current !== account ||
+        (expectedAccountId !== undefined && !connectorSessionMatches(expectedAccountId, current))
+      ) {
+        return accountChanged
+      }
+      await recordSlack(runtime, botId, { set: { appId: result.value.appId, teamId } })
+    }
+    return result
+  }
+  // A bot with no connector yet is known to the cloud only once this host says hello.
+  return cloud
+    ? cloud.withConnection(setUp, { temporary: expectedAccountId !== undefined })
+    : setUp()
+}
+
 // `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts).
 export const BOT_SLACK_METHODS = [
   defineMethod({
@@ -120,26 +176,15 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.setUpApp',
     permission: 'accounts-admin',
     params: BotSlackSetUp,
-    handler: async ({ botId, teamId }, context) => {
-      const { runtime } = context
-      const cloud = runtime.getConnectorCloud()
-      const setUp = async () => {
-        // A set-up answered after the host's account changed belongs to the old account: not recorded.
-        const account = cloud?.signedInAccount() ?? null
-        const result = await withHostCloudClient(context, (client) =>
-          client.setUpSlackApp(botId, teamId)
-        )
-        if (result.ok && (cloud?.signedInAccount() ?? null) !== account) {
-          return { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
-        }
-        if (result.ok) {
-          await recordSlack(runtime, botId, { set: { appId: result.value.appId, teamId } })
-        }
-        return result
-      }
-      // A bot with no connector yet is known to the cloud only once this host says hello.
-      return cloud ? cloud.withConnection(setUp) : setUp()
-    }
+    handler: ({ botId, teamId }, context) => setUpSlackApp(context, botId, teamId)
+  }),
+  // A separate method makes an older host refuse instead of dropping the account constraint.
+  defineMethod({
+    name: BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
+    permission: 'accounts-admin',
+    params: BotSlackSetUpForAccount,
+    handler: ({ botId, teamId, expectedAccountId }, context) =>
+      setUpSlackApp(context, botId, teamId, expectedAccountId)
   }),
   // Another signed-in Orca account (a paired desktop's own) creates the app with its grant; the code
   // is spent only by that desktop's own cloud session, never through any runtime's RPC.
