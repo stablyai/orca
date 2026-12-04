@@ -1,4 +1,5 @@
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import type { ProviderRelay } from './provider-relay'
 import type {
   ProviderProcessCloseResult,
   ProviderProcessTree
@@ -23,6 +24,12 @@ export class ProviderRelayCloseState {
       root === 'exited' &&
       (tree === 'exited' || selfExit === true || (!wasLive && !this.treeCloseUnproven))
     )
+  }
+
+  proveTreeExited({ root, tree, selfExit }: ProviderProcessCloseResult): boolean {
+    const proven = root === 'exited' && (tree === 'exited' || selfExit === true)
+    this.treeUnproven ||= !proven
+    return proven
   }
 
   async close(
@@ -50,4 +57,22 @@ export class ProviderRelayCloseState {
       }
     }
   }
+}
+
+export async function closeRelayForRemoval(
+  relay: ProviderRelay,
+  grace: unknown,
+  finishedOnly: boolean
+): Promise<boolean> {
+  if (finishedOnly && !relay.reclaimable) {
+    return false
+  }
+  const wasLive = relay.live
+  const result = await relay.close(grace === 'brief' ? 'brief' : undefined)
+  if (finishedOnly && !relay.closeState.proveTreeExited(result)) {
+    return false
+  }
+  const removable = (): boolean =>
+    finishedOnly ? relay.reclaimable : !relay.live && relay.closeState.canRemove(wasLive, result)
+  return removable() && (await relay.drainExitForClose()) && removable()
 }

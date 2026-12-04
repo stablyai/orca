@@ -5,6 +5,7 @@ import {
 import type { RuntimeDeviceGrant } from '../callers/rpc-method-permission'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
+import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TokenDeviceEntry } from './pairing/device-entry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
@@ -120,6 +121,13 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.onUnpairedDeviceAuthFailure = callback
   }
 
+  // Why: only the desktop shell surfaces pairing notices; headless serve leaves this unset.
+  setOnDesktopPairingNotification(
+    callback: ((notification: DesktopPairingNotification) => void) | null
+  ): void {
+    this.onDesktopPairingNotification = callback
+  }
+
   // Registry instances are replaced on restart, so the listener lives here and is rebound per instance.
   setOnPairedDevicesChanged(callback: (() => void) | null): void {
     this.onPairedDevicesChanged = callback
@@ -176,30 +184,24 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         })
       : null
     this.detachRelayHostsChanges?.()
-    const detachListChanges =
+    const detachers = [
       this.mobileRelayHostCatalog?.publishListChanges({
         onClientEvent: (listener) =>
           this.runtime.onClientEvent(listener, { consumesTerminalSideEffects: false }),
         changed: () => this.runtime.notifyRelayHostsChanged()
-      }) ?? null
-    const detachRowChanges =
+      }),
       this.mobileRelayHostCatalog?.publishRowChanges((hostId) =>
         this.runtime.notifyRelayHostRowsChanged(hostId)
-      ) ?? null
-    // Phones filter pending VM checkouts when they read; a change makes them read again.
-    const detachPendingVmChanges = this.mobileRelayHostCatalog
-      ? publishPendingVmCheckoutRepoChanges(pendingVmCheckouts, (repoId) =>
+      ),
+      // Phones filter pending VM checkouts when they read; a change makes them read again.
+      this.mobileRelayHostCatalog &&
+        publishPendingVmCheckoutRepoChanges(pendingVmCheckouts, (repoId) =>
           this.runtime.notifyWorktreesChangedForRemoteClients(repoId)
         )
+    ].filter((fn): fn is () => void => Boolean(fn))
+    this.detachRelayHostsChanges = detachers.length
+      ? () => detachers.forEach((detach) => detach())
       : null
-    this.detachRelayHostsChanges =
-      detachListChanges || detachRowChanges || detachPendingVmChanges
-        ? () => {
-            detachListChanges?.()
-            detachRowChanges?.()
-            detachPendingVmChanges?.()
-          }
-        : null
     this.runtime.setPairedWorkspaceContextSource(this.mobileRelayHostCatalog)
   }
 
@@ -223,10 +225,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       }))
   }
 
-  getWebSocketEndpoint(): string | null {
-    const ws = this.transports.find((t) => t.kind === 'websocket')
-    return ws?.endpoint ?? null
-  }
+  getWebSocketEndpoint = (): string | null =>
+    this.transports.find((t) => t.kind === 'websocket')?.endpoint ?? null
 
   createPairingOffer(args: {
     address?: string | null
@@ -287,17 +287,21 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     const scope = args.scope ?? 'runtime'
     let device: TokenDeviceEntry
     try {
-      const reach = args.reach ?? 'network'
-      const grants = args.grants ?? []
-      const options = { offerTtlMs: args.offerTtlMs, createdByDeviceId: args.createdByDeviceId }
+      const argsList = [
+        deviceName,
+        scope,
+        args.reach ?? 'network',
+        args.grants ?? [],
+        { offerTtlMs: args.offerTtlMs, createdByDeviceId: args.createdByDeviceId }
+      ] as const
       device = args.rotate
-        ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants, options)
-        : this.deviceRegistry.getOrCreatePendingDevice(deviceName, scope, reach, grants, options)
+        ? this.deviceRegistry.rotatePendingDevice(...argsList)
+        : this.deviceRegistry.getOrCreatePendingDevice(...argsList)
     } catch (error) {
       console.error('[runtime] Failed to persist pairing credential:', error)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
     }
-    const hostDescriptor = this.hostDescriptor
+    const { hostDescriptor } = this
     const pairingUrl = encodePairingOffer({
       v: PAIRING_OFFER_VERSION,
       endpoint,
@@ -305,7 +309,6 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       publicKeyB64,
       pairedDeviceId: device.deviceId,
       scope,
-      // Runtime clients pin host identity; mobile does not need these extra QR bytes.
       ...(hostDescriptor && scope === 'runtime' ? { hostDescriptor } : {})
     })
     return {
@@ -320,13 +323,12 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   }
 
   protected queueOrRetainRelayDeviceRevoke(deviceId: string, binding: RelayDeviceBinding): void {
-    if (this.queueRelayDeviceRevoke(binding)) {
-      return
-    }
-    try {
-      this.deviceRegistry?.setRelayBinding(deviceId, binding)
-    } catch (error) {
-      console.error('[runtime] Failed to retain an unrevoked Relay binding:', error)
+    if (!this.queueRelayDeviceRevoke(binding)) {
+      try {
+        this.deviceRegistry?.setRelayBinding(deviceId, binding)
+      } catch (error) {
+        console.error('[runtime] Failed to retain an unrevoked Relay binding:', error)
+      }
     }
   }
 }

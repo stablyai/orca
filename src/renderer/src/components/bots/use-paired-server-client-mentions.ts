@@ -169,6 +169,11 @@ export function usePairedServerHosts(
   }, [wanted, live, reads])
 }
 
+/** This computer's installation id once read; null until then. */
+export function useOwnInstallation(): string | null {
+  return usePairedServerHosts(true).get(LOCAL_EXECUTION_HOST_ID)?.installationId ?? null
+}
+
 const NO_CLIENTS: ReadonlyMap<ExecutionHostId, string> = new Map()
 
 /** For a chat on a paired server: the other agent hosts paired to that server, each with the

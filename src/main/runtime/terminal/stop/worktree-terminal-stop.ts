@@ -2,6 +2,7 @@ import { OrcaRuntimeWithResolveTerminalSplitSourceAuthority } from '../launch/te
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
 import type {
   RuntimeWorktreeTerminalCloseResult,
@@ -282,6 +283,11 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
   /** Whether the host itself has put (or is putting) this worktree's terminals to sleep. */
   protected isWorktreeTerminalSleepHeld(worktreeId: string): boolean {
     return anySleepKeyNames(this.terminalSleepStateByHostWorktree.keys(), worktreeId)
+  }
+
+  /** Resolves once a sleep of the worktree in flight has finished stopping its terminals. */
+  protected async settleWorktreeTerminalSleep(worktreeId: string): Promise<void> {
+    ;(await this.acquireWorktreeTerminalMutation(physicalWorkspaceOf(worktreeId), 'shared'))()
   }
 
   protected async runWorktreeTerminalMutation<T>(

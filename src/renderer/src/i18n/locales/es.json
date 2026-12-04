@@ -1389,6 +1389,14 @@
         "title": "Pestañas"
       },
       "inlineBlameTitle": "Git blame en línea",
+      "diffFileEncoding": "Codificación de archivos",
+      "diffFileEncodingDescription": "Elige cómo se muestran en las diferencias de Git los archivos guardados con una codificación antigua, como GBK.",
+      "diffGuessFileEncoding": "Detectar la codificación de archivos",
+      "diffGuessFileEncodingDescription": "Intenta detectar la codificación de los archivos que no usan UTF-8 al abrir las diferencias de Git.",
+      "diffEncodingKeywordDiff": "diferencias",
+      "diffEncodingKeywordEncoding": "codificación",
+      "diffEncodingKeywordCharset": "juego de caracteres",
+      "searchFileEncodings": "Buscar codificaciones",
       "inlineBlameDescription": "Muestra al final de la línea quién cambió por última vez la línea del cursor y cuándo.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -9045,8 +9053,6 @@
           },
           "worktreeCardStyle": {
             "title": "Estilo de tarjeta",
-            "copy": "Elige cómo se ven las tarjetas de espacios de trabajo en la barra lateral.",
-            "ariaLabel": "Estilo de tarjeta",
             "classic": "Clásico"
           },
           "sharedCodexServers": {
@@ -21422,7 +21428,6 @@
       "editDeliveryNotice": "Editar",
       "addSelectionToChat": "Añadir al chat",
       "messageNotSent": "Mensaje no enviado",
-      "messageSending": "Enviando…",
       "userMessage": {
         "showFull": "Mostrar mensaje completo",
         "showLess": "Mostrar menos"
@@ -25447,20 +25452,10 @@
       "expand": "Expandir {{title}}"
     },
     "worktreeCardsIntroNotice": {
-      "title": "Nuevo estilo de tarjeta disponible",
       "dismiss": "Ahora no",
-      "body": "Vista previa en vivo en tu barra lateral.",
       "switchLabel": "Estilo de tarjeta",
-      "classic": "Clásico",
-      "current": "Actual",
-      "new": "Nuevo",
-      "keep": "Mantener nuevo",
-      "keepCurrent": "Mantener actual",
-      "useClassic": "Usar clásico",
-      "laterToast": "Prueba las nuevas tarjetas cuando quieras en Opciones de espacio de trabajo › Estilo de tarjeta",
-      "saveFailedToast": "No se pudo guardar el estilo de tarjeta. Inténtalo de nuevo.",
-      "keptTitle": "Las nuevas tarjetas están activas",
-      "keptBody": "Cámbialo aquí, en Estilo de tarjeta."
+      "laterToast": "Prueba las tarjetas Minimal cuando quieras en Opciones de espacio de trabajo › Estilo de tarjeta",
+      "saveFailedToast": "No se pudo guardar el estilo de tarjeta. Inténtalo de nuevo."
     },
     "revealFiltered": {
       "title": "¿Mostrar el espacio de trabajo oculto?",

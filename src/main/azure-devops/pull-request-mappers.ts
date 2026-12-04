@@ -22,6 +22,7 @@ export type RawAzureDevOpsPullRequest = {
   mergeStatus?: string | null
   sourceRefName?: string | null
   targetRefName?: string | null
+  forkSource?: { repository?: { id?: string | null } | null } | null
   lastMergeSourceCommit?: {
     commitId?: string | null
   } | null

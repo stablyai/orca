@@ -24,6 +24,7 @@ import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 import { droppedDelegatedPhones } from './pairing/delegated-mobile-devices'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
 import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
+import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
 
 // Why: below dispatch so a caller-bound RPC context can revoke and mint mobile devices.
 export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
@@ -146,6 +147,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
       if (device.scope === 'runtime') {
         // Asks this Orca's agents sent that computer under this pairing will not be answered.
         settleRemovedPairedClient(this.runtime, device)
+        forgetPairedDeviceBrowserTabs(this.runtime, deviceId)
       }
     }
     return true

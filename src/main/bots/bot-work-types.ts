@@ -1,7 +1,6 @@
 // The work record's shapes: what it reads from orchestration and workspaces.
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { OrchestrationSessionWorkerState } from '../../shared/orchestration-session-workers'
-import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
 import type { BotWorkRemote } from './bot-work-ops'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
@@ -17,7 +16,6 @@ export type BotWorkWorker = {
   idle?: boolean
   progressNote?: string | null
   progressUpdatedAt?: number | null
-  modelWait?: BotWorkerSummary['modelWait']
   /** Its durable record says it was stopped or abandoned. */
   stopped: boolean
   /** Its start failed before any agent ran, as a lost or unknown start can turn out. */

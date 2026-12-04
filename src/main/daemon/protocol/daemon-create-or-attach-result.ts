@@ -10,8 +10,10 @@ export type DaemonCreateOrAttachResult = {
   isNew: boolean
   snapshot: TerminalSnapshot | null
   pid: number | null
+  rootStartedAtMs?: number
   shellState: ShellReadyState
   historySeeded?: boolean
+  historySeedShellPosition?: string
   launchAgent?: TuiAgent
   /** The launch main armed and has not retired, null for none; older daemons omit it. */
   launchNote?: DaemonLaunchNote | null
@@ -33,17 +35,25 @@ export function getDaemonSessionResultMetadata(session: {
   launchAgent: TuiAgent | null
   launchNote: { current: DaemonLaunchNote | null }
   historySeeded: boolean | undefined
+  historySeedShellPosition?: string | undefined
   wslDistro: string | null
+  rootStartedAtMs?: number | null
 }): {
   launchAgent?: TuiAgent
   launchNote: DaemonLaunchNote | null
   historySeeded?: boolean
+  historySeedShellPosition?: string
   wslDistro: string | null
+  rootStartedAtMs?: number
 } {
   return {
     ...(session.launchAgent ? { launchAgent: session.launchAgent } : {}),
     launchNote: session.launchNote.current,
     ...(session.historySeeded !== undefined ? { historySeeded: session.historySeeded } : {}),
+    ...(session.historySeedShellPosition
+      ? { historySeedShellPosition: session.historySeedShellPosition }
+      : {}),
+    ...(session.rootStartedAtMs != null ? { rootStartedAtMs: session.rootStartedAtMs } : {}),
     // Null identifies native sessions; only older daemons omit the field.
     wslDistro: session.wslDistro
   }

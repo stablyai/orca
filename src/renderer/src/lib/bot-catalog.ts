@@ -82,9 +82,7 @@ function subscribe(listener: () => void): () => void {
   return unsubscribe
 }
 
-function useCatalogRead<T>(read: () => T): T {
-  return useSyncExternalStore(subscribe, read, read)
-}
+const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, read, read)
 
 const subscribeToNothing = (): (() => void) => () => {}
 const readNoBots = (): readonly Bot[] => NO_BOTS
@@ -207,9 +205,16 @@ function botsEnabled(state: AppState): boolean {
   return selectBotsEnabled(state)
 }
 
+type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
+
 /** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
-export async function createBot(hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot> {
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(botHostTarget(hostId), 'bots.create', params)
+export async function createBot(
+  hostId: ExecutionHostId,
+  params: BotCreateParams,
+  options?: BotRpcOptions
+): Promise<Bot> {
+  const target = botHostTarget(hostId)
+  const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
   await refreshBotHost(hostId)
   return stampBotHost(hostId, bot)
 }
@@ -259,19 +264,19 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
 }
 
 /** Undoes one change; false when the file no longer had anything of it to undo. */
-export async function undoBotMemoryChange(bot: BotRef, id: string): Promise<boolean> {
-  const { undone } = await callBotRpc<{ undone: boolean }>(bot, 'bots.memory.undo', {
-    botId: bot.id,
-    id
-  })
-  return undone
-}
+export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>
+  callBotRpc<{ undone: boolean }>(bot, 'bots.memory.undo', { botId: bot.id, id }).then(
+    ({ undone }) => undone
+  )
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
-export async function openBotChat(bot: BotRef): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', {
-    botId: bot.id
-  })
+export async function openBotChat(bot: BotRef, rpc?: BotRpcOptions): Promise<string> {
+  const { sessionId } = await callBotRpc<{ sessionId: string }>(
+    bot,
+    'bots.chat.open',
+    { botId: bot.id },
+    rpc
+  )
   await refreshBotHost(bot.hostId)
   return sessionId
 }
@@ -286,50 +291,42 @@ export async function newBotHomeChat(bot: BotRef): Promise<string> {
 }
 
 /** A new conversation with the bot beside its Chat, on its agent or `agent`, with its preamble. */
-export async function startBotSession(
+export const startBotSession = (
   bot: BotRef,
   params: Omit<BotSessionStartParams, 'botId'>
-): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.session.start', {
-    ...params,
-    botId: bot.id
-  })
-  return sessionId
-}
+): Promise<string> =>
+  callBotRpc<{ sessionId: string }>(bot, 'bots.session.start', { ...params, botId: bot.id }).then(
+    ({ sessionId }) => sessionId
+  )
 
 /** Tells the bot of a workspace the owner handed it, already under its home; the chat it was told in. */
-export async function takeOverWorkspace(
+export const takeOverWorkspace = (
   bot: BotRef,
   params: Omit<BotTakeOverParams, 'botId'>
-): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.takeOver', {
-    ...params,
-    botId: bot.id
-  })
-  return sessionId
-}
+): Promise<string> =>
+  callBotRpc<{ sessionId: string }>(bot, 'bots.takeOver', { ...params, botId: bot.id }).then(
+    ({ sessionId }) => sessionId
+  )
 
 export { readBotAvatarPng, readBotGenerationRevision, uploadBotAvatar } from './bot-avatar-rpc'
 
-export async function deleteBot(
+export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
-): Promise<void> {
+): Promise<void> => {
   await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
   await refreshBotHost(bot.hostId)
 }
 
 /** False when the home is not in the catalog (or not reachable) yet. */
-export function openBotHome(bot: Bot): boolean {
-  const opened = activateAndRevealFolderWorkspace(bot.folderWorkspaceId, {
+export const openBotHome = (bot: Bot): boolean =>
+  activateAndRevealFolderWorkspace(bot.folderWorkspaceId, {
     executionHostId: bot.hostId,
     // Bots are not rows of the workspace list, so there is nothing there to reveal.
     revealInSidebar: false,
     // Its surface is this account's Home chat, which BotHomeChat opens on the page: never a seeded terminal.
     providesInitialSurface: true
-  })
-  return opened !== false
-}
+  }) !== false
 
 /**
  * The bot's page on its Home tab, whatever tab was last open there. False when its home can't open yet.
@@ -345,7 +342,10 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   cancelPendingBotThreadOpen()
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
   // host decides whose: a shared agent's opens this account's own Home there.
-  const chatSessionId = await openBotChat(bot).catch((error: unknown) => {
+  const chatSessionId = await openBotChat(bot, options?.rpc).catch((error: unknown) => {
+    if (options?.rpc) {
+      throw error
+    }
     console.error('Failed to open the bot chat:', error)
     return null
   })

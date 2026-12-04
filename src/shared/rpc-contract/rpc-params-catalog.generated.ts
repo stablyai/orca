@@ -108,6 +108,7 @@ import {
   SelectDataAccountParams
 } from './accounts/accounts-params'
 import {
+  AgentHookAnswerOpenQuestionParams,
   AgentHookAnswerParams,
   AgentHookDecideParams,
   AgentHookQuestionParams,
@@ -174,6 +175,13 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from './bot-avatar-params'
+import {
+  BotOfferKey,
+  BotRemoteOfferReceipt,
+  BotRemoteOfferReservation,
+  BotRemoteOfferReserve,
+  BotRemoteOfferSubmit
+} from './bot-remote-offer-params'
 import {
   ComposioApp,
   ComposioApps,
@@ -1269,7 +1277,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
   'agentHooks.answer': AgentHookAnswerParams,
+  'agentHooks.answerOpenQuestion': AgentHookAnswerOpenQuestionParams,
   'agentHooks.decide': AgentHookDecideParams,
+  'agentHooks.openQuestion': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
   'agentHooks.question': AgentHookQuestionParams,
   'agentHooks.statuses': null,
@@ -1469,7 +1479,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
+  'bots.offer.abandon': BotRemoteOfferReservation,
   'bots.offer.answer': BotOfferAnswerParams,
+  'bots.offer.create': BotRemoteOfferSubmit,
+  'bots.offer.lookup': BotRemoteOfferReservation,
+  'bots.offer.reservation': BotOfferKey,
+  'bots.offer.reserve': BotRemoteOfferReserve,
+  'bots.offer.settle': BotRemoteOfferReceipt,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.roster': BotRoster,
   'bots.sendRunAgain': BotRunSendAgainParams,
@@ -2271,6 +2287,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'session.tabs.move': MoveTab,
   'session.tabs.movePaneToNewTab': MovePaneToNewTab,
   'session.tabs.openFile': OpenFileTab,
+  'session.tabs.reopenClosed': WorktreeTabSelector,
   'session.tabs.setTabProps': SetTabProps,
   'session.tabs.subscribe': SessionTabListRead,
   'session.tabs.subscribeAll': SessionTabsSubscribeAllParams,

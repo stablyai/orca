@@ -2,10 +2,22 @@ import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
+import { COPILOT_LAUNCH_SPEC } from '../../../copilot/copilot-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../../hermes/hermes-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../../kimi/kimi-acp-launch-spec'
+import { agentCliInstallationProblemOf } from '../../../native-chat/agent-launch/agent-cli-installation-error'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
+import {
+  acpAnswersRequests,
+  resolveAcpPermissionModeSpec,
+  resolveAcpTextTaskAskWrite
+} from '../../launch/acp-launch-permission-modes'
+import { applyAcpPermissionModeWithDeferral } from '../../options/acp-deferred-permission-mode'
+import {
+  acpModeTakesLive,
+  type LivePermissionSession
+} from '../../options/acp-live-permission-mode'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { AcpAgentError } from '../../transport/acp-errors'
 import { acpReopenTakeover } from './acp-session-reopen-failure'
@@ -32,14 +44,18 @@ async function openChat(
     modeOptions?: { value: string; name: string }[]
   } = {}
 ) {
-  const writes: string[] = []
+  const writes: { configId: string; value: string }[] = []
+  const permissionCategory = spec.dialect.permissionConfig?.category ?? 'mode'
+  const permissionId =
+    spec.dialect.permissionConfig?.defaultId ??
+    (spec.agent === 'antigravity' ? 'mode' : 'edit_approval_policy')
   const response = {
     configOptions: [
       {
-        id: spec.agent === 'antigravity' ? 'mode' : 'edit_approval_policy',
-        name: 'Edits',
-        category: 'mode',
-        type: 'select',
+        id: permissionId,
+        name: 'Permissions',
+        category: permissionCategory,
+        type: 'select' as const,
         currentValue: running,
         options: modeOptions
       }
@@ -64,7 +80,7 @@ async function openChat(
       _meta?: unknown,
       received?: (reply: { configOptions: typeof response.configOptions }) => void
     ) => {
-      writes.push(value)
+      writes.push({ configId, value })
       if (failure) {
         throw failure
       }
@@ -90,7 +106,7 @@ async function openChat(
     apply: () => {},
     translator: { finishLoad: () => {}, contextModels: () => [] }
   }
-  const options = new AcpStructuredOptions()
+  const options = new AcpStructuredOptions(spec.dialect)
   const child = {
     ended: false,
     closeRequested: false,
@@ -125,7 +141,10 @@ async function openChat(
     (caught: unknown) => caught
   )
   return {
-    writes,
+    writes: writes.map((entry) => entry.value),
+    ...(spec.dialect.permissionConfig
+      ? { writeConfigIds: writes.map((entry) => entry.configId) }
+      : {}),
     error: error instanceof Error ? error.message : error,
     ...(error instanceof AgentSessionAcquisitionRefusal ? { refusalReason: error.reason } : {}),
     reported: options.reportedPermissionMode(child.permissionModes),
@@ -230,5 +249,157 @@ describe('a chat open while the agent runs a turn', () => {
       reported: 'auto',
       childPermission: 'auto'
     })
+  })
+
+  it('applies Copilot Assisted permissions via allow_all and skips redundant writes on reopen', async () => {
+    const modeOptions = [
+      { value: 'off', name: 'Manual' },
+      { value: 'auto', name: 'Assisted' },
+      { value: 'on', name: 'Allow All' }
+    ]
+    expect(
+      await openChat(false, 'off', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'auto',
+        failure: null,
+        modeOptions
+      })
+    ).toMatchObject({
+      writes: ['auto'],
+      writeConfigIds: ['allow_all'],
+      error: OPENED,
+      reported: 'auto',
+      childPermission: 'auto'
+    })
+    expect(
+      await openChat(true, 'auto', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'auto',
+        failure: null,
+        modeOptions
+      })
+    ).toMatchObject({
+      writes: [],
+      error: OPENED,
+      reported: 'auto',
+      childPermission: 'auto'
+    })
+    expect(acpAnswersRequests(COPILOT_LAUNCH_SPEC)).toBe(false)
+    expect(
+      resolveAcpTextTaskAskWrite(COPILOT_LAUNCH_SPEC, [
+        {
+          id: 'allow_all',
+          name: 'Permissions',
+          category: 'permissions',
+          type: 'select',
+          currentValue: 'auto',
+          options: modeOptions
+        }
+      ])
+    ).toEqual({ configId: 'allow_all', value: 'off' })
+  })
+
+  it('refuses Copilot auto when policy omits Assisted and fails closed when policy blocks Allow All', async () => {
+    expect(
+      await openChat(false, 'off', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'auto',
+        failure: null,
+        modeOptions: [
+          { value: 'off', name: 'Manual' },
+          { value: 'on', name: 'Allow All' }
+        ]
+      })
+    ).toMatchObject({
+      writes: [],
+      refusalReason: 'autoPermissionUnavailable'
+    })
+    const policyBlocked = new AcpAgentError(-32603, 'Internal error', {
+      details: 'Permission mode change was blocked by policy.'
+    })
+    expect(
+      await openChat(false, 'off', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'full-access',
+        failure: policyBlocked,
+        modeOptions: [
+          { value: 'off', name: 'Manual' },
+          { value: 'auto', name: 'Assisted' },
+          { value: 'on', name: 'Allow All' }
+        ]
+      })
+    ).toMatchObject({
+      writes: ['on'],
+      writeConfigIds: ['allow_all'],
+      error: 'Internal error'
+    })
+  })
+
+  it('version-gates Copilot allow_all to 1.0.119+, keeps Ask/Full access on 1.0.88-1.0.118, and fails closed when version is unknown', async () => {
+    expect(COPILOT_LAUNCH_SPEC.minimumVersions).toEqual(['1.0.88'])
+
+    const legacyAsk = resolveAcpPermissionModeSpec(COPILOT_LAUNCH_SPEC, '1.0.116', 'ask', true)
+    expect(legacyAsk.permissionModeConfig).toBeUndefined()
+    expect(acpAnswersRequests(legacyAsk)).toBe(true)
+
+    const legacyFull = resolveAcpPermissionModeSpec(
+      COPILOT_LAUNCH_SPEC,
+      '1.0.88',
+      'full-access',
+      true
+    )
+    expect(legacyFull.permissionModeConfig).toBeUndefined()
+    expect(acpAnswersRequests(legacyFull)).toBe(true)
+
+    // Read-only / tool-free sessions ignore auto and stay on Ask without rejecting 1.0.88-1.0.118.
+    const legacyReadOnly = resolveAcpPermissionModeSpec(
+      COPILOT_LAUNCH_SPEC,
+      '1.0.116',
+      'auto',
+      false
+    )
+    expect(legacyReadOnly.permissionModeConfig).toBeUndefined()
+
+    // Selecting Approve for me (`auto`) on 1.0.88-1.0.118 refuses with a 1.0.119 update prompt.
+    let tooOldError: unknown
+    try {
+      resolveAcpPermissionModeSpec(COPILOT_LAUNCH_SPEC, '1.0.116', 'auto', true)
+    } catch (error) {
+      tooOldError = error
+    }
+    expect(agentCliInstallationProblemOf(tooOldError)).toEqual({
+      agent: 'copilot',
+      installedVersion: '1.0.116',
+      minimumVersion: '1.0.119'
+    })
+
+    // 1.0.119+, unknown, and unparseable versions keep permissionModeConfig active (fail closed).
+    expect(
+      resolveAcpPermissionModeSpec(COPILOT_LAUNCH_SPEC, '1.0.119', 'ask', true).permissionModeConfig
+    ).toBeDefined()
+    expect(
+      resolveAcpPermissionModeSpec(COPILOT_LAUNCH_SPEC, null, 'full-access', true)
+        .permissionModeConfig
+    ).toBeDefined()
+    expect(
+      resolveAcpPermissionModeSpec(COPILOT_LAUNCH_SPEC, 'nightly-dev', 'full-access', true)
+        .permissionModeConfig
+    ).toBeDefined()
+
+    // A running legacy child without permissionModeConfig never takes `auto` live.
+    const legacySession: LivePermissionSession = {
+      spec: legacyAsk,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acpModeTakesLive and applyAcpPermissionModeWithDeferral only read connection.kept on this branch.
+      connection: { kept: { agentExited: false } } as LivePermissionSession['connection'],
+      options: new AcpStructuredOptions(legacyAsk.dialect),
+      permissionModes: undefined,
+      permission: 'ask',
+      launchArgsGrantFullAccess: false
+    }
+    expect(acpModeTakesLive(legacySession, 'full-access')).toBe(true)
+    expect(acpModeTakesLive(legacySession, 'auto')).toBe(false)
+    await expect(
+      applyAcpPermissionModeWithDeferral(legacySession, 'auto', { timeoutMs: 1_000 })
+    ).rejects.toThrow(/requires a restart/)
   })
 })

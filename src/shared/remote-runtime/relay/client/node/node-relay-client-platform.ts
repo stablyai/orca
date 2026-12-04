@@ -10,10 +10,13 @@ import type { RelayClientPlatform } from '../relay-client-platform'
 /** The desktop relay client: `ws` and node:crypto. It reaches shared hosts only through the relay, which is v2 only. */
 export const NODE_RELAY_CLIENT_PLATFORM: RelayClientPlatform = {
   primitives: NODE_PAIRED_E2EE_PRIMITIVES,
-  createSocket: (url, events) => {
+  createSocket: (url, events, headers) => {
     const ws = createEnvProxiedWebSocket(
       url,
-      remoteRuntimeConnectOptions({ maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES })
+      remoteRuntimeConnectOptions({
+        maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES,
+        ...(headers ? { headers } : {})
+      })
     )
     ws.on('open', events.onOpen)
     ws.on('message', (data, isBinary) => events.onMessage(readSealedFrame(data, isBinary)))

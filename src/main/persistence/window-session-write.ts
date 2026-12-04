@@ -26,6 +26,7 @@ import {
   stripTeammateViewSessionTabs
 } from '../../shared/workspace-session/strip-teammate-view-session-entries'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+import type { WindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
 
 const CLOSE_INTENT_FIELDS = [
   'clientHostedBrowserCloseIntentsByEnvironment',
@@ -177,4 +178,40 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
     }
   }
   return Object.keys(next).length > 0 ? { ...base, ...next } : base
+}
+
+/** Strips teammate-view workspace keys from a window's main-owned layout view record. */
+export function withoutTeammateWindowView(
+  view: WindowViewRecord | undefined
+): WindowViewRecord | undefined {
+  if (!view) {
+    return undefined
+  }
+  const hasTeammateMapKey = (map: Record<string, unknown> | undefined): boolean =>
+    Boolean(map && Object.keys(map).some(isPersonWorkspaceKey))
+  if (
+    !view.workspaces.some(isPersonWorkspaceKey) &&
+    !hasTeammateMapKey(view.groups) &&
+    !hasTeammateMapKey(view.lastFocusedAt) &&
+    !hasTeammateMapKey(view.editorDrafts) &&
+    !hasTeammateMapKey(view.tabLabels) &&
+    !hasTeammateMapKey(view.browserTabs)
+  ) {
+    return view
+  }
+  const dropWorkspaceKeys = <T>(
+    map: Record<string, T> | undefined
+  ): Record<string, T> | undefined =>
+    map
+      ? Object.fromEntries(Object.entries(map).filter(([key]) => !isPersonWorkspaceKey(key)))
+      : undefined
+  return {
+    ...view,
+    workspaces: view.workspaces.filter((key) => !isPersonWorkspaceKey(key)),
+    ...(view.groups ? { groups: dropWorkspaceKeys(view.groups) } : {}),
+    ...(view.lastFocusedAt ? { lastFocusedAt: dropWorkspaceKeys(view.lastFocusedAt) } : {}),
+    ...(view.editorDrafts ? { editorDrafts: dropWorkspaceKeys(view.editorDrafts) } : {}),
+    ...(view.tabLabels ? { tabLabels: dropWorkspaceKeys(view.tabLabels) } : {}),
+    ...(view.browserTabs ? { browserTabs: dropWorkspaceKeys(view.browserTabs) } : {})
+  }
 }

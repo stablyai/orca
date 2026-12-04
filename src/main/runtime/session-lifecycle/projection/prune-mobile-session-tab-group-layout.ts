@@ -133,6 +133,14 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     return () => this.getWorkspaceSessionForWorktree(workspaceId)?.unifiedTabs?.[workspaceId]
   }
 
+  /** Desktop main: rows main writes take the OS appearance for the `system` theme, as a window's did. */
+  followSystemAppearance(
+    prefersDark: () => boolean,
+    onUpdated: (changed: () => void) => void
+  ): void {
+    this.hostMobileTerminalTheme.followSystemAppearance(prefersDark, onUpdated)
+  }
+
   protected getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost {
     return {
       getRendererStatus: (paneKey) =>
@@ -164,7 +172,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       pruneGroupLayout: (layout, validGroupIds) =>
         this.pruneMobileSessionTabGroupLayout(layout, validGroupIds),
       collectTabIds: collectReturnedSessionTabIds,
-      hostTerminalTheme: this.hostMobileTerminalTheme
+      hostTerminalTheme: this.hostMobileTerminalTheme.read
     }
   }
 
@@ -268,16 +276,14 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
 
   protected getMobileTerminalLeafPtyIds(tab: RuntimeMobileSessionTerminalTab): string[] {
     return [tab.ptyId, tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId]].filter(
-      (ptyId): ptyId is string => typeof ptyId === 'string' && ptyId.length > 0
+      (id): id is string => typeof id === 'string' && id.length > 0
     )
   }
 
   protected getMobileTerminalPaneKey(tab: RuntimeMobileSessionTerminalTab): string {
-    if (isTerminalLeafId(tab.leafId)) {
-      return makePaneKey(tab.parentTabId, tab.leafId)
-    }
-    const legacyPaneId = /^pane:(\d+)$/.exec(tab.leafId)?.[1] ?? null
-    return `${tab.parentTabId}:${legacyPaneId ?? tab.leafId}`
+    return isTerminalLeafId(tab.leafId)
+      ? makePaneKey(tab.parentTabId, tab.leafId)
+      : `${tab.parentTabId}:${/^pane:(\d+)$/.exec(tab.leafId)?.[1] ?? tab.leafId}`
   }
 
   protected mobileTerminalTabMatchesPty(
@@ -286,11 +292,8 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     pty: RuntimePtyWorktreeRecord,
     paneKey = this.getMobileTerminalPaneKey(tab)
   ): boolean {
-    if (pty.worktreeId !== worktreeId) {
-      return false
-    }
-    const recorded = this.paneOfPty(pty)
-    return recorded.tabId === tab.parentTabId && recorded.paneKey === paneKey
+    const r = this.paneOfPty(pty)
+    return pty.worktreeId === worktreeId && r.tabId === tab.parentTabId && r.paneKey === paneKey
   }
 
   // Group resolution probes status; stale handles must return null instead of throwing.
@@ -317,7 +320,6 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       : undefined
   }
 
-  getAgentStatusTerminalHandleForPaneKey(paneKey: string): string | undefined {
-    return this.getTerminalHandleForPaneKey(paneKey) ?? undefined
-  }
+  getAgentStatusTerminalHandleForPaneKey = (paneKey: string): string | undefined =>
+    this.getTerminalHandleForPaneKey(paneKey) ?? undefined
 }

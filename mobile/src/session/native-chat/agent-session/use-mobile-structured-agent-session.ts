@@ -56,13 +56,11 @@ export function useMobileStructuredAgentSession(
   const {
     agent,
     client,
-    hostId,
     pairedHostClient: paired,
     connected,
     sessionId,
     sourceIdentity = '',
     enabled,
-    onActionResolved,
     onSendError,
     hostSupport,
     onCommandsChanged
@@ -88,7 +86,7 @@ export function useMobileStructuredAgentSession(
   const turnId = runningStructuredAgentSessionTurnId(state)
   const options = useMobileStructuredAgentOptions({
     agent,
-    modelCatalogCache: useHostModelCatalogCache({ hostId, client, agent, enabled }),
+    modelCatalogCache: useHostModelCatalogCache({ hostId: args.hostId, client, agent, enabled }),
     client,
     sessionId,
     enabled,
@@ -230,6 +228,10 @@ export function useMobileStructuredAgentSession(
     transcriptShown: messages.length > 0,
     // A saved or reloading copy is not this chat's current queue yet.
     queueCurrent: status !== 'loading' && savedAt === null,
+    batchCapable: hostSupport?.queueBatch === true,
+    batchWorking: isWorking || queueSendsNext || sendsOut.sending(),
+    batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
+    batchStopping: turnIndicator.stopping,
     queuedMessages,
     queuePause,
     submissions: state.submissions,
@@ -240,8 +242,7 @@ export function useMobileStructuredAgentSession(
     editCapable: hostSupport ? hostSupport.queuedMessageEdit === true : null,
     chatActive: enabled,
     enabled: enabled && connected,
-    mutate,
-    ...(onActionResolved ? { onActionResolved } : {})
+    mutate
   })
   // Stop preserves host-held cards under queue pause; only a later user action resumes them.
   const requestCancel = useMobileStructuredRequestCancel({

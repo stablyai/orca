@@ -1,5 +1,5 @@
 import { isColdRestoreStartup, paneResumeRecord } from '../startup/pane-resume-record'
-import { releaseDeferredCwdFence } from './fresh-spawn-start'
+import { releaseDeferredCwdFence } from './deferred-spawn-release'
 import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
 import { isMainResumedSleepPaneCurrent, mainResumedSleepPane } from './main-resumed-sleep-pane'
 import { useAppStore } from '@/store/index'

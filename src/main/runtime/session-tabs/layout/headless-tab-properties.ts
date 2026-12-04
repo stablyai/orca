@@ -65,7 +65,15 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     if (pinRefusal) {
       throw Object.assign(new Error(pinRefusal), { code: 'capability_unsupported' })
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && (await this.setMainTabProps(worktreeId, hostTabId, args))) {
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      (await this.setMainTabProps(worktreeId, hostTabId, {
+        color: args.color,
+        isPinned: args.isPinned,
+        viewMode: args.viewMode,
+        customTitle: args.customTitle
+      }))
+    ) {
       return { updated: true }
     }
     const authoritativeWindow = windowOwns(worktreeId) && this.hasAuthoritativeWindow()
@@ -243,14 +251,11 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     args: HeadlessPaneLayoutEdit
   ): TerminalLayoutSnapshot | undefined {
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
-    if (!session || !this.store?.setWorkspaceSession) {
-      return undefined
-    }
-    const existing = session.terminalLayoutsByTabId?.[args.tabId]
-    if (!existing) {
-      return undefined
-    }
-    if (paneLayoutEditIsNoOp(existing, args)) {
+    const existing =
+      session && this.store?.setWorkspaceSession
+        ? session.terminalLayoutsByTabId?.[args.tabId]
+        : undefined
+    if (!session || !existing || paneLayoutEditIsNoOp(existing, args)) {
       return existing
     }
     const candidate = {
@@ -307,12 +312,13 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     if (!changed) {
       return
     }
-    const nextSnapshot: RuntimeMobileSessionTabsSnapshot = {
-      ...snapshot,
-      publicationEpoch: `headless:${Date.now().toString(36)}`,
-      snapshotVersion: snapshot.snapshotVersion + 1,
-      tabs
-    }
-    this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
+    this.emitMobileSessionTabsSnapshot(
+      this.storeMobileSessionSnapshot(worktreeId, {
+        ...snapshot,
+        publicationEpoch: `headless:${Date.now().toString(36)}`,
+        snapshotVersion: snapshot.snapshotVersion + 1,
+        tabs
+      })
+    )
   }
 }

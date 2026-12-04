@@ -1,10 +1,33 @@
 import type { Bot } from '../../shared/bot-types'
+import { proposalSoul } from '../../shared/bots/bot-proposal'
+import { botTemplate } from '../../shared/bots/bot-templates'
+import { templateBotFolderName } from '../../shared/bots/bot-template-view'
+import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { BotControllerDependencies } from './bot-controller'
-import { botHomeFolder, isBotsProjectGroup } from './bot-home'
+import type { BotAllocationCheckpoint } from './bot-controller-store'
+import { botHomeFolder, isBotsProjectGroup, writeBotHome } from './bot-home'
 
 export type HomeStore = Required<Pick<RuntimeStore, 'getProjectGroups' | 'createProjectGroup'>>
 type HomeRecord = { folder: string; folderWorkspaceId: string }
+type HomeDeps = Pick<BotControllerDependencies, 'botsRoot' | 'filesystem' | 'createFolderWorkspace'>
+
+export async function allocateBotHome(
+  deps: HomeDeps,
+  store: HomeStore,
+  draft: Omit<Bot, 'folder' | 'folderWorkspaceId'>,
+  input: BotCreateParams,
+  checkpoint?: BotAllocationCheckpoint
+): Promise<HomeRecord> {
+  const { name, agent, id, templateId } = draft
+  const slug = templateBotFolderName(name, botTemplate(templateId), input.templateNameShown)
+  const folder = checkpoint ? `${slug}-${id}` : slug
+  await checkpoint?.({ ...draft, folder, folderWorkspaceId: id })
+  const soul = input.seed ? proposalSoul(name, input.seed) : undefined
+  const fill = (path: string, folder: string) =>
+    writeBotHome(deps.filesystem, path, { ...draft, folder, folderWorkspaceId: '' }, soul)
+  return makeBotsHome(deps, store, folder, name, agent, fill, Boolean(checkpoint))
+}
 
 /** How every home in the hidden Bots group is made, a bot's own or one shared with this account: its
  *  surface is its agent's chat, which whoever opens it shows, so making it starts no terminal there. */
@@ -35,15 +58,16 @@ export function botsHomeCreateInput(
  *  hidden Bots group: a bot's home, or a group's. `fill` writes into the folder first; a failure
  *  removes the freshly reserved folder, which holds nothing of the user's yet. */
 export async function makeBotsHome(
-  deps: Pick<BotControllerDependencies, 'botsRoot' | 'filesystem' | 'createFolderWorkspace'>,
+  deps: HomeDeps,
   store: HomeStore,
   slug: string,
   name: string,
   agent: Bot['agent'],
-  fill: (path: string, folder: string) => Promise<void> = async () => {}
+  fill: (path: string, folder: string) => Promise<void> = async () => {},
+  fixedFolder = false
 ): Promise<HomeRecord> {
   const botsRoot = deps.botsRoot()
-  const folder = await reserveFolder(deps, botsRoot, slug)
+  const folder = await reserveFolder(deps, botsRoot, slug, fixedFolder)
   const path = botHomeFolder({ folder }, botsRoot)
   try {
     await fill(path, folder)
@@ -74,12 +98,16 @@ export function botsProjectGroupId(store: HomeStore, botsRoot: string): string {
 async function reserveFolder(
   deps: Pick<BotControllerDependencies, 'filesystem'>,
   botsRoot: string,
-  slug: string
+  slug: string,
+  fixedFolder: boolean
 ): Promise<string> {
   for (let suffix = 1; ; suffix++) {
     const folder = suffix === 1 ? slug : `${slug}-${suffix}`
     if (await deps.filesystem.reserveDirectory(botHomeFolder({ folder }, botsRoot))) {
       return folder
+    }
+    if (fixedFolder) {
+      throw new Error('The remote offer home already exists.')
     }
   }
 }

@@ -1,5 +1,11 @@
 import { createPairedE2EEClientHandshake } from '../../e2ee/paired-e2ee-client-handshake'
-import { RelayPhoneHelloSchema, type RelayPhoneHello } from '../mobile-relay-phone-protocol'
+import {
+  encodeRelayPhoneAuthHeader,
+  RELAY_PHONE_AUTH_HEADER,
+  RELAY_PHONE_E2EE_HELLO_HEADER,
+  RelayPhoneHelloSchema,
+  type RelayPhoneHello
+} from '../mobile-relay-phone-protocol'
 import { relayHostCloseReasonFrom, type RelayHostCloseReason } from '../relay-host-close-reason'
 import {
   PairedE2EEV2PhysicalChannel,
@@ -35,6 +41,7 @@ export type RelayE2eeLinkOptions = {
   // A paired runtime's token auth carries its capabilities too; a phone's stays the exact v2 key set.
   v2TokenCapabilities?: boolean
   desktopPublicKeyB64: string
+  onReadyAccepted?: () => void
   onAuthenticated: () => void
   onText: (plaintext: string) => void
   onBinary: (plaintext: Uint8Array) => void
@@ -77,6 +84,12 @@ export class RelayE2eeLink {
         queueMicrotask(handle)
       }
     }
+    const upgradeHeaders: Record<string, string> = {
+      [RELAY_PHONE_AUTH_HEADER]: encodeRelayPhoneAuthHeader(options.credential),
+      [RELAY_PHONE_E2EE_HELLO_HEADER]: toBase64Url(
+        platform.primitives.encodeBase64(new TextEncoder().encode(handshake.helloText()))
+      )
+    }
     this.socket = platform.createSocket(
       relayConnectWebSocketUrl(options.endpoint.cellUrl, options.endpoint.relayHostId),
       {
@@ -91,8 +104,15 @@ export class RelayE2eeLink {
             }
           }),
         onClose: (code, reason) => wired(() => this.handleClose(code, reason))
-      }
+      },
+      upgradeHeaders
     )
+    // Overlap Curve25519 ECDH with the OS TCP/TLS handshake so acceptReady() only runs HKDF.
+    queueMicrotask(() => {
+      if (!this.closed) {
+        handshake.precomputeSharedSecret?.()
+      }
+    })
     this.channel = new PairedE2EEV2PhysicalChannel({
       handshake,
       socket: this.socket,
@@ -100,6 +120,7 @@ export class RelayE2eeLink {
       clientCapabilities: options.clientCapabilities,
       decodeBinary: platform.decodeBinary,
       inflateFrame: platform.inflateFrame,
+      onReadyAccepted: options.onReadyAccepted,
       onAuthenticated: () => {
         platform.latchHostToE2EEV2?.(options.desktopPublicKeyB64)
         options.onAuthenticated()
@@ -113,6 +134,10 @@ export class RelayE2eeLink {
 
   sendText(plaintext: string): boolean {
     return !this.closed && this.channel.sendText(plaintext)
+  }
+
+  sendEarlyText(plaintext: string): boolean {
+    return !this.closed && this.channel.sendEarlyText(plaintext)
   }
 
   sendBinary(plaintext: Uint8Array): boolean {
@@ -149,18 +174,21 @@ export class RelayE2eeLink {
     if (this.closed) {
       return
     }
-    try {
-      this.socket.send(
-        JSON.stringify({
-          type: 'relay-auth',
-          v: 1,
-          mode: 'connect',
-          credential: this.options.credential
-        })
-      )
-    } catch (error) {
-      this.fail(asError(error))
-      return
+    // Always send relay-auth for older relays that ignore Authorization header auth; new relays drop this single redundant frame.
+    if (!this.outerReady) {
+      try {
+        this.socket.send(
+          JSON.stringify({
+            type: 'relay-auth',
+            v: 1,
+            mode: 'connect',
+            credential: this.options.credential
+          })
+        )
+      } catch (error) {
+        this.fail(asError(error))
+        return
+      }
     }
     this.options.onOpen?.()
   }
@@ -223,8 +251,8 @@ export class RelayE2eeLink {
     }
     this.outerReady = true
     this.options.onHello?.(parsed.data)
-    // onHello may refuse this hello by closing the link.
-    if (!this.closed) {
+    // onHello may refuse this hello by closing the link; skip duplicate e2ee_hello if the relay already forwarded it.
+    if (!this.closed && !parsed.data.e2eeHelloForwarded) {
       this.channel.start()
     }
   }
@@ -239,6 +267,10 @@ export class RelayE2eeLink {
     this.socket.close()
     this.options.onError(error)
   }
+}
+
+function toBase64Url(base64: string): string {
+  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
 }
 
 function asError(error: unknown): Error {

@@ -223,7 +223,7 @@ export type TerminalTopologyCommitContext = {
     domain: 'workspaceSession' | 'workspaceSessionsByHostId' | 'ui' | 'sshRemotePtyLeases'
   ) => void
   /** Omitted when commits do not change in-memory editor views. */
-  editorViews?: Pick<StoreRuntimeState, 'layoutEditorViews'>
+  editorViews?: Pick<StoreRuntimeState, 'heldLayouts'>
 }
 
 export function topologyCommitContext({
@@ -231,7 +231,7 @@ export function topologyCommitContext({
   sessions
 }: {
   runtime: Pick<StoreRuntimeState, 'state' | 'dirtyProfileStateDomains'> &
-    Partial<Pick<StoreRuntimeState, 'layoutEditorViews'>>
+    Partial<Pick<StoreRuntimeState, 'heldLayouts'>>
   sessions: Pick<
     SessionHostPartitionOperations,
     'getAllWorkspaceSessionPartitionIds' | 'getWorkspaceSession'
@@ -242,9 +242,7 @@ export function topologyCommitContext({
     hostIds: () => sessions.getAllWorkspaceSessionPartitionIds(),
     getSession: (hostId) => sessions.getWorkspaceSession(hostId),
     markDirty: (domain) => runtime.dirtyProfileStateDomains?.add(domain),
-    ...(runtime.layoutEditorViews
-      ? { editorViews: { layoutEditorViews: runtime.layoutEditorViews } }
-      : {})
+    ...(runtime.heldLayouts ? { editorViews: { heldLayouts: runtime.heldLayouts } } : {})
   }
 }
 

@@ -31,7 +31,7 @@ import {
 } from './host-direct-endpoint-follower'
 
 type EndpointLifecycle = {
-  setForeground(foreground: boolean): void
+  setForeground(foreground: boolean, fromBackground?: boolean): void
   setHeld?(held: boolean): void
   demand?(): void
   nudge(reason: ForegroundNudgeReason): void
@@ -97,12 +97,12 @@ export function startMobileEndpointLifecycle(
   }
 
   return {
-    setForeground(next) {
+    setForeground(next, fromBackground) {
       foreground = next
       if (!next) {
         directEndpoints.cancel()
       }
-      owner.setForeground(next)
+      owner.setForeground(next, fromBackground)
     },
     demand() {
       owner.demand?.()

@@ -3,6 +3,7 @@ import {
   resolveTabListTarget
 } from '../../../session-tabs/person/person-workspace-target'
 import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -188,7 +189,7 @@ export const TERMINAL_QUERY_METHODS = [
       agentStatus: await runtime.getTerminalAgentStatus(params.terminal)
     })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.rename',
     permission: 'workspace',
     share: 'not-shared',
@@ -197,7 +198,7 @@ export const TERMINAL_QUERY_METHODS = [
       rename: await runtime.renameTerminal(params.terminal, params.title || null)
     })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.setPaneTitle',
     permission: 'workspace',
     share: 'not-shared',
