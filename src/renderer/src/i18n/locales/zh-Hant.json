@@ -1932,7 +1932,9 @@
       "teamDisabled": "你的團隊已關閉代理程式使用瀏覽器的功能。"
     },
     "artifacts": {
-      "teamDisabled": "你的團隊已關閉成品分享。"
+      "teamDisabled": "你的團隊已關閉成品分享。",
+      "hostReadFailed": "無法從 {{host}} 載入成品發布設定。",
+      "hostUnsupported": "{{host}} 無法發布成品。"
     },
     "mcpServers": {
       "custom": {
