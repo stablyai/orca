@@ -62,9 +62,12 @@ export function SlackConfigTokenForm({
   // Counts clipboard reads, so one still pending when a later one starts, a token is sent, or the
   // form closes, is dropped.
   const reads = useRef(0)
-  const send = (value: string): void => {
+  const cancelClipboardRead = (): void => {
     awaitingCopy.current = false
     reads.current++
+  }
+  const send = (value: string): void => {
+    cancelClipboardRead()
     setAccessPasted(false)
     setToken('')
     onSubmit(value)
@@ -222,7 +225,14 @@ export function SlackConfigTokenForm({
       {inlineSubmit ? null : (
         <DialogFooter>
           {onCancel ? (
-            <Button type="button" variant="outline" onClick={onCancel}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                cancelClipboardRead()
+                onCancel()
+              }}
+            >
               {t('bots.slack.setup.cancel', 'Cancel')}
             </Button>
           ) : null}
