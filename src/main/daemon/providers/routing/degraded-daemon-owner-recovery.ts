@@ -7,17 +7,15 @@ import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
 export class DegradedDaemonOwnerRecovery {
   private readonly attachResolver: DaemonSessionOwnerResolver<IPtyProvider>
   private readonly livenessResolver: DaemonSessionOwnerResolver<DaemonPtyAdapter>
-  private readonly daemonAdapters: DaemonPtyAdapter[]
 
   constructor(
     providers: readonly IPtyProvider[],
-    daemonAdapters: readonly DaemonPtyAdapter[],
+    private readonly daemonAdapters: readonly DaemonPtyAdapter[],
     private readonly routes: Map<string, IPtyProvider>,
     private readonly spawnFresh: (opts: PtySpawnOptions) => Promise<PtySpawnResult>
   ) {
-    this.daemonAdapters = [...daemonAdapters]
     this.attachResolver = new DaemonSessionOwnerResolver(providers, routes)
-    this.livenessResolver = new DaemonSessionOwnerResolver(this.daemonAdapters, routes)
+    this.livenessResolver = new DaemonSessionOwnerResolver(daemonAdapters, routes)
   }
 
   resolveFencedOwner = (id: string, incarnationId: string) =>
@@ -74,15 +72,9 @@ export class DegradedDaemonOwnerRecovery {
   }> {
     const alive: string[] = []
     const killed: string[] = []
-    const reconciled = new Map<DaemonPtyAdapter, { alive: string[]; killed: string[] }>()
-    for (const adapter of this.daemonAdapters.slice()) {
-      reconciled.set(adapter, await adapter.reconcileOnStartup(validWorktreeIds))
-    }
     const aliveProviders = new Map<string, Set<DaemonPtyAdapter>>()
-    for (const [adapter, result] of reconciled) {
-      if (!this.daemonAdapters.includes(adapter) || adapter.hasRetiredForIdle?.() === true) {
-        continue
-      }
+    for (const adapter of this.daemonAdapters) {
+      const result = await adapter.reconcileOnStartup(validWorktreeIds)
       for (const id of result.alive) {
         alive.push(id)
         const providers = aliveProviders.get(id) ?? new Set<DaemonPtyAdapter>()
@@ -110,25 +102,21 @@ export class DegradedDaemonOwnerRecovery {
     }
   }
 
-  forgetRoute(sessionId: string, provider?: IPtyProvider): void {
-    if (provider && this.routes.get(sessionId) !== provider) {
-      return
-    }
+  forgetRoute(sessionId: string): void {
     this.attachResolver.forgetRoute(sessionId)
     this.livenessResolver.forgetRoute(sessionId)
   }
 
-  invalidateAdapter(adapter: DaemonPtyAdapter): void {
-    this.attachResolver.invalidateProvider(adapter)
-    this.livenessResolver.invalidateProvider(adapter)
-  }
-
-  dropDaemonAdapter(adapter: DaemonPtyAdapter): void {
-    const index = this.daemonAdapters.indexOf(adapter)
-    if (index !== -1) {
-      this.daemonAdapters.splice(index, 1)
-    }
-    this.attachResolver.dropProvider(adapter)
-    this.livenessResolver.dropProvider(adapter)
+  subscribeIdentityChanges(): (() => void)[] {
+    return this.daemonAdapters.flatMap((adapter) =>
+      typeof adapter.onDaemonIdentityChanged === 'function'
+        ? [
+            adapter.onDaemonIdentityChanged(() => {
+              this.attachResolver.invalidateProvider(adapter)
+              this.livenessResolver.invalidateProvider(adapter)
+            })
+          ]
+        : []
+    )
   }
 }

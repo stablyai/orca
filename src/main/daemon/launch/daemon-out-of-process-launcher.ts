@@ -172,6 +172,7 @@ export function createOutOfProcessLauncher(
           (appImage ? appImageDaemonIdentityPath(appImage) : entryPath),
         recoveryDeadlineMs,
         attributedReason,
+        adoptedIdentity: adoptionClient?.getDaemonIdentity(),
         releaseAdoptionClient,
         preserveDaemon,
         launchNonce

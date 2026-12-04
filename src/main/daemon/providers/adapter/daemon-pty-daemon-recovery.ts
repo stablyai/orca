@@ -2,7 +2,7 @@ import { emitPtyListeners } from './daemon-pty-listener-emission'
 import { existsSync } from 'node:fs'
 import { getMacDaemonSystemResolverHealth } from '../../health/daemon-health'
 import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-attribution'
-import { isDaemonStaleForCurrentBundle } from '../../launch/daemon-bundle-staleness'
+import { requestStaleBundleRetirement } from '../../launch/daemon-bundle-staleness'
 import {
   isDaemonGoneError,
   isUnknownRequestTypeError
@@ -197,50 +197,50 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
 
   /** Replace a stale packaged daemon only after its live sessions drain. */
   protected async replaceStaleBundleDaemonBeforeNewPty(): Promise<void> {
-    if (!this.respawnFn || !this.runtimeDir || !this.packagedAppVersion) {
+    if (this.staleBundleReplacementPromise) {
+      return this.staleBundleReplacementPromise
+    }
+    if (
+      !this.respawnFn ||
+      !this.runtimeDir ||
+      !this.packagedAppVersion ||
+      this.activeSessionIds.size > 0 ||
+      this.client.getDaemonIdentity()?.appVersion === this.packagedAppVersion
+    ) {
       return
     }
-    if (!this.staleBundleReplacementPromise) {
-      this.staleBundleReplacementPromise = this.replaceStaleBundleDaemonOnce(
-        this.runtimeDir,
-        this.packagedAppVersion
-      ).finally(() => {
-        this.staleBundleReplacementPromise = null
-      })
-    }
-    await this.staleBundleReplacementPromise
+    this.staleBundleReplacementPromise = this.replaceStaleBundleDaemonOnce(
+      this.runtimeDir,
+      this.packagedAppVersion
+    ).finally(() => {
+      this.staleBundleReplacementPromise = null
+    })
+    return this.staleBundleReplacementPromise
   }
 
   protected async replaceStaleBundleDaemonOnce(
     runtimeDir: string,
     packagedAppVersion: string
   ): Promise<void> {
-    const stale = await isDaemonStaleForCurrentBundle(
+    const retirement = await requestStaleBundleRetirement({
+      client: this.client,
       runtimeDir,
-      this.socketPath,
-      this.tokenPath,
-      packagedAppVersion,
-      this.protocolVersion
-    )
-    if (!stale) {
+      socketPath: this.socketPath,
+      tokenPath: this.tokenPath,
+      protocolVersion: this.protocolVersion,
+      currentVersion: packagedAppVersion,
+      ensureConnected: () => this.ensureConnected(),
+      hasLiveSessions: () => this.activeSessionIds.size > 0
+    })
+    if (retirement === 'preserved') {
       return
     }
-
-    const daemonLiveSessionCount = await this.getDaemonLiveSessionCount()
-    const liveSessionCount = Math.max(this.activeSessionIds.size, daemonLiveSessionCount ?? 0)
-    if (daemonLiveSessionCount === null || liveSessionCount > 0) {
-      console.warn(
-        daemonLiveSessionCount === null
-          ? '[daemon] Packaged daemon is stale - preserving it because live session state could not be verified'
-          : `[daemon] Packaged daemon is stale - preserving it because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
-      )
-      return
+    if (retirement === 'retiring') {
+      this.fanoutSyntheticExits(-1)
     }
-
-    this.fanoutSyntheticExits(-1)
     if (!this.respawnPromise) {
       this.respawnPromise = this.doRespawn(
-        '[daemon] Packaged daemon is stale - respawning from the current app bundle',
+        '[daemon] Rechecking ownership after a stale terminal host retirement request',
         'stale_bundle'
       ).finally(() => {
         this.respawnPromise = null

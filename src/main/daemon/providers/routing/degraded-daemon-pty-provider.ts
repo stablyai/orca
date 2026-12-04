@@ -24,7 +24,6 @@ import {
 } from './degraded-daemon-session-routing'
 import { DegradedDaemonFreshSpawnRouter } from './degraded-daemon-fresh-spawn-routing'
 import { DegradedDaemonOwnerRecovery } from './degraded-daemon-owner-recovery'
-import { DegradedDaemonSubscriptions } from './degraded-daemon-subscriptions'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export class DegradedDaemonPtyProvider implements IPtyProvider {
@@ -37,7 +36,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   private sessionProviders = new Map<string, IPtyProvider>()
   private freshSpawns: DegradedDaemonFreshSpawnRouter
   private ownerRecovery: DegradedDaemonOwnerRecovery
-  private readonly providerSubscriptions: DegradedDaemonSubscriptions
+  private unsubscribers: (() => void)[] = []
   private readonly listeners = new DegradedDaemonListeners()
 
   constructor(opts: {
@@ -47,8 +46,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     probeCurrentDaemonSpawn?: () => Promise<boolean>
   }) {
     this.current = opts.current
-    // Drop generations that finished retiring during an async restart handoff before mounting them.
-    this.legacy = opts.legacy.filter((adapter) => adapter.hasRetiredForIdle?.() !== true)
+    this.legacy = opts.legacy
     this.fallback = opts.fallback
     this.freshSpawns = new DegradedDaemonFreshSpawnRouter(
       opts.current,
@@ -62,20 +60,22 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       this.sessionProviders,
       (spawnOpts) => this.freshSpawns.spawn(spawnOpts)
     )
-    this.providerSubscriptions = new DegradedDaemonSubscriptions(
-      this.current,
-      this.legacy,
-      this.fallback,
-      this.sessionProviders,
-      this.ownerRecovery,
-      {
-        onData: (payload) => this.listeners.emitData(payload),
-        onExit: (payload) => this.listeners.emitExit(payload)
-      }
-    )
+
+    for (const provider of this.allProviders()) {
+      this.unsubscribers.push(
+        provider.onData((payload) => this.listeners.emitData(payload)),
+        provider.onExit((payload) => {
+          this.ownerRecovery.forgetRoute(payload.id)
+          this.listeners.emitExit(payload)
+        })
+      )
+    }
+    this.unsubscribers.push(...this.ownerRecovery.subscribeIdentityChanges())
   }
 
-  discoverDaemonSessions = (): Promise<void> => this.providerSubscriptions.discoverSessions()
+  async discoverDaemonSessions(): Promise<void> {
+    await this.ownerRecovery.discoverRoutes()
+  }
 
   get routesFreshSpawnsToLocalProvider(): true | undefined {
     return this.freshSpawns.routesToFallback
@@ -89,8 +89,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   canProvideAuthoritativeBufferSnapshot = (id: string): boolean =>
     this.freshSpawns.canProvideSnapshot(id)
 
-  spawn = (opts: PtySpawnOptions): Promise<PtySpawnResult> =>
-    this.providerSubscriptions.runSpawn(() => this.ownerRecovery.spawn(opts))
+  spawn = (opts: PtySpawnOptions): Promise<PtySpawnResult> => this.ownerRecovery.spawn(opts)
 
   attach = (id: string): ReturnType<IPtyProvider['attach']> =>
     attachDaemonOwnedSession(this.providerFor(id), this.fallback, id)
@@ -147,11 +146,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     this.providerFor(id).setPtyBackgrounded?.(id, background)
   }
 
-  async shutdown(id: string, opts: Parameters<IPtyProvider['shutdown']>[1]): Promise<void> {
-    const owner = this.providerFor(id)
-    await shutdownRoutedDegradedSession(id, opts, owner, this.sessionProviders)
-    this.providerSubscriptions.noteSessionShutdown(owner, opts.keepHistory)
-  }
+  shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
+    shutdownRoutedDegradedSession(id, opts, this.providerFor(id), this.sessionProviders)
 
   async sendSignal(id: string, signal: string): Promise<void> {
     await this.providerFor(id).sendSignal(id, signal)
@@ -266,9 +262,21 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   }
 
   onReplay(callback: (payload: { id: string; data: string }) => void): () => void {
-    return this.providerSubscriptions.track(
-      combineUnsubscribes(this.allProviders().map((provider) => provider.onReplay(callback)))
-    )
+    const unsubscribes = this.allProviders().map((provider) => provider.onReplay(callback))
+    let active = true
+    const trackedUnsubscribe = (): void => {
+      if (!active) {
+        return
+      }
+      active = false
+      const idx = this.unsubscribers.indexOf(trackedUnsubscribe)
+      if (idx !== -1) {
+        this.unsubscribers.splice(idx, 1)
+      }
+      combineUnsubscribes(unsubscribes)()
+    }
+    this.unsubscribers.push(trackedUnsubscribe)
+    return trackedUnsubscribe
   }
 
   onExit = (callback: Parameters<IPtyProvider['onExit']>[0]): (() => void) =>
@@ -286,10 +294,12 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     )
   }
 
-  reconcileOnStartup = (
-    validWorktreeIds: Set<string>
-  ): Promise<{ alive: string[]; killed: string[] }> =>
-    this.providerSubscriptions.reconcileOnStartup(validWorktreeIds)
+  async reconcileOnStartup(validWorktreeIds: Set<string>): Promise<{
+    alive: string[]
+    killed: string[]
+  }> {
+    return await this.ownerRecovery.reconcileOnStartup(validWorktreeIds)
+  }
 
   dispose(): void {
     this.disposeProviderOnly()
@@ -298,7 +308,9 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     }
   }
 
-  disposeProviderOnly = (): void => this.providerSubscriptions.dispose()
+  disposeProviderOnly(): void {
+    combineUnsubscribes(this.unsubscribers.splice(0))()
+  }
 
   async shutdownFallbackSessions(): Promise<number> {
     return shutdownDegradedFallbackSessions(this.sessionProviders, this.fallback)

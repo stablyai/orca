@@ -1,7 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { getDaemonPidPath } from './daemon-spawner'
 import { readVerifiedDaemonPid } from '../endpoint/identity/daemon-pid-identity'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import type { DaemonClient } from '../transport/client/daemon-client'
+import type { ShutdownIfIdleResult } from '../protocol/daemon-rpc-contract'
 
 let cachedDaemonBundleStaleness: {
   key: string
@@ -23,7 +25,7 @@ export async function isDaemonStaleForCurrentBundle(
       tokenPath,
       currentAppVersion,
       protocolVersion,
-      readFileSync(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
+      await readFile(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
     ])
   } catch {
     // Retry the verified read below so a transient PID-file race does not become sticky.
@@ -63,4 +65,43 @@ export async function isDaemonStaleForCurrentBundle(
     cachedDaemonBundleStaleness = null
   }
   return stale ?? false
+}
+
+export async function requestStaleBundleRetirement(options: {
+  client: DaemonClient
+  runtimeDir: string
+  socketPath: string
+  tokenPath: string
+  protocolVersion: number
+  currentVersion: string
+  ensureConnected: () => Promise<void>
+  hasLiveSessions: () => boolean
+}): Promise<'preserved' | 'retiring' | 'unverifiable'> {
+  const { client, runtimeDir, socketPath, tokenPath, protocolVersion, currentVersion } = options
+  const appVersion = client.getDaemonIdentity()?.appVersion
+  const stale =
+    appVersion === undefined
+      ? await isDaemonStaleForCurrentBundle(
+          runtimeDir,
+          socketPath,
+          tokenPath,
+          currentVersion,
+          protocolVersion
+        )
+      : appVersion !== currentVersion
+  if (!stale) {
+    return 'preserved'
+  }
+
+  try {
+    await options.ensureConnected()
+    if (options.hasLiveSessions() || client.getDaemonIdentity()?.appVersion === currentVersion) {
+      return 'preserved'
+    }
+    const result = await client.request<ShutdownIfIdleResult>('shutdownIfIdle', undefined)
+    return result.retiring ? 'retiring' : 'preserved'
+  } catch {
+    // The reply can disappear after the host has started shutting down.
+    return 'unverifiable'
+  }
 }

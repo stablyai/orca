@@ -7,6 +7,7 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 import { ProviderRelay } from '../../provider-relay/provider-relay'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
+import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import type { ProviderRelayListResult } from '../../protocol/daemon-provider-relay-protocol'
 import type { ListSessionsResult, ShutdownIfIdleResult } from '../../protocol/daemon-rpc-contract'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
@@ -54,6 +55,22 @@ afterEach(async () => {
 })
 
 describe.skipIf(process.platform === 'win32')('daemon retirement receipts and relay counts', () => {
+  it('does not retire a successor that published after the stale owner was observed', async () => {
+    const fixture = await daemon()
+    const successor = await fixture.start()
+    const identity = successor.client.getDaemonIdentity()!
+    successor.client.disconnect()
+
+    const result = await cleanupDaemonForProtocol(fixture.dir, PROTOCOL_VERSION, undefined, {
+      idleOnly: true,
+      expectedIdleOwner: { ...identity, launchNonce: 'outgoing-incarnation' }
+    })
+
+    expect(result.cleaned).toBe(false)
+    await successor.client.ensureConnected()
+    expect(successor.client.getDaemonIdentity()?.launchNonce).toBe(identity.launchNonce)
+  })
+
   it('closes a fixture that fails after its adapter authenticates', async () => {
     const current = await (await daemon()).start()
     const sibling = await daemon(PROTOCOL_VERSION - 1)
