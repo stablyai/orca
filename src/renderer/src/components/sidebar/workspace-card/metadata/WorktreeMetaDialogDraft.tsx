@@ -101,6 +101,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     Boolean(initial.comment.trim()) || focusField === 'comment'
   )
   const [saving, setSaving] = useState(false)
+  const [iconConverting, setIconConverting] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [dialogElement, setDialogElement] = useState<HTMLElement | null>(null)
   const displayNameInputRef = useRef<HTMLInputElement>(null)
@@ -111,7 +112,8 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const commentIme = useImeEnterGestureOwnership()
 
   const handleSave = async (): Promise<void> => {
-    if (!worktreeId || !worktree || saving) {
+    // Wait out a pending icon conversion: closing now would unmount the field and drop the icon.
+    if (!worktreeId || !worktree || saving || iconConverting) {
       return
     }
     setSaving(true)
@@ -182,14 +184,13 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     <Dialog
       open={isOpen}
       onOpenChange={(open) => {
-        if (!open && !saving) {
+        if (!open && !saving && !iconConverting) {
           closeModal()
         }
       }}
     >
       <DialogContent
         ref={setDialogElement}
-        data-project-icon-paste=""
         className="max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-[640px]"
         onEscapeKeyDown={(event) => {
           const search = linkInputRef.current
@@ -235,7 +236,13 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
             portalContainer={dialogElement}
             value={displayNameInput}
           />
-          {repo ? <WorktreeProjectIconField repo={repo} disabled={saving} /> : null}
+          {repo ? (
+            <WorktreeProjectIconField
+              repo={repo}
+              disabled={saving}
+              onBusyChange={setIconConverting}
+            />
+          ) : null}
           <WorktreeLinkedItemsField
             key={`${worktreeId}:${isOpen}`}
             items={items}
@@ -359,10 +366,19 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
             <p className="mr-auto text-xs text-muted-foreground">
               {t('workspace.links.saveHint', 'Changes apply when you save')}
             </p>
-            <Button variant="ghost" size="sm" disabled={saving} onClick={closeModal}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={saving || iconConverting}
+              onClick={closeModal}
+            >
               {t('auto.components.sidebar.WorktreeMetaDialog.3db0a2a593', 'Cancel')}
             </Button>
-            <Button size="sm" onClick={handleSave} disabled={!worktreeId || !worktree || saving}>
+            <Button
+              size="sm"
+              onClick={handleSave}
+              disabled={!worktreeId || !worktree || saving || iconConverting}
+            >
               {saving
                 ? t('auto.components.sidebar.WorktreeMetaDialog.61d6f612cf', 'Saving...')
                 : t('auto.components.sidebar.WorktreeMetaDialog.2174f17011', 'Save')}

@@ -8,9 +8,14 @@ import { REPOSITORY_ICON_IMAGE_TYPES, repositoryIconFromImage } from './reposito
 
 export function RepositoryIconImageInput({
   disabled = false,
+  iconRevision = '',
+  onBusyChange,
   onImage
 }: {
   disabled?: boolean
+  /** Changes when the project's icon was changed by a choice other than this input. */
+  iconRevision?: string
+  onBusyChange?: (busy: boolean) => void
   onImage: (icon: RepoIcon) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -21,31 +26,63 @@ export function RepositoryIconImageInput({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
 
+  const onBusyChangeRef = useRef(onBusyChange)
+  useEffect(() => {
+    onBusyChangeRef.current = onBusyChange
+  })
+  const reportBusy = (value: boolean): void => {
+    onBusyChangeRef.current?.(value)
+  }
+  useEffect(
+    () => () => {
+      if (busyRef.current) {
+        onBusyChangeRef.current?.(false)
+      }
+    },
+    []
+  )
+
+  // A changed icon means a newer choice (Reset, emoji, ...) won; drop the pending image.
+  const pendingRef = useRef(0)
+  const revisionRef = useRef(iconRevision)
+  useEffect(() => {
+    if (revisionRef.current !== iconRevision) {
+      revisionRef.current = iconRevision
+      pendingRef.current = 0
+    }
+  }, [iconRevision])
+
   const take = (file: File): void => {
     if (disabled || busyRef.current) {
       return
     }
+    const pending = ++pendingRef.current
     busyRef.current = true
     setBusy(true)
+    reportBusy(true)
     setError(false)
     void repositoryIconFromImage(file)
       .then(async (icon) => {
-        if (mounted.current) {
+        if (mounted.current && pendingRef.current === pending) {
           const saved = await onImage(icon)
-          if (mounted.current && !saved) {
+          if (mounted.current && pendingRef.current === pending && !saved) {
             setError(true)
           }
         }
       })
       .catch(() => {
-        if (mounted.current) {
+        if (mounted.current && pendingRef.current === pending) {
           setError(true)
         }
       })
       .finally(() => {
+        if (pendingRef.current === pending) {
+          pendingRef.current = 0
+        }
         busyRef.current = false
         if (mounted.current) {
           setBusy(false)
+          reportBusy(false)
         }
       })
   }

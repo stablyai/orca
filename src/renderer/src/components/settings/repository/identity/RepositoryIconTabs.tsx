@@ -23,6 +23,8 @@ type RepositoryIconTabsProps = {
   initialTab: 'letters' | 'avatar' | 'icon' | 'emoji'
   /** The monogram editor, shared with the sidebar project card. */
   lettersPanel: React.ReactNode
+  /** Changes when the project's icon was changed outside the image input, invalidating its upload. */
+  iconRevision: string
   selectedLucideName: string | null
   selectedEmoji: string
   loadingGitHub: boolean
@@ -33,6 +35,7 @@ type RepositoryIconTabsProps = {
 export function RepositoryIconTabs({
   initialTab,
   lettersPanel,
+  iconRevision,
   selectedLucideName,
   selectedEmoji,
   loadingGitHub,
@@ -83,7 +86,7 @@ export function RepositoryIconTabs({
             "Used by default — GitHub always provides one, even when the owner hasn't set a custom image."
           )}
         </p>
-        <RepositoryIconImageInput onImage={onSetIcon} />
+        <RepositoryIconImageInput iconRevision={iconRevision} onImage={onSetIcon} />
         <div className="flex gap-2">
           <Input
             value={website}

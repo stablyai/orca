@@ -12,6 +12,26 @@ export type RepoIcon =
 export const MAX_REPO_ICON_UPLOAD_BYTES = 256 * 1024
 export const MAX_REPO_ICON_DATA_URL_LENGTH = 400 * 1024
 
+/**
+ * Cheap stable identity of a chosen icon, so a pending image upload can tell that a newer
+ * choice (Reset, emoji, ...) happened and should win. Image src length stands in for content.
+ */
+export function repoIconChoiceKey(icon: RepoIcon | null | undefined): string {
+  if (!icon) {
+    return ''
+  }
+  switch (icon.type) {
+    case 'image':
+      return `image\0${icon.source}\0${icon.src.length}\0${icon.label ?? ''}`
+    case 'letters':
+      return `letters\0${icon.text}`
+    case 'emoji':
+      return `emoji\0${icon.emoji}`
+    case 'lucide':
+      return `lucide\0${icon.name}`
+  }
+}
+
 const LUCIDE_ICON_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9]*$/
 const isRepoIconImageSource = (value: string): value is RepoIconImageSource =>
   value === 'upload' || value === 'file' || value === 'favicon' || value === 'github'

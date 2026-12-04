@@ -2,21 +2,25 @@ import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { RepoMarkTile, useRepoMarkAppearance } from '@/components/repo/RepoMark'
 import { RepositoryIconImageInput } from '@/components/settings/repository/identity/RepositoryIconImageInput'
+import { repoIconChoiceKey } from '../../../../../../shared/repository/appearance/repo-icon'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 export function WorktreeProjectIconField({
   repo,
-  disabled
+  disabled,
+  onBusyChange
 }: {
   repo: Repo
   disabled: boolean
+  onBusyChange?: (busy: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const appearance = useRepoMarkAppearance(repo)
   const updateRepo = useAppStore((state) => state.updateRepo)
   return (
-    <div className="space-y-2">
+    // Scoped paste host, so an image paste in the notes textarea cannot set the project icon.
+    <div className="space-y-2" data-project-icon-paste="">
       <div className="flex items-center gap-2.5">
         <RepoMarkTile appearance={appearance} />
         <div className="min-w-0">
@@ -33,6 +37,8 @@ export function WorktreeProjectIconField({
       </div>
       <RepositoryIconImageInput
         disabled={disabled}
+        iconRevision={repoIconChoiceKey(repo.repoIcon)}
+        onBusyChange={onBusyChange}
         onImage={(repoIcon) =>
           updateRepo(repo.id, { repoIcon }, { hostId: getRepoExecutionHostId(repo) })
         }

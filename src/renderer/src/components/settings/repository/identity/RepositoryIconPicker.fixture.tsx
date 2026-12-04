@@ -10,7 +10,7 @@ const worktree = makeWorktree('field-notes', 'Field Notes main', { repoId: repo.
 const updateRepo: AppState['updateRepo'] = async (id, updates) => {
   useAppStore.setState((state) => ({
     repos: state.repos.map((project) =>
-      project.id === id ? { ...project, repoIcon: updates.repoIcon } : project
+      project.id === id ? Object.assign({}, project, updates) : project
     )
   }))
   return true
