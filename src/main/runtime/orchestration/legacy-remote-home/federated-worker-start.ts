@@ -21,7 +21,7 @@ import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orches
 import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { resolveFederatedWorkerStartBudgets } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
 import { refuseChatOnRemoteAttachment } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-remote-surface'
-import { resolveDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-creator'
+import { startingDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
   isReadyRemoteFederatedWorkerStartReceipt,
   parseRemoteFederatedWorkerStartReceipt
@@ -126,7 +126,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const creationSetupSource = params.setup ? 'explicit_request' : 'orchestration_default'
   const runId = args.bindRunId()
   const started = db.createStartingWorkerDispatch({
-    creator: resolveDispatchCreator(runtime, params.from, args.callerSession),
+    creator: startingDispatchCreator(runtime, params.from, args.callerSession, args.callerScope),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     taskId: task?.id,
     taskSpec: params.spec,

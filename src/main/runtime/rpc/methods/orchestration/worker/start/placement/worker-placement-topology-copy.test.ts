@@ -31,7 +31,8 @@ function startWorker(launchPreferences: { model: string; agentCopy?: string }) {
     dispatchId: 'ctx_1',
     parentPermission: undefined,
     launchPreferences,
-    effects: []
+    effects: [],
+    person: 'no-one'
   })
 }
 

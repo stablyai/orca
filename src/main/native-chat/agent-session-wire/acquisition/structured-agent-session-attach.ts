@@ -63,6 +63,8 @@ export type AgentSessionAttachParams = {
   options?: Readonly<Record<string, string>>
   /** Exclude tab placement from conversation identity/fingerprints. */
   surfaceTabId?: string
+  /** False: the new chat's tab is a teammate's own, so it founds no host tab row. */
+  hostTab?: false
   launchArgs?: string[]
   /** Host-only: the named agent copy a new chat runs as. */
   agentCopy?: string
@@ -223,6 +225,7 @@ export function reserveRequestFor(input: {
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId
       ? { surfaceTabId: params.surfaceTabId }
       : {}),
+    ...(params.hostTab === false ? { hostTab: false as const } : {}),
     ...(authority.launchArgs ? { launchArgs: authority.launchArgs } : {}),
     ...(params.agentCopy ? { agentCopy: params.agentCopy } : {}),
     ...(authority.launchEnv ? { launchEnv: authority.launchEnv } : {}),

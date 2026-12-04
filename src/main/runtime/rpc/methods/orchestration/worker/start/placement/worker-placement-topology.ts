@@ -1,4 +1,9 @@
+import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import {
+  homeTabListOf,
+  type NewChatTabPerson
+} from '../../../../../../../bots/team-share/teammate-rules'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   narrowStructuredLaunchSeedOptions,
@@ -81,8 +86,20 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   onStartupPromptCarry?: (carried: boolean) => void
   taskId: string
   effects: WorkerEffect[]
+  /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
+  person: NewChatTabPerson
 }): Promise<RuntimeTerminalCreate> {
+  // A terminal is its tab. The owner's work always names him, so no one here is a starter who is no
+  // teammate of this agent (or a worker chat with no Run): their terminal has nowhere to open.
+  if (args.person === 'no-one') {
+    throw new OrchestrationError(
+      'worker_starter_unknown',
+      "This worker's starter doesn't share this agent, so Orca can't open its terminal in the agent's Home. Start it from a chat or terminal of someone the agent is shared with."
+    )
+  }
+  const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
   const terminal = await args.runtime.createTerminal(`id:${args.worktreeId}`, {
+    ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
     launchSource: 'orchestration',
@@ -115,6 +132,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
+  person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
@@ -150,6 +168,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     worktreeId: args.worktreeId,
     agent: args.agent,
     dispatchId: args.dispatchId,
+    person: args.person,
     ...(options ? { options } : {}),
     ...(args.launchPreferences?.agentCopy ? { agentCopy: args.launchPreferences.agentCopy } : {})
   })
