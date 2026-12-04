@@ -61,12 +61,13 @@ export function createReadOwnerTransport(
       subscribeRetryNow: effects.subscribeRetryNow,
       applyRequests: apply,
       applyEvent: (event, options) => {
+        const precedingEpoch = getSnapshot().state.epoch
         const lostCommands =
           getSnapshot().state.commands != null && 'commands' in event && event.commands === null
         apply({ type: 'event', event, ...options })
         const snapshot = getSnapshot()
         if (event.type !== 'end' && snapshot.current) {
-          hydrate.save(snapshot.state)
+          hydrate.save(snapshot.state, precedingEpoch)
         }
         if (
           event.type !== 'end' &&

@@ -14,7 +14,7 @@ import {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   journalCacheKey,
-  readJournalWindow,
+  readJournalWindowSnapshot,
   saveJournalWindow
 } from './structured-session-journal-cache'
 
@@ -47,7 +47,10 @@ function watchHost(
       feed.getSnapshot().get(sessionId)?.workspaceId === project &&
       !tabbed(sessionId, project) &&
       key === journalCacheKey(useAppStore.getState(), target, sessionId, project)
-    const base = await readJournalWindow(key, sessionId).catch(() => null)
+    const { page: base, checksum } = await readJournalWindowSnapshot(key, sessionId).catch(() => ({
+      page: null,
+      checksum: null
+    }))
     if (!valid()) {
       return
     }
@@ -102,7 +105,8 @@ function watchHost(
     } else {
       state = reduceStructuredAgentSession(state, { type: 'history-page', page })
     }
-    if ((await saveJournalWindow(key, state, 'prefetched')) && page.hasNewer && valid()) {
+    const saved = await saveJournalWindow(key, state, 'prefetched', { checksum })
+    if (valid() && (saved === false || (saved && page.hasNewer))) {
       pending.add(sessionId)
     }
   }

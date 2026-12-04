@@ -24,6 +24,10 @@ import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view
 
 type ObservedUsage = AgentSessionContextUsageObservation & { observedCursor: AgentJournalCursor }
 
+function usageEpochKey(key: string, epoch: string): string {
+  return JSON.stringify([key, epoch])
+}
+
 function isObservedUsage(value: unknown): value is ObservedUsage {
   return (
     !!value &&
@@ -51,16 +55,20 @@ export function useSessionContextUsage(
 ): StructuredAgentContextUsage | null {
   const rows = rowsBesideStreamedText(source.journalItems)
   const key = useAppStore((state) => journalCacheKey(state, target, sessionId))
-  const answered = support !== undefined
+  const epoch = cursor?.epoch
+  const answered =
+    support !== undefined &&
+    (!support?.observedCursor || !epoch || support.observedCursor.epoch === epoch)
   const [saved, setSaved] = useState<{ key: string; report: ObservedUsage } | null>(null)
   useEffect(() => {
-    if (!key || answered) {
+    if (!key || !epoch || answered) {
       return undefined
     }
     let active = true
-    void readJournalData('usage', key)
+    void readJournalData('usage', usageEpochKey(key, epoch))
+      .then((report) => report ?? readJournalData('usage', key))
       .then((report) => {
-        if (active && isObservedUsage(report)) {
+        if (active && isObservedUsage(report) && report.observedCursor.epoch === epoch) {
           setSaved({ key, report })
         }
       })
@@ -68,10 +76,11 @@ export function useSessionContextUsage(
     return () => {
       active = false
     }
-  }, [key, answered])
+  }, [key, epoch, answered])
   useEffect(() => {
     if (key && isObservedUsage(support)) {
-      void saveJournalData('usage', key, support, support.observedCursor).catch(() => {})
+      const storageKey = usageEpochKey(key, support.observedCursor.epoch)
+      void saveJournalData('usage', storageKey, support, support.observedCursor).catch(() => {})
     }
   }, [key, support])
   const restored =
@@ -81,10 +90,7 @@ export function useSessionContextUsage(
     saved.report.observedCursor.sequence === cursor.sequence
       ? saved.report
       : undefined
-  const facts = answered ? (support ?? undefined) : restored
-  const epoch = cursor?.epoch
-  const wholeJournal =
-    facts?.observedCursor && epoch && facts.observedCursor.epoch !== epoch ? undefined : facts
+  const wholeJournal = answered ? (support ?? undefined) : restored
   return useMemo(
     () =>
       selectStructuredAgentSessionContextUsage(rows, wholeJournal, epoch, source.liveContextUsage),

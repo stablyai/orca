@@ -22,6 +22,7 @@ import { isAdmissibleAgentJournalSubmission } from '../../../../../../../shared/
 
 let connect: (() => Promise<IDBDatabase>) | undefined
 type JournalStore = 'windows' | 'prefetched' | 'usage'
+type JournalWriteBase = { checksum: string | null; epoch?: string | null }
 function database() {
   connect ??= indexedDbConnection(indexedDB, 'orca-journal-windows-v1', 1, (db) => {
     for (const name of ['windows', 'usage']) {
@@ -80,53 +81,78 @@ async function digest(content: string): Promise<string> {
   return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('')
 }
 
+/** The committed checksum, false when another writer won, or null if the window cannot be stored. */
 export async function saveJournalWindow(
   key: string,
   state: StructuredAgentSessionState,
-  store: 'windows' | 'prefetched' = 'windows'
-): Promise<boolean> {
+  store: 'windows' | 'prefetched' = 'windows',
+  base?: JournalWriteBase
+): Promise<string | false | null> {
   const { cursor, items, submissions, hasOlder } = trimStructuredAgentSessionHistory(state)
   if (!cursor) {
-    return false
+    return null
   }
-  return saveJournalData(store, key, { cursor, items, submissions, hasOlder }, cursor)
+  return saveJournalData(store, key, { cursor, items, submissions, hasOlder }, cursor, base)
+}
+
+function checksumOf(record: unknown): string | null {
+  return record &&
+    typeof record === 'object' &&
+    'checksum' in record &&
+    typeof record.checksum === 'string'
+    ? record.checksum
+    : null
 }
 
 export async function saveJournalData(
   storeName: JournalStore,
   key: string,
   value: unknown,
-  cursor?: AgentJournalCursor
-): Promise<boolean> {
+  cursor?: AgentJournalCursor,
+  base?: JournalWriteBase
+): Promise<string | false | null> {
   const savedAt = performance.timeOrigin + performance.now()
   const body = JSON.stringify({ key, value })
   if (body.length > 4 * 1024 * 1024) {
-    return false
+    return null
   }
   const checksum = await digest(body)
   const store = storeName === 'prefetched' ? 'windows' : storeName
   const tx = (await database()).transaction(store, 'readwrite')
   const done = committedTransaction(tx)
   const windows = tx.objectStore(store)
+  let written = false
   const prior = windows.get(key)
   prior.onsuccess = () => {
     const previous: unknown = prior.result
+    if (base && checksumOf(previous) !== base.checksum) {
+      // Live snapshots can advance their known epoch; a fetched delta must keep its exact base.
+      const liveContinuation =
+        storeName === 'windows' &&
+        (!previous ||
+          (isAgentJournalCursor(previous) &&
+            (previous.epoch === cursor?.epoch || previous.epoch === base.epoch)))
+      if (!liveContinuation) {
+        return
+      }
+    }
+    const sequenceOrder =
+      cursor && isAgentJournalCursor(previous) && cursor.epoch === previous.epoch
+        ? cursor.sequence - previous.sequence
+        : 0
     if (
-      previous &&
-      typeof previous === 'object' &&
-      'savedAt' in previous &&
-      typeof previous.savedAt === 'number' &&
-      (previous.savedAt > savedAt ||
-        (cursor &&
-          'epoch' in previous &&
-          previous.epoch === cursor.epoch &&
-          'sequence' in previous &&
-          typeof previous.sequence === 'number' &&
-          previous.sequence > cursor.sequence))
+      sequenceOrder < 0 ||
+      (sequenceOrder === 0 &&
+        previous &&
+        typeof previous === 'object' &&
+        'savedAt' in previous &&
+        typeof previous.savedAt === 'number' &&
+        previous.savedAt > savedAt)
     ) {
       return
     }
     windows.put({ body, checksum, savedAt, group: storeName, ...cursor }, key)
+    written = true
     const keys = windows
       .index('retention')
       .getAllKeys(IDBKeyRange.bound([storeName, 0], [storeName, Number.MAX_SAFE_INTEGER]))
@@ -137,20 +163,20 @@ export async function saveJournalData(
     }
   }
   await done
-  return true
+  return written ? checksum : false
 }
 
-export async function readJournalData(storeName: JournalStore, key: string): Promise<unknown> {
-  const saved: unknown = await settledRequest(
-    (await database()).transaction(storeName).objectStore(storeName).get(key)
-  )
+async function readRecord(storeName: JournalStore, key: string): Promise<unknown> {
+  return settledRequest((await database()).transaction(storeName).objectStore(storeName).get(key))
+}
+
+async function verifiedValue(saved: unknown, key: string): Promise<unknown> {
   if (
     !saved ||
     typeof saved !== 'object' ||
     !('body' in saved) ||
     typeof saved.body !== 'string' ||
-    !('checksum' in saved) ||
-    (await digest(saved.body)) !== saved.checksum
+    (await digest(saved.body)) !== checksumOf(saved)
   ) {
     return null
   }
@@ -164,11 +190,26 @@ export async function readJournalData(storeName: JournalStore, key: string): Pro
     : null
 }
 
+export async function readJournalData(storeName: JournalStore, key: string): Promise<unknown> {
+  return verifiedValue(await readRecord(storeName, key), key)
+}
+
+export async function readJournalWindowSnapshot(key: string, sessionId: string) {
+  const record = await readRecord('windows', key)
+  return {
+    checksum: checksumOf(record),
+    page: journalPage(await verifiedValue(record, key), sessionId)
+  }
+}
+
 export async function readJournalWindow(
   key: string,
   sessionId: string
 ): Promise<AgentSessionHistoryPage | null> {
-  const data = await readJournalData('windows', key)
+  return (await readJournalWindowSnapshot(key, sessionId)).page
+}
+
+function journalPage(data: unknown, sessionId: string): AgentSessionHistoryPage | null {
   if (
     !data ||
     typeof data !== 'object' ||

@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import {
   journalCacheKey,
-  readJournalWindow,
+  readJournalWindowSnapshot,
   saveJournalWindow
 } from './structured-session-journal-cache'
 import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -151,6 +151,7 @@ export function createStructuredAgentSessionReadHydrate({
   let resolveKey: () => string | null = () => null
   let timer: ReturnType<typeof setTimeout> | undefined
   let lastCursor: string | undefined
+  let base: { checksum: string | null; epoch: string | null } = { checksum: null, epoch: null }
   return {
     forRun(getAppState: () => AppState, initial: boolean) {
       resolveKey = () => (target ? journalCacheKey(getAppState(), target, sessionId) : null)
@@ -159,6 +160,7 @@ export function createStructuredAgentSessionReadHydrate({
         clearTimeout(timer)
         timer = undefined
         lastCursor = undefined
+        base = { checksum: null, epoch: null }
         key = storageKey
       }
       if (!initial) {
@@ -168,19 +170,25 @@ export function createStructuredAgentSessionReadHydrate({
         return hydrate
       }
       return async (stopped: () => boolean) => {
-        const page = await readJournalWindow(storageKey, sessionId).catch(() => null)
+        const cached = await readJournalWindowSnapshot(storageKey, sessionId).catch(() => null)
         if (stopped()) {
           return
         }
-        if (page && storageKey === journalCacheKey(getAppState(), target, sessionId)) {
-          apply({ type: 'history-page', page })
-        } else {
-          await hydrate(stopped)
+        if (cached && storageKey === journalCacheKey(getAppState(), target, sessionId)) {
+          base = { checksum: cached.checksum, epoch: cached.page?.epoch ?? null }
+          if (cached.page) {
+            apply({ type: 'history-page', page: cached.page })
+            return
+          }
         }
+        await hydrate(stopped)
       }
     },
-    save(state: StructuredAgentSessionState) {
+    save(state: StructuredAgentSessionState, precedingEpoch: string | null) {
       key ??= resolveKey()
+      if (!base.epoch && precedingEpoch && state.epoch !== precedingEpoch) {
+        base = { ...base, epoch: precedingEpoch }
+      }
       if (!key || timer || !state.cursor || JSON.stringify(state.cursor) === lastCursor) {
         return
       }
@@ -191,10 +199,16 @@ export function createStructuredAgentSessionReadHydrate({
         if (!current.cursor || resolveKey() !== storageKey) {
           return
         }
-        lastCursor = JSON.stringify(current.cursor)
-        void saveJournalWindow(storageKey, current).catch(() => {
-          lastCursor = undefined
-        })
+        const cursor = current.cursor
+        const observed = base
+        void saveJournalWindow(storageKey, current, 'windows', observed)
+          .then((checksum) => {
+            if (checksum && base === observed && resolveKey() === storageKey) {
+              base = { checksum, epoch: cursor.epoch }
+              lastCursor = JSON.stringify(cursor)
+            }
+          })
+          .catch(() => {})
       }, 1500)
     },
     dispose() {
