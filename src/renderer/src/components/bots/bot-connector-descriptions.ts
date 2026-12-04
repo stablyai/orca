@@ -10,10 +10,7 @@ export type BotConnectorId = BotConnector['id']
 export function connectorDescription(id: BotConnectorId): string {
   switch (id) {
     case 'feishu-local':
-      return translate(
-        'bots.feishu.line',
-        'Direct messages and group @mentions with your Feishu bot'
-      )
+      return translate('bots.feishu.line', 'Direct messages and group @mentions')
     case 'webhooks':
       return translate(
         'bots.connectors.webhooks',
