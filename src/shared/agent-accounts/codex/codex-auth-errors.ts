@@ -28,6 +28,11 @@ const CODEX_USAGE_AUTH_REJECTION_PATTERNS = [
 ]
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[a-zA-Z]`, 'g')
 
+/** app-server's rate-limit reply when Codex finds no sign-in in any credential store. */
+export function isCodexSignInMissingError(error: string | null | undefined): boolean {
+  return Boolean(error && /codex account authentication required/i.test(error))
+}
+
 export function isCodexAuthError(error: string | null | undefined): boolean {
   const message = error?.trim()
   if (!message) {

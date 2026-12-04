@@ -3,7 +3,10 @@ import type {
   ProviderRateLimits
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { withUsageReadingAccount } from '../usage-reading-account'
-import { isCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
+import {
+  isCodexAuthError,
+  isCodexSignInMissingError
+} from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
@@ -25,7 +28,7 @@ import {
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { getMainHttpClient } from '../../../network/http-client'
-import { probeCodexAuthPresence } from './codex-auth-presence'
+import { codexAuthPresenceRefusal, probeCodexAuthPresence } from './codex-auth-presence'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
 import {
   fetchCodexRateLimitsViaBackend,
@@ -226,19 +229,14 @@ async function readCodexRateLimits(
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
-  if (authPresence === 'absent') {
-    return codexUnavailable('Codex not signed in', 'unavailable')
+  const refusal = codexAuthPresenceRefusal(authPresence)
+  if (refusal) {
+    return codexUnavailable(refusal.error, refusal.status)
   }
-  if (authPresence !== 'present') {
-    return codexUnavailable(
-      authPresence === 'timeout'
-        ? 'Timed out while checking Codex sign-in status'
-        : 'Codex sign-in status is unavailable',
-      'error'
-    )
-  }
+  const authInCredentialStore = authPresence === 'credential-store'
 
-  if (options?.backendUsageOnly) {
+  // HTTP reads need auth.json tokens; a credential-store sign-in is readable only through Codex.
+  if (options?.backendUsageOnly && !authInCredentialStore) {
     return (
       (await fetchBackendUsage(options, readCodexBackendOnlyUsage)) ??
       codexUnavailable('Codex usage is unavailable', 'error')
@@ -295,6 +293,9 @@ async function readCodexRateLimits(
       }
       const supplemented = await supplementBackendMetadata(rpcResult, options)
       return options?.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
+    }
+    if (authInCredentialStore && isCodexSignInMissingError(rpcResult.error)) {
+      return codexUnavailable('Codex not signed in', 'unavailable')
     }
     if (isCodexAuthError(rpcResult.error)) {
       const rejection = await classifyCodexApiKeyUsageRejection(rpcResult, options)
