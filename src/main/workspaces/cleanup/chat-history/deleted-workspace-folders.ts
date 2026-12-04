@@ -1,4 +1,4 @@
-import { lstat, readdir, readlink, realpath, stat } from 'node:fs/promises'
+import * as fs from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -7,26 +7,29 @@ import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { listWorkspaceCleanupOwnedRepos } from '../workspace-cleanup-run-evidence'
+import { listWorkspaceCleanupOwnedRepos } from '../workspace-cleanup-host-evidence'
 import { FolderSiblingNames } from './gone-folder-sibling-names'
+import { budgetedWorkspaceFolderRead } from './workspace-folder-read-budget'
+
+const lstat = budgetedWorkspaceFolderRead((path) => fs.lstat(path))
+const readlink = budgetedWorkspaceFolderRead((path) => fs.readlink(path))
+const realpath = budgetedWorkspaceFolderRead((path) => fs.realpath(path))
+const readdir = budgetedWorkspaceFolderRead((path) => fs.readdir(path))
+const stat = budgetedWorkspaceFolderRead((path) => fs.stat(path, { bigint: true }))
 
 // Folders are compared by filesystem identity, so symlinks, case and Unicode spellings are the OS's call.
 type Identity = string
 
 /** Like identityOf, but an error other than absence is `undefined`: protection can't be derived from it. */
 async function provenIdentityOf(path: string): Promise<Identity | null | undefined> {
-  return stat(path, { bigint: true }).then(
+  return stat(path).then(
     (stats) => (stats.isDirectory() && stats.ino !== 0n ? `${stats.dev}:${stats.ino}` : null),
     (error: unknown) => (isPathAbsentError(error) ? null : undefined)
   )
 }
 
 async function identityOf(path: string): Promise<Identity | null> {
-  // Bigint: NTFS file ids exceed 2^53 and would round together; inode 0 means no identity.
-  return stat(path, { bigint: true }).then(
-    (stats) => (stats.isDirectory() && stats.ino !== 0n ? `${stats.dev}:${stats.ino}` : null),
-    () => null
-  )
+  return (await provenIdentityOf(path)) ?? null
 }
 
 /** Whether the path exists: a permission or I/O error is `unknown`, never absence. */
@@ -63,7 +66,7 @@ export async function goneFolderOf(path: string): Promise<GoneFolder | null> {
 }
 
 // macOS and Windows names usually ignore case and Unicode form, so protection compares them folded.
-const foldName = (name: string): string =>
+export const foldName = (name: string): string =>
   // Upper then lower folds case pairs one lowercasing misses (final sigma ς and σ are both Σ).
   process.platform === 'linux' ? name : name.normalize('NFC').toUpperCase().toLowerCase()
 
@@ -72,7 +75,7 @@ export function goneFolderKey(folder: GoneFolder): string {
 }
 
 /** What Orca still lists: checkouts, folder projects, workspaces and renamed workspaces' earlier paths. */
-function listedPaths(store: RuntimeStore): string[] {
+export function listedPaths(store: RuntimeStore): string[] {
   const paths = store.getRepos().map((repo) => repo.path)
   for (const folderWorkspace of store.getFolderWorkspaces?.() ?? []) {
     paths.push(folderWorkspace.folderPath)
@@ -164,6 +167,10 @@ async function linkTargets(path: string): Promise<{ targets: string[]; complete:
 }
 
 export async function readListedFolders(store: RuntimeStore): Promise<ListedFolders> {
+  return resolveListedFolders(listedPaths(store))
+}
+
+export async function resolveListedFolders(paths: readonly string[]): Promise<ListedFolders> {
   const listed: ListedFolders = {
     present: new Set(),
     claims: new Set(),
@@ -198,7 +205,7 @@ export async function readListedFolders(store: RuntimeStore): Promise<ListedFold
     }
     return proven
   }
-  for (const listedPath of new Set(listedPaths(store))) {
+  for (const listedPath of new Set(paths)) {
     const { targets, complete } = await linkTargets(listedPath)
     listed.complete &&= complete
     if (targets.length > 1) {
@@ -251,13 +258,9 @@ async function isInsideListedFolder(directory: string, listed: ListedFolders): P
  * children are Orca workspaces. Flat roots and a project's flat base also hold folders Orca never
  * made (other tools' worktrees, the user's projects), and a folder with `.git` is a checkout.
  */
-export async function readWorkspaceParents(
-  store: RuntimeStore,
-  listed: ListedFolders
-): Promise<{ scopePaths: string[]; ids: Set<Identity> }> {
+export function workspaceParentPaths(store: RuntimeStore): string[] {
   const settings = store.getSettings()
-  const scopePaths: string[] = []
-  const ids = new Set<Identity>()
+  const paths: string[] = []
   for (const repo of listWorkspaceCleanupOwnedRepos(store).values()) {
     // This host's own path rules: a POSIX repo name can contain `\\`, as worktree creation keeps it.
     const repoName = basename(repo.path).replace(/\.git$/, '')
@@ -269,23 +272,42 @@ export async function readWorkspaceParents(
       if (!layout.nestWorkspaces || parseWslUncPath(layout.path)) {
         continue
       }
-      const directory = join(layout.path, repoName)
-      const id = await identityOf(directory)
-      if (
-        !id ||
-        ids.has(id) ||
-        (await presence(join(directory, '.git'))) !== 'missing' ||
-        (await isInsideListedFolder(directory, listed))
-      ) {
-        continue
-      }
-      ids.add(id)
-      // Scope both spellings: agents record the physical cwd, settings hold the configured one.
-      scopePaths.push(directory)
-      const real = await realpath(directory).catch(() => null)
-      if (real && real !== directory) {
-        scopePaths.push(real)
-      }
+      paths.push(join(layout.path, repoName))
+    }
+  }
+  return paths
+}
+
+export async function readWorkspaceParents(
+  store: RuntimeStore,
+  listed: ListedFolders
+): Promise<{ scopePaths: string[]; ids: Set<Identity> }> {
+  return resolveWorkspaceParents(workspaceParentPaths(store), listed)
+}
+
+export async function resolveWorkspaceParents(
+  paths: readonly string[],
+  listed: ListedFolders
+): Promise<{ scopePaths: string[]; ids: Set<Identity> }> {
+  const scopePaths: string[] = []
+  const ids = new Set<Identity>()
+  for (const directory of paths) {
+    const id = await identityOf(directory)
+    if (!id || ids.has(id)) {
+      continue
+    }
+    if (
+      (await presence(join(directory, '.git'))) !== 'missing' ||
+      (await isInsideListedFolder(directory, listed))
+    ) {
+      continue
+    }
+    ids.add(id)
+    // Scope both spellings: agents record the physical cwd, settings hold the configured one.
+    scopePaths.push(directory)
+    const real = await realpath(directory).catch(() => null)
+    if (real && real !== directory) {
+      scopePaths.push(real)
     }
   }
   return { scopePaths, ids }
@@ -297,7 +319,7 @@ export async function readWorkspaceParents(
  */
 async function hasLookalikeSibling(
   folder: GoneFolder,
-  names?: FolderSiblingNames
+  names?: Pick<FolderSiblingNames, 'holds'>
 ): Promise<boolean> {
   const wanted = foldName(folder.name.trim())
   if (names) {
@@ -315,10 +337,12 @@ export function createFolderSiblingNames(): FolderSiblingNames {
 /** Whether the gone folder is gone under every spelling; also re-read right before deletion. */
 export async function isStillGone(
   folder: GoneFolder,
-  names?: FolderSiblingNames
+  names?: Pick<FolderSiblingNames, 'holds'>
 ): Promise<boolean> {
+  if ((await identityOf(folder.ancestor)) !== folder.ancestorId) {
+    return false
+  }
   return (
-    (await identityOf(folder.ancestor)) === folder.ancestorId &&
     (await presence(join(folder.ancestor, folder.name))) === 'missing' &&
     !(await hasLookalikeSibling(folder, names))
   )

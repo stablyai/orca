@@ -16,3 +16,15 @@ export type CodexHistoryDiskUsageWorkerRequest = {
 export type CodexHistoryDiskUsageWorkerResponse =
   | { id: number; ok: true; usage: CodexHistoryDiskUsage }
   | { id: number; ok: false; error: string }
+
+export type CodexHistoryPreviewRequest = {
+  listed: string[]
+  parents: string[]
+  accountRoots: string[]
+  primaryHome: string
+  systemHome: string
+  managedHome: string
+  importHome?: string
+  cancelled: Int32Array<SharedArrayBuffer>
+  budget: CodexHistoryDiskUsageBudget
+}

@@ -18,9 +18,6 @@ vi.mock('./deleted-workspace-folders', async (importOriginal) => {
 
 // The one repo whose Orca workspace folder holds the gone worktree.
 let repoPath = ''
-vi.mock('../workspace-cleanup-run-evidence', () => ({
-  listWorkspaceCleanupOwnedRepos: () => new Map([['repo', { id: 'repo', path: repoPath }]])
-}))
 
 let root = ''
 afterEach(() => rmSync(root, { recursive: true, force: true }))
@@ -39,7 +36,7 @@ it('re-checks every deletion fresh, rebuilding only what changed', async () => {
   let written: (domains: readonly string[] | undefined) => void = () => {}
   const raw = {
     getSettings: () => ({ workspaceDir: join(root, 'workspaces'), nestWorkspaces: true }),
-    getRepos: () => [],
+    getRepos: () => [{ id: 'repo', path: repoPath }],
     getFolderWorkspaces: () => [],
     getAllWorktreeMeta: () => ({}),
     getAllWorktreeMetaForHost: () => ({}),

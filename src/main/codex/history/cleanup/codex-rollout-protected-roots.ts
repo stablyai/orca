@@ -15,7 +15,8 @@ export type RolloutHomes = { homes: readonly string[]; protectedRoots: readonly 
 export type ProtectedRoot = { folderIds: ReadonlySet<string>; inodelessRealPath: string | null }
 
 /** Null when absent; a folder that can't be resolved for another reason throws. */
-async function realpathUnlessAbsent(path: string): Promise<string | null> {
+async function realpathUnlessAbsent(path: string, checkpoint?: () => void): Promise<string | null> {
+  checkpoint?.()
   try {
     return await realpath(path)
   } catch (error) {
@@ -27,7 +28,8 @@ async function realpathUnlessAbsent(path: string): Promise<string | null> {
 }
 
 /** A folder's dev:ino, null when absent or when the filesystem gives no inode to tell folders apart. */
-async function folderId(path: string): Promise<string | null> {
+async function folderId(path: string, checkpoint?: () => void): Promise<string | null> {
+  checkpoint?.()
   try {
     const entry = await stat(path, { bigint: true })
     return entry.ino === 0n ? null : `${entry.dev}:${entry.ino}`
@@ -46,9 +48,13 @@ function wslDistroRoot(path: string): string | null {
 }
 
 /** Without inodes to compare, only a home whose real path is exactly the root's is that root. */
-async function isHomeRealPath(homes: readonly string[], realPath: string): Promise<boolean> {
+async function isHomeRealPath(
+  homes: readonly string[],
+  realPath: string,
+  checkpoint?: () => void
+): Promise<boolean> {
   const homePaths = await Promise.all(
-    homes.map((home) => realpathUnlessAbsent(home).catch(() => null))
+    homes.map((home) => realpathUnlessAbsent(home, checkpoint).catch(() => null))
   )
   return homePaths.includes(realPath)
 }
@@ -59,13 +65,16 @@ async function isHomeRealPath(homes: readonly string[], realPath: string): Promi
  */
 export async function resolveProtectedRoots(
   { homes, protectedRoots }: RolloutHomes,
-  stem: string
+  stem: string,
+  checkpoint?: () => void
 ): Promise<ProtectedRoot[]> {
   if (protectedRoots.length === 0) {
     return []
   }
   // A home that can't be read matches no root, so the root stays protected.
-  const homeIds = new Set(await Promise.all(homes.map((home) => folderId(home).catch(() => null))))
+  const homeIds = new Set(
+    await Promise.all(homes.map((home) => folderId(home, checkpoint).catch(() => null)))
+  )
   const dated = dirname(stem).split('/')
   const resolved: ProtectedRoot[] = []
   for (const root of protectedRoots) {
@@ -76,12 +85,12 @@ export async function resolveProtectedRoots(
       resolved.push({ folderIds: new Set(), inodelessRealPath: wslRoot })
       continue
     }
-    const realPath = await realpathUnlessAbsent(root)
+    const realPath = await realpathUnlessAbsent(root, checkpoint)
     if (!realPath) {
       continue
     }
-    const rootId = await folderId(realPath)
-    if (rootId ? homeIds.has(rootId) : await isHomeRealPath(homes, realPath)) {
+    const rootId = await folderId(realPath, checkpoint)
+    if (rootId ? homeIds.has(rootId) : await isHomeRealPath(homes, realPath, checkpoint)) {
       continue
     }
     // Where this rollout's names or marker sit in the root: a home's subfolder mounted from one of
@@ -91,7 +100,7 @@ export async function resolveProtectedRoots(
         join(realPath, 'sessions', ...dated),
         join(realPath, 'archived_sessions'),
         join(realPath, '.orca-session-copies', ...dated)
-      ].map(folderId)
+      ].map((path) => folderId(path, checkpoint))
     )
     resolved.push({
       folderIds: new Set([rootId, ...ids].filter((id) => id !== null)),
@@ -108,12 +117,13 @@ export async function resolveProtectedRoots(
  */
 export async function isOutsideProtectedRoots(
   path: string,
-  protectedRoots: readonly ProtectedRoot[]
+  protectedRoots: readonly ProtectedRoot[],
+  checkpoint?: () => void
 ): Promise<boolean> {
   if (protectedRoots.length === 0) {
     return true
   }
-  const realFolder = await realpathUnlessAbsent(dirname(path))
+  const realFolder = await realpathUnlessAbsent(dirname(path), checkpoint)
   if (realFolder === null) {
     return false
   }
@@ -130,7 +140,7 @@ export async function isOutsideProtectedRoots(
     return true
   }
   for (let folder = realFolder; ; folder = dirname(folder)) {
-    const id = await folderId(folder)
+    const id = await folderId(folder, checkpoint)
     if (id !== null && protectedRoots.some((root) => root.folderIds.has(id))) {
       return false
     }

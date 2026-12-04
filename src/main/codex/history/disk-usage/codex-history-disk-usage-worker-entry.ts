@@ -1,6 +1,6 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { parentPort } from 'node:worker_threads'
+import { parentPort, workerData } from 'node:worker_threads'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import type { CodexHistoryDiskUsage } from '../../../../shared/workspace-cleanup/codex-history-disk-usage'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
@@ -11,7 +11,8 @@ import {
 import type {
   CodexHistoryDiskUsageBudget,
   CodexHistoryDiskUsageWorkerRequest,
-  CodexHistoryDiskUsageWorkerResponse
+  CodexHistoryDiskUsageWorkerResponse,
+  CodexHistoryPreviewRequest
 } from './codex-history-disk-usage-worker-protocol'
 import { openDirectorySync } from '../../../../shared/open-directory'
 
@@ -208,7 +209,15 @@ export function measureCodexHistoryDiskUsage(
 
 // Imported without a parent port only by its test.
 const port = parentPort
-if (port) {
+const preview: CodexHistoryPreviewRequest | undefined = workerData?.codexHistoryPreview
+if (port && preview) {
+  installWorkerSendLedger('orca-codex-history-disk-usage')
+  void import('./codex-history-preview')
+    .then(({ previewCodexHistory }) => previewCodexHistory(preview))
+    .then((reading) => port.postMessage(reading))
+    .catch(() => port.postMessage({ status: 'unknown' }))
+    .finally(() => port.close())
+} else if (port) {
   installWorkerSendLedger('orca-codex-history-disk-usage')
   port.on('message', (request: CodexHistoryDiskUsageWorkerRequest) => {
     let response: CodexHistoryDiskUsageWorkerResponse

@@ -184,17 +184,19 @@ function* evaluate({
 }
 
 export function resolveHostCodexManagedHomeVerdict(
-  options: HostCodexManagedHomeOwnershipOptions
+  options: HostCodexManagedHomeOwnershipOptions,
+  preview?: { checkpoint: () => void; readMarker: (path: string) => string }
 ): HostCodexManagedHomeVerdict {
   const probe = evaluate(options)
   let step = probe.next()
   while (!step.done) {
     const { kind, path } = step.value
+    preview?.checkpoint()
     try {
       const value = {
         realpath: () => realpathSync(path),
         lstat: () => (lstatSync(path).isFile() ? 'file' : undefined),
-        contents: () => readFileSync(path, 'utf8')
+        contents: () => (preview ? preview.readMarker(path) : readFileSync(path, 'utf8'))
       }[kind]()
       step = probe.next(value)
     } catch (error) {

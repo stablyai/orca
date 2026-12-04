@@ -33,6 +33,20 @@ function parseHistoryMode(value: unknown): RolloutHistoryMode {
   return value === 'legacy' || value === 'paginated' ? value : null
 }
 
+export function settleCodexSessionMeta(payload: Record<string, unknown>): SettledMeta | undefined {
+  const base = extractString(asRecord(payload.history_base)?.thread_id)?.toLowerCase() ?? null
+  const attachedTo =
+    payload.attached_thread === true
+      ? (extractString(payload.forked_from_id)?.toLowerCase() ?? null)
+      : null
+  const historyMode = parseHistoryMode(payload.history_mode)
+  if (base || attachedTo) {
+    return { base, attachedTo, historyMode }
+  }
+  const complete = REQUIRED_META_FIELDS.every((field) => typeof payload[field] === 'string')
+  return complete ? { base: null, attachedTo: null, historyMode } : undefined
+}
+
 function settleLine(line: string): SettledMeta | undefined {
   const record = parseJsonObject(line)
   const payload = asRecord(record?.payload)
@@ -40,17 +54,7 @@ function settleLine(line: string): SettledMeta | undefined {
     return undefined
   }
   if (record?.type === 'session_meta') {
-    const base = extractString(asRecord(payload.history_base)?.thread_id)?.toLowerCase() ?? null
-    const attachedTo =
-      payload.attached_thread === true
-        ? (extractString(payload.forked_from_id)?.toLowerCase() ?? null)
-        : null
-    const historyMode = parseHistoryMode(payload.history_mode)
-    if (base || attachedTo) {
-      return { base, attachedTo, historyMode }
-    }
-    const complete = REQUIRED_META_FIELDS.every((field) => typeof payload[field] === 'string')
-    return complete ? { base: null, attachedTo: null, historyMode } : undefined
+    return settleCodexSessionMeta(payload)
   }
   return record?.type === 'response_item' && typeof payload.type === 'string'
     ? { base: null, attachedTo: null, historyMode: null }
