@@ -6,6 +6,7 @@ import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-mana
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { RateLimitService } from './rate-limit-service'
 
+// #56777: concurrent quota cuts must share the same bounded backup reads.
 it.each([100, 1_000])(
   'coalesces cut-triggered reads with %i accounts and honors a held backup',
   async (size) => {

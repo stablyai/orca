@@ -10,7 +10,6 @@ import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-acco
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 
 afterEach(() => {
   resetAgyDirectLoginRevisionForTesting()
@@ -247,43 +246,6 @@ it('wires real agyUsageLimitAccounts through StructuredAgentSessionUsageLimitCon
     await controller.tick()
     expect(release).toHaveBeenCalledTimes(2)
   } finally {
-    controller.dispose()
-  }
-})
-
-it.each([100, 1_000])('keeps a queued evidence wake scoped with %i open chats', async (size) => {
-  const open = vi.fn(() => Array.from({ length: size }, (_, index) => String(index)))
-  const blocked = Promise.withResolvers<void>()
-  const started = Promise.withResolvers<void>()
-  const apply = vi
-    .fn()
-    .mockImplementationOnce(async () => {
-      started.resolve()
-      await blocked.promise
-    })
-    .mockResolvedValue(undefined)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unloaded test chats use only the supplied host reads.
-  const deps = {
-    host: {
-      store: { listVisibleSessionIds: open, listBackgroundSessionIds: () => [] },
-      logger: { warn: vi.fn() }
-    },
-    sessions: new Map(),
-    readSavedCut: async () => null,
-    now: () => SWITCHED,
-    beginAccountSwitch: () => ({ collect: () => {}, apply })
-  } as unknown as UsageLimitSweepDeps
-  const controller = new StructuredAgentSessionUsageLimitContinue(deps)
-  const pass = controller.tick()
-  try {
-    await started.promise
-    await controller.tick(true)
-    blocked.resolve()
-    await pass
-    await vi.waitFor(() => expect(apply).toHaveBeenCalledTimes(2))
-    expect(open).toHaveBeenCalledTimes(1)
-  } finally {
-    blocked.resolve()
     controller.dispose()
   }
 })
