@@ -75,11 +75,14 @@ export function workerWorkspaceScope(
   return [...scope]
 }
 
-const keyRemoving = (markers: RemovalMarkers | undefined, key: string): boolean =>
+const keyRemoving = (
+  markers: RemovalMarkers | undefined,
+  { key, id, scoped, hostId }: ReturnType<typeof classifyScopeKey>
+): boolean =>
   markers?.keys.has(key) ||
-  (isHostKey(key)
-    ? hostOf(key) === LOCAL_HOST && pending.has(idOf(key))
-    : !folderId(key) && (pending.has(key) || markers?.rawIds.has(key) === true))
+  (scoped
+    ? hostId === LOCAL_HOST && pending.has(id)
+    : !folderId(id) && (pending.has(id) || markers?.rawIds.has(id) === true))
 
 export const markWorkspaceWorkerRemoval = (runtime: Owner, key: string): (() => void) => {
   const markers = removing.get(runtime) ?? {
@@ -124,8 +127,13 @@ export const admitWorkspaceWorker = <T>(
   )
 
 // A host-pinned selector can spell the same checkout path differently from its catalog row.
-const scopeLockKey = (key: string) =>
-  isHostKey(key) ? hostKey(hostOf(key), worktreeIdentityKey(idOf(key))) : worktreeIdentityKey(key)
+function classifyScopeKey(key: string) {
+  const scoped = isHostKey(key)
+  const id = scoped ? idOf(key) : key
+  const hostId = scoped ? hostOf(key) : undefined
+  const normalizedId = worktreeIdentityKey(id)
+  return { key, id, scoped, hostId, lockKey: scoped ? hostKey(hostId, normalizedId) : normalizedId }
+}
 
 /** Separate from PTY permits, which deletion and placement already take. */
 export async function withRevalidatedWorkerScope<T>(
@@ -139,8 +147,12 @@ export async function withRevalidatedWorkerScope<T>(
   locks.set(runtime, lock)
   const releases: (() => void)[] = []
   try {
-    const exclusiveKey = exclusive === undefined ? undefined : scopeLockKey(exclusive)
-    for (const key of [...new Set(original.map(scopeLockKey))].sort()) {
+    const scope = [...new Set(original)].map(classifyScopeKey)
+    const exclusiveKey =
+      exclusive === undefined
+        ? undefined
+        : (scope.find(({ key }) => key === exclusive) ?? classifyScopeKey(exclusive)).lockKey
+    for (const key of [...new Set(scope.map(({ lockKey }) => lockKey))].sort()) {
       releases.push(await lock.acquire(key, key === exclusiveKey ? 'exclusive' : 'shared'))
     }
     if (original.join('\n') !== readScope().join('\n')) {
@@ -148,8 +160,8 @@ export async function withRevalidatedWorkerScope<T>(
     }
     const markers = removing.get(runtime)
     if (
-      original.length
-        ? original.some((k) => keyRemoving(markers, k))
+      scope.length
+        ? scope.some((key) => keyRemoving(markers, key))
         : markers?.keys.size || pending.size
     ) {
       throw new OrchestrationError(

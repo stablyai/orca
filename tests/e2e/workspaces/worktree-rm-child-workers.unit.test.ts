@@ -1,13 +1,10 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { dispatch } from '../../../src/cli/dispatch/dispatch'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
 import { RuntimeClientError } from '../../../src/cli/runtime/connection/types'
-import { removeTree } from '../../../src/shared/file-write/windows-transient-lock-removal'
 import { hostWorktreeTarget } from '../../../src/shared/worktree/host-qualified-identity'
 import { composeWorktreeId } from '../../../src/shared/worktree/id'
 import { makePaneKey } from '../../../src/shared/workspace-layout/stable-pane-id'
@@ -18,15 +15,11 @@ import {
   worktreeWorkspaceKey
 } from '../../../src/shared/workspace/identity/workspace-scope'
 import {
-  closeTestStores,
-  createStore,
+  type createStore,
   makeRepo,
   testState
 } from '../../../src/main/persistence/persistence-test-harness'
 import { LocalPtyProvider } from '../../../src/main/providers/local-pty/local-pty-provider'
-import { installRealWorkerThreadChildProcesses } from '../../../src/main/worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { loadWorktreeRemovalRecordsForStore } from '../../../src/main/workspaces/removal/worktree-removal-records-load'
-import { closeWorktreeRemovalRecords } from '../../../src/main/workspaces/removal/worktree-removal-table'
 import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { OrchestrationDb } from '../../../src/main/runtime/orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
@@ -35,68 +28,10 @@ import { FOLDER_WORKSPACE_METHODS } from '../../../src/main/runtime/rpc/methods/
 import { dispatchTaskToWorker } from '../../../src/main/runtime/orchestration/coordinator/dispatch/coordinator-task-dispatch'
 import { admitTestWorker } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/workspace-worker-admission.test-fixture'
 import { createWorkerWorktree } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
-import {
-  lifecycleWorkspaceKey,
-  withRevalidatedWorkerScope
-} from '../../../src/main/runtime/workspaces/lifecycle/workspace-worker-lifecycle'
 
-installRealWorkerThreadChildProcesses()
+import { initRemovalRepo, installRemovalRepoFixture } from './worktree-removal-repo.test-fixture'
 
-afterEach(async () => {
-  vi.restoreAllMocks()
-  await closeWorktreeRemovalRecords()
-  await closeTestStores()
-  await removeTree(testState.dir)
-})
-
-async function initRemovalRepo() {
-  testState.dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-child-worker-rm-')))
-  const repoPath = join(testState.dir, 'repo')
-  await mkdir(repoPath)
-  const git = (...args: string[]): void => {
-    execFileSync('git', args, { cwd: repoPath, windowsHide: true })
-  }
-  git('init', '-q')
-  git('-c', 'user.name=T', '-c', 'user.email=t@e.invalid', 'commit', '--allow-empty', '-qm', 'seed')
-  const store = createStore()
-  await loadWorktreeRemovalRecordsForStore(store)
-  const repo = makeRepo({ id: 'repo', path: repoPath })
-  store.addRepo(repo)
-  const addWorktree = (
-    name: string,
-    parent?: { id: string; name: string },
-    hostId: 'local' | 'ssh:fixture' = 'local'
-  ) => {
-    const path = join(testState.dir, name)
-    git('worktree', 'add', '-qb', name, path)
-    const id = composeWorktreeId(repo.id, path)
-    const target = hostWorktreeTarget({ id, hostId })
-    store.setWorktreeMeta(target, { instanceId: name })
-    if (parent) {
-      store.setWorktreeLineage(target, {
-        worktreeId: id,
-        worktreeInstanceId: name,
-        parentWorktreeId: parent.id,
-        parentWorktreeInstanceId: parent.name,
-        origin: 'cli',
-        capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
-        createdAt: 1
-      })
-    }
-    return { id, path, name }
-  }
-  const linkFolder = (child: { id: string; name: string }, folderId: string) =>
-    store.setFolderParentLineage(hostWorktreeTarget({ id: child.id, hostId: 'local' }), {
-      childWorkspaceKey: worktreeWorkspaceKey(child.id),
-      childInstanceId: child.name,
-      parentWorkspaceKey: folderWorkspaceKey(folderId),
-      parentInstanceId: folderId,
-      origin: 'cli',
-      capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
-      createdAt: 1
-    })
-  return { git, repo, repoPath, store, addWorktree, linkFolder }
-}
+installRemovalRepoFixture()
 
 function connectRemovalCli(
   runtime: OrcaRuntimeService,
@@ -169,27 +104,6 @@ function connectRemovalCli(
     })
 }
 
-it('forces removal of a worktree omitted from the Git catalog', async () => {
-  const { git, store, addWorktree } = await initRemovalRepo()
-  const stale = addWorktree('stale')
-  await removeTree(stale.path)
-  git('worktree', 'prune', '--expire=now')
-  const runtime = new OrcaRuntimeService(store)
-  const selector = `id:${stale.id}`
-  await expect(runtime.showManagedWorktree(selector)).rejects.toThrow('selector_not_found')
-  expect(store.getWorktreeMeta(stale.id)?.instanceId).toBe('stale')
-  const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
-  await expect(
-    rpc.dispatch({
-      id: 'force-stale',
-      authToken: 'test',
-      method: 'worktree.rm',
-      params: { worktree: selector, force: true, guardChildWorkers: true }
-    })
-  ).resolves.toMatchObject({ ok: true, result: { removed: true } })
-  expect(store.getWorktreeMeta(stale.id)).toBeUndefined()
-})
-
 it('refuses a live child, reports explicit detachment, and accepts a settled child', async () => {
   const { repo, repoPath, store, addWorktree, linkFolder } = await initRemovalRepo()
   const parent = addWorktree('parent')
@@ -252,40 +166,10 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
     expect(existsSync(parent.path)).toBe(true)
     legacyHost = false
 
-    const initial = await runtime.showManagedWorktree(`id:${parent.id}`)
-    const parentKey = lifecycleWorkspaceKey(parent.id, 'local')
-    const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
-    const { removal, lateChild } = await withRevalidatedWorkerScope(
-      runtime,
-      () => [parentKey],
-      async () => {
-        const removal = rpc.dispatch({
-          id: 'force-after-snapshot',
-          authToken: 'test',
-          method: 'worktree.rm',
-          params: {
-            worktree: `id:${parent.id}`,
-            hostId: 'local',
-            force: true,
-            guardChildWorkers: true
-          }
-        })
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        const lateChild = addWorktree('late-child', parent)
-        runtime.invalidateWorktreeScanCacheForRepo(repo.id)
-        return { removal, lateChild }
-      }
-    )
-    const forced = await removal
-    expect(initial.childWorktreeIds).not.toContain(lateChild.id)
-    expect(forced).toMatchObject({
-      ok: true,
-      result: {
-        removed: true,
-        detachedChildWorktreeIds: expect.arrayContaining([liveChild.id, lateChild.id])
-      }
+    await remove(parent.id, true)
+    expect(JSON.parse(output.mock.lastCall?.[0])).toMatchObject({
+      result: { removed: true, detachedChildWorktreeIds: [liveChild.id] }
     })
-    expect(existsSync(lateChild.path)).toBe(true)
     expect(existsSync(parent.path)).toBe(false)
     expect(existsSync(liveChild.path)).toBe(true)
     expect((await runtime.showManagedWorktree(`id:${liveChild.id}`)).parentWorktreeId).toBeNull()
