@@ -16,7 +16,7 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
-import { pickedSendTakenBack } from './structured-agent-session-queued-pause'
+import { pickedSendTakenBack, pickStillResolving } from './structured-agent-session-queued-pause'
 import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -119,16 +119,22 @@ export class StructuredAgentSessionQueuedMessageDrain {
     } catch (error) {
       resolved = { error }
     }
+    const mine = () => session.pickResolving === claimed.clientMessageId
+    // Fails closed: unless this lands, the marker stays and delivery never hands the send to the
+    // old agent; a Stop that takes the send back clears it (pickStillResolving).
+    let landed = false
     try {
       await this.deps.serialize(sessionId, async () => {
-        session.pickResolving = undefined
         const { journal } = session
+        const gone = () => this.disposed || this.deps.sessions.get(sessionId) !== session
         // Quit, close or a Stop took the send back meanwhile: their own recovery owns the card.
         if (
-          this.disposed ||
-          this.deps.sessions.get(sessionId) !== session ||
-          (await pickedSendTakenBack(journal, { forSubmission: claimed.clientMessageId }))
+          !mine() ||
+          gone() ||
+          (await pickedSendTakenBack(journal, { forSubmission: claimed.clientMessageId })) ||
+          gone()
         ) {
+          landed = true
           return
         }
         if ('home' in resolved) {
@@ -150,20 +156,30 @@ export class StructuredAgentSessionQueuedMessageDrain {
               )
             }
             this.admitted(sessionId, claimed)
+            landed = true
             return
           } catch (error) {
             resolved = { error }
           }
         }
         await this.holdFailedPick(journal, fence, claimed)
+        landed = true
         this.deps.logger.warn(`resolving queued target ${target.agent} failed`, {
           scope: 'queued-target-selection',
           sessionId,
           error: resolved.error
         })
       })
+    } catch (error) {
+      this.deps.logger.warn('settling a queued target failed; its send stays parked', {
+        scope: 'queued-target-selection',
+        sessionId,
+        error
+      })
     } finally {
-      session.pickResolving = undefined
+      if (landed && mine()) {
+        session.pickResolving = undefined
+      }
       this.deps.wakeDelivery(sessionId)
       this.schedule(sessionId)
     }
@@ -224,7 +240,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
       return
     }
     // One pick resolves at a time; its landing schedules the next step.
-    if (session.pickResolving) {
+    if (await pickStillResolving(session)) {
       return
     }
     if (this.deps.getRecord(sessionId)?.pendingProviderSwitch) {

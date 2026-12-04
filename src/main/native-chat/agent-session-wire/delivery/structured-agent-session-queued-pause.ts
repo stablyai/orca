@@ -179,3 +179,20 @@ export async function holdProviderSwitchQueuedTurns(
   }
   return result.value !== null
 }
+
+/** Whether a claimed pick still holds delivery back; a send taken back (Stop, a failure) releases it. */
+export async function pickStillResolving(
+  session: Pick<StructuredAgentSessionHostSession, 'pickResolving' | 'journal'>
+): Promise<boolean> {
+  const forSubmission = session.pickResolving
+  if (!forSubmission) {
+    return false
+  }
+  if (await pickedSendTakenBack(session.journal, { forSubmission })) {
+    if (session.pickResolving === forSubmission) {
+      session.pickResolving = undefined
+    }
+    return false
+  }
+  return true
+}
