@@ -186,6 +186,20 @@ it('keeps OrchestrationDbMaintenance stopped across cold agent.send, chat callba
     expect(enableWatchSpy).toHaveBeenCalledTimes(1)
     expect(runtime.getOrchestrationDb()).toBe(fullDb)
     expect(startSpy).toHaveBeenCalledTimes(2)
+
+    // Durable relay state (e.g. a cancel_owed remote_run_links row surviving reset) promotes via getExistingOrchestrationDb().
+    await coldRuntime.orchestrationDbMaintenance?.stop()
+    coldRuntime.orchestrationDbMaintenance = undefined
+    coldRuntime.orchestrationDbServicesStarted = false
+    fullDb.db
+      .prepare(
+        `INSERT INTO remote_run_links (run_id, environment_id, remote_run_id, state, created_at, updated_at)
+         VALUES ('run_cancel', 'env_1', 'remote_1', 'cancel_owed', datetime('now'), datetime('now'))`
+      )
+      .run()
+    expect(runtime.getExistingOrchestrationDb()).toBe(fullDb)
+    expect(startSpy).toHaveBeenCalledTimes(3)
+    expect(coldRuntime.orchestrationDbServicesStarted).toBe(true)
   } finally {
     await coldRuntime.orchestrationDbMaintenance?.stop()
     await coldRuntime.orchestrationCheckpoints?.stop()

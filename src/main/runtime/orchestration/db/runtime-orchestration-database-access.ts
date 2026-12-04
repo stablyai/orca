@@ -1,6 +1,7 @@
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
+import { hasOrchestrationState } from './orchestration-state-probe'
 import {
   OrchestrationDbMaintenance,
   reclaimOrchestrationFreePagesAtQuit
@@ -313,26 +314,6 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.mailPointerRepointScheduler.schedule(handBack.mailbox)
     }
   }
-}
-
-/** Whether the database holds any orchestration state beyond receipts and the empty legacy run row. */
-function hasOrchestrationState(db: OrchestrationDb): boolean {
-  const row = db.db
-    .prepare(
-      `SELECT
-        EXISTS(SELECT 1 FROM runs WHERE legacy = 0 LIMIT 1)
-        OR EXISTS(SELECT 1 FROM dispatch_contexts LIMIT 1)
-        OR EXISTS(SELECT 1 FROM messages LIMIT 1)
-        OR EXISTS(SELECT 1 FROM tasks LIMIT 1)
-        OR EXISTS(SELECT 1 FROM worker_terminal_resources LIMIT 1)
-        OR EXISTS(SELECT 1 FROM remote_dispatch_attachments LIMIT 1)
-        OR EXISTS(SELECT 1 FROM federated_dispatches LIMIT 1)
-        OR EXISTS(SELECT 1 FROM peer_mail_conversations LIMIT 1)
-        OR EXISTS(SELECT 1 FROM structured_mail_sends LIMIT 1)
-        OR EXISTS(SELECT 1 FROM coordinator_runs LIMIT 1) AS active`
-    )
-    .get()
-  return Number(row?.active) === 1
 }
 
 /** Whether a released chat worker's reference read would find its chat on this host. */
