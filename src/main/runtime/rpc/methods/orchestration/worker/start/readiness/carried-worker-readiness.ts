@@ -1,5 +1,4 @@
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalAgent } from '../../../../../../../../shared/agent-status/identity/terminal-agent'
 import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
@@ -18,7 +17,7 @@ export function createCarriedWorkerReadiness(args: {
   db: OrchestrationDb
   dispatchId: string
   handle: string
-  agent: TerminalAgent | null
+  agent: TuiAgent | null
   requestId: string
 }): {
   carriedPrompt: CarriedWorkerPromptReadiness
@@ -32,6 +31,7 @@ export function createCarriedWorkerReadiness(args: {
   let observed: RuntimeTerminalPromptDelivery | undefined
   return {
     carriedPrompt: {
+      ...(args.agent ? { agent: args.agent } : {}),
       hasFetchedBrief: () =>
         Boolean(args.db.getDispatchContextById(args.dispatchId)?.brief_fetched_at),
       onBriefFetched: (listener) => args.db.onDispatchBriefFetched(args.dispatchId, listener),

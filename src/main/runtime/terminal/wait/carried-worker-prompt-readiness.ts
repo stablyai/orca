@@ -1,8 +1,14 @@
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import {
+  waitForLaunchTuiIdle,
+  type AntigravityAnnouncementDismissRuntime
+} from './antigravity-announcement-dismiss'
 
 export type CarriedWorkerPromptReadiness = {
+  agent?: TuiAgent
   hasFetchedBrief: () => boolean
   onBriefFetched: (listener: () => void) => () => void
   onBriefWon?: () => void
@@ -13,7 +19,8 @@ export type CarriedWorkerPromptReadiness = {
   onObservedPrompt?: (prompt: RuntimeTerminalPromptDelivery) => void
 }
 
-export type CarriedWorkerReadinessRuntime = Pick<OrcaRuntimeService, 'waitForTerminal'>
+export type CarriedWorkerReadinessRuntime = Pick<OrcaRuntimeService, 'waitForTerminal'> &
+  Partial<AntigravityAnnouncementDismissRuntime>
 
 /**
  * Carried launches start mid-turn from launch argv, so readiness is the brief-fetched stamp or
@@ -27,6 +34,9 @@ export function waitForCarriedWorkerReady(
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<RuntimeTerminalWait> {
+  if (signal?.aborted) {
+    return Promise.reject(new Error('request_aborted'))
+  }
   const readyWait: RuntimeTerminalWait = {
     handle,
     condition: 'tui-idle',
@@ -37,9 +47,6 @@ export function waitForCarriedWorkerReady(
   if (carried.hasFetchedBrief()) {
     carried.onBriefWon?.()
     return Promise.resolve(readyWait)
-  }
-  if (signal?.aborted) {
-    return Promise.reject(new Error('request_aborted'))
   }
 
   const stop = new AbortController()
@@ -108,31 +115,33 @@ export function waitForCarriedWorkerReady(
       )
     }
 
-    // Surface startup dialogs (login/trust) and terminal exit, but ignore idle-composer satisfied.
-    void runtime
-      .waitForTerminal(handle, {
-        condition: 'tui-idle',
-        timeoutMs,
-        launchReadiness: true,
-        signal: lanes
-      })
-      .then(
-        (wait) => {
-          if (!wait.satisfied && (wait.blockedReason || wait.status === 'exited')) {
-            finishResolve(wait)
-          }
-        },
-        (error: unknown) => {
-          if (
-            lanes.aborted ||
-            (error instanceof Error &&
-              (error.message === 'timeout' || error.message === 'request_aborted'))
-          ) {
-            return
-          }
-          finishReject(error)
+    // Surface startup dialogs (login/trust) and terminal exit (while still dismissing Antigravity
+    // announcement banners via waitForLaunchTuiIdle), but ignore idle-composer satisfied.
+    const tuiIdleWait = carried.agent
+      ? waitForLaunchTuiIdle(runtime, handle, carried.agent, timeoutMs, lanes)
+      : runtime.waitForTerminal(handle, {
+          condition: 'tui-idle',
+          timeoutMs,
+          launchReadiness: true,
+          signal: lanes
+        })
+    void tuiIdleWait.then(
+      (wait) => {
+        if (!wait.satisfied && (wait.blockedReason || wait.status === 'exited')) {
+          finishResolve(wait)
         }
-      )
+      },
+      (error: unknown) => {
+        if (
+          lanes.aborted ||
+          (error instanceof Error &&
+            (error.message === 'timeout' || error.message === 'request_aborted'))
+        ) {
+          return
+        }
+        finishReject(error)
+      }
+    )
 
     signal?.addEventListener('abort', onAbort, { once: true })
     timer = setTimeout(() => finishReject(new Error('timeout')), Math.max(0, timeoutMs))
