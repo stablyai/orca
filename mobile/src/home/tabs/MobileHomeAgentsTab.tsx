@@ -10,7 +10,8 @@ import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-pr
 import {
   AGENT_LIST_PAGE,
   buildAgentListWindow,
-  defaultOpenGroups,
+  settleAgentListPaging,
+  toggleAgentListSection,
   GROUPS_PER_PAGE
 } from '../../agents/agent-list-window'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
@@ -46,24 +47,6 @@ import {
 
 // The field answers every keystroke; the list filters once typing pauses.
 const SEARCH_DEBOUNCE_MS = 250
-
-/** How far the user paged; it starts over whenever what the list shows changes. */
-type Paging = Readonly<{
-  resetKey: string
-  shown: Readonly<Record<string, number>>
-  groupsShown: number
-  workersShown: Readonly<Record<string, number>>
-  /** A grouped view's first groups, latched at its first data; null until then. */
-  openByDefault: ReadonlySet<string> | null
-}>
-
-const freshPaging = (resetKey: string): Paging => ({
-  resetKey,
-  shown: {},
-  groupsShown: GROUPS_PER_PAGE,
-  workersShown: {},
-  openByDefault: null
-})
 
 const NO_GROUPS: ReadonlySet<string> = new Set()
 
@@ -145,20 +128,17 @@ export function MobileHomeAgentsTab(props: {
 
   const searching = filterQuery.trim() !== ''
   const grouped = view.groupBy !== 'status' && !searching
-  const resetKey = [
-    view.groupBy,
-    view.unreadOnly,
-    view.showWorkers,
-    hostFilter,
-    filterQuery,
-    refreshes
-  ].join('\u0000')
-  const [paging, setPaging] = useState(() => freshPaging(resetKey))
-  // Adjusted while rendering, so a new view never draws a frame with the old one's paging.
-  const latch = grouped && list.sections.length > 0
-  if (paging.resetKey !== resetKey || (latch && paging.openByDefault === null)) {
-    const next = paging.resetKey === resetKey ? paging : freshPaging(resetKey)
-    setPaging({ ...next, openByDefault: latch ? defaultOpenGroups(list.sections) : null })
+  const latchKey = [view.groupBy, view.unreadOnly, view.showWorkers, hostFilter, refreshes].join(
+    '\u0000'
+  )
+  const pagingKeys = { latchKey, resetKey: `${latchKey}\u0000${filterQuery}` }
+  const [kept, setPaging] = useState(() =>
+    settleAgentListPaging(null, pagingKeys, list.sections, grouped)
+  )
+  // Settled while rendering, so a new view never draws a frame with the old one's paging.
+  const paging = settleAgentListPaging(kept, pagingKeys, list.sections, grouped)
+  if (paging !== kept) {
+    setPaging(paging)
   }
   const listWindow = useMemo(
     () =>
@@ -180,6 +160,12 @@ export function MobileHomeAgentsTab(props: {
       onToggle: (key) => {
         toggleDisclosure(key)
         setPaging((current) => ({ ...current }))
+      },
+      onToggleSection: (entry) => {
+        if (entry.toggleKey) {
+          toggleDisclosure(entry.toggleKey)
+        }
+        setPaging((current) => toggleAgentListSection(current, entry))
       },
       onShowMore: (key, shown) =>
         setPaging((current) => ({

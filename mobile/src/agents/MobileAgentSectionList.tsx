@@ -32,8 +32,10 @@ import {
 import { MobileAgentListRow, WORKER_INDENT, type AgentListRowHandlers } from './MobileAgentListRows'
 
 export type AgentSectionListActions = Readonly<{
-  /** Flips a section's, Idle's or a coordinator's disclosure. */
+  /** Flips a coordinator's workers. */
   onToggle: (key: string) => void
+  /** Flips a section's or group's disclosure; opening shows a full page. */
+  onToggleSection: (entry: AgentListWindowSection) => void
   /** One more page past `shown`, the rows the section shows now. */
   onShowMore: (sectionKey: string, shown: number) => void
   onShowMoreWorkers: (rowKey: string) => void
@@ -107,7 +109,6 @@ export function MobileAgentSectionList(props: {
 
   const renderSectionHeader = useCallback(
     ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) => {
-      const { toggleKey } = section
       return (
         <View style={styles.inset}>
           <AgentSectionHeading
@@ -115,7 +116,7 @@ export function MobileAgentSectionList(props: {
             host={section.section.hostId ? (hostById.get(section.section.hostId) ?? null) : null}
             nameDesktop={props.nameDesktop}
             first={section.key === listWindow.sections[0]?.key}
-            onToggle={toggleKey ? () => actions.onToggle(toggleKey) : undefined}
+            onToggle={section.toggleKey ? () => actions.onToggleSection(section) : undefined}
             onClear={section.section.kind === 'done' ? props.onClearDone : undefined}
           />
         </View>
