@@ -6,7 +6,10 @@ import {
   reconcileNativeChatStagedDraft,
   stageNativeChatDraftFile
 } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
+import {
+  appendToNativeChatComposerDraft,
+  readNativeChatComposerDraft
+} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import {
   holdBrowserAttachmentFiles,
@@ -93,49 +96,108 @@ describe('messages queued while a worktree is created', () => {
   })
 
   it('go back to the chat’s draft when its tab closes, and that workspace’s removal deletes it', async () => {
-    const tab: Tab = {
-      id: 'tab-1',
-      entityId: 'session-1',
-      groupId: 'group-1',
-      worktreeId: WT,
-      executionHostId: 'local',
-      contentType: 'agent-session',
-      agentSessionAgent: 'claude',
-      label: 'Claude',
-      customLabel: null,
-      color: null,
-      sortOrder: 0,
-      createdAt: 0
-    }
-    useAppStore.setState({
-      repos: [{ id: 'repo-1', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }],
-      worktreesByRepo: {
-        'repo-1': [makeWorktree({ id: WT, repoId: 'repo-1', path: '/repo/feature' })]
-      },
-      unifiedTabsByWorktree: { [WT]: [tab] },
-      groupsByWorktree: {
-        [WT]: [{ id: 'group-1', worktreeId: WT, activeTabId: tab.id, tabOrder: [tab.id] }]
-      }
-    })
-    const draftScope = structuredAgentSessionDraftScopeKey(tab.entityId)
-    const queued = capturePendingCreationQueuedChatMessages(
-      pendingCreationChatDraftScopeKey('creation-close'),
-      { queuedChatMessages: [{ id: 'q1', text: 'and then the tests' }] }
-    )
-    const firstMessage = Promise.withResolvers<{ delivered: boolean }>()
-
-    queued.deliverToTab(tab.id, firstMessage.promise)
-    useAppStore.getState().closeUnifiedTab(tab.id)
-    firstMessage.resolve({ delivered: true })
+    const draftScope = await closeChatBeforeQueueSends('local')
 
     await vi.waitFor(() =>
       expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
     )
-    deleteWorkspaceChatDrafts(
-      captureWorkspaceChatDraftKeys(useAppStore.getState(), [
-        { workspaceId: WT, executionHostId: 'local' }
-      ])
+    removeWorkspace('local')
+    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
+  })
+
+  it('belong to the closed tab’s own host when the same workspace is active on another host', async () => {
+    // The worktree id is listed locally and that route is active; the chat ran on host A.
+    const draftScope = await closeChatBeforeQueueSends(HOST_A)
+
+    await vi.waitFor(() =>
+      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
     )
+    removeWorkspace('local')
+    expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
+    removeWorkspace(HOST_A)
+    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
+  })
+
+  it('keep a draft’s existing owner rather than the tab’s host', async () => {
+    const draftScope = structuredAgentSessionDraftScopeKey(SESSION)
+    appendToNativeChatComposerDraft(
+      draftScope,
+      { text: 'typed', images: [] },
+      {
+        workspaceId: WT,
+        executionHostId: 'local'
+      }
+    )
+    await closeChatBeforeQueueSends(HOST_A)
+
+    await vi.waitFor(() =>
+      expect(readNativeChatComposerDraft(draftScope).text).toContain('and then the tests')
+    )
+    expect(readNativeChatComposerDraft(draftScope).owner).toEqual({
+      workspaceId: WT,
+      executionHostId: 'local'
+    })
+  })
+
+  it('are not written back once the chat’s workspace has been removed', async () => {
+    const draftScope = await closeChatBeforeQueueSends('local', () => removeWorkspace('local'))
+
+    // Every step after the first message settles is a microtask; one macrotask turn covers them.
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(readNativeChatComposerDraft(draftScope).text).toBe('')
   })
 })
+
+const SESSION = 'session-1'
+const HOST_A = 'runtime:env-a'
+
+/** Opens the creation's chat tab on `executionHostId`, closes it before the queue sends, then
+ *  reports the first message delivered. `beforeFirst` runs after the close. */
+async function closeChatBeforeQueueSends(
+  executionHostId: Tab['executionHostId'],
+  beforeFirst?: () => void
+): Promise<string> {
+  const tab: Tab = {
+    id: 'tab-1',
+    entityId: SESSION,
+    groupId: 'group-1',
+    worktreeId: WT,
+    executionHostId,
+    contentType: 'agent-session',
+    agentSessionAgent: 'claude',
+    label: 'Claude',
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+  useAppStore.setState({
+    repos: [{ id: 'repo-1', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }],
+    worktreesByRepo: {
+      'repo-1': [makeWorktree({ id: WT, repoId: 'repo-1', path: '/repo/feature' })]
+    },
+    activeWorktreeId: WT,
+    activeWorkspaceExecutionHostId: 'local',
+    unifiedTabsByWorktree: { [WT]: [tab] },
+    groupsByWorktree: {
+      [WT]: [{ id: 'group-1', worktreeId: WT, activeTabId: tab.id, tabOrder: [tab.id] }]
+    }
+  })
+  const queued = capturePendingCreationQueuedChatMessages(
+    pendingCreationChatDraftScopeKey('creation-close'),
+    { queuedChatMessages: [{ id: 'q1', text: 'and then the tests' }] }
+  )
+  const firstMessage = Promise.withResolvers<{ delivered: boolean }>()
+  queued.deliverToTab(tab.id, firstMessage.promise)
+  useAppStore.getState().closeUnifiedTab(tab.id)
+  beforeFirst?.()
+  firstMessage.resolve({ delivered: true })
+  return structuredAgentSessionDraftScopeKey(SESSION)
+}
+
+/** The draft cleanup a workspace's removal runs for that host's copy. */
+function removeWorkspace(executionHostId: 'local' | typeof HOST_A): void {
+  deleteWorkspaceChatDrafts(
+    captureWorkspaceChatDraftKeys(useAppStore.getState(), [{ workspaceId: WT, executionHostId }])
+  )
+}
