@@ -24,6 +24,10 @@ describe('scrubApiKeyText', () => {
     )
   })
 
+  it('replaces a key that overlaps itself as one', () => {
+    expect(scrubApiKeyText('x A123456A123456A y', ['A123456A'])).toBe('x [redacted] y')
+  })
+
   it('ignores empty values', () => {
     expect(scrubApiKeyText('abc', [''])).toBe('abc')
   })
@@ -66,6 +70,19 @@ describe('ApiKeyStreamScrubber', () => {
     expect(Buffer.concat([...parts, scrubber.finish()]).toString()).toBe(
       'pre [redacted] mid [redacted] post'
     )
+  })
+
+  it('replaces a key that overlaps itself as one however the stream is cut', () => {
+    const text = 'x A123456A123456A y A123456A123456A123456A z'
+    for (let cut = 0; cut <= text.length; cut += 1) {
+      const scrubber = new ApiKeyStreamScrubber(['A123456A'])
+      const out = Buffer.concat([
+        scrubber.push(Buffer.from(text.slice(0, cut))),
+        scrubber.push(Buffer.from(text.slice(cut))),
+        scrubber.finish()
+      ]).toString()
+      expect(out).toBe('x [redacted] y [redacted] z')
+    }
   })
 
   it('passes text without a key through unchanged', () => {
