@@ -17,6 +17,7 @@ export async function execFileCaptureToTermination(
   options: Omit<ExecFileCaptureOptions, 'onStderr' | 'stdin'> & {
     stdin?: string | Uint8Array
     allowTruncatedOutput?: boolean
+    killOnOutputLimit?: boolean
     onTreeTerminationVerified?: () => void
   },
   termination?: WslProcessGroupTermination
@@ -70,6 +71,7 @@ export async function execFileCaptureToTermination(
       maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
       captureStdoutAsBytes: captureBytes,
       captureStderrAsBytes: captureBytes,
+      killOnOutputLimit: options.killOnOutputLimit,
       signal: options.signal,
       terminationBarrier: barrier,
       onChildTerminated: reportTerminated,

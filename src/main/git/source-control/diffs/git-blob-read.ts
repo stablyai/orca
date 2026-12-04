@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import { GIT_READ_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
 
 import {
   type GitRuntimeOptions,
@@ -15,6 +16,7 @@ import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
+import { resolveGitLfsPreview } from './git-lfs-preview'
 
 export type GitDiffReadOptions = GitRuntimeOptions & GitDiffEncodingOptions
 
@@ -23,8 +25,9 @@ export type GitBlobReadResult = {
   isBinary: boolean
   exists: boolean
   utf8DiskSignature?: () => Promise<string>
-  /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
+  /** Never cache a diff built from an incomplete blob read. */
   failed?: boolean
+  unmerged?: boolean
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
 }
@@ -60,11 +63,12 @@ export async function readUnstagedLeftBlob(
   conversion?: BlobConversion
 ): Promise<GitBlobReadResult> {
   const indexBlob = await readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
-  if (indexBlob.exists || indexBlob.failed) {
+  if (!indexBlob.unmerged && (indexBlob.exists || indexBlob.failed)) {
     return indexBlob
   }
 
-  return readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+  const headBlob = await readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+  return indexBlob.unmerged ? { ...headBlob, failed: true } : headBlob
 }
 
 /** Omitting `conversion` looks up the path's driver and applies textconv. */
@@ -102,6 +106,7 @@ async function readGitBlob(
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
   const selectedConversion = conversion ?? blobConversion(worktreePath, filePath, options)
+  const previewImageOrPdf = selectedConversion.mode !== 'raw' && isImageOrPdfPreviewPath(filePath)
   let raw: Buffer
   try {
     // The raw read proves a blob is there: `cat-file --textconv` would print a tree listing.
@@ -109,6 +114,14 @@ async function readGitBlob(
   } catch (error) {
     if (isMaxBufferOverflowError(error)) {
       return TOO_LARGE_BLOB
+    }
+    if (
+      previewImageOrPdf &&
+      oid === undefined &&
+      readGitCommandFailureStderr(error)?.split(/\r?\n/, 1)[0] ===
+        `fatal: path '${gitPath}' is in the index, but not at stage 0`
+    ) {
+      return { content: '', isBinary: true, exists: true, failed: true, unmerged: true }
     }
     return {
       content: '',
@@ -119,6 +132,30 @@ async function readGitBlob(
   }
   if (selectedConversion.mode === 'raw') {
     return bufferToBlob(raw, filePath, undefined)
+  }
+  if (previewImageOrPdf) {
+    try {
+      raw = await resolveGitLfsPreview(
+        raw,
+        gitPath,
+        async (args, stdin) =>
+          (
+            await gitExecFileAsyncBuffer(args, {
+              ...readOptions,
+              stdin,
+              timeout: GIT_READ_TIMEOUT_MS,
+              useConfiguredSshCommandForNetwork: true,
+              terminationBarrier: true
+            })
+          ).stdout
+      )
+    } catch (error) {
+      if (isMaxBufferOverflowError(error)) {
+        return TOO_LARGE_BLOB
+      }
+      return { content: '', isBinary: true, exists: true, failed: true }
+    }
+    return bufferToBlob(raw, filePath, options)
   }
   const { mode, hasDriver } = selectedConversion
   const retainUtf8DiskSignature = mode === 'checkout'

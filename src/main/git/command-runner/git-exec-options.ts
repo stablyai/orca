@@ -55,6 +55,8 @@ export type GitBufferExecOptions = {
   admissionTier?: GitAdmissionTier
   signal?: AbortSignal
   stdin?: string
+  useConfiguredSshCommandForNetwork?: boolean
+  terminationBarrier?: true
 }
 
 /** Result of a streamed git command; `stoppedEarly` is true when onStdout asked to stop before the child exited. */
