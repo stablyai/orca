@@ -3,8 +3,10 @@ import {
   forgetKnownSecretValuesForTest,
   knownSecretValues,
   redactKnownSecretValues,
-  rememberKnownSecretValue
+  rememberKnownSecretValue,
+  secretEchoForms
 } from './known-secret-values'
+import { spansOfCopies } from './redaction-spans'
 import { redactString } from './redactor'
 
 const KEY = 'zq-plain-looking-value-1188'
@@ -103,6 +105,71 @@ describe('known secret values', () => {
     }
     expect(redactKnownSecretValues(`first ${many[0]}, last ${many[299]}`)).toBe(
       'first [redacted], last [redacted]'
+    )
+  })
+
+  it('redacts a credential whose label went out with a credential the value took along', () => {
+    rememberKnownSecretValue('abcdefgh')
+    // The .env value holding the known value also holds the next credential's label.
+    expect(redactString('FOO=abcdefgh password=\nsensitive-value')).toBe(
+      'FOO=[redacted:env-value]\n[redacted:labeled-kv]'
+    )
+    expect(redactString('DEBUG=abcdefgh Bearer\nprivate-token-value')).toBe(
+      'DEBUG=[redacted:env-value]'
+    )
+  })
+
+  it('redacts a Bearer token right after a value, which the mark would glue to it', () => {
+    rememberKnownSecretValue('saved-key-1234-')
+    expect(redactString('sent saved-key-1234-Bearer secret-token-value')).toBe(
+      'sent [redacted][redacted:labeled-kv]'
+    )
+  })
+
+  it('redacts a hundred thousand known Bearer values quickly', () => {
+    rememberKnownSecretValue('Bearer zq-bearer-value-1188')
+    const text = 'Bearer zq-bearer-value-1188 '.repeat(100_000)
+    const started = performance.now()
+    const out = redactString(text)
+    // Checking each credential against every value took about 4.5 s here; now about 0.1 s.
+    expect(performance.now() - started).toBeLessThan(2000)
+    expect(out).toBe('[redacted:labeled-kv] '.repeat(100_000))
+  })
+
+  it('redacts a URL encoded copy whose escapes are lower or mixed case', () => {
+    rememberKnownSecretValue('abc/def+ghi')
+    for (const copy of ['abc%2fdef%2bghi', 'abc%2Fdef%2bghi', 'abc%2fdef%2Bghi']) {
+      expect(redactKnownSecretValues(`got ${copy} end`)).toBe('got [redacted] end')
+    }
+    expect(
+      spansOfCopies(Buffer.from('got abc%2fdef%2Bghi'), [Buffer.from('abc%2Fdef%2Bghi')])
+    ).toEqual([{ start: 4, end: 19, tag: null }])
+    // Plain letters stay case-sensitive, and a value starting with hex digits after a % still matches.
+    expect(redactKnownSecretValues('ABC%2FDEF%2BGHI')).toBe('ABC%2FDEF%2BGHI')
+    rememberKnownSecretValue('2fabcdefgh')
+    expect(redactKnownSecretValues('x%2fabcdefgh')).toBe('x%[redacted]')
+  })
+
+  it('returns one span for copies of a value that overlap, and keeps adjacent copies apart', () => {
+    const run = 8 * 1024 * 1024
+    expect(spansOfCopies('a'.repeat(run), ['a'.repeat(8)])).toEqual([
+      { start: 0, end: run, tag: null }
+    ])
+    expect(spansOfCopies(Buffer.alloc(run, 'a'), [Buffer.from('aaaaaaaa')])).toEqual([
+      { start: 0, end: run, tag: null }
+    ])
+    expect(spansOfCopies('abcdefghabcdefgh', ['abcdefgh'])).toEqual([
+      { start: 0, end: 8, tag: null },
+      { start: 8, end: 16, tag: null }
+    ])
+  })
+
+  it('keeps redacting after a value with a lone surrogate, which encodeURIComponent rejects', () => {
+    expect(() => secretEchoForms('abcdefg\uD800h')).not.toThrow()
+    rememberKnownSecretValue('abcdefg\uD800h')
+    rememberKnownSecretValue('second-key-123')
+    expect(redactKnownSecretValues('got second-key-123 and abcdefg\uD800h')).toBe(
+      'got [redacted] and [redacted]'
     )
   })
 })

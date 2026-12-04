@@ -1,4 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import {
+  BROWSER_PASSWORD_FILLED_PAGE_CODE,
+  markBrowserPasswordAgentFilled,
+  resetBrowserPasswordAgentPageGuardsForTests
+} from '../../../browser-passwords/browser-password-agent-page-guard'
 import { CdpElementCapture } from '../../cdp/commands/cdp-element-capture'
 import { AgentBrowserBridge } from '../agent-browser-bridge'
 import {
@@ -54,6 +59,7 @@ beforeEach(() => {
     cdpWsProxyInstances: mocks.proxies
   })
   mocks.fromId.mockReturnValue(mockWebContents(100, 'https://login.example.test/'))
+  resetBrowserPasswordAgentPageGuardsForTests()
 })
 
 it('runs work after the commands queued ahead of it on the page, once their state is set', async () => {
@@ -84,4 +90,27 @@ it('starts no agent-browser session for the work', async () => {
   const bridge = new AgentBrowserBridge(mockBrowserManager())
   expect(await bridge.runInPageTurn(undefined, 'tab-1', async () => 7)).toBe(7)
   expect(mocks.exec).not.toHaveBeenCalled()
+})
+
+it('refuses wait --url on a tab a saved password was filled into, before it runs', async () => {
+  // The page guard watches the tab for its next document.
+  mocks.fromId.mockReturnValue(
+    Object.assign(mockWebContents(100, 'https://login.example.test/'), { once: vi.fn() })
+  )
+  const commands: string[][] = []
+  answerAgentBrowserCommands(mocks.exec, mocks.stdin, (command, cb) => {
+    commands.push(command)
+    cb(null, JSON.stringify({ success: true, data: {} }), '')
+  })
+  const bridge = new AgentBrowserBridge(mockBrowserManager())
+  await bridge.wait({ url: '**/home' }, undefined, 'tab-1')
+  expect(commands.some((command) => command[0] === 'wait')).toBe(true)
+  commands.length = 0
+
+  markBrowserPasswordAgentFilled(100, 'made-up-test-pass')
+  // A page script can copy the filled password into the URL; each glob would test a guess at it.
+  await expect(bridge.wait({ url: '**/made-up*' }, undefined, 'tab-1')).rejects.toMatchObject({
+    code: BROWSER_PASSWORD_FILLED_PAGE_CODE
+  })
+  expect(commands.some((command) => command[0] === 'wait')).toBe(false)
 })

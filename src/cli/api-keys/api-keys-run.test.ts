@@ -34,6 +34,69 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+type EnvStub = (name: string, value: string | undefined) => void
+
+/**
+ * A caller behind a proxy that skips one intranet host, named in `NO_PROXY` only. Where env names
+ * ignore case (Windows) `no_proxy` is that same variable: clearing it would clear `NO_PROXY` too,
+ * and putting it back after the test would put back the wrong value.
+ */
+function stubCallerProxy(
+  stub: EnvStub = (name, value) => vi.stubEnv(name, value),
+  namesIgnoreCase = process.platform === 'win32'
+): void {
+  stub('HTTPS_PROXY', 'http://proxy.corp.test:8080')
+  stub('NO_PROXY', 'intranet.corp.test')
+  if (!namesIgnoreCase) {
+    stub('no_proxy', undefined)
+  }
+}
+
+/** Runs a child that exits 0 when both spellings skip loopback and the caller's intranet host. */
+function runProxyCheck(): Promise<number> {
+  const script = [
+    'const both = [process.env.NO_PROXY, process.env.no_proxy]',
+    "const ok = both.every((v) => (v || '').split(',').includes('127.0.0.1') && v.includes('intranet.corp.test'))",
+    'process.exit(ok ? 0 : 5)'
+  ].join(';')
+  return runWithGatewayEnv(
+    [process.execPath, '-e', script],
+    ENV,
+    process.cwd(),
+    lease(10_000).lease
+  )
+}
+
+/** `from` as Windows keeps it: one variable per name whatever its case, listed as first spelled. */
+function caseInsensitiveEnv(from: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const vars = new Map<string, { name: string; value: string }>()
+  for (const [name, value] of Object.entries(from)) {
+    if (value !== undefined) {
+      vars.set(name.toUpperCase(), { name, value })
+    }
+  }
+  const find = (name: string | symbol) => vars.get(String(name).toUpperCase())
+  return new Proxy<NodeJS.ProcessEnv>(
+    {},
+    {
+      get: (_, name) => find(name)?.value,
+      has: (_, name) => find(name) !== undefined,
+      set: (_, name, value) => {
+        vars.set(String(name).toUpperCase(), { name: find(name)?.name ?? String(name), value })
+        return true
+      },
+      deleteProperty: (_, name) => vars.delete(String(name).toUpperCase()) || true,
+      ownKeys: () => [...vars.values()].map(({ name }) => name),
+      getOwnPropertyDescriptor: (_, name) => {
+        const found = find(name)
+        return found
+          ? { value: found.value, writable: true, enumerable: true, configurable: true }
+          : undefined
+      }
+    }
+  )
+}
+
 describe('runWithGatewayEnv', () => {
   it('renews the lease while the child runs, ends it once the child exits, and passes its code', async () => {
     // The child exits only after a renewal has happened, so no race between timers decides it.
@@ -90,22 +153,28 @@ describe('runWithGatewayEnv', () => {
   })
 
   it("keeps loopback out of the caller's proxy, beside the hosts it already skips", async () => {
-    vi.stubEnv('HTTPS_PROXY', 'http://proxy.corp.test:8080')
-    vi.stubEnv('NO_PROXY', 'intranet.corp.test')
-    vi.stubEnv('no_proxy', undefined)
-    const run = lease(10_000)
-    const script = [
-      'const both = [process.env.NO_PROXY, process.env.no_proxy]',
-      "const ok = both.every((v) => (v || '').split(',').includes('127.0.0.1') && v.includes('intranet.corp.test'))",
-      'process.exit(ok ? 0 : 5)'
-    ].join(';')
-    const code = await runWithGatewayEnv(
-      [process.execPath, '-e', script],
-      ENV,
-      process.cwd(),
-      run.lease
-    )
-    expect(code).toBe(0)
+    stubCallerProxy()
+    expect(await runProxyCheck()).toBe(0)
+  })
+
+  it('does the same where env names ignore case, as on Windows', async () => {
+    const real = process.env
+    const env = caseInsensitiveEnv(real)
+    process.env = env
+    try {
+      const stub: EnvStub = (name, value) => {
+        if (value === undefined) {
+          delete env[name]
+        } else {
+          env[name] = value
+        }
+      }
+      stubCallerProxy(stub, true)
+      expect(env.no_proxy).toBe('intranet.corp.test')
+      expect(await runProxyCheck()).toBe(0)
+    } finally {
+      process.env = real
+    }
   })
 
   it('ends the lease when the spawn throws at once', async () => {

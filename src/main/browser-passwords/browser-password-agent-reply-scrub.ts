@@ -10,11 +10,17 @@
  * base64 of the whole value. No electron import: the RPC dispatcher, which orcad bundles too, calls this.
  */
 import { browserPasswordAgentFilledValues } from './browser-password-agent-filled-values'
+import {
+  HTML_NAMED_REFERENCES,
+  HTML_NUMERIC_ALIASES
+} from './browser-password-agent-html-references'
 
 export const BROWSER_PASSWORD_REDACTED = '[redacted]'
 
-// JSON inside JSON doubles the backslashes: a backslash is written as 1, 2, 4 or 8 of them, and the
-// escape before another character (`\"`, `\u0041`) takes 0, 1, 3 or 7.
+// JSON inside JSON doubles the backslashes. At depth 0 to 3 a backslash is written as 1, 2, 4 or 8
+// of them. A quote is escaped again at every depth, so its escape takes 0, 1, 3 or 7 (`\"`,
+// `\\\"`). Any other escape (`\t`, `\u0041`) is written once and then only doubled: 0, 1, 2 or 4.
+// A slash needs no escape, but some encoders write `\/` once or at every depth, so it takes either.
 const JSON_DEPTHS = [0, 1, 2, 3]
 // Shorter base64 runs could match unrelated text; a value Orca fills gives at least 10.
 const MIN_BASE64_CORE = 8
@@ -27,74 +33,6 @@ const JSON_SHORT_ESCAPES: Record<string, string> = {
   '\n': 'n',
   '\r': 'r',
   '\t': 't'
-}
-
-// HTML named references for ASCII punctuation, tab and newline (plus `&nbsp;`, which a page may
-// write for a space), then Latin-1 in code point order from U+00A0, then the other names some
-// Latin-1 characters have.
-const HTML_NAMED_REFERENCES: Record<string, string[]> = {
-  '\t': ['Tab'],
-  '\n': ['NewLine'],
-  ' ': ['nbsp'],
-  '!': ['excl'],
-  '"': ['quot'],
-  '#': ['num'],
-  $: ['dollar'],
-  '%': ['percnt'],
-  '&': ['amp'],
-  "'": ['apos'],
-  '(': ['lpar'],
-  ')': ['rpar'],
-  '*': ['ast', 'midast'],
-  '+': ['plus'],
-  ',': ['comma'],
-  '.': ['period'],
-  '/': ['sol'],
-  ':': ['colon'],
-  ';': ['semi'],
-  '<': ['lt'],
-  '=': ['equals'],
-  '>': ['gt'],
-  '?': ['quest'],
-  '@': ['commat'],
-  '[': ['lsqb', 'lbrack'],
-  '\\': ['bsol'],
-  ']': ['rsqb', 'rbrack'],
-  '^': ['Hat'],
-  _: ['lowbar', 'UnderBar'],
-  '`': ['grave', 'DiacriticalGrave'],
-  '{': ['lcub', 'lbrace'],
-  '|': ['verbar', 'vert', 'VerticalLine'],
-  '}': ['rcub', 'rbrace']
-}
-const LATIN1_NAMES = (
-  'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn ' +
-  'sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave ' +
-  'Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ' +
-  'ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN ' +
-  'szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave ' +
-  'iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ' +
-  'ucirc uuml yacute thorn yuml'
-).split(' ')
-LATIN1_NAMES.forEach((name, i) => {
-  HTML_NAMED_REFERENCES[String.fromCharCode(0xa0 + i)] = [name]
-})
-const LATIN1_OTHER_NAMES: Record<string, string[]> = {
-  '\u00a0': ['NonBreakingSpace'],
-  '\u00a8': ['Dot', 'die', 'DoubleDot'],
-  '\u00a9': ['COPY'],
-  '\u00ae': ['circledR'],
-  '\u00af': ['strns'],
-  '\u00b1': ['pm', 'PlusMinus'],
-  '\u00b4': ['DiacriticalAcute'],
-  '\u00b7': ['centerdot'],
-  '\u00b8': ['Cedilla'],
-  '\u00bd': ['half'],
-  '\u00c5': ['angst'],
-  '\u00f7': ['div']
-}
-for (const [ch, names] of Object.entries(LATIN1_OTHER_NAMES)) {
-  HTML_NAMED_REFERENCES[ch].push(...names)
 }
 
 // A reference ends at its `;`, or without one where no `;` follows (which it would have taken), so
@@ -124,20 +62,32 @@ function backslashes(count: number): string {
 
 /**
  * A regex part matching one character as written raw or in any one encoding, in JSON nested
- * `depth` times. Each count of backslashes is exact and every form is told apart by its first two
- * characters, so the whole pattern has one way to read any text and cannot backtrack beyond the
- * value's length, however many backslashes the value has.
+ * `depth` times. Each count of backslashes is exact and no form is the start of another, so the whole
+ * pattern has one way to read any text and cannot backtrack beyond the value's length, however many
+ * backslashes the value has.
  */
 function characterPattern(ch: string, depth: number): string {
   const forms: string[] = []
-  const escape = depth > 0 ? backslashes(2 ** depth - 1) : null
+  // Written once, then doubled at each depth above.
+  const escape = depth > 0 ? backslashes(2 ** (depth - 1)) : null
   if (ch === '\\') {
     forms.push(backslashes(2 ** depth))
   } else {
     forms.push(escapeRegExp(ch))
     // JSON: a short escape.
-    if (escape && JSON_SHORT_ESCAPES[ch] !== undefined) {
-      forms.push(`${escape}${escapeRegExp(JSON_SHORT_ESCAPES[ch])}`)
+    const short = JSON_SHORT_ESCAPES[ch]
+    if (depth > 0 && short !== undefined) {
+      const counts = new Set<number>()
+      if (ch !== '"') {
+        counts.add(2 ** (depth - 1))
+      }
+      if (ch === '"' || ch === '/') {
+        // Escaped again at every depth.
+        counts.add(2 ** depth - 1)
+      }
+      for (const count of counts) {
+        forms.push(`${backslashes(count)}${escapeRegExp(short)}`)
+      }
     }
   }
   // JSON: \uXXXX per UTF-16 unit (a surrogate pair for astral characters).
@@ -153,16 +103,21 @@ function characterPattern(ch: string, depth: number): string {
   if (ch === ' ') {
     forms.push('\\+')
   }
-  // HTML: named, decimal and hex references; leading zeros and a missing `;` still decode.
+  // HTML: named, decimal and hex references; leading zeros and a missing `;` still decode, and so
+  // does the C1 number a Windows-1252 character has.
   const codePoint = ch.codePointAt(0) ?? 0
   const names = new Set((HTML_NAMED_REFERENCES[ch] ?? []).map((name) => anyCase(name)))
   for (const name of names) {
     forms.push(`&${name}${HTML_REFERENCE_END}`)
   }
-  forms.push(
-    `&#0*${codePoint}${HTML_REFERENCE_END}`,
-    `&#[xX]0*${anyCase(codePoint.toString(16))}${HTML_REFERENCE_END}`
-  )
+  for (const number of [codePoint, HTML_NUMERIC_ALIASES.get(codePoint)]) {
+    if (number !== undefined) {
+      forms.push(
+        `&#0*${number}${HTML_REFERENCE_END}`,
+        `&#[xX]0*${anyCase(number.toString(16))}${HTML_REFERENCE_END}`
+      )
+    }
+  }
   return `(?:${forms.join('|')})`
 }
 

@@ -113,7 +113,8 @@ export class RuntimeBrowserScreencasts {
       browserPageId
     )
     // A guest swap ends this stream; a viewer that comes back subscribes to the new guest.
-    const withholdFrames = browserScreencastPasswordGate(guest.id, stream.agent === true)
+    const requestCleanFrame = () => this.emitCleanFrame(browserPageId)
+    const withholdFrames = browserScreencastPasswordGate(guest.id, stream.agent, requestCleanFrame)
     if (!active) {
       createdPageStream = true
       const subscribers = new Map<string, ActiveBrowserScreencastSubscriber>()

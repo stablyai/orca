@@ -169,6 +169,11 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
           claimBrowserPasswordAgentScript(target.webContentsId, 'wait-fn')
         }
         assertBrowserPasswordAgentMayMatch(target.webContentsId, '`wait`', options?.selector)
+        if (options?.url) {
+          // Why: the page URL can hold a filled password a page script copied into it, and a glob
+          // that matches or times out tests a guess at it.
+          assertBrowserPasswordAgentMayRead(target.webContentsId, '`wait --url`')
+        }
         if (options?.text) {
           // Why: the page's text can hold a filled password a page script copied out of its field.
           assertBrowserPasswordAgentMayRead(target.webContentsId, '`wait --text`')

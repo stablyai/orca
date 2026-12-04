@@ -46,6 +46,8 @@ type PageGuard = {
   pendingDocumentCheck: number | null
   /** The document check got no answer: this may be the filled document, so reads stay refused. */
   documentUnanswered: boolean
+  /** Blocks begun in the tab (a fill, a document check), so a block that came and went is seen. */
+  blocks: number
 }
 
 /** True when the tab's current document says Orca filled it, false when not, null on no answer. */
@@ -72,7 +74,8 @@ function guardFor(webContentsId: number): PageGuard {
     fills: new Set(),
     fillMayBeInHistory: false,
     pendingDocumentCheck: null,
-    documentUnanswered: false
+    documentUnanswered: false,
+    blocks: 0
   }
   pages.set(webContentsId, guard)
   watchDocument(webContentsId)
@@ -109,6 +112,7 @@ export function browserPasswordAgentDocumentChanged(webContentsId: number): void
   }
   const check = nextDocumentCheck++
   guard.pendingDocumentCheck = check
+  guard.blocks += 1
   void checkDocument(webContentsId, guard, check)
 }
 
@@ -196,6 +200,14 @@ export function assertBrowserPasswordAgentMayRead(webContentsId: number, what: s
 export function browserPasswordAgentPageBlocked(webContentsId: number): boolean {
   const guard = pages.get(webContentsId)
   return guard !== undefined && isBlocked(guard)
+}
+
+/**
+ * How many blocks began in the tab. A screencast compares it between frames: a frame the page drew
+ * during a block can still be on its way after the block ends.
+ */
+export function browserPasswordAgentPageBlockCount(webContentsId: number): number {
+  return pages.get(webContentsId)?.blocks ?? 0
 }
 
 /**
@@ -292,6 +304,7 @@ export function markBrowserPasswordAgentFilled(webContentsId: number, password: 
   const fill = nextFill++
   guard.fills.add(fill)
   guard.fillMayBeInHistory = true
+  guard.blocks += 1
   return fill
 }
 

@@ -38,7 +38,6 @@ import {
 import {
   browserPasswordAgentFillWroteNoPassword,
   browserPasswordAgentResultForFill,
-  browserPasswordAgentResultForVerdict,
   exactOriginBrowserPasswordEntries,
   readBrowserPasswordAgentFillReply,
   toBrowserPasswordAgentLoginEntry
@@ -262,12 +261,7 @@ async function fillApproved(
     return sent
   }
   // Outside the page's turn: the agent's later commands on the page need not wait on the site.
-  const { outcome, challenge } = await settleBrowserPasswordAgentVerdict(
-    deps.request,
-    resolved.guest,
-    sent
-  )
-  return browserPasswordAgentResultForVerdict(outcome, challenge, approved.entry.id)
+  return settleBrowserPasswordAgentVerdict(deps.request, resolved.guest, sent, approved.entry.id)
 }
 
 /** Checks the page again and fills it; a submit's verdict is left to wait for. */
