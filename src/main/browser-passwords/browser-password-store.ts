@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { BrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
 import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordImportSummary,
@@ -14,6 +15,7 @@ import {
   type BrowserPasswordMatches
 } from './browser-password-origin'
 import {
+  agentAccessChange,
   browserPasswordProtectionFailure,
   changeBrowserPasswordVaultEntry,
   type BrowserPasswordEntryChange,
@@ -28,6 +30,8 @@ import {
   type BrowserPasswordStoreResult,
   type BrowserPasswordVaultState
 } from './browser-password-vault-file'
+
+type EntryResult = BrowserPasswordStoreResult<BrowserPasswordEntrySummary>
 
 export type BrowserPasswordAddResult = {
   entry: BrowserPasswordEntrySummary
@@ -230,6 +234,11 @@ export class BrowserPasswordStore {
         ? { ok: false, reason: 'duplicate' }
         : { ok: true, value: { username, updatedAt: this.now() } }
     )
+  }
+
+  /** `ask` is stored as absent, the default every older entry already has. */
+  setAgentAccess(id: string, access: BrowserPasswordAgentAccess): EntryResult {
+    return this.updateEntry(id, () => agentAccessChange(access))
   }
 
   markUsed(id: string): BrowserPasswordStoreResult<BrowserPasswordEntrySummary> {
