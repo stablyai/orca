@@ -20,13 +20,26 @@ const WIN32_START_TIME_TOLERANCE_MS = 10_000
 export function commandLineMatchesDaemon(
   commandLine: string,
   socketPath: string,
-  tokenPath: string
+  tokenPath: string,
+  launchSocketPath?: string | null,
+  launchTokenPath?: string | null
 ): boolean {
-  return (
-    commandLine.includes('daemon-entry') &&
-    commandLine.includes(socketPath) &&
-    commandLine.includes(tokenPath)
-  )
+  const isDaemonBinary =
+    commandLine.includes('daemon-entry') ||
+    commandLine.includes('daemon-relay-entry') ||
+    commandLine.includes('orca-terminal-host')
+  if (!isDaemonBinary) {
+    return false
+  }
+  const matchesCanonical = commandLine.includes(socketPath) && commandLine.includes(tokenPath)
+  const matchesLaunch =
+    typeof launchSocketPath === 'string' &&
+    launchSocketPath.length > 0 &&
+    typeof launchTokenPath === 'string' &&
+    launchTokenPath.length > 0 &&
+    commandLine.includes(launchSocketPath) &&
+    commandLine.includes(launchTokenPath)
+  return matchesCanonical || matchesLaunch
 }
 
 export function isNoSuchProcessError(error: unknown): boolean {
@@ -59,7 +72,9 @@ export async function inspectDaemonProcessIdentity(
   pid: number,
   socketPath: string,
   tokenPath: string,
-  startedAtMs: number | null
+  startedAtMs: number | null,
+  launchSocketPath?: string | null,
+  launchTokenPath?: string | null
 ): Promise<DaemonProcessIdentity> {
   try {
     process.kill(pid, 0)
@@ -77,7 +92,13 @@ export async function inspectDaemonProcessIdentity(
     }
     // Image names alone cannot distinguish a recycled PID from this protocol endpoint.
     return verdict(
-      commandLineMatchesDaemon(identity.commandLine, socketPath, tokenPath) &&
+      commandLineMatchesDaemon(
+        identity.commandLine,
+        socketPath,
+        tokenPath,
+        launchSocketPath,
+        launchTokenPath
+      ) &&
         startTimesWithinTolerance(identity.startedAtMs, startedAtMs, WIN32_START_TIME_TOLERANCE_MS)
     )
   }
@@ -85,7 +106,8 @@ export async function inspectDaemonProcessIdentity(
   try {
     const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8')
     return verdict(
-      commandLineMatchesDaemon(cmdline, socketPath, tokenPath) && startTimeMatches(pid, startedAtMs)
+      commandLineMatchesDaemon(cmdline, socketPath, tokenPath, launchSocketPath, launchTokenPath) &&
+        startTimeMatches(pid, startedAtMs)
     )
   } catch {
     const identity = await getPsProcessIdentityAsync(pid)
@@ -93,8 +115,13 @@ export async function inspectDaemonProcessIdentity(
       return 'unknown'
     }
     return verdict(
-      commandLineMatchesDaemon(identity.commandLine, socketPath, tokenPath) &&
-        startTimesWithinTolerance(identity.startedAtMs, startedAtMs, START_TIME_TOLERANCE_MS)
+      commandLineMatchesDaemon(
+        identity.commandLine,
+        socketPath,
+        tokenPath,
+        launchSocketPath,
+        launchTokenPath
+      ) && startTimesWithinTolerance(identity.startedAtMs, startedAtMs, START_TIME_TOLERANCE_MS)
     )
   }
 }
@@ -158,7 +185,9 @@ export async function readVerifiedDaemonPid(
       parsedPid.pid,
       socketPath,
       tokenPath,
-      parsedPid.startedAtMs
+      parsedPid.startedAtMs,
+      parsedPid.launchSocketPath,
+      parsedPid.launchTokenPath
     )) !== 'match'
   ) {
     return null

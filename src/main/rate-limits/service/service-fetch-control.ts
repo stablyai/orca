@@ -1,19 +1,13 @@
-import { RateLimitServiceState } from './service-state'
+import { RateLimitServicePublication } from './service-publication'
 
-export abstract class RateLimitServiceFetchControl extends RateLimitServiceState {
-  protected shouldBackgroundPoll(): boolean {
-    // Poll only while someone watches: a paired client's stream, or the focused desktop window.
-    if (this.usageViewers > 0) {
-      return true
-    }
-    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
-      return false
-    }
-    // UI-only polling pauses while inactive to save CLI/API budget; activation refreshes it.
-    if (!this.mainWindow.isVisible() || this.mainWindow.isMinimized()) {
-      return false
-    }
-    return this.mainWindow.isFocused()
+export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
+  protected antigravityInFlightAborted = false
+
+  protected isAntigravityLaneBusy(): boolean {
+    return (
+      this.isAntigravityFetching &&
+      (!this.antigravityInFlightAborted || this.antigravityFetchQueued !== null)
+    )
   }
 
   protected waitForFetchIdle(): Promise<void> {
@@ -23,13 +17,17 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       !this.codexOnlyFetchQueued &&
       !this.claudeOnlyFetchQueued &&
       !this.grokOnlyFetchQueued &&
-      !this.kimiOnlyFetchQueued
+      !this.cursorOnlyFetchQueued &&
+      !this.copilotOnlyFetchQueued &&
+      !this.openCodeGoOnlyFetchQueued &&
+      !this.zcodeOnlyFetchQueued &&
+      !this.deepseekOnlyFetchQueued
     ) {
       return Promise.resolve()
     }
     // Explicit refresh waits for its queued follow-up cycle so loading cannot stop at the earlier poll.
-    return new Promise((resolve) => {
-      this.fetchIdleResolvers.push(resolve)
+    return new Promise((resolve, reject) => {
+      this.fetchIdleWaiters.push({ resolve, reject })
     })
   }
 
@@ -40,14 +38,48 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       this.codexOnlyFetchQueued ||
       this.claudeOnlyFetchQueued ||
       this.grokOnlyFetchQueued ||
-      this.kimiOnlyFetchQueued
+      this.cursorOnlyFetchQueued ||
+      this.copilotOnlyFetchQueued ||
+      this.openCodeGoOnlyFetchQueued ||
+      this.zcodeOnlyFetchQueued ||
+      this.deepseekOnlyFetchQueued
     ) {
       return
     }
-    const resolvers = this.fetchIdleResolvers
-    this.fetchIdleResolvers = []
+    const waiters = this.fetchIdleWaiters
+    this.fetchIdleWaiters = []
+    for (const { resolve } of waiters) {
+      resolve()
+    }
+  }
+
+  protected waitForAntigravityFetchIdle(): Promise<void> {
+    if (!this.isAntigravityFetching && !this.antigravityFetchQueued) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => {
+      this.antigravityFetchIdleResolvers.push(resolve)
+    })
+  }
+
+  protected resolveAntigravityFetchIdleWaiters(): void {
+    if (this.isAntigravityFetching || this.antigravityFetchQueued) {
+      return
+    }
+    const resolvers = this.antigravityFetchIdleResolvers
+    this.antigravityFetchIdleResolvers = []
     for (const resolve of resolvers) {
       resolve()
+    }
+  }
+
+  protected abortAntigravityUsageFetch(): void {
+    this.antigravityUsageAbortController.abort()
+    this.antigravityUsageAbortController = new AbortController()
+    this.antigravityFetchQueued = null
+    this.antigravityFetchStartedAt = 0
+    if (this.isAntigravityFetching) {
+      this.antigravityInFlightAborted = true
     }
   }
 
@@ -78,20 +110,36 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       controller.abort()
     }
     this.activeFetchAbortControllers.clear()
+    this.abortAntigravityUsageFetch()
+    this.antigravityTargetUsageReads.abortAll()
   }
 
   protected clearQueuedFetches(): void {
+    this.clearSharedQueuedFetches()
+    this.antigravityFetchQueued = null
+  }
+
+  protected clearSharedQueuedFetches(): void {
     this.fullFetchQueued = null
     this.codexOnlyFetchQueued = false
     this.claudeOnlyFetchQueued = false
     this.grokOnlyFetchQueued = false
-    this.kimiOnlyFetchQueued = false
+    this.cursorOnlyFetchQueued = false
+    this.copilotOnlyFetchQueued = false
+    this.openCodeGoOnlyFetchQueued = false
+    this.zcodeOnlyFetchQueued = false
+    this.deepseekOnlyFetchQueued = false
   }
 
   protected resolveAndClearFetchIdleWaiters(): void {
-    const resolvers = this.fetchIdleResolvers
-    this.fetchIdleResolvers = []
-    for (const resolve of resolvers) {
+    const waiters = this.fetchIdleWaiters
+    this.fetchIdleWaiters = []
+    for (const { resolve } of waiters) {
+      resolve()
+    }
+    const antigravityResolvers = this.antigravityFetchIdleResolvers
+    this.antigravityFetchIdleResolvers = []
+    for (const resolve of antigravityResolvers) {
       resolve()
     }
   }

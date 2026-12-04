@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import {
   PHONE_BAR_GAP,
@@ -19,9 +19,10 @@ export function phoneBarFitsDelete(barWidth: number, enterTextWidth: number): bo
 }
 
 /**
- * ⌫ joins the phone bar while it fits and lives in ⋯ otherwise. Enter's word is measured from a
- * hidden copy that nothing on the bar changes, and the bar spans the dock, so neither measurement
- * depends on the answer: it settles on the first layout and changes only when the width or text do.
+ * ⌫ joins the phone bar while it fits and lives in the open keys under More (or ⋯) otherwise.
+ * Enter's word is measured from a hidden copy that nothing on the bar changes, and the bar spans
+ * the dock, so neither measurement depends on the answer: it settles on the first layout and
+ * changes only when the width or text do.
  */
 export function usePhoneBarDeleteFit(
   cancelAccessoryRepeat: () => void,
@@ -31,9 +32,12 @@ export function usePhoneBarDeleteFit(
   const [barWidth, setBarWidth] = useState<number | null>(null)
   const [enterTextWidth, setEnterTextWidth] = useState(0)
   const showDelete = barWidth === null || phoneBarFitsDelete(barWidth, enterTextWidth)
-  // ⌫ leaving the bar mid-hold (a turn or a text size change) never gets its release.
+  // ⌫ moving between the bar and the open keys mid-hold (a turn or a text size change) never gets
+  // its release, whichever way it moves. This one answer places it, so it shows in exactly one.
+  const shownRef = useRef(showDelete)
   useEffect(() => {
-    if (!showDelete) {
+    if (shownRef.current !== showDelete) {
+      shownRef.current = showDelete
       cancelAccessoryRepeat()
       endKeyboardPress('backspace')
     }

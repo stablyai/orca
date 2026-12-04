@@ -8,6 +8,7 @@ import {
 } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { providerRelayChannel } from './provider-relay-channel'
+import { retainProviderRelay, settleProviderRelay } from './provider-relay-ownership'
 import {
   forgetListedProviderRelayChat,
   keptProviderRelayOutstanding,
@@ -20,6 +21,10 @@ import {
   providerRelayMayKeep,
   providerRelayAgentReattachable
 } from './provider-relay-launch-inventory'
+import {
+  providerRelayAttachedByOther,
+  sharedProviderRelayPartEnded
+} from './provider-relay-shared-agents'
 import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
@@ -50,8 +55,8 @@ const CONNECT_WAIT_MS = 1_000
  * Whether the chat's last run may still be running, decided only by where it ran: a run in this
  * app ended with its app; a relayed run is decided by its own daemon start, or, when that start
  * can't be reached, by its daemon and agent processes both proven gone. `fresh` asks the daemon
- * again (sends, failed attaches, retries after `unknown`). `observe` only reads the verdict: the
- * chat's recovery state (its reattach row, its unknown mark) is left to the chat's own asks.
+ * again (sends, failed attaches, retries after `unknown`). An `observe` read leaves the chat's
+ * recovery state to its own asks while accounting for the relay owner in lifecycle checks.
  */
 export async function providerRelayRunLiveness(
   record: ProviderRelayRunRecord,
@@ -92,6 +97,7 @@ async function decide(
     forget()
     return 'gone'
   }
+  retainProviderRelay(placement.daemon.instance, placement.relayId)
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
   const listing = client
     ? await withTimeout(
@@ -102,7 +108,11 @@ async function decide(
     : null
   if (client && listing) {
     const info = listing.get(placement.relayId)
-    if (info && keptProviderRelayOutstanding(info)) {
+    if (
+      info &&
+      keptProviderRelayOutstanding(info) &&
+      !sharedProviderRelayPartEnded(record.sessionId, info)
+    ) {
       // A relay needing what this build can't serve (or an integration it lacks) stays kept for a
       // newer app; its refusal says so.
       const usable =
@@ -111,7 +121,7 @@ async function decide(
       if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
         noteKeptProviderRelayUnderNewerOrca(record.sessionId, !usable)
       }
-      if (usable && !info.attached && ask !== null) {
+      if (usable && !providerRelayAttachedByOther(info) && ask !== null) {
         await placeKeptProviderRelay(
           record.sessionId,
           { channel: providerRelayChannel(client), info },
@@ -137,6 +147,7 @@ async function decide(
       waitMs
     )
   ) {
+    settleProviderRelay(placement.daemon.instance, placement.relayId)
     forget()
     return 'gone'
   }
@@ -155,7 +166,7 @@ async function decide(
  * placement's agent means a build that records no placement started a later run: the placement is
  * stale and names nothing.
  */
-function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRunPlacement | null {
+export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRunPlacement | null {
   const placement = agentSessionRunPlacement(record)
   const owner = record.lease?.ownerProcess ?? record.ownerObservation?.ownerProcess ?? null
   if (

@@ -14,7 +14,19 @@ export function disabledUsageSnapshot(
   }
 }
 
-export const KIMI_USAGE_DISABLED: ProviderRateLimits = {
-  ...disabledUsageSnapshot('kimi', 0),
-  status: 'unavailable'
+const providerDisabledSnapshots = new Map<ProviderRateLimits['provider'], ProviderRateLimits>()
+
+/** Stable unavailable snapshot for a disabled or hidden provider; identity marks disabled slots. */
+export function providerDisabledUsageSnapshot(
+  provider: ProviderRateLimits['provider']
+): ProviderRateLimits {
+  let snapshot = providerDisabledSnapshots.get(provider)
+  if (!snapshot) {
+    snapshot = {
+      ...disabledUsageSnapshot(provider, 0),
+      status: 'unavailable'
+    }
+    providerDisabledSnapshots.set(provider, snapshot)
+  }
+  return snapshot
 }

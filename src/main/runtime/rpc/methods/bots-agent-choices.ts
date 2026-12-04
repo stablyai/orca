@@ -9,11 +9,14 @@ import {
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   botAgentChoices,
+  botAgentsNotRunnable,
   newBotAgent,
   readyBotDefaultAgent
 } from '../../../../shared/bots/bot-agent-choices'
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { getActivePolicyRefreshState } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   detectAgentsOnHost,
   HOST_DEFAULT_AGENT_DETECTION
@@ -96,13 +99,30 @@ export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {
   const agents = botAgentChoices(model)
   return {
     agents,
-    defaultAgent: newBotAgent(agents, readyBotDefaultAgent(model, settings.defaultTuiAgent))
+    defaultAgent: newBotAgent(agents, readyBotDefaultAgent(model, settings.defaultTuiAgent)),
+    // Why each bot agent a card asks for can't run here as it is now, for that card; one New bot
+    // only offers to install first counts as not installed. Older hosts omit it.
+    unavailable: botAgentsNotRunnable(model)
   }
 }
 
 export const BOT_AGENT_CHOICES_METHOD = defineMethod({
   name: 'bots.agentChoices',
   permission: 'workspace',
-  params: null,
-  handler: async (_params, { runtime }) => hostBotAgentChoices(runtime)
+  params: BotAgentChoices,
+  handler: async ({ proposedName }, { runtime }) => {
+    if (proposedName === undefined) {
+      return hostBotAgentChoices(runtime)
+    }
+    const wanted = proposedName.toLowerCase()
+    const offer = {
+      botsEnabled: runtime.bots.enabled(),
+      nameTaken: runtime.bots.list().some((bot) => bot.name.toLowerCase() === wanted),
+      accountReady: getActivePolicyRefreshState() !== undefined
+    }
+    if (!offer.botsEnabled || offer.nameTaken || !offer.accountReady) {
+      return { agents: [], offer }
+    }
+    return { ...(await hostBotAgentChoices(runtime)), offer }
+  }
 })

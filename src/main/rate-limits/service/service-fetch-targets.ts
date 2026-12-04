@@ -1,9 +1,10 @@
 import { RateLimitServiceResultPolicy } from './service-result-policy'
-import { withCodexReadingAccount } from '../providers/codex/codex-reading-account'
+import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import {
   isSystemDefaultClaudeAuth,
   type MiniMaxResolvedConfig,
   type ZcodePlanResolvedConfig,
+  type DeepSeekResolvedConfig,
   type OpenCodeGoResolvedConfig,
   toErrorMessage
 } from './service-types'
@@ -20,7 +21,7 @@ import type {
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ApiKeyFileUnreadableError } from '../../credentials/api-key-file-unreadable-error'
-import { settleSiblingProviderResult } from './service-sibling-provider-result'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 
 const CODEX_RESET_REFRESH_RETRIES = 3
 const CODEX_RESET_REFRESH_DELAY_MS = 250
@@ -67,39 +68,19 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
         }
   }
 
-  protected isKimiUsageEnabled(): boolean {
-    return this.kimiUsageEnabledResolver?.() ?? true
-  }
-
   // WSL home resolution probes wsl.exe; chain it so other providers start immediately.
-  protected async fetchKimiWithResolvedHome(
-    cycleSignal: AbortSignal
-  ): Promise<ProviderRateLimits | null> {
-    if (cycleSignal.aborted || !this.isKimiUsageEnabled()) {
-      return null
+  protected async fetchKimiWithResolvedHome(signal: AbortSignal): Promise<ProviderRateLimits> {
+    if (signal.aborted) {
+      return providerDisabledUsageSnapshot('kimi')
     }
-    const signal = AbortSignal.any([cycleSignal, this.kimiUsageAbortController.signal])
     const [home, { fetchKimiRateLimits }] = await Promise.all([
       this.kimiHomeResolver?.(),
       import('../providers/kimi/kimi-fetcher')
     ])
-    if (signal.aborted || !this.isKimiUsageEnabled()) {
-      return null
+    if (signal.aborted) {
+      return providerDisabledUsageSnapshot('kimi')
     }
-    const reading = await fetchKimiRateLimits({ home, signal })
-    return signal.aborted ? null : reading
-  }
-
-  protected currentKimiReading(
-    result: PromiseSettledResult<ProviderRateLimits | null>,
-    usageSignal: AbortSignal
-  ): ProviderRateLimits | null {
-    if (usageSignal.aborted) {
-      return null
-    }
-    return result.status === 'fulfilled'
-      ? result.value
-      : settleSiblingProviderResult('kimi', result)
+    return fetchKimiRateLimits({ home, signal })
   }
 
   protected isSameCodexTarget(
@@ -196,7 +177,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
         this.getCodexProvenance(target, codexHomePath)
     // Still the redeemed home, so its account (if it is that account's own home) took this reading.
     const attributed = stillActive
-      ? withCodexReadingAccount(fresh, currentCodexHome.readingAccount)
+      ? withUsageReadingAccount(fresh, currentCodexHome.readingAccount)
       : fresh
     const scopedCodex = this.applyStalePolicy(attributed, stateBeforeReset.codex)
     if (stillActive) {
@@ -292,6 +273,17 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     } catch (error) {
       // Key decryption failure affects ZCode only, not sibling refreshes.
       return { config: { site: 'zai', apiKey: '' }, error: toErrorMessage(error) }
+    }
+  }
+
+  protected async resolveDeepSeekConfig(): Promise<DeepSeekResolvedConfig> {
+    try {
+      return {
+        config: (await this.deepSeekConfigResolver?.()) ?? { apiKey: '', source: null },
+        error: null
+      }
+    } catch (error) {
+      return { config: { apiKey: '', source: null }, error: toErrorMessage(error) }
     }
   }
 }

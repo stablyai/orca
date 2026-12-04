@@ -80,7 +80,7 @@ export function parseDevinHooksConfigText(
   if (parsed === undefined) {
     return null
   }
-  return isPlainObject(parsed) ? (parsed as HooksConfig) : null
+  return isPlainObject(parsed) ? parsed : null
 }
 
 /** Devin imports Claude hooks by default, so surface that overlap explicitly. */

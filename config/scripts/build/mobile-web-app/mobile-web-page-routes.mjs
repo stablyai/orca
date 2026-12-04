@@ -59,11 +59,12 @@ const DECLARED_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]/files/[worktreeId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
-    // Older shells cannot open PDFs; the preview asks for an app update instead. Without native.file.share the row sheet has no Share.
+    // Older shells cannot open PDFs or Office files; the preview asks for an app update instead. Without native.file.share the row sheet has no Share.
     // Match preview grants for in-document navigation; older shells render inert HTML links.
     optionalGrants: [
       'externalNavigation',
       'native.pdf.view',
+      'native.document.view',
       'native.file.share',
       'native.image.act',
       DEVICE_STORE_GRANT
@@ -76,6 +77,7 @@ const DECLARED_PAGE_ROUTES = [
     optionalGrants: [
       'externalNavigation',
       'native.pdf.view',
+      'native.document.view',
       'native.file.share',
       'native.image.act',
       DEVICE_STORE_GRANT
@@ -92,6 +94,13 @@ const DECLARED_PAGE_ROUTES = [
   // Match hub grants so both directions stay in-document under opening session’s capabilities; census detects future mismatch.
   {
     pathname: '/h/[hostId]/review/[worktreeId]',
+    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
+    optionalGrants: [DEVICE_STORE_GRANT]
+  },
+  // A bot's Items page, pushed over its session in the same document, which draws it under its own grants;
+  // these stay within the session's so the push stays in-document.
+  {
+    pathname: '/h/[hostId]/items/[worktreeId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
     optionalGrants: [DEVICE_STORE_GRANT]
   },
@@ -146,6 +155,7 @@ const DECLARED_PAGE_ROUTES = [
       'externalNavigation',
       'native.media.name',
       'native.pdf.view',
+      'native.document.view',
       'native.file.share',
       'native.image.act',
       'native.speech.act',

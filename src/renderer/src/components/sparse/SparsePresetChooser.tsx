@@ -19,6 +19,7 @@ type SparsePresetChooserProps = {
   onSelectFull: () => void
   onEdit: (preset: SparsePreset) => void
   onNew: () => void
+  compact?: boolean
 }
 
 export function SparsePresetChooser({
@@ -27,9 +28,13 @@ export function SparsePresetChooser({
   onSelect,
   onSelectFull,
   onEdit,
-  onNew
+  onNew,
+  compact = false
 }: SparsePresetChooserProps): React.JSX.Element {
   const t = useTranslate()
+  const fullLabel = compact
+    ? t('sparsePreset.fullShort', 'Full')
+    : t('sparsePreset.fullCheckout', 'Full checkout')
   return (
     <Command
       defaultValue={selectedPresetId ? `preset:${selectedPresetId}` : 'full'}
@@ -39,17 +44,17 @@ export function SparsePresetChooser({
         placeholder={t('sparsePreset.search', 'Find a preset…')}
         aria-label={t('sparsePreset.search', 'Find a preset…')}
       />
-      <CommandList className="min-h-0 flex-1">
+      <CommandList className="max-h-56 min-h-0 flex-1">
         <CommandEmpty>{t('sparsePreset.noMatches', 'No matching presets.')}</CommandEmpty>
         <CommandItem
           value="full"
-          keywords={[t('sparsePreset.fullCheckout', 'Full checkout')]}
+          keywords={[fullLabel, t('sparsePreset.fullCheckout', 'Full checkout')]}
           onSelect={onSelectFull}
           selection="palette"
         >
           <Check className={cn('size-4 shrink-0', selectedPresetId && 'opacity-0')} />
           <div className="min-w-0">
-            <div>{t('sparsePreset.fullCheckout', 'Full checkout')}</div>
+            <div>{fullLabel}</div>
             <div className="text-xs text-muted-foreground">
               {t('sparsePreset.allFiles', 'All repository files')}
             </div>

@@ -11,10 +11,7 @@ import {
   createNewerOrcaChats,
   createStructuredAgentSessionRestartCandidateReaders
 } from './structured-agent-session-restart-candidates'
-import {
-  continuationFailureOutcome,
-  createStructuredAgentSessionRestartFailureLedger
-} from './structured-agent-session-restart-failure-ledger'
+import { createStructuredAgentSessionRestartFailureLedger } from './structured-agent-session-restart-failure-ledger'
 import { createStructuredAgentSessionRestartOperationQueue } from './structured-agent-session-restart-operation-queue'
 import { createStructuredAgentSessionRestartOfferRecords } from './structured-agent-session-restart-offer-records'
 import {
@@ -42,6 +39,7 @@ import {
 import type { StructuredAgentSessionRestartResumeSurfaces } from './structured-agent-session-restart-resume-wiring'
 import { createStructuredAgentSessionRestartWitnesses } from './structured-agent-session-restart-witnesses'
 import {
+  continuationFailuresBySession,
   remainingRestartRows,
   unstartedRestartRefusals
 } from './structured-agent-session-restart-action-result'
@@ -81,13 +79,16 @@ export function createStructuredAgentSessionRestartResume(
     enqueue: enqueueRecoveryOperation
   })
   const newerOrca = createNewerOrcaChats(() => deps.journalDatabase.readOnly)
+  const isSessionClosed = (sessionId: string): boolean =>
+    !deps.journalDatabase.readOnly && deps.store.isSessionExplicitlyClosed(sessionId)
   const { derive, deriveAtSend } = createStructuredAgentSessionRestartCandidateReaders({
     sessions,
     getRecord: deps.store.getRecord,
     adapter: deps.adapter,
     agents: deps.agents,
     movedOn: withdrawal.movedOn,
-    savedByNewerOrca: newerOrca.has
+    savedByNewerOrca: newerOrca.has,
+    isSessionClosed
   })
   const failures = createStructuredAgentSessionRestartFailureLedger({
     ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
@@ -123,7 +124,7 @@ export function createStructuredAgentSessionRestartResume(
     return restartRowsFor(candidates, audience)
   }
   const listFailures = async (audience?: StructuredAgentSessionRestartAudience) =>
-    restartRowsFor(await failures.list(), audience)
+    restartRowsFor(await failures.list(), audience).filter((row) => !isSessionClosed(row.sessionId))
 
   const continuationHost: StructuredAgentSessionContinuationHost = {
     ...surfaces,
@@ -149,7 +150,10 @@ export function createStructuredAgentSessionRestartResume(
   ) => {
     // Supersede captured witnesses; the mutation lane drains any publication already in flight.
     witnesses.clear(audience)
-    const markers = await readActionMarkers(sessionIds)
+    // Skip proven-closed chats before opening unloaded journals; leave markers intact on disk.
+    const markers = (await readActionMarkers(sessionIds)).filter(
+      (marker) => !isSessionClosed(marker.sessionId)
+    )
     await revealMarkers(markers)
     const requested = new Set(sessionIds ?? markers.map((marker) => marker.sessionId))
     const derived = await derive(markers, 'may-be-held')
@@ -269,14 +273,7 @@ export function createStructuredAgentSessionRestartResume(
         await failures.settle(action.operationId, resumed, {
           candidates: action.candidates,
           markers: action.markers,
-          failureAfterResume: (sessionId) => {
-            const outcome = continued.find((entry) => entry.sessionId === sessionId)
-            return outcome ? continuationFailureOutcome(outcome.outcome) : null
-          },
-          failureReason: (sessionId) => {
-            const outcome = continued.find((entry) => entry.sessionId === sessionId)
-            return outcome?.reason ?? outcome?.outcome ?? 'agent_session_continuation_unknown'
-          }
+          ...continuationFailuresBySession(continued)
         })
       }
       continued.push(...unstartedRestartRefusals(resumed, continued))

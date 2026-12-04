@@ -98,7 +98,7 @@ export function workspaceReader(
   exists = new Map<string, boolean>()
 ): (
   worker: BotWorkWorker,
-  options?: BotWorkWorkspaceReadOptions
+  options?: BotWorkWorkspaceReadOptions & { skipGoneCheck?: boolean }
 ) => Promise<BotWorkWorkspace | 'gone' | null> {
   const localCache = new Map<string, Promise<BotWorkWorkspace | 'gone' | null>>()
   const remoteCache = new Map<string, Promise<BotWorkWorkspace | null>>()
@@ -156,6 +156,13 @@ export function workspaceReader(
     }
     const repo = findRepo(store.getRepos(), parsed.repoId)
     if (!repo) {
+      return null
+    }
+    if (
+      options?.openPrOnly &&
+      options.skipGoneCheck &&
+      !hasOpenPr(repo, store.getGitHubCache().pr)
+    ) {
       return null
     }
     if (isLocalWorkspaceGone(repo, parsed, exists)) {

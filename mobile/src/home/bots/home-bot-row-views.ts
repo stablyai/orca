@@ -15,13 +15,14 @@ import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { PhoneBot } from '../../bots/host-bots-operations'
 import {
+  mobileBotGroupLine,
   mobileBotRowLine,
   mobileBotRowLineText,
   mobileBotRowNeedsYou
 } from '../../bots/mobile-bot-row-line'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { botsOfflineWord } from '../../bots/host-bot-listing'
-import { groupLine, waitsLine } from './home-bot-row-words'
+import { waitsLine } from './home-bot-row-words'
 import {
   agentDotState,
   agentRowTimeAt,
@@ -202,7 +203,7 @@ export function botRow(
 export function groupRow(
   place: Place,
   group: BotGroup,
-  bots: readonly PhoneBot[],
+  bots: readonly PhoneBot[] | ReadonlyMap<string, PhoneBot>,
   agentOf: (paneKey: string) => RuntimeWorktreeAgentRow | undefined,
   unread: boolean,
   now: number,
@@ -213,7 +214,7 @@ export function groupRow(
     name: bot.name,
     avatar: mobileBotAvatarSource(bot)
   }))
-  const line = groupLine(group, faces.length + (group.remoteMembers?.length ?? 0), t)
+  const line = mobileBotGroupLine(group, faces.length + (group.remoteMembers?.length ?? 0), t)
   return {
     kind: 'group',
     key: `${place.placeKey}\ngroup:${group.id}`,
@@ -266,6 +267,7 @@ export function keptRows(
     }
   }
   const bots = answer.bots
+  const botsById = groups.length > 0 ? new Map(bots.map((bot) => [bot.id, bot])) : undefined
   return [
     ...bots.map((bot): HomeBotRow => ({
       ...kept(`${place.placeKey}\nbot:${bot.id}`, bot.name),
@@ -279,7 +281,7 @@ export function keptRows(
       ...kept(`${place.placeKey}\ngroup:${group.id}`, group.name),
       kind: 'group',
       group,
-      faces: botGroupMemberBots(group, bots).map((bot) => ({
+      faces: botGroupMemberBots(group, botsById ?? bots).map((bot) => ({
         id: bot.id,
         name: bot.name,
         avatar: mobileBotAvatarSource(bot)

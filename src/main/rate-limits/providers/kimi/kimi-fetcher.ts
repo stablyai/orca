@@ -210,6 +210,9 @@ export async function fetchKimiRateLimits(options?: {
     const data: unknown = await res.json()
     return mapKimiUsageResponse(typeof data === 'object' && data !== null ? data : {})
   } catch (err) {
+    if (signal?.aborted) {
+      return result('unavailable', null)
+    }
     return result('error', err instanceof Error ? err.message : 'Kimi usage request failed', {
       failureKind: classifyThrownUsageRequestError(err)
     })
