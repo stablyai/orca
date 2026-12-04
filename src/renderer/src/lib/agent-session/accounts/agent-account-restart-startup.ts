@@ -26,9 +26,8 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
-import { resolveCodexPaneSelectionLane } from './codex-pane-selection-lane'
+import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
@@ -52,27 +51,34 @@ type AccountRestartTarget = Pick<AccountRestartPane, 'worktreeId' | 'shellOverri
 
 export function refuseWindowsCodexAccountRestart(
   agent: AccountRestartAgent,
-  state: AppState,
-  tab: TerminalTab,
   ptyId: string
-): boolean {
+): boolean | Promise<boolean> {
+  const state = useAppStore.getState()
   if (
     agent !== 'codex' ||
     getRendererAppPlatform() !== 'win32' ||
+    isForeignMachineCodexPtyId(ptyId) ||
     state.settings?.codexShareHistoryAcrossAccounts === false
   ) {
     return false
   }
-  const lane = resolveCodexPaneSelectionLane({
-    state,
-    tab,
-    ptyId,
-    recordedLaneKey: state.codexRestartNoticeByPtyId[ptyId]?.recordedLaneKey
-  })
-  if (lane.laneKey !== 'host') {
-    return false
+  const notice = state.codexRestartNoticeByPtyId[ptyId]
+  if (notice?.recordedLaneKey === 'host') {
+    return showWindowsCodexRestartRefusal(ptyId)
   }
-  state.dismissCodexRestartNotices([ptyId])
+  return window.api.pty
+    .isCodexRestartPtyProvenWsl(ptyId)
+    .catch(() => false)
+    .then((provenWsl) => {
+      if (useAppStore.getState().codexRestartNoticeByPtyId[ptyId] !== notice) {
+        return true
+      }
+      return !provenWsl && showWindowsCodexRestartRefusal(ptyId)
+    })
+}
+
+function showWindowsCodexRestartRefusal(ptyId: string): true {
+  useAppStore.getState().dismissCodexRestartNotices([ptyId])
   toast.error(
     translate(
       'terminal.codexRestart.sharedWindowsHistory',

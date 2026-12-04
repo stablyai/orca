@@ -84,28 +84,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   }
   ctx.isClaudeLaunch = !ctx.preAdoptedStablePane && isClaudeLaunchCommand(args.command)
   // Stable caller IDs preserve reconnect state; failure cleanup must remove only IDs minted by this request.
-  const target = await resolvePtyIpcStartupTarget(ctx)
-  ctx.cwd = target.cwd
-  ctx.prevalidatedCwd = target.prevalidatedCwd
-  ctx.requestedCwd = target.requestedCwd
-  ctx.correctStartupCwd = target.correctStartupCwd
-  ctx.startupCwdFallback = target.startupCwdFallback
-  ctx.terminalRuntimeOptions = target.terminalRuntimeOptions
-  ctx.expectedWslDistro = target.expectedWslDistro
-  ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
-  ctx.codexSelectionTarget = target.codexSelectionTarget
-  ctx.spawnTiming.mark('preflight')
-  args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
-  ctx.claudeAuth =
-    ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
-      ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
-      : null
-  ctx.spawnTiming.mark('auth')
-}
-
-export function resolvePtyIpcStartupTarget(ctx: PtyIpcSpawnState) {
-  const args = ctx.args
-  return resolvePtySpawnStartupTarget({
+  const target = await resolvePtySpawnStartupTarget({
     worktreeId: args.worktreeId,
     cwd: args.cwd,
     sessionId: ctx.effectiveSessionId,
@@ -127,4 +106,20 @@ export function resolvePtyIpcStartupTarget(ctx: PtyIpcSpawnState) {
         }
       : {})
   })
+  ctx.cwd = target.cwd
+  ctx.prevalidatedCwd = target.prevalidatedCwd
+  ctx.requestedCwd = target.requestedCwd
+  ctx.correctStartupCwd = target.correctStartupCwd
+  ctx.startupCwdFallback = target.startupCwdFallback
+  ctx.terminalRuntimeOptions = target.terminalRuntimeOptions
+  ctx.expectedWslDistro = target.expectedWslDistro
+  ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
+  ctx.codexSelectionTarget = target.codexSelectionTarget
+  ctx.spawnTiming.mark('preflight')
+  args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  ctx.claudeAuth =
+    ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
+      ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
+      : null
+  ctx.spawnTiming.mark('auth')
 }

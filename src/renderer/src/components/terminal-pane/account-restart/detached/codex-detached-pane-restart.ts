@@ -128,20 +128,26 @@ async function executeDetachedCodexPaneRestart(
   ptyId: string,
   agent: AccountRestartAgent
 ): Promise<void> {
-  const state = useAppStore.getState()
-  if (refuseWindowsCodexAccountRestart(agent, state, located.tab, ptyId)) {
+  const refused = refuseWindowsCodexAccountRestart(agent, ptyId)
+  if (typeof refused === 'boolean' ? refused : await refused) {
     return
   }
-  if (!located.leafId) {
+  const state = useAppStore.getState()
+  const { worktreeId, tab, leafId } = located
+  if (!isLocatedCodexPaneCurrent(state, located, ptyId)) {
+    reopenCurrentCodexRestartPrompt(located, ptyId)
+    return
+  }
+  if (hasRegisteredRuntimeTerminalTab(tab.id, worktreeId) || ptyDataHandlers.has(ptyId)) {
+    state.queuePaneAccountRestarts([ptyId], agent)
+    return
+  }
+  if (!leafId) {
     // Why: Claude and agy cannot resume without a leaf's session, and a fresh one would lose the conversation.
     if (agent !== 'codex') {
       return
     }
     // Without a usable layout leaf, stop the old PTY and let the next mount run Codex startup.
-    if (!isLocatedCodexPaneCurrent(state, located, ptyId)) {
-      reopenCurrentCodexRestartPrompt(located, ptyId)
-      return
-    }
     const startup = buildFreshAccountRestartStartup('codex', {
       worktreeId: located.worktreeId,
       shellOverride: located.tab.shellOverride
@@ -155,7 +161,6 @@ async function executeDetachedCodexPaneRestart(
     killReplacedCodexPanePty(ptyId)
     return
   }
-  const { worktreeId, tab, leafId } = located
   const startup = buildPaneAccountRestartStartup(agent, {
     worktreeId,
     tabId: tab.id,
@@ -177,16 +182,7 @@ async function executeDetachedCodexPaneRestart(
     availableWslDistros: capabilities?.wslDistros ?? null
   })
 
-  const currentState = useAppStore.getState()
-  if (!isLocatedCodexPaneCurrent(currentState, located, ptyId)) {
-    reopenCurrentCodexRestartPrompt(located, ptyId)
-    return
-  }
-  if (hasRegisteredRuntimeTerminalTab(tab.id, worktreeId) || ptyDataHandlers.has(ptyId)) {
-    currentState.queuePaneAccountRestarts([ptyId], agent)
-    return
-  }
-  const paneOwner = restartPaneOwner(currentState, worktreeId, tab.id, leafId)
+  const paneOwner = restartPaneOwner(state, worktreeId, tab.id, leafId)
   if (paneOwner === 'missing') {
     // A pane main's layout lacks has no tab to start into; a graft would invent one (L197).
     reopenCurrentCodexRestartPrompt(located, ptyId)
@@ -196,7 +192,7 @@ async function executeDetachedCodexPaneRestart(
   const reopen = () => reopenCurrentCodexRestartPrompt(located, ptyId)
   if (
     paneOwner === 'held' &&
-    (await restartsDetachedPaneInMain(currentState, tab, leafId, ptyId, reopen))
+    (await restartsDetachedPaneInMain(state, tab, leafId, ptyId, reopen))
   ) {
     return
   }
@@ -213,7 +209,7 @@ async function executeDetachedCodexPaneRestart(
     leafId,
     replacesPtyId: ptyId,
     ...(paneOwner === 'window' &&
-    restartReplacesLayoutRoot(currentState.terminalLayoutsByTabId[tab.id], leafId)
+    restartReplacesLayoutRoot(state.terminalLayoutsByTabId[tab.id], leafId)
       ? { placement: { kind: 'root' as const } }
       : {}),
     ...(tab.shellOverride ? { shellOverride: tab.shellOverride } : {}),

@@ -224,8 +224,8 @@ export type IPtyProvider = {
     worktreeId?: string
     /** Scope route validation to these PTYs; absence still requires a complete inventory. */
     ptyIds?: readonly string[]
-    /** Foreground proof and root-PID lookups only: read `ptyIds` from their established owner.
-     *  Never a census or an exit proof that reads a PTY's absence as its end. */
+    /** Read positive evidence for `ptyIds` from their established owner.
+     * Never a census or an exit proof that reads a PTY's absence as its end. */
     targetOwnerOnly?: boolean
     /** Every listed generation, including those whose routing owner is unverifiable: for diagnostic
      *  display, and for exit proof, where a live unrouted generation must not read as gone. Never for

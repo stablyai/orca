@@ -7,7 +7,7 @@ import { keepsAbsentBindingForSwap } from './spawn-absent-binding-swap'
 import { planPaneAgentLaunch } from './spawn-agent-launch'
 import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
 import { endPaneAgentLaunch } from './spawn-agent-launch-end'
-import { preparePtyIpcSpawnPreflight, resolvePtyIpcStartupTarget } from './spawn-preflight'
+import { preparePtyIpcSpawnPreflight } from './spawn-preflight'
 import { assemblePtyIpcSpawnEnv } from './spawn-env'
 import { preparePtyIpcQoderCommand } from './spawn-qoder-command'
 import { buildPtyIpcSpawnOptions } from './spawn-options'
@@ -20,8 +20,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { readCodexPaneSelectionKey } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import { getCodexSelectionLaneKey } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { isCodexRestartPtyProvenWsl } from '../host-env/codex-restart-runtime'
 
 export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
@@ -111,18 +110,11 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
               process.platform === 'win32' &&
               args.launchAgent === 'codex' &&
               !args.connectionId &&
-              deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false
+              deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false &&
+              !(await isCodexRestartPtyProvenWsl(args.replacesPtyId!))
             ) {
-              const originalLane = await readCodexPaneSelectionKey(args.replacesPtyId!)
-              const restartLane =
-                originalLane ??
-                getCodexSelectionLaneKey(
-                  (await resolvePtyIpcStartupTarget(ctx)).codexSelectionTarget
-                )
-              if (restartLane === 'host') {
-                // Shell exit cannot prove the shared rollout's previous writer has stopped.
-                throw new Error('codex_windows_shared_history_restart_unavailable')
-              }
+              // Shell exit cannot prove the shared rollout's previous writer has stopped.
+              throw new Error('codex_windows_shared_history_restart_unavailable')
             }
             ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
               replacesPtyId: args.replacesPtyId!,

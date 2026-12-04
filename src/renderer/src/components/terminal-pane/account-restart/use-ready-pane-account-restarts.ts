@@ -8,6 +8,7 @@ import {
 import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import type { usePaneAccountRestartStartup } from './use-pane-account-restart-startup'
+import { refuseWindowsCodexAccountRestart } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 
 export function useReadyPaneAccountRestarts({
   consumePendingPaneAccountRestart,
@@ -43,11 +44,39 @@ export function useReadyPaneAccountRestarts({
         continue
       }
       const agent = consumePendingPaneAccountRestart(ptyId)
-      const startup = agent ? buildAccountRestartStartup(agent, pane.leafId, ptyId) : null
-      if (agent && startup) {
-        // Why: one Claude switch restarts many panes at once; none was the one the user clicked.
-        handleRestartPane(pane.id, startup, { focus: agent === 'codex' })
+      if (!agent) {
+        continue
       }
+      const restart = () => {
+        const startup = buildAccountRestartStartup(agent, pane.leafId)
+        if (startup) {
+          // Why: one Claude switch restarts many panes at once; none was the one the user clicked.
+          handleRestartPane(pane.id, startup, { focus: agent === 'codex' })
+        }
+      }
+      const refused = refuseWindowsCodexAccountRestart(agent, ptyId)
+      if (typeof refused === 'boolean') {
+        if (!refused) {
+          restart()
+        }
+        continue
+      }
+      void refused
+        .then((blocked) => {
+          const state = useAppStore.getState()
+          if (blocked || state.pendingPaneAccountRestarts[ptyId]) {
+            return
+          }
+          if (
+            managerRef.current === manager &&
+            paneTransportsRef.current.get(pane.id)?.getPtyId() === ptyId
+          ) {
+            restart()
+          } else if (state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[pane.leafId] === ptyId) {
+            state.queuePaneAccountRestarts([ptyId], agent)
+          }
+        })
+        .catch(() => useAppStore.getState().reopenCodexRestartPrompt(ptyId))
     }
   }, [
     buildAccountRestartStartup,
