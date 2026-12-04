@@ -212,6 +212,10 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
   params: BotCreateOfferRequest,
   handler: async ({ callerSessionId, on, ...proposal }, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()
+    // A squad id names a squad only on its own host.
+    if (on !== undefined && proposal.squadId !== undefined) {
+      throw new InvalidArgumentError('--on cannot be combined with --squad.')
+    }
     // A session id names a chat only on its own host.
     const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
     if (!bot) {
@@ -299,14 +303,9 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
         message: `Your owner now sees an offer for ${proposal.name} on ${remote.destination.label}. Accepting it requires remote bot creation support.`
       }
     }
-    const agentLabel = proposal.agent
-      ? ` on ${tuiAgentDisplayName(proposal.agent) ?? proposal.agent}`
-      : ''
-    const takesOver = proposal.worktrees?.length ? ' and takes over those workspaces' : ''
-    const assignedToSquad = targetSquad ? `, and will be added to squad "${targetSquad.name}"` : ''
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${takesOver}${assignedToSquad}.`
+      message: `Your owner now sees a card proposing ${proposal.name}${proposal.agent ? ` on ${tuiAgentDisplayName(proposal.agent) ?? proposal.agent}` : ''}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}${targetSquad ? `, and will be added to squad "${targetSquad.name}"` : ''}.`
     }
   }
 })

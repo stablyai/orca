@@ -41,6 +41,7 @@ import { botAgentChoices } from '../../../../shared/bots/bot-agent-choices'
 import { proposalCreateParams, type BotProposal } from '../../../../shared/bots/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { useBotHostHas } from '@/lib/bot-host-status'
+import { notifyBotSquadAssignmentSkipped } from '@/lib/bot-squad-assignment-notice'
 import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-color'
 import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
 import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
@@ -209,8 +210,7 @@ export function NewBotDialog({
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
       return
     }
-    createInFlight.current = true
-    setCreating(true)
+    setCreating((createInFlight.current = true))
     const follow = followedByPicture(face, { hostId, name: trimmedName })
     const made = fromShare ? null : editedProposal(proposal, draft, trimmedName, t)
     let bot: Bot | null
@@ -225,7 +225,7 @@ export function NewBotDialog({
           create(hostId, {
             ...(made
               ? proposalCreateParams(
-                  offer.here ? made : { ...made, worktrees: undefined },
+                  offer.here ? made : { ...made, worktrees: undefined, squadId: undefined },
                   agentSetup.setup.agent,
                   {
                     templatePackages,
@@ -243,17 +243,19 @@ export function NewBotDialog({
         )
       }
     } catch (error) {
-      createInFlight.current = false
-      setCreating(false)
+      setCreating((createInFlight.current = false))
       toast.error(
         fromShare ? botShareErrorMessage(error) : botCreateErrorMessage(error, made?.purpose, label)
       )
       return
     }
-    createInFlight.current = false
-    setCreating(false)
+    setCreating((createInFlight.current = false))
     if (!bot) {
       return
+    }
+    // Switching hosts can't carry a squad across computers; the bot is made at top level there.
+    if (!offer.here && made?.squadId) {
+      notifyBotSquadAssignmentSkipped('ui_unavailable')
     }
     // Closes once the bot exists, as a new workspace's composer does; its page opens next and shows
     // its agent starting.

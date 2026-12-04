@@ -156,8 +156,11 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   if (on !== undefined && worktreeSelectors.length > 0) {
     throw new RuntimeClientError('invalid_argument', '--on cannot be combined with --worktree.')
   }
-  const worktrees = await worktreesOf(client, worktreeSelectors)
   const squadSelector = getPresentStringFlag(flags, 'squad')
+  if (on !== undefined && squadSelector !== undefined) {
+    throw new RuntimeClientError('invalid_argument', '--on cannot be combined with --squad.')
+  }
+  const worktrees = await worktreesOf(client, worktreeSelectors)
   let squadId: string | undefined
   if (squadSelector !== undefined) {
     const squadsRes = await callBots<{ squads: BotSquad[] }>(client, 'bots.squads.list')

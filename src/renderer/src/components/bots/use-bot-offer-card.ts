@@ -235,7 +235,17 @@ export function useBotOfferCard({
       agentHostId && !pending && !blockedHint && /^(open|nameTaken)$/.test(state.kind)
         ? (agent ?? null)
         : null,
-    accept: () => submit(createTarget, proposalCreateParams(offer.proposal, createAgent, options)),
+    accept: () =>
+      submit(
+        createTarget,
+        proposalCreateParams(
+          explicit && createTarget && createTarget.hostId !== proposer.hostId
+            ? { ...offer.proposal, squadId: undefined }
+            : offer.proposal,
+          createAgent,
+          options
+        )
+      ),
     createBlocked: Boolean(explicit && (!destination || blockedHint || remote !== null)),
     checkCreation:
       pending || (readReceipt && acceptance.failed && remote === undefined && !blockedHint)
