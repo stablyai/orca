@@ -81,7 +81,8 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     paneAgent: TerminalAgent | null = this.getPaneAgentForTuiIdle(ptyId)
   ): TerminalInteractiveWaitEvidence | Promise<TerminalInteractiveWaitEvidence | undefined> {
     const readScreen =
-      (paneAgent === 'claude' || paneAgent === 'doubao') && this.headlessTerminals.has(ptyId)
+      (paneAgent === 'claude' || paneAgent === 'copilot' || paneAgent === 'doubao') &&
+      this.headlessTerminals.has(ptyId)
     const immediate = readScreen
       ? null
       : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, 'not-read')
@@ -108,7 +109,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     screen: RuntimeVisibleTerminalState | null | 'not-read'
   ): TerminalInteractiveWaitEvidence {
     const observed = screen !== null && screen !== 'not-read'
-    // The cursor can sit above the approval choices; only the grid retains the live footer below it.
+    // Why the rendered screen: Claude, Copilot and Doubao draw dialogs in place, so the raw tail can drop or retain stale rows; Doubao's live footer also sits below the cursor.
     const { terminal, lifecycle } = this.getTerminalWaitPermissionInputs(
       handle,
       ptyId,
@@ -128,7 +129,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
         lifecycle,
         observed
       ),
-      // A Claude dialog could not be ruled out: no screen, no hook status, no live working/idle title.
+      // A screen-rendered dialog could not be ruled out: no screen, no hook status, no live working/idle title.
       unconfirmed: screen === null && !explicitStatus && !confirmedNonPermissionTitle
     }
   }

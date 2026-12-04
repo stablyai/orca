@@ -9,6 +9,7 @@ import { SessionLaunchNote } from './session-launch-note'
 import { SessionRepaintNudge } from './session-repaint-nudge'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
+import { readWindowsPtyRootCreationTime } from '../../windows/windows-process-table'
 
 export abstract class SessionProcessInspection {
   /** Main's launch note for this process; Session feeds it the output that can retire it. */
@@ -16,6 +17,7 @@ export abstract class SessionProcessInspection {
 
   readonly processNameIsSpawnFile: boolean
   readonly shellIsRootChild: boolean
+  readonly rootStartedAtMs: number | null
 
   protected readonly repaintNudge = new SessionRepaintNudge()
   protected abstract readonly recoveryBarrier: TerminalShellRecoveryBarrier
@@ -33,6 +35,8 @@ export abstract class SessionProcessInspection {
   constructor(protected readonly subprocess: SubprocessHandle) {
     this.processNameIsSpawnFile = subprocess.processNameIsSpawnFile === true
     this.shellIsRootChild = subprocess.shellIsRootChild === true
+    this.rootStartedAtMs =
+      process.platform === 'win32' ? readWindowsPtyRootCreationTime(subprocess.pid) : null
   }
 
   /** A PTY job result of unavailable does not prove child exit. */
@@ -119,9 +123,25 @@ export abstract class SessionProcessInspection {
     this.lastInputAt = this._lastActivityAt = Date.now()
   }
 
+  /** True when the PTY backend exposes a live kernel foreground-group read (sync or async). */
+  get hasLiveForegroundGroupReader(): boolean {
+    return (
+      this.subprocess.readForegroundGroup !== undefined ||
+      this.subprocess.readForegroundGroupAsync !== undefined
+    )
+  }
+
   /** The PTY's foreground process group (tcgetpgrp); undefined where the master cannot say. */
   readForegroundGroup(): number | null | undefined {
     return this.subprocess.readForegroundGroup?.()
+  }
+
+  /** Live foreground process group (tcgetpgrp), preferring async bridge query for Rust-backed PTYs. */
+  readForegroundGroupAsync(): Promise<number | null | undefined> {
+    if (this.subprocess.readForegroundGroupAsync) {
+      return this.subprocess.readForegroundGroupAsync()
+    }
+    return Promise.resolve(this.subprocess.readForegroundGroup?.())
   }
 
   observeForeground(): Promise<TerminalForegroundSample> {

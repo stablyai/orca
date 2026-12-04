@@ -10,6 +10,7 @@ import type {
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, WORKER_STOP_SUBJECTS } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
@@ -292,7 +293,7 @@ export function relayWorkerMail(
     direction: 'to_home',
     kind: 'escalation',
     messageId: mail.id,
-    payload: JSON.stringify({
+    payload: stringifyRedactedPayload({
       from: mail.from,
       subject: mail.subject,
       body: mail.body,
@@ -300,7 +301,7 @@ export function relayWorkerMail(
       priority: mail.notice ? 'normal' : 'high',
       threadId: null,
       // Relayed payloads travel as strings, as a worker's own `send` relays them.
-      payload: JSON.stringify({ taskId: attachment.task_id, ...mail.payload })
+      payload: stringifyRedactedPayload({ taskId: attachment.task_id, ...mail.payload })
     })
   })
   return true

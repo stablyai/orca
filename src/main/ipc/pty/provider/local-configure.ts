@@ -1,4 +1,5 @@
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
+import { noteObservedPtyProcessExit } from '../../../memory/pty-registry'
 import { inheritOmpLaunchEnvironment } from '../host-env/omp-launch-environment'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -172,6 +173,7 @@ export function configureLocalPtyProvider(args: {
         return
       }
       const viewShown = ORCA_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(id)
+      noteObservedPtyProcessExit(id, incarnationId, code, cause)
       clearProviderPtyState(id, { exitProven: true })
       ptyOwnership.delete(id)
       runtime?.onPtyExit(id, code, incarnationId, {

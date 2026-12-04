@@ -7,11 +7,13 @@ import type * as BotsChats from '../../bots-chats'
 import {
   caller,
   DOCS_CHAT,
+  journals,
   memoryBotItemsRemote,
   sessionsOf,
   setupBotMail
 } from './bot-recipient.test-fixture'
 import { commentAsMaker } from '../../bots-items-maker-comment'
+import { runningTurnItems } from '../federation/sending-bot-turn.test-fixture'
 
 const RANGER_A1 = 'bot-group-member-ranger-a1'
 const RANGER_A2 = 'bot-group-member-ranger-a2'
@@ -102,6 +104,14 @@ describe("a group member's request names a chat", () => {
   })
 
   it("still delivers when --chat names the room-mate's chat in this room", async () => {
+    await handoff({ to: 'bot:Docs', chat: DOCS_A1 })
+    expect(messages()).toEqual([{ to_handle: `orca_session_id:${DOCS_A1}` }])
+  })
+
+  it('sends one message for the same handoff by name and then by --chat its room chat', async () => {
+    const opener = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'ask Docs' }] }
+    journals[RANGER_A1] = runningTurnItems(opener)
+    await handoff({ to: 'bot:Docs' })
     await handoff({ to: 'bot:Docs', chat: DOCS_A1 })
     expect(messages()).toEqual([{ to_handle: `orca_session_id:${DOCS_A1}` }])
   })
