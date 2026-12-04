@@ -13,7 +13,12 @@ import type {
 
 type CodexTerminalRpc = Pick<CodexAppServerConnection, 'request'>
 
-export type CodexBackgroundTerminal = { threadId: string; processId: string }
+export type CodexBackgroundTerminal = {
+  threadId: string
+  processId: string
+  /** The command item that started it, when this Codex names it. */
+  itemId?: string
+}
 
 // Bound unanswered stops so other session actions can proceed.
 const CODEX_BACKGROUND_TERMINAL_TIMEOUT_MS = 10_000
@@ -55,12 +60,13 @@ function terminalsAreGone(error: unknown): boolean {
   )
 }
 
-async function stillRunning(
+async function listTerminals(
   rpc: CodexTerminalRpc,
   threadId: string,
   timeoutMs: number
-): Promise<Set<string>> {
-  const running = new Set<string>()
+): Promise<Map<string, string | undefined>> {
+  // Process id -> the item that started it.
+  const running = new Map<string, string | undefined>()
   let cursor: string | null = null
   for (let page = 0; page < MAX_LIST_PAGES; page++) {
     const reply = readRecord(
@@ -71,9 +77,9 @@ async function stillRunning(
       )
     )
     for (const terminal of Array.isArray(reply.data) ? reply.data : []) {
-      const processId = readRecord(terminal).processId
+      const { processId, itemId } = readRecord(terminal)
       if (typeof processId === 'string') {
-        running.add(processId)
+        running.set(processId, typeof itemId === 'string' ? itemId : undefined)
       }
     }
     cursor = typeof reply.nextCursor === 'string' ? reply.nextCursor : null
@@ -84,6 +90,14 @@ async function stillRunning(
   throw new Error('codex app-server listed more background terminals than Orca reads')
 }
 
+async function stillRunning(
+  rpc: CodexTerminalRpc,
+  threadId: string,
+  timeoutMs: number
+): Promise<Set<string>> {
+  return new Set((await listTerminals(rpc, threadId, timeoutMs)).keys())
+}
+
 /** Every background terminal a thread still runs; none once the thread is unloaded (which ends
  *  them); null when this Codex can't list them. Other failures throw. */
 export async function listCodexThreadBackgroundTerminals(
@@ -92,8 +106,12 @@ export async function listCodexThreadBackgroundTerminals(
   timeoutMs: number | undefined
 ): Promise<CodexBackgroundTerminal[] | null> {
   try {
-    const running = await stillRunning(rpc, threadId, boundedTimeout(timeoutMs))
-    return [...running].map((processId) => ({ threadId, processId }))
+    const running = await listTerminals(rpc, threadId, boundedTimeout(timeoutMs))
+    return [...running].map(([processId, itemId]) => ({
+      threadId,
+      processId,
+      ...(itemId !== undefined ? { itemId } : {})
+    }))
   } catch (error) {
     if (terminalsAreGone(error)) {
       return []

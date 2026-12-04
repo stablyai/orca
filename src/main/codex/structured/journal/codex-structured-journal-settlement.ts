@@ -19,6 +19,7 @@ import type { CodexTurnOrdinals } from './codex-turn-ordinals'
 import type { CodexStructuredItemStreams } from '../items/codex-structured-item-stream-contracts'
 import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
 import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
+import { codexStructuredItemKey } from '../items/codex-structured-item-stream-bounds'
 import { codexTurnLifecycleIdentity } from './codex-structured-journal-translation-turns'
 import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { appendCodexLifecycleMutations } from './codex-structured-journal-sink'
@@ -175,6 +176,44 @@ export function settleCodexJournalTurn(input: {
     pendingPrompts.delete(key)
   }
   input.clearPromptTurn?.(input.threadId, input.turnId)
+  return ADMITTED
+}
+
+/**
+ * Commands Codex confirmed it no longer runs, after a reattach: their exit was never seen, so their
+ * rows end interrupted, as a provider exit settles running rows. Each settles on its own, so a
+ * refused write leaves only that row running.
+ */
+export function settleCodexGoneCommands(input: {
+  sessionId: string
+  commands: readonly { threadId: string; itemId: string }[]
+  at: number
+  sink: StructuredAgentSessionEventSink
+  streams: CodexStructuredItemStreams
+  activeItems: Map<string, CodexActiveJournalItem>
+  attributionFor: CodexRowAttribution
+}): StructuredAgentSessionSinkAdmission {
+  for (const { threadId, itemId } of input.commands) {
+    const key = codexStructuredItemKey(threadId, itemId)
+    const active = input.activeItems.get(key)
+    if (active?.item.type !== 'commandExecution') {
+      continue
+    }
+    const body = interruptedCodexItemBody(active, input.streams, {
+      at: input.at,
+      call: 'interrupted'
+    })
+    const admission = appendCodexLifecycleMutations(
+      input.sink,
+      `command-gone:${input.sessionId}:${key}`,
+      body ? [settledRow(input.attributionFor, active, body)] : []
+    )
+    if (!admission.accepted) {
+      return admission
+    }
+    input.streams.forget(threadId, itemId)
+    input.activeItems.delete(key)
+  }
   return ADMITTED
 }
 

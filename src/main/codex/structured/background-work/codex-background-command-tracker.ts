@@ -44,6 +44,16 @@ export type CodexBackgroundCommandChange =
     }
   | { type: 'ended'; threadId: string; taskId: string }
 
+/** A live command as a liveness check against Codex's background-terminal list reads it. */
+export type CodexCommandLiveness = {
+  key: string
+  threadId: string
+  itemId: string
+  /** It outlived the turn that launched it, so only a background terminal can still run it. */
+  backgrounded: boolean
+  processId?: string
+}
+
 export class CodexBackgroundCommandTracker {
   private readonly commands = new Map<string, Command>()
   private readonly byThread = new Map<string, Set<string>>()
@@ -142,6 +152,24 @@ export class CodexBackgroundCommandTracker {
 
   liveCommands(): CodexBackgroundCommandChange[] {
     return [...this.commands.values()].map((command) => this.liveChange(command))
+  }
+
+  liveness(): CodexCommandLiveness[] {
+    return [...this.commands].map(([key, { threadId, backgrounded, processId }]) => {
+      const [, itemId = ''] = JSON.parse(key) as string[]
+      return {
+        key,
+        threadId,
+        itemId,
+        backgrounded,
+        ...(processId !== undefined ? { processId } : {})
+      }
+    })
+  }
+
+  /** Codex no longer runs these: each ends as its exit would, and a replayed start can't revive it. */
+  endGone(keys: readonly string[]): CodexBackgroundCommandChange[] {
+    return keys.flatMap((key) => (this.commands.has(key) ? (this.end(key) ?? []) : []))
   }
 
   /** Only backgrounded commands have rows the user can stop. */

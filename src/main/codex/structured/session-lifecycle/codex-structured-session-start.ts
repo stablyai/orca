@@ -1,5 +1,6 @@
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
+import { startCodexRestatedCommandReconcile } from '../background-work/codex-restated-command-reconcile'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -282,6 +283,8 @@ export async function openCodexStructuredSession(
   )
   kept.settleUnrebuilt?.()
   connection.relay?.releaseOutput()
+  // A restated command whose process died while no app was attached never sends its exit.
+  startCodexRestatedCommandReconcile(sessions, sessionId, session, deps)
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
   session.skillReport = new CodexSkillReport({
