@@ -143,7 +143,9 @@ export function NativeChatBackgroundTaskRun({
         <p
           className={cn(
             'truncate pl-5 font-mono text-xs text-chat-foreground-faint',
-            detailGap(row.sentence !== null || failedLastLine !== null || open)
+            detailGap(
+              row.sentence !== null || failedLastLine !== null || (commandOutput !== null && open)
+            )
           )}
         >
           {row.output}

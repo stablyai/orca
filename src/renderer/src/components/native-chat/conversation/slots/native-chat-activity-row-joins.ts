@@ -71,7 +71,8 @@ function endsWorkAboveReply(
   return (
     slot.drawsMessage &&
     slot.receipt === undefined &&
-    slot.status === undefined &&
+    // A bar above the work leaves it ending on the work; one under the message ends it on the bar.
+    (slot.status === undefined || slot.statusAbove === true) &&
     slot.turnDiff === undefined &&
     slot.openedPullRequests === undefined &&
     nativeChatMetricsEndOnWork(nativeChatRowContentMetrics(slot.message, typography)) &&

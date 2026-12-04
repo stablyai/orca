@@ -138,6 +138,43 @@ describe('rows that continue a turn', () => {
     ])
   })
 
+  it("sits a closed turn's kept task row close above its answer, but not an open turn's", () => {
+    const task: NativeChatMessage = {
+      ...row('task', 'assistant', ''),
+      blocks: [
+        {
+          type: 'background-task',
+          taskId: 'bg-1',
+          kind: 'command',
+          label: 'Run the parser tests',
+          state: 'done'
+        }
+      ]
+    }
+    const rows = [turn[0]!, task, turn[3]!]
+    const flags = (open: boolean) =>
+      buildNativeChatTranscriptSlots({
+        messages: rows,
+        turnKeys: rows.map(() => 'ask'),
+        liveTurnKey: undefined,
+        receipts: new Map(),
+        turnStatuses: {
+          active: null,
+          completedByTurn: { ask: { startedAt: 0, thinking: false, workedSeconds: 9 } }
+        },
+        turnDiffs: new Map(),
+        expandedTurnKeys: new Set(open ? ['ask'] : []),
+        isWorking: false,
+        lifecycleWorking: false
+      }).flatMap((slot) =>
+        slot.kind === 'message' && slot.message.id === 'task'
+          ? [[slot.continuesTurn === true, slot.endsBlock === true]]
+          : []
+      )
+    expect(flags(false)).toEqual([[true, false]])
+    expect(flags(true)).toEqual([[true, true]])
+  })
+
   it("draws a closed turn's answer close under its bar's own gap", () => {
     expect(endsBlock(slotsIn(false))).toEqual([
       ['ask', true, true],

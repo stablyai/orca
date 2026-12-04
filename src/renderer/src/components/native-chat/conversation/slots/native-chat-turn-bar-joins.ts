@@ -6,7 +6,10 @@ import {
   nativeChatMetricsDrawOnlyWork,
   nativeChatRowContentMetrics
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
-import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
+import type {
+  NativeChatMessageSlot,
+  NativeChatTranscriptSlot
+} from './native-chat-transcript-slots'
 import { nativeChatSlotEndsOnBar } from './native-chat-activity-row-joins'
 
 /** How far what follows the bar is pulled up toward it, as NativeChatWorkingStatus's `-mb-2` draws it:
@@ -40,6 +43,21 @@ function opensJoined(
     slot.needsYou === undefined &&
     nativeChatMetricsDrawOnlyWork(nativeChatRowContentMetrics(slot.message, typography))
   )
+}
+
+/** Whether the row draws its bar's join (`-mb-2`): a bar above its own drawn row always does; a bar
+ *  that ends its row does only when no timed row or "New" line is drawn between it and the next row. */
+export function nativeChatBarDrawsJoin(
+  slot: Pick<NativeChatMessageSlot, 'barJoinsBelow' | 'statusAbove' | 'drawsMessage'>,
+  between: { newRowsMarkerBelow: boolean; timedRowsBelow: boolean }
+): boolean {
+  if (slot.barJoinsBelow !== true) {
+    return false
+  }
+  if (slot.statusAbove === true && slot.drawsMessage) {
+    return true
+  }
+  return !between.newRowsMarkerBelow && !between.timedRowsBelow
 }
 
 /** Sets `barJoinsBelow` on each slot whose turn bar is drawn directly above a work or compaction

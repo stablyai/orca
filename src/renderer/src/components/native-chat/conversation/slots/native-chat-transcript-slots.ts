@@ -329,7 +329,9 @@ export function buildNativeChatTranscript(
     (turnKey) => !settledTurnKeys.has(turnKey) || expandedTurnKeys.has(turnKey),
     typography
   )
-  chargeNativeChatResponseControls(drawn, typography)
+  if (input.inSubagentSheet !== true) {
+    chargeNativeChatResponseControls(drawn, typography)
+  }
   markNativeChatActivityJoins(drawn, typography)
   markNativeChatTurnBarJoins(drawn, typography)
   return {

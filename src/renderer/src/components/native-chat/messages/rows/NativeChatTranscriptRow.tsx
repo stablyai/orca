@@ -13,6 +13,7 @@ import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
 import type { NativeChatTaskListPredecessors } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-history'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotLeavesWhole } from '../../conversation/slots/native-chat-quiet-turn-rows'
+import { nativeChatBarDrawsJoin } from '../../conversation/slots/native-chat-turn-bar-joins'
 import type { NativeChatTimedRow } from '../../conversation/slots/native-chat-timed-rows'
 import type {
   NativeChatDiffReveal,
@@ -184,11 +185,10 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   ) : null
   // A settling quiet turn's bar fades alone, or with its whole row when nothing else draws in it.
   const leavesWhole = nativeChatSlotLeavesWhole(slot)
-  // A bar that ends its row meets the next row only when no timed row or "New" line comes between.
-  const joinsBelow =
-    slot.barJoinsBelow === true &&
-    ((slot.statusAbove === true && slot.drawsMessage) ||
-      (!newRowsMarkerBelow && !members.some((member) => context.timedRows?.get(member.id)?.length)))
+  const joinsBelow = nativeChatBarDrawsJoin(slot, {
+    newRowsMarkerBelow,
+    timedRowsBelow: members.some((member) => (context.timedRows?.get(member.id)?.length ?? 0) > 0)
+  })
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}

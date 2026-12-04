@@ -233,6 +233,7 @@ export function useNativeChatTranscriptSlots({
       botChat,
       usageLimitNoticeDraws,
       unfoldBotUpdates: unfoldedForFind,
+      inSubagentSheet,
       foldedRequestMail,
       timedRows: botChat ? timedRows : undefined
     }),
@@ -240,6 +241,7 @@ export function useNativeChatTranscriptSlots({
       botAnswers,
       botChat,
       unfoldedForFind,
+      inSubagentSheet,
       foldedRequestMail,
       timedRows,
       leavingTurnKeys,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { buildNativeChatTranscriptSlots } from './native-chat-transcript-slots'
+import { nativeChatBarDrawsJoin } from './native-chat-turn-bar-joins'
 
 let clock = 0
 const row = (
@@ -143,5 +144,34 @@ describe('a turn bar right above a work row', () => {
       { open: true }
     )
     expect(barJoinsById(slots)).toEqual({ p1: false, w2: true })
+    // Its work still ends a block above the reply, as it does under a prompt's bar.
+    const w2 = slots.find((slot) => slot.kind === 'message' && slot.message.id === 'w2')
+    expect(w2?.kind === 'message' && w2.endsBlock).toBe(true)
+  })
+})
+
+describe('where a joined bar draws its join', () => {
+  const clear = { newRowsMarkerBelow: false, timedRowsBelow: false }
+  const barriers = [
+    { newRowsMarkerBelow: true, timedRowsBelow: false },
+    { newRowsMarkerBelow: false, timedRowsBelow: true }
+  ]
+
+  it('always draws it above its own row, whatever is drawn after that row', () => {
+    const above = { barJoinsBelow: true, statusAbove: true, drawsMessage: true }
+    for (const between of [clear, ...barriers]) {
+      expect(nativeChatBarDrawsJoin(above, between)).toBe(true)
+    }
+  })
+
+  it('draws it from a row ending on its bar only with nothing drawn before the next row', () => {
+    const barOnly = { barJoinsBelow: true, statusAbove: true, drawsMessage: false }
+    const underPrompt = { barJoinsBelow: true, statusAbove: false, drawsMessage: true }
+    for (const slot of [barOnly, underPrompt]) {
+      expect(nativeChatBarDrawsJoin(slot, clear)).toBe(true)
+      for (const between of barriers) {
+        expect(nativeChatBarDrawsJoin(slot, between)).toBe(false)
+      }
+    }
   })
 })
