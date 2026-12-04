@@ -34,6 +34,7 @@ import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../..
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import {
   buildHarnessSwitcherChatEntries,
+  harnessDraftEditCommit,
   isInlineHarnessOptionRow,
   pendingDraftForEntry,
   switchOptionsFromChoices
@@ -101,11 +102,10 @@ function OtherAgentSetupPane({
       disabled={disabled}
       autoFocus
       onDraftChange={(next, edit) => {
-        const previousEffort = setup.getDraft()?.choices.options?.effort
         setup.change(next)
-        if (edit === 'choice' || edit === 'speed') {
-          const effortPicked = edit === 'choice' && next.choices.options?.effort !== previousEffort
-          commitDraft(next, effortPicked)
+        const commit = harnessDraftEditCommit(edit)
+        if (commit) {
+          commitDraft(next, commit.close)
         }
       }}
       onPickModel={(next, close) => {
