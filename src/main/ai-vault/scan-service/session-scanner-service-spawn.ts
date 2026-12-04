@@ -64,6 +64,7 @@ async function prepareAiVaultServiceProcess(): Promise<AiVaultServiceProcessFact
   const entryPath = await getAiVaultServiceEntryPath()
   return (options) => {
     const child = fork(entryPath, [], {
+      cwd: dirname(process.execPath),
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
       execArgv:
         'bun' in process.versions

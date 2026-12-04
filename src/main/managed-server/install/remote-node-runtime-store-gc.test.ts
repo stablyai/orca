@@ -239,6 +239,59 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
     expect(existsSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))).toBe(false)
   })
 
+  it.each(['free', 'stale'] as const)(
+    'cannot be cancelled into a lock nobody owns (%s lock)',
+    async (state) => {
+      runtime('a')
+      const lockPath = join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME)
+      if (state === 'stale') {
+        mkdirSync(lockPath)
+        utimesSync(lockPath, 1_000_000, 1_000_000)
+      }
+      let killed = false
+      // A command a cancel can reach is killed after its mkdir and before its owner write.
+      mockExec.mockImplementation(async (via, command, options) => {
+        if (
+          (via === cancellable || options?.signal) &&
+          command.includes('mkdir') &&
+          command.includes(lockPath)
+        ) {
+          killed = true
+          rmSync(lockPath, { recursive: true, force: true })
+          mkdirSync(lockPath)
+          throw cancelledError()
+        }
+        return execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
+      })
+
+      await gcRemoteNodeRuntimeStore(cancellable, host, home, {
+        currentPins: [],
+        signal: new AbortController().signal
+      })
+
+      expect(killed).toBe(false)
+      expect(existsSync(lockPath)).toBe(false)
+    }
+  )
+
+  it('takes no lock for a pass that was already cancelled', async () => {
+    runtime('a')
+    const lockCommands: string[] = []
+    mockExec.mockImplementation(async (_via, command) => {
+      if (command.includes(RUNTIME_STORE_LOCK_NAME)) {
+        lockCommands.push(command)
+      }
+      return execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
+    })
+
+    await gcRemoteNodeRuntimeStore(cancellable, host, home, {
+      currentPins: [],
+      signal: AbortSignal.abort()
+    }).catch(() => {})
+
+    expect(lockCommands).toEqual([])
+  })
+
   it('sweeps only upload stages nothing has written to within the stale rule', async () => {
     runtime('a')
     const old = Date.now() / 1000 - 21 * 60

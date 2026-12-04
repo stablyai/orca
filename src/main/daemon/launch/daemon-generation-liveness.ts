@@ -57,7 +57,7 @@ async function probeDaemonEndpoint(
 
 type DaemonGenerationInspection = {
   status: ProcessLivenessVerdict['status']
-  /** The record whose process identity matched; set only when live. */
+  /** The record that named a pid, whatever the verdict on that pid. */
   record: ParsedDaemonPid | null
 }
 
@@ -85,12 +85,17 @@ async function inspectDaemonGeneration(
     parsed.pid,
     socketPath,
     getDaemonTokenPath(runtimeDir, protocolVersion),
-    parsed.startedAtMs
+    parsed.startedAtMs,
+    parsed.launchSocketPath,
+    parsed.launchTokenPath
   )
   if (identity === 'match') {
     return { status: 'live', record: parsed }
   }
-  return identity === 'mismatch' ? { status: 'exited', record: null } : byEndpoint()
+  // The record is kept either way: a pid that cannot be read may still be this daemon.
+  return identity === 'mismatch'
+    ? { status: 'exited', record: parsed }
+    : { ...(await byEndpoint()), record: parsed }
 }
 
 /** Inspect one daemon generation's PID and endpoint without mutating its files. */
@@ -137,7 +142,14 @@ export async function listLiveDaemonGenerations(
     const { status, record } = await inspectDaemonGeneration(runtimeDir, protocolVersion)
     if (status === 'live' && record) {
       live.push({ protocolVersion, entryPath: record.entryPath })
-    } else if (status !== 'exited' || !endpointIsProvenDead(endpoint)) {
+      continue
+    }
+    // Under another spelling of this dir a live daemon fails the path-exact check; re-read it by
+    // generation file names only, since a stepped clock must not make a live daemon look exited.
+    const files = `daemon-v${protocolVersion}.`
+    const aliased =
+      record && (await inspectDaemonProcessIdentity(record.pid, files, files, null)) !== 'mismatch'
+    if (status !== 'exited' || !endpointIsProvenDead(endpoint) || aliased) {
       // An answering endpoint without a matching record is a daemon running from an unknown bundle.
       return null
     }

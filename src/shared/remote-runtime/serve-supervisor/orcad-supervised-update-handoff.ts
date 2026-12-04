@@ -139,6 +139,19 @@ export const ORCA_SERVE_CANDIDATE_TXN_ENV = 'ORCA_SERVE_CANDIDATE_TXN'
 export const ORCAD_SUPERVISOR_IPC_VERSION = '1'
 const SUPERVISOR_MESSAGE_TYPE = 'orca:serve-supervisor'
 
+/** What this build's preflight declares about itself as an update candidate. */
+export const ORCAD_CANDIDATE_COMMIT_PROOF = {
+  supervisorIpc: ORCAD_SUPERVISOR_IPC_VERSION,
+  heldIngress: true
+} as const
+
+/** False for a build that would serve, or take agent work, before its cutover commits. */
+export function orcadCandidateAwaitsCommit(
+  proof: { supervisorIpc: string; heldIngress: boolean } | undefined
+): boolean {
+  return proof?.supervisorIpc === ORCAD_SUPERVISOR_IPC_VERSION && proof.heldIngress
+}
+
 /** What a bound candidate proves privately to its supervisor before any client can see it. */
 export type OrcadCandidateBound = {
   pid: number

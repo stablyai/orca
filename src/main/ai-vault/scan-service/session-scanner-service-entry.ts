@@ -37,7 +37,12 @@ if (!process.send) {
 }
 
 setActiveSink({
-  push: (record) => process.send?.({ type: 'trace', record }),
+  push: (record) => {
+    if (process.connected) {
+      // Traces can finish during teardown, so a closed channel must not interrupt the cache flush.
+      process.send?.({ type: 'trace', record }, () => {})
+    }
+  },
   flush() {},
   close() {}
 })
@@ -218,7 +223,9 @@ async function shutdown(): Promise<void> {
   await Promise.allSettled([cacheLane, interactiveLane])
   await flushSessionParseCachePersist()
   catalog?.close()
-  process.disconnect?.()
+  if (process.connected) {
+    process.disconnect?.()
+  }
 }
 
 process.on('message', (raw: AiVaultServiceParentMessage) => {

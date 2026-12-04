@@ -1,5 +1,10 @@
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import {
+  ProviderAccountOrderSchema,
+  ProviderAccountOrderUpdateSchema
+} from './provider-account-order-schema'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -15,9 +20,12 @@ const HostOwnedSettingsSchema = z.object({
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
+  experimentalAccountSwitching: z.boolean(),
+  providerAccountOrder: ProviderAccountOrderSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
+  nativeChatAutoName: z.boolean(),
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatInheritShellEnvironment: z.boolean(),
@@ -45,9 +53,12 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   refreshLocalBaseRefOnWorktreeCreate: false,
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
+  experimentalAccountSwitching: false,
+  providerAccountOrder: {},
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
+  nativeChatAutoName: true,
   nativeChatAutoContinueAfterUsageLimit: false,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatInheritShellEnvironment: true,
@@ -63,7 +74,10 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
 
 /** Optional fields for the strict settings.update schema. */
-export const HOST_OWNED_SETTING_UPDATE_SHAPE = HostOwnedSettingsSchema.partial().shape
+export const HOST_OWNED_SETTING_UPDATE_SHAPE = {
+  ...HostOwnedSettingsSchema.partial().shape,
+  providerAccountOrder: lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional())
+}
 
 /** A host's reported value, or undefined when an older host neither reports nor accepts the key. */
 export function readHostOwnedSetting<K extends HostOwnedSettingKey>(

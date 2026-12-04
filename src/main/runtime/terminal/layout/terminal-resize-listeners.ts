@@ -164,7 +164,12 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
       if (!inventory) {
         throw new Error('terminal_liveness_unavailable')
       }
-      return this.adoptTerminalOrphansFromInventoryUnderMutation(request, workspace, inventory)
+      return this.adoptTerminalOrphansFromInventoryUnderMutation(
+        request,
+        workspace,
+        inventory,
+        'client'
+      )
     })
   }
 }

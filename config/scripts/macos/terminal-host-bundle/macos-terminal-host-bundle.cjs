@@ -70,6 +70,7 @@ function macTerminalHostPaths(appPath) {
     daemon,
     entry: join(daemon, 'out', 'main', 'daemon-entry.js'),
     outPackageJson: join(daemon, 'out', 'package.json'),
+    terminalHostBin: join(daemon, 'bin', 'orca-terminal-host'),
     nodePty: join(daemon, 'node_modules', 'node-pty'),
     ptyNode: join(ptyRelease, 'pty.node'),
     spawnHelper: join(ptyRelease, 'spawn-helper')
@@ -337,6 +338,12 @@ function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
     cpSync(join(nodePty, file), join(paths.nodePty, file), { recursive: true })
   }
   chmodSync(paths.spawnHelper, 0o755)
+  const sourceTerminalHostBin = join(resourcesDir, 'bin', 'orca-terminal-host')
+  if (existsSync(sourceTerminalHostBin)) {
+    mkdirSync(dirname(paths.terminalHostBin), { recursive: true })
+    cpSync(sourceTerminalHostBin, paths.terminalHostBin)
+    chmodSync(paths.terminalHostBin, 0o755)
+  }
   writePlist(paths.infoPlist, info)
   return paths
 }
@@ -382,6 +389,9 @@ async function buildMacTerminalHost({
   })
   await signCode(paths.ptyNode, {})
   await signCode(paths.spawnHelper, {})
+  if (existsSync(paths.terminalHostBin)) {
+    await signCode(paths.terminalHostBin, {})
+  }
   await signCode(paths.bundle, { entitlements: entitlementsPath })
   return paths
 }
@@ -442,7 +452,16 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
       `the Node binary's minos is ${minos}, but NODE_RUNTIME_DARWIN_MINIMUM_OS is ${minimumOs}`
     )
   }
-  for (const binary of [paths.executable, paths.ptyNode, paths.spawnHelper]) {
+  const binariesToVerify = [
+    paths.executable,
+    paths.ptyNode,
+    paths.spawnHelper,
+    ...(existsSync(paths.terminalHostBin) ? [paths.terminalHostBin] : [])
+  ]
+  if (existsSync(paths.terminalHostBin) && (statSync(paths.terminalHostBin).mode & 0o111) === 0) {
+    problems.push('orca-terminal-host is not executable')
+  }
+  for (const binary of binariesToVerify) {
     const archs = lipoArchsToNodeArchs(spawnChecked('/usr/bin/lipo', ['-archs', binary]).stdout)
     if (archs.length !== 1 || archs[0] !== arch) {
       problems.push(`${binary} has architectures ${archs.join(',')}, expected ${arch}`)
