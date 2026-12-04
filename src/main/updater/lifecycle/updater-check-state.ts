@@ -60,19 +60,17 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
   }
 
   protected clearUpdateCheckStallTimer(): void {
-    if (!this.updateCheckStallTimer) {
-      return
+    if (this.updateCheckStallTimer) {
+      clearTimeout(this.updateCheckStallTimer)
+      this.updateCheckStallTimer = null
     }
-    clearTimeout(this.updateCheckStallTimer)
-    this.updateCheckStallTimer = null
   }
 
   protected clearUpdateCheckSilentSettleTimer(): void {
-    if (!this.updateCheckSilentSettleTimer) {
-      return
+    if (this.updateCheckSilentSettleTimer) {
+      clearTimeout(this.updateCheckSilentSettleTimer)
+      this.updateCheckSilentSettleTimer = null
     }
-    clearTimeout(this.updateCheckSilentSettleTimer)
-    this.updateCheckSilentSettleTimer = null
   }
 
   protected clearUpdateCheckTimers(): void {
@@ -82,6 +80,7 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
 
   protected finishActiveUpdateCheckAttempt(): void {
     this.activeUpdateCheckAttemptId = null
+    this.activeCheckIsRemote = false
     this.activeUpdateCheckLaunchAttemptId = null
     this.activeUpdateCheckEventAttemptId = null
     this.clearUpdateCheckTimers()

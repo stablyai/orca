@@ -370,27 +370,48 @@ describe('resolveRemoteServerReleaseTarget', () => {
             .join('')
           return Promise.resolve(new Response(`<feed>${entries}</feed>`, { status: 200 }))
         }
+        const match = url.match(/\/releases\/download\/([^/]+)\/(.+)$/)
+        const tag = match ? decodeURIComponent(match[1]) : ''
+        const asset = match ? decodeURIComponent(match[2]) : ''
+        if (asset.endsWith('.yml') && readyAssetsByTag[tag]?.includes(asset)) {
+          return Promise.resolve(
+            new Response(`version: ${tag.replace(/^v/, '')}\npath: Orca-${tag}.zip\n`, {
+              status: 200
+            })
+          )
+        }
         return Promise.resolve(new Response('', { status: 404 }))
       })
-      netRequestMock.mockImplementation(({ url }: { url: string }) => {
-        probedUrls.push(url)
-        const request = Object.assign(new EventEmitter(), {
-          abort: () => {},
-          end: () => {
-            queueMicrotask(() => {
-              const match = url.match(/\/releases\/download\/([^/]+)\/(.+)$/)
-              const tag = match ? decodeURIComponent(match[1]) : ''
-              const asset = match ? decodeURIComponent(match[2]) : ''
-              if (readyAssetsByTag[tag]?.includes(asset)) {
-                request.emit('redirect', 302, 'GET', 'https://objects.githubusercontent.com/asset')
-              } else {
-                request.emit('response', { statusCode: 404 })
-              }
-            })
-          }
-        })
-        return request
-      })
+      netRequestMock.mockImplementation(
+        ({ url, redirect }: { url: string; redirect?: 'manual' | 'follow' }) => {
+          probedUrls.push(url)
+          const request = Object.assign(new EventEmitter(), {
+            abort: () => {},
+            end: () => {
+              queueMicrotask(() => {
+                const match = url.match(/\/releases\/download\/([^/]+)\/(.+)$/)
+                const tag = match ? decodeURIComponent(match[1]) : ''
+                const asset = match ? decodeURIComponent(match[2]) : ''
+                if (readyAssetsByTag[tag]?.includes(asset)) {
+                  if (redirect === 'follow') {
+                    request.emit('response', { statusCode: 200 })
+                  } else {
+                    request.emit(
+                      'redirect',
+                      302,
+                      'GET',
+                      'https://objects.githubusercontent.com/asset'
+                    )
+                  }
+                } else {
+                  request.emit('response', { statusCode: 404 })
+                }
+              })
+            }
+          })
+          return request
+        }
+      )
       return probedUrls
     }
 
@@ -568,21 +589,17 @@ describe('resolveRemoteServerReleaseTarget', () => {
       })
     })
 
-    it('reports releaseNotReady on direct remote updater.check without targetTag when newer assets are missing', async () => {
-      serveFeedAndAssets(['v2.1.0-rc.1', 'v2.0.0'], {
-        'v2.1.0-rc.1': [],
-        'v2.0.0': ['latest-mac.yml', 'latest.yml', 'latest-linux.yml', 'latest-linux-arm64.yml']
-      })
+    function createRemoteUpdaterHarness() {
       const setFeedURL = vi.fn()
       const checkForUpdates = vi.fn(async () => undefined)
-      class DirectRemoteUpdater extends UpdaterSetup {
+      class TestRemoteUpdater extends UpdaterSetup {
         constructor() {
           super()
           this.autoUpdaterInitialized = true
           this.updateInstallMode = 'interactive'
         }
         protected override getAutoUpdater() {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: preflight fails before invoking electron-updater; only setFeedURL/checkForUpdates and boolean flags are touched.
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests feed pinning before electron-updater runs.
           return {
             setFeedURL,
             checkForUpdates,
@@ -600,9 +617,25 @@ describe('resolveRemoteServerReleaseTarget', () => {
             releaseArtifact: 'electron' as const
           }
         }
+        startInFlightLocalCheck(): void {
+          this.currentStatus = { state: 'checking' }
+        }
+        finishInFlightCheck(): void {
+          this.sendStatus({ state: 'not-available' })
+        }
+        finishPinnedAvailable(version: string): void {
+          this.sendStatus({ state: 'available', version, changelog: null })
+        }
       }
+      return { updater: new TestRemoteUpdater(), setFeedURL, checkForUpdates }
+    }
 
-      const updater = new DirectRemoteUpdater()
+    it('reports releaseNotReady on direct remote updater.check without targetTag when newer assets are missing', async () => {
+      serveFeedAndAssets(['v2.1.0-rc.1', 'v2.0.0'], {
+        'v2.1.0-rc.1': [],
+        'v2.0.0': ['latest-mac.yml', 'latest.yml', 'latest-linux.yml', 'latest-linux-arm64.yml']
+      })
+      const { updater, setFeedURL, checkForUpdates } = createRemoteUpdaterHarness()
       updater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
       await vi.waitFor(() => {
         expect(updater.getUpdateStatus()).toMatchObject({
@@ -613,6 +646,43 @@ describe('resolveRemoteServerReleaseTarget', () => {
       })
       expect(setFeedURL).not.toHaveBeenCalled()
       expect(checkForUpdates).not.toHaveBeenCalled()
+    })
+
+    it('preserves a queued or in-flight policy-pinned targetTag when an unpinned remote check arrives', async () => {
+      const manifestAssets = (tag: string) => [
+        'latest-mac.yml',
+        'latest.yml',
+        'latest-linux.yml',
+        'latest-linux-arm64.yml',
+        `Orca-${tag}.zip`
+      ]
+      serveFeedAndAssets(['v2.2.0', 'v2.1.0', 'v2.0.0'], {
+        'v2.2.0': manifestAssets('v2.2.0'),
+        'v2.1.0': manifestAssets('v2.1.0'),
+        'v2.0.0': manifestAssets('v2.0.0')
+      })
+      const { updater, setFeedURL } = createRemoteUpdaterHarness()
+      updater.startInFlightLocalCheck()
+      updater.checkForRemoteServerUpdate('rt_1', { targetTag: 'v2.1.0' })
+      // Unpinned direct check arriving while v2.1.0 is queued must not overwrite targetTag.
+      updater.checkForRemoteServerUpdate('rt_1', {})
+      updater.finishInFlightCheck()
+
+      await vi.waitFor(() => {
+        expect(setFeedURL).toHaveBeenCalledTimes(1)
+      })
+      expect(setFeedURL).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: 'generic',
+          url: `${RELEASES}/download/v2.1.0`
+        })
+      )
+
+      // Unpinned direct check arriving while the pinned v2.1.0 check is in flight must not swallow its result.
+      updater.checkForRemoteServerUpdate('rt_1', {})
+      updater.finishPinnedAvailable('2.1.0')
+      expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '2.1.0' })
+      expect(setFeedURL).toHaveBeenCalledTimes(1)
     })
   })
 

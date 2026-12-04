@@ -89,13 +89,19 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     if (checkAlreadyInFlight) {
       this.backgroundCheckPromotedToUserInitiated = true
       this.rearmActiveUpdateCheckStallTimer()
-      if (
+      const hasExplicitCheckOptions =
         checkVariant !== 'default' ||
         options?.ignoreUpdateDelay !== undefined ||
-        targetTag !== undefined ||
-        remoteCheck
+        targetTag !== undefined
+      const hasQueuedPinnedTarget =
+        this.pendingUserInitiatedCheckAfterInFlight?.options.targetTag !== undefined
+      const shouldQueueBareRemoteCheck =
+        remoteCheck && !this.activeCheckIsRemote && !this.pendingUserInitiatedCheckAfterInFlight
+      if (
+        (hasExplicitCheckOptions && (targetTag !== undefined || !hasQueuedPinnedTarget)) ||
+        shouldQueueBareRemoteCheck
       ) {
-        // Queue explicit channel, delay-bypass, remote, or pinned targetTag requests after the active check settles.
+        // Queue explicit channel, delay-bypass, pinned targetTag, or a remote check behind a local in-flight check.
         this.pendingUserInitiatedCheckAfterInFlight = {
           options: {
             ...this.getOptionsForUpdateCheckVariant(checkVariant),
@@ -113,6 +119,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     // Set only for a fresh launch so an unconsumed bypass cannot leak into a later background check.
     this.ignoreUpdateDelayOnce = Boolean(options?.ignoreUpdateDelay)
     const attemptId = this.beginUpdateCheckAttempt()
+    this.activeCheckIsRemote = remoteCheck
     const autoUpdater = this.getAutoUpdater()
     const launch = (): Promise<unknown> | undefined => {
       if (
