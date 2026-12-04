@@ -9,9 +9,24 @@ import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree
 import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 
+import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
+
+export function worktreeRemovalTargetHost(
+  target: RuntimeWorktreeRemovalTarget,
+  requestedHost?: ExecutionHostId
+): ExecutionHostId | undefined {
+  return (
+    requestedHost ??
+    (target.owner?.kind === 'resolved'
+      ? getRepoExecutionHostId(target.owner.repo)
+      : target.registered?.hostId)
+  )
+}
+
 export type RuntimeWorktreeRemovalTarget = {
   id: string
   repoId: string
+  owner?: WorktreeRemovalRepoOwner
   path: string
   pushTarget?: GitPushTarget
   instanceId?: string

@@ -1,14 +1,20 @@
 import { z } from 'zod'
 import {
   WORKTREE_CHILD_WORKER_GUARD_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_CALLER_GUARD_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type {
+  RuntimeWorktreeRecord,
+  RuntimeWorktreeRemoveResult
+} from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import { printResult } from '../output/command-result-output'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
+import type { WorktreeRemovalCaller } from '../../shared/worktree/removal/worktree-removal-caller'
+import { assertWorktreeRemovalCallerOutside } from './worktree-removal-caller-terminal-refusal'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export type WorktreeRemovalReceipt = RuntimeWorktreeRemoveResult & {
@@ -17,7 +23,8 @@ export type WorktreeRemovalReceipt = RuntimeWorktreeRemoveResult & {
 
 export type WorktreeRemovalRequest = {
   worktree: string
-  hostId: string
+  hostId?: string
+  removalCaller?: WorktreeRemovalCaller
   force: boolean
   deleteBranch?: boolean
   runHooks: boolean
@@ -46,7 +53,7 @@ export async function requestWorktreeRemoval(
   request: WorktreeRemovalRequest
 ): Promise<RuntimeRpcSuccess<WorktreeRemovalReceipt>> {
   let dispatched = false
-  const { deleteBranch, ...legacyRequest } = request
+  const { deleteBranch, removalCaller, ...legacyRequest } = request
   const legacy = {
     ...legacyRequest,
     // --force also waives PTY-stop proof.
@@ -60,7 +67,20 @@ export async function requestWorktreeRemoval(
         paramsForStatus: (raw) => {
           const capabilities = readWorktreeRemovalCapabilities(raw)
           const guardChildWorkers = childWorkerGuardForHost(capabilities, request.force)
-          const guarded = guardChildWorkers ? { ...legacy, guardChildWorkers } : legacy
+          const callerGuard = capabilities?.includes(
+            WORKTREE_REMOVE_CALLER_GUARD_RUNTIME_CAPABILITY
+          )
+          if (!callerGuard && !request.hostId) {
+            throw new RuntimeClientError(
+              'worktree_removal_needs_legacy_host',
+              'Resolve the host before removing on an older runtime.'
+            )
+          }
+          const guarded = {
+            ...legacy,
+            guardChildWorkers,
+            ...(callerGuard && removalCaller ? { removalCaller } : {})
+          }
           if (capabilities?.includes(WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY)) {
             return deleteBranch === undefined ? guarded : { ...guarded, deleteBranch }
           }
@@ -75,6 +95,31 @@ export async function requestWorktreeRemoval(
       }
     })
   } catch (error) {
+    if (
+      !dispatched &&
+      error instanceof RuntimeClientError &&
+      error.code === 'worktree_removal_needs_legacy_host'
+    ) {
+      const { worktree } = (
+        await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+          worktree: request.worktree
+        })
+      ).result
+      if (!worktree.hostId) {
+        throw new RuntimeClientError(
+          'worktree_host_unresolved',
+          'Orca cannot tell which host owns this workspace. Refresh projects and try again.'
+        )
+      }
+      if (removalCaller) {
+        assertWorktreeRemovalCallerOutside(removalCaller, worktree)
+      }
+      return requestWorktreeRemoval(client, {
+        ...request,
+        hostId: worktree.hostId,
+        removalCaller: undefined
+      })
+    }
     // The host keeps deleting after this client stops waiting.
     if (dispatched && error instanceof RuntimeClientError && error.code === 'runtime_timeout') {
       throw new RuntimeClientError(

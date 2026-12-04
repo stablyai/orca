@@ -43,15 +43,12 @@ import { RuntimeAgentLaunchPreparation } from '../terminal/launch/runtime-agent-
 import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-identity'
 import type {
   ScopedRemovalLineage,
-  ScopedWorktreeReads
+  ScopedWorktreeIdArgs
 } from './catalog/scoped-worktree-row-resolution'
 
 export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeAgentLaunchPreparation {
   protected abstract resolveExplicitWorktreeIdScoped(
-    worktreeId: string,
-    requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads,
-    deferRemovalLineage?: ScopedRemovalLineage
+    ...args: ScopedWorktreeIdArgs
   ): Promise<ResolvedWorktree | null>
 
   protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
@@ -67,8 +64,8 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       selector: worktreeSelector,
       store: this.store,
       resolveWorktree: (selector, hostId) => this.resolveGitWorktreeSelector(selector, hostId),
-      resolveExplicitWorktreeIdScoped: (worktreeId, hostId, deferLineage) =>
-        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId, undefined, deferLineage),
+      resolveExplicitWorktreeIdScoped: (worktreeId, hostId, deferLineage, owner) =>
+        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId, undefined, deferLineage, owner),
       requiredHostId,
       guard: deferRemovalLineage
         ? {
@@ -99,7 +96,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
   /** Failed intent schedules a retry; current Git/filesystem proof still controls every deletion. */
   protected async retryFailedRemoval(
     route: { kind: string },
-    target: { id: string; path: string },
+    target: RuntimeWorktreeRemovalTarget,
     registeredWorktrees: readonly GitWorktreeInfo[],
     options: RemoveManagedWorktreeOptions,
     localOptions: LocalProjectWorktreeGitOptions
@@ -122,6 +119,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
           (record) =>
             interruptedLocalWorktreeRemovalJob(record, {
               ...this.localRemovalJobHost(store),
+              owner: target.owner?.kind === 'resolved' ? target.owner : undefined,
               stopPtys: () =>
                 this.stopPtysForDestructiveWorktreeRemoval(record.worktreeId, {
                   allowUnverifiedStop: allowUnverifiedPtyStop

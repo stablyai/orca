@@ -15,7 +15,15 @@ import { worktreeLineageRevision } from '../../../ipc/worktrees/metadata/worktre
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { captureAcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { getWorktreeScanMutationRevision } from '../../../workspaces/catalog/local-worktree-scan-generation'
-import type { ScopedRemovalLineage } from '../catalog/scoped-worktree-row-resolution'
+import type {
+  ScopedRemovalLineage,
+  ScopedWorktreeOwner
+} from '../catalog/scoped-worktree-row-resolution'
+import {
+  resolveWorktreeRemovalMetadata,
+  resolveWorktreeRemovalRepoOwner,
+  type WorktreeRemovalRepoOwner
+} from '../../../workspaces/removal/worktree-removal-repo-owner'
 
 type RemovalSelection = {
   selector: string
@@ -24,10 +32,19 @@ type RemovalSelection = {
   resolveExplicitWorktreeIdScoped: (
     worktreeId: string,
     hostId?: ExecutionHostId,
-    deferRemovalLineage?: ScopedRemovalLineage
+    deferRemovalLineage?: ScopedRemovalLineage,
+    owner?: ScopedWorktreeOwner
   ) => Promise<ResolvedWorktree | null>
   requiredHostId?: ExecutionHostId
   guard?: { deferLineage: ScopedRemovalLineage; catalogGeneration: () => number }
+}
+
+function readOwner(
+  store: RuntimeStore | null,
+  repoId: string,
+  hostId?: ExecutionHostId
+): WorktreeRemovalRepoOwner {
+  return store ? resolveWorktreeRemovalRepoOwner(store, repoId, hostId) : { kind: 'missing' }
 }
 
 async function resolveSelectedWorktree(
@@ -35,15 +52,25 @@ async function resolveSelectedWorktree(
 ): Promise<RuntimeWorktreeRemovalTarget> {
   const { selector, store, guard, requiredHostId } = args
   const exactTarget = parseExactWorktreeIdSelector(selector)
+  const scoped =
+    exactTarget && requiredHostId && (!guard || getExplicitWorktreeIdSelector(selector))
+  let owner = scoped ? readOwner(store, exactTarget.repoId, requiredHostId) : undefined
+  if (owner?.kind === 'ambiguous') {
+    throw new Error('selector_ambiguous')
+  }
   try {
-    const worktree =
-      exactTarget && requiredHostId && (!guard || getExplicitWorktreeIdSelector(selector))
+    const worktree = scoped
+      ? owner?.kind === 'resolved'
         ? await args.resolveExplicitWorktreeIdScoped(
             exactTarget.id,
             requiredHostId,
-            guard?.deferLineage
+            guard?.deferLineage,
+            owner
           )
-        : await resolveCatalogWorktree(args)
+        : null
+      : await resolveCatalogWorktree(args, (resolved) => {
+          owner = resolved
+        })
     if (!worktree) {
       throw new Error('selector_not_found')
     }
@@ -51,6 +78,7 @@ async function resolveSelectedWorktree(
       id: worktree.id,
       repoId: worktree.repoId,
       path: worktree.path,
+      owner,
       instanceId: worktree.instanceId,
       registered: worktree,
       ...(worktree.pushTarget ? { pushTarget: worktree.pushTarget } : {})
@@ -59,33 +87,34 @@ async function resolveSelectedWorktree(
     if (!(error instanceof Error) || error.message !== 'selector_not_found') {
       throw error
     }
-    const target = exactTarget
-    const meta = target ? store?.getWorktreeMeta(target.id) : undefined
-    if (
-      !target ||
-      !meta ||
-      (args.requiredHostId !== undefined && meta.hostId !== args.requiredHostId)
-    ) {
+    const meta = exactTarget ? store?.getWorktreeMeta(exactTarget.id) : undefined
+    if (!exactTarget || !meta || (requiredHostId !== undefined && meta.hostId !== requiredHostId)) {
       throw error
     }
     return {
-      ...target,
+      ...exactTarget,
+      owner: owner ?? readOwner(store, exactTarget.repoId, requiredHostId),
       instanceId: meta.instanceId,
       ...(meta.pushTarget ? { pushTarget: meta.pushTarget } : {})
     }
   }
 }
 
-async function resolveCatalogWorktree(args: RemovalSelection): Promise<ResolvedWorktree> {
+async function resolveCatalogWorktree(
+  args: RemovalSelection,
+  setOwner: (owner: WorktreeRemovalRepoOwner) => void
+): Promise<ResolvedWorktree> {
   const { selector, store, guard, requiredHostId } = args
-  if (!guard) {
-    return args.resolveWorktree(selector)
-  }
-  const generation = guard.catalogGeneration()
+  const generation = guard?.catalogGeneration()
   const inventoryRevision = getWorktreeScanMutationRevision()
-  const lineageRevision = store && worktreeLineageRevision(store)
+  const lineageRevision = guard && store && worktreeLineageRevision(store)
   const worktree = await args.resolveWorktree(selector, requiredHostId)
   const hostId = worktree.hostId ?? requiredHostId
+  const owner = readOwner(store, worktree.repoId, requiredHostId ?? hostId)
+  setOwner(owner)
+  if (!guard) {
+    return worktree
+  }
   if (!hostId) {
     throw new Error('worktree.rm could not resolve the workspace host')
   }
@@ -95,7 +124,9 @@ async function resolveCatalogWorktree(args: RemovalSelection): Promise<ResolvedW
     inventoryRevision === getWorktreeScanMutationRevision() &&
     lineageRevision === (store && worktreeLineageRevision(store))
       ? worktree
-      : args.resolveExplicitWorktreeIdScoped(worktree.id, hostId)
+      : owner.kind === 'resolved'
+        ? args.resolveExplicitWorktreeIdScoped(worktree.id, hostId, undefined, owner)
+        : null
   )
   return worktree
 }
@@ -111,11 +142,27 @@ export async function resolveRuntimeWorktreeRemovalTarget(
   if (hostId !== LOCAL_EXECUTION_HOST_ID || target.registered?.git.isMainWorktree) {
     return target
   }
-  const repo =
-    args.store.getRepoForHost?.(target.repoId, hostId) ?? args.store.getRepo(target.repoId)
+  const repo = target.owner?.kind === 'resolved' ? target.owner.repo : undefined
   if (!repo || getRepoExecutionHostId(repo) !== hostId || isFolderRepo(repo)) {
     return target
   }
   const options = getLocalProjectWorktreeGitOptions(args.store, repo)
   return { ...target, checkoutGuard: await captureAcceptedCheckoutGuard(target.path, options) }
+}
+
+/** Cleanup and approved nested deletion already selected these rows before asking to remove them. */
+export function worktreeRemovalTargetFromKnownCheckout(
+  store: RuntimeStore,
+  target: Pick<RuntimeWorktreeRemovalTarget, 'id' | 'repoId' | 'path'>,
+  owner: WorktreeRemovalRepoOwner | undefined,
+  hostId: ExecutionHostId
+): RuntimeWorktreeRemovalTarget {
+  const meta = resolveWorktreeRemovalMetadata(
+    store,
+    target.repoId,
+    target.id,
+    hostId,
+    owner?.kind === 'resolved' ? owner.ownerCount : undefined
+  )
+  return { ...target, owner, instanceId: meta?.instanceId, pushTarget: meta?.pushTarget }
 }

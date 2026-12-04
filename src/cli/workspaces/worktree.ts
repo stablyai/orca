@@ -38,7 +38,7 @@ import { runWorktreePs } from './worktree-ps'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { annotateShown } from './worktree-address-annotation'
 import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
-import { refuseRemovalFromOwnTerminal } from './worktree-removal-caller-terminal-refusal'
+import { resolveWorktreeRemovalCaller } from './worktree-removal-caller-terminal-refusal'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -264,26 +264,16 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     const force = flags.get('force') === true
-    const resolved = await client.call<{
-      worktree: RuntimeWorktreeRecord
-    }>('worktree.show', { worktree })
-    const hostId = resolved.result.worktree.hostId
-    if (!hostId) {
-      throw new RuntimeClientError(
-        'worktree_host_unresolved',
-        'Orca cannot tell which host owns this workspace. Refresh projects and try again.'
-      )
-    }
     if (flags.get('allow-failed-archive-hook') === true && flags.get('run-hooks') !== true) {
       throw new RuntimeClientError(
         'invalid_argument',
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
       )
     }
-    await refuseRemovalFromOwnTerminal(client, resolved.result.worktree)
+    const removalCaller = await resolveWorktreeRemovalCaller(client)
     const result = await requestWorktreeRemoval(client, {
       worktree,
-      hostId,
+      removalCaller,
       force,
       deleteBranch: flags.get('delete-branch') === true,
       runHooks: flags.get('run-hooks') === true,

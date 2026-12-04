@@ -10,8 +10,10 @@ export type WorktreeRemovalRepoSource = {
   getRepo: (repoId: string) => Repo | undefined
 }
 
+export type ResolvedWorktreeRemovalOwner = { kind: 'resolved'; repo: Repo; ownerCount: number }
+
 export type WorktreeRemovalRepoOwner =
-  | { kind: 'resolved'; repo: Repo }
+  | ResolvedWorktreeRemovalOwner
   | { kind: 'ambiguous' }
   | { kind: 'missing' }
 
@@ -21,18 +23,17 @@ export function resolveWorktreeRemovalRepoOwner(
   repoId: string,
   hostId?: ExecutionHostId
 ): WorktreeRemovalRepoOwner {
-  const matches = store
-    .getRepos()
-    .filter((repo) => repo.id === repoId && (!hostId || getRepoExecutionHostId(repo) === hostId))
+  const owners = store.getRepos().filter((repo) => repo.id === repoId)
+  const matches = hostId ? owners.filter((repo) => getRepoExecutionHostId(repo) === hostId) : owners
   if (matches.length === 1 && matches[0]) {
-    return { kind: 'resolved', repo: matches[0] }
+    return { kind: 'resolved', repo: matches[0], ownerCount: owners.length }
   }
   if (matches.length > 1) {
     return { kind: 'ambiguous' }
   }
   const legacyMatch = store.getRepo(repoId)
   return legacyMatch && (!hostId || getRepoExecutionHostId(legacyMatch) === hostId)
-    ? { kind: 'resolved', repo: legacyMatch }
+    ? { kind: 'resolved', repo: legacyMatch, ownerCount: owners.length || 1 }
     : { kind: 'missing' }
 }
 
@@ -53,13 +54,14 @@ export function resolveWorktreeRemovalMetadata(
   },
   repoId: string,
   worktreeId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  ownerCount?: number
 ): WorktreeMeta | undefined {
   const meta = store.getWorktreeMeta(worktreeId)
   if (!meta) {
     return undefined
   }
-  const repoOwnerCount = store.getRepos().filter((repo) => repo.id === repoId).length
+  const repoOwnerCount = ownerCount ?? store.getRepos().filter((repo) => repo.id === repoId).length
   if (repoOwnerCount <= 1) {
     return meta
   }

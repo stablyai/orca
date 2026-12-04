@@ -63,40 +63,31 @@ async function readOwner(
   return { scan, metaById, stamped: stampRepoWorktreeRows(deps, repo, scan, metaById, ownerCount) }
 }
 
+export type ScopedWorktreeOwner = { repo: Repo; ownerCount: number }
+
 export type ScopedWorktreeIdArgs = [
   worktreeId: string,
   requiredHostId?: ExecutionHostId,
   reads?: ScopedWorktreeReads,
-  deferRemovalLineage?: ScopedRemovalLineage
+  deferRemovalLineage?: ScopedRemovalLineage,
+  owner?: ScopedWorktreeOwner
 ]
 
 /** Resolve one id through its host owner and lineage repos; ambiguous ownership returns null for fleet fallback. */
 export async function resolveScopedWorktreeIdRow(
   deps: RepoWorktreeRowDeps,
-  ...[worktreeId, requiredHostId, reads, deferRemovalLineage]: ScopedWorktreeIdArgs
+  ...[worktreeId, requiredHostId, reads, deferRemovalLineage, owner]: ScopedWorktreeIdArgs
 ): Promise<RepoWorktreeRow | null> {
-  const { store } = deps
   const parsed = splitWorktreeIdForFilesystem(worktreeId)
   if (!parsed?.repoId || !parsed.worktreePath) {
     return null
   }
-  const repoOwners = createRepoRowExecutionHostLookup(store.getRepos())
-  const owners = repoOwners
-    .rowsFor(parsed.repoId)
-    .filter(
-      (repo) =>
-        repo.id === parsed.repoId &&
-        (requiredHostId === undefined || getRepoExecutionHostId(repo) === requiredHostId)
-    )
-  // Only fleet scans disambiguate multiple unqualified owners; scoped lookup must not guess.
-  if (deferRemovalLineage && owners.length > 1) {
-    throw new Error('selector_ambiguous')
-  }
-  if (owners.length !== 1) {
+  const selected =
+    owner ?? findScopedOwner(deps, parsed.repoId, requiredHostId, Boolean(deferRemovalLineage))
+  if (!selected) {
     return null
   }
-  const repo = owners[0]
-  const ownerCount = repoOwners.rowsFor(repo.id).length
+  const { repo, ownerCount } = selected
   const readKey = `${getRepoExecutionHostId(repo)}\0${repo.id}`
   const scanGeneration = getLocalWorktreeScanGeneration(repo.id)
   let ownerRead = reads?.get(readKey)
@@ -150,6 +141,22 @@ export async function resolveScopedWorktreeIdRow(
     candidates,
     target.id
   )
+}
+
+function findScopedOwner(
+  { store }: RepoWorktreeRowDeps,
+  repoId: string,
+  hostId?: ExecutionHostId,
+  refuseAmbiguous = false
+): ScopedWorktreeOwner | null {
+  const owners = createRepoRowExecutionHostLookup(store.getRepos()).rowsFor(repoId)
+  const matches = owners.filter(
+    (repo) => hostId === undefined || getRepoExecutionHostId(repo) === hostId
+  )
+  if (refuseAmbiguous && matches.length > 1) {
+    throw new Error('selector_ambiguous')
+  }
+  return matches.length === 1 ? { repo: matches[0], ownerCount: owners.length } : null
 }
 
 function projectOwnerRows(

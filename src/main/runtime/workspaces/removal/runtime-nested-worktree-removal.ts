@@ -4,6 +4,7 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import type { NestedWorktreeRemovalApproval } from '../../../../shared/worktree/removal/nested-removal'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -14,6 +15,8 @@ import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
+import { worktreeRemovalTargetFromKnownCheckout } from './runtime-worktree-removal-target'
+import { worktreeRemovalTargetHost } from '../catalog/runtime-worktree-selection'
 import { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
 
 async function listRuntimeRemovalWorktrees(
@@ -30,7 +33,7 @@ async function listRuntimeRemovalWorktrees(
     import('../../../workspaces/removal/worktree-removal-execution-host-route'),
     import('./worktree-removal-route-listing')
   ])
-  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+  const owner = target.owner ?? resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
   if (owner.kind === 'ambiguous') {
     throw new Error(
       `Workspace identity is ambiguous across hosts: ${target.id}. Retry with an explicit host.`
@@ -92,7 +95,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   hostId: ExecutionHostId | undefined
   approved: readonly NestedWorktreeRemovalApproval[]
   force: boolean
-  removeChild: (worktreeId: string) => Promise<RemoveWorktreeResult>
+  removeChild: (worktreeId: string, child: GitWorktreeInfo) => Promise<RemoveWorktreeResult>
   removeTarget: () => Promise<RemoveWorktreeResult & { warning?: string }>
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   if (!args.force) {
@@ -117,7 +120,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     async (id, child) => {
       await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, child)
       await args.target.checkoutGuard?.verify()
-      return args.removeChild(id)
+      return args.removeChild(id, child)
     }
   )
   if (children.replacementCheckoutAtPath) {
@@ -164,19 +167,28 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
         instanceId: resolvedTarget.instanceId
       })
     }
+    const store = this.requireStore()
+    const hostId = worktreeRemovalTargetHost(target, cleanupHostId)
     return removeRuntimeApprovedNestedWorktrees({
-      store: this.requireStore(),
+      store,
       target,
-      hostId: cleanupHostId,
+      hostId,
       approved,
       force: options.force === true,
       // The parent's nested-worktree guard re-lists, so each child must be gone before the next step.
-      removeChild: (worktreeId) =>
+      removeChild: (worktreeId, child) =>
         this.removeManagedWorktree(`id:${worktreeId}`, {
           ...removalOptions,
+          resolvedTarget: worktreeRemovalTargetFromKnownCheckout(
+            store,
+            { id: worktreeId, repoId: target.repoId, path: child.path },
+            target.owner,
+            hostId ?? LOCAL_EXECUTION_HOST_ID
+          ),
           waitForBackgroundRemoval: true
         }),
-      removeTarget: () => this.removeManagedWorktree(worktreeSelector, options)
+      removeTarget: () =>
+        this.removeManagedWorktree(worktreeSelector, { ...options, resolvedTarget: target })
     })
   }
 }
