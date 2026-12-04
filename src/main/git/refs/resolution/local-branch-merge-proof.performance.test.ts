@@ -89,5 +89,6 @@ describe('local branch merge proof memo', () => {
     commands.length = 0
     await expect(prove()).resolves.toBe(false)
     expect(commands).toHaveLength(6)
+    expect(commands).not.toContain('ls-tree')
   })
 })
