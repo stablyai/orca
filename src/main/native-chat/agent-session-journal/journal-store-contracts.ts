@@ -20,6 +20,7 @@ import type {
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalTransactionalDatabase } from './database/journal-host-database'
 import type { JournalSqlDatabase } from './database/journal-sql-database'
 import type { JournalLifecycleMutationInput } from './writing/journal-lifecycle-mutation'
@@ -188,9 +189,11 @@ export type JournalSubmissionInput = {
   /** Derived from consume; caller-provided values must match. */
   queuedMessageId?: string
   origin?: 'client' | 'host'
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Persist only the sender kind. */
   source?: Pick<AgentSessionMessageSource, 'kind'>
   options?: AgentSessionExecutionOptions
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 
 /** The submission's queue link constitutes the entire handoff. */
@@ -250,6 +253,8 @@ export type JournalStopAcceptanceInput = {
   fence: number
   /** Read the live turn when the event is written. */
   liveTurnId: () => string | null
+  /** The connector's cloud tells a message this Stop takes back with its turn (stop_covered). */
+  coversConnectorFollowUps?: true
 }
 
 export type JournalStopAcceptance = {

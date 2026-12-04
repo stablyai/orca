@@ -1,4 +1,59 @@
-import { markdownMathSelectionText } from '../../../markdown/markdown-math-selection'
+import {
+  markdownMathRangeText,
+  markdownMathSelectionText,
+  serializeVisibleRangeText,
+  trimZeroOverlapFormulaEndpoints
+} from '../../../markdown/markdown-math-selection'
+import {
+  clampSelectionForCopy,
+  trimmedOvershootSelectionText
+} from './selection-boundary-overshoot'
+import {
+  boundedRangeInRoot,
+  selectedTextEdges,
+  selectionContentBelongsToRoot
+} from './selection-edge-walker'
+
+const copyClampSnapshots = new WeakMap<
+  Document,
+  {
+    startContainer: WeakRef<Node>
+    startOffset: number
+    endContainer: WeakRef<Node>
+    endOffset: number
+  }
+>()
+const suppressedCopyClampEvents = new WeakSet<Event>()
+
+/** True while a `selectionchange` event is the direct result of our copy-time clamp (so copy-on-select ignores it across split panes). */
+export function isSelectionChangeFromCopyClamp(doc: Document, event?: Event): boolean {
+  if (event && suppressedCopyClampEvents.has(event)) {
+    return true
+  }
+  const snapshot = copyClampSnapshots.get(doc)
+  if (!snapshot) {
+    return false
+  }
+  const selection = doc.getSelection()
+  const range = selection && selection.rangeCount === 1 ? selection.getRangeAt(0) : null
+  if (
+    !range ||
+    range.startContainer !== snapshot.startContainer.deref() ||
+    range.startOffset !== snapshot.startOffset ||
+    range.endContainer !== snapshot.endContainer.deref() ||
+    range.endOffset !== snapshot.endOffset
+  ) {
+    copyClampSnapshots.delete(doc)
+    return false
+  }
+  copyClampSnapshots.delete(doc)
+  if (event) {
+    suppressedCopyClampEvents.add(event)
+  }
+  return true
+}
+
+export { selectedTextEdges, selectionContentBelongsToRoot }
 
 /** Only agent-reply prose marked with this attribute may be quoted, in desktop and phone chat. */
 export const NATIVE_CHAT_QUOTE_SOURCE_PROPS = { 'data-native-chat-quote-source': '' } as const
@@ -29,13 +84,82 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
   const secrets = range
     ? [...root.querySelectorAll(SECRET_SELECTOR)].filter((node) => range.intersectsNode(node))
     : []
-  if (!range || secrets.length === 0) {
-    return markdownMathSelectionText(selection, root) ?? selection.toString()
+  if (range && secrets.length > 0) {
+    const bounded = root.contains(range.commonAncestorContainer)
+      ? range
+      : (boundedRangeInRoot(range, root) ?? range)
+    return serializeVisibleRangeText(bounded, root)
   }
-  // A clone keeps the marker even when the selection starts or ends inside the control.
-  const fragment = range.cloneContents()
-  fragment.querySelectorAll(SECRET_SELECTOR).forEach((node) => node.remove())
-  return fragment.textContent ?? ''
+  if (!range) {
+    return selection.toString()
+  }
+  const math = readMathSelectionText(selection, root)
+  if (math !== null) {
+    return math
+  }
+  const formulaTrim = trimZeroOverlapFormulaEndpoints(range)
+  if (formulaTrim) {
+    if (formulaTrim.empty) {
+      return ''
+    }
+    const trimmed = range.cloneRange()
+    trimmed.setStart(formulaTrim.startNode, formulaTrim.startOffset)
+    trimmed.setEnd(formulaTrim.endNode, formulaTrim.endOffset)
+    const bounded = root.contains(trimmed.commonAncestorContainer)
+      ? trimmed
+      : (boundedRangeInRoot(trimmed, root) ?? trimmed)
+    return serializeVisibleRangeText(bounded, root)
+  }
+  const raw = selection.toString()
+  return trimmedOvershootSelectionText(selection, root, raw) ?? raw
+}
+
+/** Handles `copy` in a transcript: extracts TeX for math, or clamps range overshoot so native copy keeps CRLF and HTML. */
+export function copyNativeChatSelection(
+  event: {
+    defaultPrevented: boolean
+    target?: EventTarget | null
+    clipboardData: Pick<DataTransfer, 'setData'> | null
+    preventDefault(): void
+  },
+  root: Element
+): void {
+  if (event.defaultPrevented || !event.clipboardData || isTextControlTarget(event.target)) {
+    return
+  }
+  const selection = root.ownerDocument.getSelection()
+  if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
+    return
+  }
+  const math = readMathSelectionText(selection, root)
+  if (math !== null) {
+    event.clipboardData.setData('text/plain', math)
+    event.clipboardData.setData('text/html', '')
+    event.preventDefault()
+    return
+  }
+  const { clamped, fallbackText } = clampSelectionForCopy(selection, root)
+  if (!clamped) {
+    return
+  }
+  const activeRange = selection.rangeCount === 1 ? selection.getRangeAt(0) : null
+  if (activeRange) {
+    copyClampSnapshots.set(root.ownerDocument, {
+      startContainer: new WeakRef(activeRange.startContainer),
+      startOffset: activeRange.startOffset,
+      endContainer: new WeakRef(activeRange.endContainer),
+      endOffset: activeRange.endOffset
+    })
+  }
+  if (fallbackText !== null) {
+    event.clipboardData.setData(
+      'text/plain',
+      toNativePlainClipboardText(fallbackText, root.ownerDocument)
+    )
+    // Never write raw `cloneContents()` HTML: it would include unselected/secret DOM nodes inside the range.
+    event.clipboardData.setData('text/html', '')
+    event.preventDefault()
+  }
 }
 
 export function readNativeChatQuotableSelection(
@@ -58,34 +182,6 @@ export function readNativeChatQuotableSelection(
   return text === '' ? null : { text, range }
 }
 
-// Triple-click ranges can end outside the reply; check selected text edges instead of range endpoints.
-export function selectedTextEdges(range: Range): { first: Text; last: Text } | null {
-  const container = range.commonAncestorContainer
-  if (container instanceof Text) {
-    return { first: container, last: container }
-  }
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
-  const covered: Text[] = []
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!(node instanceof Text) || !range.intersectsNode(node)) {
-      continue
-    }
-    const start = node === range.startContainer ? range.startOffset : 0
-    const end = node === range.endContainer ? range.endOffset : node.length
-    if (start < end) {
-      covered.push(node)
-    }
-  }
-  const first = covered.find(isSelectableText)
-  const last = covered.findLast(isSelectableText)
-  return first && last ? { first, last } : null
-}
-
-// Why: text that cannot be selected (a reply's timestamp) is in the range but not in the selection.
-function isSelectableText(node: Text): boolean {
-  return node.parentElement !== null && getComputedStyle(node.parentElement).userSelect !== 'none'
-}
-
 export function formatNativeChatQuote(text: string): string {
   const lines = text.trim().split(/\r?\n/)
   return `${lines.map((line) => (line.trim() ? `> ${line}` : '>')).join('\n')}\n\n`
@@ -95,4 +191,26 @@ export function formatNativeChatQuote(text: string): string {
 export function appendNativeChatQuote(draft: string, quote: string): string {
   const kept = draft.trimEnd()
   return kept === '' ? quote : `${kept}\n\n${quote}`
+}
+
+function readMathSelectionText(selection: Selection, root: Element): string | null {
+  if (selection.isCollapsed || selection.rangeCount !== 1) {
+    return null
+  }
+  const range = selection.getRangeAt(0)
+  if (root.contains(range.commonAncestorContainer)) {
+    return markdownMathSelectionText(selection, root)
+  }
+  const bounded = boundedRangeInRoot(range, root)
+  return bounded ? markdownMathRangeText(bounded, root) : null
+}
+
+function toNativePlainClipboardText(text: string, doc: Document): string {
+  const normalized = text.replace(/\u00a0/g, ' ')
+  const ua = doc.defaultView?.navigator?.userAgent ?? ''
+  return ua.includes('Windows') ? normalized.replace(/\r?\n/g, '\r\n') : normalized
+}
+
+function isTextControlTarget(target: EventTarget | null | undefined): boolean {
+  return target instanceof Element && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
 }

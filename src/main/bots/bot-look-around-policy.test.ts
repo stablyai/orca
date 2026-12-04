@@ -8,6 +8,11 @@ const BASH: readonly (readonly [string, string])[] = [
   ['gh pr view 12 --repo o/r', ALLOW],
   ['orca bot list', ALLOW],
   ['orca bot item show 3', ALLOW],
+  ['orca bot chats --bot ranger', ALLOW],
+  ['orca bot chats open chat:1 --bot ranger --focus', 'changes which tabs are open'],
+  ['orca bot chats --bot ranger open chat:1 --focus', 'changes which tabs are open'],
+  ['orca bot chats --json open chat:1', 'changes which tabs are open'],
+  ['orca bot chats --bot open', ALLOW],
   ['git log -3', ALLOW],
   ["gh pr list --search 'is:open draft'", ALLOW],
   ['gh pr list --author @me --json number,title', ALLOW],
@@ -221,5 +226,16 @@ describe('lookAroundToolDecision', () => {
   it('names a refused tool', () => {
     const answer = lookAroundToolDecision('WebFetch', { url: 'https://example.com' })
     expect(answer.decision === 'deny' && answer.reason).toContain('the WebFetch tool')
+  })
+
+  it('refuses global server selector flags on orca commands', () => {
+    for (const command of [
+      'orca bot list --pairing-code orca://pair?token=secret',
+      'orca bot suggest --title x --pairing-code=orca://pair?token=secret',
+      'orca worktree ps --environment other-server',
+      'orca bot list --environment=local'
+    ]) {
+      expect(lookAroundToolDecision('Bash', { command }).decision, command).toBe('deny')
+    }
   })
 })

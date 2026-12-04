@@ -1,3 +1,4 @@
+import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
 
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
@@ -18,6 +19,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { isOwnerPty } from '../records/pty-audience'
 import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 
 export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerModelWait {
@@ -137,35 +139,31 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         string,
         Pick<RetiredTerminalSurface, 'worktreeId' | 'parentTabId' | 'leafId'>
       >()
+      const addExactSurface = (worktreeId: string, parentTabId: string, leafId: string): void => {
+        exactSurfaceByKey.set(`${worktreeId}\0${parentTabId}\0${leafId}`, {
+          worktreeId,
+          parentTabId,
+          leafId
+        })
+      }
       for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
         for (const tab of snapshot.tabs) {
           if (
             tab.type === 'terminal' &&
             (tab.ptyId === ptyId || tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] === ptyId)
           ) {
-            exactSurfaceByKey.set(`${worktreeId}\0${tab.parentTabId}\0${tab.leafId}`, {
-              worktreeId,
-              parentTabId: tab.parentTabId,
-              leafId: tab.leafId
-            })
+            addExactSurface(worktreeId, tab.parentTabId, tab.leafId)
           }
         }
       }
       for (const leaf of this.getLeavesForPty(ptyId)) {
-        exactSurfaceByKey.set(`${leaf.worktreeId}\0${leaf.tabId}\0${leaf.leafId}`, {
-          worktreeId: leaf.worktreeId,
-          parentTabId: leaf.tabId,
-          leafId: leaf.leafId
-        })
+        addExactSurface(leaf.worktreeId, leaf.tabId, leaf.leafId)
       }
       const recorded = closedPane ?? this.paneOfPty(pty)
       const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
       if (pty && recorded.tabId && parsedPaneKey) {
-        exactSurfaceByKey.set(`${pty.worktreeId}\0${recorded.tabId}\0${parsedPaneKey.leafId}`, {
-          worktreeId: pty.worktreeId,
-          parentTabId: recorded.tabId,
-          leafId: parsedPaneKey.leafId
-        })
+        // The tab list its pane is in: a teammate's own workspace for theirs.
+        addExactSurface(pty.worktreeId, recorded.tabId, parsedPaneKey.leafId)
       }
       const exactSurfaces = [...exactSurfaceByKey.values()]
       // Why both kinds: a sleep keeps its wake hint, and a restart's replacement takes the pane.
@@ -199,6 +197,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       this.terminalSpawnCommandsByPtyId.delete(ptyId)
       this.disposePtyTitleTracker(ptyId)
       this.oscTitleScanTailByPtyId.delete(ptyId)
+      this.clearPtyEscapeTail(ptyId)
       this.osc7ScanTailByPtyId.delete(ptyId)
       this.terminalCwdByPtyId.delete(ptyId)
       this.terminalFileUriHostnameByPtyId.delete(ptyId)
@@ -229,7 +228,9 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
 
       if (this.terminalFitOverrides.has(ptyId)) {
         this.terminalFitOverrides.delete(ptyId)
-        this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
+        if (isOwnerPty(ptyId, pty)) {
+          this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
+        }
         this.notifyFitOverrideListeners(ptyId, 'desktop-fit', 0, 0)
       }
       // Clear and notify driver state so dead panes cannot retain mobile lock banners.
@@ -237,6 +238,9 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       this.remoteDesktopFloor.clearPty(ptyId)
       this.disposeHeadlessTerminalOnExit(ptyId)
       this.trustDialogStatus.forget(ptyId)
+      const newlyExited =
+        processDeathCertified &&
+        this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status !== 'exited'
       if (processDeathCertified) {
         // The bounded verdict register also fences late graphs after the PTY record was pruned.
         this.rememberPtyLivenessVerdict(ptyId, {
@@ -246,6 +250,8 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         })
       }
       if (pty) {
+        // The first certified exit re-composes main's panes even when the record was already disconnected.
+        const prior = newlyExited ? undefined : mainPaneRecordFacts(pty)
         this.terminalIdentity.setPtyConnected(pty, false)
         pty.runtimeSessionOwned = false
         this.setPairedRendererSessionOwnership(pty.ptyId, false)
@@ -256,6 +262,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         pty.lastAgentStatusObservedLive = false
         this.resolvePtyExitWaiters(pty, ptyId)
         this.pruneDisconnectedPtyTranscript(pty)
+        noteMainPaneRecordChange(this, prior, pty)
       }
       if (
         preservesIntentionallyStoppedSurface ||
@@ -314,17 +321,17 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         paneRespawning: options.paneRespawning === true && pty?.connectionId == null
       })
     }
-    // A restart, sleep or recovery in place keeps a coordinator's Runs; any other end retires them.
     if (
       !preservesAbnormalSshSurface &&
       !preservesIntentionallyStoppedSurface &&
-      options.hostLost !== true &&
-      options.paneRespawning !== true
+      !options.hostLost &&
+      !options.paneRespawning
     ) {
-      // The panes read before retirement too: a pane with no issued handle, or one main's close
-      // already dropped, leaves no exited surface.
-      const exitedPanes = new Set([...exitPaneKeys, ...exitedSurfaces.map((s) => s.paneKey)])
-      this.retireExitedCoordinatorRuns(exitedPanes, ptyId, exitIncarnationId)
+      this.retireExitedCoordinatorRuns(
+        new Set([...exitPaneKeys, ...exitedSurfaces.map((s) => s.paneKey)]),
+        ptyId,
+        exitIncarnationId
+      )
     }
     this.pruneDisconnectedPtyRecords()
     if (pty && endedOnItsOwn && !preservesIntentionallyStoppedSurface) {

@@ -22,6 +22,7 @@ export function AntigravityAgyAccountRows({
   busy,
   windowsHost,
   run,
+  reorder,
   signIn
 }: {
   state: AntigravityAccountState | null
@@ -29,6 +30,7 @@ export function AntigravityAgyAccountRows({
   busy: boolean
   windowsHost: boolean
   run: (action: AntigravityAccountAction, accountId?: string) => void
+  reorder?: (accountIds: string[]) => void
   /** This host's in-app agy sign-in; absent where Orca can't run it (a WSL distro). */
   signIn?: AntigravityChatSignInControls
 }): React.JSX.Element {
@@ -76,15 +78,16 @@ export function AntigravityAgyAccountRows({
   const changed = Boolean(
     !unread && state?.selectedAccountId && state.activeAccountId !== state.selectedAccountId
   )
-  const changedText = windowsHost
-    ? t(
-        'accounts.antigravity.windowsChanged',
-        'The host default account changed. Select a saved account to apply it again.'
-      )
-    : t(
-        'accounts.antigravity.changed',
-        'The native account changed. Select a saved account again before launching agy.'
-      )
+  const changedText =
+    windowsHost && !state?.restoresSelectionAtLaunch
+      ? t(
+          'accounts.antigravity.windowsChanged',
+          'The host default account changed. Select a saved account to apply it again.'
+        )
+      : t(
+          'accounts.antigravity.changed',
+          'The native account changed. Select a saved account again before launching agy.'
+        )
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
   // A running agy on another saved account wrote its login back; the next launch restores the selection.
   const launchesUse =
@@ -289,12 +292,20 @@ export function AntigravityAgyAccountRows({
         key="saved-accounts"
         accounts={savedAccounts}
         t={t}
+        reorder={
+          reorder && {
+            move: reorder,
+            saving: busy || signIn?.signingIn,
+            label: (account) =>
+              account.email ?? t('accounts.antigravity.saved', 'Saved Google account')
+          }
+        }
         getSearchText={(account) =>
           [account.email, account.subject, t('accounts.antigravity.saved', 'Saved Google account')]
             .filter(Boolean)
             .join(' ')
         }
-        renderAccount={(account) => {
+        renderAccount={(account, orderHandle) => {
           const active = state?.activeAccountId === account.id
           const expiredAt = active ? currentExpiredAt : undefined
           const expired = expiredAt !== undefined
@@ -310,6 +321,7 @@ export function AntigravityAgyAccountRows({
           return (
             <AccountCard
               key={account.id}
+              orderHandle={orderHandle}
               title={account.email ?? t('accounts.antigravity.saved', 'Saved Google account')}
               active={active && !adc && !expired}
               attention={expired ? expiredTag : undefined}

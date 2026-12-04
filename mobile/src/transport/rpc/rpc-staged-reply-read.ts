@@ -18,24 +18,29 @@ export const MOBILE_STAGED_REPLY_MAX_CHARS = 32 * 1024 * 1024
 export function readMobileStagedReply(
   response: RpcResponse,
   session: UnvalidatedRpcRequestPort,
-  options: SendRequestOptions | undefined
+  options: SendRequestOptions | undefined,
+  /** `reply_in_parts` for a page that asked to read the parts itself. */
+  code: string = RUNTIME_RPC_REPLY_STAGED_CODE
 ): RpcResponse | Promise<RpcResponse> {
   // Other replies pass straight through, with no extra promise.
-  if (response.ok || response.error.code !== RUNTIME_RPC_REPLY_STAGED_CODE) {
+  if (response.ok || response.error.code !== code) {
     return response
   }
-  return readStagedParts(response, session, options)
+  return readStagedParts(response, session, options, code)
 }
 
 async function readStagedParts(
   response: RpcFailure,
   session: UnvalidatedRpcRequestPort,
-  options: SendRequestOptions | undefined
+  options: SendRequestOptions | undefined,
+  code: string
 ): Promise<RpcResponse> {
   // The parts share one budget, so a many-part reply can't outlast the caller's timeout per part.
   const deadline = options?.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs
   const partOptions = (): SendRequestOptions => ({
     ...(options?.signal ? { signal: options.signal } : {}),
+    // A caller that fails instead of waiting for a reconnect says so for every part too.
+    ...(options?.failWhenDisconnected ? { failWhenDisconnected: true } : {}),
     ...(deadline === undefined
       ? {}
       : { timeoutMs: Math.max(1, deadline - Date.now()), budgetSpansConnect: true })
@@ -50,7 +55,7 @@ async function readStagedParts(
         partOptions()
       )) as RuntimeRpcResponse<RuntimeRpcStagedReplyPart>,
     // One-frame replies parse without a structure budget too; the length cap bounds this one.
-    { parse: (text) => JSON.parse(text), maxLength: MOBILE_STAGED_REPLY_MAX_CHARS }
+    { parse: (text) => JSON.parse(text), maxLength: MOBILE_STAGED_REPLY_MAX_CHARS, code }
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader validated the envelope; this is the same wire shape a one-frame reply has.
   return read as RpcResponse

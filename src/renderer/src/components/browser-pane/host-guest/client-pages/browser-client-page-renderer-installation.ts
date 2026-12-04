@@ -1,7 +1,8 @@
 import type { BrowserGuestIdleDiscardToken } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import type {
   BrowserClientPageRendererOutcome,
-  BrowserClientPageRendererRequest
+  BrowserClientPageRendererRequest,
+  BrowserClientPageRetiredGuest
 } from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { BrowserClientPageRetainedRegistry } from './browser-client-page-retained-registry'
 import type { BrowserClientPageRendererMemoryProfile } from './browser-client-page-retained-memory-profile'
@@ -31,7 +32,7 @@ type RendererPageRegistry = {
     previous: BrowserClientPageRendererRequest['page'],
     next: BrowserClientPageRendererRequest['page']
   ): void
-  retirePage(page: BrowserClientPageRendererRequest['page']): void
+  retirePage(page: BrowserClientPageRendererRequest['page']): BrowserClientPageRetiredGuest | void
 }
 
 let activeRendererPageRegistry: RendererPageRegistry | null = null
@@ -193,8 +194,8 @@ async function handleRequest(
       registry.rekeyPage(request.page, request.nextPage)
       return { type: 'rekeyed' }
     }
-    registry.retirePage(request.page)
-    return { type: 'retired' }
+    const guest = registry.retirePage(request.page)
+    return guest ? { type: 'retired', guest } : { type: 'retired' }
   } catch (error) {
     return { type: 'failed', errorCode: rendererErrorCode(error) }
   }

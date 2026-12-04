@@ -17,6 +17,7 @@ import {
   settleJournalDomainCarriedCards
 } from './journal-domain-carried-cards'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
+import { journalDomainPublicCursor } from './journal-domain-context-replacement'
 import {
   queuedMessagePublishedBytesRefusal,
   publishedQueuedBodyBytes
@@ -101,6 +102,20 @@ export function applyJournalSqlSendAdmission(
         })
       : empty({ kind: 'admitted', value: { clientMessageId: id, submission: existing } })
   }
+  if (
+    operation.expectedEpoch !== undefined &&
+    journalDomainPublicCursor(db, target, Number(head.last_sequence)).epoch !==
+      operation.expectedEpoch
+  ) {
+    return empty({
+      kind: 'refused',
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'continuationSuperseded' },
+        'This chat’s conversation was replaced before the send was admitted.'
+      )
+    })
+  }
   const eligibility = journalDomainInputEligibility(scope, facts.send)
   const superseded = () =>
     empty({
@@ -162,6 +177,10 @@ export function applyJournalSqlSendAdmission(
       queue = next.card !== null
     }
   }
+  // A message for another agent waits as a card, whose dispatch switches agents right before it.
+  if (input.targetSelection) {
+    queue = true
+  }
   if (
     operation.continuationOfTurnItemId !== undefined &&
     (queue ||
@@ -198,6 +217,7 @@ export function applyJournalSqlSendAdmission(
           messageId: id,
           body: input.body,
           options: input.options,
+          targetSelection: input.targetSelection,
           deliveryMode: operation.deliveryMode,
           unattended: !operation.fromPerson,
           ...(input.origin === 'client' ? { requireAttachments: true as const } : {})

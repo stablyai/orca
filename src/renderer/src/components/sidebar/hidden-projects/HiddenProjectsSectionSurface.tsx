@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { RepoMark } from '@/components/repo/RepoMark'
@@ -30,7 +31,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
   // Own language subscription: this memo boundary would otherwise keep the boot language.
   useTranslation()
   const listId = useId()
-  const repos = useAppStore((state) => state.repos)
+  const repos = useUserManagedRepos()
   const hiddenRepos = useMemo(() => selectHiddenRepos(repos), [repos])
   const [expanded, setExpanded] = useState(false)
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set())
@@ -72,15 +73,15 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
         onClick={() => setExpanded((value) => !value)}
         className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-[11px] leading-none text-muted-foreground transition-colors hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
       >
-        <ChevronRight
-          className={cn('size-3 shrink-0 transition-transform', expanded && 'rotate-90')}
-          aria-hidden="true"
-        />
-        <span className="min-w-0 flex-1 truncate">
+        <span className="min-w-0 truncate">
           {t('sidebar.hiddenProjects.sectionTitle', 'Hidden projects ({{count}})', {
             count: hiddenRepos.length
           })}
         </span>
+        <ChevronRight
+          className={cn('size-3 shrink-0 transition-transform', expanded && 'rotate-90')}
+          aria-hidden="true"
+        />
       </button>
       <ul
         id={listId}

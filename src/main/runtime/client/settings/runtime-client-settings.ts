@@ -1,8 +1,9 @@
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { isArtifactSharingEnabled } from '../../../../shared/artifacts/artifact-sharing-gate'
-import { isAgentSkillSharingEnabled } from '../../../../shared/skills/sharing/agent-skill-sharing-gate'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
+import { isTeamFeatureBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { applyPRBotAuthorOverride } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { TASK_PROVIDERS } from '../../../../shared/work-items/task-providers'
 import {
@@ -32,18 +33,18 @@ import {
   type AgentLaunchSettings,
   type AgentLaunchSettingsMutation
 } from '../../../../shared/agent-launch/choices/agent-launch-settings'
-import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
 import { composeAgentLaunchProfile } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
-import type {
-  RuntimeClientSettings,
-  RuntimeClientSettingsUpdate,
-  RuntimeHostDisplayLabelOverrides
+import {
+  buildRuntimeClientSettingsPatch,
+  projectHostNotificationSettings,
+  projectRuntimeClientSettingsUpdateReply,
+  type RuntimeClientSettings,
+  type RuntimeClientSettingsUpdate,
+  type RuntimeHostDisplayLabelOverrides
 } from './runtime-client-settings-shape'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
-import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
-import type { NotificationSettings } from '../../../../shared/notifications/notification-settings-types'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 
@@ -75,7 +76,13 @@ export class RuntimeClientSettingsController {
     // Older clients read permission from composed argument text, before a stored choice existed.
     const launchProfile = composeAgentLaunchProfile(settings, process.platform)
     return {
-      ...projectHostOwnedSettings(settings),
+      // Withheld without a service: clients treat absence as "ask the host", which names the real cause.
+      ...projectHostOwnedSettings(settings, [
+        ...(this.sharingServices?.artifacts() === false
+          ? (['artifactSharingEnabled'] as const)
+          : []),
+        ...(this.sharingServices?.skills() === false ? (['agentSkillSharingEnabled'] as const) : [])
+      ]),
       defaultTuiAgent: settings.defaultTuiAgent ?? null,
       newWorkspaceSetupOnly: false,
       disabledTuiAgents: settings.disabledTuiAgents ?? [],
@@ -101,6 +108,8 @@ export class RuntimeClientSettingsController {
         : null,
       githubProjects: settings.githubProjects,
       experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
+      experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
+      worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
       compactWorktreeCards: settings.compactWorktreeCards === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',
@@ -118,15 +127,15 @@ export class RuntimeClientSettingsController {
       floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
         settings.floatingTerminalNewTabMenuLayout
       ),
-      // Omitted without a service: clients treat absence as "ask the host", which names the real cause.
       ...(this.sharingServices?.artifacts() === false
         ? {}
-        : { artifactSharingEnabled: isArtifactSharingEnabled(settings) }),
+        : {
+            artifactSharingBlockedByTeam: isTeamFeatureBlocked(
+              ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
+            )
+          }),
       worktreeVisibilityDefaults: settings.worktreeVisibilityDefaults ?? { external: 'hide' },
       workspaceCleanupPolicy: settings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules(),
-      ...(this.sharingServices?.skills() === false
-        ? {}
-        : { agentSkillSharingEnabled: isAgentSkillSharingEnabled(settings) }),
       machineName: settings.machineName ?? '',
       // A paired browser dictates through this host, which refuses unless these allow it.
       voice: {
@@ -152,36 +161,29 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  async update(updates: RuntimeClientSettingsUpdate): Promise<RuntimeClientSettings> {
+  async update(updates: RuntimeClientSettingsUpdate) {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
+    if (
+      updates.agentSkillSharingEnabled !== undefined &&
+      this.sharingServices?.skills() === false
+    ) {
+      throw new SharingUnavailableOnHostError()
+    }
+    if (updates.artifactSharingEnabled !== undefined) {
+      if (this.sharingServices?.artifacts() === false) {
+        throw new SharingUnavailableOnHostError()
+      }
+      if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
+        throw new Error('Artifact sharing is turned off by your team.')
+      }
+    }
     const beforeSettings = this.store.getSettings()
     const before = beforeSettings.agentStatusHooksEnabled !== false
-    const { agentDefaultArgs, agentDefaultEnv, hostNotifications, ...otherUpdates } = updates
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
-      {
-        ...otherUpdates,
-        ...(hostNotifications
-          ? {
-              notifications: {
-                ...(beforeSettings.notifications ?? getDefaultNotificationSettings()),
-                ...hostNotifications
-              }
-            }
-          : {}),
-        // An older client writes Arguments as it reads them, flag included.
-        ...(agentDefaultArgs !== undefined || agentDefaultEnv !== undefined
-          ? legacyLaunchTextUpdates(
-              beforeSettings,
-              { agentDefaultArgs, agentDefaultEnv },
-              process.platform
-            )
-          : {}),
-        ...(updates.defaultTuiAgent !== undefined ? { newWorkspaceSetupOnly: false } : {}),
-        ...(updates.agentDefaultSurface !== undefined ? { agentDefaultSurfaceChosen: true } : {})
-      },
+      buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
@@ -200,7 +202,7 @@ export class RuntimeClientSettingsController {
     ) {
       await this.reconcileManagedAgentHooks()
     }
-    return this.get()
+    return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
   }
 
   getTerminalQuickCommands(): TerminalQuickCommand[] {
@@ -297,11 +299,8 @@ export class RuntimeClientSettingsController {
   private reconcileManagedAgentHooks(): Promise<void> {
     const generation = ++this.reconciliationGeneration
     const reconciliation = this.reconciliationTail.then(async () => {
-      if (generation !== this.reconciliationGeneration) {
-        return
-      }
       const settings = this.store?.getSettings()
-      if (!settings) {
+      if (generation !== this.reconciliationGeneration || !settings) {
         return
       }
       const { applyAgentStatusHooksEnabled } =
@@ -320,11 +319,4 @@ export class RuntimeClientSettingsController {
     this.reconciliationTail = reconciliation.catch(() => {})
     return reconciliation
   }
-}
-
-function projectHostNotificationSettings(
-  settings: NotificationSettings = getDefaultNotificationSettings()
-): RuntimeClientSettings['hostNotifications'] {
-  const { enabled, agentTaskComplete, agentNeedsInput, terminalBell } = settings
-  return { enabled, agentTaskComplete, agentNeedsInput, terminalBell }
 }

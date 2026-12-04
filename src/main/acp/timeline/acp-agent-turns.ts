@@ -59,17 +59,28 @@ export class AcpAgentTurns {
   }
 
   /** A normal end with calls still running means the agent backgrounded them; after Orca's own
-   *  cancel they were stopped, not backgrounded. */
+   *  cancel they were stopped, not backgrounded. In-turn tasks settle on abnormal/cancelled ends
+   *  and leave live child work on normal ends so idle sessions are never pinned busy. */
   background(turn: string, ending: AcpTurnEnding, thread: string): ProviderTimelineEvent[] {
-    if (
-      !this.dialect.reactiveWakeups ||
-      ending.stopReason !== 'end_turn' ||
-      ending.cancelRequested
-    ) {
+    const join = { thread, turn }
+    if (ending.stopReason !== 'end_turn' || ending.cancel !== undefined) {
+      const state =
+        ending.cancel !== undefined || ending.stopReason === 'cancelled' ? 'idle' : 'unverifiable'
+      return this.backgroundTasks.translate(
+        this.tools.settleInTurnBackgrounded(turn, state, ending.at),
+        join
+      )
+    }
+    this.demote(turn, ending.at)
+    if (!this.dialect.reactiveWakeups) {
       return []
     }
-    const join = { thread, turn }
     const { events, tasks } = this.tools.background(turn, join)
     return [...events, ...this.backgroundTasks.translate(tasks, join)]
+  }
+
+  /** Remove live-dock visibility for in-turn tasks still running when their turn closes. */
+  demote(turn: string, at: number): void {
+    this.backgroundTasks.removeLive(this.tools.demoteInTurnBackgrounded(turn), at)
   }
 }

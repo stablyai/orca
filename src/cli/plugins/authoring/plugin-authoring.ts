@@ -72,7 +72,7 @@ function formatInspection(report: PluginInspection): string {
     ...formatGrants(report),
     ...(report.contentHash
       ? [
-          `Content hash: ${report.contentHash} (${report.fileCount} files, ${report.totalBytes} bytes)`
+          `Content hash: ${report.contentHash} (${report.fileCount} ${report.fileCount === 1 ? 'file' : 'files'}, ${report.totalBytes} bytes)`
         ]
       : [])
   ].join('\n')

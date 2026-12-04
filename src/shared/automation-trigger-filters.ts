@@ -41,8 +41,12 @@ export function withTriggerNames(
 /** Refuses filters the cloud would drop (over its caps) or never match (project= off Linear). */
 export function assertTriggerFilters(trigger: AutomationConnectorEventTrigger): void {
   const lists = [trigger.in, trigger.project, trigger.from, trigger.exceptFrom]
+  if (lists.some((list) => (list?.length ?? 0) > MAX_TRIGGER_PLACES)) {
+    throw new Error(
+      `The ${trigger.source}.${trigger.event} trigger's filters take at most ${MAX_TRIGGER_PLACES} values each.`
+    )
+  }
   if (
-    lists.some((list) => (list?.length ?? 0) > MAX_TRIGGER_PLACES) ||
     [trigger.id, ...lists.flatMap((list) => list ?? [])].some(
       (id) => id.length > MAX_TRIGGER_ID_LENGTH
     ) ||

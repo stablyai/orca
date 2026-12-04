@@ -1,4 +1,4 @@
-use crate::protocol::{NdjsonEmitter, WatcherToHostMessage};
+use crate::protocol::{DeliveryHealthState, NdjsonEmitter};
 #[cfg(target_os = "linux")]
 use inotify::{Inotify, WatchMask};
 #[cfg(not(target_os = "linux"))]
@@ -6,7 +6,7 @@ use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 #[cfg(target_os = "linux")]
 use std::os::fd::{AsRawFd, RawFd};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -15,6 +15,82 @@ const PROBE_INTERVAL: Duration = Duration::from_secs(15);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 const RECENT_DELIVERY_SKIP: Duration = Duration::from_secs(10);
 const MAX_CONSECUTIVE_MISSES: u32 = 2;
+// Match the Node watcher canary: bound persistent stalls with a crash-fuse-limited restart.
+const STALL_RESTART_AFTER: Duration = Duration::from_secs(15 * 60);
+
+#[derive(Debug, PartialEq, Eq)]
+enum CanaryMissAction {
+    Continue,
+    EmitStalled,
+    Restart(Duration),
+}
+
+struct CanaryProbeState {
+    misses: u32,
+    health: Option<DeliveryHealthState>,
+    stall_started_at: Option<Instant>,
+}
+
+impl CanaryProbeState {
+    fn new() -> Self {
+        Self {
+            misses: 0,
+            health: None,
+            stall_started_at: None,
+        }
+    }
+
+    fn health(&self) -> Option<DeliveryHealthState> {
+        self.health
+    }
+
+    fn on_disarmed(&mut self) -> Option<DeliveryHealthState> {
+        self.misses = 0;
+        self.stall_started_at = None;
+        if self.health == Some(DeliveryHealthState::Stalled) {
+            self.health = Some(DeliveryHealthState::Unknown);
+            return Some(DeliveryHealthState::Unknown);
+        }
+        None
+    }
+
+    fn on_delivered(&mut self) -> Option<DeliveryHealthState> {
+        self.misses = 0;
+        self.stall_started_at = None;
+        if self.health != Some(DeliveryHealthState::Healthy) {
+            self.health = Some(DeliveryHealthState::Healthy);
+            return Some(DeliveryHealthState::Healthy);
+        }
+        None
+    }
+
+    fn on_probe_error(&mut self) -> Option<DeliveryHealthState> {
+        self.misses = 0;
+        self.stall_started_at = None;
+        if self.health != Some(DeliveryHealthState::Unknown) {
+            self.health = Some(DeliveryHealthState::Unknown);
+            return Some(DeliveryHealthState::Unknown);
+        }
+        None
+    }
+
+    fn on_missed(&mut self, now: Instant, restart_after: Duration) -> CanaryMissAction {
+        self.misses = self.misses.saturating_add(1);
+        if self.misses < MAX_CONSECUTIVE_MISSES {
+            return CanaryMissAction::Continue;
+        }
+        let started = *self.stall_started_at.get_or_insert(now);
+        let stalled_for = now.saturating_duration_since(started);
+        if stalled_for >= restart_after {
+            return CanaryMissAction::Restart(stalled_for);
+        }
+        if self.health != Some(DeliveryHealthState::Stalled) {
+            self.health = Some(DeliveryHealthState::Stalled);
+            return CanaryMissAction::EmitStalled;
+        }
+        CanaryMissAction::Continue
+    }
+}
 
 struct CanaryHandles {
     #[cfg(target_os = "linux")]
@@ -26,36 +102,70 @@ struct CanaryHandles {
     watcher: Option<RecommendedWatcher>,
 }
 
+struct CanaryShared {
+    live_subscriptions: usize,
+    generation: u64,
+    last_observed_gen: u64,
+    probe_state: CanaryProbeState,
+}
+
 pub struct DeliveryCanary {
-    live_subscriptions: Arc<AtomicUsize>,
+    shared: Arc<(Mutex<CanaryShared>, Condvar)>,
     last_delivery_ms: Arc<AtomicU64>,
     epoch: Instant,
     stop: Arc<AtomicBool>,
-    wake: Arc<(Mutex<()>, Condvar)>,
+    emitter: NdjsonEmitter,
     handles: Mutex<CanaryHandles>,
+}
+
+pub enum CanaryStart {
+    Disabled,
+    Failed,
+    Started(Arc<DeliveryCanary>),
 }
 
 impl DeliveryCanary {
     /// Starts the OS delivery canary if `ORCA_WATCHER_CANARY_DIR` is set and watchable.
-    /// Returns `None` when no canary directory is configured (standalone CLI/test mode).
-    pub fn start(emitter: NdjsonEmitter) -> Option<Self> {
-        let dir_str = std::env::var("ORCA_WATCHER_CANARY_DIR").ok()?;
-        let canary_dir = PathBuf::from(dir_str);
+    /// Distinguishes unconfigured (`Disabled`) from host-failed/broken (`Failed`).
+    pub fn start(emitter: NdjsonEmitter) -> CanaryStart {
+        if std::env::var("ORCA_WATCHER_CANARY_STATUS").ok().as_deref() == Some("failed") {
+            return CanaryStart::Failed;
+        }
+        let Ok(dir_str) = std::env::var("ORCA_WATCHER_CANARY_DIR") else {
+            return CanaryStart::Disabled;
+        };
+        if dir_str.trim().is_empty() {
+            return CanaryStart::Disabled;
+        }
+        match Self::start_in_dir(PathBuf::from(dir_str), emitter) {
+            Some(canary) => CanaryStart::Started(Arc::new(canary)),
+            None => CanaryStart::Failed,
+        }
+    }
+
+    fn start_in_dir(canary_dir: PathBuf, emitter: NdjsonEmitter) -> Option<Self> {
         if !canary_dir.is_dir() {
             return None;
         }
         let epoch = Instant::now();
-        let live_subscriptions = Arc::new(AtomicUsize::new(0));
+        let shared = Arc::new((
+            Mutex::new(CanaryShared {
+                live_subscriptions: 0,
+                generation: 0,
+                last_observed_gen: 0,
+                probe_state: CanaryProbeState::new(),
+            }),
+            Condvar::new(),
+        ));
         let last_delivery_ms = Arc::new(AtomicU64::new(0));
         let canary_delivery_seq = Arc::new(AtomicU64::new(0));
         let stop = Arc::new(AtomicBool::new(false));
-        let wake = Arc::new((Mutex::new(()), Condvar::new()));
 
         #[cfg(not(target_os = "linux"))]
         let watcher = {
             let cb_delivery = last_delivery_ms.clone();
             let cb_seq = canary_delivery_seq.clone();
-            let cb_wake = wake.clone();
+            let cb_shared = shared.clone();
             let cb_stop = stop.clone();
             let mut raw = RecommendedWatcher::new(
                 move |res: notify::Result<Event>| {
@@ -64,7 +174,7 @@ impl DeliveryCanary {
                     }
                     cb_delivery.store(elapsed_ms(epoch), Ordering::Release);
                     cb_seq.fetch_add(1, Ordering::AcqRel);
-                    let (lock, cv) = &*cb_wake;
+                    let (lock, cv) = &*cb_shared;
                     if let Ok(_g) = lock.lock() {
                         cv.notify_all();
                     }
@@ -96,11 +206,19 @@ impl DeliveryCanary {
             let r_stop = stop.clone();
             let r_delivery = last_delivery_ms.clone();
             let r_seq = canary_delivery_seq.clone();
-            let r_wake = wake.clone();
+            let r_shared = shared.clone();
             let handle = match thread::Builder::new()
                 .name("orca-canary-rx".into())
                 .spawn(move || {
-                    run_linux_canary_reader(inotify, wfd, epoch, r_stop, r_delivery, r_seq, r_wake);
+                    run_linux_canary_reader(
+                        inotify,
+                        wfd,
+                        epoch,
+                        r_stop,
+                        r_delivery,
+                        r_seq,
+                        r_shared,
+                    );
                 }) {
                 Ok(h) => h,
                 Err(_) => {
@@ -114,33 +232,56 @@ impl DeliveryCanary {
             (wfd, Some(handle))
         };
 
-        let p_live = live_subscriptions.clone();
+        let p_shared = shared.clone();
         let p_delivery = last_delivery_ms.clone();
         let p_seq = canary_delivery_seq.clone();
         let p_stop = stop.clone();
-        let p_wake = wake.clone();
-        let probe_handle = thread::Builder::new()
+        let p_emitter = emitter.clone();
+        let probe_handle = match thread::Builder::new()
             .name("orca-canary".into())
             .spawn(move || {
                 run_canary_loop(
                     canary_dir,
                     epoch,
-                    p_live,
+                    p_shared,
                     p_delivery,
                     p_seq,
                     p_stop,
-                    p_wake,
-                    emitter,
+                    p_emitter,
                 );
-            })
-            .ok();
+            }) {
+            Ok(h) => Some(h),
+            Err(_) => {
+                stop.store(true, Ordering::Release);
+                #[cfg(target_os = "linux")]
+                {
+                    let val: u64 = 1;
+                    // SAFETY: wake_fd is a valid eventfd.
+                    unsafe {
+                        libc::write(
+                            wake_fd,
+                            (&val as *const u64).cast(),
+                            std::mem::size_of::<u64>(),
+                        );
+                    }
+                    if let Some(h) = reader_handle {
+                        let _ = h.join();
+                    }
+                    // SAFETY: wake_fd is owned by this function and reader has exited.
+                    unsafe {
+                        libc::close(wake_fd);
+                    }
+                }
+                return None;
+            }
+        };
 
         Some(Self {
-            live_subscriptions,
+            shared,
             last_delivery_ms,
             epoch,
             stop,
-            wake,
+            emitter,
             handles: Mutex::new(CanaryHandles {
                 #[cfg(target_os = "linux")]
                 wake_fd,
@@ -154,26 +295,31 @@ impl DeliveryCanary {
     }
 
     pub fn note_subscription_added(&self) {
-        let prev = self.live_subscriptions.fetch_add(1, Ordering::AcqRel);
-        if prev == 0 {
-            let (lock, cv) = &*self.wake;
-            if let Ok(_g) = lock.lock() {
+        let (lock, cv) = &*self.shared;
+        if let Ok(mut guard) = lock.lock() {
+            let prev = guard.live_subscriptions;
+            guard.live_subscriptions = prev.saturating_add(1);
+            if prev == 0 {
                 cv.notify_all();
             }
         }
     }
 
     pub fn note_subscription_removed(&self) {
-        let mut cur = self.live_subscriptions.load(Ordering::Acquire);
-        while cur > 0 {
-            match self.live_subscriptions.compare_exchange_weak(
-                cur,
-                cur - 1,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
-                Ok(_) => break,
-                Err(next) => cur = next,
+        let (lock, cv) = &*self.shared;
+        if let Ok(mut guard) = lock.lock() {
+            if guard.live_subscriptions == 0 {
+                return;
+            }
+            guard.live_subscriptions -= 1;
+            if guard.live_subscriptions == 0 {
+                // Atomically bump generation and reset miss/stall state so an immediate rearm
+                // between probes never inherits stale misses from the disarmed generation.
+                guard.generation = guard.generation.wrapping_add(1);
+                if let Some(next) = guard.probe_state.on_disarmed() {
+                    self.emitter.set_canary_health(next);
+                }
+                cv.notify_all();
             }
         }
     }
@@ -186,7 +332,7 @@ impl DeliveryCanary {
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::Release);
         {
-            let (lock, cv) = &*self.wake;
+            let (lock, cv) = &*self.shared;
             if let Ok(_g) = lock.lock() {
                 cv.notify_all();
             }
@@ -240,7 +386,7 @@ fn run_linux_canary_reader(
     stop: Arc<AtomicBool>,
     last_delivery_ms: Arc<AtomicU64>,
     canary_delivery_seq: Arc<AtomicU64>,
-    wake: Arc<(Mutex<()>, Condvar)>,
+    shared: Arc<(Mutex<CanaryShared>, Condvar)>,
 ) {
     let fd = inotify.as_raw_fd();
     let mut buf = [0u8; 4096];
@@ -259,13 +405,19 @@ fn run_linux_canary_reader(
         ];
         // SAFETY: pfds is a valid 2-element array of live fds.
         let ready = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
-        if ready < 0 || stop.load(Ordering::Acquire) || (pfds[1].revents & libc::POLLIN) != 0 {
+        if ready < 0 {
+            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            break;
+        }
+        if stop.load(Ordering::Acquire) || (pfds[1].revents & libc::POLLIN) != 0 {
             break;
         }
         if (pfds[0].revents & libc::POLLIN) != 0 && inotify.read_events(&mut buf).is_ok() {
             last_delivery_ms.store(elapsed_ms(epoch), Ordering::Release);
             canary_delivery_seq.fetch_add(1, Ordering::AcqRel);
-            let (lock, cv) = &*wake;
+            let (lock, cv) = &*shared;
             if let Ok(_g) = lock.lock() {
                 cv.notify_all();
             }
@@ -273,38 +425,49 @@ fn run_linux_canary_reader(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_canary_loop(
     canary_dir: PathBuf,
     epoch: Instant,
-    live_subscriptions: Arc<AtomicUsize>,
+    shared: Arc<(Mutex<CanaryShared>, Condvar)>,
     last_delivery_ms: Arc<AtomicU64>,
     canary_delivery_seq: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
-    wake: Arc<(Mutex<()>, Condvar)>,
     emitter: NdjsonEmitter,
 ) {
     let probe_path = canary_dir.join("orca-sidecar-canary.probe");
     let mut seq: u64 = 0;
-    let mut misses: u32 = 0;
-    let mut health: Option<&'static str> = None;
-    let (lock, cv) = &*wake;
+    let (lock, cv) = &*shared;
 
     while !stop.load(Ordering::Acquire) {
-        if live_subscriptions.load(Ordering::Acquire) == 0 {
-            let Ok(guard) = lock.lock() else {
+        let (gen_before, is_healthy) = {
+            let Ok(mut guard) = lock.lock() else {
                 return;
             };
-            if !stop.load(Ordering::Acquire) && live_subscriptions.load(Ordering::Acquire) == 0 {
-                let _ = cv.wait_timeout(guard, PROBE_INTERVAL);
+            if guard.live_subscriptions == 0 {
+                if let Some(next) = guard.probe_state.on_disarmed() {
+                    emitter.set_canary_health(next);
+                }
+                if !stop.load(Ordering::Acquire) && guard.live_subscriptions == 0 {
+                    let _ = cv.wait_timeout(guard, PROBE_INTERVAL);
+                }
+                continue;
             }
-            continue;
-        }
+            if guard.generation != guard.last_observed_gen {
+                guard.last_observed_gen = guard.generation;
+                if let Some(next) = guard.probe_state.on_disarmed() {
+                    emitter.set_canary_health(next);
+                }
+            }
+            (
+                guard.generation,
+                guard.probe_state.health() == Some(DeliveryHealthState::Healthy),
+            )
+        };
 
         let now_ms = elapsed_ms(epoch);
         let last_ms = last_delivery_ms.load(Ordering::Acquire);
         // If real native events recently proved delivery and we are already healthy, skip disk write.
-        if health == Some("healthy")
+        if is_healthy
             && last_ms > 0
             && now_ms.saturating_sub(last_ms) < RECENT_DELIVERY_SKIP.as_millis() as u64
         {
@@ -320,7 +483,13 @@ fn run_canary_loop(
         let before_seq = canary_delivery_seq.load(Ordering::Acquire);
         let before_ms = last_delivery_ms.load(Ordering::Acquire);
         if std::fs::write(&probe_path, seq.to_string()).is_err() {
-            if let Ok(guard) = lock.lock() {
+            // Do not keep advertising obsolete `healthy` when the canary probe cannot write.
+            if let Ok(mut guard) = lock.lock() {
+                if guard.live_subscriptions > 0 && guard.generation == gen_before {
+                    if let Some(next) = guard.probe_state.on_probe_error() {
+                        emitter.set_canary_health(next);
+                    }
+                }
                 if !stop.load(Ordering::Acquire) {
                     let _ = cv.wait_timeout(guard, PROBE_INTERVAL);
                 }
@@ -340,7 +509,10 @@ fn run_canary_loop(
                 delivered = true;
                 break;
             }
-            if stop.load(Ordering::Acquire) {
+            if stop.load(Ordering::Acquire)
+                || guard.live_subscriptions == 0
+                || guard.generation != gen_before
+            {
                 break;
             }
             let remaining = deadline.saturating_duration_since(Instant::now());
@@ -353,19 +525,49 @@ fn run_canary_loop(
         if stop.load(Ordering::Acquire) {
             break;
         }
-
-        if delivered {
-            misses = 0;
-            if health != Some("healthy") {
-                health = Some("healthy");
-                emitter.emit(&WatcherToHostMessage::DeliveryHealth { state: "healthy" });
+        // Check generation AND publish health atomically under the shared lock so disarm/rearm
+        // races can never publish a stale generation's result or leak misses across generations.
+        let restart_after_secs: Option<u64> = {
+            let Ok(mut guard) = lock.lock() else {
+                return;
+            };
+            if guard.live_subscriptions == 0 || guard.generation != gen_before {
+                continue;
             }
-        } else {
-            misses = misses.saturating_add(1);
-            if misses >= MAX_CONSECUTIVE_MISSES && health != Some("stalled") {
-                health = Some("stalled");
-                emitter.emit(&WatcherToHostMessage::DeliveryHealth { state: "stalled" });
+            if delivered {
+                if let Some(next) = guard.probe_state.on_delivered() {
+                    emitter.set_canary_health(next);
+                }
+                None
+            } else {
+                match guard
+                    .probe_state
+                    .on_missed(Instant::now(), STALL_RESTART_AFTER)
+                {
+                    CanaryMissAction::Continue => None,
+                    CanaryMissAction::EmitStalled => {
+                        emitter.set_canary_health(DeliveryHealthState::Stalled);
+                        None
+                    }
+                    CanaryMissAction::Restart(stalled_for) => Some(stalled_for.as_secs()),
+                }
             }
+        };
+        if let Some(secs) = restart_after_secs {
+            let _ = std::fs::remove_file(&probe_path);
+            let Ok(guard) = lock.lock() else {
+                return;
+            };
+            if !stop.load(Ordering::Acquire)
+                && guard.live_subscriptions > 0
+                && guard.generation == gen_before
+            {
+                eprintln!(
+                    "[orca-sidecar] event delivery wedged (stalled for {secs}s); restarting watcher process"
+                );
+                std::process::exit(2);
+            }
+            continue;
         }
 
         if let Ok(guard) = lock.lock() {
@@ -375,4 +577,74 @@ fn run_canary_loop(
         }
     }
     let _ = std::fs::remove_file(&probe_path);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persistent_stall_emits_stalled_then_triggers_restart() {
+        let mut state = CanaryProbeState::new();
+        let t0 = Instant::now();
+
+        assert_eq!(
+            state.on_missed(t0, STALL_RESTART_AFTER),
+            CanaryMissAction::Continue
+        );
+        assert_eq!(
+            state.on_missed(t0 + Duration::from_secs(20), STALL_RESTART_AFTER),
+            CanaryMissAction::EmitStalled
+        );
+        assert_eq!(state.health(), Some(DeliveryHealthState::Stalled));
+
+        // Still below restart threshold: stay stalled without duplicate emissions.
+        assert_eq!(
+            state.on_missed(
+                t0 + Duration::from_secs(20) + Duration::from_secs(600),
+                STALL_RESTART_AFTER
+            ),
+            CanaryMissAction::Continue
+        );
+
+        // Once STALL_RESTART_AFTER elapses since stall start, trigger restart.
+        let restart_at = t0 + Duration::from_secs(20) + STALL_RESTART_AFTER;
+        assert_eq!(
+            state.on_missed(restart_at, STALL_RESTART_AFTER),
+            CanaryMissAction::Restart(STALL_RESTART_AFTER)
+        );
+    }
+
+    #[test]
+    fn recovery_and_disarm_reset_stall_timer() {
+        let mut state = CanaryProbeState::new();
+        let t0 = Instant::now();
+
+        assert_eq!(
+            state.on_missed(t0, STALL_RESTART_AFTER),
+            CanaryMissAction::Continue
+        );
+        assert_eq!(
+            state.on_missed(t0 + Duration::from_secs(20), STALL_RESTART_AFTER),
+            CanaryMissAction::EmitStalled
+        );
+        assert_eq!(state.on_delivered(), Some(DeliveryHealthState::Healthy));
+        assert_eq!(state.on_delivered(), None);
+
+        // A later stall gets a fresh restart window.
+        let t1 = t0 + STALL_RESTART_AFTER + Duration::from_secs(60);
+        assert_eq!(
+            state.on_missed(t1, STALL_RESTART_AFTER),
+            CanaryMissAction::Continue
+        );
+        assert_eq!(
+            state.on_missed(t1 + Duration::from_secs(20), STALL_RESTART_AFTER),
+            CanaryMissAction::EmitStalled
+        );
+
+        // Disarming while stalled clears stall state to unknown and resets the timer.
+        assert_eq!(state.on_disarmed(), Some(DeliveryHealthState::Unknown));
+        assert_eq!(state.on_disarmed(), None);
+        assert_eq!(state.health(), Some(DeliveryHealthState::Unknown));
+    }
 }

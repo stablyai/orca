@@ -29,9 +29,10 @@ import { isPickedImageMime, mobilePickedFileFallbackName } from './mobile-picked
 function pickedImage(
   base64: string,
   fileName: string | undefined,
-  mime: string
+  mime: string,
+  hasMore: boolean
 ): PickedMobileImage {
-  return { base64, fileName, mime }
+  return hasMore ? { base64, fileName, mime, hasMore: true } : { base64, fileName, mime }
 }
 
 // Older shells lack nameMedia; derive a filename from MIME instead.
@@ -65,7 +66,7 @@ async function* readPicked(
       // Release before yielding because callers may stop after one image and strand scarce handles.
       unread.shift()
       await releaseStagedMedia(verbs, item.handle)
-      yield pickedImage(base64, fileName, item.mime)
+      yield pickedImage(base64, fileName, item.mime, unread.length > 0)
     }
   } finally {
     await releaseAllStagedMedia(verbs, unread)
