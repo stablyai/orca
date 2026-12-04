@@ -153,9 +153,9 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
 }
 
 export const BOT_ROSTER_COMMANDS = [
-  'Hand work to a bot (it takes over; its answer appears in its own Chat): orca orchestration send --to bot:<name> --type handoff --subject "<the task>" --body "<what bounds it; what a good result is>"',
-  'Ask a bot for input (its answer comes back to you as mail and wakes you; you finish the job): orca orchestration send --to bot:<name> --type question --subject "<the question>"',
-  `${AGENT_STATUS_RULE} Yours: orca bot item comment <n> --text "<where it stands>"; another bot's: orca bot item show <n>.`,
+  "Hand work to a bot (it takes over; its answer appears in its own Chat): orca orchestration send --to bot:<name> --type handoff --subject '<the task>' --body '<what bounds it; what a good result is>'",
+  "Ask a bot for input (its answer comes back to you as mail and wakes you; you finish the job): orca orchestration send --to bot:<name> --type question --subject '<the question>'",
+  `${AGENT_STATUS_RULE} Yours: orca bot item comment <n> --text '<where it stands>'; another bot's: orca bot item show <n>.`,
   'A bot on another computer: put its `--on <server>` before `--to`, as its "On:" line shows.'
 ].join('\n')
 

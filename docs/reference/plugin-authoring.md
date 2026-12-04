@@ -136,9 +136,13 @@ for images and fonts, and do not rely on storage, workers or WASM loaded by URL 
 A worker's `main` module's **default export** is `activate(orca)`, which Orca calls once when the
 worker starts; it may be `async`. A named `export function activate` is not called: the worker
 fails to start with an error saying so.
-An optional `export function deactivate()` runs (and is awaited) before the worker stops, for
-flushing state; the worker may also stop when it has been idle for a while, and starts again on
-its next command, event or panel request.
+An optional `export function deactivate()` runs (and is awaited, for up to 2 seconds) before the
+worker stops, for flushing state. If Orca's main process crashes or is force-quit, every pending
+or new `orca` call rejects with code `unavailable`, and `deactivate` still runs within the same
+2 seconds (but not if this happens while `activate` is still running). Catch those rejections: an
+unhandled one, even in background code, ends the worker before `deactivate` finishes. The worker
+may also stop when it has been idle for a while, and starts again on its next command, event or
+panel request.
 
 ```ts
 import type { OrcaWorkerApi } from 'orca/worker'
