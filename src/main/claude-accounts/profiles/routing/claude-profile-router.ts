@@ -18,7 +18,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { resolveClaudeCommand } from '../../../codex-cli/command'
+import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import {
   describeClaudeProfile,
   type ClaudeProfileDescriptor,
@@ -242,7 +242,9 @@ export class ClaudeProfileRouter {
       await birthProof
     }
     const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
-    const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
+    // Async: a sync PATH search here blocks main once per account at startup.
+    const command = hooks ? await resolveClaudeCommandAsync() : null
+    const claudeVersion = command ? await probeRecentClaudeCliVersion(command) : null
     const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
       dataRoot: this.args.dataRoot,
       profile,
