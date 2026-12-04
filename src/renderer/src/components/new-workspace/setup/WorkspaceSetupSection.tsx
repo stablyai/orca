@@ -113,10 +113,7 @@ export function WorkspaceSetupSection({
           </div>
 
           {detailsOpen && setupConfig ? (
-            <div
-              data-testid="setup-details-drawer"
-              className="mt-0.5 flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted/35 p-2.5"
-            >
+            <div className="mt-0.5 flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted/35 p-2.5">
               {setupFailure && setupFailure.exitCode != null ? (
                 <div className="font-mono text-[10.5px] font-medium text-destructive">
                   {t(

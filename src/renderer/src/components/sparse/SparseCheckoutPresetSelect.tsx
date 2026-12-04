@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, LoaderCircle, RefreshCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SparsePresetChooser } from './SparsePresetChooser'
@@ -44,7 +44,6 @@ export default function SparseCheckoutPresetSelect({
   const presetsLoadError = useAppStore((s) => s.sparsePresetsErrorByRepo[repoId] ?? null)
 
   const [open, setOpen] = useState(false)
-  const listboxId = `${useId()}listbox`
   const [draft, setDraft] = useState<SparsePresetDraft | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [operationError, setOperationError] = useState<string | null>(null)
@@ -217,17 +216,23 @@ export default function SparseCheckoutPresetSelect({
     [disabled, onSelectPreset, presetsLoaded]
   )
 
-  const triggerLabel = isLoadingPresets
-    ? t('sparsePreset.loading', 'Loading presets...')
-    : hasPresetLoadError
-      ? t('auto.components.sparse.SparseCheckoutPresetSelect.a683a4bc8e', 'Retry loading presets')
-      : !presetsLoaded
-        ? t('auto.components.sparse.SparseCheckoutPresetSelect.16223dde6a', 'Load presets')
-        : selectedPreset
-          ? selectedPreset.name
-          : compact
-            ? t('sparsePreset.fullShort', 'Full')
-            : t('sparsePreset.fullCheckout', 'Full checkout')
+  const triggerLabel =
+    compact && disabled
+      ? t('auto.components.NewWorkspaceComposerCard.localOnly', 'Local only')
+      : isLoadingPresets
+        ? t('sparsePreset.loading', 'Loading presets...')
+        : hasPresetLoadError
+          ? t(
+              'auto.components.sparse.SparseCheckoutPresetSelect.a683a4bc8e',
+              'Retry loading presets'
+            )
+          : !presetsLoaded
+            ? t('auto.components.sparse.SparseCheckoutPresetSelect.16223dde6a', 'Load presets')
+            : selectedPreset
+              ? selectedPreset.name
+              : compact
+                ? t('sparsePreset.fullShort', 'Full')
+                : t('sparsePreset.fullCheckout', 'Full checkout')
 
   return (
     <>
@@ -250,18 +255,16 @@ export default function SparseCheckoutPresetSelect({
             <button
               ref={triggerRef}
               type="button"
-              role="combobox"
               aria-haspopup="listbox"
               aria-label={t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
               aria-expanded={open}
-              aria-controls={open ? listboxId : undefined}
               aria-busy={isLoadingPresets}
               aria-disabled={Boolean(draft) || undefined}
               disabled={disabled || isLoadingPresets}
-              className={`-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50 ${!selectedPreset ? 'text-muted-foreground' : 'text-foreground'}`}
+              className={`-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-70 ${!selectedPreset || disabled ? 'text-muted-foreground' : 'text-foreground'}`}
             >
               <span className="truncate">{triggerLabel}</span>
-              {isLoadingPresets ? (
+              {disabled ? null : isLoadingPresets ? (
                 <LoaderCircle className="size-3.5 shrink-0 animate-spin opacity-60" />
               ) : hasPresetLoadError || !presetsLoaded ? (
                 <RefreshCcw className="size-3.5 shrink-0 opacity-60" />
@@ -278,7 +281,6 @@ export default function SparseCheckoutPresetSelect({
               aria-haspopup="listbox"
               aria-label={t('sparsePreset.checkoutPreset', 'Checkout preset')}
               aria-expanded={open}
-              aria-controls={open ? listboxId : undefined}
               aria-busy={isLoadingPresets}
               aria-disabled={Boolean(draft) || undefined}
               disabled={disabled || isLoadingPresets}
@@ -302,19 +304,22 @@ export default function SparseCheckoutPresetSelect({
           wheelScroll
           className="w-[min(17rem,calc(100vw-3rem))] max-w-[calc(100vw-3rem)]"
           onOpenAutoFocus={(event) => {
-            event.preventDefault()
             const content = event.currentTarget
-            if (content instanceof HTMLElement) {
-              content.querySelector<HTMLInputElement>('[data-slot="command-input"]')?.focus()
+            if (!(content instanceof HTMLElement)) {
+              return
+            }
+            const searchInput = content.querySelector<HTMLInputElement>(
+              '[data-slot="command-input"]'
+            )
+            if (searchInput) {
+              event.preventDefault()
+              searchInput.focus()
             }
           }}
           onCloseAutoFocus={(event) => {
             if (draft) {
               event.preventDefault()
-              return
             }
-            event.preventDefault()
-            triggerRef.current?.focus()
           }}
         >
           {!presetsLoaded ? (
@@ -352,7 +357,6 @@ export default function SparseCheckoutPresetSelect({
               onEdit={startEditPreset}
               onNew={startNewPreset}
               compact={compact}
-              listboxId={listboxId}
             />
           )}
         </PopoverContent>

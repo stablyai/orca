@@ -109,11 +109,7 @@ export function NewWorkspaceComposerAgentSection({
         </Button>
         {!advancedOpen && setupFailed ? (
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-destructive">
-            <span
-              data-testid="advanced-collapsed-failed-dot"
-              className="size-1.5 shrink-0 rounded-full bg-destructive"
-              aria-hidden="true"
-            />
+            <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
             {t('auto.components.NewWorkspaceComposerCard.setupFailedShort', 'Failed')}
           </span>
         ) : null}

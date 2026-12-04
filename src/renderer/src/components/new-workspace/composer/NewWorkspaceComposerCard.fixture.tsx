@@ -12,7 +12,7 @@ const REPO: Repo = {
   id: 'orca-fixture-repo',
   path: '/src/orca',
   displayName: 'orca',
-  badgeColor: '#d49b7c',
+  badgeColor: 'var(--muted-foreground)',
   addedAt: 0
 }
 
@@ -20,7 +20,7 @@ const LONG_REPO: Repo = {
   id: 'orca-fixture-repo-long',
   path: '/src/platform-monorepo-workspace-orchestration-service',
   displayName: 'platform-monorepo-workspace-orchestration-service',
-  badgeColor: '#d49b7c',
+  badgeColor: 'var(--muted-foreground)',
   addedAt: 0
 }
 
@@ -52,12 +52,12 @@ function makeWorktrees(repoId: string, count: number): Worktree[] {
   })
 }
 
-function makePresets(count: number): SparsePreset[] {
+function makePresets(repoId: string, count: number): SparsePreset[] {
   return Array.from({ length: count }, (_, idx) => {
     const num = String(idx + 1).padStart(2, '0')
     return {
       id: `preset-${num}`,
-      repoId: REPO.id,
+      repoId,
       name: `preset-workspace-${num}`,
       directories: [`packages/pkg-${num}`, `apps/service-${num}`],
       createdAt: 0,
@@ -80,7 +80,8 @@ const SETUP_FAILURE: ComposerSetupFailure = {
 }
 
 const WORKTREES_32 = makeWorktrees(REPO.id, 32)
-const PRESETS_32 = makePresets(32)
+const PRESETS_32 = makePresets(REPO.id, 32)
+const LONG_PRESETS_32 = makePresets(LONG_REPO.id, 32)
 
 function ComposerDialogHarness({
   repo = REPO,
@@ -217,12 +218,13 @@ export const advancedWorstCaseNarrow = defineFixture({
   store: {
     repos: [LONG_REPO],
     worktreesByRepo: { [LONG_REPO.id]: makeWorktrees(LONG_REPO.id, 32) },
-    sparsePresetsByRepo: { [LONG_REPO.id]: PRESETS_32 },
+    sparsePresetsByRepo: { [LONG_REPO.id]: LONG_PRESETS_32 },
     sparsePresetsLoadStatusByRepo: { [LONG_REPO.id]: 'loaded' }
   },
   render: () => (
     <ComposerDialogHarness
       repo={LONG_REPO}
+      presets={LONG_PRESETS_32}
       initialBranch="feat/very-long-branch-name-override-with-extra-segments-2026"
       initialNote="Long workspace note to verify wrapping and dialog vertical scrolling at 360px."
       setupFailure={SETUP_FAILURE}
@@ -248,7 +250,7 @@ export const nestUnderPicker32Items = defineFixture({
   render: () => <ComposerDialogHarness initialNote="Check 32-item picker" />,
   interact: async (frame) => {
     await new Promise((resolve) => setTimeout(resolve, 200))
-    const trigger = frame.querySelector<HTMLElement>('[role="combobox"][aria-label="Nest under"]')
+    const trigger = frame.querySelector<HTMLElement>('button[aria-label="Nest under"]')
     trigger?.click()
     await new Promise((resolve) => setTimeout(resolve, 250))
   }

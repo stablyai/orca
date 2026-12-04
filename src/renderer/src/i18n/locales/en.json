@@ -4505,7 +4505,8 @@
         "showDetails": "Show details",
         "hideDetails": "Hide details",
         "setupFailedShort": "Failed",
-        "setupExitCode": "Exit code {{code}}"
+        "setupExitCode": "Exit code {{code}}",
+        "localOnly": "Local only"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Create worktree",

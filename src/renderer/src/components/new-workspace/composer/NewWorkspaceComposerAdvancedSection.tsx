@@ -126,9 +126,16 @@ export function NewWorkspaceComposerAdvancedSection({
   const hasOpenedAdvanced = useLatchedOpen(advancedOpen)
   const nameInputId = useId()
   const noteInputId = useId()
-  const [moreOpen, setMoreOpen] = useState(() =>
-    Boolean(parentWorktreeId || note.trim() || sparseSelectedPresetId)
-  )
+  const hasMoreValues = Boolean(parentWorktreeId || note.trim() || sparseSelectedPresetId)
+  const [moreOpen, setMoreOpen] = useState(hasMoreValues)
+  const [prevHasMoreValues, setPrevHasMoreValues] = useState(hasMoreValues)
+  // Auto-open More options when a non-default value arrives after mount (e.g., PR/MR note autofill) so hidden values do not submit unseen.
+  if (hasMoreValues && !prevHasMoreValues) {
+    setPrevHasMoreValues(true)
+    setMoreOpen(true)
+  } else if (!hasMoreValues && prevHasMoreValues) {
+    setPrevHasMoreValues(false)
+  }
   const hasOpenedMore = useLatchedOpen(advancedOpen && moreOpen)
 
   const handleNotePaste = React.useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -257,12 +264,9 @@ export function NewWorkspaceComposerAdvancedSection({
               />
             ) : null}
 
-            {moreOpen ? (
-              <>
-                {hasOpenedAdvanced &&
-                hasOpenedMore &&
-                showNestUnderRow &&
-                onParentWorktreeIdChange ? (
+            {hasOpenedMore ? (
+              <div className={cn('flex flex-col divide-y divide-border', !moreOpen && 'hidden')}>
+                {hasOpenedAdvanced && showNestUnderRow && onParentWorktreeIdChange ? (
                   <div className={PROPERTY_ROW_CLASS}>
                     <span className={PROPERTY_KEY_CLASS}>
                       {t('auto.components.ComposerParentWorktreePicker.nestUnder', 'Nest under')}
@@ -276,7 +280,7 @@ export function NewWorkspaceComposerAdvancedSection({
                           value={parentWorktreeId}
                           onChange={onParentWorktreeIdChange}
                           activeFolderWorkspaceId={activeFolderWorkspaceId}
-                          disabled={!advancedOpen}
+                          disabled={!advancedOpen || !moreOpen}
                           compact
                         />
                       </React.Suspense>
@@ -307,7 +311,7 @@ export function NewWorkspaceComposerAdvancedSection({
                   </div>
                 </div>
 
-                {hasOpenedAdvanced && hasOpenedMore && showCheckoutRow ? (
+                {hasOpenedAdvanced && showCheckoutRow ? (
                   <div className={cn(PROPERTY_ROW_CLASS, sparseEditing && 'block space-y-2 py-2')}>
                     <span className={PROPERTY_KEY_CLASS}>
                       {t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
@@ -328,7 +332,7 @@ export function NewWorkspaceComposerAdvancedSection({
                     </div>
                   </div>
                 ) : null}
-              </>
+              </div>
             ) : null}
           </div>
 
