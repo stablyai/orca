@@ -32,32 +32,29 @@ it.each([
     connectionId: 'ssh-destination',
     host: 'SSH'
   }
-])(
-  'allows a bound $host terminal to escalate after dispatch',
-  async ({ worker, connectionId }) => {
-    const { db, runtime, ctx, activeRunId } = harness.setup()
-    const task = db.createTask({ spec: 'Report a blocker' })
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
-    runtime.registerPty('pty_worker', WORKTREE_ID, connectionId)
-    runtime.registerPreAllocatedHandleForPty('pty_worker', worker)
-    expect(runtime.getTerminalPtyIdForHandle(worker)).toBe('pty_worker')
-    await harness.call('orchestration.dispatch', { task: task.id, to: worker }, ctx)
-    const dispatch = db.getDispatchContext(task.id)
-    expect(dispatch?.assignee_handle).toBe(worker)
-    expect(db.getWorkerDispatch(dispatch!.id)).toBeUndefined()
+])('allows a bound $host terminal to escalate after dispatch', async ({ worker, connectionId }) => {
+  const { db, runtime, ctx, activeRunId } = harness.setup()
+  const task = db.createTask({ spec: 'Report a blocker' })
+  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  runtime.registerPty('pty_worker', WORKTREE_ID, connectionId)
+  runtime.registerPreAllocatedHandleForPty('pty_worker', worker)
+  expect(runtime.getTerminalPtyIdForHandle(worker)).toBe('pty_worker')
+  await harness.call('orchestration.dispatch', { task: task.id, to: worker }, ctx)
+  const dispatch = db.getDispatchContext(task.id)
+  expect(dispatch?.assignee_handle).toBe(worker)
+  expect(db.getWorkerDispatch(dispatch!.id)).toBeUndefined()
 
-    await expect(
-      harness.call(
-        'orchestration.send',
-        {
-          from: worker,
-          to: `run:${activeRunId}`,
-          type: 'escalation',
-          subject: 'Build blocked',
-          payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch!.id })
-        },
-        ctx
-      )
-    ).resolves.toMatchObject({ message: { type: 'escalation', subject: 'Build blocked' } })
-  }
-)
+  await expect(
+    harness.call(
+      'orchestration.send',
+      {
+        from: worker,
+        to: `run:${activeRunId}`,
+        type: 'escalation',
+        subject: 'Build blocked',
+        payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch!.id })
+      },
+      ctx
+    )
+  ).resolves.toMatchObject({ message: { type: 'escalation', subject: 'Build blocked' } })
+})
