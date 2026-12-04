@@ -117,9 +117,11 @@ describe('bot SQLite partial/covering index query plans', () => {
     store.usageLimitWait(waiting.uid, 'Resets soon')
 
     const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
-    const now = Date.now()
+    const now = 1_800_000_000_000
     expect(store.needsYou([BOT.botId], now).counts).toEqual({ [BOT.botId]: 1 })
-    const [visibleSql, wakeSql] = prepare.mock.calls.map(([sql]) => sql)
+    const queries = prepare.mock.calls.map(([sql]) => sql)
+    const visibleSql = queries.find((sql) => sql.includes('MAX(others_last_event_id)'))!
+    const wakeSql = queries.find((sql) => sql.includes('MIN(snoozed_until)'))!
     prepare.mockRestore()
     expect(store.workingDispatchItemUids()).toEqual([working.uid])
     expect(store.usageLimitWaitUids()).toEqual([waiting.uid])
@@ -164,6 +166,59 @@ describe('bot SQLite partial/covering index query plans', () => {
       waitingPlan.some((line) => line.includes('USING COVERING INDEX idx_items_waiting'))
     ).toBe(true)
     expect(waitingPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+
+    db.prepare('UPDATE items SET snoozed_until = ? WHERE uid = ?').run(now + 1000, needsYou.uid)
+    expect(store.needsYou([BOT.botId], now)).toEqual({
+      counts: {},
+      othersLast: {},
+      at: now,
+      staleInMs: 1000
+    })
+  })
+
+  it.each([20, 200])('recounts only the changed owner among %i bots', (botCount) => {
+    const store = BotItemsStore.open(':memory:')
+    disposables.push(store)
+    const at = 1_800_000_000_000
+    const actors = Array.from({ length: botCount }, (_, i) => ({ ...BOT, botId: `bot-${i}` }))
+    const rows = actors.map((actor) => {
+      const { uid } = store.add(
+        {
+          ownerBotId: actor.botId,
+          chatId: actor.chatId,
+          source: { kind: 'home', title: null },
+          title: 'Old unanswered question',
+          status: 'working',
+          links: []
+        },
+        actor,
+        at - 8 * 86_400_000
+      )
+      store.set(
+        uid,
+        { status: 'needs_you', comment: 'What should we do?' },
+        actor,
+        at - 7 * 86_400_000
+      )
+      return uid
+    })
+    const ids = actors.map(({ botId }) => botId)
+    expect(Object.keys(store.needsYou(ids, at).counts)).toHaveLength(botCount)
+
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    store.set(rows[0], { status: 'working' }, actors[0], at + 1)
+    const { counts } = store.needsYou(ids, at + 1)
+    expect(counts[actors[0].botId]).toBeUndefined()
+    expect(Object.keys(counts)).toHaveLength(botCount - 1)
+    expect(
+      prepare.mock.calls.filter(([sql]) => sql.includes('MAX(others_last_event_id)'))
+    ).toHaveLength(1)
+    prepare.mockClear()
+    store.comment(rows[0], 'Working on it.', actors[0], [], at + 2)
+    expect(store.needsYou(ids, at + 2).counts).toEqual(counts)
+    expect(
+      prepare.mock.calls.filter(([sql]) => sql.includes('MAX(others_last_event_id)'))
+    ).toHaveLength(0)
   })
 
   it('adds the covering status indexes to a shipped bot-items file without changing its version', () => {

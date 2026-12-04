@@ -18,6 +18,7 @@ import {
 } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotNeedsYouCounts } from '../../shared/bots/bot-change-scope'
+import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import {
@@ -43,6 +44,8 @@ export type BotItemListQuery = {
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
 
 export class BotItemsReads extends BotItemsTables {
+  private readonly needsYouCounts = new BotItemNeedsYouCounts(this.db)
+
   /** Links of a kind to any of these refs, across items. */
   linksTo(kind: BotItemLinkKind, refs: readonly string[]): BotItemLinkRecord[] {
     if (refs.length === 0) {
@@ -171,37 +174,12 @@ export class BotItemsReads extends BotItemsTables {
   }
 
   /** Visible Needs you counts and newest non-owner events, plus when the next snooze ends. */
-  needsYou(botIds: readonly string[], now: number): BotNeedsYouCounts {
-    const visible = this.db.prepare(
-      `SELECT COUNT(*) AS count, MAX(others_last_event_id) AS others_last FROM items
-       WHERE status = 'needs_you' AND owner_bot_id = ?
-         AND (snoozed_until IS NULL OR snoozed_until <= ?)`
-    )
-    const wake = this.db.prepare(
-      `SELECT MIN(snoozed_until) AS at FROM items
-       WHERE status = 'needs_you' AND owner_bot_id = ? AND snoozed_until > ?`
-    )
-    const counts: Record<string, number> = {}
-    const othersLast: Record<string, number> = {}
-    let nextWake = Infinity
-    for (const botId of botIds) {
-      const row = visible.get(botId, now)
-      const count = Number(row?.count ?? 0)
-      if (count > 0) {
-        counts[botId] = count
-        othersLast[botId] = Number(row?.others_last ?? 0)
-      }
-      const wakeAt = wake.get(botId, now)?.at
-      if (wakeAt != null) {
-        nextWake = Math.min(nextWake, Number(wakeAt))
-      }
-    }
-    return {
-      counts,
-      othersLast,
-      at: now,
-      ...(nextWake < Infinity ? { staleInMs: nextWake - now } : {})
-    }
+  needsYou(
+    botIds: readonly string[],
+    now: number,
+    legacyDays?: Readonly<Record<string, number | null>>
+  ): BotNeedsYouCounts {
+    return this.needsYouCounts.read(botIds, now, legacyDays)
   }
 
   /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but

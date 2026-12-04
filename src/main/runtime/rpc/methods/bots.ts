@@ -39,7 +39,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { botSkillProjectViews, relinkBotSkills } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView, linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { listedBotsFacts } from './bots-list-facts'
+import { listedBotsFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
@@ -118,7 +118,8 @@ export const BOT_METHODS = [
     // can't reach Orca Cloud, refused (connectorMessage says why), or ok; absent without Orca Cloud.
     // signInServer: this host's name when it is a headless server, whose signed-out copy names it;
     // null with a window (an older host omits it, so the CLI can't tell which).
-    handler: async (_params, { runtime }) => {
+    handler: async (_params, context) => {
+      const { runtime } = context
       const webhooks = runtime.getWebhooks()
       const listing = runtime.bots.listing()
       const signInServer = orcaSignInServer(runtime)
@@ -131,7 +132,9 @@ export const BOT_METHODS = [
         })),
         // The host's Bot options, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
-        ...(listing.bots.length > 0 ? await listedBotsFacts(runtime) : {}),
+        ...(listing.bots.length > 0
+          ? await listedBotsFacts(runtime, needsLegacyBotCounts(context))
+          : {}),
         ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {
           threadReplies: false,

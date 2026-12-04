@@ -177,6 +177,21 @@ it('keeps an unread mark on an item another device un-snoozed, which a stale win
   expect(hostMarks).toEqual({ x: { unread: 6 } })
 })
 
+it('keeps cleared rows hidden when old unread items fill the mark cap', async () => {
+  const unread = Array.from(
+    { length: BOT_ITEM_ACTIVITY_MARKS_PER_BOT - 1 },
+    (_, index) => [`unread-${index}`, { unread: 5 }] as const
+  )
+  hostMarks = { oldClear: { cleared: 3 }, ...Object.fromEntries(unread) }
+
+  await mark.handler({ botId: BOT, marks: { newClear: { cleared: 6 } } }, context())
+
+  expect(hostMarks.oldClear).toEqual({ cleared: 3 })
+  expect(hostMarks.newClear).toEqual({ cleared: 6 })
+  expect(hostMarks['unread-0']).toBeUndefined()
+  expect(Object.keys(hostMarks)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
+})
+
 it("keeps a read the bot's cursor covers while its item still needs you", async () => {
   // B's open visit holds cursor e3 and shows x read by its mark at e5; A's visit, on the bot's cursor e5, asks to
   // drop the mark as covered. B's row must not flip back to unread.

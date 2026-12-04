@@ -70,6 +70,7 @@ it('counts old unanswered items on the host and refreshes at the next snooze exp
     const snoozed = addQuestion('Which headline?')
     store.ownerSnooze({ items: [snoozed], until: wakeAt }, { kind: 'owner' }, now - day)
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the count only reads the bot's identity and the original code's stale setting.
     const host = hostWith({ bots: () => [{ id: actor.botId, itemsStale: 5 }] as never })
     const needsYou: BotItemsRemote['needsYou'] = async (...args) => store.needsYou(...args)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host only asks this worker adapter for Needs you counts.
@@ -81,10 +82,27 @@ it('counts old unanswered items on the host and refreshes at the next snooze exp
       staleInMs: day,
       at: now
     })
+    expect(await host.needsYouCounts(now, true)).toEqual({
+      counts: {},
+      othersLast: {},
+      staleInMs: day,
+      at: now
+    })
     expect(await host.needsYouCounts(wakeAt)).toEqual({
       counts: { bot: 2 },
       othersLast: { bot: snoozed.othersLastEventId },
       at: wakeAt
+    })
+    expect(await host.needsYouCounts(wakeAt, true)).toEqual({
+      counts: { bot: 1 },
+      othersLast: { bot: snoozed.othersLastEventId },
+      staleInMs: 5 * day,
+      at: wakeAt
+    })
+    expect(await host.needsYouCounts(wakeAt + 5 * day, true)).toEqual({
+      counts: {},
+      othersLast: {},
+      at: wakeAt + 5 * day
     })
   } finally {
     store.dispose()
