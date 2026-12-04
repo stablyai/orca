@@ -1,0 +1,1762 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Orca Mobile — Paginated Agents Tab Mockup</title>
+    <style>
+      :root {
+        --bg-page: #111113;
+        --bg-base: #0a0a0a;
+        --bg-panel: #171717;
+        --sheet-group: #262626;
+        --bg-raised: #262626;
+        --separator: rgba(255, 255, 255, 0.08);
+        --border-subtle: rgba(255, 255, 255, 0.1);
+        --translucent-fill: rgba(120, 120, 128, 0.28);
+        --text-primary: #fafafa;
+        --text-secondary: #acacac;
+        --text-muted: #8f8f8f;
+        --accent-blue: #3276f2;
+        --on-accent: #ffffff;
+        --agent-question: #f97316;
+        --agent-question-text: #fdba74;
+        --on-agent-question: #0a0a0a;
+        --agent-working: #eab308;
+        --agent-done: #10b981;
+        --status-red: #ff6568;
+        --status-muted: #6e6e73;
+        --radius-surface: 16px;
+        --radius-control: 12px;
+        --radius-pill: 999px;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+        background: var(--bg-page);
+        color: var(--text-primary);
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        padding: 28px 20px 48px;
+        gap: 32px;
+        flex-wrap: wrap;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* Left / side demo controls */
+      .controls {
+        width: 340px;
+        max-width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        position: sticky;
+        top: 24px;
+      }
+
+      .panel {
+        background: #18181b;
+        border: 1px solid var(--border-subtle);
+        border-radius: 16px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .panel h1 {
+        font-size: 17px;
+        font-weight: 650;
+        letter-spacing: -0.2px;
+      }
+
+      .panel p {
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--text-secondary);
+      }
+
+      .panel-label {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-muted);
+      }
+
+      .scenario-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .scenario-btn {
+        width: 100%;
+        text-align: left;
+        background: #222226;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        padding: 10px 12px;
+        color: var(--text-primary);
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        transition: background 0.12s, border-color 0.12s;
+      }
+
+      .scenario-btn:hover {
+        background: #2a2a2f;
+      }
+
+      .scenario-btn.active {
+        background: rgba(50, 118, 242, 0.16);
+        border-color: rgba(50, 118, 242, 0.55);
+      }
+
+      .scenario-btn strong {
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .scenario-btn span {
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+
+      .action-row {
+        display: flex;
+        gap: 8px;
+      }
+
+      .demo-btn {
+        flex: 1;
+        background: #26262b;
+        border: 1px solid var(--border-subtle);
+        color: var(--text-primary);
+        border-radius: 10px;
+        padding: 8px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .demo-btn:hover {
+        background: #303036;
+      }
+
+      .telemetry-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .metric {
+        background: #121214;
+        border: 1px solid var(--separator);
+        border-radius: 10px;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .metric-val {
+        font-size: 16px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .metric-val.good {
+        color: var(--agent-done);
+      }
+
+      .metric-val.warn {
+        color: var(--agent-question-text);
+      }
+
+      .metric-label {
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .compare-note {
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--text-muted);
+        background: #121214;
+        border-radius: 10px;
+        padding: 10px;
+        border: 1px solid var(--separator);
+      }
+
+      /* Phone shell */
+      .phone {
+        width: 393px;
+        height: 852px;
+        background: var(--bg-base);
+        border-radius: 46px;
+        border: 8px solid #222225;
+        box-shadow: 0 24px 72px rgba(0, 0, 0, 0.65);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        position: relative;
+        flex-shrink: 0;
+      }
+
+      /* iOS status bar */
+      .status-bar {
+        height: 48px;
+        padding: 14px 26px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 14px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+        background: var(--bg-base);
+      }
+
+      .dynamic-island {
+        width: 112px;
+        height: 30px;
+        background: #000;
+        border-radius: 20px;
+      }
+
+      .status-icons {
+        display: flex;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--text-primary);
+      }
+
+      /* App top nav */
+      .nav-bar {
+        padding: 6px 16px 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-shrink: 0;
+        background: var(--bg-base);
+      }
+
+      .nav-left {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .page-title {
+        font-size: 24px;
+        line-height: 30px;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+      }
+
+      .computer-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 13px;
+        color: var(--text-secondary);
+        background: none;
+        border: none;
+        padding: 0;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .computer-pill:hover {
+        color: var(--text-primary);
+      }
+
+      .icon-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: var(--radius-pill);
+        background: var(--sheet-group);
+        border: none;
+        color: var(--text-primary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 16px;
+      }
+
+      /* Floating live-update pill */
+      .update-pill-wrap {
+        position: absolute;
+        top: 112px;
+        left: 0;
+        right: 0;
+        display: flex;
+        justify-content: center;
+        z-index: 20;
+        pointer-events: none;
+      }
+
+      .update-pill {
+        pointer-events: auto;
+        background: var(--accent-blue);
+        color: var(--on-accent);
+        border: none;
+        border-radius: var(--radius-pill);
+        padding: 7px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      /* Scrollable list area */
+      .scroll-area {
+        flex: 1;
+        overflow-y: auto;
+        padding: 4px 16px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .scroll-area::-webkit-scrollbar {
+        width: 4px;
+      }
+      .scroll-area::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.16);
+        border-radius: 4px;
+      }
+
+      /* Section block */
+      .section {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      /* UX Rule: flush-left section title, count inline, chevron or action trailing right. Never a leading left chevron. */
+      .section-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 2px 4px;
+        min-height: 26px;
+        gap: 8px;
+      }
+
+      .section-header.interactive {
+        cursor: pointer;
+        border-radius: 8px;
+        padding: 4px 6px;
+        margin: -2px -2px 0;
+      }
+
+      .section-header.interactive:hover {
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      .section-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .section-title {
+        font-size: 13px;
+        line-height: 18px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .section-count {
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+
+      .needs-badge {
+        background: var(--agent-question);
+        color: var(--on-agent-question);
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 13px;
+        padding: 2px 6px;
+        border-radius: var(--radius-pill);
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+
+      .section-trailing {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .section-action {
+        background: none;
+        border: none;
+        color: var(--accent-blue);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        padding: 2px 0;
+      }
+
+      .section-note {
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .chevron {
+        color: var(--text-muted);
+        font-size: 13px;
+        line-height: 1;
+        transition: transform 0.15s ease;
+        display: inline-block;
+      }
+
+      .chevron.open {
+        transform: rotate(90deg);
+      }
+
+      /* Grouped card */
+      .card-group {
+        background: var(--sheet-group);
+        border-radius: var(--radius-surface);
+        overflow: hidden;
+      }
+
+      /* Agent row */
+      .agent-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 10px 14px 10px 16px;
+        cursor: pointer;
+        transition: background 0.1s;
+      }
+
+      .agent-row:hover {
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .agent-row.stale {
+        opacity: 0.48;
+      }
+
+      .row-sep {
+        height: 1px;
+        background: var(--separator);
+        margin-left: 44px;
+      }
+
+      .row-sep.full {
+        margin-left: 16px;
+      }
+
+      .status-col {
+        width: 16px;
+        height: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: var(--radius-pill);
+      }
+
+      .dot.needs-you {
+        background: var(--agent-question);
+      }
+      .dot.failed {
+        background: var(--status-red);
+      }
+      .dot.working {
+        border: 2px solid var(--agent-working);
+        border-top-color: transparent;
+        width: 11px;
+        height: 11px;
+        background: transparent;
+        animation: spin 1.1s linear infinite;
+      }
+      .dot.done {
+        background: var(--agent-done);
+      }
+      .dot.idle {
+        background: var(--status-muted);
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .row-body {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      /* Every stacked line shares the exact same left rail (full width, no zig-zag) */
+      .title-line {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+
+      .row-title {
+        flex: 1;
+        min-width: 0;
+        font-size: 15px;
+        line-height: 20px;
+        font-weight: 500;
+        color: var(--text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .row-title.unread {
+        font-weight: 650;
+      }
+
+      .row-time {
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+
+      .row-preview {
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .state-needs {
+        color: var(--agent-question-text);
+        font-weight: 600;
+      }
+
+      .state-failed {
+        color: var(--status-red);
+        font-weight: 600;
+      }
+
+      .row-footer {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--text-muted);
+        min-width: 0;
+      }
+
+      .row-place {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        flex-shrink: 1;
+      }
+
+      .row-trailing {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .bell-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 99px;
+        background: var(--agent-working);
+      }
+
+      .workers-tag {
+        font-size: 12px;
+        color: var(--text-secondary);
+        font-weight: 500;
+      }
+
+      /* Balanced pagination footer row (UX rule: action flush-left on text rail, quiet count trailing right) */
+      .pager-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 44px;
+        padding: 0 14px 0 44px;
+        background: none;
+        border: none;
+        width: 100%;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .pager-row.flush {
+        padding-left: 16px;
+      }
+
+      .pager-row:hover {
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .pager-primary {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--accent-blue);
+      }
+
+      .pager-secondary {
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .pager-error {
+        color: var(--status-red);
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      /* Collapsed summary row (e.g. Idle or collapsed workspace) */
+      .collapsed-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 46px;
+        padding: 0 14px 0 16px;
+        background: none;
+        border: none;
+        width: 100%;
+        cursor: pointer;
+        text-align: left;
+        gap: 10px;
+      }
+
+      .collapsed-row:hover {
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .collapsed-left {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .collapsed-title {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .collapsed-sub {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .collapsed-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      /* Skeletons */
+      .skel-row {
+        display: flex;
+        gap: 12px;
+        padding: 12px 16px;
+      }
+
+      .skel-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 99px;
+        background: #36363a;
+        margin-top: 4px;
+      }
+
+      .skel-lines {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      .skel-bar {
+        height: 11px;
+        border-radius: 6px;
+        background: linear-gradient(90deg, #323236 25%, #3e3e44 50%, #323236 75%);
+        background-size: 200% 100%;
+        animation: shimmer 1.4s infinite;
+      }
+
+      @keyframes shimmer {
+        0% {
+          background-position: 200% 0;
+        }
+        100% {
+          background-position: -200% 0;
+        }
+      }
+
+      /* Bottom search bar */
+      .bottom-search {
+        padding: 8px 14px;
+        background: var(--bg-base);
+        border-top: 1px solid var(--separator);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .filter-btn {
+        width: 38px;
+        height: 38px;
+        border-radius: var(--radius-control);
+        background: var(--sheet-group);
+        border: none;
+        color: var(--text-primary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        position: relative;
+        font-size: 15px;
+      }
+
+      .filter-badge {
+        position: absolute;
+        top: -3px;
+        right: -3px;
+        min-width: 16px;
+        height: 16px;
+        border-radius: 99px;
+        background: var(--accent-blue);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 4px;
+      }
+
+      .search-box {
+        flex: 1;
+        height: 38px;
+        border-radius: var(--radius-control);
+        background: var(--sheet-group);
+        display: flex;
+        align-items: center;
+        padding: 0 12px;
+        gap: 8px;
+      }
+
+      .search-box input {
+        flex: 1;
+        background: none;
+        border: none;
+        outline: none;
+        color: var(--text-primary);
+        font-size: 15px;
+        min-width: 0;
+      }
+
+      .search-box input::placeholder {
+        color: var(--text-muted);
+      }
+
+      .clear-search {
+        background: none;
+        border: none;
+        color: var(--text-muted);
+        cursor: pointer;
+        font-size: 14px;
+      }
+
+      .plus-btn {
+        width: 38px;
+        height: 38px;
+        border-radius: var(--radius-pill);
+        background: var(--accent-blue);
+        border: none;
+        color: var(--on-accent);
+        font-size: 20px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+
+      /* Bottom tab bar */
+      .tab-bar {
+        height: 68px;
+        padding: 8px 12px 18px;
+        background: #121212;
+        border-top: 1px solid var(--separator);
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        align-items: center;
+        flex-shrink: 0;
+      }
+
+      .tab-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-muted);
+        position: relative;
+      }
+
+      .tab-item.active {
+        color: var(--text-primary);
+      }
+
+      .tab-icon {
+        font-size: 17px;
+        line-height: 1;
+      }
+
+      .tab-badge {
+        position: absolute;
+        top: -4px;
+        right: 12px;
+        min-width: 17px;
+        height: 17px;
+        padding: 0 5px;
+        border-radius: 99px;
+        background: var(--agent-question);
+        color: var(--on-agent-question);
+        font-size: 10px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+    </style>
+  </head>
+  <body>
+    <aside class="controls">
+      <div class="panel">
+        <h1>Mobile Agents Tab — Paginated</h1>
+        <p>
+          Interactive simulation of server-side keyset pagination + virtualized collapsible
+          <code>SectionList</code> at owner scale (4,000 workspaces, one 940-agent workspace, 3 paired
+          computers). All names are invented.
+        </p>
+
+        <div class="panel-label">View &amp; Scenario</div>
+        <div class="scenario-list" id="scenarioList">
+          <button class="scenario-btn active" data-scenario="status">
+            <strong>1. Group by: Status (Default)</strong>
+            <span>Bounded Done + collapsed Idle (412) fetched on demand</span>
+          </button>
+          <button class="scenario-btn" data-scenario="workspace">
+            <strong>2. Group by: Workspace (940-agent workspace)</strong>
+            <span>5-row preview + Show more + Search inside workspace</span>
+          </button>
+          <button class="scenario-btn" data-scenario="desktop">
+            <strong>3. Group by: Computer (1 offline host)</strong>
+            <span>Independent per-host paging; offline host never blocks</span>
+          </button>
+          <button class="scenario-btn" data-scenario="loading-error">
+            <strong>4. Loading &amp; Partial Error States</strong>
+            <span>Skeleton initial load + per-section retry without data loss</span>
+          </button>
+        </div>
+
+        <div class="panel-label">Simulate Runtime Events</div>
+        <div class="action-row">
+          <button class="demo-btn" id="btnSimulateUpdate">Simulate live update</button>
+          <button class="demo-btn" id="btnReset">Reset paging</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-label">Live Transfer &amp; Render Telemetry</div>
+        <div class="telemetry-grid">
+          <div class="metric">
+            <div class="metric-val good" id="metricBytes">18.4 KB</div>
+            <div class="metric-label">Downloaded (paginated)</div>
+          </div>
+          <div class="metric">
+            <div class="metric-val good" id="metricRows">19 / 2,950</div>
+            <div class="metric-label">Rows loaded on phone</div>
+          </div>
+          <div class="metric">
+            <div class="metric-val" id="metricPages">1</div>
+            <div class="metric-label">RPC page calls</div>
+          </div>
+          <div class="metric">
+            <div class="metric-val warn">~11.2 MB</div>
+            <div class="metric-label">Old flat worktree.ps</div>
+          </div>
+        </div>
+        <div class="compare-note">
+          <strong>UX alignment check:</strong> No leading left chevrons on any row or group header
+          (titles stay flush-left, chevrons trail on the right). Pagination footers sit on the same
+          left rail with balanced trailing remaining counts.
+        </div>
+      </div>
+    </aside>
+
+    <main class="phone" aria-label="Simulated Orca Mobile Agents Tab">
+      <div class="status-bar">
+        <span>9:41</span>
+        <div class="dynamic-island"></div>
+        <div class="status-icons"><span>5G</span><span>84%</span></div>
+      </div>
+
+      <header class="nav-bar">
+        <div class="nav-left">
+          <div class="page-title">Agents</div>
+          <button class="computer-pill" id="hostPickerBtn" title="Cycle host filter">
+            <span id="hostPickerLabel">All computers</span>
+            <span>▾</span>
+          </button>
+        </div>
+        <button class="icon-btn" title="More actions (Mark all read, Clear finished)">⋯</button>
+      </header>
+
+      <div class="update-pill-wrap" id="updatePillWrap" style="display: none">
+        <button class="update-pill" id="updatePillBtn">↑ 2 agents updated · Refresh</button>
+      </div>
+
+      <div class="scroll-area" id="scrollArea"></div>
+
+      <div class="bottom-search">
+        <button class="filter-btn" id="filterBtn" title="Filter & Group by">
+          ☰
+          <span class="filter-badge" id="filterBadge" style="display: none">1</span>
+        </button>
+        <div class="search-box">
+          <span style="color: var(--text-muted); font-size: 14px">⌕</span>
+          <input
+            type="text"
+            id="searchInput"
+            placeholder="Search agents"
+            autocomplete="off"
+          />
+          <button class="clear-search" id="clearSearchBtn" style="display: none" title="Clear">
+            ✕
+          </button>
+        </div>
+        <button class="plus-btn" title="New workspace">+</button>
+      </div>
+
+      <nav class="tab-bar" aria-label="Home tabs">
+        <div class="tab-item"><span class="tab-icon">⌂</span><span>Feed</span></div>
+        <div class="tab-item"><span class="tab-icon">◎</span><span>Bots</span></div>
+        <div class="tab-item active">
+          <span class="tab-icon">⌘</span>
+          <span>Agents</span>
+          <span class="tab-badge">3</span>
+        </div>
+        <div class="tab-item"><span class="tab-icon">◔</span><span>Usage</span></div>
+        <div class="tab-item"><span class="tab-icon">↻</span><span>Auto</span></div>
+      </nav>
+    </main>
+
+    <script>
+      const HOSTS = ['All computers', 'studio-mac', 'laptop-air', 'linux-box']
+
+      const state = {
+        scenario: 'status',
+        hostIdx: 0,
+        query: '',
+        scopedWorkspace: null,
+        bytesKb: 18.4,
+        rpcCalls: 1,
+        doneLoaded: 6,
+        doneTotal: 484,
+        idleOpen: false,
+        idleLoaded: 0,
+        idleTotal: 412,
+        megaWsLoaded: 5,
+        megaWsTotal: 940,
+        expandedWorkspaces: new Set(['acme-monorepo', 'billing-api']),
+        retryErrorFailedOnce: true,
+        pendingUpdate: false
+      }
+
+      const NEEDS_YOU = [
+        {
+          id: 'n1',
+          title: 'Approve migration 042_add_tenant_index.sql',
+          state: 'needs-you',
+          stateLabel: 'Needs you',
+          preview: 'Waiting for permission to run db:migrate on staging',
+          workspace: 'billing-api',
+          host: 'studio-mac',
+          agent: 'Agent A',
+          time: '1m',
+          unread: true,
+          workers: 2
+        },
+        {
+          id: 'n2',
+          title: 'Confirm PR merge for retry backoff fix',
+          state: 'needs-you',
+          stateLabel: 'Needs you',
+          preview: 'All 14 checks passed — ready to squash and merge?',
+          workspace: 'acme-monorepo',
+          host: 'studio-mac',
+          agent: 'Agent B',
+          time: '4m',
+          unread: true
+        },
+        {
+          id: 'n3',
+          title: 'Choose OAuth callback port for local test',
+          state: 'needs-you',
+          stateLabel: 'Needs you',
+          preview: 'Port 4100 is in use; switch to 4101?',
+          workspace: 'auth-gateway',
+          host: 'laptop-air',
+          agent: 'Agent A',
+          time: '9m',
+          unread: true
+        }
+      ]
+
+      const FAILED = [
+        {
+          id: 'f1',
+          title: 'Backfill webhook delivery metrics',
+          state: 'failed',
+          stateLabel: 'Failed',
+          preview: 'Exit code 1: ECONNREFUSED 127.0.0.1:5432',
+          workspace: 'acme-monorepo',
+          host: 'studio-mac',
+          agent: 'Agent C',
+          time: '12m',
+          unread: true
+        }
+      ]
+
+      const WORKING = [
+        {
+          id: 'w1',
+          title: 'Refactor invoice PDF worker queue',
+          state: 'working',
+          preview: 'Running pnpm test packages/pdf-worker…',
+          workspace: 'billing-api',
+          host: 'studio-mac',
+          agent: 'Agent A',
+          time: 'now',
+          workers: 3
+        },
+        {
+          id: 'w2',
+          title: 'Audit GraphQL schema deprecations',
+          state: 'working',
+          preview: 'Inspecting src/schema/orders.graphql',
+          workspace: 'acme-monorepo',
+          host: 'studio-mac',
+          agent: 'Agent B',
+          time: '2m'
+        },
+        {
+          id: 'w3',
+          title: 'Update iOS splash screen assets',
+          state: 'working',
+          preview: 'Generating @2x and @3x PNG variants',
+          workspace: 'mobile-shell',
+          host: 'laptop-air',
+          agent: 'Agent A',
+          time: '6m'
+        }
+      ]
+
+      function makeDoneRow(i) {
+        const tasks = [
+          'Fix flaky pagination cursor test',
+          'Add retry budget to upload chunker',
+          'Tighten CSP header on preview server',
+          'Remove unused feature flag toggles',
+          'Document webhook signature verification',
+          'Optimize cold-start SQLite pragma'
+        ]
+        const ws = ['acme-monorepo', 'billing-api', 'mobile-shell', 'docs-site', 'auth-gateway']
+        const hosts = ['studio-mac', 'studio-mac', 'laptop-air']
+        return {
+          id: 'd' + i,
+          title: tasks[i % tasks.length] + (i >= 6 ? ` (#${i + 1})` : ''),
+          state: 'done',
+          preview: 'Committed changes and verified unit suite passes.',
+          workspace: ws[i % ws.length],
+          host: hosts[i % hosts.length],
+          agent: i % 2 === 0 ? 'Agent A' : 'Agent B',
+          time: `${18 + i * 7}m`,
+          unread: i < 2
+        }
+      }
+
+      function makeIdleRow(i) {
+        return {
+          id: 'i' + i,
+          title: `Archive cleanup thread #${i + 1}`,
+          state: 'idle',
+          preview: 'No recent output — ready for next prompt',
+          workspace: i % 2 === 0 ? 'acme-monorepo' : 'ops-scripts',
+          host: 'studio-mac',
+          agent: 'Agent C',
+          time: `${2 + Math.floor(i / 2)}h`
+        }
+      }
+
+      function makeMegaWsRow(i) {
+        const states = ['needs-you', 'failed', 'working', 'done', 'done', 'idle']
+        const st = i === 0 ? 'needs-you' : i === 1 ? 'failed' : i === 2 ? 'working' : states[i % states.length]
+        return {
+          id: 'm' + i,
+          title:
+            i === 0
+              ? 'Confirm PR merge for retry backoff fix'
+              : i === 1
+                ? 'Backfill webhook delivery metrics'
+                : i === 2
+                  ? 'Audit GraphQL schema deprecations'
+                  : `Monorepo batch worker task #${940 - i}`,
+          state: st,
+          stateLabel: st === 'needs-you' ? 'Needs you' : st === 'failed' ? 'Failed' : '',
+          preview:
+            st === 'needs-you'
+              ? 'All 14 checks passed — ready to squash and merge?'
+              : st === 'failed'
+                ? 'Exit code 1: ECONNREFUSED 127.0.0.1:5432'
+                : 'Completed shard verification across packages/core.',
+          workspace: 'acme-monorepo',
+          host: 'studio-mac',
+          agent: i % 3 === 0 ? 'Agent A' : i % 3 === 1 ? 'Agent B' : 'Agent C',
+          time: i < 5 ? `${i * 3 + 2}m` : `${Math.floor(i / 3) + 1}h`,
+          unread: i < 2
+        }
+      }
+
+      function renderAgentRow(r, opts = {}) {
+        const place = opts.footer === 'agent'
+          ? r.agent
+          : state.hostIdx === 0 && !opts.hideHost
+            ? `${r.workspace} · ${r.host}`
+            : r.workspace
+        const stateHtml = r.stateLabel
+          ? `<span class="${r.state === 'failed' ? 'state-failed' : 'state-needs'}">${r.stateLabel}</span> · `
+          : ''
+        return `
+          <div class="agent-row ${opts.stale ? 'stale' : ''}">
+            <div class="status-col"><div class="dot ${r.state}"></div></div>
+            <div class="row-body">
+              <div class="title-line">
+                <div class="row-title ${r.unread ? 'unread' : ''}">${r.title}</div>
+                <div class="row-time">${r.time}</div>
+              </div>
+              <div class="row-preview">${stateHtml}${r.preview}</div>
+              <div class="row-footer">
+                <span class="row-place">${place}</span>
+                <span class="row-trailing">
+                  ${r.unread ? '<span class="bell-dot" title="Unread"></span>' : ''}
+                  ${r.workers ? `<span class="workers-tag">${r.workers} workers ›</span>` : ''}
+                </span>
+              </div>
+            </div>
+          </div>
+        `
+      }
+
+      function renderCardRows(rows, opts = {}, footerHtml = '') {
+        const inner = rows
+          .map((r, idx) => (idx > 0 ? '<div class="row-sep"></div>' : '') + renderAgentRow(r, opts))
+          .join('')
+        const sepBeforeFooter = rows.length > 0 && footerHtml ? '<div class="row-sep full"></div>' : ''
+        return `<div class="card-group">${inner}${sepBeforeFooter}${footerHtml}</div>`
+      }
+
+      function filterByHost(rows) {
+        const host = HOSTS[state.hostIdx]
+        if (host === 'All computers') return rows
+        return rows.filter((r) => r.host === host)
+      }
+
+      function updateTelemetry() {
+        document.getElementById('metricBytes').textContent = `${state.bytesKb.toFixed(1)} KB`
+        const loaded =
+          state.scenario === 'workspace'
+            ? state.megaWsLoaded + 4
+            : NEEDS_YOU.length + FAILED.length + WORKING.length + state.doneLoaded + state.idleLoaded
+        document.getElementById('metricRows').textContent = `${loaded} / 2,950`
+        document.getElementById('metricPages').textContent = String(state.rpcCalls)
+        document.getElementById('hostPickerLabel').textContent = HOSTS[state.hostIdx]
+        document.getElementById('filterBadge').style.display =
+          state.scenario !== 'status' ? 'flex' : 'none'
+        document.getElementById('updatePillWrap').style.display = state.pendingUpdate ? 'flex' : 'none'
+      }
+
+      function render() {
+        const area = document.getElementById('scrollArea')
+        const q = state.query.trim().toLowerCase()
+        document.getElementById('clearSearchBtn').style.display = q ? 'inline-block' : 'none'
+        updateTelemetry()
+
+        // Search mode (server-side flat paged results)
+        if (q) {
+          const pool = [
+            ...NEEDS_YOU,
+            ...FAILED,
+            ...WORKING,
+            ...Array.from({ length: 18 }, (_, i) => makeDoneRow(i)),
+            ...Array.from({ length: 12 }, (_, i) => makeMegaWsRow(i))
+          ]
+          const seen = new Set()
+          const matches = filterByHost(pool).filter((r) => {
+            if (seen.has(r.title)) return false
+            if (state.scopedWorkspace && r.workspace !== state.scopedWorkspace) return false
+            const hay = `${r.title} ${r.preview} ${r.workspace} ${r.host} ${r.agent}`.toLowerCase()
+            if (hay.includes(q)) {
+              seen.add(r.title)
+              return true
+            }
+            return false
+          })
+          const scopeLabel = state.scopedWorkspace ? ` in ${state.scopedWorkspace}` : ''
+          area.innerHTML = `
+            <div class="section">
+              <div class="section-header">
+                <div class="section-title-wrap">
+                  <span class="section-title">Search results${scopeLabel}</span>
+                  <span class="section-count">${matches.length} loaded · server-paged</span>
+                </div>
+                ${
+                  state.scopedWorkspace
+                    ? '<button class="section-action" id="clearScopeBtn">All workspaces</button>'
+                    : ''
+                }
+              </div>
+              ${
+                matches.length === 0
+                  ? `<div class="card-group"><div class="collapsed-row"><div class="collapsed-left"><div class="collapsed-title">No agents match “${state.query.trim()}”</div><div class="collapsed-sub">Searched across all connected computers</div></div></div></div>`
+                  : renderCardRows(
+                      matches.slice(0, 10),
+                      {},
+                      `<button class="pager-row" id="searchMoreBtn"><span class="pager-primary">Load next 25 matches</span><span class="pager-secondary">keyset cursor</span></button>`
+                    )
+              }
+            </div>
+          `
+          document.getElementById('clearScopeBtn')?.addEventListener('click', () => {
+            state.scopedWorkspace = null
+            render()
+          })
+          return
+        }
+
+        // Scenario 1: Group by Status
+        if (state.scenario === 'status') {
+          const needs = filterByHost(NEEDS_YOU)
+          const failed = filterByHost(FAILED)
+          const working = filterByHost(WORKING)
+          const doneRows = filterByHost(
+            Array.from({ length: state.doneLoaded }, (_, i) => makeDoneRow(i))
+          )
+          const doneRemaining = Math.max(0, state.doneTotal - state.doneLoaded)
+          const doneFooter =
+            doneRemaining > 0
+              ? `<button class="pager-row" id="loadMoreDoneBtn">
+                   <span class="pager-primary">Show 25 more</span>
+                   <span class="pager-secondary">${doneRemaining} remaining</span>
+                 </button>`
+              : ''
+
+          const idleRows = state.idleOpen
+            ? Array.from({ length: state.idleLoaded }, (_, i) => makeIdleRow(i))
+            : []
+          const idleRemaining = Math.max(0, state.idleTotal - state.idleLoaded)
+
+          area.innerHTML = `
+            ${
+              needs.length
+                ? `<div class="section">
+                    <div class="section-header">
+                      <div class="section-title-wrap">
+                        <span class="section-title">Needs you</span>
+                        <span class="needs-badge">${needs.length}</span>
+                      </div>
+                    </div>
+                    ${renderCardRows(needs)}
+                  </div>`
+                : ''
+            }
+            ${
+              failed.length
+                ? `<div class="section">
+                    <div class="section-header">
+                      <div class="section-title-wrap">
+                        <span class="section-title">Failed</span>
+                        <span class="section-count">${failed.length}</span>
+                      </div>
+                    </div>
+                    ${renderCardRows(failed)}
+                  </div>`
+                : ''
+            }
+            ${
+              working.length
+                ? `<div class="section">
+                    <div class="section-header">
+                      <div class="section-title-wrap">
+                        <span class="section-title">Working</span>
+                        <span class="section-count">${working.length}</span>
+                      </div>
+                    </div>
+                    ${renderCardRows(working)}
+                  </div>`
+                : ''
+            }
+            <div class="section">
+              <div class="section-header">
+                <div class="section-title-wrap">
+                  <span class="section-title">Done</span>
+                  <span class="section-count">${state.doneTotal}</span>
+                </div>
+                <button class="section-action" id="clearDoneBtn">Clear</button>
+              </div>
+              ${renderCardRows(doneRows, {}, doneFooter)}
+            </div>
+            <div class="section">
+              <div class="card-group">
+                <button class="collapsed-row" id="toggleIdleBtn" aria-expanded="${state.idleOpen}">
+                  <div class="collapsed-left">
+                    <div class="collapsed-title">${state.idleTotal} idle</div>
+                    <div class="collapsed-sub">${state.idleOpen ? `Showing ${state.idleLoaded} of ${state.idleTotal}` : 'Not downloaded until expanded'}</div>
+                  </div>
+                  <div class="collapsed-right">
+                    <span class="chevron ${state.idleOpen ? 'open' : ''}">›</span>
+                  </div>
+                </button>
+                ${
+                  state.idleOpen
+                    ? '<div class="row-sep full"></div>' +
+                      idleRows
+                        .map((r, idx) => (idx > 0 ? '<div class="row-sep"></div>' : '') + renderAgentRow(r))
+                        .join('') +
+                      (idleRemaining > 0
+                        ? `<div class="row-sep full"></div>
+                           <button class="pager-row" id="loadMoreIdleBtn">
+                             <span class="pager-primary">Show 25 more</span>
+                             <span class="pager-secondary">${idleRemaining} remaining</span>
+                           </button>`
+                        : '')
+                    : ''
+                }
+              </div>
+            </div>
+          `
+
+          document.getElementById('loadMoreDoneBtn')?.addEventListener('click', () => {
+            state.doneLoaded = Math.min(state.doneTotal, state.doneLoaded + 25)
+            state.bytesKb += 10.6
+            state.rpcCalls += 1
+            render()
+          })
+
+          document.getElementById('toggleIdleBtn')?.addEventListener('click', () => {
+            state.idleOpen = !state.idleOpen
+            if (state.idleOpen && state.idleLoaded === 0) {
+              state.idleLoaded = 8
+              state.bytesKb += 4.2
+              state.rpcCalls += 1
+            }
+            render()
+          })
+
+          document.getElementById('loadMoreIdleBtn')?.addEventListener('click', () => {
+            state.idleLoaded = Math.min(state.idleTotal, state.idleLoaded + 25)
+            state.bytesKb += 9.8
+            state.rpcCalls += 1
+            render()
+          })
+
+          document.getElementById('clearDoneBtn')?.addEventListener('click', () => {
+            state.doneTotal = 0
+            state.doneLoaded = 0
+            render()
+          })
+          return
+        }
+
+        // Scenario 2: Group by Workspace (featuring the 940-agent workspace)
+        if (state.scenario === 'workspace') {
+          const megaOpen = state.expandedWorkspaces.has('acme-monorepo')
+          const billingOpen = state.expandedWorkspaces.has('billing-api')
+          const megaRows = Array.from({ length: state.megaWsLoaded }, (_, i) => makeMegaWsRow(i))
+          const megaRemaining = Math.max(0, state.megaWsTotal - state.megaWsLoaded)
+          const billingRows = [NEEDS_YOU[0], WORKING[0]]
+
+          area.innerHTML = `
+            <div class="section">
+              <div class="section-header interactive" data-ws="acme-monorepo">
+                <div class="section-title-wrap">
+                  <span class="section-title">acme-monorepo</span>
+                  <span class="section-count">${state.megaWsTotal}</span>
+                  <span class="needs-badge">1</span>
+                </div>
+                <div class="section-trailing">
+                  <span class="section-note">studio-mac</span>
+                  <span class="chevron ${megaOpen ? 'open' : ''}">›</span>
+                </div>
+              </div>
+              ${
+                megaOpen
+                  ? renderCardRows(
+                      megaRows,
+                      { footer: 'agent', hideHost: true },
+                      `
+                        <button class="pager-row" id="loadMoreMegaBtn">
+                          <span class="pager-primary">Show 25 more</span>
+                          <span class="pager-secondary">${megaRemaining} remaining</span>
+                        </button>
+                        <div class="row-sep full"></div>
+                        <button class="pager-row" id="searchMegaBtn">
+                          <span class="pager-primary">Search inside acme-monorepo</span>
+                          <span class="pager-secondary">›</span>
+                        </button>
+                      `
+                    )
+                  : ''
+              }
+            </div>
+
+            <div class="section">
+              <div class="section-header interactive" data-ws="billing-api">
+                <div class="section-title-wrap">
+                  <span class="section-title">billing-api</span>
+                  <span class="section-count">14</span>
+                  <span class="needs-badge">1</span>
+                </div>
+                <div class="section-trailing">
+                  <span class="section-note">studio-mac</span>
+                  <span class="chevron ${billingOpen ? 'open' : ''}">›</span>
+                </div>
+              </div>
+              ${
+                billingOpen
+                  ? renderCardRows(
+                      billingRows,
+                      { footer: 'agent', hideHost: true },
+                      `<button class="pager-row"><span class="pager-primary">Show 12 more</span><span class="pager-secondary">12 remaining</span></button>`
+                    )
+                  : ''
+              }
+            </div>
+
+            <div class="section">
+              <div class="section-header">
+                <div class="section-title-wrap">
+                  <span class="section-title">Other workspaces</span>
+                  <span class="section-count">collapsed · 0 rows fetched</span>
+                </div>
+              </div>
+              <div class="card-group">
+                <button class="collapsed-row">
+                  <div class="collapsed-left">
+                    <div class="collapsed-title">auth-gateway</div>
+                    <div class="collapsed-sub">laptop-air · 1 needs you · 9 agents</div>
+                  </div>
+                  <div class="collapsed-right">
+                    <span class="needs-badge">1</span>
+                    <span class="chevron">›</span>
+                  </div>
+                </button>
+                <div class="row-sep full"></div>
+                <button class="collapsed-row">
+                  <div class="collapsed-left">
+                    <div class="collapsed-title">mobile-shell</div>
+                    <div class="collapsed-sub">laptop-air · 1 working · 31 agents</div>
+                  </div>
+                  <div class="collapsed-right">
+                    <span class="chevron">›</span>
+                  </div>
+                </button>
+                <div class="row-sep full"></div>
+                <button class="collapsed-row">
+                  <div class="collapsed-left">
+                    <div class="collapsed-title">docs-site</div>
+                    <div class="collapsed-sub">studio-mac · 18 done</div>
+                  </div>
+                  <div class="collapsed-right">
+                    <span class="chevron">›</span>
+                  </div>
+                </button>
+                <div class="row-sep full"></div>
+                <button class="pager-row flush">
+                  <span class="pager-primary">Show 20 more workspaces</span>
+                  <span class="pager-secondary">3,995 remaining</span>
+                </button>
+              </div>
+            </div>
+          `
+
+          area.querySelectorAll('[data-ws]').forEach((el) => {
+            el.addEventListener('click', () => {
+              const ws = el.getAttribute('data-ws')
+              if (state.expandedWorkspaces.has(ws)) state.expandedWorkspaces.delete(ws)
+              else state.expandedWorkspaces.add(ws)
+              render()
+            })
+          })
+
+          document.getElementById('loadMoreMegaBtn')?.addEventListener('click', () => {
+            state.megaWsLoaded = Math.min(state.megaWsTotal, state.megaWsLoaded + 25)
+            state.bytesKb += 11.2
+            state.rpcCalls += 1
+            render()
+          })
+
+          document.getElementById('searchMegaBtn')?.addEventListener('click', () => {
+            state.scopedWorkspace = 'acme-monorepo'
+            state.query = 'batch'
+            document.getElementById('searchInput').value = 'batch'
+            render()
+          })
+          return
+        }
+
+        // Scenario 3: Group by Computer (with 1 offline paired host)
+        if (state.scenario === 'desktop') {
+          area.innerHTML = `
+            <div class="section">
+              <div class="section-header">
+                <div class="section-title-wrap">
+                  <span class="section-title">studio-mac</span>
+                  <span class="section-count">2,410</span>
+                  <span class="needs-badge">2</span>
+                </div>
+                <span class="section-note">Connected</span>
+              </div>
+              ${renderCardRows(
+                [NEEDS_YOU[0], NEEDS_YOU[1], WORKING[0], FAILED[0]],
+                { hideHost: true },
+                `<button class="pager-row"><span class="pager-primary">Show 25 more</span><span class="pager-secondary">2,406 remaining</span></button>`
+              )}
+            </div>
+
+            <div class="section">
+              <div class="section-header">
+                <div class="section-title-wrap">
+                  <span class="section-title">laptop-air</span>
+                  <span class="section-count">540</span>
+                  <span class="needs-badge">1</span>
+                </div>
+                <span class="section-note">Connected</span>
+              </div>
+              ${renderCardRows(
+                [NEEDS_YOU[2], WORKING[2]],
+                { hideHost: true },
+                `<button class="pager-row"><span class="pager-primary">Show 25 more</span><span class="pager-secondary">538 remaining</span></button>`
+              )}
+            </div>
+
+            <div class="section">
+              <div class="section-header">
+                <div class="section-title-wrap">
+                  <span class="section-title">linux-box</span>
+                  <span class="section-count">12</span>
+                </div>
+                <span class="section-note">Offline · seen 14m ago</span>
+              </div>
+              ${renderCardRows(
+                [
+                  {
+                    id: 'off1',
+                    title: 'Build release container image',
+                    state: 'idle',
+                    preview: 'Last seen running docker buildx…',
+                    workspace: 'infra-deploy',
+                    host: 'linux-box',
+                    agent: 'Agent A',
+                    time: '14m'
+                  }
+                ],
+                { hideHost: true, stale: true },
+                `<button class="pager-row"><span class="pager-primary">Reconnect linux-box</span><span class="pager-secondary">last seen copy</span></button>`
+              )}
+            </div>
+          `
+          return
+        }
+
+        // Scenario 4: Loading & Partial Error States
+        if (state.scenario === 'loading-error') {
+          area.innerHTML = `
+            <div class="section">
+              <div class="section-header">
+                <div class="section-title-wrap">
+                  <span class="section-title">Needs you</span>
+                  <span class="needs-badge">2</span>
+                </div>
+                <span class="section-note">studio-mac</span>
+              </div>
+              ${renderCardRows(
+                [NEEDS_YOU[0], NEEDS_YOU[1]],
+                {},
+                state.retryErrorFailedOnce
+                  ? `<button class="pager-row" id="retrySectionBtn">
+                       <span class="pager-error">Couldn’t load next page · Tap to retry</span>
+                       <span class="pager-secondary">↻</span>
+                     </button>`
+                  : `<button class="pager-row">
+                       <span class="pager-primary">Loaded page 2 (25 rows)</span>
+                       <span class="pager-secondary">Recovered</span>
+                     </button>`
+              )}
+            </div>
+
+            <div class="section">
+              <div class="section-header">
+                <div class="section-title-wrap">
+                  <span class="section-title">laptop-air</span>
+                  <span class="section-count">Loading page 1…</span>
+                </div>
+              </div>
+              <div class="card-group">
+                ${[82, 66, 74]
+                  .map(
+                    (w, idx) => `
+                  ${idx > 0 ? '<div class="row-sep"></div>' : ''}
+                  <div class="skel-row">
+                    <div class="skel-dot"></div>
+                    <div class="skel-lines">
+                      <div class="skel-bar" style="width: ${w}%"></div>
+                      <div class="skel-bar" style="width: ${w - 18}%; opacity: 0.65"></div>
+                      <div class="skel-bar" style="width: 34%; opacity: 0.45"></div>
+                    </div>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>
+            </div>
+          `
+
+          document.getElementById('retrySectionBtn')?.addEventListener('click', () => {
+            state.retryErrorFailedOnce = false
+            state.bytesKb += 9.4
+            state.rpcCalls += 1
+            render()
+          })
+        }
+      }
+
+      // Wire demo controls
+      document.querySelectorAll('.scenario-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.scenario-btn').forEach((b) => b.classList.remove('active'))
+          btn.classList.add('active')
+          state.scenario = btn.getAttribute('data-scenario')
+          state.query = ''
+          state.scopedWorkspace = null
+          document.getElementById('searchInput').value = ''
+          render()
+        })
+      })
+
+      document.getElementById('hostPickerBtn').addEventListener('click', () => {
+        state.hostIdx = (state.hostIdx + 1) % HOSTS.length
+        render()
+      })
+
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        state.query = e.target.value
+        render()
+      })
+
+      document.getElementById('clearSearchBtn').addEventListener('click', () => {
+        state.query = ''
+        state.scopedWorkspace = null
+        document.getElementById('searchInput').value = ''
+        render()
+      })
+
+      document.getElementById('btnSimulateUpdate').addEventListener('click', () => {
+        state.pendingUpdate = true
+        updateTelemetry()
+      })
+
+      document.getElementById('updatePillBtn').addEventListener('click', () => {
+        state.pendingUpdate = false
+        state.bytesKb += 4.1
+        state.rpcCalls += 1
+        document.getElementById('scrollArea').scrollTo({ top: 0, behavior: 'smooth' })
+        render()
+      })
+
+      document.getElementById('btnReset').addEventListener('click', () => {
+        state.bytesKb = 18.4
+        state.rpcCalls = 1
+        state.doneLoaded = 6
+        state.doneTotal = 484
+        state.idleOpen = false
+        state.idleLoaded = 0
+        state.megaWsLoaded = 5
+        state.retryErrorFailedOnce = true
+        state.pendingUpdate = false
+        state.query = ''
+        state.scopedWorkspace = null
+        document.getElementById('searchInput').value = ''
+        render()
+      })
+
+      render()
+    </script>
+  </body>
+</html>
