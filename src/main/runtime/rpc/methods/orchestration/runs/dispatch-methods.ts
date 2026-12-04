@@ -59,7 +59,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     ) => {
       const db = runtime.getOrchestrationDb()
       const assigneeParty = params.to ? resolveDispatchAssigneeParty(params.to, db) : undefined
-      const to = assigneeParty?.address
+      const assignee = assigneeParty?.address
       // A chat has no pane, process or agent to probe: it is reached as mail to it is.
       const chatAssignee = assigneeParty ? chatAssigneeOf(assigneeParty) : null
       if (chatAssignee) {
@@ -79,16 +79,17 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           canDispatchSubWorkers: previewDepth < maxDepth,
           taskSpec: task.spec,
           coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
-          workerHandle: to ? orcaSessionIdOrHandle(to, db) : 'worker',
+          workerHandle: assignee ? orcaSessionIdOrHandle(assignee, db) : 'worker',
           devMode: params.devMode,
-          ...(to ? runtime.getTerminalOrchestrationCliTarget(to) : {})
+          ...(assignee ? runtime.getTerminalOrchestrationCliTarget(assignee) : {})
         })
         return { dispatch: null, injected: false, dryRun: true, preamble }
       }
 
-      if (!to) {
+      if (!assignee) {
         throw new Error('Missing --to')
       }
+      const to = assignee
 
       if (task.status !== 'ready') {
         throw taskNotStartableError(
