@@ -90,10 +90,16 @@ async function isDirectoryPresent(dirPath: string): Promise<boolean> {
   }
 }
 
-export function resolveHiddenProbeCwdAsync(options?: {
+export async function resolveHiddenProbeCwdAsync(options?: {
   userDataPath?: string | null
 }): Promise<string> {
-  return ensureSafeHiddenProbeCwdAsync(targetHiddenProbeCwd(options))
+  const cwd = targetHiddenProbeCwd(options)
+  const cached = cachedHiddenProbeCwds.get(cwd)
+  if (cached) return cached.realCwd
+  const realCwd = await ensureSafeHiddenProbeCwdAsync(cwd)
+  if (!cachedHiddenProbeCwds.has(cwd))
+    cachedHiddenProbeCwds.set(cwd, { realCwd, recoveredAt: null })
+  return realCwd
 }
 
 async function ensureSafeHiddenProbeCwdAsync(cwd: string): Promise<string> {

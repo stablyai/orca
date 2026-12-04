@@ -27,7 +27,8 @@ export function mobileForkMark(t: Translate): string {
 }
 
 /** What a screen reader hears for a forked chat's title. */
-export function mobileForkAccessibleName(name: string, t: Translate): string {
+export function mobileForkAccessibleName(name: string, t: Translate, sideChat = false): string {
+  if (sideChat) return [t('bots.chats.kindSide', 'Side chat'), name].join(', ')
   return t('chat.fork.accessibleName', 'Fork: {{name}}', {
     name,
     interpolation: { escapeValue: false }

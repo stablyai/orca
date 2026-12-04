@@ -162,7 +162,13 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       row.tab.id,
       <SidebarRow
         accessibilityLabel={[
-          isForkedChatTab(row.tab) ? mobileForkAccessibleName(row.title, t) : row.title,
+          isForkedChatTab(row.tab)
+            ? mobileForkAccessibleName(
+                row.title,
+                t,
+                row.tab.type === 'agent-session' && row.tab.sideChat
+              )
+            : row.title,
           row.stateWord,
           row.group === 'needs-you' ? row.content : null,
           row.unread ? t('agents.list.unread', 'Unread') : null
