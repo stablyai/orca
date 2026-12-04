@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { translateMain } from '../i18n/main-i18n-instance'
 import type { Binding } from './feishu-binding'
 import type { FeishuStore } from './feishu-store-ops'
 import type { FeishuGroupRoute } from './feishu-message'
@@ -62,8 +63,11 @@ export async function acknowledgeFeishuMessage(
       type: 'text',
       content: {
         text: group
-          ? 'Orca 已接收，处理完成后会回复这条消息。'
-          : 'Received in Orca. I’m working on this.'
+          ? translateMain(
+              'bots.feishu.receiptGroup',
+              'Received in Orca. I’ll reply to this message when it’s done.'
+            )
+          : translateMain('bots.feishu.receiptDm', 'Received in Orca. I’m working on this.')
       }
     },
     'progress',
