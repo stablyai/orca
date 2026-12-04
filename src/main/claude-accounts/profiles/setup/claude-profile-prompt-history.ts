@@ -155,7 +155,10 @@ export function mergeClaudeProfilePromptHistory(
   if (!lstatIfPresent(destination)) {
     writeFileSync(destination, '', { flag: 'wx', mode: 0o600 })
   }
-  const shared = new Set(readFileSync(destination, 'utf8').split('\n'))
+  // Read lazily: an already-linked account has nothing to drain, and the file can be large.
+  let sharedLines: Set<string> | undefined
+  const shared = (): Set<string> =>
+    (sharedLines ??= new Set(readFileSync(destination, 'utf8').split('\n')))
   const pendings: { name: string; generation: number }[] = []
   for (const item of readdirSync(profile, { withFileTypes: true })) {
     const generation = pendingGeneration(item.name)
@@ -173,7 +176,7 @@ export function mergeClaudeProfilePromptHistory(
   }
   for (const { name } of pendings) {
     try {
-      drainHistory(join(profile, name), destination, shared)
+      drainHistory(join(profile, name), destination, shared())
     } catch (error) {
       // A failed drain must not prevent linking the profile.
       warnClaudeProfile(report, HISTORY, error)
@@ -232,7 +235,7 @@ export function mergeClaudeProfilePromptHistory(
     const detail = `Shared prompt history was replaced; the old copy is kept at ${aside}`
     warnClaudeProfile(report, HISTORY, new ClaudeProfileSurfaceError('retained-conflict', detail))
   } else if (aside) {
-    drainHistory(aside, destination, shared)
+    drainHistory(aside, destination, shared())
   }
   return 'linked'
 }

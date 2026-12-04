@@ -201,7 +201,9 @@ export class ClaudeProfileRouter {
 
   /** Wait for setup before deleting so it cannot recreate the folder. */
   async removeAccount(accountId: string): Promise<void> {
-    await this.setups.get(accountId)?.catch(() => {})
+    for (let run = this.setups.get(accountId); run; run = this.setups.get(accountId)) {
+      await run.catch(() => {})
+    }
     await removeClaudeAccountFolder(this.args.dataRoot, accountId)
   }
 
@@ -214,7 +216,7 @@ export class ClaudeProfileRouter {
     return readUserClaudeConfigDir(this.env)
   }
 
-  private describe(accountId: string): ClaudeProfileDescriptor {
+  describe(accountId: string): ClaudeProfileDescriptor {
     return describeClaudeProfile(this.args.dataRoot, accountId, {
       executionHostId: 'local',
       runtime: 'host'

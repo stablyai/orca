@@ -13,6 +13,7 @@ import {
   installClaudeWslProfileRouter
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
+import { refreshPreparedClaudeAccounts } from './profiles/routing/claude-prepared-account-refresh'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
@@ -42,6 +43,8 @@ export class ClaudeRuntimeAuthService {
     void this.publishAll().catch((error: unknown) => {
       console.warn('[claude-runtime-auth] Failed to publish the Claude account selection:', error)
     })
+    const accountIds = store.getSettings().claudeManagedAccounts.map((account) => account.id)
+    void refreshPreparedClaudeAccounts(this.router, accountIds)
   }
 
   prepareForClaudeLaunch(
