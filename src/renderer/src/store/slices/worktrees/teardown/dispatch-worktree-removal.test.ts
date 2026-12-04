@@ -3,14 +3,27 @@ import {
   StructuredSessionTeardownRefusedError,
   STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND
 } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
+import type * as RuntimeRpcCallModule from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
+
+const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
+
+vi.mock('../../../../runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
+  ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+  callRuntimeRpc
+}))
 
 const REPO_ID = 'repo-1'
 const WORKTREE_ID = `${REPO_ID}::/tmp/repo-1-feature`
 
 // The listing refresh succeeds and the row is absent: lost-reply recovery would call this a completed delete.
-function dispatchAgainstEmptyListing(remove: () => Promise<unknown>) {
+function dispatchAgainstEmptyListing(
+  remove: () => Promise<unknown>,
+  target: RuntimeClientTarget = { kind: 'local' }
+) {
   Object.defineProperty(globalThis, 'window', {
     value: { api: { worktrees: { remove: vi.fn(remove) } } },
     configurable: true,
@@ -30,13 +43,28 @@ function dispatchAgainstEmptyListing(remove: () => Promise<unknown>) {
     force: false,
     skipArchive: true,
     get: store.getState,
-    target: { kind: 'local' },
+    target,
     options: undefined,
     assertCurrent: () => {}
   })
 }
 
 const TRIGGERS = ['request timed out', 'connection interrupted', 'remote runtime connection closed']
+
+const ENVIRONMENT: RuntimeClientTarget = { kind: 'environment', environmentId: 'env-1' }
+
+function rpcFailure(message: string, data: unknown): RuntimeRpcCallError {
+  return new RuntimeRpcCallError({
+    id: 'rpc-1',
+    ok: false,
+    error: { code: 'runtime_error', message, data }
+  })
+}
+
+function dispatchRpcFailure(error: RuntimeRpcCallError) {
+  callRuntimeRpc.mockRejectedValueOnce(error)
+  return dispatchAgainstEmptyListing(async () => ({}), ENVIRONMENT)
+}
 
 describe('dispatchWorktreeRemoval reply decoding', () => {
   it('treats a thrown transport timeout as a lost reply (baseline for the cases below)', async () => {
@@ -78,5 +106,30 @@ describe('dispatchWorktreeRemoval reply decoding', () => {
         message: 42
       }))
     ).rejects.toThrow('The delete did not finish. Try again.')
+  })
+
+  it('decodes RPC proof before lost-reply recovery, even when the message reads as a timeout', async () => {
+    for (const observation of ['live', 'unverifiable'] as const) {
+      const message = 'Refusing to remove worktree with running agent sessions: request timed out'
+      const outcome = dispatchRpcFailure(
+        rpcFailure(message, { kind: STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND, observation })
+      )
+      await expect(outcome).rejects.toBeInstanceOf(StructuredSessionTeardownRefusedError)
+      await expect(outcome).rejects.toMatchObject({ message, data: { observation } })
+    }
+  })
+
+  it('keeps an RPC failure with malformed proof as the plain RPC error', async () => {
+    const message = 'Refusing to remove worktree with running agent sessions'
+    for (const data of [
+      null,
+      { kind: 'other', observation: 'live' },
+      { kind: STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND, observation: 'exited' }
+    ]) {
+      const failure = rpcFailure(message, data)
+      const outcome = dispatchRpcFailure(failure)
+      await expect(outcome).rejects.toBe(failure)
+      await expect(outcome).rejects.not.toBeInstanceOf(StructuredSessionTeardownRefusedError)
+    }
   })
 })

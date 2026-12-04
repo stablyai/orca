@@ -47,6 +47,7 @@ export async function dispatchWorktreeRemoval(args: {
         })
       }
     }
+    // Without valid proof, an RPC runtime_error or any other thrown error still faces lost-reply recovery.
     if (args.options?.mode === 'forget-local' || !isWorktreeRemovalReplyLost(error)) {
       throw error
     }
