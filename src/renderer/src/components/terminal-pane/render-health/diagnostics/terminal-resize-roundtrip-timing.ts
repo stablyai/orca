@@ -34,7 +34,7 @@ let nextTraceId = (Math.floor(Math.random() * 1_000_000) + 1) * 1_000
 
 function pruneExpiredArmed(now: number): void {
   for (const [ptyId, entry] of armedByPty) {
-    if (entry.expiresAt <= now || entry.remaining <= 0) {
+    if (entry.expiresAt <= now) {
       armedByPty.delete(ptyId)
     }
   }
@@ -107,14 +107,15 @@ export function beginTerminalResizeRoundTrip(
     return undefined
   }
   const timestamp = now ?? performance.now()
-  if (armed.expiresAt <= timestamp || armed.remaining <= 0) {
+  if (armed.expiresAt <= timestamp) {
     armedByPty.delete(ptyId)
     return undefined
   }
-  armed.remaining -= 1
   if (armed.remaining <= 0) {
-    armedByPty.delete(ptyId)
+    return undefined
   }
+  // Keep the exhausted entry until expiresAt (or a genuine hide) so overlapping wake signals cannot refill the budget.
+  armed.remaining -= 1
   const traceId = nextTraceId++
   if (pendingAcks.size > 0) {
     pruneExpiredPendingAcks(timestamp)
@@ -196,6 +197,20 @@ export function dispatchIpcPtyResize(
   }
   if (claim) {
     window.api.pty.claimViewport(ptyId, cols, rows)
+  }
+}
+
+export function clearTerminalResizeRoundTripWindowForTransports(
+  transports: ReadonlyMap<number, { getPtyId: () => string | null }> | null | undefined
+): void {
+  if (!transports || transports.size === 0 || armedByPty.size === 0) {
+    return
+  }
+  for (const transport of transports.values()) {
+    const ptyId = transport.getPtyId()
+    if (ptyId) {
+      armedByPty.delete(ptyId)
+    }
   }
 }
 

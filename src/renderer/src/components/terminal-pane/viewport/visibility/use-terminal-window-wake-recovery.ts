@@ -5,7 +5,10 @@ import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
-import { armTerminalResizeRoundTripForTransports } from '../../render-health/diagnostics/terminal-resize-roundtrip-timing'
+import {
+  armTerminalResizeRoundTripForTransports,
+  clearTerminalResizeRoundTripWindowForTransports
+} from '../../render-health/diagnostics/terminal-resize-roundtrip-timing'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import type { IDisposable } from '@xterm/xterm'
 import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
@@ -133,14 +136,13 @@ export function useTerminalWindowWakeRecovery({
       }
       if (document.visibilityState === 'hidden') {
         wasDocumentHidden = true
+        clearTerminalResizeRoundTripWindowForTransports(paneTransportsRef?.current)
         return
       }
       if (document.visibilityState === 'visible') {
         if (wasDocumentHidden) {
           wasDocumentHidden = false
-          if (wakeRecoveryFrameId === null) {
-            armTerminalResizeRoundTripForTransports(paneTransportsRef?.current, 'visibilitychange')
-          }
+          armTerminalResizeRoundTripForTransports(paneTransportsRef?.current, 'visibilitychange')
         }
         recoverVisibleWake(false, 'visibilitychange')
       }
@@ -150,9 +152,7 @@ export function useTerminalWindowWakeRecovery({
     const onSystemResumed = (): void => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         wasDocumentHidden = false
-        if (wakeRecoveryFrameId === null) {
-          armTerminalResizeRoundTripForTransports(paneTransportsRef?.current, 'system-resumed')
-        }
+        armTerminalResizeRoundTripForTransports(paneTransportsRef?.current, 'system-resumed')
         recoverVisibleWake(true, 'system-resumed')
       }
     }

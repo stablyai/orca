@@ -12,6 +12,7 @@ import {
   armTerminalResizeRoundTripForTransports,
   beginTerminalResizeRoundTrip,
   clearTerminalResizeRoundTripForPty,
+  clearTerminalResizeRoundTripWindowForTransports,
   getTerminalResizeRoundTripStateCountsForTests,
   recordTerminalResizeRoundTripAckReceived,
   resetTerminalResizeRoundTripTimingForTests
@@ -62,7 +63,9 @@ describe('terminal resize round-trip timing (renderer)', () => {
   })
 
   it('fires ordered markers on hidden-to-visible without coalescing async traces', () => {
-    let ackListener: ((payload: PtyResizeAckPayload) => void) | null = null
+    const ackState: { listener: ((payload: PtyResizeAckPayload) => void) | null } = {
+      listener: null
+    }
     const sentPayloads: { id: string; cols: number; rows: number; traceId?: number }[] = []
     vi.stubGlobal('window', {
       api: {
@@ -71,9 +74,9 @@ describe('terminal resize round-trip timing (renderer)', () => {
             sentPayloads.push({ id, cols, rows, traceId })
           },
           onResizeAck: (cb: (payload: PtyResizeAckPayload) => void) => {
-            ackListener = cb
+            ackState.listener = cb
             return () => {
-              ackListener = null
+              ackState.listener = null
             }
           },
           claimViewport: vi.fn(),
@@ -96,7 +99,8 @@ describe('terminal resize round-trip timing (renderer)', () => {
     // Overlapping wake signal must not refill remaining traces back to 2.
     armTerminalResizeRoundTripForTransports(transports, 'system-resumed')
     expect(transport.resize(100, 31)).toBe(true)
-    // Third resize in the same transition exceeds the cap and drops back to steady state.
+    // Overlapping wake signal after budget exhaustion must not refill traces within the same window.
+    armTerminalResizeRoundTripForTransports(transports, 'system-resumed')
     expect(transport.resize(100, 32)).toBe(true)
 
     expect(sentPayloads).toEqual([
@@ -106,7 +110,7 @@ describe('terminal resize round-trip timing (renderer)', () => {
     ])
 
     // Deliver both acks asynchronously after both sends so consecutive same-kind markers occur.
-    ackListener?.({
+    ackState.listener?.({
       id: '/Users/dev/worktree@@pty-wake',
       traceId: 1,
       applied: true,
@@ -115,7 +119,7 @@ describe('terminal resize round-trip timing (renderer)', () => {
       daemonApplyMs: 1.5,
       mainDurationMs: 4.6
     })
-    ackListener?.({
+    ackState.listener?.({
       id: '/Users/dev/worktree@@pty-wake',
       traceId: 2,
       applied: true,
@@ -150,11 +154,13 @@ describe('terminal resize round-trip timing (renderer)', () => {
     })
     expect(typeof crumbs[2].detail?.roundTripMs).toBe('number')
     expect(getTerminalResizeRoundTripStateCountsForTests()).toEqual({
-      armedCount: 0,
+      armedCount: 1,
       pendingAckCount: 0
     })
 
-    // A genuine subsequent transition after the prior budget finished receives a fresh budget.
+    // A genuine hide clears the exhausted window so the next reveal receives a fresh budget.
+    clearTerminalResizeRoundTripWindowForTransports(transports)
+    expect(getTerminalResizeRoundTripStateCountsForTests().armedCount).toBe(0)
     armTerminalResizeRoundTripForTransports(transports, 'pane-visible')
     expect(transport.resize(100, 33)).toBe(true)
     expect(sentPayloads.at(-1)?.traceId).toBe(3)

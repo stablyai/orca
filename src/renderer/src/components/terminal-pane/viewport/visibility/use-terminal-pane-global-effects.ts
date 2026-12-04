@@ -18,7 +18,10 @@ import {
   type TerminalHiddenReason
 } from './terminal-visibility-resume'
 import { useTerminalWindowWakeRecovery } from './use-terminal-window-wake-recovery'
-import { armTerminalResizeRoundTripForTransports } from '../../render-health/diagnostics/terminal-resize-roundtrip-timing'
+import {
+  armTerminalResizeRoundTripForTransports,
+  clearTerminalResizeRoundTripWindowForTransports
+} from '../../render-health/diagnostics/terminal-resize-roundtrip-timing'
 import {
   forgetHiddenWorktreeSurface,
   noteWorktreeSurfaceVisibility
@@ -160,6 +163,7 @@ export function useTerminalPaneGlobalEffects({
       applyPendingFollowOutputRequests()
       return
     }
+    clearTerminalResizeRoundTripWindowForTransports(paneTransportsRef.current)
     if (warmRendererWhileHidden && isWorktreeActive === false) {
       if (wasVisible) {
         captureViewportPositions(false)
