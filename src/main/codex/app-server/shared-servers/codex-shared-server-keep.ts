@@ -65,6 +65,8 @@ export type CodexKeptServer = {
  */
 export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexSharedRelayAcks {
   private handedOff = false
+  /** A quit handoff still counts after its chat's lease leaves. */
+  hasHandedOffWork = false
   /** From a hand-off's first status read: no ack, so the daemon replays every later line's work. */
   private fenced = false
   private wakeAck: (() => void) | null = null
@@ -155,6 +157,7 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
     // Nothing more is dispatched to it; its run goes on under the daemon. Acks hold from here, so
     // the daemon replays every frame this lease now drops.
     this.fenced = true
+    this.hasHandedOffWork = true
     lease.handedOff = true
     lease.unregister()
     this.settleQuit()
@@ -180,7 +183,7 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
     // A reattached server may run kept work of chats not open here: it goes on too, even while
     // its reattach is still connecting (no connection or lease yet).
     if (
-      leases.length > 0 ||
+      this.hasHandedOffWork ||
       server.relayed?.attach !== undefined ||
       server.physicalConnection?.relay?.reattached === true
     ) {
