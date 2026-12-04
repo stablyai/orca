@@ -13,7 +13,7 @@ import {
 import { OwnToolSchema, type PhoneOwnTool } from './bot-tool-operations'
 import { MobileBotToolPage } from './MobileBotToolPage'
 import { ToolRow } from './MobileBotToolsPage'
-import { useBotToolsPage } from './use-bot-tools-page'
+import { useBotToolsPage, useSharedBotTools } from './use-bot-tools-page'
 
 vi.mock('react-native', () => {
   const React = require('react')
@@ -439,5 +439,54 @@ describe('useBotToolsPage settings binding', () => {
       linear: expect.objectContaining({ kind: 'unconfirmed' }),
       notion: expect.objectContaining({ kind: 'unconfirmed' })
     })
+  })
+})
+
+describe('shared Needs you status across settings', () => {
+  let renderer: ReactTestRenderer | null = null
+  let shared: ReturnType<typeof useSharedBotTools> = null
+  const linear = { name: 'linear', detail: 'https://mcp.linear.app/mcp', remote: true }
+
+  function Harness({ client, needsReads }: { client: FakeRpcClient; needsReads: number }) {
+    useBotToolsPage(client, 'bot-1', 'all', 0, 'host-1')
+    shared = useSharedBotTools(client, 'host-1', 'bot-1', true, needsReads)
+    return null
+  }
+
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+    shared = null
+  })
+
+  it('never lets a late check under older settings overwrite a newer list’s status', async () => {
+    const client = createFakeRpcClient()
+    const lists = () => client.requests.filter((request) => request.method === 'bots.tools.list')
+    const reply = async (index: number, result: unknown) =>
+      act(async () => {
+        lists()[index]?.resolve({ id: 'rpc', ok: true, result, _meta: { runtimeId: 'runtime-1' } })
+      })
+    await act(async () => {
+      renderer = create(createElement(Harness, { client, needsReads: 0 }))
+    })
+    // The page reads under A and starts its check; Needs you reads under A too.
+    await reply(0, { own: [linear], inherited: [], checkBasis: 'a' })
+    await reply(1, { own: [linear], inherited: [], checkBasis: 'a' })
+    const check = client.requests.find((request) => request.method === 'bots.tools.problems')
+    // The Arguments change: Needs you reads the list again and publishes B.
+    await act(async () => {
+      renderer?.update(createElement(Harness, { client, needsReads: 1 }))
+    })
+    await reply(2, { own: [linear], inherited: [], checkBasis: 'b' })
+    // The page's check, still under A, answers late.
+    await act(async () => {
+      check?.resolve({
+        id: 'rpc',
+        ok: true,
+        result: { problems: { linear: { kind: 'failed' } }, checkBasis: 'a' },
+        _meta: { runtimeId: 'runtime-1' }
+      })
+    })
+    expect(shared?.problems).toEqual({})
   })
 })
