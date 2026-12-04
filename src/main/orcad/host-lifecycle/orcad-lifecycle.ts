@@ -32,6 +32,7 @@ import {
 import { runBoundedOrcadStopPrepare } from './managed-stop/orcad-bounded-stop-prepare'
 import { holdOrcadTerminalAdmissionUntilExit } from './managed-stop/orcad-stop-terminal-admission'
 import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
+import { fenceDaemonRuntimeOwnerForExit } from '../../daemon/transport/client/daemon-client-socket-connect'
 
 const bundledLauncherChannel = process.env[ORCAD_BUNDLED_LAUNCHER_ENV] === '1'
 delete process.env[ORCAD_BUNDLED_LAUNCHER_ENV]
@@ -257,14 +258,11 @@ export async function startOrcadWithHost<T extends object>(
 ): Promise<T & { stop(): Promise<void>; instance: OrcadManagedStopInstance }> {
   const instanceLock = acquireOrcadInstanceLock(userDataPath, {
     // Yield the data root to the process that took its lock; supervisors stand by on this code.
-    onExclusivityLost: () => {
-      console.error('[orcad] Stopping so only one runtime writes this data root.')
-      installedShutdown?.(
-        'instance lock lost',
-        undefined,
-        SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE
-      )
-    }
+    onExclusivityLost: () =>
+      fenceDaemonRuntimeOwnerForExit((exitCode) => {
+        console.error('[orcad] Stopping so only one runtime writes this data root.')
+        installedShutdown?.('instance lock lost', undefined, exitCode)
+      })
   })
   const previous = instanceLock.previousUnexpectedExit
   recordOrcadPreviousUnexpectedExit(previous)

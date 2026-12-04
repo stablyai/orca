@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 import {
   constants,
   copyFileSync,
@@ -13,27 +12,15 @@ import { join } from 'node:path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from './daemon-respawn-throttle'
+import { daemonRuntimeOwner } from '../transport/client/daemon-client-socket-connect'
+
+import type { DaemonPidFile } from './daemon-endpoint-adoption'
+
+export type { DaemonPidFile } from './daemon-endpoint-adoption'
 
 export type DaemonConnectionInfo = {
   socketPath: string
   tokenPath: string
-}
-
-export type DaemonPidFile = {
-  pid: number
-  startedAtMs: number | null
-  entryPath?: string
-  appVersion?: string
-  launchNonce?: string
-  linuxStartTicks?: string
-  bootId?: string
-  /** Forking app's binary — macOS pins the daemon's TCC responsible process to it (STA-3491). */
-  spawnerExecPath?: string
-  /** Detected systemd scope; null means none, absent means legacy or adoption metadata. */
-  cgroupUnit?: string | null
-  launchSocketPath?: string
-  launchTokenPath?: string
-  processCeiling?: PtyProcessCeilingState
 }
 
 export type DaemonProcessHandle = {
@@ -84,6 +71,7 @@ export class DaemonSpawner {
   }
 
   async ensureRunning(): Promise<DaemonConnectionInfo> {
+    daemonRuntimeOwner.throwIfAborted()
     if (this.handle) {
       return { socketPath: this.socketPath, tokenPath: this.tokenPath }
     }
@@ -106,6 +94,10 @@ export class DaemonSpawner {
         this.pidPath,
         randomUUID()
       )
+      if (daemonRuntimeOwner.aborted) {
+        launched.releaseAdoptionLease?.()
+        daemonRuntimeOwner.throwIfAborted()
+      }
       if (this.shutdownGeneration !== startGeneration) {
         const lateShutdown = launched.shutdown()
         this.pendingLateShutdown = lateShutdown
@@ -144,6 +136,11 @@ export class DaemonSpawner {
   }
 
   async shutdown(): Promise<void> {
+    if (daemonRuntimeOwner.aborted) {
+      this.handle?.releaseAdoptionLease?.()
+      this.handle = null
+      return
+    }
     this.shutdownGeneration++
     const pendingStart = this.startingPromise
     let lateShutdownError: unknown = null
@@ -161,7 +158,9 @@ export class DaemonSpawner {
     if (this.handle) {
       const handle = this.handle
       this.handle = null
-      await handle.shutdown()
+      if (!daemonRuntimeOwner.aborted) {
+        await handle.shutdown()
+      }
     }
     if (lateShutdownError !== null) {
       throw lateShutdownError

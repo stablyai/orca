@@ -34,14 +34,30 @@ import {
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonSessionInfo, SessionInfo } from '../../protocol/daemon-session-info'
 import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
+import {
+  daemonRuntimeOwner,
+  onDaemonRuntimeOwnerLoss
+} from '../../transport/client/daemon-client-socket-connect'
 
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null
+
+onDaemonRuntimeOwnerLoss(() => {
+  spawner = null
+  if (adapter) {
+    getCurrentDaemonAdapter(adapter).fenceOwnershipLoss()
+    for (const legacy of getLegacyDaemonAdapters(adapter)) {
+      legacy.fenceOwnershipLoss()
+    }
+    adapter = null
+  }
+})
 
 export function installDaemonProvider(
   newSpawner: DaemonSpawner | null,
   newAdapter: DaemonProvider
 ): void {
+  daemonRuntimeOwner.throwIfAborted()
   spawner = newSpawner
   replaceDaemonProvider(newAdapter)
   setLocalDaemonPidReader(() => readDaemonPidRecord()?.pid ?? null)
@@ -116,6 +132,7 @@ export async function getCurrentDaemonMacTccAttributionHealth(): Promise<MacDaem
 
 // Keep module state and the quit-time provider reference in sync.
 export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
+  daemonRuntimeOwner.throwIfAborted()
   adapter = newAdapter
   setLocalPtyProvider(newAdapter)
 }
@@ -129,11 +146,14 @@ export async function disconnectDaemon(): Promise<void> {
 
 /** Kill the daemon and all its sessions. Use for full cleanup only. */
 export async function shutdownDaemon(): Promise<void> {
+  if (daemonRuntimeOwner.aborted) {
+    return
+  }
   adapter?.dispose()
   adapter = null
   await spawner?.shutdown()
   spawner = null
-  await shutdownLazyRelayClient({ killDaemon: true })
+  await shutdownLazyRelayClient({ killDaemon: !daemonRuntimeOwner.aborted })
 }
 
 /** Returns null unless every daemon generation supplied an authoritative inventory. */

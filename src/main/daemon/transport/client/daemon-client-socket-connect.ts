@@ -1,13 +1,58 @@
+import { addAbortListener, setMaxListeners } from 'node:events'
 import { connect, type Socket } from 'node:net'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { ensureDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
+const owner = new AbortController()
+let verifyOwner: (() => Promise<void>) | undefined
+export const daemonRuntimeOwner = owner.signal
+setMaxListeners(0, daemonRuntimeOwner)
+
+export class DaemonRuntimeOwnershipLostError extends Error {}
+
+export function fenceDaemonRuntimeOwner(): void {
+  owner.abort(new Error('The runtime no longer owns this profile'))
+}
+
+export function fenceDaemonRuntimeOwnerForExit(exit: (exitCode: number) => void): void {
+  fenceDaemonRuntimeOwner()
+  exit(SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE)
+}
+
+export function onDaemonRuntimeOwnerLoss(listener: () => void): () => void {
+  const subscription = addAbortListener(daemonRuntimeOwner, listener)
+  return () => subscription[Symbol.dispose]()
+}
+
+export function installDaemonRuntimeOwnerVerification(verify: () => Promise<void>): void {
+  verifyOwner = verify
+}
+
+export async function verifyDaemonRuntimeOwner(): Promise<void> {
+  daemonRuntimeOwner.throwIfAborted()
+  if (verifyOwner) {
+    try {
+      await verifyOwner()
+    } catch {
+      fenceDaemonRuntimeOwner()
+    }
+    daemonRuntimeOwner.throwIfAborted()
+  }
+}
+
 export function connectDaemonSocket(socketPath: string, timeoutMs: number): Promise<Socket> {
   return new Promise((resolve, reject) => {
+    daemonRuntimeOwner.throwIfAborted()
     // Reject untrusted socket directories before sending the hello token.
     ensureDaemonSocketDir(socketPath)
     const socket = connect(socketPath)
+    // Node's connect signal can retain closed sockets until it aborts.
+    const stopOnOwnerLoss = onDaemonRuntimeOwnerLoss(() =>
+      socket.destroy(daemonRuntimeOwner.reason)
+    )
+    socket.once('close', stopOnOwnerLoss)
     const cleanup = (): void => {
       cancelDeadline()
       socket.removeListener('connect', onConnect)

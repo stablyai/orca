@@ -1,4 +1,8 @@
 import { writeFile } from 'node:fs/promises'
+import {
+  daemonRuntimeOwner,
+  verifyDaemonRuntimeOwner
+} from '../../transport/client/daemon-client-socket-connect'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -158,12 +162,16 @@ export async function launchMacDaemonFromStableBundle(
   const service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
   const remainingMs = deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS - Date.now()
-  const prepareSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
+  const prepareSignal = AbortSignal.any([
+    daemonRuntimeOwner,
+    remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
+  ])
   const root = getMacDaemonBundleRoot(options.userDataPath)
   let bundle: MacDaemonBundle
   try {
     bundle = await materializeMacDaemonBundle(root, prepareSignal, options.entryFileName)
   } catch (error) {
+    daemonRuntimeOwner.throwIfAborted()
     return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
   void retireOtherMacDaemonCopies(root, bundle.directory, MAC_DAEMON_COPY_PREFIX)
@@ -211,13 +219,21 @@ export async function launchMacDaemonFromStableBundle(
     await removeJobFile()
     return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
-  // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
+  // Only ownership loss cancels bootstrap. Its own deadline still bounds an unknown result.
+  try {
+    await verifyDaemonRuntimeOwner()
+  } catch (error) {
+    await removeJobFile()
+    throw error
+  }
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
     timeoutMs: BOOTSTRAP_TIMEOUT_MS,
-    maxOutputBytes: 8192
+    maxOutputBytes: 8192,
+    signal: daemonRuntimeOwner
   }).finally(removeJobFile)
+  daemonRuntimeOwner.throwIfAborted()
   if (bootstrap.timedOut) {
     throw new Error('Could not start the macOS terminal service')
   }
@@ -233,12 +249,13 @@ export async function launchMacDaemonFromStableBundle(
       break
     } catch (error) {
       client.disconnect()
+      daemonRuntimeOwner.throwIfAborted()
       // A helper refused at exec cannot answer; fall back once its job stops.
       const state = await readMacDaemonJobState(service)
       if (state === 'stopped' || state === 'missing' || Date.now() >= readyByMs) {
         return await abandon('exited-before-ready', error)
       }
-      await delay(JOB_CHECK_INTERVAL_MS)
+      await delay(JOB_CHECK_INTERVAL_MS, undefined, { signal: daemonRuntimeOwner })
     }
   }
   if (client.getDaemonIdentity()?.launchNonce !== options.launchNonce) {

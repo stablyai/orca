@@ -21,6 +21,7 @@ import {
   tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
 import { tightenTerminalHistorySessionDirMode } from './terminal-history-session-files'
+import { daemonRuntimeOwner } from '../../transport/client/daemon-client-socket-connect'
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
 const LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -51,6 +52,7 @@ export class TerminalHistorySessionWriter {
     records: PendingOutputRecord[]
   ): Promise<'ok' | 'needs-checkpoint'> {
     await this.resolveLogState()
+    daemonRuntimeOwner.throwIfAborted()
     const batch = encodeLogBatch(seq, records)
     const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
     if (projectedBytes > LOG_MAX_BYTES) {
@@ -62,6 +64,7 @@ export class TerminalHistorySessionWriter {
       })
       this.logBytes = LOG_HEADER_BYTES
     }
+    daemonRuntimeOwner.throwIfAborted()
     await fsPromises.appendFile(this.logPath, batch, { mode: PRIVATE_FILE_MODE })
     this.logBytes = (this.logBytes ?? LOG_HEADER_BYTES) + batch.length
     return 'ok'
@@ -96,22 +99,31 @@ export class TerminalHistorySessionWriter {
         error: error instanceof Error ? error : new Error(String(error))
       }
     }
+    daemonRuntimeOwner.throwIfAborted()
     const tmpPath = `${this.checkpointPath}.tmp`
     // Create temporary files privately before publishing the checkpoint.
     await fsPromises.writeFile(tmpPath, data, { mode: PRIVATE_FILE_MODE })
     // Creation mode does not tighten a temporary file left by an earlier crash.
     await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
     // A transient AV lock here would otherwise disable the session's history until it exits.
-    await renameFileWithWindowsRetryAsync(tmpPath, this.checkpointPath)
+    await renameFileWithWindowsRetryAsync(
+      tmpPath,
+      this.checkpointPath,
+      () => !daemonRuntimeOwner.aborted,
+      { signal: daemonRuntimeOwner }
+    )
+    daemonRuntimeOwner.throwIfAborted()
     await fsPromises.writeFile(this.logPath, encodeLogHeader(generation), {
       mode: PRIVATE_FILE_MODE
     })
+    daemonRuntimeOwner.throwIfAborted()
     this.logGeneration = generation
     this.logBytes = LOG_HEADER_BYTES
     this.lastRecordedCwd = effectiveCwd
     if (meta?.lastProbedCwd !== undefined) {
       await updateTerminalHistoryProbedCwd(this.dir, null)
     }
+    daemonRuntimeOwner.throwIfAborted()
     await clearTerminalHistoryRecoveryProtectionAsync(this.dir)
     return { result: 'committed' }
   }
@@ -126,6 +138,7 @@ export class TerminalHistorySessionWriter {
     if (cwd === this.lastRecordedCwd) {
       return
     }
+    daemonRuntimeOwner.throwIfAborted()
     await updateTerminalHistoryProbedCwd(this.dir, cwd)
     this.lastRecordedCwd = cwd
   }

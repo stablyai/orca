@@ -18,6 +18,10 @@ import { killStaleDaemon } from './daemon-stale-kill'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import {
+  daemonRuntimeOwner,
+  verifyDaemonRuntimeOwner
+} from '../transport/client/daemon-client-socket-connect'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
@@ -40,6 +44,7 @@ type ReplacementPreflightOptions = {
 export async function prepareDaemonReplacement(
   options: ReplacementPreflightOptions
 ): Promise<DaemonProcessHandle | null> {
+  daemonRuntimeOwner.throwIfAborted()
   const {
     runtimeDir,
     socketPath,
@@ -59,7 +64,10 @@ export async function prepareDaemonReplacement(
     | undefined
   let confirmedReplacement = false
   const health = await checkDaemonHealth(socketPath, tokenPath)
+  daemonRuntimeOwner.throwIfAborted()
   if (health === 'healthy') {
+    await verifyDaemonRuntimeOwner()
+    daemonRuntimeOwner.throwIfAborted()
     const pidRecord = readDaemonPidRecord(getDaemonPidPath(runtimeDir))
     if (pidRecord && migrateLegacyDaemonScope(pidRecord.pid, launchNonce)) {
       console.warn(
@@ -198,6 +206,7 @@ export async function prepareDaemonReplacement(
         Math.max(1, Math.min(DAEMON_SOCKET_PROBE_TIMEOUT_MS, recoveryDeadlineMs - Date.now()))
       ))
     ) {
+      daemonRuntimeOwner.throwIfAborted()
       liveSessionCount = await getAliveDaemonSessionCount(socketPath, tokenPath, recoveryDeadlineMs)
       graceRetry++
     }
@@ -237,6 +246,7 @@ export async function prepareDaemonReplacement(
     try {
       return await preserveDaemon('degraded-new-pty-fallback')
     } catch {
+      daemonRuntimeOwner.throwIfAborted()
       // Failed adoption leaves ownership unproven; abort replacement.
       throw new DaemonEndpointOwnershipError(
         'Daemon replacement aborted: the existing daemon could not be confirmed stopped'

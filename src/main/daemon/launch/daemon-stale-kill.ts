@@ -1,3 +1,5 @@
+import type { ChildProcess } from 'node:child_process'
+import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { readFileSync } from 'node:fs'
 import {
   getDaemonPidPath,
@@ -18,6 +20,15 @@ import {
   isNoSuchProcessError
 } from '../endpoint/identity/daemon-pid-identity'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import { setTimeout as delay } from 'node:timers/promises'
+import {
+  daemonRuntimeOwner,
+  onDaemonRuntimeOwnerLoss,
+  verifyDaemonRuntimeOwner
+} from '../transport/client/daemon-client-socket-connect'
+
+const DAEMON_CHILD_TERMINATION_GRACE_MS = 5_000
+const DAEMON_CHILD_FORCE_EXIT_WAIT_MS = 1_000
 
 const KILL_WAIT_MS = 3_000
 const KILL_POLL_MS = 100
@@ -27,6 +38,7 @@ const SIGKILL_CONFIRM_WAIT_MS = 1_000
 async function waitForProcessExit(pid: number, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
+    daemonRuntimeOwner.throwIfAborted()
     try {
       process.kill(pid, 0)
     } catch {
@@ -35,7 +47,7 @@ async function waitForProcessExit(pid: number, timeoutMs: number): Promise<boole
     if (Date.now() >= deadline) {
       return false
     }
-    await new Promise((resolve) => setTimeout(resolve, KILL_POLL_MS))
+    await delay(KILL_POLL_MS, undefined, { signal: daemonRuntimeOwner })
   }
 }
 
@@ -58,6 +70,7 @@ export async function killStaleDaemon(
   protocolVersion = PROTOCOL_VERSION,
   testHooks?: StaleDaemonKillTestHooks
 ): Promise<StaleDaemonKillOutcome> {
+  daemonRuntimeOwner.throwIfAborted()
   const probeEndpoint = testHooks?.probeEndpoint ?? probeSocketConnect
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
   let killedDaemon = false
@@ -69,6 +82,7 @@ export async function killStaleDaemon(
     const parsedPid = parseDaemonPidFile(readFileSync(pidPath, 'utf8'))
     recordedOwner = parsedPid
     malformedRecord = parsedPid === null
+    await verifyDaemonRuntimeOwner()
     const identity = parsedPid
       ? await inspectDaemonProcessIdentity(
           parsedPid.pid,
@@ -79,6 +93,7 @@ export async function killStaleDaemon(
           parsedPid.launchTokenPath
         )
       : 'mismatch'
+    daemonRuntimeOwner.throwIfAborted()
     if (
       parsedPid &&
       identity === 'unknown' &&
@@ -109,10 +124,11 @@ export async function killStaleDaemon(
           exited = true
           break
         }
-        await new Promise((resolve) => setTimeout(resolve, KILL_POLL_MS))
+        await delay(KILL_POLL_MS, undefined, { signal: daemonRuntimeOwner })
       }
       if (!exited) {
         // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
+        await verifyDaemonRuntimeOwner()
         const recheck = await inspectDaemonProcessIdentity(
           pid,
           socketPath,
@@ -121,6 +137,7 @@ export async function killStaleDaemon(
           parsedPid.launchSocketPath,
           parsedPid.launchTokenPath
         )
+        daemonRuntimeOwner.throwIfAborted()
         if (recheck === 'mismatch') {
           console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
           exited = true
@@ -154,6 +171,7 @@ export async function killStaleDaemon(
     }
   } catch {
     // Preserve endpoint probing below when the PID record cannot be inspected.
+    daemonRuntimeOwner.throwIfAborted()
   }
 
   if (liveOwnerSurvived) {
@@ -163,18 +181,100 @@ export async function killStaleDaemon(
 
   // Fence removal to the inspected record so a concurrent replacement keeps its ownership.
   if (recordedOwner) {
+    await verifyDaemonRuntimeOwner()
+    daemonRuntimeOwner.throwIfAborted()
     unlinkOwnedDaemonPidFile(pidPath, recordedOwner.pid, recordedOwner.launchNonce)
   }
 
   // Only publishers replace dead endpoints; this probe is advisory and never removes another daemon's name.
   const endpointOutcome = await probeEndpoint(socketPath)
+  daemonRuntimeOwner.throwIfAborted()
   // A replacement cannot publish over a retained malformed record, so an inconclusive probe declines it.
   if (endpointOutcome === 'connected' || (malformedRecord && endpointOutcome === 'unknown')) {
     return { killed: killedDaemon, liveOwnerSurvived: true }
   }
   if (malformedRecord && endpointIsProvenDead(endpointOutcome)) {
+    await verifyDaemonRuntimeOwner()
+    daemonRuntimeOwner.throwIfAborted()
     // A publishing daemon's record is empty until written, so reclaim malformed records only once its endpoint is dead.
     unlinkDaemonPidFileWhen(pidPath, (content) => parseDaemonPidFile(content) === null)
   }
   return { killed: killedDaemon, liveOwnerSurvived }
+}
+
+/** On failure, signal child.pid: systemd-run --scope execs the daemon in place, without an intermediate child. */
+export async function terminateLaunchedDaemonChild(child: ChildProcess): Promise<void> {
+  try {
+    await verifyDaemonRuntimeOwner()
+    daemonRuntimeOwner.throwIfAborted()
+    if (childProcessHasExited(child)) {
+      return
+    }
+    await new Promise<void>((resolve, reject) => {
+      let gracefulTimer: ReturnType<typeof setTimeout>
+      let forcedTimer: ReturnType<typeof setTimeout> | undefined
+      let settled = false
+      const finish = (error?: unknown): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        unsubscribeOwnerLoss()
+        clearTimeout(gracefulTimer)
+        if (forcedTimer) {
+          clearTimeout(forcedTimer)
+        }
+        child.off('exit', onExit)
+        if (error) {
+          reject(error)
+        } else {
+          resolve()
+        }
+      }
+      const onExit = (): void => finish()
+      const unsubscribeOwnerLoss = onDaemonRuntimeOwnerLoss(() => finish(daemonRuntimeOwner.reason))
+      child.on('exit', onExit)
+      gracefulTimer = setTimeout(() => void force(), DAEMON_CHILD_TERMINATION_GRACE_MS)
+      async function force(): Promise<void> {
+        try {
+          await verifyDaemonRuntimeOwner()
+          daemonRuntimeOwner.throwIfAborted()
+        } catch (error) {
+          finish(error)
+          return
+        }
+        if (settled) {
+          return
+        }
+        if (child.pid) {
+          try {
+            process.kill(child.pid, 'SIGKILL')
+          } catch (error) {
+            finish(isNoSuchProcessError(error) ? undefined : error)
+            return
+          }
+        }
+        if (!settled) {
+          forcedTimer = setTimeout(
+            () => finish(new Error('Daemon did not exit after SIGKILL')),
+            DAEMON_CHILD_FORCE_EXIT_WAIT_MS
+          )
+        }
+      }
+      if (child.pid) {
+        try {
+          process.kill(child.pid, 'SIGTERM')
+        } catch (error) {
+          finish(isNoSuchProcessError(error) ? undefined : error)
+        }
+      } else {
+        finish()
+      }
+    })
+  } finally {
+    if (child.connected) {
+      child.disconnect()
+    }
+    child.unref()
+  }
 }

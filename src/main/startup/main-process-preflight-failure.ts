@@ -5,6 +5,7 @@ import { isBackgroundLaunch } from '../window/activation/foreground-activation-p
 import { mainProcessState as state } from './main-process-state'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { acquireDesktopProfileInstanceLock } from './profile-startup/desktop-profile-instance-lock'
+import { onDaemonRuntimeOwnerLoss } from '../daemon/transport/client/daemon-client-socket-connect'
 
 /** False when orcad holds the profile; unlike a second desktop, nothing else would say why. */
 export function acquireDesktopProfileLockOrExplain(userDataPath: string): boolean {
@@ -18,6 +19,13 @@ export function acquireDesktopProfileLockOrExplain(userDataPath: string): boolea
   )
   return false
 }
+
+onDaemonRuntimeOwnerLoss(() => {
+  queueMicrotask(() => {
+    console.error('[startup] The runtime no longer owns this profile; exiting.')
+    app.exit(SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE)
+  })
+})
 
 /** Ends a failed preflight without showing a Linux dialog before Electron is ready. */
 export function handleMainProcessPreflightFailure(error: unknown, exitCode = 1): void {

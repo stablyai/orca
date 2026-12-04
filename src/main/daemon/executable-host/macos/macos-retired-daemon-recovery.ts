@@ -17,6 +17,10 @@ import {
   type RetiredMacDaemonJob
 } from './macos-retired-daemon-jobs'
 import { terminateShutdownDescendants } from '../../sessions/terminal-descendant-shutdown'
+import {
+  daemonRuntimeOwner,
+  verifyDaemonRuntimeOwner
+} from '../../transport/client/daemon-client-socket-connect'
 
 async function pidRecordWasRetired(path: string): Promise<boolean> {
   try {
@@ -73,12 +77,15 @@ async function recoverJob(
   ) {
     throw new Error('Could not verify the retired macOS terminal service for recovery')
   }
-  const verdict = await terminateShutdownDescendants(snapshot, false)
+  await verifyDaemonRuntimeOwner()
+  const verdict = await terminateShutdownDescendants(snapshot, false, daemonRuntimeOwner)
   if (verdict !== 'exited') {
     throw new Error(`Retired macOS terminal service descendants are ${verdict}`)
   }
+  await verifyDaemonRuntimeOwner()
   const remaining = await getPsProcessIdentityAsync(job.pid)
   if (remaining?.startedAtMs === identity.startedAtMs) {
+    daemonRuntimeOwner.throwIfAborted()
     try {
       process.kill(job.pid, 'SIGKILL')
     } catch (error) {

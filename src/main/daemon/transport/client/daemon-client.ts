@@ -13,6 +13,8 @@ import {
 import {
   armDaemonSocketCloseHandlers,
   connectDaemonSocket,
+  daemonRuntimeOwner,
+  onDaemonRuntimeOwnerLoss,
   waitForDaemonConnectionAttempt,
   watchControlSocketBootstrap
 } from './daemon-client-socket-connect'
@@ -52,6 +54,7 @@ export class DaemonClient {
   // Share connection attempts across concurrent pane spawns.
   private connectingPromise: Promise<void> | null = null
   private connectionAttemptGeneration = 0
+  private unsubscribeOwnerLoss: (() => void) | undefined
   private daemonIdentity: DaemonEndpointIdentity | null = null
   private authenticatedStartKey: Buffer | null = null
   private daemonResizeModel: string | null | undefined
@@ -108,17 +111,15 @@ export class DaemonClient {
   }
 
   async ensureConnected(): Promise<void> {
-    return this.ensureConnectedWithTimeout(CONNECT_TIMEOUT_MS, false)
+    return this.connectWithTimeout(CONNECT_TIMEOUT_MS, false)
   }
 
   async ensureConnectedWithin(timeoutMs: number): Promise<void> {
-    return this.ensureConnectedWithTimeout(timeoutMs, true)
+    return this.connectWithTimeout(timeoutMs, true)
   }
 
-  private async ensureConnectedWithTimeout(
-    timeoutMs: number,
-    sharedBudget: boolean
-  ): Promise<void> {
+  private async connectWithTimeout(timeoutMs: number, sharedBudget: boolean): Promise<void> {
+    daemonRuntimeOwner.throwIfAborted()
     if (this.connected) {
       return
     }
@@ -155,6 +156,7 @@ export class DaemonClient {
       sendDaemonHello({ ...hello, socket, role, timeoutMs: remainingMs() })
     const pendingListenerCleanups: (() => void)[] = []
     const cleanupPendingListeners = () => pendingListenerCleanups.splice(0).forEach((fn) => fn())
+    this.unsubscribeOwnerLoss = onDaemonRuntimeOwnerLoss(() => this.disconnect())
 
     try {
       const pendingControlSocket = await connectDaemonSocket(this.socketPath, remainingMs())
@@ -197,9 +199,7 @@ export class DaemonClient {
       this.daemonResizeModel = controlHello.resizeModel
       this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
       this.disconnectArmed = true
-      this.connectionGeneration++
-
-      const gen = this.connectionGeneration
+      const gen = ++this.connectionGeneration
       pendingListenerCleanups.push(
         armDaemonSocketCloseHandlers(
           this.controlSocket,
@@ -224,7 +224,7 @@ export class DaemonClient {
     timeoutMs = REQUEST_TIMEOUT_MS,
     signal?: AbortSignal
   ): Promise<T> {
-    if (!this.connected || !this.controlSocket) {
+    if (daemonRuntimeOwner.aborted || !this.connected || !this.controlSocket) {
       // No socket is a transport failure, distinct from a daemon refusing the request.
       throw new DaemonConnectionLostError('Not connected')
     }
@@ -251,12 +251,11 @@ export class DaemonClient {
 
   // Why: fire-and-forget writes need a local delivery signal to trigger dead-endpoint recovery.
   notify(type: string, payload: unknown): boolean {
-    if (!this.connected || !this.controlSocket) {
+    if (daemonRuntimeOwner.aborted || !this.connected || !this.controlSocket) {
       return false
     }
 
-    const id = `${NOTIFY_PREFIX}${++this.requestCounter}`
-    const msg = { id, type, ...(payload !== undefined ? { payload } : {}) }
+    const msg = { id: `${NOTIFY_PREFIX}${++this.requestCounter}`, type, payload }
     try {
       this.controlSocket.write(encodeNdjson(msg))
       return true
@@ -271,7 +270,7 @@ export class DaemonClient {
     payload: unknown,
     timeoutMs = NOTIFY_SETTLEMENT_TIMEOUT_MS
   ): Promise<WriteSettlement> {
-    if (!this.connected || !this.controlSocket) {
+    if (daemonRuntimeOwner.aborted || !this.connected || !this.controlSocket) {
       return writeRefused('endpoint_disconnected')
     }
 
@@ -308,11 +307,10 @@ export class DaemonClient {
   }
 
   private assertConnectionAttemptCurrent(attemptGeneration: number, socket?: Socket): void {
-    if (attemptGeneration === this.connectionAttemptGeneration) {
-      return
+    if (attemptGeneration !== this.connectionAttemptGeneration) {
+      socket?.destroy()
+      throw new DaemonProtocolError('Disconnected')
     }
-    socket?.destroy()
-    throw new DaemonProtocolError('Disconnected')
   }
 
   private handleDisconnect(generation: number): void {
@@ -326,6 +324,8 @@ export class DaemonClient {
   }
 
   private resetTransport(explicit?: boolean): void {
+    this.unsubscribeOwnerLoss?.()
+    this.unsubscribeOwnerLoss = undefined
     this.disconnectArmed = false
     this.connected = false
     this.daemonIdentity = null

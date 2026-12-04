@@ -12,8 +12,7 @@ import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startu
 import {
   DAEMON_CHILD_STARTUP_TIMEOUT_MS,
   DaemonEndpointUnavailableError,
-  launchDaemonChild,
-  terminateLaunchedDaemonChild
+  launchDaemonChild
 } from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
@@ -34,12 +33,17 @@ import {
   unlinkOwnedDaemonPidFile
 } from './daemon-spawner'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import { terminateLaunchedDaemonChild } from './daemon-stale-kill'
 import { prepareDaemonReplacement } from './daemon-replacement-preflight'
 import { resolveDaemonFdClosingExec } from './daemon-fd-closing-exec'
 import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
+import {
+  daemonRuntimeOwner,
+  verifyDaemonRuntimeOwner
+} from '../transport/client/daemon-client-socket-connect'
 
 // Carry the adapter's cause into launch reporting even if the outgoing daemon self-retires first.
 let attributedReplaceReason: DaemonReplaceReason | null = null
@@ -102,6 +106,7 @@ export function createOutOfProcessLauncher(
 ): DaemonLauncher {
   const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
   return async (socketPath, tokenPath, suppliedPidPath, suppliedLaunchNonce) => {
+    daemonRuntimeOwner.throwIfAborted()
     const entryPath = getDaemonEntryPath(policy.entryFileName)
     // Adoption and preflight share one absolute recovery budget.
     const launchStartedAtMs = Date.now()
@@ -111,6 +116,7 @@ export function createOutOfProcessLauncher(
     // Consume before any await; the respawn closure must write this slot without yielding to another launch.
     const attributedReason = attributedReplaceReason
     attributedReplaceReason = null
+    await verifyDaemonRuntimeOwner()
     // Prove endpoint directories private and ours before adoption or health probes.
     ensureDaemonSocketDir(socketPath)
     let adoptionClient: DaemonClient | null = new DaemonClient({
@@ -125,6 +131,7 @@ export function createOutOfProcessLauncher(
     } catch {
       adoptionClient.disconnect()
       adoptionClient = null
+      daemonRuntimeOwner.throwIfAborted()
     }
     const releaseAdoptionClient = (): void => {
       adoptionClient?.disconnect()
@@ -134,6 +141,7 @@ export function createOutOfProcessLauncher(
       mode?: 'degraded-new-pty-fallback',
       overrides?: { adopted?: boolean; shutdown?: () => Promise<void> }
     ): Promise<DaemonProcessHandle> => {
+      daemonRuntimeOwner.throwIfAborted()
       const connectedClient = adoptionClient ?? undefined
       adoptionClient = null
       return holdDaemonAdoptionLease(
@@ -176,6 +184,7 @@ export function createOutOfProcessLauncher(
         preserveDaemon,
         launchNonce
       })
+      daemonRuntimeOwner.throwIfAborted()
       if (preservedHandle) {
         return preservedHandle
       }
@@ -215,6 +224,7 @@ export function createOutOfProcessLauncher(
       const fdClosingExec = await resolveDaemonFdClosingExec()
       let launched
       try {
+        await verifyDaemonRuntimeOwner()
         launched = await launchDaemonChild({
           ...launchParams,
           forkEntryPath,
@@ -224,6 +234,7 @@ export function createOutOfProcessLauncher(
           fdClosingExec
         })
       } catch (error) {
+        daemonRuntimeOwner.throwIfAborted()
         if (!(error instanceof DaemonEndpointUnavailableError) || error.reason !== 'occupied') {
           throw error
         }
@@ -245,6 +256,7 @@ export function createOutOfProcessLauncher(
           { socketPath, tokenPath, pidPath, expectedIdentity: launched.identity }
         )
       } catch (error) {
+        daemonRuntimeOwner.throwIfAborted()
         if (error instanceof DaemonEndpointOwnershipError) {
           await terminateLaunchedDaemonChild(launched.child)
           unlinkOwnedDaemonPidFile(pidPath, launched.identity.pid, launched.identity.launchNonce)
@@ -268,9 +280,11 @@ export function createOutOfProcessLauncher(
       }
     } catch (error) {
       releaseAdoptionClient()
+      daemonRuntimeOwner.throwIfAborted()
       // A publisher refuses endpoints it cannot prove dead; try adopting the owner before falling back to local PTYs.
       // Recovery time bounds the replacement decision; rescue adoption needs its own usable probe budget.
       if (await probeSocket(socketPath)) {
+        daemonRuntimeOwner.throwIfAborted()
         console.warn(
           '[daemon] DEGRADED MODE: adopting the daemon that owns the endpoint after a replacement could not publish onto it. Existing sessions keep working; fresh terminals run on the local provider WITHOUT daemon persistence until you restart the daemon (Manage Sessions → Restart).'
         )
