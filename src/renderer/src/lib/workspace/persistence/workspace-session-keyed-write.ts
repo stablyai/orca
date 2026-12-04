@@ -14,16 +14,19 @@ import {
   type UnifiedTabSessionCache
 } from './workspace-session-unified-tabs'
 import type { TitleChangeScope } from './session-write-tab-changes'
+import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { collectTeammateViewTabIds } from '../../../../../shared/workspace-session/strip-teammate-view-session-entries'
 
 export function buildWorkspaceSessionKeyedWrite(
   snapshot: WorkspaceSessionSnapshot,
   scopes: ReadonlyMap<SessionRelevantField, TitleChangeScope>,
   unifiedTabSessionCache: UnifiedTabSessionCache
 ): WorkspaceSessionFieldEntries | null {
-  const entries: WorkspaceSessionFieldEntries = {}
+  const entries: Partial<Pick<WorkspaceSessionState, 'tabsByWorktree'>> &
+    PersistedUnifiedTabSessionData = {}
   for (const [field, scope] of scopes) {
     if (field === TERMINAL_TITLE_SCOPE) {
-      const sanitized: Record<string, unknown> = {}
+      const sanitized: WorkspaceSessionState['tabsByWorktree'] = {}
       for (const worktreeId of scope) {
         const tabs = snapshot.tabsByWorktree[worktreeId]
         if (!tabs) {
@@ -40,7 +43,7 @@ export function buildWorkspaceSessionKeyedWrite(
     }
     Object.assign(entries, unified)
   }
-  return entries
+  return collectTeammateViewTabIds(entries).size === 0 ? entries : null
 }
 
 function sameFilePlacements(

@@ -87,7 +87,10 @@ export async function switchAccountAfterLimit(
   if (!accounts.some((account) => account.id !== id)) {
     return
   }
-  const pending = cuts.filter(({ cut }) => cut.turnEndedAt > after && cut.turnEndedAt <= now)
+  const pending = cuts.filter(
+    (candidate) =>
+      candidate.cut.turnEndedAt > after && candidate.cut.turnEndedAt <= now && isCurrent(candidate)
+  )
   if (!pending.length) {
     return
   }
@@ -131,7 +134,7 @@ export async function switchAccountAfterLimit(
       throw superseded
     }
   }
-  const observations = deps.rateLimits.cachedAccountUsage(provider)
+  const observations = deps.rateLimits.cachedAccountUsage(provider, true)
   if (
     slot.accountId !== activeSlot.accountId ||
     getObservedAccountUsage(observations, activeSlot) !== reading ||
@@ -193,30 +196,32 @@ export async function switchAccountAfterLimit(
     return
   }
   const through = affected.reduce((latest, { cut }) => Math.max(latest, cut.turnEndedAt), 0)
-  const remember = (advance?: AccountOrderAdvance) => {
+  const remember = (advance: AccountOrderAdvance) => {
     const history = deps.settings().automaticAccountSwitchHistory
-    deps.saveHistory({
-      ...history,
-      [provider]: {
-        through,
-        advances: advance ? [...advances, { ...advance, exhaustedAt: reading.updatedAt }] : advances
+    const recorded = {
+      ...history?.[provider],
+      through,
+      advances: [...advances, { ...advance, exhaustedAt: reading.updatedAt }]
+    }
+    deps.saveHistory({ ...history, [provider]: recorded })
+    return () => {
+      const currentHistory = deps.settings().automaticAccountSwitchHistory
+      if (currentHistory?.[provider] === recorded) {
+        deps.saveHistory({ ...currentHistory, [provider]: history?.[provider] })
       }
-    })
+    }
   }
   return commitAtCut(trigger, async () => {
-    if (!current()) {
-      return
-    }
-    if (choice.kind !== 'account') {
-      remember()
+    if (!current() || choice.kind !== 'account') {
       return
     }
     const destinationSlot = slotFor(choice.destinationQuotaId === null ? null : choice.id)
     const destination = getObservedAccountUsage(observations, destinationSlot)
-    let attempted = false
+    let rollback: (() => void) | undefined
+    let moved = false
     try {
       const selected = await deps.select(choice.id, (stillIdle) => {
-        const latest = deps.rateLimits.cachedAccountUsage(provider)
+        const latest = deps.rateLimits.cachedAccountUsage(provider, true)
         if (
           !stillIdle() ||
           !current() ||
@@ -228,22 +233,19 @@ export async function switchAccountAfterLimit(
           throw superseded
         }
         // The selected account must never reach disk without the hold that prevents bouncing.
-        remember(choice.advance)
-        attempted = true
+        rollback = remember(choice.advance)
       })
-      const moved = selected?.activeAccountId === choice.id
-      if (selected && !moved) {
-        remember()
-      }
+      moved = selected?.activeAccountId === choice.id
       return moved ? trigger : undefined
     } catch (error) {
       if (error === superseded) {
         return
       }
-      if (attempted ? selection(deps.settings()).host === id : current()) {
-        remember()
-      }
       throw error
+    } finally {
+      if (!moved && selection(deps.settings()).host === id) {
+        rollback?.()
+      }
     }
   })
 }

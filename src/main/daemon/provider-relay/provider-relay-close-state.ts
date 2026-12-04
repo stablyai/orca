@@ -5,11 +5,25 @@ import type {
   ProviderProcessTree
 } from '../../provider-process/provider-process-close'
 
+export function countProviderRelayStates(relays: ReadonlyMap<string, ProviderRelay>) {
+  let [runningRelays, outstandingRelays] = [0, 0]
+  for (const relay of relays.values()) {
+    runningRelays += Number(relay.live)
+    outstandingRelays += Number(!relay.reclaimable)
+  }
+  return { liveRelays: relays.size, runningRelays, outstandingRelays }
+}
+
 /** Tracks in-flight closes and unproven descendant-tree teardown so a relay stays retryable. */
 export class ProviderRelayCloseState {
   private closingCount = 0
   private liveClosingCount = 0
   private treeUnproven = false
+  private closeWaiters: (() => void)[] | null = null
+
+  get closing(): boolean {
+    return this.closingCount > 0
+  }
 
   get treeCloseUnproven(): boolean {
     return this.treeUnproven || this.closingCount > 0
@@ -17,6 +31,15 @@ export class ProviderRelayCloseState {
 
   get settled(): boolean {
     return !this.treeUnproven && this.closingCount === 0
+  }
+
+  waitForClose(): Promise<void> {
+    if (this.closingCount === 0) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => {
+      ;(this.closeWaiters ??= []).push(resolve)
+    })
   }
 
   canRemove(wasLive: boolean, { root, tree, selfExit }: ProviderProcessCloseResult): boolean {
@@ -54,6 +77,13 @@ export class ProviderRelayCloseState {
       this.closingCount -= 1
       if (wasLive) {
         this.liveClosingCount -= 1
+      }
+      if (this.closingCount === 0 && this.closeWaiters) {
+        const waiters = this.closeWaiters
+        this.closeWaiters = null
+        for (const resolve of waiters) {
+          resolve()
+        }
       }
     }
   }

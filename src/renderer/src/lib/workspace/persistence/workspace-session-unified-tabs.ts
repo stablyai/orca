@@ -180,11 +180,7 @@ export function buildUnifiedTabSessionData(
   sourceTabs = snapshot.unifiedTabsByWorktree,
   sourceGroups = snapshot.groupsByWorktree,
   cache?: UnifiedTabSessionCache,
-  worktreeIds: Iterable<string> = new Set([
-    ...Object.keys(sourceTabs),
-    ...Object.keys(sourceGroups),
-    ...Object.keys(snapshot.layoutByWorktree ?? {})
-  ]),
+  worktreeIds?: Iterable<string>,
   slotsByWorktree = structuredLaunchSlotSignatures()
 ): PersistedUnifiedTabSessionData {
   const unifiedTabs: WorkspaceSessionState['unifiedTabs'] = {}
@@ -193,7 +189,14 @@ export function buildUnifiedTabSessionData(
   const activeGroupIdByWorktree: WorkspaceSessionState['activeGroupIdByWorktree'] = {}
   const sourceLayouts = snapshot.layoutByWorktree ?? {}
   const sourceActiveGroups = snapshot.activeGroupIdByWorktree ?? {}
-  for (const worktreeId of worktreeIds) {
+  const candidates =
+    worktreeIds ??
+    new Set([
+      ...Object.keys(sourceTabs),
+      ...Object.keys(sourceGroups),
+      ...Object.keys(sourceLayouts)
+    ])
+  for (const worktreeId of candidates) {
     const liveTabs = sourceTabs[worktreeId]
     const groups = sourceGroups[worktreeId]
     const layout = sourceLayouts[worktreeId]

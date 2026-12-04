@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '../../../../../shared/workspace/identity/workspace-scope'
+import { isTeammateViewHostId } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import { contestedPartitionHosts } from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type {
@@ -17,6 +18,7 @@ import {
 } from './workspace-session-host-persistence'
 import type { SessionRelevantField } from './workspace-session'
 import { settleSessionWrites, type SessionWriteOutcome } from './desktop-relay-write-plan'
+import { routingTeammateViews } from './workspace-session-view-routing'
 
 function isContestedWorkspace(
   state: HostPersistenceState,
@@ -55,11 +57,16 @@ export function patchWorkspaceSessionEntriesByHost(
   if (!entries) {
     return null
   }
+  const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
   const entriesByHost = new Map<ExecutionHostId, WorkspaceSessionFieldEntries>()
   for (const [field, values] of Object.entries(entries)) {
     for (const [worktreeId, value] of Object.entries(values)) {
-      const hostId = routing.hostIdByWorktreeId(worktreeId)
-      if (!hostIds.has(hostId) || isContestedWorkspace(state, routing, field, worktreeId)) {
+      const hostId = hostIdByWorktreeId(worktreeId)
+      if (
+        isTeammateViewHostId(hostId) ||
+        !hostIds.has(hostId) ||
+        isContestedWorkspace(state, routing, field, worktreeId)
+      ) {
         return null
       }
       let entries = entriesByHost.get(hostId)
