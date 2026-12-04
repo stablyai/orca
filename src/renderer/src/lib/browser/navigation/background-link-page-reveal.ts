@@ -10,7 +10,8 @@ import type { BackgroundLinkOpenTarget } from './background-link-open-toast'
 export function revealBackgroundLinkPage({ worktreeId, pageId }: BackgroundLinkOpenTarget): void {
   const page = pageId ? findPage(useAppStore.getState().browserPagesByWorkspace, pageId) : null
   if (!page) {
-    // A page rendered on a remote host has no id here; its workspace's browser holds it.
+    // Remote link opens report their page once the host materializes it; one that reported none
+    // (or has since closed) can only be found in its workspace.
     activateAndRevealWorkspace(worktreeId)
     return
   }
