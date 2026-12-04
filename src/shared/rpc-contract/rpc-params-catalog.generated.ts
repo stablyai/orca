@@ -1269,6 +1269,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.subscribe': null,
   'agentHooks.answer': AgentHookAnswerParams,
   'agentHooks.decide': AgentHookDecideParams,
+  'agentHooks.openQuestion': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
   'agentHooks.question': AgentHookQuestionParams,
   'agentHooks.statuses': null,

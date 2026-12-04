@@ -1,6 +1,7 @@
 import { isAgentStatusHooksSwitchedOnForAgent } from '../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { prepareManagedWslCodexHomeBeforeShellLaunch } from '../../../../codex/hooks/installation/managed-wsl-home-shell-preflight'
-import { defineMethod } from '../../core'
+import { defineMethod, type RpcContext } from '../../core'
+import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { whenClientHooksReconciled } from '../../../client/settings/runtime-client-hook-reconcile'
 import {
   AgentHookAnswerParams,
@@ -12,8 +13,28 @@ import {
   AGENT_HOOK_CONSENT_ACTIVE,
   isAgentHookTarget
 } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { AgentHookQuestion } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-question'
+import type {
+  AgentHookOpenQuestion,
+  AgentHookQuestion
+} from '../../../../../shared/agent-hook-listener/configuration/agent-hook-question'
 import { isWslHostOrcadProcessAsync } from '../../../../wsl/filesystem/wsl-guest-windows-drive-path'
+
+/**
+ * The host owns its question: its own CLI and any connected desktop or CLI of its owner may read and
+ * answer it. A plugin or a phone never may, and a WSL host's hooks belong to the desktop's relay.
+ */
+async function isHookQuestionRefused(context: RpcContext): Promise<boolean> {
+  return (
+    !AGENT_HOOK_CONSENT_ACTIVE ||
+    context.plugin !== undefined ||
+    context.clientKind === 'mobile' ||
+    (await isWslHostOrcadProcessAsync())
+  )
+}
+
+function questionHostId(context: RpcContext): string {
+  return getPublishedHostDescriptor(context.runtime.getRuntimeId())?.installationId ?? ''
+}
 
 export const AGENT_HOOK_METHODS = [
   defineMethod({
@@ -67,39 +88,50 @@ export const AGENT_HOOK_METHODS = [
     name: 'agentHooks.question',
     permission: 'workspace',
     params: AgentHookQuestionParams,
-    // The local CLI shows this in a terminal, or hands it to the agent driving it.
-    handler: async (params, { runtime, clientKind }): Promise<AgentHookQuestion> => {
-      // A WSL host's hooks belong to the desktop's relay, as for decide.
-      if (
-        !AGENT_HOOK_CONSENT_ACTIVE ||
-        clientKind !== undefined ||
-        (await isWslHostOrcadProcessAsync())
-      ) {
+    // The CLI shows this in a terminal, or hands it to the agent driving it.
+    handler: async (params, context): Promise<AgentHookQuestion> => {
+      if (await isHookQuestionRefused(context)) {
         return { ask: false }
       }
       const { readAgentHookQuestion } =
         await import('../../../../agent-hooks/installation/agent-hook-consent-service-instance')
-      return readAgentHookQuestion(runtime.requireStore(), params.agent)
+      return readAgentHookQuestion(context.runtime.requireStore(), params.agent)
+    }
+  }),
+  defineMethod({
+    name: 'agentHooks.openQuestion',
+    permission: 'workspace',
+    params: null,
+    // What a connecting desktop or script reads: the one question this host holds, if any.
+    handler: async (_params, context): Promise<AgentHookOpenQuestion> => {
+      if (await isHookQuestionRefused(context)) {
+        return { open: false }
+      }
+      const { readAgentHookOpenQuestion } =
+        await import('../../../../agent-hooks/installation/agent-hook-consent-service-instance')
+      return readAgentHookOpenQuestion(context.runtime.requireStore(), questionHostId(context))
     }
   }),
   defineMethod({
     name: 'agentHooks.answer',
     permission: 'settings-write',
     params: AgentHookAnswerParams,
-    handler: async (params, { runtime, clientKind }) => {
+    handler: async (params, context) => {
+      const { agent, choice, questionId } = params
       if (
-        !AGENT_HOOK_CONSENT_ACTIVE ||
-        clientKind !== undefined ||
-        !isAgentHookTarget(params.agent) ||
-        (await isWslHostOrcadProcessAsync())
+        (await isHookQuestionRefused(context)) ||
+        (agent !== undefined && !isAgentHookTarget(agent))
       ) {
         throw new Error('There is no hook question to answer on this computer.')
       }
       const { answerAgentHookQuestion } =
         await import('../../../../agent-hooks/installation/agent-hook-consent-service-instance')
-      return {
-        statuses: await answerAgentHookQuestion(runtime.requireStore(), params.agent, params.choice)
-      }
+      return answerAgentHookQuestion(
+        context.runtime.requireStore(),
+        choice,
+        agent,
+        questionId === undefined ? undefined : { hostId: questionHostId(context), questionId }
+      )
     }
   }),
   defineMethod({
