@@ -43,7 +43,8 @@ export function useBotSlackSetup(
   bot: Bot,
   teamId: string | undefined,
   /** Slack's page opened in Orca's browser, behind the dialog. */
-  onStepAside?: () => void
+  onStepAside?: () => void,
+  returningToTokenForm = false
 ) {
   // Subscribed so the host's bot list is read when setup starts.
   useBots()
@@ -229,19 +230,17 @@ export function useBotSlackSetup(
         setStep({ kind: 'failed', code: view.status === 'failed' ? view.error : '' })
         return
       }
-      const initial = await initialSlackSetupStep(
-        bot,
-        view.slack,
-        teamId,
-        resume,
-        viaHandOff,
-        mount.admission.signal
-      )
+      const signal = mount.admission.signal
+      const next = await initialSlackSetupStep(bot, view.slack, teamId, resume, viaHandOff, signal)
       if (mounted.current === mount) {
-        setStep(initial)
+        setStep(
+          returningToTokenForm && (next.kind === 'pick' || next.kind === 'prepare')
+            ? { kind: 'token', reconnect: false, error: null }
+            : next
+        )
       }
     },
-    [bot, teamId]
+    [bot, teamId, returningToTokenForm]
   )
 
   const submitToken = useCallback(
