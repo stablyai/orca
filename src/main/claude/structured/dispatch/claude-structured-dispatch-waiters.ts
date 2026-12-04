@@ -44,6 +44,7 @@ export function forgetWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaite
 
 export function retireWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaiter): void {
   forgetWaiter(session, waiter)
+  delete waiter.commandLifecycle
   if (!waiter.retired) {
     waiter.retired = true
     session.retiredDispatchWaiters.push(waiter)

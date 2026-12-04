@@ -174,7 +174,8 @@ export async function rearmKeptClaudeSubmissions(
       recovered.push({ entry, sentUuid })
     }
   }
-  const ordered = [...unrecovered, ...recovered]
+  // Newest sends first so the active kept turn keeps full waiter/lifecycle slots under high counts.
+  const ordered = [...unrecovered.toReversed(), ...recovered.toReversed()]
   const waiterBudget = Math.max(
     0,
     MAX_REARMED_RETIRED_WAITERS - session.retiredDispatchWaiters.length
@@ -187,13 +188,7 @@ export async function rearmKeptClaudeSubmissions(
     try {
       body = await waitForPromiseWithSignal(reads.submissionBody(entry.clientMessageId), signal)
     } catch (error) {
-      if (
-        cancelled() ||
-        (typeof error === 'object' &&
-          error !== null &&
-          'code' in error &&
-          error.code === 'journal_closed')
-      ) {
+      if (cancelled() || isClosedJournalReadError(error)) {
         return
       }
     }
@@ -206,9 +201,26 @@ export async function rearmKeptClaudeSubmissions(
   if (cancelled()) {
     return
   }
-  for (const { entry, sentUuid } of ordered.slice(waiterBudget)) {
-    recordKeptReplayUuid(session, sentUuid, entry.clientMessageId)
+  const overflow = ordered.slice(waiterBudget)
+  if (overflow.length > 0) {
+    // Overflow entries lack content keys outside retiredDispatchWaiters; disable legacy content/queue fallbacks.
+    session.replayContentFallbackBlocked = true
+    for (const { entry, sentUuid } of overflow) {
+      recordKeptReplayUuid(session, sentUuid, entry.clientMessageId)
+    }
   }
+}
+
+function isClosedJournalReadError(error: unknown): boolean {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'journal_closed'
+  ) {
+    return true
+  }
+  return error instanceof Error && /journal SQL reader.*closed/i.test(error.message)
 }
 
 export const awaitKeptClaudeReplaySettled =

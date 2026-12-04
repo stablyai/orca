@@ -186,26 +186,31 @@ it('re-arms unrecovered unknown handed-over submissions and skips closed connect
         }
       ]
     }),
-    submissionBody: async () => ({
+    submissionBody: async (id: string) => ({
       kind: 'message',
       role: 'user',
-      blocks: [
-        {
-          type: 'image-ref',
-          path: '/nonexistent/must-not-open-on-startup.png',
-          mimeType: 'image/png'
-        },
-        { type: 'text', text: 'ambiguous stdin write' }
-      ]
+      blocks:
+        id === unrecoveredId
+          ? [
+              {
+                type: 'image-ref',
+                path: '/nonexistent/must-not-open-on-startup.png',
+                mimeType: 'image/png'
+              },
+              { type: 'text', text: '/review ambiguous stdin write' }
+            ]
+          : [{ type: 'text', text: 'already recovered message' }]
     })
   } as unknown as Parameters<typeof rearmKeptClaudeSubmissions>[2]
   await rearmKeptClaudeSubmissions(chatId, session, reads)
   // Both unrecovered and already-recovered handed-over unknowns re-arm (survives a second restart);
-  // queued unhanded sends stay excluded.
+  // queued unhanded sends stay excluded. Slash command with image-ref preserves acceptsResult without reading disk.
   expect(session.retiredDispatchWaiters.map((w) => w.clientMessageId)).toEqual([
     unrecoveredId,
     'already-recovered'
   ])
+  expect(session.retiredDispatchWaiters[0]?.acceptsResult).toBe(true)
+  expect(session.retiredDispatchWaiters[0]?.replayContentKey).toBe('')
   const recoveredUuid = claudePromptUuidForSubmission(
     chatId,
     agentJournalSubmissionKey('already-recovered')
@@ -284,9 +289,47 @@ it('treats replay-confirmed queued lifecycle on a re-armed waiter as held until 
   })
   expect(claudeHeldSends(session).has(clientMessageId)).toBe(false)
   expect(claudeHoldsDispatch(session)).toBe(false)
+
+  // Active started waiter released at idle emits unknown exactly once and clears lifecycle hold.
+  const activeSession = freshClaudeSession()
+  waitForReplay(activeSession, false, SENT, 'key', 'active-started', null)
+  resolveClaudeReplayTurn(activeSession, {
+    type: 'command_lifecycle',
+    command_uuid: SENT,
+    state: 'started',
+    session_id: SESSION
+  })
+  const idleSettled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    activeSession,
+    { type: 'system', subtype: 'session_state_changed', state: 'idle', session_id: SESSION },
+    (outcome) => idleSettled.push(outcome)
+  )
+  expect(idleSettled).toHaveLength(1)
+  expect(idleSettled[0]).toMatchObject({ clientMessageId: 'active-started', state: 'unknown' })
+  expect(claudeHeldSends(activeSession).size).toBe(0)
+  expect(claudeHoldsDispatch(activeSession)).toBe(false)
+
+  // Active queued waiter retired on completed-without-started clears lifecycle hold.
+  const queuedSession = freshClaudeSession()
+  waitForReplay(queuedSession, false, SENT, 'key', 'active-queued', null)
+  resolveClaudeReplayTurn(queuedSession, {
+    type: 'command_lifecycle',
+    command_uuid: SENT,
+    state: 'queued',
+    session_id: SESSION
+  })
+  resolveClaudeReplayTurn(queuedSession, {
+    type: 'command_lifecycle',
+    command_uuid: SENT,
+    state: 'completed',
+    session_id: SESSION
+  })
+  expect(claudeHeldSends(queuedSession).size).toBe(0)
+  expect(claudeHoldsDispatch(queuedSession)).toBe(false)
 })
 
-it('bounds body reads to 64 waiters, settles overflow UUIDs, and stops immediately on cancellation', async () => {
+it('bounds body reads to 64 newest waiters, settles overflow UUIDs, blocks legacy fallback, and stops on cancel/closed pool', async () => {
   const session = freshClaudeSession()
   const chatId = 'chat-reattach-overflow'
   const bodyReads = vi.fn(async () => ({
@@ -309,7 +352,9 @@ it('bounds body reads to 64 waiters, settles overflow UUIDs, and stops immediate
   await rearmKeptClaudeSubmissions(chatId, session, reads)
   expect(bodyReads).toHaveBeenCalledTimes(64)
   expect(session.retiredDispatchWaiters).toHaveLength(64)
-  expect(session.replayContentFallbackBlocked).toBeFalsy()
+  // Newest sends receive full waiter slots; overflow sets replayContentFallbackBlocked.
+  expect(session.retiredDispatchWaiters[0]?.clientMessageId).toBe('msg-69')
+  expect(session.replayContentFallbackBlocked).toBe(true)
   const oldestUuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey('msg-0'))
   const newestUuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey('msg-69'))
   const settled: ClaudeLateDispatchOutcome[] = []
@@ -348,4 +393,18 @@ it('bounds body reads to 64 waiters, settles overflow UUIDs, and stops immediate
   await rearmKeptClaudeSubmissions(chatId, cancelledSession, cancelReads, { signal: abort.signal })
   expect(cancelBodyReads).toHaveBeenCalledTimes(1)
   expect(cancelledSession.retiredDispatchWaiters).toHaveLength(0)
+
+  // Closed JournalSqlReaderPool error without .code halts immediately without visiting remaining rows.
+  const closedPoolSession = freshClaudeSession()
+  const closedPoolReads = vi.fn(async () => {
+    throw new Error('journal SQL reader pool is closed')
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rearmKeptClaudeSubmissions calls only reads.input and reads.submissionBody.
+  const poolReads = {
+    input: async () => ({ submissions }),
+    submissionBody: closedPoolReads
+  } as unknown as Parameters<typeof rearmKeptClaudeSubmissions>[2]
+  await rearmKeptClaudeSubmissions(chatId, closedPoolSession, poolReads)
+  expect(closedPoolReads).toHaveBeenCalledTimes(1)
+  expect(closedPoolSession.retiredDispatchWaiters).toHaveLength(0)
 })

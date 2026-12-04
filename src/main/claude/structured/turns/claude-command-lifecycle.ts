@@ -150,8 +150,6 @@ export function releaseClaudeDispatchesUnansweredAtIdle(
   session: ClaudeSession,
   onSettledLate?: ClaudeLateDispatchSettlement
 ): void {
-  const started = session.dispatchWaiters.filter((waiter) => waiter.commandLifecycle === 'started')
-  releaseClaudeDispatchWaitersInDoubt(session, started, DISPATCH_DOUBT_PROVIDER_IDLE, onSettledLate)
   for (const waiter of session.retiredDispatchWaiters) {
     if (waiter.commandLifecycle === 'started') {
       delete waiter.commandLifecycle
@@ -164,4 +162,6 @@ export function releaseClaudeDispatchesUnansweredAtIdle(
       }
     }
   }
+  const started = session.dispatchWaiters.filter((waiter) => waiter.commandLifecycle === 'started')
+  releaseClaudeDispatchWaitersInDoubt(session, started, DISPATCH_DOUBT_PROVIDER_IDLE, onSettledLate)
 }
