@@ -137,8 +137,24 @@ function TestGroupShell({
   )
 }
 
-function waitMacrotask(ms = 25): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+function yieldMessageChannelTurn(): Promise<void> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel()
+    channel.port1.onmessage = () => {
+      channel.port1.close()
+      channel.port2.close()
+      resolve()
+    }
+    channel.port2.postMessage(null)
+  })
+}
+
+async function drainSchedulerTasks(): Promise<void> {
+  await flushMicrotasks()
+  await yieldMessageChannelTurn()
+  await flushMicrotasks()
+  await yieldMessageChannelTurn()
+  await flushMicrotasks()
 }
 
 describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
@@ -251,7 +267,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
           <WorkspaceDragTree />
         </Profiler>
       )
-      await waitMacrotask()
+      await drainSchedulerTasks()
       return {
         rendered,
         get commits() {
@@ -284,9 +300,9 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       // Two distance-exceeding samples activate TabDragPointerSensor without waiting 50ms.
       fireEvent.pointerMove(document, { clientX: start.x + 20, clientY: start.y })
       fireEvent.pointerMove(document, { clientX: start.x + 30, clientY: start.y })
-      await waitMacrotask()
+      await drainSchedulerTasks()
       fireEvent.pointerMove(document, { clientX: end.x, clientY: end.y })
-      await waitMacrotask()
+      await drainSchedulerTasks()
       fireEvent.pointerUp(document, { clientX: end.x, clientY: end.y })
     }
 
@@ -298,12 +314,12 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       fireEvent.pointerDown(tab2, { isPrimary: true, button: 0, clientX: 150, clientY: 16 })
       fireEvent.pointerMove(document, { clientX: 170, clientY: 16 })
       fireEvent.pointerMove(document, { clientX: 185, clientY: 16 })
-      await waitMacrotask()
+      await drainSchedulerTasks()
       expect(ctx.dragActive).toBe(true)
       expect(ctx.rendered.queryByTestId('drag-overlay')).not.toBeNull()
 
       fireEvent.pointerMove(document, { clientX: 485, clientY: 16 })
-      await waitMacrotask()
+      await drainSchedulerTasks()
 
       layoutApplyTestTransport.answerWith('pending')
       let storeWrites = 0
@@ -342,7 +358,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       expect(shellRendersAfterFlush).toBe(2)
 
       // Yield macrotasks so any stray DefaultLane / AnimationManager / SetDroppableDisabled commits would fire.
-      await waitMacrotask()
+      await drainSchedulerTasks()
       unsub()
 
       expect(storeWrites).toBe(1)
@@ -358,9 +374,9 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       fireEvent.pointerDown(tab2, { isPrimary: true, button: 0, clientX: 150, clientY: 16 })
       fireEvent.pointerMove(document, { clientX: 130, clientY: 16 })
       fireEvent.pointerMove(document, { clientX: 110, clientY: 16 })
-      await waitMacrotask()
+      await drainSchedulerTasks()
       fireEvent.pointerMove(document, { clientX: 15, clientY: 16 })
-      await waitMacrotask()
+      await drainSchedulerTasks()
 
       layoutApplyTestTransport.answerWith('pending')
       let storeWrites = 0
@@ -385,7 +401,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       expect(ctx.dragActive).toBe(false)
       expect(ctx.rendered.queryByTestId('drag-overlay')).toBeNull()
 
-      await waitMacrotask()
+      await drainSchedulerTasks()
       unsub()
 
       expect(storeWrites).toBe(1)
