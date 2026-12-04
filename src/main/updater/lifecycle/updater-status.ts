@@ -4,6 +4,7 @@ import { statusesEqual } from '../releases/updater-fallback'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
+import type { PendingUserInitiatedCheck } from './updater-state'
 import { UpdaterState as BaseUpdaterState } from './updater-state'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
 
@@ -249,6 +250,11 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
 
   protected abstract finishActiveUpdateCheckAttempt(): void
   protected abstract isUpdateCheckResultState(state: UpdateStatus['state']): boolean
-  protected abstract launchPendingUserInitiatedCheckAfterInFlight(options: UpdateCheckOptions): void
-  protected abstract checkForUpdatesFromMenu(options?: UpdateCheckOptions): void
+  protected abstract launchPendingUserInitiatedCheckAfterInFlight(
+    pending: PendingUserInitiatedCheck
+  ): void
+  protected abstract checkForUpdatesFromMenu(
+    options?: UpdateCheckOptions,
+    remoteCheck?: boolean
+  ): void
 }

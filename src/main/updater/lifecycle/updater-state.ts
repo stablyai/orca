@@ -49,12 +49,18 @@ export function isPendingTeamRestart(status: UpdateStatus): boolean {
   )
 }
 
+export type PendingUserInitiatedCheck = {
+  options: UpdateCheckOptions
+  remoteCheck?: boolean
+}
+
 // Typed preflight context keeps UI routing independent of error-text matching.
 export class ReleaseFeedPreflightError extends Error {
   constructor(
     readonly reason: ReleaseFeedPreflightFailure,
     readonly releaseChannel: UpdateCheckVariant,
-    message: string
+    message: string,
+    readonly remoteCheck = false
   ) {
     super(message)
     this.name = 'ReleaseFeedPreflightError'
@@ -106,7 +112,7 @@ export abstract class UpdaterState {
   protected activeUpdateCheckLaunchAttemptId: number | null = null
   protected activeUpdateCheckEventAttemptId: number | null = null
   protected updateAvailableEventPendingAttemptId: number | null = null
-  protected pendingUserInitiatedCheckAfterInFlight: UpdateCheckOptions | null = null
+  protected pendingUserInitiatedCheckAfterInFlight: PendingUserInitiatedCheck | null = null
   protected activeUpdateNudgeId: string | null = null
   protected awaitingNudgeCheckOutcome = false
   protected nudgeCheckInFlight = false

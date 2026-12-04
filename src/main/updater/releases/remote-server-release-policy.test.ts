@@ -11,9 +11,13 @@ const { netFetchMock, netRequestMock } = vi.hoisted(() => ({
   netRequestMock: vi.fn()
 }))
 
-vi.mock('electron', () => ({ net: { fetch: netFetchMock, request: netRequestMock } }))
+vi.mock('electron', () => ({
+  app: { isPackaged: true, getVersion: () => '2.0.0' },
+  net: { fetch: netFetchMock, request: netRequestMock }
+}))
 
 import { enforceRemoteServerUpdaterPolicy } from '../../ipc/runtime-environments/connectivity/remote-server-updater-policy-gate'
+import { UpdaterSetup } from '../lifecycle/updater-setup'
 import {
   applyClientUpdatePolicyToStatus,
   resolveRemoteServerReleaseTarget,
@@ -507,6 +511,108 @@ describe('resolveRemoteServerReleaseTarget', () => {
       expect(probedUrls).not.toContain(
         `${RELEASES}/download/v2.1.0/${ORCA_SERVER_SHA256SUMS_ASSET}`
       )
+    })
+
+    it('reports releaseNotReady on /releases/latest fallback when Atom fails and newer asset returns 404', async () => {
+      netFetchMock.mockResolvedValue(new Response('', { status: 503 }))
+      netRequestMock.mockImplementation(({ url }: { url: string }) => {
+        const request = Object.assign(new EventEmitter(), {
+          abort: () => {},
+          end: () => {
+            queueMicrotask(() => {
+              if (url === `${RELEASES}/latest`) {
+                request.emit('redirect', 302, 'GET', `${RELEASES}/tag/v2.1.0`)
+              } else {
+                request.emit('response', { statusCode: 404 })
+              }
+            })
+          }
+        })
+        return request
+      })
+
+      const decision = await enforceRemoteServerUpdaterPolicy({
+        method: 'updater.check',
+        params: {},
+        runtimeId: 'rt_1',
+        getPolicyContext: () => ({
+          emergencyFloor: null,
+          memberChannel: null,
+          getUpdateDelayDays: () => 0
+        }),
+        getHostStatus: async () =>
+          makeStatus({
+            appVersion: '2.0.0',
+            hostPlatform: 'darwin',
+            remoteUpdateSupport: {
+              installMode: 'interactive',
+              automatic: true,
+              reason: 'available',
+              releaseArtifact: 'electron'
+            }
+          })
+      })
+
+      expect(decision).toMatchObject({
+        kind: 'respond',
+        response: {
+          ok: true,
+          result: {
+            status: {
+              state: 'error',
+              messageCode: 'releaseNotReady',
+              userInitiated: true
+            }
+          }
+        }
+      })
+    })
+
+    it('reports releaseNotReady on direct remote updater.check without targetTag when newer assets are missing', async () => {
+      serveFeedAndAssets(['v2.1.0-rc.1', 'v2.0.0'], {
+        'v2.1.0-rc.1': [],
+        'v2.0.0': ['latest-mac.yml', 'latest.yml', 'latest-linux.yml', 'latest-linux-arm64.yml']
+      })
+      const setFeedURL = vi.fn()
+      const checkForUpdates = vi.fn(async () => undefined)
+      class DirectRemoteUpdater extends UpdaterSetup {
+        constructor() {
+          super()
+          this.autoUpdaterInitialized = true
+          this.updateInstallMode = 'interactive'
+        }
+        protected override getAutoUpdater() {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: preflight fails before invoking electron-updater; only setFeedURL/checkForUpdates and boolean flags are touched.
+          return {
+            setFeedURL,
+            checkForUpdates,
+            allowDowngrade: false,
+            disableDifferentialDownload: false,
+            allowPrerelease: false
+          } as unknown as ReturnType<UpdaterSetup['getAutoUpdater']>
+        }
+        protected override scheduleAutomaticUpdateCheck(): void {}
+        override getRemoteServerUpdateSupport() {
+          return {
+            installMode: 'interactive' as const,
+            automatic: true,
+            reason: 'available' as const,
+            releaseArtifact: 'electron' as const
+          }
+        }
+      }
+
+      const updater = new DirectRemoteUpdater()
+      updater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
+      await vi.waitFor(() => {
+        expect(updater.getUpdateStatus()).toMatchObject({
+          state: 'error',
+          messageCode: 'releaseNotReady',
+          userInitiated: true
+        })
+      })
+      expect(setFeedURL).not.toHaveBeenCalled()
+      expect(checkForUpdates).not.toHaveBeenCalled()
     })
   })
 

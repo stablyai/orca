@@ -13,7 +13,7 @@ import { isPendingTeamRestart, ReleaseFeedPreflightError } from './updater-state
 import type { UpdateCheckVariant } from './updater-types'
 
 export abstract class UpdaterMenuChecks extends UpdaterScheduling {
-  protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
+  protected checkForUpdatesFromMenu(options?: UpdateCheckOptions, remoteCheck = false): void {
     if (
       this.pendingQuitAndInstallTimer ||
       this.quitAndInstallInProgress ||
@@ -92,15 +92,19 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       if (
         checkVariant !== 'default' ||
         options?.ignoreUpdateDelay !== undefined ||
-        targetTag !== undefined
+        targetTag !== undefined ||
+        remoteCheck
       ) {
-        // Queue explicit channel, delay-bypass, or pinned targetTag requests after the active check settles.
+        // Queue explicit channel, delay-bypass, remote, or pinned targetTag requests after the active check settles.
         this.pendingUserInitiatedCheckAfterInFlight = {
-          ...this.getOptionsForUpdateCheckVariant(checkVariant),
-          ...(options?.ignoreUpdateDelay !== undefined
-            ? { ignoreUpdateDelay: options.ignoreUpdateDelay }
-            : {}),
-          ...(targetTag !== undefined ? { targetTag } : {})
+          options: {
+            ...this.getOptionsForUpdateCheckVariant(checkVariant),
+            ...(options?.ignoreUpdateDelay !== undefined
+              ? { ignoreUpdateDelay: options.ignoreUpdateDelay }
+              : {}),
+            ...(targetTag !== undefined ? { targetTag } : {})
+          },
+          ...(remoteCheck ? { remoteCheck: true } : {})
         }
       }
       return
@@ -126,7 +130,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     }
     const preflight = targetTag
       ? this.pinRemoteTargetReleaseFeed(attemptId, targetTag, checkVariant)
-      : this.pinDefaultReleaseFeed(checkVariant)
+      : this.pinDefaultReleaseFeed(checkVariant, !remoteCheck)
     const run = preflight.then((preflightResult) => {
       if (preflightResult === 'not-available') {
         this.settleHeldUpdateCheck(attemptId)
@@ -180,7 +184,8 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       throw new ReleaseFeedPreflightError(
         'release-not-ready',
         result.channel,
-        'Latest release artifacts are not ready'
+        'Latest release artifacts are not ready',
+        true
       )
     }
     if (result.kind === 'unavailable') {

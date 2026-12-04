@@ -114,7 +114,8 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
   }
 
   protected async pinDefaultReleaseFeed(
-    variant: UpdateCheckVariant = 'default'
+    variant: UpdateCheckVariant = 'default',
+    includePublishingWindowFallback = true
   ): Promise<'ready' | 'not-available'> {
     const attemptId = this.activeUpdateCheckAttemptId
     // Pin the concrete tag because latest/download can move between check and download; stable checks exclude prereleases.
@@ -137,7 +138,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       includePrerelease ? 2 : 1,
       {
         includePrerelease,
-        includePublishingWindowFallback: true,
+        includePublishingWindowFallback,
         ...(isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
         ...(minimumVersion ? { minimumVersion } : {}),
         ...(delayDays > 0 ? { minReleaseAgeMs: updateDelayDaysToMs(delayDays), now } : {})
@@ -186,7 +187,8 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       throw new ReleaseFeedPreflightError(
         'release-not-ready',
         isPerfCheck ? 'perf' : includePrerelease ? 'prerelease' : 'default',
-        'Latest release artifacts are not ready'
+        'Latest release artifacts are not ready',
+        !includePublishingWindowFallback
       )
     }
     this.clearPrereleaseFallbackContext()
@@ -226,28 +228,27 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       )
       return 'not-available'
     }
-    const { tag: stableTag, daemonProtocolHeldTag } =
-      await fetchLatestStableReleaseTag(currentVersion)
+    const latest = await fetchLatestStableReleaseTag(currentVersion)
     if (!this.isActiveUpdateCheckAttempt(attemptId)) {
       return 'not-available'
     }
-    if (daemonProtocolHeldTag) {
-      return holdForDaemonProtocol(daemonProtocolHeldTag, currentVersion)
+    if (latest.daemonProtocolHeldTag) {
+      return holdForDaemonProtocol(latest.daemonProtocolHeldTag, currentVersion)
     }
-    if (stableTag && releaseDelay && !releaseDelay.isTagOldEnough(stableTag)) {
-      console.info(`[updater] stable fallback ${stableTag} held by ${delayDays}-day update delay`)
+    if (latest.tag && releaseDelay && !releaseDelay.isTagOldEnough(latest.tag)) {
+      console.info(`[updater] stable fallback ${latest.tag} held by ${delayDays}-day update delay`)
       return 'not-available'
     }
-    if (!stableTag) {
-      throw new ReleaseFeedPreflightError(
-        'manifest-unavailable',
-        'default',
-        'Unable to resolve a ready stable release on GitHub'
-      )
+    if (!latest.tag) {
+      const reason = latest.notReady ? 'release-not-ready' : 'manifest-unavailable'
+      const msg = latest.notReady
+        ? 'Latest release artifacts are not ready'
+        : 'Unable to resolve a ready stable release on GitHub'
+      throw new ReleaseFeedPreflightError(reason, 'default', msg, !includePublishingWindowFallback)
     }
-    const url = getReleaseDownloadUrl(stableTag)
+    const url = getReleaseDownloadUrl(latest.tag)
     console.info(`[updater] stable fallback feed pinned: current=${currentVersion} → ${url}`)
-    this.pinTeamApprovedReleaseFeed(url, team, [stableTag])
+    this.pinTeamApprovedReleaseFeed(url, team, [latest.tag])
     return 'ready'
   }
 

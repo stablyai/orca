@@ -10,7 +10,8 @@ import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
   AUTO_UPDATE_RETRY_INTERVAL_MS,
   UPDATE_CHECK_SILENT_SETTLE_DELAY_MS,
-  UPDATE_CHECK_STALL_TIMEOUT_MS
+  UPDATE_CHECK_STALL_TIMEOUT_MS,
+  type PendingUserInitiatedCheck
 } from './updater-state'
 
 export abstract class UpdaterCheckState extends UpdaterStatus {
@@ -43,14 +44,14 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
     return 'default'
   }
 
-  protected launchPendingUserInitiatedCheckAfterInFlight(options: UpdateCheckOptions): void {
+  protected launchPendingUserInitiatedCheckAfterInFlight(pending: PendingUserInitiatedCheck): void {
     this.pendingUserInitiatedCheckAfterInFlight = null
     setTimeout(() => {
       // Wait one tick for electron-updater to clear its promise or the modifier check dedupes into the stable check.
       if (this.currentStatus.state === 'checking') {
         this.currentStatus = { state: 'idle' }
       }
-      this.checkForUpdatesFromMenu(options)
+      this.checkForUpdatesFromMenu(pending.options, pending.remoteCheck)
     }, 0)
   }
 

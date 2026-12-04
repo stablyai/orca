@@ -63,8 +63,8 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     this.checkForUpdatesInBackground()
   }
 
-  checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
-    super.checkForUpdatesFromMenu(options)
+  checkForUpdatesFromMenu(options?: UpdateCheckOptions, remoteCheck?: boolean): void {
+    super.checkForUpdatesFromMenu(options, remoteCheck)
   }
 
   downloadUpdate(automatic = false): void {

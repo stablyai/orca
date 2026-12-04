@@ -16,7 +16,7 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
     return (
       sourceError instanceof ReleaseFeedPreflightError &&
       sourceError.reason === 'release-not-ready' &&
-      sourceError.releaseChannel === 'default'
+      (sourceError.releaseChannel === 'default' || sourceError.remoteCheck)
     )
   }
 
