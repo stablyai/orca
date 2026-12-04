@@ -107,52 +107,75 @@ export async function resolvePosixPaneShellPath(
   return shellPath
 }
 
-let runningLookup: { key: string; lookup: Promise<string> } | undefined
+type RunningPaneShellLookup = {
+  key: string
+  result?: string
+  /** Callers waiting for it to end. One that times out removes itself, so a lookup that never
+   *  settles keeps no reaction per abandoned caller. */
+  waiters: Set<() => void>
+}
+
+let runningLookup: RunningPaneShellLookup | undefined
 
 function startPaneShellLookup(
   key: string,
   shellPath: string,
   spawnPathValue: string
-): Promise<string> {
-  const entry = { key, lookup: resolvePosixPaneShellPath(shellPath, spawnPathValue) }
+): RunningPaneShellLookup {
+  const entry: RunningPaneShellLookup = { key, waiters: new Set() }
   runningLookup = entry
-  const settled = (): void => {
+  const settled = (result?: string): void => {
+    entry.result = result
     if (runningLookup === entry) {
       runningLookup = undefined
     }
+    for (const wake of entry.waiters) {
+      wake()
+    }
+    entry.waiters.clear()
   }
-  entry.lookup.then(settled, settled)
-  return entry.lookup
+  resolvePosixPaneShellPath(shellPath, spawnPathValue).then(settled, () => settled())
+  return entry
+}
+
+/** True once `entry` ends, false at `deadline`. */
+function waitForPaneShellLookup(entry: RunningPaneShellLookup, deadline: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const wake = (): void => {
+      clearTimeout(timer)
+      resolve(true)
+    }
+    const timer = setTimeout(
+      () => {
+        entry.waiters.delete(wake)
+        resolve(false)
+      },
+      Math.max(0, deadline - Date.now())
+    )
+    entry.waiters.add(wake)
+  })
 }
 
 /** resolvePosixPaneShellPath, one at a time. A timed-out caller stops waiting, but a hung mount's
  *  fs check stays queued on the thread pool that every fs call shares. A caller shares the running
  *  lookup for its shell and PATH, or waits for it to end and then starts its own. Nothing is queued
- *  for a caller, so one that gives up (`expired` settles first) leaves no work behind. */
+ *  for a caller, so one that gives up at `deadline` leaves no work behind. */
 async function serializedPaneShellLookup(
   shellPath: string,
   spawnPathValue: string,
-  deadline: number,
-  expired: Promise<null>
+  deadline: number
 ): Promise<string | null> {
   const key = `${shellPath}\0${spawnPathValue}`
   for (;;) {
-    const running = runningLookup
-    if (!running && Date.now() >= deadline) {
+    if (!runningLookup && Date.now() >= deadline) {
       return null
     }
-    if (!running) {
-      return Promise.race([startPaneShellLookup(key, shellPath, spawnPathValue), expired])
+    const running = runningLookup ?? startPaneShellLookup(key, shellPath, spawnPathValue)
+    if (!(await waitForPaneShellLookup(running, deadline))) {
+      return null
     }
     if (running.key === key) {
-      return Promise.race([running.lookup, expired])
-    }
-    const ended = running.lookup.then(
-      () => true,
-      () => true
-    )
-    if ((await Promise.race([ended, expired])) === null) {
-      return null
+      return running.result ?? shellPath
     }
   }
 }
@@ -167,15 +190,7 @@ export async function resolvePosixPaneShellPathBy(
   if (!needsPosixPaneShellResolution(shellPath)) {
     return shellPath
   }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const expired = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()))
-  })
-  try {
-    return await serializedPaneShellLookup(shellPath, spawnPathValue, deadline, expired)
-  } finally {
-    clearTimeout(timer)
-  }
+  return serializedPaneShellLookup(shellPath, spawnPathValue, deadline)
 }
 
 /** How long a pane spawn waits for a bare pwsh lookup before leaving the name to the spawn's own fallback. */
