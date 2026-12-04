@@ -197,6 +197,7 @@ export function NativeChatMessageList({
   const newRows = useNativeChatNewRowsMarker(
     slots,
     waitingSlots,
+    expandedTurnIds,
     isVisible && session.readCurrent === true,
     transcriptKey
   )
