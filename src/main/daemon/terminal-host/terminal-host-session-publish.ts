@@ -122,6 +122,7 @@ export async function spawnAndPublishSession(
     shellReadySupported,
     scrollback: resolveDaemonSessionScrollbackRows(),
     historySeedChunks: opts.historySeedChunks,
+    historySeedAfterContent: opts.historySeedAfterContent,
     ...(opts.startupIngress ? { startupIngress: opts.startupIngress } : {}),
     wslDistro,
     // A WSL guest root rides only this live session's inventory row; it dies with the session.

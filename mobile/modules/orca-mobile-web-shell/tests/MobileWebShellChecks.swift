@@ -9,7 +9,7 @@ import Foundation
 //     ios/MobileWebShellLoadState.swift ios/MobileWebShellResponseHeaders.swift \
 //     ios/MobileWebShellBridge.swift ios/MobileWebShellAppliedProps.swift \
 //     ios/MobileWebShellNavigationPolicy.swift ios/MobileWebShellChatVisualFrame.swift \
-//     ios/MobileWebShellKeyboardWarmup.swift \
+//     ios/MobileWebShellKeyboardWarmup.swift ios/MobileWebShellDocumentPreviewPolicy.swift \
 //     tests/MobileWebShellChecks.swift && /tmp/mobile-web-shell-checks
 @main struct MobileWebShellChecks {
   static func manifest(
@@ -150,10 +150,64 @@ import Foundation
   }
 
 
+  static func checkDocumentPreviewPolicy() {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("orca-doc-policy-\(UUID().uuidString)", isDirectory: true)
+    let caches = root.appendingPathComponent("Caches", isDirectory: true)
+    let docRun = caches.appendingPathComponent("orca-document/run-1", isDirectory: true)
+    let pdfRun = caches.appendingPathComponent("orca-pdf/run-1", isDirectory: true)
+    let sibling = caches.appendingPathComponent("orca-document-evil/run-1", isDirectory: true)
+    let outside = root.appendingPathComponent("secret.docx", isDirectory: false)
+    defer { try? fm.removeItem(at: root) }
+
+    try! fm.createDirectory(at: docRun, withIntermediateDirectories: true)
+    try! fm.createDirectory(at: pdfRun, withIntermediateDirectories: true)
+    try! fm.createDirectory(at: sibling, withIntermediateDirectories: true)
+    try! Data("ok".utf8).write(to: outside)
+
+    let validDocx = docRun.appendingPathComponent("report.DOCX")
+    let validPdf = pdfRun.appendingPathComponent("spec.pdf")
+    let dotfile = docRun.appendingPathComponent(".docx")
+    let htmlFile = docRun.appendingPathComponent("evil.html")
+    let siblingDocx = sibling.appendingPathComponent("report.docx")
+    let symlinkEscape = docRun.appendingPathComponent("escape.docx")
+    for file in [validDocx, validPdf, dotfile, htmlFile, siblingDocx] {
+      try! Data("ok".utf8).write(to: file)
+    }
+    try! fm.createSymbolicLink(at: symlinkEscape, withDestinationURL: outside)
+
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(validDocx, kind: .office, cachesDirectory: caches)) != nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(validPdf, kind: .pdf, cachesDirectory: caches)) != nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(validPdf, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(validDocx, kind: .pdf, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(dotfile, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(htmlFile, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(siblingDocx, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(symlinkEscape, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(docRun, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(URL(string: "https://example.com/a.docx")!, kind: .office, cachesDirectory: caches)) == nil)
+    let traversal = docRun.appendingPathComponent("../../../../secret.docx")
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(traversal, kind: .office, cachesDirectory: caches)) == nil)
+
+    // Redirecting the verb folder itself via symlink must be rejected.
+    let redirectedCaches = root.appendingPathComponent("RedirectedCaches", isDirectory: true)
+    let externalDir = root.appendingPathComponent("ExternalDocs", isDirectory: true)
+    try! fm.createDirectory(at: redirectedCaches, withIntermediateDirectories: true)
+    try! fm.createDirectory(at: externalDir, withIntermediateDirectories: true)
+    let externalDocx = externalDir.appendingPathComponent("outside.docx")
+    try! Data("ok".utf8).write(to: externalDocx)
+    let symlinkedVerbFolder = redirectedCaches.appendingPathComponent("orca-document", isDirectory: true)
+    try! fm.createSymbolicLink(at: symlinkedVerbFolder, withDestinationURL: externalDir)
+    let viaSymlinkedFolder = symlinkedVerbFolder.appendingPathComponent("outside.docx")
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(viaSymlinkedFolder, kind: .office, cachesDirectory: redirectedCaches)) == nil)
+  }
+
+
   static func main() {
     checkGenerationMap()
     checkLoadStateMachine()
     checkKeyboardWarmup()
+    checkDocumentPreviewPolicy()
     print("mobile web shell checks OK")
   }
 }

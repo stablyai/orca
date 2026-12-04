@@ -21,6 +21,7 @@ export const ACP_OPTION_WRITE_TIMEOUT_MS = 30_000
 
 export type AcpStructuredSessionAdapterDeps = {
   spec: AcpLaunchSpec
+  accountSwitchingEnabled?: () => boolean
   textTaskLaunch?: AcpLaunchInvocationDeps
   atRestCommands?: StructuredAgentSessionAtRestCommands
   /** Sealed with the reservation's spawn token. */

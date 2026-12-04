@@ -84,20 +84,10 @@
       "expand": "展開 {{title}}"
     },
     "worktreeCardsIntroNotice": {
-      "title": "有新的卡片樣式可用",
       "dismiss": "暫不",
-      "body": "正在側邊欄中即時預覽。",
       "switchLabel": "卡片樣式",
-      "classic": "經典",
-      "current": "目前",
-      "new": "新樣式",
-      "keep": "保留新樣式",
-      "keepCurrent": "保留目前樣式",
-      "useClassic": "使用經典",
-      "laterToast": "可隨時在 工作區選項 › 卡片樣式 中試用新卡片",
-      "saveFailedToast": "無法儲存卡片樣式。請再試一次。",
-      "keptTitle": "已啟用新卡片",
-      "keptBody": "可在這裡的「卡片樣式」中變更。"
+      "laterToast": "可隨時在 工作區選項 › 卡片樣式 中試用 Minimal 卡片",
+      "saveFailedToast": "無法儲存卡片樣式。請再試一次。"
     },
     "revealFiltered": {
       "title": "顯示隱藏的工作區？",
@@ -2204,6 +2194,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行內 git blame",
+      "diffFileEncoding": "檔案編碼",
+      "diffFileEncodingDescription": "選擇 Git 差異檢視如何顯示以 GBK 等舊式編碼儲存的檔案。",
+      "diffGuessFileEncoding": "自動偵測檔案編碼",
+      "diffGuessFileEncodingDescription": "開啟 Git 差異檢視時，嘗試偵測非 UTF-8 檔案的編碼。",
+      "diffEncodingKeywordDiff": "差異",
+      "diffEncodingKeywordEncoding": "編碼",
+      "diffEncodingKeywordCharset": "字元集",
+      "searchFileEncodings": "搜尋編碼",
       "inlineBlameDescription": "在游標所在行的行尾顯示最後修改這一行的人與時間。",
       "inlineBlameKeywordBlame": "追溯",
       "inlineBlameKeywordGit": "git",
@@ -4055,9 +4053,6 @@
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "開啟現有工作區",
         "createMultiple": "建立更多",
-        "cbb47ee0dc": "僅適用於本機 Git 專案。",
-        "d861de981b": "稀疏檢出",
-        "090cfedeb4": "寫備註",
         "f8728aa4f9": "備註",
         "0ee17638fe": "工作區名稱",
         "2688050e4b": "名稱",
@@ -4097,8 +4092,6 @@
         "chooseRunTarget": "選擇目標",
         "noRunTargets": "此專案還沒有可用的執行目標。",
         "perWorkspaceEnvHint": "透過環境範本依需求建立環境",
-        "branchName": "分支名稱",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "連線逾時，可能仍在背景連線中。",
         "connectingHost": "連線中…",
         "connectHost": "連線",
@@ -4745,15 +4738,11 @@
         "52404f8096": "目前分頁",
         "739bda980c": "主要",
         "556e7232ca": "目前",
-        "684e8d7bc2": "收集你最近的工作樹和開啟的分頁。",
-        "ff908adfe9": "載入導覽目標",
         "4ee378034d": "跳至...",
         "f7fda8d562": "在 Orca 中建立工作樹或開啟分頁即可開始。",
         "1628fd7dfa": "沒有作用中的工作樹、設定、操作或開啟的分頁",
         "b781ae05e3": "鍵入以搜尋工作樹、設定、分頁和操作。",
         "f60f8730be": "沒有其他工作樹可供切換",
-        "c4afa68159": "可搜尋工作樹、專案、設定、操作、分頁標題、代理程式提示詞、URL、PR 或連接埠。",
-        "dbd9d87eec": "沒有結果符合你的搜尋",
         "2c38630a01": "工作區不再存在",
         "7726ce9970": "手機模擬器分頁不再存在",
         "d7d496a451": "瀏覽器頁面不再存在",
@@ -4773,7 +4762,6 @@
         "repoGroupBadge": "存放庫組",
         "pluginCommandFailed": "無法執行外掛命令。",
         "recentChatsTerminalsHeader": "最近的聊天和終端機",
-        "27f10cca63": "搜尋聊天、終端機、工作區、任務、設定和操作...",
         "2770f02910": "搜尋聊天、終端機、工作區、任務、設定和操作",
         "lastActiveTime": "上次活動時間為 {{value0}} 前",
         "resultsFound_other": "找到 {{count}} 個結果。",
@@ -5208,7 +5196,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "請先選擇「重試」，才能傳送訊息",
-            "sendBlockedHeld": "工作樹就緒後就會傳送",
             "openingChat": "正在開啟聊天…"
           },
           "WorktreeSetupSteps": {
@@ -8552,25 +8539,18 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git 已保留 {{count}} 個本機分支，因為其中可能含有未合併的提交。保留分支不會一併保留工作區資料夾；提交仍會留在存放庫中。Orca 可能會繼續在背景釋放工作區的磁碟空間。",
-                "a3cdd9d9e6_other": "Git 已保留 {{count}} 個本機分支，因為其中可能含有未合併的提交。保留分支不會一併保留工作區資料夾；提交仍會留在存放庫中。Orca 可能會繼續在背景釋放工作區的磁碟空間。",
-                "6310412304_one": "審查 {{count}} 個分支",
-                "6310412304_other": "審查 {{count}} 個分支",
                 "cea24c2b7d_one": "已移除 {{count}} 個工作區",
                 "cea24c2b7d_other": "已移除 {{count}} 個工作區",
-                "0e0379f24a_one": "已保留 {{count}} 個分支",
-                "0e0379f24a_other": "已保留 {{count}} 個分支",
-                "4cf75caab7": "{{value0}}，{{value1}}",
                 "e61d78054f": "刪除本機分支：{{value0}}",
                 "1e1a5f6763": "已刪除本機分支：{{value0}}",
                 "43d9395605": "{{value0}} 已刪除，{{value1}} 未刪除",
                 "d42f1f14e0_one": "重試刪除 {{count}} 個分支",
                 "d42f1f14e0_other": "重試刪除 {{count}} 個分支",
-                "0e0379f24a": "已保留 {{count}} 個分支",
-                "6310412304": "審查 {{count}} 個分支",
-                "a3cdd9d9e6": "Git 已保留 {{count}} 個本機分支，因為其中可能含有未合併的提交。保留分支不會一併保留工作區資料夾；提交仍會留在存放庫中。Orca 可能會繼續在背景釋放工作區的磁碟空間。",
                 "cea24c2b7d": "已移除 {{count}} 個工作區",
-                "d42f1f14e0": "重試刪除 {{count}} 個分支"
+                "d42f1f14e0": "重試刪除 {{count}} 個分支",
+                "0e0379f24a_one": "已保留 {{count}} 個分支",
+                "0e0379f24a_other": "已保留 {{count}} 個分支",
+                "0e0379f24a": "已保留 {{count}} 個分支"
               }
             }
           }
@@ -9459,8 +9439,6 @@
           },
           "worktreeCardStyle": {
             "title": "卡片樣式",
-            "copy": "選擇側邊欄中工作區卡片的外觀。",
-            "ariaLabel": "卡片樣式",
             "classic": "經典"
           },
           "appRail": {
@@ -12936,9 +12914,6 @@
                   "793a06e899": "重新檢查",
                   "1a9475dace": "瞭解更多",
                   "19fb419c12": "Gitea 憑證已設定但無法通過身分驗證。請檢查權杖、API 基礎 URL 和存放庫權限；如果環境變數已變更，請重新啟動 Orca。",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "公開存放庫會從其 git remote 偵測。設定",
                   "0613928cb3": "此執行環境尚無法提供 Gitea 狀態。",
                   "05863d2599": "透過 Gitea REST API 取得 PR 和提交狀態。",
                   "52f75876be": "已偵測存放庫的 PR 和提交狀態",
@@ -15152,8 +15127,7 @@
             "741ff8a0d2": "推送並建立 {{value0}}"
           },
           "FileExplorer": {
-            "79b1537dd3": "選擇一個工作區來瀏覽檔案",
-            "2f4483d6c4": "沒有檔案符合此篩選條件"
+            "79b1537dd3": "選擇一個工作區來瀏覽檔案"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "新增資料夾",
@@ -15196,7 +15170,6 @@
             "31b4c3195d": "更多檔案管理員操作",
             "d95e30fe28": "重新整理檔案管理員",
             "6026b16950": "全部收合",
-            "c1f3f3ec70": "搜尋檔案內容",
             "openInApp": "在 {{app}} 中開啟"
           },
           "FileExplorerTreeStatus": {
@@ -15309,17 +15282,6 @@
             "localPortInUse": "連接埠 {{port}} 已被使用。請選擇其他本機連接埠。",
             "localPortRequiresPrivileges": "連接埠 {{port}} 需要提升權限。請使用本機連接埠 ≥ 1024。"
           },
-          "Search": {
-            "1abfb25a66": "輸入要在檔案中搜尋的內容",
-            "d56d140747": "按 Enter 進行搜尋",
-            "98c8435e36": "選擇要搜尋的工作區",
-            "dcc294f28d": "（結果被截斷）",
-            "resultsInFiles": "{{files}} 中有 {{results}}",
-            "resultCount_one": "{{count}} 筆結果",
-            "resultCount_other": "{{count}} 筆結果",
-            "fileCount_one": "{{count}} 個檔案",
-            "fileCount_other": "{{count}} 個檔案"
-          },
           "SearchFilters": {
             "01e4671ccf": "例如 *.min.js、dist/**",
             "0a6412a895": "要排除的檔案",
@@ -15327,10 +15289,10 @@
             "a69ee1bd0e": "要包含的檔案"
           },
           "SearchHeader": {
+            "693cbeadd0": "搜尋",
             "6234a5ef85": "使用正規表示式",
             "4567e6e0b6": "符合整個字詞",
-            "464ae3974f": "區分大小寫",
-            "693cbeadd0": "搜尋"
+            "464ae3974f": "區分大小寫"
           },
           "SearchQueryRow": {
             "queryLabel": "搜尋檔案",
@@ -16451,16 +16413,6 @@
             "description": "「{{value0}}」將被刪除。刪除後，也將無法透過 {{value1}} 自身的命令列恢復。",
             "remoteDescription": "「{{value0}}」將從 {{value2}} 刪除。刪除後，也將無法透過 {{value1}} 自身的命令列恢復。",
             "confirm": "刪除"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "查詢檔案",
-            "4d5a6b2a49": "清除檔案篩選器",
-            "7a9fb1e6aa": "內容"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "名稱",
-            "b3c8f1a902": "按名稱篩選檔案",
-            "f8a2c4d1e0": "檔案總管搜尋模式"
           },
           "GitHistoryCommitFiles": {
             "b2c3d4e5f6": "此提交沒有檔案變更"
@@ -18715,7 +18667,8 @@
           "timeAgo": "{{duration}} 前",
           "dispatchedAgents_other": "{{agentType}} - 已指派 {{count}} 個代理程式",
           "startedAgo": "開始於 {{time}}",
-          "doneAgo": "完成於 {{time}}"
+          "doneAgo": "完成於 {{time}}",
+          "noUpdateIn": "已 {{duration}} 未更新"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "被打斷",
@@ -20432,9 +20385,6 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "父工作樹",
-        "noParent": "無父工作樹",
-        "description": "在側邊欄中將此工作區置於另一個工作區之下。不會變更基礎分支。",
         "searchPlaceholder": "搜尋工作區...",
         "noMatches": "無符合項。"
       },
@@ -21963,7 +21913,6 @@
       "editDeliveryNotice": "編輯",
       "addSelectionToChat": "新增到聊天",
       "messageNotSent": "訊息未傳送",
-      "messageSending": "正在傳送…",
       "userMessage": {
         "showFull": "顯示完整訊息",
         "showLess": "收合"
@@ -22011,7 +21960,9 @@
         "couldNotSend": "無法傳送",
         "retry": "重試",
         "showLessRows": "收合",
-        "moreRows": "還有 {{value0}} 則"
+        "moreRows": "還有 {{value0}} 則",
+        "tooLongToSave": "內容太長，無法儲存。請縮短內容。",
+        "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -22623,6 +22574,8 @@
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity 以 {{method}} 登入。變更",
+        "verifyGoogleAccount": "驗證 Google 帳戶",
+        "googleVerificationHelp": "Google 驗證說明",
         "chipTitle": "Antigravity 以 {{method}} 登入",
         "menuTitle": "Antigravity 登入方式",
         "detected": "已偵測到",
@@ -22916,6 +22869,20 @@
           "session": "工作階段"
         },
         "stillFailing": "重新連線後仍然失敗。"
+      },
+      "reply": {
+        "action": "回覆",
+        "showOriginal": "顯示原始訊息",
+        "originalUnavailable": "訊息無法使用",
+        "cancel": "取消回覆",
+        "replyingToLabel": "正在回覆 {{name}}",
+        "replyingToName": "正在回覆 <name>{{name}}</name>",
+        "repliedTo": "已回覆 {{name}}",
+        "repliedToYou": "已回覆你的訊息",
+        "agentFallback": "代理程式",
+        "cancelled": "已取消回覆",
+        "replyingToYouLabel": "正在回覆你的訊息",
+        "replyingToYouName": "正在回覆<name>你的訊息</name>"
       }
     },
     "tab": {
@@ -25249,20 +25216,39 @@
       "label": "檔案瀏覽器根目錄",
       "full": "存放庫根目錄",
       "back": "返回 {{path}}",
-      "searchScope": "搜尋範圍：工作區檔案",
       "retry": "重試",
       "sparseStatus": "稀疏檢出",
       "scopeDetails": "關於稀疏檢出範圍",
       "scopeExplanation": "資料夾選擇器只改變顯示範圍，不會改變檢出的檔案。存放庫根目錄檢視也會顯示根目錄和上層資料夾中已檢出的檔案。",
-      "searchExplanation": "「名稱」篩選目前檢視的資料夾。「內容」搜尋整個工作區。稀疏檢出排除的檔案不會被搜尋。",
-      "findInFolder": "在 {{path}} 中查詢",
       "folderLoadError": "無法載入此資料夾：",
-      "emptyFolder": "此資料夾中沒有檔案"
+      "emptyFolder": "此資料夾中沒有檔案",
+      "combinedSearchExplanation": "搜尋磁碟上現有的檔案。"
     },
     "trashFailed": {
       "titleRecycleBin": "無法將「{{name}}」移至資源回收筒。要永久刪除嗎？",
       "titleTrash": "無法將「{{name}}」移至垃圾桶。要永久刪除嗎？",
       "description": "此操作無法復原。"
+    },
+    "combinedSearch": {
+      "files": "檔案",
+      "filesIn": "{{path}} 中的檔案",
+      "text": "文字",
+      "textInWorkspace": "工作區中的文字",
+      "showAll": "顯示全部 {{count}} 個",
+      "noResults": "沒有結果",
+      "refine": "符合項目過多",
+      "searching": "搜尋中…",
+      "noFiles": "沒有檔案",
+      "noMatches": "沒有相符項目",
+      "textMatchCountTruncated": "{{count}}+ 個文字相符項目",
+      "textMatchCount_other": "{{count}} 個文字相符項目",
+      "searchTextFor": "在文字中搜尋「{{query}}」",
+      "searchFailed": "搜尋失敗",
+      "fileOptionCollapsed_other": "{{name}}，{{count}} 個相符項目，已摺疊",
+      "fileOptionCollapsedWithFolder_other": "{{name}}，{{folder}}，{{count}} 個相符項目，已摺疊",
+      "fileOptionExpanded_other": "{{name}}，{{count}} 個相符項目，已展開",
+      "fileOptionExpandedWithFolder_other": "{{name}}，{{folder}}，{{count}} 個相符項目，已展開",
+      "matchOption": "第 {{line}} 行：{{preview}}"
     }
   },
   "sparsePreset": {
@@ -25577,7 +25563,11 @@
       "includeSummary": "包含：{{patterns}}",
       "excludeSummary": "排除：{{patterns}}"
     },
-    "noResults": "沒有結果。請嘗試其他搜尋內容或調整篩選條件。"
+    "unavailable": "此處無法使用",
+    "includePatternTooLong": "包含模式過長",
+    "excludePatternTooLong": "排除模式過長",
+    "textTooLong": "搜尋文字過長",
+    "textTimedOut": "搜尋逾時"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "無法儲存刪除偏好設定",
@@ -25632,7 +25622,6 @@
         "localOnlyOnly": "僅本機檔案將被刪除",
         "uncommittedShort": "{{count}} 未提交",
         "uncountedShort": "未提交",
-        "unsavedShort": "{{count}} 未儲存",
         "uncommittedPlusShort_one": "{{count}}+ 未提交",
         "uncommittedPlusShort_other": "{{count}}+ 未提交"
       },
@@ -27950,7 +27939,6 @@
       "menu": "移交給機器人…"
     },
     "palette": {
-      "placeholder": "搜尋 bots、聊天、終端機、工作區、任務、設定和操作...",
       "description": "搜尋 bots、聊天、終端機、工作區、任務、設定和操作",
       "scopedPlaceholder": "搜尋 bots...",
       "scopedLabel": "搜尋 bots",

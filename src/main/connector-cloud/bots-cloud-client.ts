@@ -40,6 +40,7 @@ import {
   ConnectorConnectStartRequestSchema,
   ConnectorConnectStartSchema
 } from '../../../cloud/packages/connector-contract/src/connect-messages'
+import type { ConnectorCallOptions } from './connector-transport'
 import type { ConnectorCloud } from './connector-cloud'
 import type { ConnectorResult } from './connector-cloud-request'
 
@@ -113,14 +114,19 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
         )
       ),
     /** Creates or resumes the bot's app; the link installs it. */
-    setUpSlackApp: async (botId: string, teamId: string) =>
+    setUpSlackApp: async (
+      botId: string,
+      teamId: string,
+      beforeSend?: ConnectorCallOptions['beforeSend']
+    ) =>
       answer(
         await cloud.call(
           `${botSlack(botId)}/apps`,
           { v: 1, teamId },
           ConnectorBotSlackAppResponse,
           {
-            timeoutMs: APP_SETUP_TIMEOUT_MS
+            timeoutMs: APP_SETUP_TIMEOUT_MS,
+            beforeSend
           }
         )
       ),

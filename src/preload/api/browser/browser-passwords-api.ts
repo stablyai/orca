@@ -1,5 +1,5 @@
 import type {
-  BrowserPasswordCopyResult,
+  BrowserPasswordProtectedActionResult,
   BrowserPasswordEntrySummary,
   BrowserPasswordFieldBlurEvent,
   BrowserPasswordFieldFocusEvent,
@@ -31,8 +31,8 @@ export type BrowserPasswordsApi = {
   updateEntry: (
     args: EntryArgs & Omit<BrowserPasswordEntryInput, 'site'>
   ) => Promise<BrowserPasswordEntryEditResult>
-  deleteAll: (args: ProfileArgs) => Promise<boolean>
-  copyPassword: (args: EntryArgs) => Promise<BrowserPasswordCopyResult>
+  deleteAll: (args: ProfileArgs) => Promise<BrowserPasswordProtectedActionResult>
+  copyPassword: (args: EntryArgs) => Promise<BrowserPasswordProtectedActionResult>
   deleteEntry: (args: EntryArgs) => Promise<boolean>
   /** Asks for the same confirmation as showing a password. */
   setAgentAccess: (

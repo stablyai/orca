@@ -13,7 +13,7 @@ import type {
   LayoutRefusalCode,
   WindowPaneDetach
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { leafHeldByOtherTab } from './terminal-leaf-move'
 import {
@@ -45,8 +45,8 @@ export function resolveWindowPaneDetach(
     if (!holderIds.includes(hostId)) {
       return []
     }
-    const workspace = loadWorkspaceLayout(hostId, session, nameBasedLoadContext()).layout
-      .workspaces[command.workspace]
+    const workspace = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+      .layout.workspaces[command.workspace]
     const tab = workspace && findTerminal(workspace, command.tabId)
     return tab && layoutContainsLeafId(tab.panes.root, leafId)
       ? [
