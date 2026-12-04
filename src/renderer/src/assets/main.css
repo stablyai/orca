@@ -1647,7 +1647,7 @@ body[data-modal-overlay-open]
   border-left: var(--sidebar-seam-border, none);
 }
 
-/* Drop the straight left seam line inside rounded-left content panels so it is not clipped at the arc. */
+/* Move the low-contrast seam border onto the rounded content panel so it follows the left arc without doubling. */
 .workspace-shell-content-rounded-left .workspace-sidebar-seam {
   border-left: none;
 }
@@ -1660,6 +1660,7 @@ body[data-modal-overlay-open]
 .workspace-shell-content-rounded-left {
   border-top-left-radius: var(--radius);
   border-bottom-left-radius: var(--radius);
+  border-left: var(--sidebar-seam-border, none);
   background-color: var(--background);
 }
 
