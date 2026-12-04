@@ -38,7 +38,8 @@ export function readUnwatchedOverlaidPartition(
   if (!session) {
     return null
   }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+  const bindingVersion = store?.getPtyBindingGenerationVersion?.()
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || bindingVersion === undefined) {
     return loadWorkspaceLayoutWithoutReport(
       hostId,
       session,
@@ -46,13 +47,9 @@ export function readUnwatchedOverlaidPartition(
     )
   }
   const base = readSavedPartition(hostId, session, store)
-  const bindingVersion = store?.getPtyBindingGenerationVersion?.()
-  const canCacheOverlay =
-    store?.getPtyBindingGeneration === undefined || bindingVersion !== undefined
   const held = store?.getHeldLayouts?.(hostId)
   const cached = unwatchedOverlays.get(hostId)
   const loaded =
-    canCacheOverlay &&
     cached &&
     cached.session === session &&
     cached.baseLoad === base.load &&
@@ -60,11 +57,7 @@ export function readUnwatchedOverlaidPartition(
     cached.held === held
       ? cached.loaded
       : createPartitionOverlay(hostId, session, base.load, store).materializeLoaded()
-  if (canCacheOverlay) {
-    unwatchedOverlays.set(hostId, { session, baseLoad: base.load, bindingVersion, held, loaded })
-  } else {
-    unwatchedOverlays.delete(hostId)
-  }
+  unwatchedOverlays.set(hostId, { session, baseLoad: base.load, bindingVersion, held, loaded })
   verifyOverlaidPartition({
     hostId,
     session,
