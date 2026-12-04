@@ -1,4 +1,12 @@
-import { constants, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  constants,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import type * as Fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +46,7 @@ afterEach(() => {
 it.runIf(process.platform === 'linux')(
   'publishes import deltas atomically without widening the checkpoint window',
   async () => {
-    root = mkdtempSync(join(tmpdir(), 'orca-import-ø-'))
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-import-ø-')))
     const importHome = join(root, 'source')
     const storeHome = join(root, 'store')
     const ledgerPath = join(root, 'ledger.json')
