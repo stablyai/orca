@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
@@ -14,10 +15,28 @@ import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-eviden
 
 const NOW = 1_800_000_000_000
 const tempDirs: string[] = []
+const hungStat = vi.hoisted(() => ({ path: '', calls: 0 }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    stat: (...args: Parameters<typeof actual.stat>) => {
+      if (resolve(String(args[0])) !== hungStat.path) {
+        return actual.stat(...args)
+      }
+      hungStat.calls += 1
+      return new Promise(() => {})
+    }
+  }
+})
 
 afterEach(() => {
+  hungStat.path = ''
+  hungStat.calls = 0
+  vi.useRealTimers()
   for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
 })
 
@@ -42,7 +61,7 @@ function commit(cwd: string, file: string): string {
   return git(cwd, ['rev-parse', 'HEAD'])
 }
 
-it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence after a base move', async () => {
+function createRepoWithWorktree(): { repo: Repo; worktree: Worktree; repoPath: string } {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-reuse-')))
   tempDirs.push(root)
   const repoPath = join(root, 'repo')
@@ -52,7 +71,7 @@ it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence aft
   git(repoPath, ['update-ref', 'refs/remotes/origin/main', 'HEAD'])
   git(repoPath, ['worktree', 'add', '-b', 'feature', worktreePath, 'main'])
   const repo: Repo = { id: 'r', path: repoPath, displayName: 'r', badgeColor: '', addedAt: 0 }
-  let worktree: Worktree = {
+  const worktree: Worktree = {
     id: `r::${worktreePath}`,
     repoId: 'r',
     path: worktreePath,
@@ -72,14 +91,23 @@ it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence aft
     sortOrder: 0,
     lastActivityAt: 0
   }
-  const local: WorkspaceCleanupLocalGitEvidence = {
-    clean: true,
-    upstreamAhead: null,
-    upstreamBehind: null,
-    checkedAt: NOW,
-    dirtyFileCount: 0,
-    atRiskLocalFiles: { count: 0, samplePaths: [], complete: true }
-  }
+  return { repo, worktree, repoPath }
+}
+
+const local: WorkspaceCleanupLocalGitEvidence = {
+  clean: true,
+  upstreamAhead: null,
+  upstreamBehind: null,
+  checkedAt: NOW,
+  dirtyFileCount: 0,
+  atRiskLocalFiles: { count: 0, samplePaths: [], complete: true }
+}
+
+it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence after a base move', async () => {
+  const fixture = createRepoWithWorktree()
+  const { repo, repoPath } = fixture
+  let worktree = fixture.worktree
+  const worktreePath = worktree.path
   // Unlanded HEAD: only the unpushed-commits protection keeps the row.
   let refs: WorkspaceCleanupRefGitEvidence = {
     merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
@@ -133,4 +161,26 @@ it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence aft
   moveBase('later.txt')
   await runPass()
   expect(reads()).toEqual([7, 8])
+})
+
+it('reads a row fresh when its index never answers, and stops asking for the rest of the repo', async () => {
+  const { repo, worktree } = createRepoWithWorktree()
+  const refs: WorkspaceCleanupRefGitEvidence = {
+    merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
+    unpushed: 'unpushed-commits'
+  }
+  const parts = { readLocal: vi.fn(async () => local), readRefs: vi.fn(async () => refs) }
+  const reuse = new WorkspaceCleanupGitEvidenceReuse()
+    .beginPass({ reuse: true, now: NOW })
+    .forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
+  hungStat.path = resolve(repo.path, '.git', 'worktrees', 'wt', 'index')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+  const first = reuse.read(worktree, null, parts)
+  await vi.advanceTimersByTimeAsync(8_000)
+  expect(await first).toEqual({ local, refs })
+
+  // No timer advances here: a second wait on the hung mount would never settle.
+  expect(await reuse.read(worktree, null, parts)).toEqual({ local, refs })
+  expect(hungStat.calls).toBe(1)
 })
