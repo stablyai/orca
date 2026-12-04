@@ -65,7 +65,8 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
 /** Fixed, so the guard holds no entry per item or bot: two items sharing a slot only cost a prune a retry. */
 const SLOTS = 1024
 
-function slotOf(uid: string): number {
+/** The slot an item's writes count in; exported so tests can pick items that share one, or don't. */
+export function botItemWriteSlot(uid: string): number {
   // FNV-1a.
   let hash = 0x811c9dc5
   for (let index = 0; index < uid.length; index += 1) {
@@ -125,7 +126,7 @@ export class BotItemWriteRevisions extends ProducerRevision {
       return
     }
     for (const uid of uids) {
-      this.slots[slotOf(uid)] += 1
+      this.slots[botItemWriteSlot(uid)] += 1
     }
   }
 
@@ -137,7 +138,7 @@ export class BotItemWriteRevisions extends ProducerRevision {
 
   /** Taken before a read of `uids` is sent. */
   itemsRevision(uids: readonly string[]): BotItemsRevision {
-    const slots = [...new Set(uids.map(slotOf))]
+    const slots = [...new Set(uids.map(botItemWriteSlot))]
     return { all: this.all, slots: slots.map((slot) => [slot, this.slots[slot]!] as const) }
   }
 
