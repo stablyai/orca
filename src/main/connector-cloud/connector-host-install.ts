@@ -7,6 +7,7 @@ import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccount } from './connector-token-mint'
 import { botAccessHost } from '../bots/bot-access-host'
 import { botAccessSeenFile, createBotAccessRequestWatch } from '../bots/bot-access-request-watch'
+import { createRuntimeBotPrWatch } from '../bots/bot-pr-watch-host'
 import { notifyBotCouldNotFinish, runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
 import { WebhookHostService } from '../webhooks/webhook-host-service'
 import { installComposioUpkeep } from '../runtime/rpc/methods/bots-composio-upkeep'
@@ -90,6 +91,7 @@ export function installConnectorHost({
     runForEvent: (automationId, event, gate) =>
       runtime.runAutomationForEvent(automationId, event, gate)
   })
+  const prWatch = createRuntimeBotPrWatch(runtime, store)
   runtime.setConnectorCloud(
     createConnectorCloud({
       runtime,
@@ -98,13 +100,16 @@ export function installConnectorHost({
       kind,
       isFenced,
       gitHubInstallations,
-      webhooks
+      webhooks,
+      prWatch
     })
   )
   const stops: (() => void)[] = []
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.getConnectorCloud()
   if (connector) {
+    prWatch.start()
+    stops.push(() => prWatch.dispose())
     runtime.setWebhooks(webhooks)
     const composio = installComposioUpkeep(runtime, webhooks)
     stops.push(
@@ -129,6 +134,8 @@ export function installConnectorHost({
     )
     runtime.onBotsWritten(() => webhooks.botsWritten())
     void webhooks.start()
+  } else {
+    prWatch.dispose()
   }
   // Once the account's orgs are known, people saved before orgs had rows go in each of them.
   gitHubInstallations.onChange(() => {
