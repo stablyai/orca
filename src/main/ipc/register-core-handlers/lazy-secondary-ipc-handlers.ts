@@ -47,6 +47,8 @@ export const BROWSER_SERVER_DOWNLOAD_COPY_IPC_CHANNELS = [
 export const MEMORY_IPC_CHANNELS = [
   'memory:getSnapshot',
   'memory:readPerfNoticeSignals',
+  'memory:readCodexHistory',
+  'memory:releaseCodexHistory',
   'memory:countHiddenBrowserPages',
   'memory:resourceWindowVisible'
 ] as const

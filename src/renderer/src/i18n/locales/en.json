@@ -2224,7 +2224,13 @@
           "disk": "disk",
           "warning": "warning",
           "tabs": "tabs",
-          "memory": "memory"
+          "memory": "memory",
+          "codex": "codex",
+          "history": "history"
+        },
+        "codexHistory": {
+          "label": "Large Codex history",
+          "description": "Suggest deleting agent history with its workspace when Codex history takes up a lot of space."
         }
       }
     },
@@ -32496,7 +32502,13 @@
       "description": "Find workspaces you no longer need in Settings > Workspace Cleanup.",
       "reviewOld": "Review old workspaces"
     },
-    "dontShowAgain": "Don't show again"
+    "dontShowAgain": "Don't show again",
+    "codexHistory": {
+      "title": "Free up space from Codex history",
+      "description": "Orca found at least {{size}} of Codex history eligible for cleanup.",
+      "descriptionWithoutSize": "Review automatic cleanup for history from deleted workspaces.",
+      "review": "Review setting"
+    }
   },
   "ui": {
     "monthCalendar": {

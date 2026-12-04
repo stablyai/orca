@@ -5,11 +5,15 @@ import { useAppStore } from '@/store/index'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { getEffectiveBrowserMemorySaverHours } from '../../../../shared/browser/guest-lifecycle/browser-memory-saver'
 import { withPerfNoticeOff } from '../../../../shared/perf-notices/perf-notice-settings'
+import { getDeleteAgentHistorySearchEntry } from '../settings/agents/behavior/delete-agent-history-search'
+import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
+import { formatBytes } from '../../../../shared/text/format-bytes'
 import { recordPerfNoticeShown, snoozePerfNotice } from './perf-notice-ledger'
 
 export type PerfNotice =
   | { id: 'hidden-browser-tabs'; count: number; hours: number }
   | { id: 'disk-almost-full' }
+  | { id: 'codex-history'; freeableBytes: number }
 
 type Copy = {
   title: string
@@ -81,6 +85,39 @@ function copyFor(notice: PerfNotice): Copy {
               pane: 'workspace-cleanup',
               repoId: null,
               hostScope: { kind: 'local' }
+            })
+            openSettingsPage()
+          }
+        }
+      }
+    case 'codex-history':
+      return {
+        title: translate('perfNotices.codexHistory.title', 'Free up space from Codex history'),
+        description:
+          notice.freeableBytes > 0
+            ? translate(
+                'perfNotices.codexHistory.description',
+                'Orca found at least {{size}} of Codex history eligible for cleanup.',
+                { size: formatBytes(notice.freeableBytes, true) }
+              )
+            : translate(
+                'perfNotices.codexHistory.descriptionWithoutSize',
+                'Review automatic cleanup for history from deleted workspaces.'
+              ),
+        action: {
+          label: (
+            <span className="inline-flex items-center gap-1.5">
+              {translate('perfNotices.codexHistory.review', 'Review setting')}
+              <ArrowRight className="size-3.5" aria-hidden />
+            </span>
+          ),
+          onClick: () => {
+            const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
+            openSettingsTarget({
+              pane: 'agents',
+              repoId: null,
+              hostScope: { kind: 'local' },
+              sectionId: getSettingsTitleTargetId(getDeleteAgentHistorySearchEntry().title)
             })
             openSettingsPage()
           }

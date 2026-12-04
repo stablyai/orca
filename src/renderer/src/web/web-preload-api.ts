@@ -121,6 +121,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       getSnapshot: () => Promise.resolve(null),
       // The web client reads no local host, so it has nothing to warn about.
       readPerfNoticeSignals: () => Promise.resolve(null),
+      readCodexHistory: () => Promise.resolve(null),
+      releaseCodexHistory: () => Promise.resolve(),
       countHiddenBrowserPages: () => Promise.resolve(0),
       // Browser pages have no native-window veto; document visibility owns admission.
       resourceWindowVisible: () => Promise.resolve(true),
