@@ -17,8 +17,7 @@ import {
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
   buildWindowsHookEnvironmentGuardLines,
-  POSIX_HOOK_STDIN_DRAIN_COMMAND,
-  WINDOWS_HOOK_STDIN_DRAIN_COMMAND
+  WINDOWS_HOOK_STDIN_READER
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
   applyCodaManagedHooks,
@@ -41,7 +40,8 @@ import {
 
 function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
-    // Windows stdin is drained or null; post CODA_HOOK_PAYLOAD through a temp file instead.
+    // Coda delivers the JSON payload on stdin (no CODA_HOOK_* env vars exist); spool stdin to a
+    // temp file and post it as `payload` so the server can read session_id from the JSON.
     const payloadFile = '%ORCA_CODA_PAYLOAD_FILE%'
     return [
       '@echo off',
@@ -51,16 +51,13 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
       'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
       // Guard before reading: abandoned Windows stdin can hang forever outside Orca (#11549).
       ...buildWindowsHookEnvironmentGuardLines(),
-      // Drain gated input before every exit path so coda cannot block mid-write.
-      `if "%CODA_HOOK_EVENT%"=="PreToolUse" ${WINDOWS_HOOK_STDIN_DRAIN_COMMAND}`,
+      // Spool coda's stdin JSON once; the curl stdin redirection posts it as `payload`.
       `set "ORCA_CODA_PAYLOAD_FILE=%TEMP%\\orca-coda-hook-%RANDOM%%RANDOM%.json"`,
-      `>"${payloadFile}" echo(!CODA_HOOK_PAYLOAD!`,
-      // Input redirection avoids spawning cmd's extra pipeline shells on every event.
-      `<"${payloadFile}" ${buildWindowsAgentHookPostCommand('coda', [
-        '  --data-urlencode "hook_event_name=%CODA_HOOK_EVENT%" ^',
-        '  --data-urlencode "session_id=%CODA_HOOK_SESSION_ID%" ^',
-        '  --data-urlencode "cwd=%CODA_HOOK_CWD%" ^'
-      ])}`,
+      `${WINDOWS_HOOK_STDIN_READER} >"${payloadFile}" 2>nul`,
+      // Input redirection avoids spawning cmd's extra pipeline shells on every event. The
+      // stdinFile form prefixes the curl invoke line itself (the block's first command); a
+      // block-level prefix would bind to the leading `set` instead and post an empty payload.
+      buildWindowsAgentHookPostCommand({ delayedExpansion: 'coda', stdinFile: payloadFile }),
       `del "${payloadFile}" 2>nul`,
       'exit /b 0',
       ''
@@ -73,24 +70,18 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     'fi',
-    // Drain gated input before every exit path so coda cannot block mid-write.
-    'if [ "$CODA_HOOK_EVENT" = PreToolUse ]; then',
-    `  ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`,
-    'fi',
     'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
+    // Drain gated input before every exit path so coda cannot block mid-write.
+    '  case "$-" in *i*) : ;; esac',
     '  exit 0',
     'fi',
-    // Forward coda's JSON payload verbatim; rebuilding arbitrary text in shell is unsafe.
-    'payload="$CODA_HOOK_PAYLOAD"',
+    // Coda delivers the JSON payload on stdin (no CODA_HOOK_* env vars exist); capture it once.
+    'payload="$(cat)"',
     'orca_post_coda_event() {',
     ...buildPosixAgentHookPostCommand('coda').map((line) => `  ${line}`),
     '}',
     // Detach the observer POST: coda waits for gate stderr EOF before releasing the tool.
-    'if [ "$CODA_HOOK_EVENT" = PreToolUse ]; then',
-    '  orca_post_coda_event >/dev/null 2>&1 &',
-    'else',
-    '  orca_post_coda_event >/dev/null 2>&1 || :',
-    'fi',
+    'case "$payload" in *\'"PreToolUse"\'*) orca_post_coda_event >/dev/null 2>&1 & ;; *) orca_post_coda_event >/dev/null 2>&1 || : ;; esac',
     'exit 0',
     ''
   ].join('\n')
@@ -179,7 +170,11 @@ export class CodaHookService {
     writeManagedScript(scriptPath, getManagedScript())
     // An absent file is a fresh install, not a parse failure; malformed content still errors.
     const content = readConfigContent(configPath) || '{}'
-    const edited = applyCodaManagedHooks(content, CODA_HOOK_EVENTS, getCodaManagedCommand(scriptPath))
+    const edited = applyCodaManagedHooks(
+      content,
+      CODA_HOOK_EVENTS,
+      getCodaManagedCommand(scriptPath)
+    )
     writeConfigContent(configPath, edited.content)
     return this.getStatus()
   }
