@@ -15,23 +15,22 @@ export function readBotGroupReplies(
 ): BotGroupTranscript {
   const group = groups.store.room(groupId, threadId)
   const members = new Set(group.members.map((member) => member.sessionId))
-  const page = { group, messages: [], hasEarlier: false, replies: [] as BotGroupPostedReply[] }
+  const replies: BotGroupPostedReply[] = []
+  const page = { group, messages: [], hasEarlier: false, replies }
   let remaining = REPLY_BUDGET
   let visited = 0
   let position = range.after
-  for (const wake of groups.store.roomReplies.listBotGroupRoomReplyWakes(
-    groupId,
-    threadId,
-    range
-  )) {
-    if (wake.reply) {
-      const turn = wake.reply.turn
+  const wakes = groups.store.roomReplies.listBotGroupRoomReplyWakes(groupId, threadId, range)
+  for (const { reply, position: next } of wakes) {
+    if (reply) {
+      const turn = reply.turn
       const visible: BotGroupPostedReply = {
-        order: wake.reply.order,
+        order: reply.order,
         turn: {
           ...turn,
           ...(members.has(turn.sessionId) ? {} : { revoked: true }),
-          reply: turn.reply ? stripQuietBotMarker(turn.reply) : undefined
+          reply: turn.reply ? stripQuietBotMarker(turn.reply) : undefined,
+          answer: turn.answer?.slice(0, 16_000)
         }
       }
       let bytes = Buffer.byteLength(JSON.stringify(visible)) + 1
@@ -46,11 +45,11 @@ export function readBotGroupReplies(
       }
       if (bytes <= remaining) {
         remaining -= bytes
-        page.replies.push(visible)
+        replies.push(visible)
       }
     }
     visited += 1
-    position = wake.position
+    position = next
   }
   return visited === DETACHED_ROW_LIMIT ? { ...page, nextReply: position } : page
 }

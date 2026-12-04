@@ -10,6 +10,16 @@ export type BotGroupReplyIntent = {
   endedAt: number
 }
 
+function hasReplyIntents({ db }: OrchestrationDbConnection): boolean {
+  return (
+    db
+      .prepare(
+        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'bot_group_reply_intents'"
+      )
+      .get() !== undefined
+  )
+}
+
 export function ensureBotGroupReplyIntents({ db }: OrchestrationDbConnection): void {
   db.exec(`CREATE TABLE IF NOT EXISTS bot_group_reply_intents (
       reply_order INTEGER PRIMARY KEY, session_id TEXT NOT NULL, turn_id TEXT NOT NULL,
@@ -37,9 +47,17 @@ function intentFromRow(row: Record<string, unknown>): BotGroupReplyIntent {
 
 export function reserveBotGroupReplyIntent(
   this: OrchestrationDbConnection,
-  intent: BotGroupReplyIntent
+  intent: BotGroupReplyIntent,
+  nativeTurnId?: string
 ): BotGroupReplyIntent | undefined {
   const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
+  if (nativeTurnId !== undefined) {
+    this.db
+      .prepare(`UPDATE OR IGNORE bot_group_reply_intents SET turn_id = ?, after_sequence = ?, ended_at = ?
+      WHERE reply_order = ? AND ended_at = 0`)
+      .run(nativeTurnId, after, endedAt, reply)
+    return intent
+  }
   const row = this.db
     .prepare(`INSERT INTO bot_group_reply_intents(${INTENT_COLUMNS})
     SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM bot_group_mail_reply_wakes WHERE session_id = ?)
@@ -71,11 +89,13 @@ export function deleteBotGroupReplyIntent(this: OrchestrationDbConnection, order
 }
 
 export function storedBotGroupReplyOrder(this: OrchestrationDbConnection): number {
-  const row = this.db
-    .prepare(`SELECT max(
-    coalesce((SELECT max(reply_order) FROM bot_group_reply_intents), 0),
-    coalesce((SELECT max(json_extract(latest, '$.tie')) FROM bot_group_sidebar WHERE json_valid(latest)), 0)
-  ) AS reply_order`)
+  const sidebar = this.db
+    .prepare(
+      "SELECT max(json_extract(latest, '$.tie')) AS reply_order FROM bot_group_sidebar WHERE json_valid(latest)"
+    )
     .get()
-  return Number(row?.reply_order ?? 0)
+  const intents = hasReplyIntents(this)
+    ? this.db.prepare('SELECT max(reply_order) AS reply_order FROM bot_group_reply_intents').get()
+    : undefined
+  return Math.max(Number(sidebar?.reply_order ?? 0), Number(intents?.reply_order ?? 0))
 }

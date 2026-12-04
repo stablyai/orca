@@ -74,14 +74,12 @@ export async function resumeBotGroupReplies(
     if (recoverWakes) {
       failed = (await drainReplies(groups, true)) || failed
     }
-    for (
-      let delay = 30_000;
-      (failed || drain.retry) && current(groups);
-      delay = Math.min(delay * 2, 300_000)
-    ) {
+    let delay = 30_000
+    while ((failed || drain.retry) && current(groups)) {
       await sleep(delay, undefined, { ref: false })
       drain.retry = false
       failed = await drainReplies(groups, false)
+      delay = Math.min(delay * 2, 300_000)
     }
   } finally {
     drains.delete(groups)
@@ -93,8 +91,8 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
   let failed = false
   while (current(groups)) {
     const intents = groups.store.pendingReplyIntents(afterOrder, fromWakes)
-    if (intents.length === 0) {
-      break
+    if (!intents.length) {
+      return failed
     }
     for (const candidate of intents) {
       if (!current(groups)) {
@@ -122,10 +120,11 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
 
 async function settleReply(
   groups: BotGroupRuntime,
-  { sessionId, turnId, groupId, threadId, after, reply, endedAt }: BotGroupReplyIntent,
+  intent: BotGroupReplyIntent,
   saved: boolean,
   restoring: boolean
 ): Promise<void> {
+  const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
   const wakeOperation = endedAt === 0 ? turnId.slice(5) : undefined
   // The turn this end names, and the rows that place it: a later turn may have ended since.
   const read = async () =>
@@ -146,10 +145,11 @@ async function settleReply(
         ? botGroupTurnOperation(snapshot, item.itemId) === wakeOperation
         : item.body.turnId === turnId)
   )
-  if (row?.body.kind !== 'turn' || row.body.state === 'running' || !current(groups)) {
-    return
-  }
-  const operationId = botGroupTurnOperation(snapshot, row.itemId)
+  const ended =
+    row?.body.kind === 'turn' && row.body.state !== 'running'
+      ? { itemId: row.itemId, completed: row.body.state === 'completed', turnId: row.body.turnId }
+      : null
+  const operationId = ended ? botGroupTurnOperation(snapshot, ended.itemId) : null
   // Found by its operation, however far back in the room its post is.
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
@@ -157,6 +157,8 @@ async function settleReply(
   )
   if (
     !operationId ||
+    !ended ||
+    !current(groups) ||
     !message ||
     !turn ||
     message.groupId !== groupId ||
@@ -165,11 +167,10 @@ async function settleReply(
   ) {
     return
   }
-  const finished =
-    row.body.state === 'completed'
-      ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
-      : null
-  const at = Math.max(1, finished?.completedAt ?? row.observedAt ?? endedAt)
+  const finished = ended.completed
+    ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
+    : null
+  const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
   const anchor =
     finished && message.mailFollowUp
       ? await groups.store.roomReplies.findBotGroupReplyAnchor(groupId, threadId, at, () =>
@@ -184,10 +185,15 @@ async function settleReply(
   let changed = false
   groups.store.transaction(() => {
     const source = place ? groups.store.operationMessage(operationId) : message
-    if (
-      !source?.turns.some((candidate) => candidate.operationId === operationId) ||
-      (place && !groups.store.roomReplies.postBotGroupReply(source, place, finished?.text))
-    ) {
+    if (!source?.turns.some((candidate) => candidate.operationId === operationId)) {
+      return
+    }
+    if (place && wakeOperation) {
+      // Rollback reads this same intent by its native turn after the settled wake is gone.
+      const promoted = { ...intent, after: place.after, endedAt: at }
+      groups.store.reserveReplyIntent(promoted, ended.turnId)
+    }
+    if (place && !groups.store.roomReplies.postBotGroupReply(source, place, finished?.text)) {
       return
     }
     groups.store.update({
@@ -199,12 +205,8 @@ async function settleReply(
       )
     })
     if (finished) {
-      changed =
-        groups.store.setLatest(
-          groupId,
-          { authorName: turn.botName, text: finished.text, at },
-          place ?? { after, reply }
-        ) || !!place
+      const latest = { authorName: turn.botName, text: finished.text, at }
+      changed = groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place
     }
   })
   if (changed) {

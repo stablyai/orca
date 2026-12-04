@@ -42,21 +42,18 @@ export function ensureBotGroupReplyTables({ db }: OrchestrationDbConnection): vo
           SELECT NEW.id, json_extract(NEW.record, '$.turns[0].sessionId') WHERE NOT (${settled});
       END;
     CREATE TRIGGER IF NOT EXISTS bot_group_messages_drop_posted_reply AFTER DELETE ON bot_group_messages
-      BEGIN DELETE FROM bot_group_posted_replies WHERE message_id = OLD.id; END;`)
-  db.exec(`CREATE TABLE IF NOT EXISTS bot_group_reply_anchors (
+      BEGIN DELETE FROM bot_group_posted_replies WHERE message_id = OLD.id; END;
+    CREATE TABLE IF NOT EXISTS bot_group_reply_anchors (
       sequence INTEGER PRIMARY KEY, group_id TEXT NOT NULL, thread_id TEXT NOT NULL, created_at INTEGER);
     CREATE INDEX IF NOT EXISTS bot_group_reply_anchor_time
       ON bot_group_reply_anchors(group_id, thread_id, created_at, sequence);
     CREATE INDEX IF NOT EXISTS bot_group_reply_anchor_sequence ON bot_group_reply_anchors(group_id, thread_id, sequence);
     CREATE TRIGGER IF NOT EXISTS bot_group_messages_delete_reply_anchor AFTER DELETE ON bot_group_messages
       BEGIN DELETE FROM bot_group_reply_anchors WHERE sequence = OLD.sequence; END;`)
-  if (
-    !db
-      .prepare(
-        "SELECT 1 FROM pragma_table_info('bot_group_posted_replies') WHERE name = 'turn_excerpt'"
-      )
-      .get()
-  ) {
+  const excerpt = db.prepare(
+    "SELECT 1 FROM pragma_table_info('bot_group_posted_replies') WHERE name = 'turn_excerpt'"
+  )
+  if (!excerpt.get()) {
     db.exec('ALTER TABLE bot_group_posted_replies ADD COLUMN turn_excerpt TEXT')
   }
 }
@@ -67,21 +64,20 @@ export function postBotGroupReply(
   order: BotGroupReplyOrder,
   reply = message.turns[0]?.reply
 ): boolean {
-  const turn = message.turns[0]!
-  const { frozenItems: _frozen, handedOff: _handoffs, mailed: _mailed, ...excerpt } = turn
+  const { id, groupId, threadId, turns } = message
+  const {
+    operationId,
+    frozenItems: _frozen,
+    handedOff: _handoffs,
+    mailed: _mailed,
+    ...excerpt
+  } = turns[0]!
+  const json = JSON.stringify({ ...excerpt, operationId, reply })
   const inserted = this.db
     .prepare(`INSERT INTO bot_group_posted_replies
-       (operation_id, message_id, group_id, thread_id, after_sequence, reply_order, turn_excerpt)
-       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
-    .run(
-      turn.operationId,
-      message.id,
-      message.groupId,
-      message.threadId ?? '',
-      order.after,
-      order.reply,
-      JSON.stringify({ ...excerpt, reply })
-    )
+      (operation_id, message_id, group_id, thread_id, after_sequence, reply_order, turn_excerpt)
+      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
+    .run(operationId, id, groupId, threadId ?? '', order.after, order.reply, json)
   return Number(inserted.changes) > 0
 }
 
@@ -96,32 +92,23 @@ function replyWake({ db }: OrchestrationDbConnection, row: Record<string, unknow
            p.turn_excerpt IS NULL AND octet_length(m.record) > ? AS legacy_archive
       FROM bot_group_posted_replies p JOIN bot_group_messages m ON m.id = p.message_id WHERE p.id = ?`)
     .get(FULL_WAKE_RECORD_LIMIT, FULL_WAKE_RECORD_LIMIT, position.id)
-  const turn =
-    typeof stored?.turn === 'string'
-      ? BotGroupTurnSchema.safeParse(JSON.parse(stored.turn)).data
-      : undefined
+  const raw = stored?.turn
+  const turn = typeof raw === 'string' && BotGroupTurnSchema.safeParse(JSON.parse(raw)).data
   if (!turn || turn.operationId !== row.operation_id) {
     return { position, reply: null }
   }
   if (stored?.legacy_archive === 1) {
-    db.prepare('UPDATE bot_group_posted_replies SET turn_excerpt = ? WHERE id = ?').run(
-      String(stored.turn),
-      position.id
-    )
+    const cache = db.prepare('UPDATE bot_group_posted_replies SET turn_excerpt = ? WHERE id = ?')
+    cache.run(String(raw), position.id)
   }
   const { handedOff: _handedOff, mailed: _mailed, ...visible } = turn
   const workers = db
-    .prepare(
-      'SELECT dispatch_id FROM bot_group_worker_operations WHERE operation_id = ? ORDER BY rowid LIMIT 256'
-    )
+    .prepare(`SELECT dispatch_id FROM bot_group_worker_operations
+    WHERE operation_id = ? ORDER BY rowid LIMIT 256`)
     .all(turn.operationId)
-  return {
-    position,
-    reply: {
-      order: { after: position.anchor, reply: Number(row.reply_order) },
-      turn: { ...visible, workerDispatchIds: workers.map((worker) => String(worker.dispatch_id)) }
-    }
-  }
+  const order = { after: position.anchor, reply: Number(row.reply_order) }
+  const workerDispatchIds = workers.map((worker) => String(worker.dispatch_id))
+  return { position, reply: { order, turn: { ...visible, workerDispatchIds } } }
 }
 
 export function latestBotGroupReplyId(
@@ -129,15 +116,13 @@ export function latestBotGroupReplyId(
   groupId: string,
   threadId: string | undefined
 ): number {
-  return Number(
-    this.db
-      .prepare(`SELECT max(id) AS id FROM bot_group_posted_replies
+  const row = this.db
+    .prepare(`SELECT max(id) AS id FROM bot_group_posted_replies
     WHERE group_id = ? AND thread_id = ?`)
-      .get(groupId, threadId ?? '')?.id ?? 0
-  )
+    .get(groupId, threadId ?? '')
+  return Number(row?.id ?? 0)
 }
 
-/** Select cheap placement rows first, then hydrate one at a time as the reply can accept them. */
 export function* listBotGroupRoomReplyWakes(
   this: OrchestrationDbConnection,
   groupId: string,

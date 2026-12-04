@@ -32,6 +32,7 @@ import {
   type SendBotGroupMessageOptions
 } from './bot-group-delivery'
 import { stopBotGroup } from './bot-group-stop'
+import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
@@ -233,7 +234,7 @@ export class BotGroupRuntime {
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
-  read = (params: z.infer<typeof BotGroupRead>) => {
+  read = (params: z.infer<typeof BotGroupRead>): BotGroupTranscript => {
     const { groupId, threadId, includeReplies, replyRange } = params
     if (includeReplies && replyRange) {
       return readBotGroupReplies(this, groupId, threadId, replyRange)

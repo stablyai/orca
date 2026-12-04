@@ -131,10 +131,12 @@ export function BotGroupChat({
     for (const message of messages) {
       for (const turn of message.turns) {
         if (!turn.revoked && !turn.frozenItems && turn.error === undefined) {
+          const operationIds = bySession.get(turn.sessionId)?.operationIds ?? []
+          operationIds.push(turn.operationId)
           bySession.set(turn.sessionId, {
             sessionId: turn.sessionId,
             agent: turn.agent,
-            operationIds: [...(bySession.get(turn.sessionId)?.operationIds ?? []), turn.operationId]
+            operationIds
           })
         }
       }

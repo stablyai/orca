@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
 import {
+  earlierBotGroupPage,
   readBotGroupTranscript,
   reduceBotGroupTranscript,
   type BotGroupTranscript
@@ -198,6 +199,45 @@ describe("a room worker's follow-up reports", () => {
     }
   })
 
+  it('drops duplicate earlier loads and stops continuation when the room closes', async () => {
+    const { groups } = room()
+    const wake = appendReply(groups.store, 1)
+    const recent = await readRoom(groups.runtime, { includeReplies: true })
+    const started = Promise.withResolvers<void>()
+    const batch = Promise.withResolvers<BotGroupTranscript>()
+    const ranges: unknown[] = []
+    const applied: BotGroupTranscript[] = []
+    let open = true
+    const readEarlier = earlierBotGroupPage(
+      async (query) => {
+        if (query.replyRange) {
+          ranges.push(query.replyRange)
+          started.resolve()
+          return batch.promise
+        }
+        return { ...recent, messages: [wake], replyCursor: 2 }
+      },
+      (action) => {
+        if (action.kind === 'earlier') {
+          applied.push(action.page)
+        }
+      },
+      (error) => {
+        throw new Error(error)
+      },
+      () => open
+    )
+    const current = { ...recent, hasEarlier: true }
+    const first = readEarlier(current)
+    await started.promise
+    await readEarlier(current)
+    open = false
+    batch.resolve({ ...recent, messages: [], nextReply: { anchor: wake.sequence, id: 1 } })
+    await first
+    expect(ranges).toHaveLength(1)
+    expect(applied).toEqual([])
+  })
+
   it('emits an exact-budget reply on its own page and advances to the next reply', async () => {
     const { groups } = room()
     const rows = [0, 1, 2].map((number) => appendReply(groups.store, number))
@@ -282,7 +322,10 @@ describe("a room worker's follow-up reports", () => {
     const wakes = Array.from({ length: 39 }, (_, index) =>
       appendReply(store, index, '🦦'.repeat(6_000))
     )
-    wakes.push(appendReply(store, 39, '🦦'.repeat(1_100_000)))
+    const giant = appendReply(store, 39, '🦦'.repeat(1_100_000))
+    const answered = { ...giant, turns: [{ ...giant.turns[0]!, answer: '字'.repeat(180_000) }] }
+    store.update(answered)
+    wakes.push(answered)
     let anchor = 0
     for (let index = 0; index < 40; index += 1) {
       anchor = store.append({
@@ -335,12 +378,18 @@ describe("a room worker's follow-up reports", () => {
     expect(biggest).toMatchObject({
       operationId: 'follow-up-39',
       reply: 'Finished 39',
+      answer: '字'.repeat(16_000),
       revoked: true
     })
     expect(biggest.frozenItems).toBeUndefined()
   })
 
-  it.each(['journal failure', 'missed completion callback', 'startup journal failure'])(
+  it.each([
+    'journal failure',
+    'missed completion callback',
+    'startup journal failure',
+    'crash after placement'
+  ])(
     'recovers a finished follow-up in posting order and hands it off once after a %s',
     async (failure) => {
       const { groups } = room()
@@ -442,6 +491,26 @@ describe("a room worker's follow-up reports", () => {
         db.close()
         reopened = open().groups
         journal.mockResolvedValueOnce({ snapshot })
+        await resumeBotGroupReplies(reopened, () => true, false)
+      } else if (failure === 'crash after placement') {
+        const owner = { live: true }
+        vi.spyOn(reopened, 'changed').mockImplementationOnce(() => {
+          owner.live = false
+          throw new Error('Interrupted after posting the reply')
+        })
+        journal.mockResolvedValueOnce({ snapshot })
+        await resumeBotGroupReplies(reopened, () => owner.live)
+        expect(reopened.store.pendingReplyIntents(0)).toMatchObject([
+          { turnId: 'turn', endedAt: 20 }
+        ])
+        expect(reopened.store.pendingReplyIntents(0, true)).toEqual([])
+        expect(reopened.store.messages(group.id).filter((message) => message.mentioned)).toEqual([])
+        db.close()
+        reopened = open().groups
+        journal.mockImplementationOnce(async (query) => {
+          expect(query).toMatchObject({ turnIds: ['turn'] })
+          return { snapshot }
+        })
         await resumeBotGroupReplies(reopened, () => true, false)
       } else {
         journal.mockResolvedValueOnce({ snapshot })

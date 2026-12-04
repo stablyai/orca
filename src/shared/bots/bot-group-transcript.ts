@@ -5,7 +5,6 @@ import type { BotGroupReplyRange } from './bot-group-command-schemas'
 export type BotGroupTranscript = {
   group: BotGroup
   messages: BotGroupMessage[]
-  /** Replies whose wakes are outside the page, and newly posted replies in retained history. */
   replies?: BotGroupPostedReply[]
   nextReply?: BotGroupReplyRange['after']
   replyCursor?: number
@@ -13,7 +12,7 @@ export type BotGroupTranscript = {
   hasEarlier: boolean
 }
 
-type ReadRoom = (query: {
+export type ReadRoom = (query: {
   beforeSequence?: number
   includeReplies: true
   replyRange?: BotGroupReplyRange
@@ -25,10 +24,11 @@ export async function readBotGroupTranscript(
   beforeSequence?: number,
   isCurrent = () => true
 ): Promise<BotGroupTranscript> {
-  const page = { ...(await read({ beforeSequence, includeReplies: true })), beforeSequence }
-  const first = page.messages[0]?.sequence ?? 0
-  const last = page.messages.at(-1)?.sequence ?? 0
-  const throughId = page.replyCursor
+  const result = await read({ beforeSequence, includeReplies: true })
+  const page = beforeSequence === undefined ? result : { ...result, beforeSequence }
+  const { messages, replyCursor: throughId } = page
+  const first = messages[0]?.sequence
+  const last = messages.at(-1)?.sequence
   if (!first || !last || !throughId) {
     return page
   }
@@ -58,14 +58,35 @@ export async function readBotGroupTranscript(
   return replies.length ? { ...page, replies } : page
 }
 
+export function earlierBotGroupPage(
+  read: ReadRoom,
+  apply: (action: BotGroupTranscriptAction) => void,
+  setError: (message: string) => void,
+  isCurrent: () => boolean
+) {
+  let loading = false
+  return async (data: BotGroupTranscript | null) => {
+    if (!isCurrent() || loading || !data?.hasEarlier) {
+      return
+    }
+    loading = true
+    const before = data.messages[0]?.sequence
+    const page = await readBotGroupTranscript(read, null, before, isCurrent).catch(
+      (error: unknown) => isCurrent() && setError(String(error))
+    )
+    loading = false
+    if (page && isCurrent()) {
+      apply({ kind: 'earlier', page })
+    }
+  }
+}
+
 function mergeReplies(current: BotGroupTranscript, incoming: BotGroupTranscript) {
   if (!incoming.replies?.length) {
     return current.replies
   }
   const byOperation = new Map(current.replies?.map((reply) => [reply.turn.operationId, reply]))
-  for (const reply of incoming.replies) {
-    byOperation.set(reply.turn.operationId, reply)
-  }
+  incoming.replies.forEach((reply) => byOperation.set(reply.turn.operationId, reply))
   return [...byOperation.values()]
 }
 
