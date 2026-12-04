@@ -89,6 +89,16 @@ it('rechecks a catalog after a probe dies before settlement or reports an unavai
   })
   await third.flushPersistence()
   expect((await restart()).probeDue(fingerprint)).toBe(true)
+
+  const recovered = await restart()
+  await recovered.refresh(fingerprint, 'codex', async () => ({ ...success, accountKnown: false }))
+  await recovered.flushPersistence()
+  expect((await restart()).probeDue(fingerprint)).toBe(true)
+
+  await recovered.refresh(fingerprint, 'codex', async () => success)
+  recovered.forgetSeenRows([fingerprint])
+  await recovered.flushPersistence()
+  expect((await restart()).probeDue(fingerprint)).toBe(true)
 })
 
 function createHarness(options: {
@@ -438,7 +448,7 @@ it('preserves configured model, effort, and declaredDefaultEffort for Claude and
   }
 })
 
-it('persists renewed discovery timestamp when an expired catalog refreshes with unchanged models and inputStamp', async () => {
+it('renews persisted verification after half the TTL despite frequent unchanged discovery', async () => {
   const dir = await createTempStateDir()
   const clock = { now: 1_000_000 }
 
@@ -452,27 +462,35 @@ it('persists renewed discovery timestamp when an expired catalog refreshes with 
   expect(first.runs).toHaveLength(1)
   await first.store.flushPersistence()
 
-  clock.now += AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS
+  const hour = AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS / 6
+  const success = {
+    origin: 'probe',
+    models: models(['model-a', 'model-b']),
+    complete: true
+  } as const
+  for (let elapsed = 1; elapsed <= 3; elapsed += 1) {
+    clock.now += hour
+    await first.store.refresh(first.fingerprint, 'codex', async (_targets, _owner, publish) => {
+      publish?.(success, true)
+      await first.store.flushPersistence()
+      return success
+    })
+    await first.store.flushPersistence()
+    const saved = await createAgentModelCatalogFilePersistence(dir).load()
+    expect(saved.find((entry) => entry.fingerprint === first.fingerprint)?.verifiedAt).toBe(
+      elapsed < 3 ? 1_000_000 : clock.now
+    )
+  }
   const renewedAt = clock.now
-  const second = createHarness({
-    agent: 'codex',
-    now: () => clock.now,
-    inputStamp: () => 'stamp-v1'
-  })
-  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
-  expect(second.store.shouldRefresh(second.fingerprint)).toBe(true)
-  await second.service.prewarm()
-  expect(second.runs).toHaveLength(1)
-  await second.store.flushPersistence()
 
-  clock.now += 1_000
+  clock.now += 4 * hour
   const third = createHarness({
     agent: 'codex',
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
   await third.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
-  expect(third.store.get(third.fingerprint)?.fetchedAt).toBe(renewedAt)
+  expect(third.store.get(third.fingerprint)?.verifiedAt).toBe(renewedAt)
   expect(third.store.shouldRefresh(third.fingerprint)).toBe(false)
   await third.service.prewarm()
   expect(third.runs).toHaveLength(0)

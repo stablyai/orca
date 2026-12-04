@@ -3,6 +3,7 @@ import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-di
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
 import {
   evictAgentModelCatalogEntries,
+  invalidateAgentModelCatalogVerification,
   recordAgentModelCatalogConfiguredDefault,
   recordAgentModelCatalogProbeFailure,
   createAgentModelCatalogSuccessWriter,
@@ -94,6 +95,8 @@ export class AgentModelCatalogStore {
       listingWaiters: this.listingWaiters,
       agents: () => agentModelCatalogLaunchAgents(this.retirementRevisions, this.entries),
       retireAgent: (agent) => this.expireFailures(agent),
+      invalidateVerification: (fingerprint) =>
+        invalidateAgentModelCatalogVerification(this.lifetimeState(), fingerprint),
       cap: AGENT_MODEL_CATALOG_MAX_ENTRIES
     })
     this.efforts = createAgentModelEffortDiscovery({

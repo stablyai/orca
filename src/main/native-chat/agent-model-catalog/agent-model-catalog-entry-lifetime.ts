@@ -1,6 +1,6 @@
 import {
   isPersistedAgentModelCatalogEntryFresh,
-  withAgentModelCatalogInputStamp
+  withAgentModelCatalogVerification
 } from './agent-model-catalog-hydration'
 import {
   independentAgentModelCatalog,
@@ -172,19 +172,39 @@ function writeAgentModelCatalogSuccess(
     }
     return null
   }
-  // Progress can supply display rows before the probe owns a durable account verdict.
-  const certifiesInputs =
-    settled &&
-    accountKnown &&
-    !success.unavailable &&
-    (independentAgentModelCatalog(agent) ? success.complete === true : success.complete !== false)
-  const inputStamp =
-    source !== 'discovery'
-      ? previous?.inputStamp
-      : certifiesInputs
-        ? (state.inputStampFor(fingerprint) ?? undefined)
-        : undefined
-  const entry = withAgentModelCatalogInputStamp(observed, inputStamp)
+  const factsChanged =
+    previous !== observed &&
+    (!previous ||
+      previous.unavailable !== observed.unavailable ||
+      agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(observed))
+  const stamp = state.inputStampFor(fingerprint) ?? undefined
+  const now = state.now()
+  let entry = observed
+  if (source === 'live') {
+    entry = withAgentModelCatalogVerification(observed, previous?.inputStamp, previous?.verifiedAt)
+  } else {
+    const keepPreviousVerification =
+      !factsChanged &&
+      previous?.inputStamp === stamp &&
+      previous !== undefined &&
+      isPersistedAgentModelCatalogEntryFresh(previous, now, state.persistenceTtlMs)
+    const verified =
+      settled &&
+      accountKnown &&
+      success.canPersistVerification !== false &&
+      !success.unavailable &&
+      (independentAgentModelCatalog(agent) ? success.complete === true : success.complete !== false)
+    if (verified && stamp !== undefined) {
+      // Renew against the last admitted save, not the latest in-memory listing.
+      const last = keepPreviousVerification ? previous?.verifiedAt : undefined
+      const verifiedAt = last !== undefined && now - last < state.persistenceTtlMs / 2 ? last : now
+      entry = withAgentModelCatalogVerification(observed, stamp, verifiedAt)
+    } else if (!settled && keepPreviousVerification) {
+      entry = withAgentModelCatalogVerification(observed, stamp, previous?.verifiedAt)
+    } else {
+      entry = withAgentModelCatalogVerification(observed)
+    }
+  }
   state.retiredObservations.delete(fingerprint)
   state.entries.delete(fingerprint)
   state.entries.set(fingerprint, entry)
@@ -203,23 +223,11 @@ function writeAgentModelCatalogSuccess(
   const sizeBeforeEvict = state.entries.size
   state.evict()
   const evicted = state.entries.size < sizeBeforeEvict
-  const clock = state.now()
-  const renewedDiscovery =
-    source === 'discovery' &&
-    previous !== undefined &&
-    isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs) &&
-    (!isPersistedAgentModelCatalogEntryFresh(previous, clock, state.persistenceTtlMs) ||
-      (previous.discovered !== null &&
-        entry.discovered !== null &&
-        entry.discovered.at - previous.discovered.at >= state.persistenceTtlMs / 2))
-  // Unchanged per-turn listings need no disk write; stamp, availability, and TTL renewals persist.
   if (
     previous !== entry &&
-    (!previous ||
-      previous.inputStamp !== entry.inputStamp ||
-      previous.unavailable !== entry.unavailable ||
-      renewedDiscovery ||
-      agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry))
+    (factsChanged ||
+      previous?.inputStamp !== entry.inputStamp ||
+      previous?.verifiedAt !== entry.verifiedAt)
   ) {
     state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }
@@ -260,9 +268,21 @@ export function recordAgentModelCatalogProbeFailure(
   error: unknown
 ): void {
   state.failures.probeFailed(fingerprint, agent, error)
+  if (state.failures.get(fingerprint)?.unavailable) {
+    invalidateAgentModelCatalogVerification(state, fingerprint)
+  }
+}
+
+export function invalidateAgentModelCatalogVerification(
+  state: {
+    entries: Map<string, AgentModelCatalogEntry>
+    persistence: AgentModelCatalogPersistence | null
+  },
+  fingerprint: string
+): void {
   const entry = state.entries.get(fingerprint)
-  if (entry?.inputStamp && state.failures.get(fingerprint)?.unavailable) {
-    const unverified = withAgentModelCatalogInputStamp(entry, undefined)
+  if (entry?.inputStamp) {
+    const unverified = withAgentModelCatalogVerification(entry)
     state.entries.set(fingerprint, unverified)
     state.persistence?.save(() => [...state.entries.values()], [unverified])
   }

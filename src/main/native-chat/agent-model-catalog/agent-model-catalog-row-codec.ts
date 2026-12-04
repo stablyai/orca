@@ -187,6 +187,7 @@ export function parseCatalogEntry(
     return null
   }
   const inputStamp = typeof row.inputStamp === 'string' ? row.inputStamp : undefined
+  const verifiedAt = typeof row.verifiedAt === 'number' ? row.verifiedAt : undefined
   const unavailable = row.unavailable === true ? true : undefined
   const configured = parsePersistedConfigured(row.configured)
   const independent = row.agent === 'claude' || row.agent === 'codex'
@@ -207,7 +208,8 @@ export function parseCatalogEntry(
     independent ? null : parseListing(row.live, pool),
     restoredConfigured,
     inputStamp,
-    unavailable
+    unavailable,
+    verifiedAt
   )
   return entry ? { ...entry, models: pool.internModelList(entry.models) } : null
 }
@@ -221,6 +223,7 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
     live: serializedAgentModelCatalogListing(entry.live),
     ...(entry.configured ? { configured: entry.configured } : {}),
     ...(entry.inputStamp !== undefined ? { inputStamp: entry.inputStamp } : {}),
+    ...(entry.verifiedAt !== undefined ? { verifiedAt: entry.verifiedAt } : {}),
     ...(entry.unavailable ? { unavailable: true } : {})
   }
 }

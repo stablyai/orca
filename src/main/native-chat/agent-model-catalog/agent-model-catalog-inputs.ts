@@ -16,6 +16,7 @@ export class AgentModelCatalogInputs {
       listingWaiters: AgentModelCatalogListingWaiters
       agents: () => Iterable<string>
       retireAgent: (agent: string) => void
+      invalidateVerification: (fingerprint: string) => void
       cap: number
     }
   ) {}
@@ -76,7 +77,7 @@ export class AgentModelCatalogInputs {
     for (const fingerprint of fingerprints) {
       const entry = this.state.entries.get(fingerprint)
       if (entry) {
-        const { agent, discovered, live, configured, inputStamp, unavailable } = entry
+        const { agent, discovered, live, configured, inputStamp, unavailable, verifiedAt } = entry
         const unseen = agentModelCatalogEntry(
           agent,
           fingerprint,
@@ -84,7 +85,8 @@ export class AgentModelCatalogInputs {
           live,
           configured,
           inputStamp,
-          unavailable
+          unavailable,
+          verifiedAt
         )
         if (unseen) {
           this.state.entries.set(fingerprint, unseen)
@@ -94,6 +96,7 @@ export class AgentModelCatalogInputs {
       const flight = this.state.refreshes.get(fingerprint)
       if (!before || !flight || before.has(flight)) {
         this.expireScope(fingerprint)
+        this.state.invalidateVerification(fingerprint)
         this.state.failures.clearUnavailable(fingerprint, 'notSignedIn')
       }
     }

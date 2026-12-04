@@ -33,6 +33,8 @@ export type AgentModelCatalogSuccess = {
   fastModeSupport?: AgentSessionFastModeSupport
   origin: 'live-session' | 'probe'
   complete?: boolean
+  accountKnown?: boolean
+  canPersistVerification?: false
   configured?: { model?: string; effort?: string }
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
@@ -86,6 +88,7 @@ export type AgentModelCatalogEntry = {
   fetchedAt: number
   /** Launch/config stamp observed when this entry's discovery ran. */
   inputStamp?: string
+  verifiedAt?: number
   /** True when the last discovery reported the account/CLI unavailable despite listing models. */
   unavailable?: true
   /** In memory only: rows listed in this process that the listings may lack. */
@@ -117,7 +120,8 @@ export function agentModelCatalogEntry(
   live: AgentModelCatalogListing | null,
   configured: AgentModelCatalogConfiguredDefault | null,
   inputStamp?: string,
-  unavailable?: true
+  unavailable?: true,
+  verifiedAt?: number
 ): AgentModelCatalogEntry | null {
   const newer = live && (!discovered || live.at >= discovered.at) ? live : discovered
   if (!newer) {
@@ -145,6 +149,7 @@ export function agentModelCatalogEntry(
     origin: newer.origin,
     fetchedAt: newer.at,
     ...(inputStamp !== undefined ? { inputStamp } : {}),
+    ...(verifiedAt !== undefined ? { verifiedAt } : {}),
     ...(unavailable ? { unavailable } : {})
   }
 }
@@ -284,7 +289,8 @@ export function entryWithConfiguredDefault(
     live && models && models !== live.models ? { ...live, models } : live,
     samePolicy ? entry.configured : next && { ...next, at },
     entry.inputStamp,
-    entry.unavailable
+    entry.unavailable,
+    entry.verifiedAt
   )
   return withSeenRows(rebuilt, entry.seen)
 }

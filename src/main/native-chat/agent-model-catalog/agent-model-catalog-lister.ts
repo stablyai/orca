@@ -254,7 +254,7 @@ export function refreshAgentModelCatalogListing(input: {
         }
         deferred = undefined
         span.setAttribute('models', success.models.length)
-        publish(success, lastSuccess ? lastAccountKnown : true, true)
+        publish(success, success.accountKnown ?? (lastSuccess ? lastAccountKnown : true), true)
         const attempted = new Set(success.attemptedModels ?? targets ?? [])
         for (const target of attempted) {
           tried.add(target)

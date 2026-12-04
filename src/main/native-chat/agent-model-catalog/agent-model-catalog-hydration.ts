@@ -20,10 +20,8 @@ export function isPersistedAgentModelCatalogEntryFresh(
   ) {
     return false
   }
-  const at = Math.min(entry.fetchedAt, discovered.at)
-  const age = now - at
-  // Listing order breaks same-tick ties by advancing a timestamp.
-  return Number.isFinite(at) && ttlMs > 0 && age >= -1_000 && age < ttlMs
+  const age = now - (entry.verifiedAt ?? Infinity)
+  return age >= 0 && age < ttlMs
 }
 
 /** Merge hydrated rows behind any in-process listings so over-cap eviction trims older rows first. */
@@ -50,7 +48,7 @@ export function hydratePersistedAgentModelCatalogEntries(
   let invalidated = false
   for (const saved of loaded) {
     const entry = state.failures.get(saved.fingerprint)?.unavailable
-      ? withAgentModelCatalogInputStamp(saved, undefined)
+      ? withAgentModelCatalogVerification(saved)
       : saved
     if (!inProcess.has(entry.fingerprint)) {
       invalidated ||= entry !== saved
@@ -79,13 +77,16 @@ export function hydratePersistedAgentModelCatalogEntries(
   return evicted || invalidated
 }
 
-export function withAgentModelCatalogInputStamp(
+export function withAgentModelCatalogVerification(
   entry: AgentModelCatalogEntry,
-  inputStamp: string | undefined
+  inputStamp?: string,
+  verifiedAt?: number
 ): AgentModelCatalogEntry {
-  if (entry.inputStamp === inputStamp) {
+  if (entry.inputStamp === inputStamp && entry.verifiedAt === verifiedAt) {
     return entry
   }
-  const { inputStamp: _previousStamp, ...rest } = entry
-  return inputStamp === undefined ? rest : { ...rest, inputStamp }
+  const { inputStamp: _previousStamp, verifiedAt: _previousVerification, ...rest } = entry
+  return inputStamp === undefined || verifiedAt === undefined
+    ? rest
+    : { ...rest, inputStamp, verifiedAt }
 }
