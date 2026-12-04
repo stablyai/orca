@@ -1,7 +1,7 @@
 import { withGitSpan } from '../../observability/instrumentation'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import type { GitBufferExecOptions } from './git-exec-options'
-import { captureGitCommand } from './process-capture/hosted-git-read'
+import { execFileCapture } from './process-capture/exec-file-capture'
 import {
   pendingWslDirectGitReadEnvironment,
   resolveGitCommand
@@ -55,7 +55,7 @@ async function gitExecFileAsyncBufferInSpan(
       termination = new Promise<void>((resolve) => {
         reportTerminated = resolve
       })
-      const { stdout } = await captureGitCommand(resolved.binary, resolved.args, {
+      const { stdout } = await execFileCapture(resolved.binary, resolved.args, {
         cwd: resolved.cwd,
         ownedPosixGroup: process.platform !== 'win32' && !resolved.wsl,
         encoding: 'buffer',

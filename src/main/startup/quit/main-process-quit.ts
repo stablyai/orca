@@ -19,7 +19,6 @@ import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
-import { closeHostedGitReads } from '../../git/command-runner/process-capture/hosted-git-read'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -102,7 +101,6 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
-    closeHostedGitReads()
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
     void import('../../plugins/installation/plugin-git-repository')
       .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())

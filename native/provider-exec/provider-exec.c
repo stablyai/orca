@@ -294,7 +294,6 @@ struct watcher {
     unsigned stdin_end_grace_ms;
     unsigned sigterm_grace_ms;
     int session;
-    int release_on_done;
     int close_stdin_end;
     enum watcher_phase phase;
     long long deadline_ns;
@@ -1677,10 +1676,7 @@ static void watcher_stdin_grace(struct watcher *w) {
 
 static void watcher_command(struct watcher *w) {
     size_t n = w->line_length;
-    if (w->release_on_done && w->phase == WATCH_IDLE && n == 7 && memcmp(w->line, "release", 7) == 0) {
-        // The command exited and its output closed. Leave already detached helpers alone.
-        _exit(0);
-    } else if (n == 9 && memcmp(w->line, "stdin-end", 9) == 0) {
+    if (n == 9 && memcmp(w->line, "stdin-end", 9) == 0) {
         if (w->session && w->phase == WATCH_IDLE) {
             watcher_stdin_grace(w);
         }
@@ -2105,9 +2101,6 @@ static _Noreturn void await_leader(pid_t leader) {
 }
 
 int main(int argc, char *argv[]) {
-    if (argc == 2 && strcmp(argv[1], "--supports-read-command") == 0) {
-        return 0;
-    }
 #if defined(__APPLE__)
     if (argc == 3 && strcmp(argv[1], "--process-row") == 0) {
         return print_process_row(argv[2]);
@@ -2126,8 +2119,7 @@ int main(int argc, char *argv[]) {
     if (argc < 8 || strcmp(argv[1], "--cli-input-fd7") != 0 ||
             parse_ms(argv[2], STDIN_END_GRACE_MAX_MS, &stdin_end_grace_ms) != 0 ||
             parse_ms(argv[3], SIGTERM_GRACE_MAX_MS, &sigterm_grace_ms) != 0 ||
-            (strcmp(argv[4], "session") != 0 && strcmp(argv[4], "one-shot") != 0 &&
-             strcmp(argv[4], "read-command") != 0) ||
+            (strcmp(argv[4], "session") != 0 && strcmp(argv[4], "one-shot") != 0) ||
             (strcmp(argv[5], "stdin-end") != 0 && strcmp(argv[5], "stdin-end-and-sigterm") != 0) ||
             strcmp(argv[6], "--") != 0 || argv[7][0] == '\0') {
         return EXIT_USAGE;
@@ -2149,7 +2141,6 @@ int main(int argc, char *argv[]) {
         .stdin_end_grace_ms = stdin_end_grace_ms,
         .sigterm_grace_ms = sigterm_grace_ms,
         .session = strcmp(argv[4], "session") == 0,
-        .release_on_done = strcmp(argv[4], "read-command") == 0,
         .close_stdin_end = strcmp(argv[5], "stdin-end") == 0,
         .phase = WATCH_IDLE,
         .reaper_fd = -1,

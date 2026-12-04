@@ -8,8 +8,7 @@ import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-chec
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import { annotateWslHostFailure, isTransientWslFailure } from './host-routing/wsl-host-failure'
 import type { GitExecOptions } from './git-exec-options'
-import { execFileCaptureToTermination } from './process-capture/exec-file-capture'
-import { captureGitCommand } from './process-capture/hosted-git-read'
+import { execFileCapture, execFileCaptureToTermination } from './process-capture/exec-file-capture'
 import {
   pendingWslDirectGitReadEnvironment,
   directWslGitExitCode,
@@ -149,7 +148,7 @@ async function gitExecFileAsyncUnlocked(
               },
               command.termination
             )
-          : captureGitCommand(command.binary, command.args, captureOptions)
+          : execFileCapture(command.binary, command.args, captureOptions)
         // Add a cause when a dead WSL distro returns empty stderr.
         return captured.catch((error: unknown) => {
           throw withCapturedErrorStdout(annotateWslHostFailure(error, command), command)

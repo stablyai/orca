@@ -24,7 +24,6 @@ const PLAIN_NODE_ENTRY_NAMES = [
   // Utility process on desktop, forked child in orcad.
   'stt-worker',
   'utility-worker-host-entry',
-  'hosted-command-entry',
   'session-scanner-service-entry',
   'computer-sidecar',
   'wsl-transcript-fs-process-entry',

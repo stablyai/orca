@@ -35,9 +35,6 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   // Chat reader threads run here so their heaps stay out of main's V8 cage.
   'utility-worker-host-entry': resolve('src/main/utility-worker-host/utility-worker-host-entry.ts'),
-  'hosted-command-entry': resolve(
-    'src/main/git/command-runner/process-capture/hosted-command-entry.ts'
-  ),
   'journal-sql-worker-entry': resolve(
     'src/main/native-chat/agent-session-journal/journal-sql-worker-entry.ts'
   ),
