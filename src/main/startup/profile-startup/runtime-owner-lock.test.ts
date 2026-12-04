@@ -137,6 +137,45 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
+  'fences history writes when a watcher check exhausts its stat retries',
+  async () => {
+    vi.resetModules()
+    const { watch } = await import('node:fs')
+    const { lstat: statLock, readFile } = await import('node:fs/promises')
+    const { acquireRuntimeOwnerLock: acquire } = await import('../main-process-ready')
+    const { daemonRuntimeOwner: owner, fenceDaemonRuntimeOwner: fence } =
+      await import('../../daemon/transport/client/daemon-client-socket-connect')
+    const { TerminalHistorySessionWriter } =
+      await import('../../daemon/history/storage/terminal-history-session-writer')
+    const watcher = watch(profile)
+    watcher.close()
+    vi.mocked(watch).mockReturnValueOnce(watcher)
+    const lock = await acquire(profile, fence, 0)
+    try {
+      const writer = new TerminalHistorySessionWriter(profile, true)
+      await writeFile(writer.logPath, 'successor history')
+      const onChange = vi.mocked(watch).mock.lastCall?.[2]
+      if (typeof onChange !== 'function') {
+        throw new Error('Expected an ownership watcher callback')
+      }
+      const failure = Object.assign(new Error('temporary stat failure'), { code: 'EIO' })
+      const callsBeforeChange = vi.mocked(statLock).mock.calls.length
+      for (let attempt = 0; attempt < 3; attempt++) {
+        vi.mocked(statLock).mockRejectedValueOnce(failure)
+      }
+      const fenced = once(owner, 'abort', { signal: AbortSignal.timeout(500) })
+      onChange('rename', RUNTIME_OWNER_LOCK_FILE)
+      await fenced
+      expect(statLock).toHaveBeenCalledTimes(callsBeforeChange + 3)
+      await expect(writer.appendIncrements(1, [])).rejects.toThrow('no longer owns this profile')
+      expect(await readFile(writer.logPath, 'utf8')).toBe('successor history')
+    } finally {
+      await lock.release()
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
   'admits a waiting successor after its predecessor dies',
   async () => {
     const script = `

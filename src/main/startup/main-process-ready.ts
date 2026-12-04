@@ -157,15 +157,13 @@ async function lockPosixProfile(directory: string, onLoss: () => void): Promise<
         throw new DaemonRuntimeOwnershipLostError(`The runtime owner file was replaced: ${path}`)
       }
     }
-    const checkOwnership = (): void => {
-      void verify().catch((error: unknown) => {
-        if (!released && error instanceof DaemonRuntimeOwnershipLostError) {
-          onLoss()
-        }
-      })
+    const lost = (): void => {
+      if (!released) {
+        onLoss()
+      }
     }
-    monitor = watch(path, { persistent: false }, checkOwnership)
-    monitor.on('error', checkOwnership)
+    monitor = watch(path, { persistent: false }, () => void verify().catch(lost))
+    monitor.on('error', lost)
     await verify()
     return {
       verify,
