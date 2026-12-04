@@ -167,7 +167,7 @@ export function sendQueuedStructuredAgentMessage(
         const effectiveOptions = queuedCardTurnOptions(
           row,
           context.deps.isProviderSwitchReleased?.(),
-          record?.providerSwitchedAt
+          record ?? undefined
         )
         await ctx.journal.appendSubmission(
           {

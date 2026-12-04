@@ -65,7 +65,7 @@ export function canSteerStructuredQueuedMessage(
   },
   card: QueuedMessageRow
 ): boolean {
-  const effectiveOptions = queuedCardTurnOptions(card, undefined, input.record?.providerSwitchedAt)
+  const effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
   return Boolean(
     input.record &&
     !input.record.pendingProviderSwitch &&

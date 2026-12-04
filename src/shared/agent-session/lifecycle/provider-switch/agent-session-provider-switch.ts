@@ -153,22 +153,25 @@ export function isAgentSessionJournalPosition(
 
 /** The options a queued card's turn runs with. While picks apply, a pick's own options decide (an
  *  empty set: none). Otherwise the card's own, unless a later switch superseded them, as before picks:
- *  a card keeps the options it was composed with, so turning switching off runs it unchanged. */
+ *  a card keeps the options it was composed with, so turning switching off runs it unchanged. A caller
+ *  that never switches names the chat's agent, so a pick of another agent keeps the composed options. */
 export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>>(
   card: {
     readonly options?: T | null
     readonly queuedAt?: AgentSessionJournalPosition | null
-    readonly targetSelection?: { readonly options?: T }
+    readonly targetSelection?: { readonly agent: string; readonly options?: T }
   },
   picksApply: boolean | undefined = isAgentSessionProviderSwitchReleased(),
-  providerSwitchedAt?: AgentSessionJournalPosition
+  chat?: { readonly providerSwitchedAt?: AgentSessionJournalPosition; readonly provider?: string }
 ): T | undefined {
-  const picked = picksApply ? card.targetSelection?.options : undefined
+  const pick = card.targetSelection
+  const picked =
+    picksApply && (!chat?.provider || pick?.agent === chat.provider) ? pick?.options : undefined
   if (picked) {
     return Object.keys(picked).length > 0 ? picked : undefined
   }
   return card.options &&
-    !queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, providerSwitchedAt)
+    !queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, chat?.providerSwitchedAt)
     ? card.options
     : undefined
 }

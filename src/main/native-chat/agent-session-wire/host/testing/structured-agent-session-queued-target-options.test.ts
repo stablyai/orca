@@ -160,3 +160,38 @@ it.each([
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
   expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe(model)
 })
+
+it('narrows a running agent live when a queued pick of it asks for less', async () => {
+  const current = await rigOn('full-access')
+  const applied: string[] = []
+  current.adapter.applyPermissionMode = async ({ mode }) => {
+    applied.push(mode)
+  }
+  const running = await current.workingSend()
+  const sent = current.send('Ask first', 'queue-if-active', {
+    targetSelection: { agent: 'claude', permissionMode: 'ask' }
+  })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await current.settleAccepted(running, 'running')
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+  expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+  expect(applied).toEqual(['ask'])
+})
+
+it("sends a card picked for another agent now with its composed options, since Send now doesn't switch", async () => {
+  const current = await switchingRig()
+  const running = await current.workingSend()
+  const queued = await current.send('For Codex', 'queue-if-active', {
+    carried: { model: 'claude-opus-4-8' },
+    targetSelection: { agent: 'codex', options: { model: 'gpt-6.1-sol' } }
+  }).result
+  if (!queued.ok || !('queued' in queued.value)) {
+    throw new Error('expected the pick to queue')
+  }
+  expect(await current.stop()).toMatchObject({ ok: true })
+  const before = current.dispatch.mock.calls.length
+  expect(await current.sendNow(queued.value.queued.messageId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).not.toBe('gpt-6.1-sol')
+  expect(running).toBeDefined()
+})

@@ -1,4 +1,5 @@
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
+import { applyStructuredAgentSessionPermissionPick } from '../options/structured-agent-session-live-permission'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -32,11 +33,19 @@ export async function stageQueuedStructuredAgentSessionTarget(
       record.permissionMode
     )
     if (target.permissionMode && narrowed && narrowed !== record.permissionMode) {
+      const fence = structuredAgentSessionConversationFence(context.deps.store, sessionId)
       await context.deps.store.replaceSessionOptions({
         sessionId,
-        fence: structuredAgentSessionConversationFence(context.deps.store, sessionId),
+        fence,
         permissionMode: narrowed,
         now: context.now()
+      })
+      // A kept agent narrows now too, as a pick in the permission menu does, before this card runs.
+      applyStructuredAgentSessionPermissionPick(context, {
+        sessionId,
+        fence,
+        publish: () => context.publishWorkChanged(sessionId),
+        logger: context.deps.logger
       })
     }
     return false
