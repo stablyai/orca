@@ -1,8 +1,8 @@
 import type { Bot } from '../../shared/bot-types'
 import { nativeChatIdleStopMs } from '../../shared/native-chat/settings/native-chat-idle-stop'
+import { ORCAD_WSL_HOST_ENV } from '../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { configureKeptToolGrants } from '../bots/tool-relay/kept-tool-grants'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import { isWslHostOrcadProcess } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { trackManagedProviderRelayOwnership } from './provider-relay-ownership'
 import { installProviderRelayRoute } from './provider-relay-route'
 
@@ -34,7 +34,7 @@ export function installHostDaemonProviderRelayRoute(
   host: HostDaemonProviderRelayRouteOptions
 ): boolean {
   const platform = host.platform ?? process.platform
-  const isWslHost = host.isWslHost ?? isWslHostOrcadProcess
+  const isWslHost = host.isWslHost ?? (() => process.env[ORCAD_WSL_HOST_ENV] === '1')
   if (platform === 'win32' || isWslHost()) {
     return false
   }

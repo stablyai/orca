@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { keptGrantOwnerFolders } from '../bots/tool-relay/kept-tool-grants'
+import { ToolRelayFronts } from '../bots/tool-relay/bot-tool-relay-fronts'
+import { NewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import {
   getDaemonPidPath,
@@ -30,15 +32,18 @@ import {
   TerminalUpdateAdmissionClosedError
 } from '../runtime/terminal/stop/terminal-update-admission'
 import {
+  beginProviderRelayQuit,
   detachProviderRelayForQuit,
   installProviderRelayRoute,
   installProviderRelayRunGate,
   launchRelayedProviderProcess,
   providerRelayDetachesSettled,
+  providerRelayHandedOffAtQuit,
   providerRelayRunLiveness,
   registerReattachableProviderRelayAgent,
   trackProviderRelayQuitWork
 } from './app-provider-relays'
+import { quitKeepsStructuredAgent } from '../native-chat/agent-session-wire/termination/structured-agent-session-quit-keeps-agent'
 import { installHostDaemonProviderRelayRoute } from './host-daemon-provider-relay-route'
 import { tracksProviderRelayOwnership } from './provider-relay-ownership'
 import { providerRelayRoute } from './provider-relay-route'
@@ -197,7 +202,7 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
     const tokenPath = getDaemonTokenPath(runtimeDir, PROTOCOL_VERSION)
     const pidPath = getDaemonPidPath(runtimeDir, PROTOCOL_VERSION)
     const launchNonce = randomUUID()
-    const startedAtMs = Math.round(Date.now() - process.uptime() * 1000)
+    const startedAtMs = 1_700_000_000_000
     const server = new DaemonRelayServer({
       socketPath,
       tokenPath,
@@ -350,5 +355,84 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
 
     const all = await providerRelayRoute()!.all()
     expect(all).toContain(disconnectedClient)
+
+    // ToolRelayFronts.serveAll() skips NewerDaemonRelayClient without connecting or watching it.
+    const newerClient = new NewerDaemonRelayClient({
+      socketPath: '/tmp/nonexistent-newer-daemon-2.sock',
+      tokenPath: '/tmp/nonexistent-newer-daemon-2.token',
+      protocolVersion: PROTOCOL_VERSION + 1
+    })
+    clients.push(newerClient)
+    installProviderRelayRoute({
+      current: async () => null,
+      all: async () => [newerClient],
+      appVersion: '1.4.290',
+      idleStopMs: () => null
+    })
+    const fronts = new ToolRelayFronts(
+      () => {},
+      () => {},
+      () => {},
+      () => {}
+    )
+    await fronts.serveAll()
+    expect(fronts.watchedCount).toBe(0)
+    fronts.close()
+  })
+
+  it('preserves quit handback classification when the daemon stream drops after beginProviderRelayQuit', async () => {
+    const userData = await mkdtemp(join(os.tmpdir(), 'orca-host-quit-drop-'))
+    tempDirs.push(userData)
+    installTestAppEnv(userData)
+
+    const runtimeDir = daemonRuntimeDirFor(userData)
+    await mkdir(runtimeDir, { recursive: true, mode: 0o700 })
+    const socketPath = getDaemonSocketPath(runtimeDir, PROTOCOL_VERSION)
+    const tokenPath = getDaemonTokenPath(runtimeDir, PROTOCOL_VERSION)
+    const pidPath = getDaemonPidPath(runtimeDir, PROTOCOL_VERSION)
+    const server = new DaemonRelayServer({
+      socketPath,
+      tokenPath,
+      pidPath,
+      launchNonce: randomUUID(),
+      startedAtMs: 1_700_000_000_000,
+      protocolVersion: PROTOCOL_VERSION
+    })
+    servers.push(server)
+    await server.start()
+
+    const client = new DaemonClient({ socketPath, tokenPath, protocolVersion: PROTOCOL_VERSION })
+    clients.push(client)
+    await client.ensureConnectedWithin(5_000)
+    installDaemonProvider(null, makeFakeProvider(client))
+    registerReattachableProviderRelayAgent(TEST_AGENT, { provider: TEST_PROVIDER })
+
+    installHostDaemonProviderRelayRoute({
+      daemonReady: () => Promise.resolve(),
+      appVersion: '1.4.290',
+      settings: () => ({}),
+      bots: () => [],
+      platform: 'linux',
+      isWslHost: () => false
+    })
+
+    const chatKey = `quit-drop-${randomUUID()}`
+    const launched = await launchRelayedProviderProcess(
+      { command: process.execPath, args: ['-e', ECHO_AGENT_SCRIPT], cwd: userData },
+      { chatKey, markers: TEST_MARKERS, durable: async () => true }
+    )
+    expect(launched).not.toBeNull()
+    await readNextLine(launched!.child, (line) => line.includes('"ready"'))
+
+    // Quit begins, then the daemon stream drops before chat eviction runs.
+    beginProviderRelayQuit()
+    client.disconnect()
+
+    expect(launched!.child.handedOff).toBe(true)
+    expect(providerRelayHandedOffAtQuit(chatKey)).toBe(true)
+    expect(quitKeepsStructuredAgent(chatKey, { phase: 'ready', close: null })).toBe(true)
+
+    // Cleanly stop the server so its child agent does not linger.
+    await server.shutdown()
   })
 })
