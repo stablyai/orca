@@ -22,14 +22,8 @@ export type HookHttpRequest = {
   statusGeneration: number
 }
 
-export type HookHttpReply = {
-  status: number
-  json?: string
-  retry?: true
-}
-
 export type HookHttpResponse = {
-  end: (reply: HookHttpReply, confirm?: boolean) => Promise<boolean>
+  end: (status: number, json?: string, confirm?: boolean) => Promise<boolean>
   onClose: (listener: (delivered: boolean) => void) => void
   setTimeout: (ms: number) => void
 }
@@ -37,24 +31,31 @@ export type HookHttpResponse = {
 export type HookHttpRequestHandler = (
   request: HookHttpRequest,
   response: HookHttpResponse
-) => Promise<void>
+) => Promise<unknown>
 
-export function createHookHttpServer(options: {
-  token: string
-  isCurrent: () => boolean
-  statusGeneration: () => number
+export type HookHttpHandler = {
   onRequest: HookHttpRequestHandler
-  onTruncated: (source: AgentHookSource | null, error: HookRequestTruncatedError) => void
-}): ReturnType<typeof createServer> {
-  const receive = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  onTruncated: (
+    source: AgentHookSource | null,
+    error: HookRequestTruncatedError,
+    count?: number
+  ) => void
+}
+
+export function createHookHttpServer(
+  options: HookHttpHandler & {
+    token: string
+    isCurrent: () => boolean
+    statusGeneration: () => number
+  }
+): ReturnType<typeof createServer> {
+  const receive = async (req: IncomingMessage, res: ServerResponse): Promise<unknown> => {
     const response = asHookResponse(req, res)
     if (req.method !== 'POST') {
-      await response.end({ status: 404 })
-      return
+      return response.end(404)
     }
     if (!isMatchingAgentHookToken(req.headers['x-orca-agent-hook-token'], options.token)) {
-      await response.end({ status: 403 })
-      return
+      return response.end(403)
     }
     const statusGeneration = options.statusGeneration()
     let slowloris = false
@@ -67,22 +68,21 @@ export function createHookHttpServer(options: {
       pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
       const body = await readRequestBody(req)
       if (!options.isCurrent()) {
-        await response.end({ status: 204 })
-        return
+        return response.end(204)
       }
-      await options.onRequest({ pathname, headers: req.headers, body, statusGeneration }, response)
+      return await options.onRequest(
+        { pathname, headers: req.headers, body, statusGeneration },
+        response
+      )
     } catch (error) {
       const externalTruncation = isHookRequestTruncatedError(error) && !slowloris
       if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
-        await response.end(
-          externalTruncation ? { status: 503 } : { status: 200, json: '{"allowed":false}' }
-        )
-        return
+        return externalTruncation ? response.end(503) : response.end(200, '{"allowed":false}')
       }
       if (externalTruncation) {
         options.onTruncated(resolveHookSource(pathname) ?? null, error)
       }
-      await response.end({ status: 204 })
+      return response.end(204)
     }
   }
   return createServer((req, res) => void receive(req, res))
@@ -90,7 +90,7 @@ export function createHookHttpServer(options: {
 
 function asHookResponse(req: IncomingMessage, res: ServerResponse): HookHttpResponse {
   return {
-    end({ status, json, retry }, confirm) {
+    end(status, json, confirm) {
       if (res.writableEnded || res.destroyed) {
         return Promise.resolve(false)
       }
@@ -100,14 +100,7 @@ function asHookResponse(req: IncomingMessage, res: ServerResponse): HookHttpResp
             res.once('close', () => resolve(res.writableFinished))
           })
         : Promise.resolve(true)
-      res.writeHead(
-        status,
-        retry
-          ? { 'retry-after': '1', connection: 'close' }
-          : json === undefined
-            ? undefined
-            : { 'content-type': 'application/json' }
-      )
+      res.writeHead(status, json === undefined ? undefined : { 'content-type': 'application/json' })
       res.end(json)
       return delivery
     },

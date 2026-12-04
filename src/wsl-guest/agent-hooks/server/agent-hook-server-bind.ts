@@ -13,17 +13,8 @@ export async function bindRelayHookServer(options: {
     const server = createServer(options.handleRequest)
     options.setServer(server)
     try {
-      await listenForAgentHooks(
-        server,
-        port,
-        options.isCurrent,
-        () => {
-          const address = server.address()
-          if (address && typeof address === 'object') {
-            options.setPort(address.port)
-          }
-        },
-        (error) => process.stderr.write(`[relay-hook-server] server error: ${error.message}\n`)
+      await listenForAgentHooks(server, port, options.isCurrent, options.setPort, (error) =>
+        process.stderr.write(`[relay-hook-server] server error: ${error.message}\n`)
       )
     } catch (error) {
       options.setServer(null)

@@ -20,7 +20,7 @@ it('publishes a bound port that accepts hooks through shutdown', async () => {
         port1.postMessage({
           type: 'reply',
           id: event.id,
-          reply: { status: 204 },
+          status: 204,
           confirm: false
         } satisfies HookIngressInput)
       }
@@ -55,7 +55,7 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
   let droppedTools = 0
   let draining = false
   const acknowledge = (id: number) => {
-    send({ type: 'reply', id, reply: { status: 204 }, confirm: false })
+    send({ type: 'reply', id, status: 204, confirm: false })
     send({ type: 'handled', id })
   }
   try {

@@ -6,10 +6,7 @@ import {
   BACKGROUND_WORKER_RESUMED_CHANNEL,
   BACKGROUND_WORKER_RETRY_CHANNEL
 } from '../../shared/background-worker/background-worker-pause-channels'
-import {
-  HOOK_INGRESS_HOST_NAME,
-  HOOK_INGRESS_RELAY_CREDIT_BYTES
-} from '../agent-hooks/ingress/hook-ingress-protocol'
+import { HOOK_INGRESS_HOST_NAME } from '../agent-hooks/ingress/hook-ingress-protocol'
 import { setHookIngressSpawner } from '../agent-hooks/ingress/hosted-hook-ingress'
 import { UtilityWorkerHost } from '../utility-worker-host/utility-worker-host'
 import {
@@ -61,7 +58,7 @@ export function installElectronHookIngressHost(): void {
     ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
     undefined,
     undefined,
-    HOOK_INGRESS_RELAY_CREDIT_BYTES,
+    undefined,
     ['--no-periodic-heap-samples']
   )
   setHookIngressSpawner((workerData) =>

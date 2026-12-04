@@ -41,7 +41,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'agent-identity-worker-entry': resolve(
     'src/main/agent-hooks/identity/agent-identity-worker-entry.ts'
   ),
-  'hook-ingress-worker-entry': resolve('src/main/agent-hooks/ingress/hook-ingress-worker-entry.ts'),
+  'hook-ingress-worker-entry': resolve(
+    'src/main/agent-hooks/ingress/hook-ingress-worker-server.ts'
+  ),
   'bots-db-worker-entry': resolve('src/main/bots/db-worker/bots-db-worker-entry.ts'),
   'orchestration-reader-entry': resolve(
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts'

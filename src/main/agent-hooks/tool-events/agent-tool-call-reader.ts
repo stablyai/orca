@@ -11,7 +11,7 @@ import {
 } from '../../../shared/agent-hook-listener/providers/copilot/copilot-tool-fields'
 import type { agentToolAfterHookPayloadSchema } from '../../../shared/plugins/events/plugin-hook-payloads'
 
-const BEFORE_EVENTS = new Set([
+export const TOOL_HOOK_BEFORE_EVENTS = new Set([
   'pre_tool_use',
   'before_tool',
   'pre_tool',
@@ -21,7 +21,7 @@ const BEFORE_EVENTS = new Set([
   'before_mcpexecution',
   'tool.call'
 ])
-const AFTER_EVENTS = new Set([
+export const TOOL_HOOK_AFTER_EVENTS = new Set([
   'post_tool_use',
   'post_tool_use_failure',
   'after_tool',
@@ -116,26 +116,6 @@ function readToolFields(
   }
 }
 
-function readHookToolEvent(source: AgentHookSource, name: unknown, hook: Record<string, unknown>) {
-  const eventName = normalizeHookEventName(
-    source === 'copilot' ? normalizeCopilotEventName(resolveCopilotEventName(name, hook)) : name
-  )
-  const phase = BEFORE_EVENTS.has(eventName)
-    ? 'before'
-    : AFTER_EVENTS.has(eventName)
-      ? 'after'
-      : null
-  return { eventName, phase } as const
-}
-
-export function hookToolEventPhase(
-  source: AgentHookSource,
-  name: unknown,
-  hook: Record<string, unknown>
-) {
-  return readHookToolEvent(source, name, hook).phase
-}
-
 /** The tool call an accepted hook post reports, across agents' field names; null otherwise. */
 export function readAgentToolCall(
   source: AgentHookSource,
@@ -153,7 +133,16 @@ export function readAgentToolCall(
     return null
   }
   // Status ingestion already resolved the event; Copilot may only imply it from the payload.
-  const { eventName, phase } = readHookToolEvent(source, owner.hookEventName, hook)
+  const eventName = normalizeHookEventName(
+    source === 'copilot'
+      ? normalizeCopilotEventName(resolveCopilotEventName(owner.hookEventName, hook))
+      : owner.hookEventName
+  )
+  const phase = TOOL_HOOK_BEFORE_EVENTS.has(eventName)
+    ? 'before'
+    : TOOL_HOOK_AFTER_EVENTS.has(eventName)
+      ? 'after'
+      : null
   const { tool, input, output } = readToolFields(source, eventName, hook)
   if (!phase || !tool) {
     return null

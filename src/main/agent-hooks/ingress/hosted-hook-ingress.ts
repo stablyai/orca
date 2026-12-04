@@ -1,13 +1,6 @@
 import type { HostedWorkerThread } from '../../utility-worker-host/utility-worker-host-protocol'
-import { listenForAgentHooks } from '../../../shared/agent-hook-listener/transport/agent-hook-startup'
-import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/agent-launch/startup/opencode-startup-prompt'
 import { HookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import {
-  createHookHttpServer,
-  type HookHttpRequestHandler,
-  type HookHttpResponse
-} from './hook-http-request'
+import type { HookHttpHandler, HookHttpResponse } from './hook-http-request'
 import {
   HOOK_INGRESS_REQUEST_CEILING_MS,
   type HookIngressInput,
@@ -25,14 +18,6 @@ export type HookIngressServer = {
   setStatusGeneration?: (generation: number) => void
 }
 type SpawnHookIngress = (start: HookIngressStart) => HostedWorkerThread
-type Handler = {
-  onRequest: HookHttpRequestHandler
-  onTruncated: (
-    source: AgentHookSource | null,
-    error: HookRequestTruncatedError,
-    count?: number
-  ) => void
-}
 let spawnHookIngress: SpawnHookIngress | undefined
 
 export function setHookIngressSpawner(spawn: SpawnHookIngress | undefined): void {
@@ -45,13 +30,18 @@ export function startHostedHookIngress({
   onLost,
   ...handler
 }: HookIngressStart &
-  Handler & {
+  HookHttpHandler & {
     onLost: (error: Error) => void
   }): (HookIngressServer & { port: Promise<number> }) | null {
   if (!spawnHookIngress) {
     return null
   }
-  const worker = spawnHookIngress({ token, generation })
+  let worker: HostedWorkerThread
+  try {
+    worker = spawnHookIngress({ token, generation })
+  } catch {
+    return null
+  }
   const pending = new Map<number, (delivered: boolean) => void>()
   const ready = Promise.withResolvers<number>()
   const exited = Promise.withResolvers<void>()
@@ -116,10 +106,7 @@ export function startHostedHookIngress({
     exited.resolve()
   })
   worker.on('error', lost)
-  worker.on('message', (message: HookIngressOutput, release?: () => void) => {
-    if (!active || message.type !== 'request') {
-      release?.()
-    }
+  worker.on('message', (message: HookIngressOutput) => {
     if (!active) {
       return
     }
@@ -154,42 +141,34 @@ export function startHostedHookIngress({
       case 'request': {
         const { id, request } = message
         let replied = false
-        let complete: ((delivered: boolean) => void) | undefined
-        let onClose: ((delivered: boolean) => void) | undefined
+        let delivery: PromiseWithResolvers<boolean> | undefined
+        const closeListeners: ((delivered: boolean) => void)[] = []
         const finish = (delivered: boolean): void => {
           if (pending.delete(id)) {
             clearTimeout(deadline)
-            complete?.(delivered)
-            onClose?.(delivered)
+            delivery?.resolve(delivered)
+            closeListeners.forEach((listener) => listener(delivered))
           }
         }
         const deadline = setTimeout(() => finish(false), HOOK_INGRESS_REQUEST_CEILING_MS)
         deadline.unref()
         pending.set(id, finish)
         const response: HookHttpResponse = {
-          async end(reply, confirm = false) {
+          async end(status, json, confirm = false) {
             if (replied || !pending.has(id)) {
               return false
             }
             replied = true
-            const sent = send({ type: 'reply', id, reply, confirm })
-            if (sent && confirm) {
-              return new Promise((resolve) => {
-                complete = resolve
-              })
+            delivery = confirm ? Promise.withResolvers<boolean>() : undefined
+            const sent = send({ type: 'reply', id, status, json, confirm })
+            if (!sent || !confirm) {
+              finish(sent)
             }
-            finish(sent)
-            return sent
+            return delivery?.promise ?? sent
           },
           onClose(listener) {
             if (pending.has(id)) {
-              const previous = onClose
-              onClose = previous
-                ? (delivered) => {
-                    previous(delivered)
-                    listener(delivered)
-                  }
-                : listener
+              closeListeners.push(listener)
             } else {
               listener(false)
             }
@@ -198,19 +177,7 @@ export function startHostedHookIngress({
             send({ type: 'timeout', id, ms })
           }
         }
-        void handler
-          .onRequest(request, response)
-          .catch(() =>
-            response.end(
-              request.pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH
-                ? { status: 200, json: '{"allowed":false}' }
-                : { status: 204 }
-            )
-          )
-          .finally(() => {
-            release?.()
-            send({ type: 'handled', id })
-          })
+        void handler.onRequest(request, response).finally(() => send({ type: 'handled', id }))
         break
       }
     }
@@ -231,65 +198,4 @@ export function startHostedHookIngress({
       send({ type: 'generation', generation })
     }
   }
-}
-
-export async function openHookIngress(
-  options: Handler & {
-    token: string
-    isCurrent: () => boolean
-    statusGeneration: () => number
-    onBound: (port: number) => void
-    onFallbackError: (error: unknown) => void
-    setServer: (server: HookIngressServer) => void
-  }
-): Promise<void> {
-  const bindLocal = async (port = 0): Promise<void> => {
-    if (!options.isCurrent()) {
-      return
-    }
-    const server = createHookHttpServer(options)
-    options.setServer(server)
-    await listenForAgentHooks(
-      server,
-      port,
-      options.isCurrent,
-      () => {
-        const address = server.address()
-        if (address && typeof address === 'object') {
-          options.onBound(address.port)
-        }
-      },
-      (error) => console.error('[agent-hooks] server error', error)
-    )
-  }
-  let port = 0
-  try {
-    const hosted = startHostedHookIngress({
-      ...options,
-      generation: options.statusGeneration(),
-      onLost: (error) => {
-        console.warn('[agent-hooks] ingress host lost, restoring local listener', error)
-        void bindLocal(port)
-          .catch(() => bindLocal())
-          .catch((fallback: unknown) => {
-            if (options.isCurrent()) {
-              options.onFallbackError(fallback)
-            }
-          })
-      }
-    })
-    if (hosted) {
-      options.setServer(hosted)
-      port = await hosted.port
-      if (options.isCurrent() && hosted.listening) {
-        options.onBound(port)
-      }
-      return
-    }
-  } catch (error) {
-    if (options.isCurrent()) {
-      console.warn('[agent-hooks] ingress host unavailable', error)
-    }
-  }
-  await bindLocal()
 }

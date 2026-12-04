@@ -63,7 +63,7 @@ export function openClaudePermissionHookChannel(
     }
     replied = true
     clearTimeout(budget)
-    return response.end({ status: 200, json: claudePermissionReply(verdict) }, true)
+    return response.end(200, claudePermissionReply(verdict), true)
   }
   // The body is read; the budget, not the slowloris cap, bounds the rest.
   response.setTimeout(budgetMs + 5_000)

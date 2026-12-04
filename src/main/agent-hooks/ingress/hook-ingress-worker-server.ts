@@ -1,15 +1,21 @@
-import type { MessagePort } from 'node:worker_threads'
+import { parentPort, workerData, type MessagePort } from 'node:worker_threads'
+import { listenForAgentHooks } from '../../../shared/agent-hook-listener/transport/agent-hook-startup'
 import {
   CLAUDE_STATUSLINE_PATHNAME,
   readClaudeStatusLineForm,
   readClaudeStatusLineRateLimits
 } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { readClaudeStatusLineModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-statusline-model'
-import { listenForAgentHooks } from '../../../shared/agent-hook-listener/transport/agent-hook-startup'
-import { readFirstString } from '../../../shared/agent-hook-listener/interactive-tool'
+import {
+  parseJsonObjectString,
+  readFirstString
+} from '../../../shared/agent-hook-listener/interactive-tool'
 import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
-import { parseAgentHookJson } from '../../../shared/agent-hook-listener/request-body'
-import { hookToolEventPhase } from '../tool-events/agent-tool-call-reader'
+import {
+  TOOL_HOOK_BEFORE_EVENTS,
+  TOOL_HOOK_AFTER_EVENTS
+} from '../tool-events/agent-tool-call-reader'
+import { normalizeHookEventName } from '../../../shared/agent-hook-listener/provider-event-names'
 import {
   createHookHttpServer,
   type HookHttpRequest,
@@ -27,14 +33,13 @@ const MAX_CONNECTIONS = 64
 const MAX_PENDING = 32
 const MAX_IN_FLIGHT = 8
 const MAX_PENDING_TOOLS = 8
-const BUSY = { status: 503, retry: true } as const
 const EVENT_FIELDS = ['hook_event_name', 'hookEventName', 'hook_type', 'hookType']
 
 type Pending = {
   request?: HookHttpRequest
   response: HookHttpResponse
   done: (delivered: boolean) => void
-  suppressClose: () => void
+  replied: boolean
 }
 
 function snapshotKey(request: HookHttpRequest): string | undefined {
@@ -65,25 +70,14 @@ function isTool(request: HookHttpRequest): boolean {
   if (!source || request.headers['x-orca-hook-decision'] || !body || typeof body !== 'object') {
     return false
   }
-  try {
-    let payload = 'payload' in body ? body.payload : body
-    if (typeof payload === 'string') {
-      payload = parseAgentHookJson(payload)
-    }
-    const fields = body as Record<string, unknown>
-    return (
-      !!payload &&
-      typeof payload === 'object' &&
-      hookToolEventPhase(
-        source,
-        readFirstString(fields, EVENT_FIELDS) ??
-          readFirstString(payload as Record<string, unknown>, EVENT_FIELDS),
-        payload as Record<string, unknown>
-      ) !== null
-    )
-  } catch {
-    return false
-  }
+  const fields = body as Record<string, unknown>
+  const payload =
+    typeof fields.payload === 'string' ? parseJsonObjectString(fields.payload) : fields.payload
+  const nested = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+  const name = normalizeHookEventName(
+    readFirstString(fields, EVENT_FIELDS) ?? readFirstString(nested, EVENT_FIELDS)
+  )
+  return TOOL_HOOK_BEFORE_EVENTS.has(name) || TOOL_HOOK_AFTER_EVENTS.has(name)
 }
 
 export function serveHookIngress(port: MessagePort, start: HookIngressStart): void {
@@ -153,33 +147,34 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
           droppedTools += 1
           report()
         }
-        await response.end(BUSY)
+        await response.end(503)
         return
       }
       if (old) {
         const replaced = pending.get(old.id)
         replaced?.done(false)
-        void replaced?.response.end({ status: 204 })
+        void replaced?.response.end(204)
       }
       const keepWhenClosed =
         !request.headers['x-orca-hook-decision'] &&
         (request.pathname === CLAUDE_STATUSLINE_PATHNAME ||
           Boolean(resolveHookSource(request.pathname)))
-      let replied = false
       const done = (delivered: boolean): void => {
-        if (pending.delete(requestId)) {
+        const slot = pending.get(requestId)
+        if (slot) {
+          pending.delete(requestId)
           clearTimeout(deadline)
           if (queued.get(key)?.id === requestId) {
             queued.delete(key)
             toolCount -= Number(tool)
-          } else if (!replied) {
+          } else if (!slot.replied) {
             send({ type: 'closed', id: requestId, delivered })
           }
         }
       }
       const deadline = setTimeout(() => {
         done(false)
-        void response.end(BUSY)
+        void response.end(503)
       }, HOOK_INGRESS_REQUEST_CEILING_MS)
       deadline.unref()
       // The body is complete; the bounded queue owns this reply until its deadline.
@@ -188,9 +183,7 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
         response,
         request,
         done,
-        suppressClose: () => {
-          replied = true
-        }
+        replied: false
       })
       queued.set(key, { id: requestId, tool })
       toolCount += Number(tool)
@@ -219,7 +212,7 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
         stopping = true
         for (const { id: queuedId } of queued.values()) {
           const slot = pending.get(queuedId)
-          void slot?.response.end(BUSY)
+          void slot?.response.end(503)
           slot?.done(false)
         }
         server.close(() => port.close())
@@ -242,24 +235,21 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
     if (message.type === 'timeout') {
       slot?.response.setTimeout(message.ms)
     } else if (slot) {
-      if (!message.confirm) {
-        slot.suppressClose()
-      }
-      void slot.response.end(message.reply, message.confirm).then(slot.done)
+      slot.replied = !message.confirm
+      void slot.response.end(message.status, message.json, message.confirm).then(slot.done)
     }
   })
   void listenForAgentHooks(
     server,
     0,
     () => true,
-    () => {
-      const address = server.address()
-      if (address && typeof address === 'object') {
-        send({ type: 'listening', port: address.port })
-      }
-    },
+    (port) => send({ type: 'listening', port }),
     (error) => send({ type: 'failed', reason: error.message })
   ).catch((error: unknown) => {
     send({ type: 'failed', reason: error instanceof Error ? error.message : String(error) })
   })
+}
+
+if (parentPort && typeof workerData?.token === 'string') {
+  serveHookIngress(parentPort, workerData as HookIngressStart)
 }

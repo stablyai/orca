@@ -1,4 +1,7 @@
-import { AgentHookStartup } from '../../../shared/agent-hook-listener/transport/agent-hook-startup'
+import {
+  AgentHookStartup,
+  listenForAgentHooks
+} from '../../../shared/agent-hook-listener/transport/agent-hook-startup'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 
@@ -17,10 +20,12 @@ import { AgentHookServerClaudeStatusLineModel } from './server-claude-statusline
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/agent-launch/startup/opencode-startup-prompt'
 import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
-import type { HookHttpRequestHandler } from '../ingress/hook-http-request'
-import { openHookIngress } from '../ingress/hosted-hook-ingress'
-import type { HookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import {
+  createHookHttpServer,
+  type HookHttpHandler,
+  type HookHttpRequestHandler
+} from '../ingress/hook-http-request'
+import { startHostedHookIngress } from '../ingress/hosted-hook-ingress'
 
 import type { HookServerStartOptions, NormalizedLocalHook } from './server-types'
 
@@ -67,98 +72,91 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
       { pathname, headers, body, statusGeneration },
       response
     ) => {
-      if (!isCurrent()) {
-        await response.end({ status: 204 })
-        return
-      }
-      if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
-        const claim = this.onStartupPromptClaim?.(body)
-        await response.end({
-          status: 200,
-          json: JSON.stringify({
-            allowed: claim === true,
-            ...(claim === 'pending' ? { pending: true } : {})
-          })
-        })
-        return
-      }
-      const isStatusCurrent = () =>
-        isCurrent() && this.statusHooksEnabled && this.statusHookGeneration === statusGeneration
-      if (!isStatusCurrent()) {
-        await response.end({ status: 404 })
-        return
-      }
-      if (pathname === CLAUDE_AGENT_VIEW_PATH) {
-        const { durable, observed, ...reply } = this.claudeAgentViews.receive(body, {
-          sameMachine: this.claudeViewMayGoQuiet(body)
-        })
-        // Acknowledge only after saving so a quit cannot strand an idle Claude.
-        const saved = (durable || observed) && (await this.claudeAgentViews.saved())
-        await response.end({
-          status: 200,
-          json: JSON.stringify(saved ? { ...reply, durable, observed } : reply)
-        })
-        return
-      }
-      await this.initializeStatusHookOwner()
-      if (!isStatusCurrent()) {
-        await response.end({ status: 404 })
-        return
-      }
-      if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
-        const form = readClaudeStatusLineForm(body)
-        if (form) {
-          const statusLineEvent = readClaudeStatusLineRateLimits(form)
-          if (statusLineEvent) {
-            this.onClaudeStatusLine?.(statusLineEvent)
-          }
-          const modelReport = readClaudeStatusLineModel(form)
-          if (modelReport) {
-            this.applyClaudeStatusLineModel(modelReport)
-          }
-        }
-        await response.end({ status: 204 })
-        return
-      }
-      const source = resolveHookSource(pathname)
-      if (!source) {
-        await response.end({ status: 404 })
-        return
-      }
-      const hookBody = readWindowsHookAgentProcess(mergeAgentHookRequestHeaders(body, headers))
-      trackEmptyPaneKeyHook(hookBody, this.attributionDiagnostics)
-      const aliasedBody = this.normalizeHookBodyPaneKeyAlias(hookBody)
-      if (await this.ingestTmuxHook(source, aliasedBody)) {
-        await response.end({ status: 204 })
-        return
-      }
-      await this.checkHookOwner(source, aliasedBody)
-      // Rollout/transcript reads stay off main: Windows AV can hold an open (#43539, #55044).
-      const prefetch = await this.hookTranscriptPrefetch.prefetchLive(
-        this.state,
-        source,
-        aliasedBody
-      )
-      let toolCallOwner: NormalizedLocalHook['event'] = null
       try {
-        if (!isStatusCurrent()) {
-          await response.end({ status: 204 })
-          return
+        if (!isCurrent()) {
+          return response.end(204)
         }
-        toolCallOwner = prefetch
-          ? prefetch.run(() => this.ingestLocalHook(source, aliasedBody))
-          : this.ingestLocalHook(source, aliasedBody)
-      } finally {
-        prefetch?.release()
+        if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
+          const claim = this.onStartupPromptClaim?.(body)
+          return response.end(
+            200,
+            JSON.stringify({
+              allowed: claim === true,
+              ...(claim === 'pending' ? { pending: true } : {})
+            })
+          )
+        }
+        const isStatusCurrent = () =>
+          isCurrent() && this.statusHooksEnabled && this.statusHookGeneration === statusGeneration
+        if (!isStatusCurrent()) {
+          return response.end(404)
+        }
+        if (pathname === CLAUDE_AGENT_VIEW_PATH) {
+          const { durable, observed, ...reply } = this.claudeAgentViews.receive(body, {
+            sameMachine: this.claudeViewMayGoQuiet(body)
+          })
+          // Acknowledged only once saved, so a quit before the save cannot strand an idle Claude;
+          // without the flag the mod registers again and keeps checking in.
+          const saved = (durable || observed) && (await this.claudeAgentViews.saved())
+          return response.end(200, JSON.stringify(saved ? { ...reply, durable, observed } : reply))
+        }
+        await this.initializeStatusHookOwner()
+        if (!isStatusCurrent()) {
+          return response.end(404)
+        }
+        if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
+          const form = readClaudeStatusLineForm(body)
+          if (form) {
+            const statusLineEvent = readClaudeStatusLineRateLimits(form)
+            if (statusLineEvent) {
+              this.onClaudeStatusLine?.(statusLineEvent)
+            }
+            const modelReport = readClaudeStatusLineModel(form)
+            if (modelReport) {
+              this.applyClaudeStatusLineModel(modelReport)
+            }
+          }
+          return response.end(204)
+        }
+        const source = resolveHookSource(pathname)
+        if (!source) {
+          return response.end(404)
+        }
+        const hookBody = readWindowsHookAgentProcess(mergeAgentHookRequestHeaders(body, headers))
+        trackEmptyPaneKeyHook(hookBody, this.attributionDiagnostics)
+        const aliasedBody = this.normalizeHookBodyPaneKeyAlias(hookBody)
+        if (await this.ingestTmuxHook(source, aliasedBody)) {
+          return response.end(204)
+        }
+        await this.checkHookOwner(source, aliasedBody)
+        // Why: rollout/transcript reads stay off the main thread; a slow AV open on Windows froze the window (#43539, #55044).
+        const prefetch = await this.hookTranscriptPrefetch.prefetchLive(
+          this.state,
+          source,
+          aliasedBody
+        )
+        let toolCallOwner: NormalizedLocalHook['event'] = null
+        try {
+          if (!isStatusCurrent()) {
+            return response.end(204)
+          }
+          toolCallOwner = prefetch
+            ? prefetch.run(() => this.ingestLocalHook(source, aliasedBody))
+            : this.ingestLocalHook(source, aliasedBody)
+        } finally {
+          prefetch?.release()
+        }
+        await this.respondToHook(response, headers, source, aliasedBody, toolCallOwner)
+      } catch {
+        // Malformed hooks must not block the agent.
+        if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
+          return response.end(200, '{"allowed":false}')
+        }
+        return response.end(204)
       }
-      await this.respondToHook(response, headers, source, aliasedBody, toolCallOwner)
     }
-    const onTruncated = (
-      source: AgentHookSource | null,
-      error: HookRequestTruncatedError
-    ): void => {
-      this.transportInterference.record({ source, error })
-    }
+    const onTruncated: HookHttpHandler['onTruncated'] = (source, error, observations) =>
+      this.transportInterference.record({ source, error, observations })
     const publish = (port: number): void => {
       if (this.port !== port) {
         this.endpointFileWritten = false
@@ -168,6 +166,52 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
       this.maybeWriteEndpointFile()
       this.scheduleReplayTranscriptPolls()
     }
+    const bindLocal = async (port = 0): Promise<void> => {
+      if (!isCurrent()) {
+        return
+      }
+      const server = (this.server = createHookHttpServer({
+        token: this.token,
+        isCurrent,
+        statusGeneration: () => this.statusHookGeneration,
+        onRequest: handleRequest,
+        onTruncated
+      }))
+      await listenForAgentHooks(server, port, isCurrent, publish, (error) =>
+        console.error('[agent-hooks] server error', error)
+      )
+    }
+    const recover = (error: Error): void => {
+      console.warn('[agent-hooks] ingress host lost, restoring local listener', error)
+      void bindLocal(this.port)
+        .catch(() => bindLocal())
+        .catch((fallback: unknown) => {
+          if (isCurrent()) {
+            this.rollbackTransportStart()
+            console.error('[agent-hooks] could not restore local listener', fallback)
+          }
+        })
+    }
+    const bindHosted = async (): Promise<void> => {
+      const hosted = startHostedHookIngress({
+        token: this.token,
+        generation: this.statusHookGeneration,
+        onRequest: handleRequest,
+        onTruncated,
+        onLost: recover
+      })
+      if (!hosted) {
+        return bindLocal()
+      }
+      this.server = hosted
+      const port = await hosted.port.catch(() => undefined)
+      if (port === undefined) {
+        return bindLocal()
+      }
+      if (isCurrent() && hosted.listening) {
+        publish(port)
+      }
+    }
     // Held startup has no listener and never drains the spool before ingress is opened.
     const openIngress = async (): Promise<void> => {
       await (options?.holdIngress && this.statusHooksEnabled && this.initializeStatusHookOwner())
@@ -175,21 +219,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         return
       }
       try {
-        await openHookIngress({
-          token: this.token,
-          statusGeneration: () => this.statusHookGeneration,
-          isCurrent,
-          onRequest: handleRequest,
-          onTruncated,
-          onBound: publish,
-          onFallbackError: (error) => {
-            this.rollbackTransportStart()
-            console.error('[agent-hooks] could not restore local listener', error)
-          },
-          setServer: (server) => {
-            this.server = server
-          }
-        })
+        await bindHosted()
       } catch (error) {
         this.rollbackTransportStart()
         throw error

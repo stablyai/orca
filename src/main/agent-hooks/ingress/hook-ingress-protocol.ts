@@ -1,5 +1,5 @@
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import type { HookHttpReply, HookHttpRequest } from './hook-http-request'
+import type { HookHttpRequest } from './hook-http-request'
 
 export type HookIngressInput =
   | { type: 'shutdown' }
@@ -7,7 +7,7 @@ export type HookIngressInput =
   | { type: 'diagnosticsReceived' }
   | { type: 'generation'; generation: number }
   | { type: 'timeout'; id: number; ms: number }
-  | { type: 'reply'; id: number; reply: HookHttpReply; confirm: boolean }
+  | { type: 'reply'; id: number; status: number; json?: string; confirm: boolean }
 
 export type HookIngressOutput =
   | { type: 'listening'; port: number }
@@ -29,9 +29,6 @@ export type HookIngressStart = {
   token: string
   generation: number
 }
-
-// Limit serialized requests delivered to main while the listener continues accepting input.
-export const HOOK_INGRESS_RELAY_CREDIT_BYTES = 8 * 2 ** 20
 
 export const HOOK_INGRESS_HOST_NAME = 'Orca Hook Ingress'
 

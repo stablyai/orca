@@ -44,7 +44,7 @@ export function listenForAgentHooks(
   server: Server,
   port: number,
   isCurrent: () => boolean,
-  onBound: () => void,
+  onBound: (port: number) => void,
   onRuntimeError: (error: Error) => void
 ): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -69,7 +69,10 @@ export function listenForAgentHooks(
         return
       }
       server.on('error', onRuntimeError)
-      onBound()
+      const address = server.address()
+      if (address && typeof address === 'object') {
+        onBound(address.port)
+      }
       resolve()
     }
     server.once('close', onClosed)
