@@ -36,7 +36,8 @@ import { socketPairingRpcContext } from './runtime-rpc-socket-pairing-context'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
 import {
   effectiveStagedReplyCapabilities,
-  RuntimeRpcStagedReplies
+  RuntimeRpcStagedReplies,
+  type AdmittedRpcRequest
 } from './runtime-rpc-staged-replies'
 import type { OpenedBinaryChannel } from './runtime-binary-channels'
 import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
@@ -146,6 +147,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       callerScope: RpcCallerScope
       /** A teammate's view of another's workspace: its answers name the view where the Home is. */
       view?: PersonWorkspaceKey
+      /** Caller-read stager when admitted via `stagedReplies.admit(...)`. */
+      stager?: AdmittedRpcRequest['stager']
     },
     paired: Pick<
       RpcDispatchStreamingOptions,
@@ -175,7 +178,9 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       request.id,
       reply,
       (id, code, message) => this.buildError(id, code, message),
-      this.stagedReplies.stagerFor(caps, request.id, device.deviceId, abortRegistration?.signal)
+      device.stager
+        ? device.stager(caps, relayed, abortRegistration?.signal, ws)
+        : this.stagedReplies.stagerFor(caps, request.id, device.deviceId, abortRegistration?.signal)
     )
     const replyForRequest =
       request.method === 'status.get'

@@ -8,10 +8,11 @@ import {
 } from '../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
 import {
+  BOT_ITEMS_PR_WATCH_STEP,
   BOT_ITEMS_REASSIGN_STEP,
   ensureItemsAccountsColumn,
-  RESERVED_PREVIEW_STEP,
-  returnPreviewAccountsStep
+  returnPreviewAccountsStep,
+  SHARING_PREVIEW_CATCHUP_STEP
 } from './bot-items-accounts-column'
 import type {
   BotItemActor,
@@ -155,14 +156,13 @@ const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
   }
 ]
 
-/** New steps go here, from step 6: step 5 is reserved for a preview's files. */
-const BOT_ITEMS_STEPS_FROM_6: readonly SqliteMigration[] = [BOT_ITEMS_REASSIGN_STEP]
-
-/** Each step once, in order; exported so a test can build an older file. */
-export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] =
-  BOT_ITEMS_STEPS_FROM_6.length === 0
-    ? BOT_ITEMS_STEPS_THROUGH_4
-    : [...BOT_ITEMS_STEPS_THROUGH_4, RESERVED_PREVIEW_STEP, ...BOT_ITEMS_STEPS_FROM_6]
+/** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files. */
+export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
+  ...BOT_ITEMS_STEPS_THROUGH_4,
+  BOT_ITEMS_REASSIGN_STEP,
+  BOT_ITEMS_PR_WATCH_STEP,
+  SHARING_PREVIEW_CATCHUP_STEP
+]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
 // to the previous release. Cross-bot queries read live items of one status from the index alone.

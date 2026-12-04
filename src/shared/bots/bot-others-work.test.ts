@@ -70,7 +70,7 @@ it('lists every need but counts only the reader’s own', () => {
         automations: []
       },
       chatState: null,
-      waitingSideChats: [
+      waitingChats: [
         { sessionId: 'my-chat', title: 'Mine' },
         { sessionId: 'her-chat', title: 'Hers' }
       ]

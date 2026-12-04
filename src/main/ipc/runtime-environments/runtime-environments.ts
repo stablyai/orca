@@ -155,6 +155,7 @@ export function retireStateOfEndedSharedHosts(): Promise<void> {
 
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
+  readDesktopConnectorAccount: () => string | null,
   hostInitialization?: Promise<void>
 ): Promise<void> {
   stopPreferenceWatch?.()
@@ -182,6 +183,7 @@ export async function registerRuntimeEnvironmentHandlers(
   registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
+    readDesktopConnectorAccount,
     (environment, method, response) =>
       recordHostRepoCatalogAnswer(store, environment, method, response),
     store

@@ -163,11 +163,17 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
 
 export function registerRuntimeEnvironmentPassiveHandlers(
   getUserDataPath: () => string,
+  readDesktopConnectorAccount: () => string | null = () => null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
   settingsReader?: RemoteServerPolicySettingsReader
 ): void {
   registerPassiveStatusHandler(getUserDataPath)
-  registerPassiveCallHandler(getUserDataPath, recordAnswer, settingsReader)
+  registerPassiveCallHandler(
+    getUserDataPath,
+    readDesktopConnectorAccount,
+    recordAnswer,
+    settingsReader
+  )
 }
 
 function registerPassiveStatusHandler(getUserDataPath: () => string): void {
@@ -214,6 +220,7 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
 
 function registerPassiveCallHandler(
   getUserDataPath: () => string,
+  readDesktopConnectorAccount: () => string | null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
   settingsReader?: RemoteServerPolicySettingsReader
 ): void {
@@ -228,7 +235,8 @@ function registerPassiveCallHandler(
               getUserDataPath,
               recordAnswer,
               { ...args, method, params },
-              settingsReader
+              settingsReader,
+              readDesktopConnectorAccount
             )
           )
   )

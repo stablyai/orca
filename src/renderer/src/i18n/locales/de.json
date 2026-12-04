@@ -4118,9 +4118,6 @@
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Bestehenden Arbeitsbereich öffnen",
         "createMultiple": "Weitere erstellen",
-        "cbb47ee0dc": "Nur für lokale Git-Projekte verfügbar.",
-        "d861de981b": "Partieller Checkout",
-        "090cfedeb4": "Notiz schreiben",
         "f8728aa4f9": "Notiz",
         "0ee17638fe": "Name des Arbeitsbereichs",
         "2688050e4b": "Name",
@@ -4160,8 +4157,6 @@
         "chooseRunTarget": "Ziel auswählen",
         "noRunTargets": "Für dieses Projekt sind keine Ausführungsziele bereit.",
         "perWorkspaceEnvHint": "Bei Bedarf eine Umgebung anhand eines Rezepts bereitstellen",
-        "branchName": "Branch-Name",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "Zeitüberschreitung beim Verbindungsaufbau. Die Verbindung wird möglicherweise noch im Hintergrund hergestellt.",
         "connectingHost": "Verbindung wird hergestellt…",
         "connectHost": "Verbinden",
@@ -4816,15 +4811,11 @@
         "52404f8096": "Aktueller Tab",
         "739bda980c": "Primär",
         "556e7232ca": "Aktuell",
-        "684e8d7bc2": "Die zuletzt verwendeten Worktrees und offenen Tabs werden erfasst.",
-        "ff908adfe9": "Sprungziele werden geladen",
         "4ee378034d": "Springen zu…",
         "f7fda8d562": "Zum Einstieg einen Worktree erstellen oder einen Tab in Orca öffnen.",
         "1628fd7dfa": "Keine aktiven Worktrees, Einstellungen, Aktionen oder offenen Tabs",
         "b781ae05e3": "Zum Suchen nach Worktrees, Einstellungen, Tabs und Aktionen Text eingeben.",
         "f60f8730be": "Keine weiteren Worktrees zum Wechseln",
-        "c4afa68159": "Nach Worktree, Projekt, Einstellung, Aktion, Tab-Titel, Agenten-Prompt, URL, PR oder Port suchen.",
-        "dbd9d87eec": "Keine Ergebnisse für diese Suche",
         "2c38630a01": "Arbeitsbereich existiert nicht mehr",
         "7726ce9970": "Tab des Mobilgeräte-Emulators existiert nicht mehr",
         "d7d496a451": "Browser-Seite existiert nicht mehr",
@@ -4844,7 +4835,6 @@
         "repoGroupBadge": "Repo-Gruppe",
         "pluginCommandFailed": "Der Plugin-Befehl konnte nicht ausgeführt werden.",
         "recentChatsTerminalsHeader": "Zuletzt verwendete Chats & Terminals",
-        "27f10cca63": "Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen…",
         "2770f02910": "Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen",
         "lastActiveTime": "Zuletzt vor {{value0}} aktiv",
         "resultsFound_one": "{{count}} Ergebnis gefunden.",
@@ -20670,9 +20660,6 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "Übergeordneter Worktree",
-        "noParent": "Kein übergeordneter Worktree",
-        "description": "Ordnet diesen Arbeitsbereich in der Seitenleiste einem anderen unter. Der Basis-Branch wird dadurch nicht geändert.",
         "searchPlaceholder": "Arbeitsbereiche suchen…",
         "noMatches": "Keine Treffer."
       },
@@ -28310,7 +28297,6 @@
       "menu": "An Bot übergeben…"
     },
     "palette": {
-      "placeholder": "Bots, Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen…",
       "description": "Bots, Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen",
       "scopedPlaceholder": "Bots suchen…",
       "scopedLabel": "Bots suchen",

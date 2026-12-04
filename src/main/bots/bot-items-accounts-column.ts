@@ -1,31 +1,46 @@
 import type SyncDatabase from '../sqlite/sync-database'
 import type { SqliteMigration } from '../sqlite/sqlite-schema-write-floor'
+import { BOT_PR_WATCH_MIGRATION_SQL } from './bot-pr-watch-tables'
 
 // Whose item it is: the teammates' Orca accounts (a JSON array) when a chat for them made it; NULL is
 // the owner's, which every older row and every older build's insert reads as. Added at open, not as a
 // step, so builds without write floors keep writing the file.
 const ITEMS_ACCOUNTS_COLUMN_SQL = 'ALTER TABLE items ADD COLUMN acts_for_accounts TEXT'
-
-/** Step 5 was a preview's, which only added the accounts column. It stays reserved and carries the
- *  write floor for step 6's reassign columns, so 5-step main builds (#56247) keep writing while
- *  4-step builds stay read-only. */
-export const RESERVED_PREVIEW_STEP: SqliteMigration = { raisesWriteFloor: true, sql: 'SELECT 1' }
 const PREVIEW_VERSION = 5
 
-/** Step 6 (moved from main's step 5): idempotent because main #56247 files already added these at v5.
- *  Floor stays at 5 (on RESERVED_PREVIEW_STEP) so main #56247 builds can still write v6 files. */
-export const BOT_ITEMS_REASSIGN_STEP: SqliteMigration = {
-  raisesWriteFloor: false,
-  sql: 'ALTER TABLE items ADD COLUMN assignee_kind TEXT; ALTER TABLE items ADD COLUMN reassign_event INTEGER;',
-  apply: (db) => {
-    for (const [name, definition] of [
-      ['assignee_kind', 'TEXT'],
-      ['reassign_event', 'INTEGER']
-    ] as const) {
-      if (!db.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = ?").get(name)) {
-        db.exec(`ALTER TABLE items ADD COLUMN ${name} ${definition}`)
-      }
+function ensureBotItemsReassignColumns(db: SyncDatabase): void {
+  for (const [name, definition] of [
+    ['assignee_kind', 'TEXT'],
+    ['reassign_event', 'INTEGER']
+  ] as const) {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = ?").get(name)) {
+      db.exec(`ALTER TABLE items ADD COLUMN ${name} ${definition}`)
     }
+  }
+}
+
+/** Step 5 (main #56247): idempotent in case a sharing build already added these columns. */
+export const BOT_ITEMS_REASSIGN_STEP: SqliteMigration = {
+  raisesWriteFloor: true,
+  sql: 'ALTER TABLE items ADD COLUMN assignee_kind TEXT; ALTER TABLE items ADD COLUMN reassign_event INTEGER;',
+  apply: ensureBotItemsReassignColumns
+}
+
+/** Step 6 (main #56615): persistent PR-watch table; idempotent via IF NOT EXISTS. */
+export const BOT_ITEMS_PR_WATCH_STEP: SqliteMigration = {
+  raisesWriteFloor: false,
+  sql: BOT_PR_WATCH_MIGRATION_SQL
+}
+
+/** Step 7 (sharing catch-up, after main's steps 5-6): repairs files stamped v5 by an earlier sharing
+ *  preview (missing reassign columns) or v6 by the prior sharing merge (missing bot_pr_watches),
+ *  while keeping write_floor at 5 so main #56247/#56615 builds can still write. */
+export const SHARING_PREVIEW_CATCHUP_STEP: SqliteMigration = {
+  raisesWriteFloor: false,
+  sql: 'SELECT 1',
+  apply: (db) => {
+    ensureBotItemsReassignColumns(db)
+    db.exec(BOT_PR_WATCH_MIGRATION_SQL)
   }
 }
 

@@ -1,25 +1,12 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
-import {
-  type BotItemActor,
-  botItemEventId,
-  isOpenBotItemStatus,
-  type BotItemLinkKind,
-  type BotItemStatus
-} from '../../shared/bots/bot-items'
-import {
-  eventRecordOf,
-  integer,
-  itemRecordOf,
-  linkRecordOf,
-  optionalInteger,
-  statusOf,
-  text
-} from './bot-items-rows'
+import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
+import { eventRecordOf, itemRecordOf, optionalInteger, statusOf, text } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
+import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
-import { BOT_ITEM_EVENT_NOT_BY_VIEWER, BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
+import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
+import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
 import {
   readActiveBotItemCleanupHolds,
   type BotItemsCleanupHoldsQuery,
@@ -216,6 +203,36 @@ export class BotItemsReads extends BotItemsTables {
       }))
   }
 
+  /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but
+   *  the owner), by the owner-and-status index; an item not listed is deleted or another bot's. */
+  markFacts(
+    botId: string,
+    uids: readonly string[]
+  ): {
+    uid: string
+    status: BotItemStatus
+    snoozedUntil: number | null
+    lastActivityAt: number
+    othersLastEventId: number
+  }[] {
+    if (uids.length === 0) {
+      return []
+    }
+    return this.db
+      .prepare(
+        `SELECT uid, status, snoozed_until, last_activity_at, others_last_event_id FROM items
+           WHERE owner_bot_id = ? AND uid IN (SELECT value FROM json_each(?))`
+      )
+      .all(botId, JSON.stringify(uids))
+      .map((row) => ({
+        uid: text(row, 'uid'),
+        status: statusOf(row.status),
+        snoozedUntil: optionalInteger(row, 'snoozed_until'),
+        lastActivityAt: Number(row.last_activity_at),
+        othersLastEventId: Number(row.others_last_event_id)
+      }))
+  }
+
   /** The close each item's `closedAt` names: who made it, and whom its chat acted for when it says.
    *  Seeks each by item and time on the status-event index, so later events never grow the read. */
   closes(items: readonly { uid: string; closedAt: number }[]): Record<string, BotItemClose> {
@@ -248,69 +265,14 @@ export class BotItemsReads extends BotItemsTables {
     withWaitingAsks = false,
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
     viewer = BOT_ITEM_OWNER_VIEWER
-  ): {
-    items: BotItemRecord[]
-    links: Record<string, BotItemLinkRecord[]>
-    questions: Record<string, BotItemEventRecord>
-    /** Waiting items' status events, whose note says what each waits on. */
-    waits: Record<string, BotItemEventRecord>
-    othersLast: Record<string, number>
-    waitingAsks: Record<string, string>
-  } {
-    const ids = JSON.stringify(uids)
-    const rows = this.db
-      .prepare('SELECT * FROM items WHERE uid IN (SELECT value FROM json_each(?))')
-      .all(ids)
-    const items = rows.map(itemRecordOf)
-    const othersLast: Record<string, number> = {}
-    const teammates =
-      viewer === BOT_ITEM_OWNER_VIEWER
-        ? null
-        : this.db
-            .prepare(
-              `SELECT item_uid AS uid, MAX(id) AS others_last_event_id FROM item_events
-                 WHERE item_uid IN (SELECT value FROM json_each(?)) AND ${BOT_ITEM_EVENT_NOT_BY_VIEWER}
-                 GROUP BY item_uid`
-            )
-            .all(ids, viewer)
-    for (const row of teammates ?? rows) {
-      const id = integer(row, 'others_last_event_id')
-      if (id > 0) {
-        othersLast[text(row, 'uid')] = id
-      }
-    }
-    const links: Record<string, BotItemLinkRecord[]> = {}
-    for (const row of this.db
-      .prepare(
-        `SELECT * FROM item_links WHERE item_uid IN (SELECT value FROM json_each(?))
-          ORDER BY added_event, ref`
-      )
-      .all(ids)) {
-      const record = linkRecordOf(row)
-      if (record) {
-        ;(links[record.itemUid] ??= []).push(record)
-      }
-    }
-    const questions: Record<string, BotItemEventRecord> = {}
-    const waits: Record<string, BotItemEventRecord> = {}
-    const questionIds = new Set(items.flatMap((item) => item.questionEvent ?? []))
-    const waitIds = items.flatMap((item) =>
-      item.status === 'waiting' ? (item.waitEvent ?? []) : []
+  ): BotItemViewRows {
+    return readBotItemViewRows(
+      this.db,
+      uids,
+      (item) => this.waitingAsk(item),
+      withWaitingAsks,
+      viewer
     )
-    for (const row of this.db
-      .prepare('SELECT * FROM item_events WHERE id IN (SELECT value FROM json_each(?))')
-      .all(JSON.stringify([...questionIds, ...waitIds]))) {
-      const event = eventRecordOf(row)
-      ;(questionIds.has(event.id) ? questions : waits)[event.itemUid] = event
-    }
-    const waitingAsks: Record<string, string> = {}
-    for (const item of withWaitingAsks ? items : []) {
-      const ask = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
-      if (ask !== null) {
-        waitingAsks[item.uid] = botItemEventId(ask)
-      }
-    }
-    return { items, links, questions, waits, othersLast, waitingAsks }
   }
 
   showRows(
