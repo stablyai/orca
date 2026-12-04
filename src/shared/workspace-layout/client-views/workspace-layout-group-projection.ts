@@ -1,28 +1,59 @@
+import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { PublishedWorkspaceLayout } from '../published-layout/workspace-layout-published'
+import { TAB_CONTENT_TRAITS } from '../tab-groups/tab-types'
 import { visibleGroupTree } from './workspace-layout-client-visibility'
 
-/** The part of a workspace one window draws: its groups, their tabs, those tabs' files and browser tabs. */
+function pickKeys<V>(
+  record: Readonly<Record<string, V>> | undefined,
+  keep: ReadonlySet<string>
+): Record<string, V> | undefined {
+  if (!record) {
+    return undefined
+  }
+  const picked = Object.fromEntries(Object.entries(record).filter(([key]) => keep.has(key)))
+  return Object.keys(picked).length > 0 ? picked : undefined
+}
+
+/** A window's part of a workspace: these groups, their tabs, those tabs' editor files and browser tabs, and
+ * the group tree collapsed around them. */
 export function projectLayoutGroups(
   layout: PublishedWorkspaceLayout,
   visibleGroupIds: ReadonlySet<string>
 ): PublishedWorkspaceLayout {
   const groups = layout.groups.filter((group) => visibleGroupIds.has(group.id))
-  const shown = new Set(groups.flatMap((group) => group.tabIds))
-  const shownEntities = new Set<string>()
-  const hiddenEntities = new Set<string>()
-  for (const tab of layout.tabs) {
-    ;(shown.has(tab.id) ? shownEntities : hiddenEntities).add(tab.entityId)
-  }
-  // A file or browser tab no tab names stays with every window, as the git-graph projection keeps it.
-  const keeps = (entityId: string) => shownEntities.has(entityId) || !hiddenEntities.has(entityId)
-  const { groupLayout: fullTree, ...rest } = layout
-  const groupLayout = visibleGroupTree(fullTree, new Set(groups.map((group) => group.id)))
+  const tabIds = new Set(groups.flatMap((group) => group.tabIds))
+  const tabs = layout.tabs.filter((tab) => tabIds.has(tab.id))
+  const files = new Set(
+    tabs.flatMap((tab) => {
+      const file =
+        TAB_CONTENT_TRAITS[tab.kind].visibleType === 'editor'
+          ? editorTabFile(layout, tab.entityId)
+          : undefined
+      return file ? [file] : []
+    })
+  )
+  const browserIds = new Set(tabs.flatMap((tab) => (tab.kind === 'browser' ? [tab.entityId] : [])))
+  const editorFiles = layout.editorFiles.filter((file) => files.has(file))
+  const editorDrafts = pickKeys(layout.editorDrafts, new Set(editorFiles.map(editorFileKey)))
+  const browserTabStates = pickKeys(layout.browserTabStates, browserIds)
+  const browserPagesByWorkspace = pickKeys(layout.browserPagesByWorkspace, browserIds)
+  const groupLayout = visibleGroupTree(layout.groupLayout, new Set(groups.map((group) => group.id)))
+  const {
+    groupLayout: _groupLayout,
+    editorDrafts: _editorDrafts,
+    browserTabStates: _browserTabStates,
+    browserPagesByWorkspace: _browserPagesByWorkspace,
+    ...rest
+  } = layout
   return {
     ...rest,
     groups,
     ...(groupLayout ? { groupLayout } : {}),
-    tabs: layout.tabs.filter((tab) => shown.has(tab.id)),
-    editorFiles: layout.editorFiles.filter((file) => keeps(file.filePath)),
-    browserTabs: layout.browserTabs.filter((tab) => keeps(tab.id))
+    tabs,
+    editorFiles,
+    ...(editorDrafts ? { editorDrafts } : {}),
+    browserTabs: layout.browserTabs.filter((tab) => browserIds.has(tab.id)),
+    ...(browserTabStates ? { browserTabStates } : {}),
+    ...(browserPagesByWorkspace ? { browserPagesByWorkspace } : {})
   }
 }

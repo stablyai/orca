@@ -1,0 +1,152 @@
+// The shared-layout steps of popping tabs out to a tab window and back; each is a normal layout command.
+
+import { TAB_CONTENT_TRAITS } from '../workspace-layout/tab-groups/tab-types'
+import { editorTabFile } from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { applyLayoutCommand } from '../workspace-layout/workspace-layout-commands'
+import type {
+  CommandOf,
+  LayoutContext,
+  LayoutRefusalCode
+} from '../workspace-layout/workspace-layout-command-types'
+import type {
+  WorkspaceLayout,
+  WorkspaceLayoutModel
+} from '../workspace-layout/workspace-layout-model'
+import type { GroupClaimReturnTo, GroupWindowClaim } from './window-claims'
+
+export type PoppedOutGroup =
+  | {
+      readonly ok: true
+      readonly model: WorkspaceLayoutModel
+      /** The group the tab window claims. */
+      readonly groupId: string
+      /** Set when the tabs left a strip that keeps other tabs. */
+      readonly returnTo?: GroupClaimReturnTo
+    }
+  | { readonly ok: false; readonly code: LayoutRefusalCode }
+
+function groupOfTab(workspace: WorkspaceLayout, tabId: string) {
+  return workspace.groups.find((group) => group.tabOrder.includes(tabId))
+}
+
+/** S10: a tab and every other tab of the workspace on the same editor file, in group then strip order. */
+export function tabsPoppedOutWith(workspace: WorkspaceLayout, tabId: string): string[] {
+  const tab = workspace.tabs.find((entry) => entry.id === tabId)
+  const file =
+    tab && TAB_CONTENT_TRAITS[tab.kind].visibleType === 'editor'
+      ? editorTabFile(workspace, tab.entityId)
+      : undefined
+  if (!tab || !file) {
+    return tab ? [tabId] : []
+  }
+  const siblings = new Set(
+    workspace.tabs
+      .filter(
+        (entry) =>
+          TAB_CONTENT_TRAITS[entry.kind].visibleType === 'editor' &&
+          editorTabFile(workspace, entry.entityId) === file
+      )
+      .map((entry) => entry.id)
+  )
+  return [
+    tabId,
+    ...workspace.groups
+      .flatMap((group) => group.tabOrder)
+      .filter((id) => id !== tabId && siblings.has(id))
+  ]
+}
+
+/** Put `tabIds` (first one leading) into one group for a tab window: their own group when they are all of
+ * it, else a new group split to the right of the first tab's group, which records where to return. */
+export function popOutTabs(
+  model: WorkspaceLayoutModel,
+  workspaceKey: string,
+  tabIds: readonly string[],
+  context: LayoutContext
+): PoppedOutGroup {
+  const workspace = model.workspaces[workspaceKey]
+  const first = tabIds[0]
+  const source = workspace && first !== undefined ? groupOfTab(workspace, first) : undefined
+  if (!workspace || !source) {
+    return { ok: false, code: 'tab_not_found' }
+  }
+  const moving = new Set(tabIds)
+  let next = model
+  let groupId = source.id
+  let returnTo: GroupClaimReturnTo | undefined
+  if (!source.tabOrder.every((id) => moving.has(id))) {
+    const split = applyLayoutCommand(
+      model,
+      {
+        type: 'splitGroup',
+        workspace: workspaceKey,
+        tabId: first!,
+        besideGroupId: source.id,
+        direction: 'right'
+      },
+      context
+    )
+    if (!split.ok || !split.result.groupId) {
+      return { ok: false, code: split.ok ? 'invalid_params' : split.code }
+    }
+    next = split.model
+    groupId = split.result.groupId
+    const after = source.tabOrder.slice(source.tabOrder.indexOf(first!) + 1)
+    returnTo = { groupId: source.id, beforeTabId: after.find((id) => !moving.has(id)) ?? null }
+  }
+  const rest = tabIds.filter(
+    (id) =>
+      !next.workspaces[workspaceKey]?.groups
+        .find((group) => group.id === groupId)
+        ?.tabOrder.includes(id)
+  )
+  if (rest.length > 0) {
+    const order = next.workspaces[workspaceKey]!.groups.find(
+      (group) => group.id === groupId
+    )!.tabOrder
+    const moved = applyLayoutCommand(
+      next,
+      {
+        type: 'moveTabs',
+        workspace: workspaceKey,
+        toGroupId: groupId,
+        moves: rest.map((tabId, index) => ({ tabId, index: order.length + index }))
+      },
+      context
+    )
+    if (!moved.ok) {
+      return moved
+    }
+    next = moved.model
+  }
+  return { ok: true, model: next, groupId, ...(returnTo ? { returnTo } : {}) }
+}
+
+/** S8: when a tab window holding one popped-out group closes or moves back, its tabs go back into their
+ * origin strip (before the tab that followed them, else at the end) if the receiver draws that strip.
+ * Null means the groups simply show again where they are. */
+export function moveBackCommand(
+  model: WorkspaceLayoutModel,
+  claims: readonly GroupWindowClaim[],
+  receiverDraws: (groupId: string) => boolean
+): CommandOf<'moveTabs'> | null {
+  const claim = claims.length === 1 ? claims[0] : undefined
+  const workspace = claim && model.workspaces[claim.workspaceKey]
+  const returnTo = claim?.returnTo
+  if (!claim || !workspace || !returnTo || returnTo.groupId === claim.groupId) {
+    return null
+  }
+  const origin = workspace.groups.find((group) => group.id === returnTo.groupId)
+  const group = workspace.groups.find((entry) => entry.id === claim.groupId)
+  if (!origin || !group?.tabOrder.length || !receiverDraws(origin.id)) {
+    return null
+  }
+  const before = returnTo.beforeTabId === null ? -1 : origin.tabOrder.indexOf(returnTo.beforeTabId)
+  const base = before === -1 ? origin.tabOrder.length : before
+  return {
+    type: 'moveTabs',
+    workspace: claim.workspaceKey,
+    toGroupId: origin.id,
+    moves: group.tabOrder.map((tabId, index) => ({ tabId, index: base + index }))
+  }
+}
