@@ -25,9 +25,6 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.floatingWorkspaceInSettings
   delete sanitizedArgs.floatingTerminalDefaultedForAllUsers
   delete sanitizedArgs.worktreeCardStyleInSettings
-  delete sanitizedArgs.agentHookAdmission
-  delete sanitizedArgs.agentHookConsent
-  delete sanitizedArgs.agentHookPrompt
   // Telemetry identity, consent, and cohorts are main-owned.
   delete sanitizedArgs.telemetry
   if (

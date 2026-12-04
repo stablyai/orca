@@ -57,10 +57,13 @@ export function workspaceWakePanes(
 
 /** Slept by main's record, its terminal stopped: it awaits a wake whatever a window still lists. */
 export function sleptPaneAwaitsWake(
-  session: WorkspaceSessionState | null | undefined,
+  session: WorkspaceSessionState | false | null | undefined,
   pane: RestoredPane,
   terminals: ReadonlyMap<string, { connected: boolean }>
 ): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !session) {
+    return false
+  }
   const bound = storedPaneBindingIn(session, pane)
   return storedPaneResumeRecordIn(session, pane) && !(bound && terminals.get(bound)?.connected)
 }
