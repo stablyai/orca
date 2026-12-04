@@ -212,7 +212,7 @@ export type TerminalActions = {
   consumePendingPaneAccountRestart: (ptyId: string) => AccountRestartAgent | null
   markCodexRestartNotices: (
     notices: (Pick<CodexRestartNotice, 'previousAccountLabel' | 'nextAccountLabel'> &
-      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId'>> & {
+      Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId' | 'recordedLaneKey'> & {
         ptyId: string
       })[]
   ) => string[]

@@ -1,7 +1,25 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { runPtyIpcSpawn } from './spawn-run'
 import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
 import type { PtySpawnIpcDeps } from './spawn-types'
+
+vi.mock(
+  '../../../codex/configuration/homes/codex-pane-account-registry',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../codex/configuration/homes/codex-pane-account-registry')
+    >()),
+    getCodexPaneAccount: (ptyId: string) => {
+      if (ptyId === 'pty-host') {
+        return { selectionKey: 'host', accountId: null }
+      }
+      if (ptyId === 'pty-wsl') {
+        return { selectionKey: 'wsl:Ubuntu', accountId: null }
+      }
+      return null
+    }
+  })
+)
 
 it('keeps the old native Windows Codex PTY when shared history is enabled', async () => {
   const realPlatform = process.platform
@@ -35,6 +53,26 @@ it('keeps the old native Windows Codex PTY when shared history is enabled', asyn
         })
       ).rejects.toThrow('codex_windows_shared_history_restart_unavailable')
     }
+    await expect(
+      runPtyIpcSpawn(deps, {
+        cols: 80,
+        rows: 24,
+        launchAgent: 'codex',
+        command: 'codex',
+        shellOverride: 'wsl.exe',
+        replacesPtyId: 'pty-host'
+      })
+    ).rejects.toThrow('codex_windows_shared_history_restart_unavailable')
+    await expect(
+      runPtyIpcSpawn(deps, {
+        cols: 80,
+        rows: 24,
+        launchAgent: 'codex',
+        command: 'codex',
+        shellOverride: 'powershell.exe',
+        replacesPtyId: 'pty-wsl'
+      })
+    ).rejects.toThrow('Old PTY reached the replacement stop')
   } finally {
     Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
   }

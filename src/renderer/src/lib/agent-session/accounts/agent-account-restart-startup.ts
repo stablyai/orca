@@ -28,7 +28,7 @@ import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
-import { resolveCodexPaneSelectionLaneKey } from './codex-pane-selection-lane'
+import { resolveCodexPaneSelectionLane } from './codex-pane-selection-lane'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
@@ -59,9 +59,17 @@ export function refuseWindowsCodexAccountRestart(
   if (
     agent !== 'codex' ||
     getRendererAppPlatform() !== 'win32' ||
-    state.settings?.codexShareHistoryAcrossAccounts === false ||
-    resolveCodexPaneSelectionLaneKey({ state, tab, ptyId }) !== 'host'
+    state.settings?.codexShareHistoryAcrossAccounts === false
   ) {
+    return false
+  }
+  const lane = resolveCodexPaneSelectionLane({
+    state,
+    tab,
+    ptyId,
+    recordedLaneKey: state.codexRestartNoticeByPtyId[ptyId]?.recordedLaneKey
+  })
+  if (lane.laneKey !== 'host') {
     return false
   }
   state.dismissCodexRestartNotices([ptyId])

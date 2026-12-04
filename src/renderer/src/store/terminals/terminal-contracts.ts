@@ -27,6 +27,8 @@ export type AccountRestartAgent = 'codex' | 'claude' | 'antigravity'
 export type CodexRestartNotice = {
   previousAccountLabel: string
   nextAccountLabel: string
+  /** Spawn-time lane recorded by the host, independent of later runtime preferences. */
+  recordedLaneKey?: string
   /** Labels are display-only; account ids disambiguate equal labels and A→B→A collapse. */
   previousAccountId?: string | null
   nextAccountId?: string | null
