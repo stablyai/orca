@@ -107,7 +107,7 @@ export type OrcadManagedStopResult =
 /** Refuse restart with live or unverifiable terminals: the daemon outlives orcad and retains its inherited environment. */
 export type OrcadManagedRestartResult =
   | { outcome: 'restarted'; environmentId: string }
-  | { outcome: 'terminals-running'; liveSessions: number | null }
+  | { outcome: 'terminals-running'; liveSessions: number | null; liveRelays?: number | null }
   | { outcome: 'not-restarted'; reason: string }
 
 /** A dry run, or a confirmation pinned to the lock record that dry run showed. */

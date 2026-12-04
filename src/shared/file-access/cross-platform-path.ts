@@ -59,9 +59,36 @@ function collapseRuntimePathSlashes(value: string): string {
 
 /** Comparison keys only, never real paths. NFC unifies macOS picker NFD with agent NFC (#10832); this knowingly permits canonical equivalence on byte-exact Linux/SSH hosts. */
 export function normalizeRuntimePathForComparison(rawValue: string): string {
+  return normalizePathForComparison(rawValue, true, true)
+}
+
+/** Platform-aware comparison key: macOS folds Unicode to NFC, Windows/WSL folds path syntax, Linux stays byte-exact (preserving POSIX // paths). */
+export function normalizeRuntimePathForLocalPlatform(
+  rawValue: string,
+  platform: NodeJS.Platform
+): string {
+  return normalizePathForComparison(rawValue, platform === 'darwin', platform === 'win32')
+}
+
+function isLocalWindowsPathLike(value: string, treatForwardDoubleSlashAsUnc: boolean): boolean {
+  if (treatForwardDoubleSlashAsUnc) {
+    return isWindowsAbsolutePathLike(value)
+  }
+  return (
+    /^[A-Za-z]:[\\/]/.test(value) ||
+    /^\\\\[^\\/]+\\[^\\/]+/.test(value) ||
+    /^\/\/(?:wsl\.localhost|wsl\$)\/[^/]+/i.test(value)
+  )
+}
+
+function normalizePathForComparison(
+  rawValue: string,
+  foldUnicode: boolean,
+  treatForwardDoubleSlashAsUnc: boolean
+): string {
   // Normalize before any folding so the WSL alias branch below is covered too.
-  const value = rawValue.normalize('NFC')
-  const isWindowsPath = isWindowsAbsolutePathLike(value)
+  const value = foldUnicode ? rawValue.normalize('NFC') : rawValue
+  const isWindowsPath = isLocalWindowsPathLike(value, treatForwardDoubleSlashAsUnc)
   // Backslash is legal in POSIX names; fold only paths proving Windows drive/UNC semantics.
   const normalized = trimRuntimePathTrailingSlash(
     isWindowsPath ? normalizeRuntimePathSeparators(value) : collapseRuntimePathSlashes(value)
