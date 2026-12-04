@@ -19,13 +19,10 @@ import type { BotChatsResult } from './bot-chats-format'
 import type { BotItemListView } from './bot-items-format'
 import {
   type BotDeletePreview,
-  type BotDeleteReceipt,
   deletePreviewToken,
   describeWorktree,
   formatBotDeletePreview,
-  formatBotDeleteReceipt,
-  resolveBotSelector,
-  shellSingleQuote
+  resolveBotSelector
 } from './bot-delete-preview'
 
 function errorText(error: unknown): string {
@@ -179,7 +176,7 @@ async function buildPreview(
     confirmation: {
       token: previewToken,
       name: bot.name,
-      command: `orca bot delete --bot id:${bot.id} --confirm ${previewToken} --confirm-name ${shellSingleQuote(bot.name)}${deleteHome ? ` ${homeFlag}` : ''}`
+      command: `orca bot delete --bot id:${bot.id} --offer${deleteHome ? ` ${homeFlag}` : ''}`
     }
   }
 }
@@ -192,10 +189,10 @@ export const BOT_DELETE_HANDLERS: Record<string, CommandHandler> = {
     const homeFlag = nukeFiles ? '--nuke-files' : '--delete-home'
     const confirm = getOptionalStringFlag(flags, 'confirm')
     const confirmName = getOptionalStringFlag(flags, 'confirm-name')
-    if (confirm === undefined && confirmName !== undefined) {
+    if (confirm !== undefined || confirmName !== undefined) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--confirm-name goes with --confirm <token>; run the preview first.'
+        'Bot deletion is approved on its card by your owner. Run `orca bot delete --offer`; a bot cannot confirm by token.'
       )
     }
 
@@ -208,90 +205,29 @@ export const BOT_DELETE_HANDLERS: Record<string, CommandHandler> = {
         "A bot can't delete itself. Ask your owner to run this from Orca."
       )
     }
-    const preview = await buildPreview(client, bot, deleteHome, homeFlag)
-
-    if (confirm === undefined) {
-      printResult({ ...listing, result: preview }, json, formatBotDeletePreview)
-      return
-    }
     if (caller.kind === 'unknown') {
       throw new RuntimeClientError(
         'caller_unknown',
-        "This run is in a bot's chat but its bot identity could not be read, so it might be deleting itself. Nothing was deleted; run it from Orca."
+        "This run is in a bot's chat but its bot identity could not be read, so it might be proposing its own deletion. Nothing was offered; run it from Orca."
       )
     }
 
-    const typedName = confirmName ?? getRequiredStringFlag(flags, 'confirm-name')
-    if (typedName !== bot.name) {
-      throw new RuntimeClientError(
-        'confirmation_mismatch',
-        `--confirm-name must be the bot's exact name, ${JSON.stringify(bot.name)}. Nothing was deleted.`
-      )
-    }
-    const missing = [
-      !preview.coverage.chats ? 'chats' : null,
-      !preview.coverage.worktrees ? 'worktrees' : null,
-      !preview.coverage.workers ? 'workers' : null,
-      !preview.coverage.items ? 'open items' : null
-    ].filter((entry): entry is string => entry !== null)
-    if (missing.length > 0 || !preview.coverage.worktreesComplete) {
-      throw new RuntimeClientError(
-        'incomplete_impact',
-        `The preview could not read ${missing.length > 0 ? missing.join(', ') : 'the complete worktree list'}. Nothing was deleted; run \`orca bot delete\` again when those reads succeed.`,
-        {
-          missing,
-          truncated: preview.coverage.truncated,
-          omittedHosts: preview.coverage.omittedHosts
-        }
-      )
-    }
-    if (confirm !== preview.previewToken) {
-      throw new RuntimeClientError(
-        'stale_preview',
-        'The bot, its open chats, its worktrees or the --nuke-files/--delete-home choice changed since the preview. Nothing was deleted; run `orca bot delete` again and confirm the new token.',
-        {
-          previewToken: preview.previewToken,
-          confirmation: preview.confirmation
-        }
-      )
+    if (flags.has('offer')) {
+      const result = await callBots<{
+        offered: boolean
+        offerId: string
+        fingerprint: string
+        message: string
+      }>(client, 'bots.deleteOffer', {
+        ...callerChat(),
+        botId: bot.id,
+        ...(deleteHome ? { deleteHome: true } : {})
+      })
+      printResult(result, json, (value) => value.message)
+      return
     }
 
-    const deleted = await callBots<{ deleted: boolean }>(client, 'bots.delete', {
-      ...callerChat(),
-      botId: bot.id,
-      ...(deleteHome ? { deleteFolder: true } : {})
-    })
-    if (!deleted.result.deleted) {
-      throw new RuntimeClientError(
-        'bot_not_found',
-        `The host did not delete ${JSON.stringify(bot.name)}; it may already be gone.`
-      )
-    }
-    const receipt: BotDeleteReceipt = {
-      status: 'deleted',
-      action: 'delete-bot',
-      bot: {
-        id: bot.id,
-        name: bot.name,
-        agent: bot.agent,
-        hostId: bot.hostId
-      },
-      deletedAt: new Date().toISOString(),
-      registrationsRemoved: ['bot', 'home-folder-workspace'],
-      homeFolder: {
-        folder: bot.folder,
-        workspaceId: bot.folderWorkspaceId,
-        path: preview.impact.homeFolder.path,
-        kept: !deleteHome
-      },
-      worktreesPreserved: preview.impact.worktrees,
-      preserves: {
-        homeFolder: !deleteHome,
-        worktrees: true
-      },
-      warnings: preview.warnings,
-      previewToken: preview.previewToken
-    }
-    printResult({ ...deleted, result: receipt }, json, formatBotDeleteReceipt)
+    const preview = await buildPreview(client, bot, deleteHome, homeFlag)
+    printResult({ ...listing, result: preview }, json, formatBotDeletePreview)
   }
 }

@@ -263,7 +263,7 @@ export function formatBotDeletePreview(preview: BotDeletePreview): string {
       : ['Impact reads are incomplete; deletion will be refused until they all succeed.']),
     ...preview.warnings.map((warning) => `Warning: ${warning}`),
     '',
-    'Nothing has been deleted. Your owner confirms with:',
+    'Nothing has been deleted. Your owner approves on the card with:',
     `  ${preview.confirmation.command}`
   ].join('\n')
 }

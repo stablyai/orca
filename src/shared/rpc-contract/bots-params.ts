@@ -16,7 +16,12 @@ import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
-import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
+import type {
+  BotCreate,
+  BotDelete,
+  BotDeleteOfferRequest,
+  BotUpdate
+} from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
 
@@ -161,6 +166,7 @@ export type BotHostUpdates = BotUpdateParams['updates'] &
     cancelledWait?: BotCancelledWait
   }
 export type BotDeleteParams = z.infer<typeof BotDelete>
+export type BotDeleteOfferParams = z.infer<typeof BotDeleteOfferRequest>
 export { BotAvatarRead, BotAvatarUpload, type BotAvatarUploadParams } from './bot-avatar-params'
 export type BotSessionStartParams = z.infer<typeof BotSessionStart>
 /** A run that couldn't start, sent again from its card in that chat. */

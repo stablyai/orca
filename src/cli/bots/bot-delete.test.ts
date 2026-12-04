@@ -128,6 +128,20 @@ function fakeClient(state: FakeState) {
           _meta: { runtimeId: RUNTIME_ID }
         }
       }
+      if (method === 'bots.deleteOffer') {
+        const offer = params as { botId: string; deleteHome?: boolean }
+        return {
+          id: 'offer',
+          ok: true,
+          result: {
+            offered: true,
+            offerId: 'offer-1',
+            fingerprint: 'fp-1',
+            message: `Your owner now sees a delete card for ${state.bots.find((entry) => entry.id === offer.botId)?.name ?? 'the bot'}. Nothing is deleted until they press Delete bot.`
+          },
+          _meta: { runtimeId: RUNTIME_ID }
+        }
+      }
       if (method === 'bots.chats') {
         const withBot = params as { botId?: string }
         if (withBot.botId ? state.failChats : state.failCallerLookup) {
@@ -375,7 +389,7 @@ describe('orca bot delete', () => {
       truncated: false,
       omittedHosts: []
     })
-    expect(preview.confirmation.command).toContain("--confirm-name 'Retired Bot'")
+    expect(preview.confirmation.command).toContain('--offer')
     expect(preview.impact.worktrees).toHaveLength(2)
     expect(preview.impact.activeWork).toHaveLength(1)
     expect(preview.impact.activeWork[0]).toMatchObject({
@@ -390,98 +404,53 @@ describe('orca bot delete', () => {
       { number: 22, title: 'Panel Club offline scoring research', status: 'in_progress' }
     ])
     expect(preview.impact.chats).toEqual({ open: 1, closed: 1, openIds: ['chat-1'] })
-    expect(preview.confirmation).toMatchObject({
-      token: preview.previewToken,
-      name: 'Retired Bot'
-    })
   })
 
-  it('deletes with the token and exact name, keeping the home folder and worktrees', async () => {
+  it('--offer asks the host for an owner approval card and never calls delete', async () => {
+    vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
     const current = state()
-    const first = await run([['bot', 'Retired Bot']], current)
-    const confirmation = token(first.logs[0])
-    const second = await run(
+    const { logs, error } = await run(
       [
-        ['bot', 'id:bot-1'],
-        ['confirm', confirmation],
-        ['confirm-name', 'Retired Bot']
+        ['bot', 'Other Bot'],
+        ['offer', true]
       ],
       current
     )
-    expect(second.error).toBeNull()
-    const deleteCall = current.calls.find((call) => call.method === 'bots.delete')
-    expect(deleteCall?.params).toEqual({ botId: 'bot-1' })
-    const receipt = JSON.parse(second.logs[0] ?? '{}').result
-    expect(receipt).toMatchObject({
-      status: 'deleted',
-      bot: { id: 'bot-1', name: 'Retired Bot' },
-      homeFolder: { folder: 'retired-bot', kept: true },
-      preserves: { homeFolder: true, worktrees: true },
-      registrationsRemoved: ['bot', 'home-folder-workspace']
+    expect(error).toBeNull()
+    expect(current.calls.find((call) => call.method === 'bots.deleteOffer')?.params).toEqual({
+      callerSessionId: 'session-1',
+      botId: 'bot-2'
     })
-    expect(receipt.worktreesPreserved).toHaveLength(2)
+    expect(current.calls.some((call) => call.method === 'bots.delete')).toBe(false)
+    expect(JSON.parse(logs[0] ?? '{}').result).toMatchObject({
+      offered: true,
+      offerId: 'offer-1',
+      fingerprint: 'fp-1'
+    })
   })
 
-  it('passes deleteFolder only when --delete-home is chosen', async () => {
+  it('--offer carries --nuke-files as the home-folder choice', async () => {
+    vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
     const current = state()
-    const first = await run(
+    const { error } = await run(
       [
-        ['bot', 'Retired Bot'],
-        ['delete-home', true]
-      ],
-      current
-    )
-    const confirmation = token(first.logs[0])
-    const second = await run(
-      [
-        ['bot', 'Retired Bot'],
-        ['delete-home', true],
-        ['confirm', confirmation],
-        ['confirm-name', 'Retired Bot']
-      ],
-      current
-    )
-    expect(second.error).toBeNull()
-    expect(current.calls.find((call) => call.method === 'bots.delete')?.params).toEqual({
-      botId: 'bot-1',
-      deleteFolder: true
-    })
-    expect(JSON.parse(second.logs[0] ?? '{}').result.homeFolder.kept).toBe(false)
-  })
-
-  it('treats --nuke-files as the explicit home-folder delete', async () => {
-    const current = state()
-    const first = await run(
-      [
-        ['bot', 'Retired Bot'],
+        ['bot', 'Other Bot'],
+        ['offer', true],
         ['nuke-files', true]
       ],
       current
     )
-    const confirmation = token(first.logs[0])
-    const second = await run(
-      [
-        ['bot', 'Retired Bot'],
-        ['nuke-files', true],
-        ['confirm', confirmation],
-        ['confirm-name', 'Retired Bot']
-      ],
-      current
-    )
-    expect(second.error).toBeNull()
-    expect(current.calls.find((call) => call.method === 'bots.delete')?.params).toEqual({
-      botId: 'bot-1',
-      deleteFolder: true
+    expect(error).toBeNull()
+    expect(current.calls.find((call) => call.method === 'bots.deleteOffer')?.params).toEqual({
+      callerSessionId: 'session-1',
+      botId: 'bot-2',
+      deleteHome: true
     })
-    expect(JSON.parse(second.logs[0] ?? '{}').result.homeFolder.kept).toBe(false)
-    expect(JSON.parse(first.logs[0] ?? '{}').result.confirmation.command).toContain('--nuke-files')
   })
 
-  it('refuses confirmation when an impact read fails', async () => {
+  it('refuses a token confirmation because only the owner card can delete', async () => {
     const current = state()
-    current.failChats = true
     const first = await run([['bot', 'Retired Bot']], current)
-    expect(JSON.parse(first.logs[0] ?? '{}').result.coverage.chats).toBe(false)
     const confirmation = token(first.logs[0])
     const second = await run(
       [
@@ -491,104 +460,39 @@ describe('orca bot delete', () => {
       ],
       current
     )
-    expect(second.error).toMatchObject({ code: 'incomplete_impact' })
+    expect(second.error).toMatchObject({ code: 'invalid_argument' })
     expect(current.calls.some((call) => call.method === 'bots.delete')).toBe(false)
   })
 
-  it('refuses confirmation when the worktree listing is incomplete', async () => {
+  it('refuses to let a bot delete or offer its own deletion', async () => {
+    vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
     const current = state()
-    current.truncated = true
     const first = await run([['bot', 'Retired Bot']], current)
-    expect(JSON.parse(first.logs[0] ?? '{}').result.coverage.worktreesComplete).toBe(false)
-    const confirmation = token(first.logs[0])
+    expect(first.error).toMatchObject({ code: 'invalid_argument' })
     const second = await run(
       [
         ['bot', 'Retired Bot'],
-        ['confirm', confirmation],
-        ['confirm-name', 'Retired Bot']
+        ['offer', true]
       ],
       current
     )
-    expect(second.error).toMatchObject({ code: 'incomplete_impact' })
-    expect(current.calls.some((call) => call.method === 'bots.delete')).toBe(false)
+    expect(second.error).toMatchObject({ code: 'invalid_argument' })
+    expect(current.calls.some((call) => call.method === 'bots.deleteOffer')).toBe(false)
   })
 
-  it('refuses confirmation when the caller bot cannot be identified', async () => {
+  it('refuses when the caller bot identity cannot be read', async () => {
     vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
     const current = state()
     current.failCallerLookup = true
-    const first = await run([['bot', 'Retired Bot']], current)
-    const confirmation = token(first.logs[0])
-    const second = await run(
+    const { error } = await run(
       [
-        ['bot', 'Retired Bot'],
-        ['confirm', confirmation],
-        ['confirm-name', 'Retired Bot']
+        ['bot', 'Other Bot'],
+        ['offer', true]
       ],
       current
     )
-    expect(second.error).toMatchObject({ code: 'caller_unknown' })
-    expect(current.calls.some((call) => call.method === 'bots.delete')).toBe(false)
-  })
-
-  it('quotes a shell-hostile bot name as one word', async () => {
-    const current = state()
-    const name = "Retired $USER's Bot"
-    current.bots[0] = bot({ name })
-    const { logs, error } = await run([['bot', name]], current)
-    expect(error).toBeNull()
-    expect(JSON.parse(logs[0] ?? '{}').result.confirmation.command).toContain(
-      "--confirm-name 'Retired $USER'\\''s Bot'"
-    )
-  })
-
-  it('refuses a stale preview after the worktree set changes', async () => {
-    const current = state()
-    const first = await run([['bot', 'Retired Bot']], current)
-    const confirmation = token(first.logs[0])
-    current.rows.push(
-      worktree({
-        worktreeId: 'repo-1::/w/three',
-        displayName: 'three',
-        path: '/w/three',
-        branch: 'refs/heads/work/three',
-        bot: 'Retired Bot'
-      })
-    )
-    const second = await run(
-      [
-        ['bot', 'Retired Bot'],
-        ['confirm', confirmation],
-        ['confirm-name', 'Retired Bot']
-      ],
-      current
-    )
-    expect(second.error).toMatchObject({ code: 'stale_preview' })
-    expect(current.calls.some((call) => call.method === 'bots.delete')).toBe(false)
-  })
-
-  it('refuses a name that is not exact and deletes nothing', async () => {
-    const current = state()
-    const first = await run([['bot', 'Retired Bot']], current)
-    const confirmation = token(first.logs[0])
-    const second = await run(
-      [
-        ['bot', 'Retired Bot'],
-        ['confirm', confirmation],
-        ['confirm-name', 'retired bot']
-      ],
-      current
-    )
-    expect(second.error).toMatchObject({ code: 'confirmation_mismatch' })
-    expect(current.calls.some((call) => call.method === 'bots.delete')).toBe(false)
-  })
-
-  it('refuses to let a bot delete itself', async () => {
-    vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
-    const current = state()
-    const { error } = await run([['bot', 'Retired Bot']], current)
-    expect(error).toMatchObject({ code: 'invalid_argument' })
-    expect(current.calls.some((call) => call.method === 'bots.delete')).toBe(false)
+    expect(error).toMatchObject({ code: 'caller_unknown' })
+    expect(current.calls.some((call) => call.method === 'bots.deleteOffer')).toBe(false)
   })
 
   it('reports an unknown bot by id or name', async () => {
