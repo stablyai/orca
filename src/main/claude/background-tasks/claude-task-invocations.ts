@@ -1,4 +1,5 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { ClaudeEvictedTaskRunFilter } from './claude-evicted-task-run-filter'
 import { record, taskAliasId, taskId } from './claude-background-task-frames'
 import { isClaudeForkedCommandTask } from '../subagents/claude-subagent-task-frames'
 import type { ClaudeBackgroundTaskDescriptor } from './claude-background-task-identity'
@@ -26,13 +27,19 @@ type Task = { current: ClaudeTaskInvocation; aliases: Map<string, ClaudeTaskInvo
 /** Acquisition-local provider facts; saved ownership never establishes a live task. */
 export class ClaudeTaskInvocations {
   private readonly active = new Map<string, Task>()
-  private readonly retired = new BoundedMap<string, Task>({ maxEntries: MAX_RETIRED_TASKS })
+  private readonly retired = new BoundedMap<string, Task>({
+    maxEntries: MAX_RETIRED_TASKS,
+    onEvict: (task, id) => this.recordEvictedTask(id, task)
+  })
   private readonly observations = new WeakMap<object, Map<string, Selection>>()
+  private readonly evictedHistorical = new ClaudeEvictedTaskRunFilter()
 
   constructor(
     private readonly saved?: {
       background: (id: string, run?: string) => ClaudeBackgroundTaskDescriptor | undefined
       parent: (id: string, run?: string) => string | undefined
+      canonical?: (run: string) => string | null
+      hasRun?: (id: string, run: string) => boolean
       isSubagent?: (id: string) => boolean
       isBackgroundSubagent?: (id: string) => boolean
       launchOf?: (id: string) => string | undefined
@@ -76,11 +83,13 @@ export class ClaudeTaskInvocations {
       if (message.subtype === 'task_notification') {
         invocation.ended = { status: String(frame.status), toolUseId: invocation.toolUseId }
       }
-      const task = this.lookupTask(id)!
-      if (invocation.toolUseId) {
-        this.rememberAlias(task, invocation.toolUseId, invocation)
+      const task = this.lookupTask(id)
+      if (task) {
+        if (invocation.toolUseId && (selection.current || !start)) {
+          this.rememberAlias(id, task, invocation.toolUseId, invocation)
+        }
+        this.syncRetention(id, task)
       }
-      this.syncRetention(id, task)
       selections.set(id, selection)
       if (roster) {
         this.observations.set(frame, new Map([[id, selection]]))
@@ -125,7 +134,10 @@ export class ClaudeTaskInvocations {
 
   excludeMonitor(id: string, run?: string): void {
     this.select(id, taskAliasId(run), true).invocation.monitor = true
-    this.syncRetention(id, this.lookupTask(id)!)
+    const task = this.lookupTask(id)
+    if (task) {
+      this.syncRetention(id, task)
+    }
   }
 
   settle(id: string, status: unknown, run?: string): void {
@@ -148,6 +160,7 @@ export class ClaudeTaskInvocations {
   clear(): void {
     this.active.clear()
     this.retired.clear()
+    this.evictedHistorical.clear()
   }
 
   private lookupTask(id: string): Task | undefined {
@@ -185,7 +198,12 @@ export class ClaudeTaskInvocations {
     return invocation
   }
 
-  private rememberAlias(task: Task, run: string, invocation: ClaudeTaskInvocation): void {
+  private rememberAlias(
+    id: string,
+    task: Task,
+    run: string,
+    invocation: ClaudeTaskInvocation
+  ): void {
     task.aliases.delete(run)
     task.aliases.set(run, invocation)
     if (task.aliases.size <= MAX_ALIASES_PER_TASK) {
@@ -198,35 +216,93 @@ export class ClaudeTaskInvocations {
       if (alias === run || alias === task.current.toolUseId) {
         continue
       }
+      const evicted = task.aliases.get(alias)
       task.aliases.delete(alias)
+      if (evicted?.observed) {
+        this.evictedHistorical.record(id, alias)
+      }
+    }
+  }
+
+  private isSavedHistoricalRun(id: string, run: string): boolean {
+    return (
+      this.saved?.background(id, run)?.toolUseId === run ||
+      this.saved?.canonical?.(run) === id ||
+      this.saved?.hasRun?.(id, run) === true
+    )
+  }
+
+  private recordEvictedTask(id: string, task: Task): void {
+    const currentRun = task.current.toolUseId
+    for (const [alias, invocation] of task.aliases) {
+      if (alias !== currentRun && invocation.observed) {
+        this.evictedHistorical.record(id, alias)
+      }
+    }
+    if (
+      currentRun !== undefined &&
+      task.current.observed &&
+      task.current.ended !== undefined &&
+      task.current.ended.status !== 'completed' &&
+      task.current.ended.toolUseId !== undefined
+    ) {
+      this.evictedHistorical.record(id, currentRun)
     }
   }
 
   private select(id: string, run: string | undefined, start: boolean): Selection {
     let task = this.lookupTask(id)
     if (!task) {
+      if (run !== undefined && this.evictedHistorical.has(id, run)) {
+        return {
+          invocation: { ...this.recover(id, run), observed: true },
+          current: false,
+          acceptsStart: false
+        }
+      }
       const latest = this.saved?.background(id)
-      const current = this.recover(id, latest ? undefined : run)
+      const latestRun = latest ? latest.toolUseId : this.saved?.launchOf?.(id)
+      if (
+        start &&
+        run !== undefined &&
+        latestRun !== undefined &&
+        run !== latestRun &&
+        this.isSavedHistoricalRun(id, run)
+      ) {
+        return {
+          invocation: { ...this.recover(id, run), observed: true },
+          current: false,
+          acceptsStart: false
+        }
+      }
+      const current = this.recover(id, latest ? undefined : (latestRun ?? run))
       task = { current, aliases: new Map() }
       if (current.toolUseId) {
-        this.rememberAlias(task, current.toolUseId, current)
+        this.rememberAlias(id, task, current.toolUseId, current)
       }
       this.active.set(id, task)
     }
     let invocation = task.current
     if (run !== undefined && invocation.toolUseId !== undefined && invocation.toolUseId !== run) {
-      const saved = this.saved?.background(id, run)
-      invocation = this.readAlias(task, run) ?? this.recover(id, run)
+      const existing = this.readAlias(task, run)
+      const isSavedHistorical = this.isSavedHistoricalRun(id, run)
+      const isEvictedHistorical = !existing && this.evictedHistorical.has(id, run)
+      invocation = existing ?? this.recover(id, run)
+      if (isEvictedHistorical) {
+        invocation.observed = true
+      }
       // A known historical alias cannot replace the current invocation; a pending tool result can.
       if (
         start &&
         !invocation.observed &&
-        saved?.toolUseId !== run &&
+        !isSavedHistorical &&
         (task.current.ended !== undefined || !task.current.observed)
       ) {
         task.current = invocation
       }
-      this.rememberAlias(task, run, invocation)
+      if (!isEvictedHistorical) {
+        this.rememberAlias(id, task, run, invocation)
+      }
     }
     const current = task.current === invocation
     return {
