@@ -49,8 +49,9 @@ function workerAgentMonogram(agent: string): string {
   return word.slice(0, 2).toUpperCase() || '?'
 }
 
-function WorkerStartIcon({ agent }: { agent: string | null | undefined }): React.JSX.Element {
-  const trimmed = agent?.trim()
+function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
+  // The desktop renderer does not parse the schema, so a non-string agent must be handled here.
+  const trimmed = typeof agent === 'string' ? agent.trim() : undefined
   const knownOrCustom = trimmed && trimmed !== 'unknown' ? trimmed : null
   const iconAgent = agentTypeToIconAgent(knownOrCustom)
   const name = iconAgent
