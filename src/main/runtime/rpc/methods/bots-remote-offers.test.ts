@@ -149,7 +149,7 @@ describe('paired bot offer acceptance', () => {
     vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
       new Error('checkpoint failed')
     )
-    await expect(bots.setChatSession(bot.id, 'unsaved-home')).rejects.toThrow('checkpoint failed')
+    await expect(bots.setHome(bot.id, 'owner', 'unsaved-home')).rejects.toThrow('checkpoint failed')
     expect(bots.list()[0]?.chatSessionId).toBe('saved-home')
   })
 
@@ -187,7 +187,7 @@ describe('paired bot offer acceptance', () => {
     const submit = { reservation, create: template }
     const persistedHome = Promise.withResolvers<string | null | undefined>()
     sendToChat.mockImplementationOnce(async (id) => {
-      await destination.bots.setChatSession(id, 'first-run-home')
+      await destination.bots.setHome(id, 'owner', 'first-run-home')
       const saved = readPersistedState(join(dirname(destination.home), 'orca-data.json'))
       persistedHome.resolve(saved.bots?.find((bot) => bot.id === id)?.chatSessionId)
       return admitted
@@ -330,11 +330,30 @@ describe('paired bot offer acceptance', () => {
     expect(sendToChat).toHaveBeenCalledTimes(2)
   })
 
-  it('durably abandons before any submit and issues a fresh reservation for a later try', async () => {
+  it('publishes the durable reservation and lets a client recover a lost reserve reply and retry', async ({
+    onTestFinished
+  }) => {
     const { source, destination, reserve } = await pairedHosts()
-    const reservation = await reserve()
+    const markers: (string | undefined)[] = []
+    const stop = source.runtime.onClientEvent((event) => {
+      if (event.type === 'botsChanged' && event.botIds?.includes(offer.botId)) {
+        const saved = readPersistedState(join(dirname(source.home), 'orca-data.json'))
+        const proposer = saved.bots?.find(({ id }) => id === offer.botId)
+        markers.push(
+          proposer?.acceptedOffers?.find(({ offerId }) => offerId === offer.offerId)?.botId
+        )
+      }
+    })
+    onTestFinished(stop)
+    await reserve() // The first reply never reaches the client.
+    await vi.waitFor(() => expect(markers[0]).toBeDefined())
+    const { reservation } = z
+      .object({ reservation: BotRemoteOfferReservation })
+      .parse(await source.call('bots.offer.reservation', offer))
+    expect(markers).toEqual([reservation.attemptId])
     const abandoned = await destination.call('bots.offer.abandon', reservation)
     expect(await source.call('bots.offer.settle', abandoned)).toBeNull()
+    await vi.waitFor(() => expect(markers).toEqual([reservation.attemptId, undefined]))
     const next = await reserve()
     expect(next.attemptId).not.toBe(reservation.attemptId)
     await expect(source.call('bots.offer.settle', abandoned)).rejects.toThrow('current reservation')
@@ -345,6 +364,55 @@ describe('paired bot offer acceptance', () => {
       result: { state: 'created' }
     })
     expect(destination.bots.list()).toHaveLength(1)
+  })
+
+  it('publishes one change per source mutation and stays silent on replay', async () => {
+    const { source, reserve } = await pairedHosts()
+    let changes = 0
+    const stop = source.runtime.onClientEvent((event) => {
+      if (event.type === 'botsChanged' && event.botIds?.includes(offer.botId)) {
+        changes += 1
+      }
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const notices = async () => {
+      await vi.runOnlyPendingTimersAsync()
+      return changes
+    }
+    try {
+      vi.spyOn(source.store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
+        new Error('checkpoint failed')
+      )
+      await expect(reserve()).rejects.toThrow('checkpoint failed')
+      expect(await notices()).toBe(0)
+      const reservation = await reserve()
+      expect(await notices()).toBe(1)
+      expect(await reserve()).toEqual(reservation)
+      expect(await notices()).toBe(1)
+
+      const receipt = { reservation, result: { state: 'created', botId: 'destination-bot' } }
+      vi.spyOn(source.store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
+        new Error('checkpoint failed')
+      )
+      await expect(source.call('bots.offer.settle', receipt)).rejects.toThrow('checkpoint failed')
+      expect(await notices()).toBe(1)
+      expect(await source.call('bots.offer.settle', receipt)).toEqual(receipt)
+      expect(await notices()).toBe(2)
+      expect(await source.call('bots.offer.settle', receipt)).toEqual(receipt)
+      expect(await notices()).toBe(2)
+
+      const absent = { ...reservation, offer: { ...offer, offerId: 'absent' } }
+      expect(
+        await source.call('bots.offer.settle', {
+          reservation: absent,
+          result: { state: 'abandoned' }
+        })
+      ).toBeNull()
+      expect(await notices()).toBe(2)
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
   })
 
   it('refuses a wrong installation, changed parameters, and callers without owner authority', async () => {

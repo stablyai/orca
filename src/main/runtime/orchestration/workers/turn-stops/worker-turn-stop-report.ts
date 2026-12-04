@@ -110,7 +110,6 @@ export type WorkerTurnStopReportDeps = {
   getDb: () => OrchestrationDb | null
   /** `check --wait` holds a `dispatch:<id>` waiter: a deliberate wait. */
   isWaitingForMail: (mailbox: string) => boolean
-  isWaitingForQuestion?: (dispatchId: string) => boolean
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
@@ -154,8 +153,10 @@ export function isDeliberateRest(
   if (stop.requestError && !stop.requestError.heldByWaits) {
     return false
   }
+  if (stop.reason === 'background-wait') {
+    return true
+  }
   return (
-    stop.reason === 'background-wait' ||
     deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
     (stop.reason === 'finished' &&
       (db.awaitsAnswerToLatestQuestion(dispatchId) ||
