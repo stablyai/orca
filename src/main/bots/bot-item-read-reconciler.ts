@@ -1,0 +1,128 @@
+// Moves a bot's read cursor later when a read-state call could not get a consistent snapshot and applied its
+// marks without one. One entry per bot at most; each try is a visit (no marks), retried with backoff
+// (250 ms doubling to 8 s: 6 tries, 15,750 ms of timer delay), then dropped: the next visit or mark recomputes.
+
+/** What one try did: applied on a snapshot, collided with item writes again, or stopped between steps. */
+export type BotItemReadReconcileOutcome = 'applied' | 'collided' | 'stopped'
+
+type Entry = {
+  token: symbol
+  attempt: number
+  timer: ReturnType<typeof setTimeout> | null
+  cancelled: boolean
+}
+
+const FIRST_DELAY_MS = 250
+const MAX_ATTEMPTS = 6
+
+export class BotItemReadReconciler {
+  private readonly entries = new Map<string, Entry>()
+  private stopped = false
+
+  constructor(
+    /** One visit-form edit; `alive` is false once this try was settled, cancelled or stopped. */
+    private readonly attempt: (
+      botId: string,
+      alive: () => boolean
+    ) => Promise<BotItemReadReconcileOutcome>,
+    private readonly warn: (error: unknown) => void = () => {}
+  ) {}
+
+  /** Coalesced: a bot already waiting keeps its timer and its count. */
+  schedule(botId: string): void {
+    if (this.stopped || this.entries.has(botId)) {
+      return
+    }
+    const entry: Entry = {
+      token: Symbol(botId),
+      attempt: 0,
+      timer: null,
+      cancelled: false
+    }
+    this.entries.set(botId, entry)
+    this.arm(botId, entry)
+  }
+
+  /** A snapshot-based edit landed for the bot: nothing is left to reconcile. */
+  settle(botId: string): void {
+    this.cancel(botId)
+  }
+
+  /** The bot was deleted. */
+  cancel(botId: string): void {
+    const entry = this.entries.get(botId)
+    if (entry) {
+      this.retire(botId, entry)
+    }
+  }
+
+  /** The items store closed or the runtime stopped: nothing runs again, even a try already under way. */
+  stop(): void {
+    this.stopped = true
+    for (const [botId, entry] of this.entries) {
+      this.retire(botId, entry)
+    }
+  }
+
+  /** Bots waiting for a reconcile. */
+  get pending(): number {
+    return this.entries.size
+  }
+
+  private retire(botId: string, entry: Entry): void {
+    entry.cancelled = true
+    if (entry.timer !== null) {
+      clearTimeout(entry.timer)
+      entry.timer = null
+    }
+    if (this.entries.get(botId) === entry) {
+      this.entries.delete(botId)
+    }
+  }
+
+  private isCurrent(botId: string, entry: Entry): boolean {
+    return this.entries.get(botId) === entry && !entry.cancelled && !this.stopped
+  }
+
+  private arm(botId: string, entry: Entry): void {
+    const timer = setTimeout(
+      () => void this.fire(botId, entry),
+      FIRST_DELAY_MS * 2 ** entry.attempt
+    )
+    // A pending reconcile never keeps the process alive.
+    timer.unref?.()
+    entry.timer = timer
+  }
+
+  private async fire(botId: string, entry: Entry): Promise<void> {
+    entry.timer = null
+    if (!this.isCurrent(botId, entry)) {
+      return
+    }
+    let outcome: BotItemReadReconcileOutcome
+    try {
+      outcome = await this.attempt(botId, () => this.isCurrent(botId, entry))
+    } catch (error) {
+      // A bot gone or a store that can't answer: the next visit or mark recomputes.
+      this.warn(error)
+      if (this.isCurrent(botId, entry)) {
+        this.entries.delete(botId)
+      }
+      return
+    }
+    // Settled, cancelled or stopped while it ran: that owner already handled the entry, or a newer one replaced it.
+    if (!this.isCurrent(botId, entry)) {
+      return
+    }
+    if (outcome !== 'collided') {
+      this.entries.delete(botId)
+      return
+    }
+    entry.attempt += 1
+    if (entry.attempt >= MAX_ATTEMPTS) {
+      this.entries.delete(botId)
+      return
+    }
+    this.arm(botId, entry)
+  }
+}

@@ -37,6 +37,7 @@ import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-h
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { isHostOnlyBotUpdate } from './bot-host-only-fields'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -221,7 +222,12 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      // Host-only bookkeeping (the read-state intent fence) leaves the bot as clients see it unchanged.
+      const hostOnly = isHostOnlyBotUpdate(updates)
+      const updated: Bot = {
+        ...applyBotUpdates(bot, updates),
+        updatedAt: hostOnly ? bot.updatedAt : Date.now()
+      }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       if (pictureChoice) {
@@ -237,7 +243,9 @@ export class BotController {
       }
       store.saveBot(next)
       this.shareNames.saved(bot, next)
-      this.deps.notifyBotsWritten(next.name !== bot.name)
+      if (!hostOnly) {
+        this.deps.notifyBotsWritten(next.name !== bot.name)
+      }
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
       }

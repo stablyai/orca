@@ -10,6 +10,7 @@ import {
   text
 } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotItemsNeedsYouSnapshot } from '../../shared/bots/bot-item-read-state'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
@@ -232,34 +233,37 @@ export class BotItemsReads extends BotItemsTables {
     }))
   }
 
-  /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but
-   *  the owner), by the owner-and-status index; an item not listed is deleted or another bot's. */
-  markFacts(
-    botId: string,
-    uids: readonly string[]
-  ): {
-    uid: string
-    status: BotItemStatus
-    snoozedUntil: number | null
-    lastActivityAt: number
-    othersLastEventId: number
-  }[] {
-    if (uids.length === 0) {
-      return []
-    }
-    return this.db
-      .prepare(
-        `SELECT uid, status, snoozed_until, last_activity_at, others_last_event_id FROM items
-           WHERE owner_bot_id = ? AND uid IN (SELECT value FROM json_each(?))`
+  /** One bot's Needs you items (snoozed and stale included) and the newest event on this host, read in one
+   *  transaction: a bot's read cursor moves against both. The rows come from the Needs you index's range for
+   *  the bot; the newest event is one seek on the events' key, whose ids only grow. */
+  needsYouSnapshot(botId: string): BotItemsNeedsYouSnapshot {
+    const read = (): BotItemsNeedsYouSnapshot => ({
+      rows: this.db
+        .prepare(
+          `SELECT uid, last_activity_at, snoozed_until, others_last_event_id FROM items
+             WHERE owner_bot_id = ? AND status = 'needs_you'`
+        )
+        .all(botId)
+        .map((row) => ({
+          uid: text(row, 'uid'),
+          lastActivityAt: Number(row.last_activity_at),
+          snoozedUntil: optionalInteger(row, 'snoozed_until'),
+          othersLastEventId: Number(row.others_last_event_id)
+        })),
+      // A bare MAX on the key is one seek; wrapped in another expression SQLite may scan the table.
+      latest: Number(
+        this.db.prepare('SELECT MAX(id) AS latest FROM item_events').get()?.latest ?? 0
       )
-      .all(botId, JSON.stringify(uids))
-      .map((row) => ({
-        uid: text(row, 'uid'),
-        status: statusOf(row.status),
-        snoozedUntil: optionalInteger(row, 'snoozed_until'),
-        lastActivityAt: Number(row.last_activity_at),
-        othersLastEventId: Number(row.others_last_event_id)
-      }))
+    })
+    if (this.db.isTransaction) {
+      return read()
+    }
+    this.db.exec('BEGIN')
+    try {
+      return read()
+    } finally {
+      this.db.exec('COMMIT')
+    }
   }
 
   /** The close each item's `closedAt` names: who made it, and whom its chat acted for when it says.

@@ -9,6 +9,7 @@ import { createBotFromShare } from '../../../bots/sharing/bot-share-create'
 import { botTemplateCreation, createBotFromTemplate } from '../../../bots/bot-template-create'
 import { botShareCreateDeps } from './bots-share-create-deps'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { botForClient } from '../../../bots/bot-host-only-fields'
 
 export const BOT_CREATE_METHOD = defineMethod({
   name: 'bots.create',
@@ -48,7 +49,7 @@ export const BOT_CREATE_METHOD = defineMethod({
         if (!made.bot) {
           throw new InvalidArgumentError('A bot was already created from that card, then deleted.')
         }
-        return { bot: made.bot }
+        return { bot: botForClient(made.bot) }
       }
       bot = made.bot!
     } else if (fromTemplate) {
@@ -58,7 +59,7 @@ export const BOT_CREATE_METHOD = defineMethod({
     }
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
     if (takingOver) {
-      return { bot }
+      return { bot: botForClient(bot) }
     }
     // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
     // offers to take them over; made from another app's bot, its first turn brings that bot over; made
@@ -70,6 +71,6 @@ export const BOT_CREATE_METHOD = defineMethod({
       'bot-created'
     )
     first.catch((error: unknown) => console.warn('[bots] first-run kickoff failed:', error))
-    return { bot }
+    return { bot: botForClient(bot) }
   }
 })
