@@ -126,34 +126,58 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         method: string
         params?: unknown
         orchestration?: { contractVersion: number; requestId: string }
+        timeoutMs?: number
       }
     ): Promise<RuntimeRpcResponse<unknown>> => {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
-      return dispatcher.dispatch(
-        {
-          id: 'desktop-ipc',
-          authToken: 'desktop-ipc',
-          // The renderer ships with this main process, so it always speaks the current contract.
-          orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
-          method: args.method,
-          params: args.params,
-          ...(args.orchestration
-            ? {
-                orchestrationContractVersion: args.orchestration.contractVersion,
-                orchestrationRequestId: args.orchestration.requestId
-              }
-            : {})
-        },
-        {
-          clientId: 'desktop-renderer',
-          caller: DESKTOP_RPC_CALLER,
-          clientKind: 'runtime',
-          connectionId: desktopSenders.connectionIdFor(event.sender),
-          clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+      const timeoutMs =
+        typeof args.timeoutMs === 'number' && Number.isFinite(args.timeoutMs) && args.timeoutMs > 0
+          ? args.timeoutMs
+          : undefined
+      const controller = timeoutMs !== undefined ? new AbortController() : null
+      const onDestroyed = controller ? () => controller.abort() : null
+      const timer =
+        controller && timeoutMs !== undefined
+          ? setTimeout(() => controller.abort(), timeoutMs)
+          : null
+      if (onDestroyed) {
+        event.sender.once('destroyed', onDestroyed)
+      }
+      try {
+        return await dispatcher.dispatch(
+          {
+            id: 'desktop-ipc',
+            authToken: 'desktop-ipc',
+            // The renderer ships with this main process, so it always speaks the current contract.
+            orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+            method: args.method,
+            params: args.params,
+            ...(args.orchestration
+              ? {
+                  orchestrationContractVersion: args.orchestration.contractVersion,
+                  orchestrationRequestId: args.orchestration.requestId
+                }
+              : {})
+          },
+          {
+            clientId: 'desktop-renderer',
+            caller: DESKTOP_RPC_CALLER,
+            clientKind: 'runtime',
+            connectionId: desktopSenders.connectionIdFor(event.sender),
+            clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
+            ...(controller ? { signal: controller.signal } : {})
+          }
+        )
+      } finally {
+        if (timer !== null) {
+          clearTimeout(timer)
         }
-      )
+        if (onDestroyed && !event.sender.isDestroyed()) {
+          event.sender.removeListener('destroyed', onDestroyed)
+        }
+      }
     }
   )
 

@@ -27,6 +27,7 @@ import {
 } from './open-bot-group-member-room'
 import {
   callStructuredSessionParty,
+  refreshLocalStructuredSessionTab,
   refreshPairedStructuredSessionTab,
   revealStructuredSession,
   type StructuredSessionInventoryReadOptions,
@@ -35,7 +36,6 @@ import {
 } from './structured-session-restore'
 import { pairedBotThreadRecovery, revealedChat } from './paired-bot-thread-recovery'
 import { nextReceivedSessionTabsFrame } from '@/runtime/web-session-tabs-sync/state'
-import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
 
 export type StructuredSessionOpenAdapterDeps = {
@@ -72,7 +72,7 @@ const defaultDeps: StructuredSessionOpenAdapterDeps = {
   refresh: async ({ worktreeId, sessionId }, owner, options) => {
     await (owner.kind === 'environment'
       ? refreshPairedStructuredSessionTab(owner.environmentId, worktreeId, sessionId, options)
-      : withStructuredSessionRestoreTimeout(refreshLocalStructuredSessionWorktreeTabs(worktreeId)))
+      : refreshLocalStructuredSessionTab(worktreeId))
   },
   reveal: revealStructuredSession
 }

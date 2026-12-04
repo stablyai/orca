@@ -6,7 +6,12 @@ import {
   repoCatalogCoversWorktree
 } from '../../../../../../shared/worktree/id'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { localDirectoryExactKey } from '../../../../../../shared/worktree/local-directory-identity'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -63,5 +68,21 @@ export function getRemovedWorktreeIdsAfterAuthoritativeScan(
   for (const worktree of detected.worktrees) {
     detectedIds.add(worktree.id)
   }
-  return getKnownWorktreeIdsForPurge(state, repoId, hostId).filter((id) => !detectedIds.has(id))
+  let detectedLocalKeys: Set<string> | null = null
+  const matchesLocalAlias = (id: string): boolean => {
+    if (hostId !== LOCAL_EXECUTION_HOST_ID) {
+      return false
+    }
+    const platform = getRendererAppPlatform()
+    if (!detectedLocalKeys) {
+      detectedLocalKeys = new Set<string>()
+      for (const worktree of detected.worktrees) {
+        detectedLocalKeys.add(localDirectoryExactKey(worktree.id, platform))
+      }
+    }
+    return detectedLocalKeys.has(localDirectoryExactKey(id, platform))
+  }
+  return getKnownWorktreeIdsForPurge(state, repoId, hostId).filter(
+    (id) => !detectedIds.has(id) && !matchesLocalAlias(id)
+  )
 }

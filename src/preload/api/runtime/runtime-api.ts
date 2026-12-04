@@ -45,6 +45,8 @@ export type RuntimeApi = {
       params?: unknown
       /** An orchestration mutation's contract and idempotency key, as the CLI sends them. */
       orchestration?: { contractVersion: number; requestId: string }
+      /** Optional main-process abort budget so expired calls stop work on the host too. */
+      timeoutMs?: number
     }) => Promise<RuntimeRpcResponse<unknown>>
     subscribe: (
       args: { method: string; params?: unknown },

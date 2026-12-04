@@ -216,17 +216,15 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
   async listAllMobileSessionTabsWithChangeSequence(
     clientNavigationId?: string,
     options?: { includeAgentSenders?: boolean }
-  ): Promise<{
-    snapshots: RuntimeMobileSessionTabsResult[]
-    changeSequence: number
-  }> {
+  ): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
     const inventory = await this.collectAllMobileSessionTabs(clientNavigationId, options)
     return { snapshots: inventory.snapshots, changeSequence: inventory.changeSequence }
   }
 
   protected async collectAllMobileSessionTabs(
     clientNavigationId?: string,
-    options?: { includeAgentSenders?: boolean }
+    options?: { includeAgentSenders?: boolean },
+    signal?: AbortSignal
   ): Promise<{
     snapshots: RuntimeMobileSessionTabsResult[]
     ptyInventory: PtyControllerInventory | null
@@ -240,6 +238,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     }
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession()
     const ptyInventory = await this.refreshMobileSessionPtyInventory()
+    this.assertSessionTabsInventoryRequestActive(signal)
     this.restoreLivePairedRendererSessionOwnedMobileTerminals(null)
     const { snapshots, changeSequence } = await this.collectMobileSessionTabsFrames(
       this.mobileSessionTabsByWorktree.values(),
@@ -274,7 +273,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
   }> {
     this.assertSessionTabsInventoryRequestActive(signal)
     const primedPublicationEpoch = this.getAuthoritativeSessionTabsInventoryEpoch()
-    const primed = await this.collectAllMobileSessionTabs(clientNavigationId, options)
+    const primed = await this.collectAllMobileSessionTabs(clientNavigationId, options, signal)
     this.assertSessionTabsInventoryRequestActive(signal)
     if (
       primedPublicationEpoch !== null &&
@@ -288,7 +287,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
         await this.waitForSessionTabsInventoryPublication(signal)
         continue
       }
-      const inventory = await this.collectAllMobileSessionTabs(clientNavigationId, options)
+      const inventory = await this.collectAllMobileSessionTabs(clientNavigationId, options, signal)
       this.assertSessionTabsInventoryRequestActive(signal)
       if (this.getAuthoritativeSessionTabsInventoryEpoch() === publicationEpoch) {
         return await this.settleSessionTabsInventory(inventory, clientNavigationId, signal, options)

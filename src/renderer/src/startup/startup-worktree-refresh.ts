@@ -2,6 +2,8 @@ import type { StartupActions } from '../app-shell/startup/startup-actions-select
 import { useAppStore } from '../store'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { purgeHydratedWorktrees } from '../store/slices/worktrees/listing/hydrated-worktree-purge'
+import { reconcileAliasedLocalStructuredSessionsAfterCatalogHydration } from '../runtime/local-structured-session-tabs-sync/local-structured-session-worktree-alias'
+import { applyStructuredSessionTabSnapshots } from '../runtime/local-structured-session-tabs-sync/snapshot-apply'
 import { refreshChangedNonRuntimeRepoWorktrees } from '../store/slices/worktrees/listing/changed-repo-worktree-listing'
 import type { WorktreeRefreshResult } from '../store/slices/worktrees/listing/worktree-refresh-result'
 import { timeRendererStartupStep } from './startup-diagnostics'
@@ -18,6 +20,10 @@ type WorktreeRefreshActions = Pick<
 >
 
 export function finishStartupWorktreeHydration(results: readonly WorktreeRefreshResult[]): void {
+  reconcileAliasedLocalStructuredSessionsAfterCatalogHydration(
+    useAppStore.getState,
+    (snapshots, options) => applyStructuredSessionTabSnapshots(snapshots, undefined, options)
+  )
   purgeHydratedWorktrees(useAppStore.setState, useAppStore.getState, results)
 }
 

@@ -1,5 +1,8 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { refreshLocalRuntimeCapabilities } from '../hosts/capabilities/local-runtime-capabilities'
+import {
+  readLocalRuntimeCapabilitiesOrUnknown,
+  refreshLocalRuntimeCapabilities
+} from '../hosts/capabilities/local-runtime-capabilities'
 import {
   isCurrentLocalStructuredSessionGeneration,
   latchLocalStructuredSessionRestore,
@@ -32,15 +35,51 @@ function isStructuredSessionInventoryResponse(
   return value.snapshots === undefined || Array.isArray(value.snapshots)
 }
 
+function raceRestoreWithAbort(
+  restore: Promise<void>,
+  signal: AbortSignal | undefined
+): Promise<void> {
+  if (!signal) {
+    return restore
+  }
+  if (signal.aborted) {
+    void restore.catch(() => {})
+    return Promise.reject(new Error('structured session restore aborted'))
+  }
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = (): void => reject(new Error('structured session restore aborted'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    restore.then(
+      () => {
+        signal.removeEventListener('abort', onAbort)
+        resolve()
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
+}
+
 export function restoreLocalStructuredSessionTabsOnce(
-  expectedGeneration = localStructuredSessionGeneration()
+  expectedGeneration = localStructuredSessionGeneration(),
+  options: { signal?: AbortSignal; timeoutMs?: number } = {}
 ): Promise<void> {
   // Capability refresh only seeds later launch routing; inventory does not read it, so parallelize their startup IPC round trips.
   return latchLocalStructuredSessionRestore(() =>
-    Promise.all([
-      refreshLocalRuntimeCapabilities(),
-      refreshLocalStructuredSessionTabs(expectedGeneration)
-    ]).then(() => undefined)
+    raceRestoreWithAbort(
+      Promise.all([
+        readLocalRuntimeCapabilitiesOrUnknown() !== null
+          ? Promise.resolve()
+          : refreshLocalRuntimeCapabilities(),
+        refreshLocalStructuredSessionTabs(expectedGeneration, {
+          signal: options.signal,
+          timeoutMs: options.timeoutMs
+        })
+      ]).then(() => undefined),
+      options.signal
+    )
   )
 }
 
@@ -50,8 +89,11 @@ export function restoreLocalStructuredSessionTabsOnce(
  *  fenced exactly as before, so nothing about first paint changes. */
 export function refreshLocalStructuredSessionTabs(
   expectedGeneration = localStructuredSessionGeneration(),
-  options: { authoritative?: boolean } = {}
+  options: { authoritative?: boolean; signal?: AbortSignal; timeoutMs?: number } = {}
 ): Promise<RuntimeMobileSessionTabsResult[]> {
+  if (options.signal?.aborted) {
+    return Promise.resolve([])
+  }
   // Capture request order before IPC: a reply that began before a close cannot retire its fence.
   const authoritativeInventory = beginStructuredAgentSessionAuthoritativeInventory()
   // Explicit authority can start cleanup before IPC; ordinary refreshes wait for host affirmation or failed retries churn RPCs.
@@ -61,8 +103,15 @@ export function refreshLocalStructuredSessionTabs(
     )
   }
   return window.api.runtime
-    .call({ method: 'session.tabs.listAll', params: {} })
+    .call({
+      method: 'session.tabs.listAll',
+      params: {},
+      ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {})
+    })
     .then((response) => {
+      if (options.signal?.aborted) {
+        return []
+      }
       if (!response.ok) {
         throw new Error('structured session inventory unavailable')
       }
@@ -73,7 +122,10 @@ export function refreshLocalStructuredSessionTabs(
           closeStructuredAgentSession({ kind: 'local' }, sessionId)
         )
       }
-      if (isCurrentLocalStructuredSessionGeneration(expectedGeneration)) {
+      if (
+        !options.signal?.aborted &&
+        isCurrentLocalStructuredSessionGeneration(expectedGeneration)
+      ) {
         applyStructuredSessionTabSnapshots(snapshots, undefined, {
           ...options,
           authoritative: options.authoritative === true || result.authoritative === true,

@@ -25,6 +25,7 @@ export const runtimeApi = {
     method: string
     params?: unknown
     orchestration?: { contractVersion: number; requestId: string }
+    timeoutMs?: number
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtime:call', args),
   subscribe: async (
     args: { method: string; params?: unknown },

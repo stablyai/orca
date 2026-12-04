@@ -13,6 +13,9 @@ import {
   getRepoIdFromWorktreeId,
   repoCatalogCoversWorktree
 } from '../../../../../../shared/worktree/id'
+import { localDirectoryExactKey } from '../../../../../../shared/worktree/local-directory-identity'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { worktreeHostMatchOptions, worktreeMatchesHost } from './worktree-host-ownership'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { findWslMovedProjectForWorkspace } from '../../../repos/wsl-moved-projects'
 import {
@@ -106,15 +109,32 @@ export function purgeHydratedWorktrees(
       }
     }
   }
-  for (const result of Object.values(selectDetectedWorktreesByRepo(state))) {
+  const localAuthoritativeWorktreeIds: string[] = []
+  for (const [repoId, result] of Object.entries(selectDetectedWorktreesByRepo(state))) {
     if (!result.authoritative) {
       continue
     }
+    const localMatchOptions = worktreeHostMatchOptions(state, repoId, LOCAL_EXECUTION_HOST_ID)
     for (const worktree of result.worktrees) {
       validIds.add(worktree.id)
+      if (worktreeMatchesHost(worktree, LOCAL_EXECUTION_HOST_ID, localMatchOptions)) {
+        localAuthoritativeWorktreeIds.push(worktree.id)
+      }
     }
   }
   const folderReposById = Map.groupBy(state.repos.filter(isFolderRepo), (repo) => repo.id)
+  // Lazily built from the local host's own authoritative listing (even if a paired host shares the same canonical ID): confirmed local aliases must not trigger purgeWorktreeTerminalState (which deletes commit drafts).
+  let validExactDirectoryKeys: Set<string> | null = null
+  const isConfirmedValidAlias = (worktreeId: string): boolean => {
+    const platform = getRendererAppPlatform()
+    if (!validExactDirectoryKeys) {
+      validExactDirectoryKeys = new Set<string>()
+      for (const id of localAuthoritativeWorktreeIds) {
+        validExactDirectoryKeys.add(localDirectoryExactKey(id, platform))
+      }
+    }
+    return validExactDirectoryKeys.has(localDirectoryExactKey(worktreeId, platform))
+  }
   const staleIds = new Set<string>()
   const addStaleCandidate = (key: string): void => {
     if (validIds.has(key)) {
@@ -140,7 +160,12 @@ export function purgeHydratedWorktrees(
       outsideFolderCatalog ||
       // Why: a WSL-moved project may keep its chats under the `worktree:` alias.
       validIds.has(worktreeWorkspaceKey(worktreeId)) ||
-      hasUncoveredContestedOwner(state.contestedPrimaryHostBySessionKey, worktreeId, coveredOwners)
+      hasUncoveredContestedOwner(
+        state.contestedPrimaryHostBySessionKey,
+        worktreeId,
+        coveredOwners
+      ) ||
+      isConfirmedValidAlias(worktreeId)
     ) {
       return
     }

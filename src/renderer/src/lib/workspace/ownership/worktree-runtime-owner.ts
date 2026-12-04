@@ -79,8 +79,12 @@ export function getKnownExecutionHostIdForWorktree(
           : UNRESOLVED_OWNER_HOST_ID)
       )
     }
-    // Why: conflicting detected publications must never enable paired-client-local PTY behavior.
-    return UNRESOLVED_OWNER_HOST_ID
+    if (resolution.kind === 'ambiguous') {
+      // Why: conflicting detected publications must never enable paired-client-local PTY behavior.
+      return UNRESOLVED_OWNER_HOST_ID
+    }
+    // Unstamped detected rows come from this client's host (remote rows are stamped on arrival).
+    return getUnstampedExecutionHostId(state)
   }
   const worktree = findWorktreeRecord(state.worktreesByRepo, worktreeId)
   const worktreeHostId = getExecutionHostIdFromWorktreeHost(worktree?.hostId)

@@ -4,6 +4,8 @@ import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-statu
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '../../workspace/activation/worktree-activation'
+import { findStructuredAgentSessionTab } from '../structured-agent-session-tab-activation'
+import { resolveLocalStructuredSessionCatalogWorktreeId } from '@/runtime/local-structured-session-tabs-sync/local-structured-session-worktree-alias'
 import { activateWslMovedWorkspace } from '../../workspace/activation/wsl-moved-chat-activation'
 import { useAppStore } from '@/store/index'
 import {
@@ -232,8 +234,19 @@ function presentDesktopStructuredSession(
   opening: { owner: RuntimeClientTarget; retry?: () => Promise<unknown> }
 ): void {
   if (result.kind === 'opened') {
-    const workspace = result.target.worktreeId
-    const { activeWorktreeId, activeView, activeWorkspaceExecutionHostId } = useAppStore.getState()
+    const onPairedHost = pairedHostId !== null && pairedHostId !== LOCAL_EXECUTION_HOST_ID
+    const state = useAppStore.getState()
+    const activatedTab = findStructuredAgentSessionTab(state.unifiedTabsByWorktree, {
+      workspaceId: result.target.worktreeId,
+      sessionId: result.target.sessionId,
+      target: opening.owner
+    })
+    const workspace =
+      activatedTab?.worktreeId ??
+      (onPairedHost
+        ? result.target.worktreeId
+        : resolveLocalStructuredSessionCatalogWorktreeId(state, result.target.worktreeId))
+    const { activeWorktreeId, activeView, activeWorkspaceExecutionHostId } = state
     // Settings or another page may cover the chat's own workspace; its tab is selected but not shown.
     // A same-id twin on another host can be selected while the chat lives on this one.
     const otherHostSelected = selectsOtherHost(
@@ -241,7 +254,6 @@ function presentDesktopStructuredSession(
       pairedHostId,
       workspace
     )
-    const onPairedHost = pairedHostId !== null && pairedHostId !== LOCAL_EXECUTION_HOST_ID
     if (
       (activeWorktreeId !== workspace || activeView !== 'terminal' || otherHostSelected) &&
       // A moved WSL workspace is this machine's; it never stands in for a paired host's copy.

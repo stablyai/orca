@@ -19,6 +19,7 @@ import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibilit
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
 
@@ -137,6 +138,13 @@ export async function revealStructuredSession(target: {
 type AgentSessionRevealReply =
   | { ok: true; sessionId: string; workspaceId: string; agent: string }
   | { ok: false; refusal: { code?: string; message?: string; details?: unknown } }
+
+/** Re-reads one local worktree's chat tabs within the restore deadline, re-accepting the current snapshot version if a window dropped the tab early. */
+export async function refreshLocalStructuredSessionTab(worktreeId: string): Promise<void> {
+  await withStructuredSessionRestoreTimeout(
+    refreshLocalStructuredSessionWorktreeTabs(worktreeId, { reacceptCurrentVersion: true })
+  )
+}
 
 /** Materializes the chat's tab from the paired server's own list, within the restore deadline. */
 export async function refreshPairedStructuredSessionTab(
