@@ -49,31 +49,63 @@ export function registerRendererRestartIpcRelays(
   })
 }
 
-export async function prepareAndInvokeUpdaterInstall(
+// Windows with an install request in flight; like appRestartState.pending, it outlives any one
+// caller, so reopening Settings or clicking another surface can't start a second preparation.
+const updaterInstallsInFlight = new WeakMap<EventTarget, Promise<void>>()
+
+export function prepareAndInvokeUpdaterInstall(
   eventTarget: EventTarget,
   relay: Pick<UpdaterQuitAbortRelay, 'markPrepared' | 'abort'>,
   invoke: () => Promise<void>,
   awaitCheckpoint: () => Promise<void>
 ): Promise<void> {
-  await prepareRendererForAppRestart(eventTarget, {
-    startedEventName: ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT,
-    abortedEventName: ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT,
-    awaitCheckpoint
-  })
-  relay.markPrepared()
-  try {
-    await invoke()
-  } catch (error) {
-    relay.abort()
-    throw error
+  // A repeat request shares the one in flight, so it settles (or fails) with it.
+  const inFlight = updaterInstallsInFlight.get(eventTarget)
+  if (inFlight) {
+    return inFlight
   }
+  // Published before preparation runs: preparation dispatches restart events synchronously, and a
+  // listener that asks to install again must join this request rather than start a second one.
+  let settle!: { resolve: () => void; reject: (error: unknown) => void }
+  const request = new Promise<void>((resolve, reject) => {
+    settle = { resolve, reject }
+  })
+  updaterInstallsInFlight.set(eventTarget, request)
+  const run = async (): Promise<void> => {
+    await prepareRendererForAppRestart(eventTarget, {
+      startedEventName: ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT,
+      abortedEventName: ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT,
+      awaitCheckpoint
+    })
+    relay.markPrepared()
+    try {
+      await invoke()
+    } catch (error) {
+      relay.abort()
+      throw error
+    }
+  }
+  // Unpublish before settling: a caller that retries in its continuation must start a new install,
+  // not join this settled one.
+  void run().then(
+    () => {
+      updaterInstallsInFlight.delete(eventTarget)
+      settle.resolve()
+    },
+    (error: unknown) => {
+      updaterInstallsInFlight.delete(eventTarget)
+      settle.reject(error)
+    }
+  )
+  return request
 }
 
 export async function prepareAndInvokeAppRestart<T>(
   eventTarget: EventTarget,
   invoke: () => Promise<T>,
   awaitCheckpoint: () => Promise<void>,
-  willRestart: (result: T) => boolean = () => true
+  willRestart: (result: T) => boolean = () => true,
+  isCanceled?: () => boolean
 ): Promise<T> {
   const state = appRestartState(eventTarget)
   if (state.pending) {
@@ -85,7 +117,8 @@ export async function prepareAndInvokeAppRestart<T>(
       await prepareRendererForAppRestart(eventTarget, {
         startedEventName: ORCA_APP_RESTART_STARTED_EVENT,
         abortedEventName: ORCA_APP_RESTART_ABORTED_EVENT,
-        awaitCheckpoint
+        awaitCheckpoint,
+        isCanceled
       })
     }
     try {

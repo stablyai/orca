@@ -3,38 +3,28 @@ import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 import { randomUUID } from 'node:crypto'
 import type { OrcadDeployOptions, OrcadDeployResult } from '../install/orcad-remote-deploy'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import {
-  withActivatedVersion,
-  type OrcadActivationRecord,
-  type OrcadStateSnapshot
-} from './orcad-activation-record'
+import { withActivatedVersion } from './orcad-activation-record'
 import {
   readOrcadActivationRecord,
   writeOrcadActivationRecord
 } from './orcad-activation-record-store'
 import { launchAndJudgeOrcadSlot } from './orcad-candidate-launch-verdict'
-import { planOrcadUpdate } from './orcad-update-plan'
+import { recountLostInProcessCount } from './orcad-update-plan'
 import {
-  type OrcadTerminalCensus,
-  UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+  asksCandidateForLiveDaemons,
+  censusForLockedRecord,
+  countedLockedRecord,
+  orcadUpdatePlanner,
+  type OrcadUpdatePlan
+} from './orcad-activation-census'
 import { runFencedStop } from './orcad-fenced-stop'
-import {
-  censusNeedsHostDaemonProtocols,
-  CURRENT_ORCAD_DAEMON_PROTOCOL
-} from './orcad-daemon-protocol-crossing'
 import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
-import { orcadSnapshotFailureReason } from '../host-state/orcad-state-snapshot-space'
 import {
   ORCAD_SNAPSHOT_SPACE_INSUFFICIENT_CODE,
-  orcadSnapshotRoomRefusal,
-  orcadSnapshotsRoot
+  orcadSnapshotRoomRefusal
 } from '../host-state/orcad-snapshot-room'
-import {
-  captureOrcadStateSnapshotCommand,
-  orcadSnapshotDirName,
-  parseOrcadSnapshotCapture
-} from '../host-state/orcad-state-snapshot'
+import { orcadSnapshotDirName } from '../host-state/orcad-state-snapshot'
+import { captureOrcadActivationSnapshot } from './orcad-activation-snapshot-capture'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { computeLocalOrcadBuildHash } from '../install/orcad-local-build-hash'
 import { preflightOrcadCandidate } from './orcad-candidate-preflight'
@@ -48,7 +38,6 @@ import {
 } from './orcad-activation-transaction-transitions'
 import { writeOrcadActivationTransaction } from './orcad-activation-transaction-store'
 import { execOrcadRemoteOr, withoutAbortSignal } from '../install/orcad-remote-runtime-control'
-import { execOrcadStateMutationOr } from '../host-state/orcad-state-mutation-exec'
 import {
   initialOrcadActivationAdmissionCommand,
   parseInitialOrcadActivationAdmission
@@ -58,7 +47,6 @@ import {
   resolveOrcadSlotIdentity,
   type OrcadSlotIdentity
 } from './orcad-recovery-slot'
-import { orcadSnapshotPath } from './orcad-incumbent-recovery'
 import {
   restartAfterSnapshotFailure,
   restoreAfterRejectedCandidate,
@@ -72,21 +60,6 @@ type Outcome = Extract<OrcadDeployResult, { outcome: 'installed-not-activated' }
 
 export const ORCAD_ACTIVATION_POLICY_REFUSED_CODE = 'orcad_activation_policy_refused'
 
-function countedLockedRecord(options: OrcadDeployOptions, record: OrcadActivationRecord): boolean {
-  const counted = options.censusRecord
-  return (
-    !counted || (counted.active === record.active && counted.activatedAt === record.activatedAt)
-  )
-}
-
-/** A census of another incumbent cannot authorize stopping this one. */
-function censusForLockedRecord(
-  options: OrcadDeployOptions,
-  record: OrcadActivationRecord
-): OrcadTerminalCensus {
-  return countedLockedRecord(options, record) ? options.census : UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
-}
-
 export async function activateInstalledOrcad(
   options: OrcadDeployOptions & { localOrcadDir: string },
   fullVersion: string,
@@ -94,26 +67,15 @@ export async function activateInstalledOrcad(
   lock: OrcadActivationLockControl
 ): Promise<OrcadDeployResult> {
   const now = options.now ?? ((): Date => new Date())
-  const notActivated = (code: string, reason: string, startCheckFailed?: true): Outcome => ({
-    outcome: 'installed-not-activated',
-    fullVersion,
-    code,
-    reason,
-    ...(startCheckFailed ? { startCheckFailed } : {})
-  })
+  const notActivated = (
+    code: string,
+    reason: string,
+    extra: { startCheckFailed?: true; forceable?: true } = {}
+  ): Outcome => ({ outcome: 'installed-not-activated', fullVersion, code, reason, ...extra })
+  const deferred = (defer: Extract<OrcadUpdatePlan, { action: 'defer' }>): Outcome =>
+    notActivated(defer.code, defer.reason, defer.forceable ? { forceable: true } : {})
   const record = await readOrcadActivationRecord(options)
-  const planFor = (
-    census: OrcadTerminalCensus,
-    hostDaemonProtocols?: readonly number[]
-  ): ReturnType<typeof planOrcadUpdate> =>
-    planOrcadUpdate({
-      record,
-      candidateVersion: fullVersion,
-      census,
-      candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
-      ...(hostDaemonProtocols ? { hostDaemonProtocols } : {}),
-      ...(options.force !== undefined ? { force: options.force } : {})
-    })
+  const planFor = orcadUpdatePlanner(record, fullVersion, options.force)
   const census = censusForLockedRecord(options, record)
   let plan = planFor(census)
   if (plan.action === 'noop') {
@@ -123,25 +85,37 @@ export async function activateInstalledOrcad(
   if (refusal) {
     return notActivated(ORCAD_ACTIVATION_POLICY_REFUSED_CODE, refusal)
   }
-  // Hosts predating the census protocol set cannot name mixed generations; the candidate can.
-  const asksCandidate = censusNeedsHostDaemonProtocols(census)
+  // Read the candidate's identity before any stop: a bundle without the Node launcher
+  // (e.g. a standalone Bun build) must refuse here, while the incumbent still serves.
+  let candidateBuildHash: string
+  try {
+    candidateBuildHash = computeLocalOrcadBuildHash(options.localOrcadDir)
+  } catch (error) {
+    return notActivated(
+      'orcad_candidate_identity_unreadable',
+      `The ${fullVersion} bundle at ${options.localOrcadDir} has no readable launcher to prove ` +
+        `which build a launch serves: ${errorMessage(error)} Nothing was stopped.`,
+      { startCheckFailed: true }
+    )
+  }
+  const asksCandidate = asksCandidateForLiveDaemons(census, options.force)
   if (
     plan.action === 'defer' &&
     !(asksCandidate && plan.code === 'orcad_update_daemon_protocol_unverifiable')
   ) {
-    return notActivated(plan.code, plan.reason)
+    return deferred(plan)
   }
   const preflight = await preflightOrcadCandidate(
     { ...options, remoteInstallDir: remoteDir, fullVersion },
     asksCandidate
   )
   if ('failure' in preflight) {
-    return notActivated('orcad_candidate_preflight_failed', preflight.failure, true)
+    return notActivated(preflight.code, preflight.failure, { startCheckFailed: true })
   }
   const { hostDaemonProtocols } = preflight
   plan = planFor(census, hostDaemonProtocols)
   if (plan.action === 'defer') {
-    return notActivated(plan.code, plan.reason)
+    return deferred(plan)
   }
 
   let incumbent: OrcadSlotIdentity | null = null
@@ -205,8 +179,9 @@ export async function activateInstalledOrcad(
       releaseIncumbentAdmission: options.releaseIncumbentAdmission,
       now: () => now().getTime(),
       refuse: (recounted) => {
-        const plan = planFor(recounted, hostDaemonProtocols)
-        return plan.action === 'defer' ? notActivated(plan.code, plan.reason) : null
+        const plan =
+          recountLostInProcessCount(census, recounted) ?? planFor(recounted, hostDaemonProtocols)
+        return plan.action === 'defer' ? deferred(plan) : null
       },
       prepare: () => writeOrcadActivationTransaction(options, transaction),
       stale: () =>
@@ -239,25 +214,9 @@ export async function activateInstalledOrcad(
   transaction = withOrcadActivationIncumbentStopped(transaction, now())
   await writeOrcadActivationTransaction(options, transaction)
 
-  // Wait for confirmed exit before snapshotting; a live SQLite WAL is not a backup boundary.
-  const snapshotDir = orcadSnapshotPath(options, transaction.snapshot.dirName)
-  const captureOutput = await execOrcadStateMutationOr(
-    options,
-    captureOrcadStateSnapshotCommand(
-      options.host,
-      options.userDataDir,
-      snapshotDir,
-      orcadRemoteBaseDir(options.host, options.remoteHome),
-      {
-        snapshotsRoot: orcadSnapshotsRoot(options),
-        keep: [transaction.snapshot.dirName, ...(record.snapshot ? [record.snapshot.dirName] : [])]
-      }
-    ),
-    'FAILED'
-  )
-  const capture = parseOrcadSnapshotCapture(captureOutput)
-  if (capture === 'failed') {
-    const reason = orcadSnapshotFailureReason(captureOutput)
+  const captured = await captureOrcadActivationSnapshot(options, transaction, record)
+  if (captured.state === 'failed') {
+    const { reason } = captured
     const restarted = incumbent
       ? ` The incumbent was stopped before snapshotting; ${await restartAfterSnapshotFailure(options, incumbent, lock)}`
       : ''
@@ -269,22 +228,14 @@ export async function activateInstalledOrcad(
         `then reconnect.${restarted}`
     )
   }
-  const snapshot: OrcadStateSnapshot | null =
-    capture === 'captured'
-      ? {
-          dirName: transaction.snapshot.dirName,
-          takenBeforeVersion: fullVersion,
-          readableByVersion: record.active,
-          takenAt: startedAt.toISOString()
-        }
-      : null
-  transaction = withOrcadActivationSnapshot(transaction, capture, now())
+  const { snapshot } = captured
+  transaction = withOrcadActivationSnapshot(transaction, captured.state, now())
   await writeOrcadActivationTransaction(options, transaction)
 
   const { verdict, launchError } = await launchAndJudgeOrcadSlot(options, {
     remoteInstallDir: remoteDir,
     fullVersion,
-    buildHash: computeLocalOrcadBuildHash(options.localOrcadDir)
+    buildHash: candidateBuildHash
   })
   if (verdict.decision === 'reject') {
     const [code, reason] =
@@ -304,7 +255,9 @@ export async function activateInstalledOrcad(
     const located =
       `${reason} Candidate stderr is at ` +
       `${joinRemotePath(options.host, remoteDir, ORCAD_LOG_FILENAME)}. ${restored}`
-    return notActivated(code, await withOrcadLogTail(options, remoteDir, located), true)
+    return notActivated(code, await withOrcadLogTail(options, remoteDir, located), {
+      startCheckFailed: true
+    })
   }
 
   const recordAfter = withActivatedVersion(record, fullVersion, snapshot, now(), options.appVersion)

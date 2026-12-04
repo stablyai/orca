@@ -12,15 +12,29 @@ export type BotChatTreeWorker = {
   state: 'running' | 'needs-you' | 'asking-bot' | 'unreachable' | 'done' | 'failed'
   startedAt: number
   settledAt?: number
+  /** `settledAt` is a stand-in (when it was created): its record has no completion time. It orders the
+   *  list and pages it; it dates nothing. Absent from older hosts. */
+  settledUndated?: true
   worktreeId?: string
+  /** Its record couldn't be read: the workspace its Dispatch names, with no host known. It only claims
+   *  that id for the fold when two hosts already share it; nothing shows it as the row's workspace. */
+  placedWorktreeId?: string
   paneKey?: string
   note?: 'handed-over' | 'from-closed-chat' | 'automation-terminal'
+  /** Running, but its turn is over and it waits on background tasks it started. Absent from older hosts. */
+  waitsOnBackground?: true
+  /** An open Dispatch whose agent finished its turn. Absent on older hosts. */
+  idle?: true
   /** Stop and open go through it; absent for a handed-over agent. */
   dispatchId?: string
   /** `runtime:<id>` when the workspace runs on another paired computer. */
   hostId?: string
+  /** Where its record places it, relative to the host that answered; absent from older hosts. */
+  host?: 'local' | 'remote'
   agent?: string
   summary?: string
+  /** Its start failed before an agent ran, so there is no worker to open. Absent from older hosts. */
+  neverStarted?: true
   /** A terminal-only automation run, opened as a run rather than a pane. */
   run?: { automationId: string; runId: string }
 }
@@ -32,6 +46,9 @@ export type BotChatTreeChat = {
   /** The thread's place or the automation's name, e.g. '#orca'. */
   originLabel?: string
   live: 'replying' | 'needs-you' | 'idle'
+  /** The session running the chat now, when a /clear moved it past `chatId`: its status is keyed
+   *  by this id. Absent from older hosts. */
+  liveSessionId?: string
   lastActiveAt: number
   /** Filled by each client from its own acks against `turnDone`; the host can't know them. */
   unread: boolean
@@ -106,24 +123,49 @@ export function chatWaitingCount(chat: BotChatTreeChat): number {
   return chat.running.filter((worker) => worker.state === 'needs-you').length
 }
 
-/** A chat's workers still running, not counting those waiting on the owner or out of sight. */
+export function botChatTreeWorkerIsWorking(worker: BotChatTreeWorker): boolean {
+  return worker.state === 'running' && !worker.waitsOnBackground && !worker.idle
+}
+
+/** A chat's workers still working, using the available rows to exclude workers known to be resting. */
 export function chatRunningCount(chat: BotChatTreeChat): number {
-  // A worker its host can't see is not counted as running.
-  const notRunning = chat.running.filter(
-    (worker) => worker.state === 'needs-you' || worker.state === 'unreachable'
-  ).length
+  const notRunning = chat.running.filter((worker) => !botChatTreeWorkerIsWorking(worker)).length
   return chat.runningTotal - notRunning
 }
 
-/** A folded chat's live counts, '1 waiting · 3 running'; null when nothing runs, so the row shows its time. */
-export function chatFoldSummary(chat: BotChatTreeChat): string | null {
+/** What a folded chat's line counts: its workers waiting on the owner and still running. */
+export type ChatFoldCounts = { waiting: number; running: number }
+
+/** A folded chat's live counts; null when nothing runs, so the row shows its time. */
+export function chatFoldCounts(chat: BotChatTreeChat): ChatFoldCounts | null {
   const waiting = chatWaitingCount(chat)
   const running = chatRunningCount(chat)
-  const parts = [
-    waiting > 0 ? `${waiting} waiting` : null,
-    running > 0 ? `${running} running` : null
-  ].filter(Boolean)
-  return parts.length > 0 ? parts.join(' · ') : null
+  return waiting > 0 || running > 0 ? { waiting, running } : null
+}
+
+/** Delete chat's rows: a terminal-only run has no chat, and the live Home, where the agent's mail
+ *  and connectors land, stays. */
+export function botChatOffersDelete(chat: BotChatTreeChat): boolean {
+  return !chat.run && !(chat.origin === 'home' && !chat.closed)
+}
+
+/** Each client's `t`: the desktop's and the phone's both fit. */
+export type BotChatTranslate = (
+  key: string,
+  fallback: string,
+  values?: Record<string, unknown>
+) => string
+
+/** '1 needs you · 3 running' in the reader's language; a zero count drops out. Waiting is an item
+ *  status for work waiting on something else, so workers asking the owner say Needs you. */
+export function chatFoldSummary(t: BotChatTranslate, counts: ChatFoldCounts): string {
+  const { waiting, running } = counts
+  return [
+    waiting > 0 ? t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting }) : null,
+    running > 0 ? t('bots.chats.runningCount', '{{count}} running', { count: running }) : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** A manual fold; a chat with none starts folded. */

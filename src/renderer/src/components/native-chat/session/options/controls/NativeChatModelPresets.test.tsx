@@ -233,6 +233,8 @@ it('keeps the host CLI update available alongside saved presets', async () => {
   const startUpdate = vi.fn()
   source.surface.cliUpdate = {
     agent: 'codex',
+    models: [{ id: 'future', name: 'Future model', minVersion: '9.0.0' }],
+    runnable: true,
     phase: 'idle',
     start: startUpdate,
     openFailure: vi.fn()
@@ -240,7 +242,7 @@ it('keeps the host CLI update available alongside saved presets', async () => {
   render(<View source={source} />)
   openPicker()
   await saveSlot()
-  fireEvent.click(await screen.findByRole('option', { name: 'Update Codex CLI for new models' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Update' }))
   expect(startUpdate).toHaveBeenCalledOnce()
   pressPreset()
   await waitFor(() =>

@@ -9,7 +9,7 @@ import {
   type JournalHistoryPrompt
 } from './journal-history-items'
 import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
-import { readItemsByKindPage } from './journal-items-by-kind-page'
+import { readItemsByKind } from './journal-items-by-kind-page'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -31,6 +31,7 @@ import {
   type JournalContinuationRead,
   type JournalContinuationReadResult
 } from './journal-sql-continuation-context'
+import { readJournalDomainRestartCut, type JournalRestartCut } from './journal-sql-restart-cut'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { ClaudeJournalSnapshot } from '../../claude/subagents/claude-subagent-journaled-identities'
 import { readJournalDomainClaudeIdentities } from './journal-sql-claude-identities'
@@ -44,8 +45,11 @@ export type JournalSqlItemRead =
   | {
       kind: 'items-by-kind'
       kinds: readonly AgentJournalItemBody['kind'][]
+      running?: boolean
+      agentId?: string
       afterOrdinal: number
       limit: number
+      outputs?: 'preview'
     }
   | { kind: 'history-items'; itemIds: readonly string[]; options?: JournalHistoryReadOptions }
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
@@ -58,6 +62,7 @@ export type JournalSqlItemRead =
   | { kind: 'named-turn'; turnId: string }
   | { kind: 'message-options'; clientMessageId: string }
   | JournalContinuationRead
+  | { kind: 'restart-cut' }
   | JournalSqlLifecycleRead
 
 export type JournalSqlItemReadResult =
@@ -73,6 +78,7 @@ export type JournalSqlItemReadResult =
   | { kind: 'named-turn'; turn: JournalNamedTurn }
   | { kind: 'message-options'; options: JournalMessageOptions }
   | JournalContinuationReadResult
+  | { kind: 'restart-cut'; cut: JournalRestartCut }
   | JournalSqlLifecycleReadResult
 
 export type JournalDomainItemRead = Exclude<JournalSqlItemRead, JournalSqlLifecycleRead>
@@ -135,7 +141,10 @@ export function readJournalDomainItems(
           operation.uuids
         )
       }
+    case 'restart-cut':
+      return { kind: 'restart-cut', cut: readJournalDomainRestartCut(db, target) }
     case 'continuation-context':
+    case 'continuation-excerpts':
     case 'continuation-spill':
       return readJournalDomainContinuation(db, target, operation)
     case 'message-options': {
@@ -173,21 +182,8 @@ export function readJournalDomainItems(
         }
       }
     }
-    case 'items-by-kind': {
-      const kinds = [...new Set(operation.kinds)]
-      const headers = kinds
-        .flatMap((kind) =>
-          db
-            .prepare(`SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
-          WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
-          ORDER BY ordinal LIMIT ?`)
-            .all(...prefix, kind, operation.afterOrdinal, operation.limit + 1)
-        )
-        .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
-      const chosen = headers.slice(0, operation.limit)
-      const next = headers.length > operation.limit ? Number(chosen.at(-1)!.ordinal) : null
-      return { kind: 'items-by-kind', ...readItemsByKindPage(db, prefix, chosen, next) }
-    }
+    case 'items-by-kind':
+      return { kind: 'items-by-kind', ...readItemsByKind(db, prefix, operation) }
     case 'context-floor': {
       const row = db
         .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
@@ -279,10 +275,15 @@ export function newestJournalDomainTurnOrClear(
 function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionContextUsage {
   const turns: AgentJournalRenderItem[] = []
   let used: number | null = null
+  let usedPercentageOnly = false
   let window: number | null = null
   for (const row of db.prepare(TURNS_NEWEST_FIRST).iterate(...prefix)) {
     const item = readJournalStoredItem(db, prefix, row.payload_json)
-    if (used !== null && window !== null && item.sequence < Math.min(used, window)) {
+    if (
+      used !== null &&
+      ((usedPercentageOnly && item.sequence < used) ||
+        (window !== null && item.sequence < Math.min(used, window)))
+    ) {
       break
     }
     turns.push(item)
@@ -290,7 +291,14 @@ function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionCo
       break
     }
     const facts = readAgentJournalTurn(item.body)?.contextUsage
-    used ??= facts?.used ? item.sequence : null
+    if (facts?.used) {
+      if (used === null) {
+        used = item.sequence
+        usedPercentageOnly = facts.used.kind === 'percentage'
+      } else if (item.sequence === used) {
+        usedPercentageOnly &&= facts.used.kind === 'percentage'
+      }
+    }
     window ??= facts?.window ? item.sequence : null
   }
   return latestStructuredAgentContextFacts(turns.toReversed())

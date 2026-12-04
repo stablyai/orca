@@ -1,13 +1,21 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
+import { hashKey, useQueries, type QueryObserverResult } from '@tanstack/react-query'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
+import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import { homeBotRows } from './home-bot-rows'
-import { homeBotsQuery, type HomeComputerBots } from './home-bots-query'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import {
+  homeBotsQuery,
+  homeRelayedBotGroupsQuery,
+  type HomeComputerBots,
+  type HomeRelayedBotGroups
+} from './home-bots-query'
+import { mergeHomeRelayedBotGroups, selectHomeRelayedGroupTargets } from './home-relayed-bot-groups'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
 import {
   foldKeptHomeComputer,
@@ -19,17 +27,22 @@ import {
 const combine = (results: QueryObserverResult<HomeComputerBots>[]) =>
   results.map((result) => result.data)
 
+const combineRelayedGroups = (results: QueryObserverResult<HomeRelayedBotGroups>[]) =>
+  results.map((result) => result.data)
+
 /** Home's bots: one read per paired computer, each computer's last answers kept, and the rows. */
 export function useHomeBots(args: {
   homeHosts: readonly { hostId: string; client: RpcClient | null }[]
   /** Paired computers in Home's order. */
   hosts: readonly { id: string; name: string }[]
   hostStates: Readonly<Record<string, ConnectionState>>
+  unreachableHosts: ReadonlySet<string>
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   subscribed: boolean
 }) {
-  const { homeHosts, hosts, hostStates, worktreeInfo, now } = args
+  const { homeHosts, hosts, hostStates, unreachableHosts, worktreeInfo, now, subscribed } = args
+  const t = useMobileTranslation()
   const queries = useMemo(
     () =>
       homeHosts.map((host) =>
@@ -43,9 +56,9 @@ export function useHomeBots(args: {
       ),
     [homeHosts]
   )
-  const results = useQueries({ queries, combine, subscribed: args.subscribed })
+  const results = useQueries({ queries, combine, subscribed })
   // A read is live only on the connection it came over; one from before a reconnect is kept, not live.
-  const { reads, fresh } = useMemo(() => {
+  const { rawReads, fresh } = useMemo(() => {
     const byHost: Record<string, HomeComputerBots | undefined> = {}
     const current = new Set<string>()
     homeHosts.forEach(({ hostId, client }, at) => {
@@ -60,7 +73,7 @@ export function useHomeBots(args: {
         current.add(hostId)
       }
     })
-    return { reads: byHost, fresh: current }
+    return { rawReads: byHost, fresh: current }
   }, [homeHosts, results, hostStates])
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const records = useSyncExternalStore(subscribeKeptHomeComputers, keptHomeComputers)
@@ -80,28 +93,76 @@ export function useHomeBots(args: {
     }
     return { kept: byHost, hydrated: done }
   }, [hostIds, records])
+  const computedRelayedTargets = useMemo(
+    () =>
+      selectHomeRelayedGroupTargets({
+        hosts,
+        hostStates,
+        unreachableHosts,
+        botsByHost: rawReads,
+        freshHosts: fresh,
+        kept,
+        hydrated
+      }),
+    [hosts, hostStates, unreachableHosts, rawReads, fresh, kept, hydrated]
+  )
+  // Keep target identity stable across kept-store folds so merged reads settle without re-folding.
+  const relayedTargets = useKeptByKey(hashKey(computedRelayedTargets), computedRelayedTargets)
+  const relayedGroupQueries = useMemo(() => {
+    const clientsByHost = new Map(homeHosts.map((host) => [host.hostId, host.client]))
+    return relayedTargets.map((target) =>
+      hostObserverOptions(
+        homeRelayedBotGroupsQuery,
+        clientsByHost.get(target.pairedHostId) ?? null,
+        target.pairedHostId,
+        { exec: target.executionHost },
+        NO_HOST_LIST_INPUT
+      )
+    )
+  }, [relayedTargets, homeHosts])
+  const relayedGroupResults = useQueries({
+    queries: relayedGroupQueries,
+    combine: combineRelayedGroups,
+    subscribed
+  })
+  const reads = useMemo(
+    () =>
+      mergeHomeRelayedBotGroups({
+        reads: rawReads,
+        freshHosts: fresh,
+        targets: relayedTargets,
+        results: relayedGroupResults
+      }),
+    [rawReads, fresh, relayedTargets, relayedGroupResults]
+  )
   const bots = useMemo(
     () =>
       homeBotRows({
         hosts,
         hostStates,
+        unreachableHosts,
         botsByHost: reads,
         freshHosts: fresh,
         kept,
         hydrated,
         worktreeInfo,
-        now
+        now,
+        t
       }),
-    [hosts, hostStates, reads, fresh, kept, hydrated, worktreeInfo, now]
+    [hosts, hostStates, unreachableHosts, reads, fresh, kept, hydrated, worktreeInfo, now, t]
   )
-  // Folds each live read into its computer's record; the record skips a read it already holds.
+  // Folds each live read into its computer's record; the record skips a read it already holds. Only a
+  // shown Home folds: a hidden one's reads are frozen, and two Homes folding different reads never settle.
   useEffect(() => {
+    if (!subscribed) {
+      return
+    }
     for (const hostId of fresh) {
       const read = reads[hostId]
       if (read && hydrated.has(hostId)) {
         foldKeptHomeComputer(hostId, read, bots.activityByHost.get(hostId) ?? {})
       }
     }
-  }, [fresh, reads, hydrated, bots.activityByHost])
+  }, [subscribed, fresh, reads, hydrated, bots.activityByHost])
   return { bots, botsByHost: reads }
 }

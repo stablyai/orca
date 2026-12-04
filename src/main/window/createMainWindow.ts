@@ -1,7 +1,7 @@
 import { app, BrowserWindow, nativeTheme, powerMonitor, screen } from 'electron'
 import { release } from 'node:os'
-import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
 import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-stack-policy'
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
@@ -17,7 +17,8 @@ import { markSystemSessionEnding } from '../crash-reporting/process-exits/expect
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { clearTrustedUIRendererWebContentsId, setTrustedUIRendererWebContentsId } from '../ipc/ui'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
-import type { Store } from '../persistence/loading-store/store'
+import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
+import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
 import { installMainWindowCloseLifecycle } from './main-window/main-window-close-lifecycle'
@@ -31,7 +32,7 @@ import { installMainWindowShortcutRouting } from './main-window/main-window-shor
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
-import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import {
   formatHiddenWindowFramePumpArgument,
   shouldPumpHiddenWindowFrames
@@ -51,18 +52,19 @@ import { installWindowsPathRegistryChangeListener } from '../pty/environment/win
 import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
+import { setUnreadDockBadgeCount } from '../dock/unread-badge'
 
 export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
   installRendererHangStackPolicy(
     mainWindow.webContents,
     !app.isPackaged && process.env.ELECTRON_RENDERER_URL
       ? process.env.ELECTRON_RENDERER_URL
-      : pathToFileURL(join(__dirname, '../renderer/index.html')).href
+      : pathToFileURL(desktopRendererHtmlPath('index.html')).href
   )
   const load =
     !app.isPackaged && process.env.ELECTRON_RENDERER_URL
       ? mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
-      : mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+      : mainWindow.loadFile(desktopRendererHtmlPath('index.html'))
   // Observe each load promise so failures cannot leave recovery waiting silently.
   load.then(
     () => observer?.onLoaded?.(),
@@ -80,10 +82,10 @@ export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowL
 }
 
 export function createMainWindow(
-  store: Store | null,
+  nativeSettings: NativeSettingsProjection | null,
   opts?: CreateMainWindowOptions
 ): BrowserWindow {
-  const rawSavedBounds = store?.getUI().windowBounds
+  const rawSavedBounds = nativeSettings?.getUI().windowBounds
   // Reject tiny/off-screen saved bounds so the titlebar stays reachable after display changes.
   const savedBounds =
     rawSavedBounds &&
@@ -98,8 +100,8 @@ export function createMainWindow(
       rawSavedBounds
     )
   }
-  const savedMaximized = store?.getUI().windowMaximized ?? false
-  const savedFullScreen = store?.getUI().windowFullScreen ?? false
+  const savedMaximized = nativeSettings?.getUI().windowMaximized ?? false
+  const savedFullScreen = nativeSettings?.getUI().windowFullScreen ?? false
   // Fill the primary work area on first launch; later launches honor saved bounds.
   const defaultBounds = (() => {
     try {
@@ -110,9 +112,9 @@ export function createMainWindow(
     }
   })()
 
-  const settings = store?.getSettings()
+  const settings = nativeSettings?.getSettings()
   browserManager.setDictationShortcutForwardingPredicate(() => {
-    const voice = store?.getSettings().voice
+    const voice = nativeSettings?.getSettings().voice
     // Chromium drops a page's key releases after a press cancelled here, so Hold can't see its release; the page keeps the key then.
     return voice?.enabled === true && voice.dictationMode !== 'hold'
   })
@@ -160,15 +162,16 @@ export function createMainWindow(
       : {}),
     icon: getAppIconPath(settings?.appIcon),
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: desktopPreloadPath(),
       sandbox: true,
       webviewTag: true,
       // Pass host identity at birth so the renderer has it before first snapshot, without waiting for IPC registration.
       additionalArguments: [
         formatBrowserClientHostIdArgument(getBrowserClientHostId()),
+        ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
         ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
         ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-        ...wslHostsWindowArguments()
+        ...sharedPreloadWindowArguments()
       ]
     }
   })
@@ -219,7 +222,7 @@ export function createMainWindow(
     revealInBackground: opts?.revealInBackground,
     savedMaximized,
     savedFullScreen,
-    store
+    nativeSettings
   })
   installMainWindowWebviewSecurity(mainWindow)
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
@@ -236,17 +239,19 @@ export function createMainWindow(
   })
   // Register after focus is initialized because the resume callback uses it.
   powerMonitor.on('resume', onSystemResume)
-  installMainWindowShortcutRouting({ focus, mainWindow, opts, store })
+  installMainWindowShortcutRouting({ focus, mainWindow, opts, nativeSettings })
   const closeLifecycle = installMainWindowCloseLifecycle({
     focus,
     mainWindow,
     opts,
     rendererWebContentsId,
     state,
-    store
+    nativeSettings
   })
 
   mainWindow.on('closed', () => {
+    // Why: macOS keeps Orca running with no renderer to keep the count current.
+    setUnreadDockBadgeCount(0)
     closeDashboardPopout()
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()

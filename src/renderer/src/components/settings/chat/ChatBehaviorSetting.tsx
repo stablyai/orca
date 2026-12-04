@@ -66,6 +66,7 @@ export function ChatBehaviorSetting({
     entries.markNewMessages,
     entries.linkPreviews,
     entries.composerSpellcheck,
+    entries.composerDetails,
     entries.promptSuggestions,
     entries.shellEnvironment
   ]
@@ -78,6 +79,7 @@ export function ChatBehaviorSetting({
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
+  const composerDetailsShown = settings.nativeChatComposerDetails === true
   const promptSuggestions = nativeChatShowsPromptSuggestions(settings)
   return (
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
@@ -114,6 +116,7 @@ export function ChatBehaviorSetting({
         <NativeChatIdleStopSetting
           settings={settings}
           updateSettings={updateSettings}
+          hostScope={hostScope}
           title={entries.idleStop.title}
           description={entries.idleStop.description}
         />
@@ -211,6 +214,18 @@ export function ChatBehaviorSetting({
         />
       </SearchableSetting>
       <SearchableSetting
+        {...entries.composerDetails}
+        id={entries.composerDetails.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.composerDetails.title}
+          checked={composerDetailsShown}
+          onChange={() => updateSettings({ nativeChatComposerDetails: !composerDetailsShown })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
         {...entries.promptSuggestions}
         id={entries.promptSuggestions.targetSectionId}
         forceVisible={forceVisible}
@@ -230,7 +245,11 @@ export function ChatBehaviorSetting({
         forceVisible={forceVisible}
         className="max-w-none"
       >
-        <NativeChatShellEnvironmentSetting settings={settings} updateSettings={updateSettings} />
+        <NativeChatShellEnvironmentSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+        />
       </SearchableSetting>
     </SettingsGroup>
   )

@@ -106,8 +106,12 @@ export function pruneHostedReviewLinkMutationGenerations(worktreeIds: Iterable<s
 }
 
 export function resolveHostedReviewLinkWorktreeId(worktreeId: string): string {
-  let current = worktreeId
-  const seen = new Set<string>()
+  const first = hostedReviewLinkWorktreeIdAliases.get(worktreeId)
+  if (!first) {
+    return worktreeId
+  }
+  let current = first
+  const seen = new Set<string>([worktreeId])
   while (!seen.has(current)) {
     seen.add(current)
     const next = hostedReviewLinkWorktreeIdAliases.get(current)
@@ -161,21 +165,6 @@ export function migrateHostedReviewLinkMutationGeneration(
     )
     hostedReviewLinkMutationGenerationByWorktreeId.delete(oldWorktreeId)
   }
-}
-
-export function getHostedReviewLinkMutationGenerationForTests(worktreeId: string): number {
-  return getHostedReviewLinkMutationGeneration(worktreeId)
-}
-
-export function getHostedReviewLinkWorktreeAliasCountForTests(): number {
-  return hostedReviewLinkWorktreeIdAliases.size
-}
-
-export function resetHostedReviewLinkMutationGenerationForTests(): void {
-  hostedReviewLinkMutationGenerationByWorktreeId.clear()
-  hostedReviewLinkClearTombstonesByCopy.clear()
-  hostedReviewLinkWorktreeIdAliases.clear()
-  deleteDetachedOwners()
 }
 
 export function hostedReviewLinksAreCleared(
@@ -267,16 +256,20 @@ export function sanitizeHostedReviewLinksForBranchClear<
 export function sanitizeHostedReviewLinksForBranchClears<
   T extends Pick<Worktree, 'id' | 'branch'> &
     Partial<Pick<Worktree, HostedReviewLinkKey | 'pushTarget' | 'head' | 'linkedItems'>>
->(worktrees: readonly T[], currentWorktrees?: readonly T[]): T[] {
-  let changed = false
-  const sanitized = worktrees.map((worktree) => {
+>(worktrees: T[], currentWorktrees?: readonly T[]): T[] {
+  if (hostedReviewLinkClearTombstonesByCopy.size === 0) {
+    return worktrees
+  }
+  let sanitized: T[] | null = null
+  for (let index = 0; index < worktrees.length; index++) {
+    const worktree = worktrees[index]
     const next = sanitizeHostedReviewLinksForBranchClear(worktree, currentWorktrees)
     if (next !== worktree) {
-      changed = true
+      sanitized ??= [...worktrees]
+      sanitized[index] = next
     }
-    return next
-  })
-  return changed ? sanitized : [...worktrees]
+  }
+  return sanitized ?? worktrees
 }
 
 export function applyHostedReviewLinkClear(

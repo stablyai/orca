@@ -25,16 +25,17 @@ import {
   nativeChatTranscriptOuterClass
 } from '@/components/native-chat/appearance/native-chat-appearance-style'
 import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appearance/use-native-chat-store-appearance-style'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
+import { PendingCreationQueuedMessages } from './PendingCreationQueuedMessages'
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useWorktreeCreationClock } from './worktree-creation-clock'
-import { getRepoMainWorktreeId } from '../../../../shared/worktree/id'
+import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
 import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { usePendingNativeChatOptions } from './use-pending-native-chat-options'
+import { pendingNativeChatHeldMessage } from './pending-native-chat-held-message'
 
 const NO_COMMAND_CAUSES = {
   working: false,
@@ -64,18 +65,12 @@ export default function PendingNativeChatCreation({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const entry = useAppStore((s) => s.pendingWorktreeCreations[creationId])
-  const sourceWorktreeId = useAppStore((s) => {
-    const repo = s.repos.find((repo) => repo.id === entry?.request.repoId)
-    return repo ? getRepoMainWorktreeId(repo) : undefined
-  })
-  const executionHostId = useAppStore((s) => {
-    const repo = s.repos.find((repo) => repo.id === entry?.request.repoId)
-    return (
-      entry?.request.executionHostId ??
-      entry?.request.workspaceRunContext?.hostId ??
-      (repo ? getRepoExecutionHostId(repo) : undefined)
-    )
-  })
+  const sourceWorktreeId = useAppStore(
+    (s) => pendingChatAccountOwner(s, creationId).sourceWorktreeId
+  )
+  const executionHostId = useAppStore(
+    (s) => pendingChatAccountOwner(s, creationId).hostId ?? undefined
+  )
   const options = usePendingNativeChatOptions(entry, executionHostId, sourceWorktreeId)
   const appearanceStyle = useNativeChatStoreAppearanceStyle()
   const composerRef = React.useRef<NativeChatComposerHandle>(null)
@@ -91,21 +86,16 @@ export default function PendingNativeChatCreation({
   const transport = React.useMemo((): NativeChatStructuredComposerTransport => {
     const sendBlockedReason =
       handedOff && status !== 'error'
-        ? translate(
+        ? t(
             'auto.components.worktree.creation.PendingNativeChatCreation.openingChat',
             'Opening chat…'
           )
         : status === 'error'
-          ? translate(
+          ? t(
               'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedFailed',
               'Retry creating the worktree to send'
             )
-          : held
-            ? translate(
-                'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedHeld',
-                'Sends when the worktree is ready'
-              )
-            : undefined
+          : undefined
     return {
       capturePresentation: () => () => true,
       // Commands go to the agent as the first message, so nothing is handled here.
@@ -113,25 +103,35 @@ export default function PendingNativeChatCreation({
       send: (text, attachments, request) => {
         const store = useAppStore.getState()
         const current = store.pendingWorktreeCreations[creationId]
-        if (
-          !current ||
-          current.status !== 'creating' ||
-          current.chatInputHandedOff ||
-          pendingCreationHeldChatMessage(current) !== null
-        ) {
+        if (!current || current.status !== 'creating' || current.chatInputHandedOff) {
           return false
         }
-        holdNativeChatStagedInput(pendingCreationChatDraftScopeKey(creationId), {
-          text,
-          attachments
-        })
+        const images = attachments.map(({ id, path, connectionId }) => ({
+          id,
+          path,
+          ...(connectionId ? { connectionId } : {})
+        }))
+        const scope = pendingCreationChatDraftScopeKey(creationId)
+        // The first message opens the chat; later ones wait behind it as the chat's queue.
+        if (pendingCreationHeldChatMessage(current) !== null) {
+          holdNativeChatStagedInput(scope, { text, attachments }, { keepEarlier: true })
+          store.updatePendingWorktreeCreation(creationId, {
+            queuedChatMessages: [
+              ...(current.queuedChatMessages ?? []),
+              {
+                id: createNonSecureContextUuid(),
+                text,
+                ...(images.length ? { attachments: images } : {}),
+                ...(request?.skills?.length ? { skills: request.skills } : {})
+              }
+            ]
+          })
+          return 'queued'
+        }
+        holdNativeChatStagedInput(scope, { text, attachments })
         store.updatePendingWorktreeCreation(creationId, {
           heldChatMessage: text,
-          heldChatAttachments: attachments.map(({ id, path, connectionId }) => ({
-            id,
-            path,
-            ...(connectionId ? { connectionId } : {})
-          })),
+          heldChatAttachments: images,
           heldChatSkills: request?.skills
         })
         return true
@@ -139,6 +139,7 @@ export default function PendingNativeChatCreation({
       ...(sendBlockedReason ? { sendBlockedReason } : {}),
       optionsSurface: options.surface,
       optionSnapshot: options.snapshot,
+      pendingCreationId: creationId,
       worktreeId: sourceWorktreeId,
       attachmentStagingScope: pendingCreationChatDraftScopeKey(creationId),
       onError: reportComposerError,
@@ -149,12 +150,12 @@ export default function PendingNativeChatCreation({
   }, [
     creationId,
     handedOff,
-    held,
     options.snapshot,
     options.surface,
     reportComposerError,
     sourceWorktreeId,
-    status
+    status,
+    t
   ])
 
   const notices = React.useMemo(
@@ -232,6 +233,12 @@ export default function PendingNativeChatCreation({
             <NativeChatEmptyState kind="empty" agent={agent} />
           )}
         </div>
+        <PendingCreationQueuedMessages
+          creationId={creationId}
+          messages={entry.queuedChatMessages}
+          locked={handedOff}
+          onRemoved={() => composerRef.current?.focus()}
+        />
         <NativeChatComposer
           ref={composerRef}
           terminalTabId={tabId}
@@ -259,16 +266,7 @@ function HeldMessageRow({
 }): React.JSX.Element {
   const rowRef = React.useRef<HTMLDivElement | null>(null)
   const message = React.useMemo(
-    (): NativeChatMessage => ({
-      id: `${pendingCreationChatDraftScopeKey(creationId)}:first-message`,
-      role: 'user',
-      blocks: [
-        { type: 'text', text },
-        ...(images ?? []).map(({ path }) => ({ type: 'image-ref' as const, path }))
-      ],
-      timestamp: null,
-      source: 'transcript'
-    }),
+    () => pendingNativeChatHeldMessage(creationId, text, images),
     [creationId, images, text]
   )
   const { markdown, prose } = deriveNativeChatRowContent(message.blocks)

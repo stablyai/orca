@@ -9,19 +9,21 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 
 import {
   type ExecutionHostId,
+  getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
-import { killAllProcessesForWorktree } from '../workspaces/removal/worktree-teardown'
+import { killAllProcessesForWorktree } from '../workspaces/removal/lazy-worktree-teardown'
 import type { MemorySnapshot, StatsSummary } from '../../../shared/diagnostics/process-stats-types'
 import { collectMemorySnapshot } from '../../memory/collector'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
-import { isDeepStrictEqual } from 'node:util'
 import type {
   AgentListPublication,
+  AgentListVerdictUpdate,
   AgentPaneActivityChange
 } from '../../../shared/agent-status/presentation/agent-list-status'
+import { AgentListVerdictMirror, type AgentListChangeListener } from './agent-list-verdict-mirror'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { RuntimeClientSettingsUpdate } from './settings/runtime-client-settings-shape'
 import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch/choices/agent-launch-settings'
@@ -31,6 +33,8 @@ import type { NativeChatSessionOptionSettingsMutation } from '../../../shared/na
 import type { WorktreeTerminalStopOptions } from '../terminal/stop/worktree-terminal-stop-options'
 import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { Automation } from '../../../shared/automations/automation-definition'
+import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
+import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
 
 export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRuntimeWithStateFields {
   abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
@@ -62,6 +66,21 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     options: { afterTitleObservation?: number } = {}
   ): Promise<boolean> {
     return this.ptyForegroundAgent.refresh(ptyId, options.afterTitleObservation ?? 0)
+  }
+
+  /** Live unambiguous foreground agent for `handle` right now; null when unavailable or a shared basename. */
+  async identifyLiveTerminalAgent(handle: string): Promise<TerminalAgent | null> {
+    let ptyId: string | null = null
+    try {
+      ptyId = this.getTerminalPtyIdForHandle(handle)
+    } catch {
+      return null
+    }
+    if (!ptyId) {
+      return null
+    }
+    const agent = await this.ptyForegroundAgent.identifyForeground(ptyId)
+    return agent && !GENERIC_PROCESS_NAME_AGENTS.has(agent) ? agent : null
   }
 
   // Compatibility seam for diagnostics/tests that inspect waiter ownership.
@@ -196,18 +215,34 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
   }
 
   /** The live desktop window's Agents-list verdicts; null with no window, so worktree.ps claims none. */
-  private agentListPublication: AgentListPublication | null = null
+  private readonly agentList = new AgentListVerdictMirror(() =>
+    this.emitClientEvent({ type: 'agentListChanged' })
+  )
 
   readAgentListPublication(): AgentListPublication | null {
-    return this.agentListPublication
+    return this.agentList.read()
   }
 
   setAgentListPublication(next: AgentListPublication | null): void {
-    const changed = !isDeepStrictEqual(this.agentListPublication?.verdicts, next?.verdicts)
-    this.agentListPublication = next
-    if (changed) {
-      this.emitClientEvent({ type: 'agentListChanged' })
-    }
+    this.agentList.set(next)
+  }
+
+  applyAgentListUpdate(update: AgentListVerdictUpdate | null): void {
+    this.agentList.apply(update)
+  }
+
+  /** Hides the list while the window reloads; a cancelled reload restores it. */
+  withholdAgentList(): void {
+    this.agentList.withhold()
+  }
+
+  restoreAgentList(): void {
+    this.agentList.restore()
+  }
+
+  /** In-process readers that re-project only the panes whose verdicts changed. */
+  onAgentListChanged(listener: AgentListChangeListener): () => void {
+    return this.agentList.subscribe(listener)
   }
 
   /** Applies through the window's own Activity actions and keeps the verdicts it answers with, so the next worktree.ps already shows them. */
@@ -235,6 +270,11 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
 
   getClientTerminalQuickCommands(): TerminalQuickCommand[] {
     return this.clientSettings.getTerminalQuickCommands()
+  }
+
+  /** The "New projects open on" host, which desktop's Linear and Jira pages read from. */
+  getClientDefaultScopeHost(): ExecutionHostId {
+    return getSettingsFocusedExecutionHostId(this.store?.getSettings?.())
   }
 
   getClientAgentLaunchSettings() {

@@ -9,6 +9,7 @@ import { collectFolderWorkspaceDiffComments } from '../../../workspaces/catalog/
 import {
   PROTECTED_SECRET_SLOT,
   sshPtyOwnerLeaseSecretSlot,
+  type ProtectedSecretPlaintext,
   type ProtectedSecretRetentionUpdate
 } from '../../../credentials/protected-secret-persistence'
 import { stripRetiredGlobalSettings } from '../../applying-settings/terminal-settings-migrations'
@@ -16,7 +17,7 @@ import { LEGACY_OPENCODE_GO_API_KEY_SLOT } from '../profile-loading/legacy-openc
 import { omitDefaultWorktreeMetaFieldsInMap } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { projectWorktreeMetaByIdentityOntoLocators } from '../worktree-metadata/worktree-meta-alias-projection'
 import { withoutRedundantPartitionGlobals } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
+import { PATCHED_SAVE_DOMAINS, WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
 
 import {
   applySecretSentinelSubstitutions,
@@ -28,7 +29,7 @@ import {
   WorkspaceSessionSaveBaseline,
   type WorkspaceSessionSaveCandidate
 } from './workspace-session-save-baseline'
-import { isWorkspaceSessionDomain } from '../../workspace-session-domains'
+import { captureSelectiveDomainSave } from './worktree-meta-entry-serialization-cache'
 
 /** Domains whose saved form differs from state; whole saves keep this order after the durable spread. */
 const PROJECTED_SAVE_DOMAINS = [
@@ -72,7 +73,8 @@ type StateSerializationSecretHandlingOperationsRuntime = Pick<
 >
 
 export class StateSerializationSecretHandlingOperations {
-  /** What the writer last acknowledged of the session domains; only the async writer uses it. */
+  /** What the writer last acknowledged of the patched domains (sessions, worktree metadata); only the
+   *  async writer uses it. */
   readonly sessionSaveBaseline = new WorkspaceSessionSaveBaseline()
 
   constructor(private readonly runtime: StateSerializationSecretHandlingOperationsRuntime) {}
@@ -82,7 +84,7 @@ export class StateSerializationSecretHandlingOperations {
     return durable
   }
 
-  /** Pending encryption requires full serialization so secret retention stays complete. Session
+  /** Pending encryption requires full serialization so secret retention stays complete. Patched
    *  domains the writer already holds travel as changed entries with 'patch'; with 'whole' they are
    *  written whole but still recorded as the writer's new copy. */
   buildStateDomainsToSave(
@@ -114,18 +116,23 @@ export class StateSerializationSecretHandlingOperations {
     const patches: ProfileStateDomainPatch[] = []
     const sessionCandidates: WorkspaceSessionSaveCandidate[] = []
     for (const domain of saved) {
-      const value = this.projectDomainToSave(domain, encrypt)
-      if (sessionSaves && isWorkspaceSessionDomain(domain)) {
-        const { patch, candidate } = this.sessionSaveBaseline.capture(domain, value)
+      const { patch, candidate, wholeValue } = captureSelectiveDomainSave({
+        baseline: this.sessionSaveBaseline,
+        domain,
+        sessionSaves,
+        state: this.runtime.state,
+        projectDomain: () => this.projectDomainToSave(domain, encrypt)
+      })
+      if (candidate) {
         sessionCandidates.push(candidate)
-        if (patch && sessionSaves === 'patch') {
-          if (patch.operations.length > 0) {
-            patches.push(patch)
-          }
-          continue
-        }
       }
-      stateToSave[domain] = value
+      if (patch) {
+        if (patch.operations.length > 0) {
+          patches.push(patch)
+        }
+        continue
+      }
+      stateToSave[domain] = wholeValue
       replaced.add(domain)
     }
     return {
@@ -136,11 +143,19 @@ export class StateSerializationSecretHandlingOperations {
     }
   }
 
-  buildStateToSave(serializeDomains = false): {
+  /** With sessionSaves, patched domains are recorded as the writer's next copy; with 'patch', those
+   *  the writer already holds travel as changed entries and drop out of the payload and hash. */
+  buildStateToSave(
+    serializeDomains = false,
+    sessionSaves?: 'patch' | 'whole',
+    omitRuns = false
+  ): {
     domains?: readonly ProfileStateDomainReplacement[]
     payload: Buffer
     stateHash: string
     protectedSecretUpdates: ProtectedSecretRetentionUpdate[]
+    patches?: ProfileStateDomainPatch[]
+    sessionCandidates?: WorkspaceSessionSaveCandidate[]
   } {
     // Mint slot UUIDs after user data is captured; ciphertext searches could match user data and hide real changes.
     const secretSubs: SecretSentinelSubstitution[] = []
@@ -169,18 +184,33 @@ export class StateSerializationSecretHandlingOperations {
       serializeDomains &&
       !('toJSON' in stateToSave && typeof stateToSave.toJSON === 'function')
     ) {
-      const serialized = serializeCompleteProfileStateDomains(
-        stateToSave,
-        secretSubs,
-        protectedStorageDegraded ? 'safeStorage-degraded\0' : ''
-      )
+      const patches: ProfileStateDomainPatch[] = []
+      const sessionCandidates: WorkspaceSessionSaveCandidate[] = []
+      let hashPrefix = protectedStorageDegraded ? 'safeStorage-degraded\0' : ''
+      for (const domain of sessionSaves ? PATCHED_SAVE_DOMAINS : []) {
+        const { patch, candidate } = this.sessionSaveBaseline.capture(
+          domain,
+          stateToSave[domain],
+          sessionSaves ?? 'whole'
+        )
+        sessionCandidates.push(candidate)
+        if (patch) {
+          patches.push(patch)
+          delete stateToSave[domain]
+          // Keep a patched capture's hash distinct from a whole one; changed entries force a write.
+          hashPrefix += `patched:${domain}\0`
+        }
+      }
+      const s = serializeCompleteProfileStateDomains(stateToSave, secretSubs, hashPrefix, omitRuns)
       return {
-        domains: serialized.domains,
-        stateHash: serialized.stateHash,
+        domains: s.domains,
+        stateHash: s.stateHash,
         get payload() {
-          return serialized.payload
+          return s.payload
         },
-        protectedSecretUpdates
+        protectedSecretUpdates,
+        patches,
+        sessionCandidates
       }
     }
     const serialized = JSON.stringify(stateToSave)
@@ -191,6 +221,45 @@ export class StateSerializationSecretHandlingOperations {
       protectedStorageDegraded ? 'safeStorage-degraded\0' : ''
     )
     return { payload, stateHash, protectedSecretUpdates }
+  }
+
+  /** The protected values a save of these dirty domains writes; null or empty means a whole save. */
+  protectedPlaintexts(dirtyDomains: ReadonlySet<string> | null): ProtectedSecretPlaintext[] {
+    const { state, protectedSecrets } = this.runtime
+    // Mirrors buildStateDomainsToSave: pending encryption forces a whole save.
+    const saved =
+      dirtyDomains && dirtyDomains.size > 0 && !protectedSecrets.hasPendingEncryption()
+        ? withDependentSaveDomains(dirtyDomains)
+        : null
+    const writes = (domain: string): boolean => saved === null || saved.has(domain)
+    return [
+      ...(writes('settings')
+        ? [
+            {
+              slot: PROTECTED_SECRET_SLOT.opencodeSessionCookie,
+              plaintext: state.settings.opencodeSessionCookie
+            },
+            {
+              slot: PROTECTED_SECRET_SLOT.httpProxyUrl,
+              plaintext: state.settings.httpProxyUrl ?? ''
+            }
+          ]
+        : []),
+      ...(writes('ui')
+        ? [
+            {
+              slot: PROTECTED_SECRET_SLOT.browserKagiSessionLink,
+              plaintext: state.ui.browserKagiSessionLink ?? ''
+            }
+          ]
+        : []),
+      ...(writes('sshPtyConsumerRecoveries')
+        ? (state.sshPtyConsumerRecoveries ?? []).map((record) => ({
+            slot: sshPtyOwnerLeaseSecretSlot(record.targetId),
+            plaintext: record.ownerLease
+          }))
+        : [])
+    ]
   }
 
   /** The one saved form of each domain, shared by selective and whole saves. */

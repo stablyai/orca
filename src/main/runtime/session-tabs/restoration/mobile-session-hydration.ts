@@ -5,7 +5,6 @@ import {
 import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs as BuildHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as StoredMobileSnapshotHasStalePreservedTabMethods } from './mobile-session-publication-preservation'
 import type { OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs as ReconcileHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
-import type { BrowserWindow } from 'electron'
 import { RuntimeSessionTabsInventoryPublication } from '../inventory/session-tabs-inventory-publication'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
@@ -93,7 +92,7 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
     ReconcileHeadlessMobileSessionBrowserTabsMethods['workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate']
   >
 
-  protected abstract getAvailableAuthoritativeWindow(): BrowserWindow | null
+  protected abstract hasAuthoritativeWindow(): boolean
 
   /** A stored snapshot, or undefined when it is one this host built and left empty. */
   private readRebuildableMobileSessionSnapshot(
@@ -120,7 +119,7 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
   ): Set<string> {
     // Report in-place reconciliations so callers avoid repeating them.
     const reconciledWorktreeIds = new Set<string>()
-    const hasAuthoritativeWindow = Boolean(this.getAvailableAuthoritativeWindow())
+    const hasAuthoritativeWindow = this.hasAuthoritativeWindow()
     if (hasAuthoritativeWindow && options.allowAttachedWindow !== true) {
       return reconciledWorktreeIds
     }
@@ -162,6 +161,13 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
     // Skip removed-repo session keys to avoid phantom workspaces; resolve inventory lazily for parseable keys and preserve unknown inventory as unavailable.
     let liveRepoIds: Set<string> | null | undefined
     for (const [entryWorktreeId, persistedTabs] of entries) {
+      // Main writes these rows (main-terminal-surfaces.ts); only the runtime's browser pages refresh.
+      if (this.mainWritesSessionRows(entryWorktreeId)) {
+        if (this.refreshRuntimeBrowserPages(entryWorktreeId)) {
+          reconciledWorktreeIds.add(entryWorktreeId)
+        }
+        continue
+      }
       const ownerRepoId = splitWorktreeIdForFilesystem(entryWorktreeId)?.repoId
       if (ownerRepoId) {
         if (liveRepoIds === undefined) {

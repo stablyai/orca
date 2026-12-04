@@ -1,7 +1,7 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
-import { ArrowUp, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
+import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,6 +18,7 @@ import {
   type NativeChatComposerControl
 } from './NativeChatComposerToolbar'
 import { NativeChatSessionOptionPickers } from '../../session/options/controls/NativeChatSessionOptionPickers'
+import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
@@ -29,10 +30,12 @@ import type { NativeChatOptionPickerRequest } from '../../session/options/contro
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 
 export type NativeChatComposerActionsProps = {
-  editSession?: { cancel: () => void }
+  editSession?: { cancel: () => void; saveBlockedReason?: string }
   attachDisabled: boolean
   dictationDisabled: boolean
   sendDisabled: boolean
+  /** The id of the line saying why Save is disabled, which the message box also points to. */
+  saveReasonId?: string
   /** Shown on the disabled send button: what the user can do to send. */
   sendBlockedReason?: string | null
   /** Storage refused this draft; it is held in memory only. */
@@ -53,12 +56,15 @@ export type NativeChatComposerActionsProps = {
   onSend: () => void
   /** Cmd/Ctrl is held: Send names, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null
+  /** Sending into the running turn cancels it first: mid-turn steer previews read Interrupt & send. */
+  steerInterrupts?: boolean
   onSteerPreview?: () => void
   onStop?: () => void
   sessionOptionsSurface: SessionOptionsSurface | null
   modelPresetScope?: string
   sessionOptionsSnapshot: SessionOptionDescriptor[]
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
+  harnessSwitch?: NativeChatHarnessSwitchControl | null
   focusComposer?: () => void
   /** Present while the composer is in goal mode; the chip calls it to leave. */
   onExitGoalMode?: () => void
@@ -76,6 +82,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   attachDisabled,
   dictationDisabled,
   sendDisabled,
+  saveReasonId,
   sendBlockedReason,
   draftNotSaved,
   isWorking,
@@ -90,12 +97,14 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onDictationHoldEnd,
   onSend,
   steerPreview = null,
+  steerInterrupts = false,
   onSteerPreview,
   onStop,
   sessionOptionsSurface,
   modelPresetScope,
   sessionOptionsSnapshot,
   sessionOptionsPickerRequest,
+  harnessSwitch,
   onExitGoalMode,
   contextUsage,
   focusComposer,
@@ -104,6 +113,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
+  const saveReason =
+    editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
   const roomReplies = useContext(NativeChatRoomContext)?.replies
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,
@@ -128,24 +139,37 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     sendReason ??
     (!stops && alternateSend
       ? alternateSend === 'steer'
-        ? t('components.native-chat.composer.alternateSteerHint', '{{shortcut}} to steer', {
-            shortcut: getScreenSubmitShortcutLabel()
-          })
+        ? steerInterrupts
+          ? t(
+              'components.native-chat.composer.alternateInterruptHint',
+              '{{shortcut}} to interrupt & send',
+              {
+                shortcut: getScreenSubmitShortcutLabel()
+              }
+            )
+          : t('components.native-chat.composer.alternateSteerHint', '{{shortcut}} to steer', {
+              shortcut: getScreenSubmitShortcutLabel()
+            })
         : t('components.native-chat.composer.alternateQueueHint', '{{shortcut}} to queue', {
             shortcut: getScreenSubmitShortcutLabel()
           })
       : null)
+  const interruptsPreview =
+    steerInterrupts && isWorking && (steerPreview === 'steer' || steerPreview === 'steer-queued')
   const steerPreviewLabel =
     steerPreview === 'queue'
       ? t('components.native-chat.composer.previewQueue', 'Queue')
-      : steerPreview === 'steer'
-        ? t('components.native-chat.composer.previewSteer', 'Steer')
-        : t('components.native-chat.composer.previewSteerQueued', 'Steer queued')
+      : interruptsPreview
+        ? t('components.native-chat.queuedMessages.interrupt', 'Interrupt & send')
+        : steerPreview === 'steer'
+          ? t('components.native-chat.composer.previewSteer', 'Steer')
+          : t('components.native-chat.composer.previewSteerQueued', 'Steer queued')
   const sendButton = editSession ? (
     <Button
       type="button"
       size="sm"
       aria-label={t('components.native-chat.queuedMessages.save', 'Save')}
+      aria-describedby={saveReason ? saveReasonId : undefined}
       className="group-data-[terminal=true]/toolbar:size-8 pointer-coarse:group-data-[terminal=true]/toolbar:size-10"
       disabled={sendDisabled}
       onMouseDown={(event) => event.preventDefault()}
@@ -161,6 +185,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   ) : (
     <NativeChatComposerPrimaryButton
       data-native-chat-critical-action={stops ? 'stop' : undefined}
+      focusComposer={focusComposer}
       aria-label={
         stops
           ? isStopping
@@ -250,6 +275,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           isWorking={isWorking}
           presetScope={modelPresetScope}
           pickerRequest={sessionOptionsPickerRequest}
+          harnessSwitch={harnessSwitch}
           focusComposer={focusComposer}
         />
       )
@@ -281,7 +307,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         ]
       : [])
   ]
-  return (
+  const toolbar = (
     <NativeChatComposerToolbar
       left={left}
       focusComposer={focusComposer}
@@ -300,6 +326,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           >
             {steerPreview === 'queue' ? (
               <ListEnd className="size-4" />
+            ) : interruptsPreview ? (
+              <CircleStop className="size-4" />
             ) : (
               <CornerDownRight className="size-4" />
             )}
@@ -319,5 +347,17 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         )
       }
     />
+  )
+  if (!saveReason) {
+    return toolbar
+  }
+  // Its own line above the toolbar, ending at Save, so narrow columns never push Cancel aside.
+  return (
+    <>
+      <p id={saveReasonId} className="w-full text-right text-xs text-muted-foreground">
+        {saveReason}
+      </p>
+      {toolbar}
+    </>
   )
 })

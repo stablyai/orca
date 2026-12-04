@@ -2,14 +2,13 @@ import {
   deliverToSubscriber,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
-import {
-  publishSubscriberLiveText,
-  republishSubscriberBackgroundTasks
-} from './agent-session-live-publications'
+import { republishSubscriberBackgroundTasks } from './agent-session-live-publications'
+import { publishSubscriberLiveText } from './agent-session-subscriber-live-text'
 import { SubscriberFrameSuperseded } from './agent-session-subscriber-frame-capture'
 import {
   SubscriberDeliveryLane,
   type SubscriberCatchUp,
+  type SubscriberContextUsage,
   type SubscriberDeliveryLaneRunners,
   type SubscriberDeliveryRetention
 } from './agent-session-subscriber-delivery-lane'
@@ -17,6 +16,7 @@ import type { Subscriber } from './agent-session-subscribe-input'
 
 type LaneOwner = {
   deliveryPort: () => SubscriberDeliveryPort
+  emitContextUsage: (subscriber: Subscriber, next: SubscriberContextUsage) => Promise<unknown>
   now: () => number
   isActive: (subscriber: Subscriber) => boolean
   fail: (subscriber: Subscriber, error: unknown) => void
@@ -31,14 +31,9 @@ export function subscriberLaneRunners(
   return {
     catchUp: ({ journal, port, hostNow, activity }) =>
       deliverToSubscriber(port, { subscriber, journal, hostNow, emitCheckpoint: false, activity }),
-    backgroundTasks: (fence) =>
-      republishSubscriberBackgroundTasks(
-        owner.deliveryPort(),
-        [subscriber],
-        sessionId,
-        fence,
-        owner.now()
-      ),
+    backgroundTasks: () =>
+      republishSubscriberBackgroundTasks(owner.deliveryPort(), subscriber, sessionId, owner.now()),
+    contextUsage: (next) => owner.emitContextUsage(subscriber, next),
     liveText: ({ journal, fence, items, hostNow }) =>
       publishSubscriberLiveText(owner.deliveryPort(), {
         sessionId,
@@ -98,18 +93,18 @@ export class SubscriberLanes {
     this.lanes.get(subscriber)?.clear()
   }
 
-  /** Busy lanes of every live subscriber; `measured` spans one diagnostics sample. */
+  /** Busy lanes of every live subscriber. */
   retention(
     bySession: ReadonlyMap<string, ReadonlyMap<string, Subscriber>>,
     now: number,
-    measured: Map<object, number>
+    counted: Set<object>
   ): SubscriberDeliveryRetention[] {
     const retained: SubscriberDeliveryRetention[] = []
     for (const session of bySession.values()) {
       for (const subscriber of session.values()) {
         const lane = this.lanes.get(subscriber)
         if (lane && !lane.idle) {
-          retained.push(lane.retention(now, measured))
+          retained.push(lane.retention(now, counted))
         }
       }
     }

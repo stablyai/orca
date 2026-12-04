@@ -1,6 +1,45 @@
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import type { AgentSessionOptionCatalog, CatalogOption } from './agent-session-option-catalog-types'
 
+/** agy lists each level of a model family as "<family>-<level>" or "<family>:<level>". */
+export const ANTIGRAVITY_EFFORT_LEVELS = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max'
+] as const
+
+export type AntigravityEffortLevel = (typeof ANTIGRAVITY_EFFORT_LEVELS)[number]
+
+export const ANTIGRAVITY_LEVEL_SUFFIX = new RegExp(
+  `^(.+)[-:](${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`
+)
+
+export function parseAntigravityLevelModelId(
+  modelId: string
+): { family: string; separator: '-' | ':'; level: AntigravityEffortLevel } | null {
+  const match = ANTIGRAVITY_LEVEL_SUFFIX.exec(modelId)
+  if (!match) {
+    return null
+  }
+  const family = match[1]
+  const separator = modelId[family.length] === ':' ? ':' : '-'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: regex only matches ANTIGRAVITY_EFFORT_LEVELS.
+  return { family, separator, level: match[2] as AntigravityEffortLevel }
+}
+
+/** agy's TUI runs its default model for a leveled id that conflicts with --effort (#39556).
+ *  A gateway's `:<level>` id is the model itself, and its family may not be one. */
+export function composeAntigravityLaunchModel(modelId: string, effort: unknown): string {
+  const parsed = parseAntigravityLevelModelId(modelId)
+  return typeof effort === 'string' && parsed?.separator === '-' && parsed.level !== effort
+    ? parsed.family
+    : modelId
+}
+
 const ANTIGRAVITY_EFFORT: CatalogOption = {
   id: 'effort',
   label: 'Reasoning effort',
@@ -48,5 +87,6 @@ export const ANTIGRAVITY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     ),
     midSession: { kind: 'agent-picker', command: '/model' }
   },
-  unknownModelOptions: [ANTIGRAVITY_EFFORT]
+  unknownModelOptions: [ANTIGRAVITY_EFFORT],
+  composeModelValue: (modelId, values) => composeAntigravityLaunchModel(modelId, values.effort)
 }

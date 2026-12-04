@@ -19,7 +19,6 @@ type ComposerSessionOptionsArgs = Pick<
   | 'onSlashCommand'
   | 'onSubmitted'
   | 'onSwitchToTerminal'
-  | 'readTerminalScreen'
   | 'structuredTransport'
 > &
   Pick<
@@ -37,7 +36,6 @@ export function useNativeChatComposerSessionOptions({
   terminalTabId,
   targetPtyId,
   onSwitchToTerminal,
-  readTerminalScreen,
   paneKey,
   structuredTransport
 }: ComposerSessionOptionsArgs): {
@@ -66,7 +64,6 @@ export function useNativeChatComposerSessionOptions({
     targetPtyId,
     dispatchCommand: dispatch,
     onAgentPicker: onSwitchToTerminal,
-    readTerminalScreen,
     paneKey
   })
   const onCommandSent = useCallback(

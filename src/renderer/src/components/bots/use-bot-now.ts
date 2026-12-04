@@ -6,15 +6,17 @@ import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import {
   botNeedsYouCount,
   botNow,
+  botWaitingChats,
   type BotNeed,
   type BotNow
 } from '../../../../shared/bots/bot-now'
 import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import { usePublishBotNeedsYou } from './bot-needs-you-published'
-import { structuredAgentSessionStatusPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'
 import { useBotConnectorEntries, type BotConnectorEntry } from './bot-connector-entries'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { usePairedServerAsks } from './use-paired-server-asks'
 
 export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>
@@ -24,20 +26,11 @@ export function useBotNow(bot: Bot | null): BotNowView {
   const activity = useBotActivity(bot)
   const chatState = useAppStore((s) =>
     bot?.chatSessionId
-      ? (s.agentStatusByPaneKey.get(structuredAgentSessionStatusPaneKey(bot.chatSessionId))
-          ?.state ?? null)
+      ? (s.agentStatusByPaneKey.get(chatPaneKey(bot.chatSessionId))?.state ?? null)
       : null
   )
   const { chats } = useBotChatTree(bot)
-  const waitingSideChats = useMemo(
-    () =>
-      chats.flatMap((chat) =>
-        chat.origin === 'side' && chat.live === 'needs-you' && !chat.closed
-          ? [{ sessionId: chat.chatId, title: chat.title }]
-          : []
-      ),
-    [chats]
-  )
+  const waitingChats = useMemo(() => botWaitingChats(chats), [chats])
   const entries = useBotConnectorEntries(bot)
   const connectors = useMemo(() => entries.filter((entry) => entry.needsOwner), [entries])
   const requests = useAccessRequests()
@@ -47,9 +40,10 @@ export function useBotNow(bot: Bot | null): BotNowView {
     () => requests.filter((request) => request.botId === botId && request.hostId === hostId),
     [requests, botId, hostId]
   )
+  const pairedAsks = usePairedServerAsks(bot)
   return useMemo(
-    () => botNow({ activity, chatState, connectors, accessRequests, waitingSideChats }),
-    [activity, chatState, connectors, accessRequests, waitingSideChats]
+    () => botNow({ activity, chatState, connectors, accessRequests, waitingChats, pairedAsks }),
+    [activity, chatState, connectors, accessRequests, waitingChats, pairedAsks]
   )
 }
 

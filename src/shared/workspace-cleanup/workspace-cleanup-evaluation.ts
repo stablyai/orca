@@ -10,6 +10,7 @@ export const WORKSPACE_CLEANUP_RULE_GRACE_MS = 60 * 60 * 1000
 
 /** The rule that would remove a workspace. */
 export type WorkspaceCleanupRuleReason =
+  | 'bot-workspace'
   | 'merged'
   | 'unchanged'
   | 'inactive'
@@ -27,6 +28,10 @@ export type WorkspaceCleanupKeepCause =
   | 'recently-active'
   | 'active-workspace'
   | 'agent-running'
+  | 'bot-work-active'
+  | 'bot-workspace-shared'
+  | 'bot-storage-unverified'
+  | 'open-pr'
   | 'terminal-running'
   | 'terminal-unknown'
   | 'unsaved-editor-changes'
@@ -37,6 +42,7 @@ export type WorkspaceCleanupKeepCause =
   | 'archive-unavailable'
   | 'archive-script'
   | 'removing'
+  | 'folder-workspace-sibling'
 
 export type WorkspaceCleanupWaiting = { elapsedDays: number; afterDays: number }
 
@@ -65,6 +71,10 @@ const NOT_REMOVABLE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
 const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
   ['active-workspace', 'active-workspace'],
   ['live-agent', 'agent-running'],
+  ['bot-work-active', 'bot-work-active'],
+  ['bot-workspace-shared', 'bot-workspace-shared'],
+  ['bot-storage-unverified', 'bot-storage-unverified'],
+  ['open-pr', 'open-pr'],
   ['running-terminal', 'terminal-running'],
   ['terminal-liveness-unknown', 'terminal-unknown'],
   ['dirty-editor-buffer', 'unsaved-editor-changes'],
@@ -95,6 +105,9 @@ function matchRules(
 ): RuleMatch[] {
   const { rules } = policy
   const matches: RuleMatch[] = []
+  if (rules.botWorkspaces.enabled && input.reasons.includes('bot-workspace')) {
+    matches.push({ reason: 'bot-workspace' })
+  }
   if (rules.merged.enabled && input.reasons.includes('merged')) {
     matches.push({ reason: 'merged' })
   }
@@ -130,10 +143,16 @@ function closestWaiting(matches: RuleMatch[]): WorkspaceCleanupWaiting | undefin
 
 function protectionCause(
   input: WorkspaceCleanupEvaluationInput,
-  policy: ResolvedWorkspaceCleanupPolicy
+  policy: ResolvedWorkspaceCleanupPolicy,
+  reason: WorkspaceCleanupRuleReason
 ): WorkspaceCleanupKeepCause | null {
   for (const [blocker, cause] of PROTECTIONS) {
-    if (blocker === 'ignored-files' && policy.rules.keepWhen !== 'any-local-files') {
+    // Dedicated bot auto-cleanup is strictly lossless even when human rules relax ignored-file protection.
+    if (
+      blocker === 'ignored-files' &&
+      reason !== 'bot-workspace' &&
+      policy.rules.keepWhen !== 'any-local-files'
+    ) {
       continue
     }
     if (input.blockers.includes(blocker)) {
@@ -180,7 +199,7 @@ export function evaluateWorkspaceCleanup(
   if (elapsedMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
     return { action: 'keep', cause: 'recently-active', reason }
   }
-  const protection = protectionCause(input, policy)
+  const protection = protectionCause(input, policy, reason)
   if (protection) {
     return { action: 'keep', cause: protection, reason }
   }
@@ -190,4 +209,39 @@ export function evaluateWorkspaceCleanup(
   return policy.inactiveActionSupported
     ? { action: 'archive', reason }
     : { action: 'keep', cause: 'archive-unavailable', reason }
+}
+
+export type WorkspaceCleanupFolderVerdict = {
+  /** Host identity: a same-id worktree on another host is a different sibling. */
+  identity: string
+  /** The other worktrees listed under the same folder workspace, by host identity. */
+  folderSiblings: readonly string[]
+  evaluation: WorkspaceCleanupEvaluation
+}
+
+/** A folder workspace needs every repo's checkout: its worktrees go together or not at all. */
+export function keepFolderWorkspaceSiblings(
+  verdicts: readonly WorkspaceCleanupFolderVerdict[]
+): WorkspaceCleanupEvaluation[] {
+  // A sibling with no verdict here (another host's, say) is not known to go, so it stays.
+  const going = new Set(
+    verdicts
+      .filter(({ evaluation }) => evaluation.action !== 'keep' || evaluation.cause === 'removing')
+      .map((verdict) => verdict.identity)
+  )
+  // Folder members share one array reference, so check each group's list once instead of K times.
+  const heldByList = new Map<readonly string[], boolean>()
+  const hasHeldSibling = (siblings: readonly string[]): boolean => {
+    let held = heldByList.get(siblings)
+    if (held === undefined) {
+      held = siblings.some((id) => !going.has(id))
+      heldByList.set(siblings, held)
+    }
+    return held
+  }
+  return verdicts.map(({ folderSiblings, evaluation }) =>
+    evaluation.action !== 'keep' && hasHeldSibling(folderSiblings)
+      ? { action: 'keep', cause: 'folder-workspace-sibling', reason: evaluation.reason }
+      : evaluation
+  )
 }

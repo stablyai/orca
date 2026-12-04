@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Ellipsis, X } from 'lucide-react'
 import {
   DropdownMenu,
@@ -10,10 +10,15 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatQuickCommandsMenu } from '../../native-chat/pane/actions/use-native-chat-quick-commands-menu'
+import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
+import { isGroupFocusedInStore } from './is-group-focused-in-store'
 
 type TabGroupPaneActionsMenuProps = {
   isFocused: boolean
-  onCloseGroup: () => void
+  onCloseGroup?: () => void
+  hasQuickCommandsTarget?: boolean
+  open?: boolean
+  onOpenChange?: (next: boolean) => void
   worktreeId: string
   groupId: string
   /** The strip's quick-command slot; when a narrow strip hides it, this menu offers quick commands instead. */
@@ -21,34 +26,71 @@ type TabGroupPaneActionsMenuProps = {
 }
 
 function isSlotHidden(slot: HTMLElement | null): boolean {
-  return Boolean(slot && slot.childElementCount > 0 && getComputedStyle(slot).display === 'none')
+  return Boolean(
+    slot && slot.childElementCount > 0 && getComputedStyle(slot).visibility === 'hidden'
+  )
 }
 
 export function TabGroupPaneActionsMenu({
   isFocused,
   onCloseGroup,
+  hasQuickCommandsTarget = true,
+  open: controlledOpen,
+  onOpenChange: onControlledOpenChange,
   worktreeId,
   groupId,
   quickCommandsSlotRef
 }: TabGroupPaneActionsMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
-  const [offerQuickCommands, setOfferQuickCommands] = useState(false)
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+  const open = controlledOpen ?? uncontrolledOpen
+  const setOpen = onControlledOpenChange ?? setUncontrolledOpen
+  const [offerQuickCommandsSubmenu, setOfferQuickCommandsSubmenu] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const quickCommands = useNativeChatQuickCommandsMenu(
-    offerQuickCommands ? { worktreeId, groupId } : undefined,
-    () => setOpen(false)
+    hasQuickCommandsTarget ? { worktreeId, groupId } : undefined,
+    () => setOpen(false),
+    (event) => {
+      // The menu row that opened the editor is gone, so Radix would drop focus on body.
+      event.preventDefault()
+      requestAnimationFrame(() =>
+        focusStripActionsReturnTarget({
+          trigger: triggerRef.current,
+          stillOwned: () => isGroupFocusedInStore(worktreeId, groupId)
+        })
+      )
+    },
+    offerQuickCommandsSubmenu ? 'submenu' : 'add-only'
   )
   const handleOpenChange = (next: boolean): void => {
     // Why: the menu renders in a portal, so check the strip's container-query result when it opens.
-    if (next) {
-      setOfferQuickCommands(isSlotHidden(quickCommandsSlotRef.current))
-    }
+    setOfferQuickCommandsSubmenu(next ? isSlotHidden(quickCommandsSlotRef.current) : false)
     setOpen(next)
   }
   // Why: the strip stays mounted when focus or the workspace moves away; close so it can't act on a stale group.
   if (!isFocused && open) {
     setOpen(false)
   }
+
+  // Close the portaled menu if CSS hides its trigger while open (e.g. widening a narrow single pane).
+  useEffect(() => {
+    if (!open || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const trigger = triggerRef.current
+    if (!trigger) {
+      return
+    }
+    const closeIfHidden = (): void => {
+      if (trigger.checkVisibility?.() === false) {
+        setOpen(false)
+      }
+    }
+    closeIfHidden()
+    const observer = new ResizeObserver(closeIfHidden)
+    observer.observe(trigger)
+    return () => observer.disconnect()
+  }, [open, setOpen])
 
   return (
     <>
@@ -57,12 +99,14 @@ export function TabGroupPaneActionsMenu({
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
               <button
+                ref={triggerRef}
                 type="button"
+                data-pane-actions-menu-trigger=""
                 aria-label={t('auto.components.tab.group.TabGroupPanel.9acaf92093', 'Pane Actions')}
                 onClick={(event) => {
                   event.stopPropagation()
                 }}
-                className="my-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="my-auto flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <Ellipsis className="size-4" />
               </button>
@@ -73,21 +117,23 @@ export function TabGroupPaneActionsMenu({
             side="bottom"
             sideOffset={4}
             onCloseAutoFocus={(event) => {
-              if (!isFocused) {
+              if (!isFocused || triggerRef.current?.checkVisibility?.() === false) {
                 event.preventDefault()
               }
             }}
           >
-            {quickCommands.menu ? (
+            {open && quickCommands.menu ? (
               <>
                 {quickCommands.menu}
-                <DropdownMenuSeparator />
+                {onCloseGroup ? <DropdownMenuSeparator /> : null}
               </>
             ) : null}
-            <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
-              <X className="size-4" />
-              {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
-            </DropdownMenuItem>
+            {onCloseGroup ? (
+              <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
+                <X className="size-4" />
+                {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
         <TooltipContent side="bottom" sideOffset={6}>

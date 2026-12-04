@@ -5,6 +5,7 @@ import type { RuntimeTerminalCreate } from '../../../../../../../../shared/termi
 
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -26,6 +27,7 @@ import {
   type OrchestrationWorkerLaunchReceipt
 } from '../launch/worker-launch-preferences'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
+import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
@@ -46,6 +48,8 @@ export type WorkerAgentPlacement = {
   reopened?: ReopenedWorker
   /** Context the fresh agent's Task carries in place of the conversation it could not reopen. */
   extraSpec?: string
+  /** True when the Windows brief pointer rode the fresh terminal's launch command line. */
+  startupPromptCarried?: boolean
 }
 
 type WorkerAgentPlacementArgs = {
@@ -62,6 +66,7 @@ type WorkerAgentPlacementArgs = {
   resolvedWorktree: PlacedWorktree | undefined
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
   mode: WorkerStartModeReceipt
+  parentPermission: CoordinatorChatPermission | undefined
   agent: TuiAgent | undefined
   launch: {
     preferences: AgentLaunchPreferences | undefined
@@ -123,21 +128,30 @@ export async function placeWorkerAgent(
       reopened
     }
   }
-  const launched = await launchWorkerAgent(args, existing)
+  const extraSpec = reopened === null ? args.followUp?.earlierWork : undefined
+  if (extraSpec) {
+    // Persist before spawn so `orchestration brief` sees earlierWork immediately on fresh launch.
+    args.db.recordDispatchBriefContext(args.dispatchId, { extraSpec })
+  }
+  const startupPrompt = await resolveWorkerPlacementStartupPrompt(args)
+  const launched = await launchWorkerAgent(args, existing, startupPrompt)
   // A reopen refused before spawning anything: the fresh agent gets the earlier work instead.
-  return reopened === null && args.followUp?.earlierWork
-    ? { ...launched, extraSpec: args.followUp.earlierWork }
-    : launched
+  return extraSpec ? { ...launched, extraSpec } : launched
 }
 
 async function launchWorkerAgent(
   args: WorkerAgentPlacementArgs,
-  existing: PlacedWorktree | undefined
+  existing: PlacedWorktree | undefined,
+  startupPrompt: string | undefined
 ): Promise<WorkerAgentPlacement> {
   const agent = requireAgent(args.agent)
   let created: Awaited<ReturnType<typeof createWorkerWorktree>> | undefined
   let structuredSession: WorkerStructuredSession | null = null
   let terminalCreation: RuntimeTerminalCreate | undefined
+  let startupPromptCarried = false
+  const onStartupPromptCarry = startupPrompt
+    ? (carried: boolean) => void (startupPromptCarried = carried)
+    : undefined
   let launched: Awaited<ReturnType<typeof executeAgentLaunch>>
   try {
     launched = await executeAgentLaunch({
@@ -185,6 +199,8 @@ async function launchWorkerAgent(
             promisedAgentChat,
             onWorkspaceCreated,
             ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+            ...(startupPrompt ? { startupPrompt } : {}),
+            ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
             effects: args.effects
           })
           return {
@@ -202,7 +218,9 @@ async function launchWorkerAgent(
         },
         (session) => {
           structuredSession = session
-        }
+        },
+        startupPrompt,
+        onStartupPromptCarry
       )
     })
   } catch (error) {
@@ -223,6 +241,7 @@ async function launchWorkerAgent(
     terminalCreation: created?.terminalCreation ?? terminalCreation,
     structuredSession,
     setupReceipt: created?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
+    ...(startupPromptCarried ? { startupPromptCarried: true } : {}),
     ...(launched.warning ? { warning: launched.warning } : {})
   }
 }
@@ -244,7 +263,9 @@ function workerSurfaceFactory(
   args: WorkerAgentPlacementArgs,
   agent: TuiAgent,
   onTerminalCreation: (terminal: RuntimeTerminalCreate) => void,
-  onStructuredSession: (session: WorkerStructuredSession) => void
+  onStructuredSession: (session: WorkerStructuredSession) => void,
+  startupPrompt: string | undefined,
+  onStartupPromptCarry: ((carried: boolean) => void) | undefined
 ): AgentLaunchSurfaceFactory {
   const recordSurfaceStage = (worktreeId: string): void => {
     args.db.recordWorkerStage({
@@ -262,6 +283,7 @@ function workerSurfaceFactory(
         worktreeId,
         agent,
         dispatchId: args.dispatchId,
+        parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects
       })
@@ -279,6 +301,8 @@ function workerSurfaceFactory(
         worktreeId,
         agent,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(startupPrompt ? { startupPrompt } : {}),
+        ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         taskId: args.taskId,
         effects: args.effects
       })

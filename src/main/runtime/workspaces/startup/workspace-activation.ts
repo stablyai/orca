@@ -27,7 +27,6 @@ import {
   type StartupFollowupPromptOptions,
   type WorktreeStartupReadinessHost
 } from './runtime-worktree-startup-readiness'
-import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
   provisionWorktreeTerminals,
   type WorktreeTerminalProvisioningHost
@@ -41,6 +40,8 @@ import {
   watchLaunchComposer,
   type FreshComposerPtyHost
 } from '../../terminal/wait/launch-composer-watch'
+
+type HostWindowOutcome = 'requested' | 'none' | 'unavailable'
 
 export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntimeWithForegroundInspection {
   protected abstract toAgentSessionOptions(
@@ -64,6 +65,8 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     activated: boolean
     /** unsupported-headless means no renderer holds wake records; clients must not claim agents resumed. */
     sleepingAgentWake: 'requested' | 'unsupported-headless' | 'not-applicable'
+    /** Request delivery to the host window, without an acknowledgement of navigation. */
+    hostWindow?: HostWindowOutcome
   }> {
     this.assertGraphReady()
     const worktree = await this.resolveGitWorktreeSelector(worktreeSelector)
@@ -93,10 +96,16 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
 
     let sleepingAgentWake: 'requested' | 'unsupported-headless' | 'not-applicable' =
       'not-applicable'
+    let hostWindow: HostWindowOutcome | undefined
     if (targetsHost || targetsClients) {
       // Inactive renderer-owned panes may need desktop activation to gain PTYs.
       if (targetsHost) {
-        this.notifyHostActivateWorktree(repo.id, worktree.id)
+        const requested = this.notifyHostActivateWorktree(repo.id, worktree.id)
+        hostWindow = requested
+          ? 'requested'
+          : this.hasAuthoritativeWindow()
+            ? 'unavailable'
+            : 'none'
       }
       if (targetsClients) {
         this.notifyClientsActivateWorktree(repo.id, worktree.id, undefined, navigation)
@@ -119,11 +128,18 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
         sleepingAgentWake = phoneWakeReport(
           records?.sleepingAgentSessionsByPaneKey,
           worktreeId,
-          Boolean(this.getAvailableAuthoritativeWindow())
+          Boolean(this.hasAuthoritativeWindow()),
+          (paneKey) => this.mainHoldsSleptPane(worktreeId, paneKey)
         )
       }
     }
-    return { repoId: repo.id, worktreeId: worktree.id, activated: true, sleepingAgentWake }
+    return {
+      repoId: repo.id,
+      worktreeId: worktree.id,
+      activated: true,
+      sleepingAgentWake,
+      ...(hostWindow ? { hostWindow } : {})
+    }
   }
 
   /** Use buildStartupForDraft's selection so launches can name the agent before creation. */
@@ -212,17 +228,27 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     return recordCreatedWorktreeLineageState(this.store, worktree, lineageResolution)
   }
 
-  protected pasteStartupDraftWhenReady(handle: string, draft: WorktreeStartupDraftPaste): void {
+  protected pasteStartupDraftWhenReady(
+    handle: string,
+    draft: WorktreeStartupDraftPaste,
+    onNotPasted?: () => void
+  ): void {
     pasteStartupDraftInCustody(
       {
         readiness: this.getWorktreeStartupReadinessHost(),
         waiters: this.terminalWaiters,
         readPty: (ptyId) => this.ptysById.get(ptyId),
         lifecycleSignal: (ptyId) => this.getPtyLifecycleSignal(ptyId),
-        isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId)
+        isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
+        readForeground: (ptyId, agent) =>
+          this.ptysById.get(ptyId)?.connectionId
+            ? this.readCommandMarkForeground(ptyId, agent)
+            : this.readLaunchedAgentForeground(ptyId, agent),
+        assertRewrittenAllowed: (text) => this.assertRewrittenTerminalTextAllowed(text)
       },
       handle,
-      draft
+      draft,
+      onNotPasted
     )
   }
 
@@ -278,24 +304,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
   }
 
   async provisionManagedWorktreeTerminals(
-    args: {
-      worktreeSelector: string
-      worktreeId: string
-      worktreePath: string
-      setup?: CreateWorktreeResult['setup']
-      defaultTabs?: CreateWorktreeResult['defaultTabs']
-      primaryTerminalHandle?: string | null
-      hasStartupTerminal: boolean
-      setupOnly?: boolean
-      setupCommandPlatform: 'windows' | 'posix'
-      observeSetupCompletion?: boolean
-      // Pass the setup wrapper that the agent awaits; a bare runner would execute a different script.
-      wrappedSetupCommand?: string
-      // Background provisioning must not move the user's sidebar selection.
-      surfaceOwner?: false
-      /** The create was the user's act: its terminals may start a stopped WSL distro. */
-      wslUserAct?: true
-    },
+    args: Parameters<typeof provisionWorktreeTerminals>[1],
     createdWorktree?: Worktree
   ): Promise<{ setupSpawned: boolean; setupTerminalHandle: string | null; failed?: true }> {
     return provisionWorktreeTerminals(
