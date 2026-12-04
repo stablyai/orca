@@ -193,8 +193,8 @@ it('keeps OrchestrationDbMaintenance stopped across cold agent.send, chat callba
     coldRuntime.orchestrationDbServicesStarted = false
     fullDb.db
       .prepare(
-        `INSERT INTO remote_run_links (run_id, environment_id, remote_run_id, state, created_at, updated_at)
-         VALUES ('run_cancel', 'env_1', 'remote_1', 'cancel_owed', datetime('now'), datetime('now'))`
+        `INSERT INTO remote_run_links (conversation_id, run_id, environment_id, peer_fingerprint, home_fingerprint, state)
+         VALUES ('conv_cancel', 'run_cancel', 'env_1', 'peer_fp', 'home_fp', 'cancel_owed')`
       )
       .run()
     expect(runtime.getExistingOrchestrationDb()).toBe(fullDb)
