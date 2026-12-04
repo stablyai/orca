@@ -23964,6 +23964,16 @@
         "noPreview": "This file type can't be previewed here. Save it to open it in another app.",
         "loadingProgress": "{{loaded}} of {{total}}",
         "loading": "Loading attachment…"
+      },
+      "cards": {
+        "partlyShown": "Part of this card could not be shown",
+        "notShown": "This card could not be shown",
+        "moreIssues": "+{{count}} more",
+        "sendFailed": "Couldn't send that to the agent",
+        "removed": "Card removed",
+        "fileUnavailable": "{{file}} could not be read from the chat folder",
+        "filterOptions": "Filter",
+        "remoteImageBlocked": "Image not shown: cards show only images embedded in the card"
       }
     },
     "tab": {
