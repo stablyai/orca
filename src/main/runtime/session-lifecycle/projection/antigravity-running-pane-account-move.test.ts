@@ -14,6 +14,7 @@ import {
 } from '../../construction/test-context/runtime-store-partial-fixture'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { noteAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
+import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
 
 const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
@@ -21,7 +22,12 @@ const LEAF = '11111111-1111-4111-8111-111111111111'
 const AGY = 'pty-agy'
 
 let folder: string
+const createdRuntimes: OrcaRuntimeService[] = []
 afterEach(() => {
+  for (const runtime of createdRuntimes.splice(0)) {
+    runtime.onPtyExit(AGY, 0)
+  }
+  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   vi.restoreAllMocks()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -42,7 +48,7 @@ async function runtimeWithAgyTerminal(
 ) {
   const conversation = options.conversation === undefined ? 'conv' : options.conversation
   folder = mkdtempSync(join(tmpdir(), 'orca-agy-switch-'))
-  const session: WorkspaceSessionState = {
+  let session: WorkspaceSessionState = {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
       [WORKSPACE]: [
@@ -88,6 +94,9 @@ async function runtimeWithAgyTerminal(
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
+      setWorkspaceSession: (next: WorkspaceSessionState) => {
+        session = next
+      },
       ...(options.settings
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch reads only its own setting.
           { getSettings: () => options.settings as GlobalSettings }
@@ -95,6 +104,7 @@ async function runtimeWithAgyTerminal(
     })
   )
   const runtime = new OrcaRuntimeService(store)
+  createdRuntimes.push(runtime)
   const events: string[] = []
   runtime.setPtyController({
     write: () => true,
@@ -118,7 +128,8 @@ async function runtimeWithAgyTerminal(
   )
   const restarts = vi.spyOn(runtime, 'restartAgentPaneInPlace')
   await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
-  runtime.registerPty(
+  registerBoundPty(
+    runtime,
     AGY,
     WORKSPACE,
     options.connectionId ?? null,
@@ -172,6 +183,35 @@ it('never restarts under Keep', async () => {
   expect(await runtime.onAntigravityAccountSwitched({ from: 'prev', to: 'next' })).toEqual({})
   await settled()
   expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
+})
+
+it('uses existing foreground identity for an automatic switch even when the preference is Restart', async () => {
+  const { runtime, restarts } = await runtimeWithAgyTerminal({
+    settings: { antigravityAccountSwitchRunningSessions: 'restart' },
+    conversation: null
+  })
+  runtime.attachWindow(1)
+  const accountSelectedElsewhere = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch calls only this notice.
+  runtime.setNotifier({ accountSelectedElsewhere } as never)
+  const confirmForegroundProcess = vi.fn(async () => 'agy')
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => 'node',
+    confirmForegroundProcess
+  })
+  selectHostAccount('next')
+  await runtime.onAntigravityAccountSwitched({ from: 'prev', to: 'next', keepRunning: true })
+  expect(confirmForegroundProcess).not.toHaveBeenCalled()
+  expect(restarts).not.toHaveBeenCalled()
+  expect(accountSelectedElsewhere).toHaveBeenCalledWith(
+    'antigravity',
+    expect.objectContaining({
+      keepRunning: true,
+      terminals: [{ ptyId: AGY, accountId: 'prev' }]
+    })
+  )
 })
 
 it('leaves a windowless host’s terminals under Ask until the switching client answers', async () => {
@@ -326,5 +366,21 @@ it('never lists a terminal whose agy reads another credential authority’s logi
     expect(await listedForWindow(runtime, 'prev', 'next')).toEqual([])
   } finally {
     noteAgyTerminalAuthority(`${TAB}:${LEAF}`, process.env)
+  }
+})
+
+it('signals old logins gone when a kept old-account PTY exits so the selected login can be restored', async () => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  const gone = vi.fn()
+  const unsubscribe = AGY_HOST_SELECTION.onOldLoginsGone(gone)
+  try {
+    expect(await listedForWindow(runtime, 'prev', 'next')).toEqual([
+      { ptyId: AGY, accountId: 'prev' }
+    ])
+    expect(gone).not.toHaveBeenCalled()
+    runtime.onPtyExit(AGY, 0)
+    expect(gone).toHaveBeenCalledTimes(1)
+  } finally {
+    unsubscribe()
   }
 })

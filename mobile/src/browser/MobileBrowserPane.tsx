@@ -109,6 +109,7 @@ export function MobileBrowserPane({
     cachedInitialFrame?.metadata ?? null
   )
   const busyRef = useRef(false)
+  const addressFocusedRef = useRef(false)
   const pageCoveredRef = useRef(false)
   const gestureCancelledRef = useRef(false)
   const lastStreamCacheKeyRef = useRef<string | null>(cacheKey)
@@ -182,6 +183,7 @@ export function MobileBrowserPane({
     // Publish committed gesture/stream refs before passive effects without leaking uncommitted render values.
     frameMetadataRef.current = frameMetadata
     layoutRef.current = layout
+    addressFocusedRef.current = addressFocused
     const pageCovered = dialog !== null || pagePrompts.prompt !== null
     // A touch already down when a card opens must not land its tap or long-press right-click under it.
     if (pageCovered && !pageCoveredRef.current) {
@@ -190,7 +192,7 @@ export function MobileBrowserPane({
     }
     pageCoveredRef.current = pageCovered
     zoomRef.current = zoom
-  }, [cancelPageGesture, dialog, frameMetadata, layout, pagePrompts.prompt, zoom])
+  }, [addressFocused, cancelPageGesture, dialog, frameMetadata, layout, pagePrompts.prompt, zoom])
 
   useEffect(() => {
     lastZoomResetUrlRef.current = tab.url || 'about:blank'
@@ -212,6 +214,7 @@ export function MobileBrowserPane({
     sendBrowserRequest,
     streamStopped
   } = useMobileBrowserStream({
+    addressFocusedRef,
     binaryScreencastGranted,
     // A desktop relaying to a server must also forward the answers.
     pagePromptsSupported: hostSupport.pagePrompts && relaysPagePrompts,

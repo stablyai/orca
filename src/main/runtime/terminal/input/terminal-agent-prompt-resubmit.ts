@@ -13,6 +13,7 @@ import {
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
+import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 
 /** How often a held prompt is re-read when the agent sets no blind-retry delay. */
@@ -53,6 +54,10 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   ): Promise<number> {
     const agent = this.getPtyAgent(ptyId)
     if (agent !== 'opencode' && agent !== 'opencode2') {
+      // Why: a busy Pi steers or queues the send and clears its editor, with no new turn edge to end the wait on.
+      if (agent === 'pi' && held.baseline.status === 'working') {
+        return Promise.resolve(0)
+      }
       return this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held)
     }
     if (armsOpenCodePasteRetry(held)) {
@@ -161,7 +166,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const hardDeadline = Math.max(deadline, retryStartedAt + launchpadExtensionMs)
     let resubmits = 0
     let gatedResubmits = 0
-    let copilotGoneReads = 0
+    let consecutiveGoneReads = 0
     try {
       do {
         const inExtendedWait = !blind && Date.now() >= initialDeadline
@@ -190,25 +195,30 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
           )
         if (!blind && !(await holdsPrompt())) {
           // Gone after a gated retry means it was taken; before one, the burst may still be read.
-          // dsh paints its draft at once and OpenCode once a file stat resolves; Copilot requires
-          // two consecutive gone reads so a single mid-repaint frame does not abort its retry budget.
+          // dsh and Pi paint their draft at once and OpenCode once a file stat resolves; gated retries
+          // and Copilot require two consecutive gone reads so a single mid-repaint frame does not abort
+          // the retry budget.
           if (
-            gatedResubmits > 0 ||
             readsDshDraft ||
             openCode ||
-            (copilot && ++copilotGoneReads >= 2)
+            agent === 'pi' ||
+            ((gatedResubmits > 0 || copilot) && ++consecutiveGoneReads >= 2)
           ) {
             return resubmits
           }
           continue
         }
-        copilotGoneReads = 0
+        consecutiveGoneReads = 0
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
           if (!(await holdsPrompt())) {
-            return resubmits
+            if (readsDshDraft || openCode || agent === 'pi' || ++consecutiveGoneReads >= 2) {
+              return resubmits
+            }
+            continue
           }
+          consecutiveGoneReads = 0
           if (Date.now() >= deadline) {
             if (launchpadExtensionMs === 0 || Date.now() >= hardDeadline) {
               return resubmits
@@ -246,15 +256,21 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     if (!screen) {
       return null
     }
+    const readCursorContext = () =>
+      this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()
+    if (agent === 'pi') {
+      // Why: Pi's glyph-less editor keeps a dropped Enter's brief (#54065).
+      const piDraft = readPiComposerDraft(readCursorContext())
+      return piDraft === null ? screen.draft : piDraft || undefined
+    }
     if (agent !== 'opencode' && agent !== 'opencode2') {
       if (screen.draft !== undefined || agent !== 'copilot') {
         return screen.draft
       }
-      const context = this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()
-      return readCopilotBarPasteDraft(context) ?? undefined
+      return readCopilotBarPasteDraft(readCursorContext()) ?? undefined
     }
     // Why: OpenCode's composer has no prompt glyph, so read its box from the caught-up grid.
-    const context = this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()
+    const context = readCursorContext()
     return (context && readOpenCodeComposerDraft(context)) ?? undefined
   }
 }

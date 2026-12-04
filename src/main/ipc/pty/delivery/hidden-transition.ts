@@ -7,11 +7,13 @@ import {
   isRendererRetainingGraphics,
   markHiddenRendererPty,
   recordHiddenPendingPtyDataDrop,
+  releaseWithheldHiddenDropMarker,
   shouldDropHiddenRendererPtyData,
   setRendererHiddenClaim,
   takeVisibleReportUnhideEpisode,
   unmarkHiddenRendererPty
 } from './pty-hidden-delivery-gate'
+import { sealHiddenPtyTail } from './pty-hidden-delivery-tail'
 import { invalidatePendingPtyDrainPolicy } from './visibility-state'
 import { sendModelRestoreNeededMarker, sendPtyHiddenOutputActivity } from './payload'
 import type { PtyIpcSession } from '../session'
@@ -20,12 +22,7 @@ export function transitionHiddenRendererPtyDeliveryState(
   session: PtyIpcSession,
   id: string,
   hidden: boolean
-): {
-  droppable: boolean
-  droppedWhileHidden: boolean
-  hiddenDropEpisode?: number
-  policyChanged: boolean
-} {
+): ReturnType<typeof unmarkHiddenRendererPty> & { droppable: boolean; policyChanged: boolean } {
   const settings = session.getSettings?.()
   const wasDroppable = shouldDropHiddenRendererPtyData(id, settings)
   let unmarked: ReturnType<typeof unmarkHiddenRendererPty> = { droppedWhileHidden: false }
@@ -47,6 +44,28 @@ export function transitionSpawnHiddenRendererPtyDeliveryState(
   if (transition.policyChanged) {
     invalidatePendingPtyDrainPolicy(id)
   }
+  // No 'unhide' follows this transition, so the withheld episode is reported as the gap it now is.
+  if (transition.restoreMarkerWithheld) {
+    sendModelRestoreNeededMarker(
+      session,
+      id,
+      'hidden-drop',
+      session.runtime?.getPtyOutputSequence(id),
+      transition.hiddenDropEpisode
+    )
+  }
+}
+
+/** Stops retaining a hidden PTY's tail once its bytes can no longer replay exactly, sending the 'hidden-drop' marker the episode withheld. */
+export function invalidateHiddenRendererPtyTail(
+  session: PtyIpcSession,
+  id: string,
+  markerSeq: number | undefined = session.runtime?.getPtyOutputSequence(id)
+): void {
+  const episode = releaseWithheldHiddenDropMarker(id)
+  if (episode !== undefined) {
+    sendModelRestoreNeededMarker(session, id, 'hidden-drop', markerSeq, episode)
+  }
 }
 
 /** Returns the drop episode whose 'unhide' marker was sent; `sentEpisode` was already sent by another reveal. */
@@ -65,12 +84,15 @@ export function revealHiddenRendererPty(
   if (!transition.droppedWhileHidden || transition.hiddenDropEpisode === sentEpisode) {
     return undefined
   }
+  const markerSeq = session.runtime?.getPtyOutputSequence(id)
+  // The latch stays until the painted ACK either way; a tail the renderer cannot continue falls back to its snapshot.
   const sent = sendModelRestoreNeededMarker(
     session,
     id,
     'unhide',
-    session.runtime?.getPtyOutputSequence(id),
-    transition.hiddenDropEpisode
+    markerSeq,
+    transition.hiddenDropEpisode,
+    sealHiddenPtyTail(id, transition.hiddenTail, markerSeq)
   )
   return sent ? transition.hiddenDropEpisode : undefined
 }
@@ -88,7 +110,12 @@ export function dropHiddenPendingPtyData(
   return drop
 }
 
-export type HiddenRendererPtyClaim = { id: string; hidden: boolean; retainGraphics?: boolean }
+export type HiddenRendererPtyClaim = {
+  id: string
+  hidden: boolean
+  retainGraphics?: boolean
+  retainTail?: boolean
+}
 
 export function updateHiddenRendererPtyClaim(
   session: PtyIpcSession,
@@ -102,7 +129,16 @@ export function updateHiddenRendererPtyClaim(
   })
   const wasRetainingGraphics = isRendererRetainingGraphics(args.id)
   const wasDroppable = shouldDropHiddenRendererPtyData(args.id, session.getSettings?.())
-  setRendererHiddenClaim(args.id, args.hidden === true, args.retainGraphics === true)
+  setRendererHiddenClaim(
+    args.id,
+    args.hidden === true,
+    args.retainGraphics === true,
+    args.retainTail === true
+  )
+  if (args.hidden === true && args.retainTail !== true) {
+    // Transitioning from mounted hidden pane to parked-only drops tail eligibility and flushes any withheld marker.
+    invalidateHiddenRendererPtyTail(session, args.id)
+  }
   if (args.hidden !== true) {
     revealHiddenRendererPty(
       session,

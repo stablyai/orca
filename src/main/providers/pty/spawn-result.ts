@@ -1,7 +1,7 @@
+import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { DaemonLaunchNote } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalLaunchResult } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionClaimedSpawnResult } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
@@ -70,12 +70,5 @@ export type PtySpawnResult = TerminalLaunchResult & {
   /** Requested session expired before reattach; renderer reports that a new shell started. */
   sessionExpired?: boolean
   /** Crash-history restore: spawn in saved cwd and replay scrollback as read-only history. */
-  coldRestore?: {
-    scrollback: string
-    cwd: string
-    /** Optional for compatibility with restore payloads from older app code. */
-    cols?: number
-    rows?: number
-    oscLinks?: TerminalOscLinkRange[]
-  }
+  coldRestore?: TerminalColdRestore
 }

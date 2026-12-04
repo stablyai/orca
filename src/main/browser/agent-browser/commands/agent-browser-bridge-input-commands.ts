@@ -3,7 +3,10 @@ import type {
   BrowserScrollResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { AgentBrowserBridgeCoreCommands } from './agent-browser-bridge-core-commands'
-import { SELECT_OPTION_TARGET_FUNCTION } from '../../cdp/input/browser-element-functions'
+import {
+  READ_ELEMENT_VALUE_FUNCTION,
+  SELECT_OPTION_TARGET_FUNCTION
+} from '../../cdp/input/browser-element-functions'
 import { redactBrowserMetadataGetter } from '../../../../shared/browser/browser-metadata-redaction'
 import {
   assertBrowserPasswordAgentMayGet,
@@ -79,6 +82,16 @@ export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridge
       browserPageId,
       async (sessionName, target) => {
         assertBrowserPasswordAgentMayGet(target.webContentsId, what, selector)
+        if (what === 'value' && selector) {
+          const element = await this.captureElement(sessionName, selector, { pointAtTarget: false })
+          return await this.callElementFunction(
+            sessionName,
+            element,
+            selector,
+            'read value of',
+            READ_ELEMENT_VALUE_FUNCTION
+          )
+        }
         const args = ['get', what]
         if (selector) {
           args.push(selector)

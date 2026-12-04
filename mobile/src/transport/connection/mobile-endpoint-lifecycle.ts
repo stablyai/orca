@@ -29,9 +29,10 @@ import {
   createHostDirectEndpointFollower,
   type HostDirectEndpointFollower
 } from './host-direct-endpoint-follower'
+import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
 
 type EndpointLifecycle = {
-  setForeground(foreground: boolean): void
+  setForeground(foreground: boolean, fromBackground?: boolean): void
   setHeld?(held: boolean): void
   demand?(): void
   nudge(reason: ForegroundNudgeReason): void
@@ -97,12 +98,12 @@ export function startMobileEndpointLifecycle(
   }
 
   return {
-    setForeground(next) {
+    setForeground(next, fromBackground) {
       foreground = next
       if (!next) {
         directEndpoints.cancel()
       }
-      owner.setForeground(next)
+      owner.setForeground(next, fromBackground)
     },
     demand() {
       owner.demand?.()
@@ -130,7 +131,16 @@ export function startMobileEndpointLifecycle(
 }
 
 function openHostDirect(host: HostProfile, endpoint: string, onLog: ConnectionLogSink) {
-  return connect(endpoint, host.deviceToken, host.publicKeyB64, { onLog, hostId: host.id })
+  return connect(endpoint, host.deviceToken, host.publicKeyB64, {
+    onLog,
+    hostId: host.id,
+    prepareDeviceKeyAuth: (allowDeviceKey) =>
+      prepareMobileDeviceKeyAuthSession({
+        hostId: host.id,
+        allowDeviceKey,
+        deviceToken: host.deviceToken
+      })
+  })
 }
 
 function createSupervisor(
@@ -162,7 +172,13 @@ function createSupervisor(
         desktopPublicKeyB64: host.publicKeyB64,
         onHostCloseReason,
         onLog,
-        hostId: host.id
+        hostId: host.id,
+        prepareDeviceKeyAuth: (allowDeviceKey) =>
+          prepareMobileDeviceKeyAuthSession({
+            hostId: host.id,
+            allowDeviceKey,
+            deviceToken: host.deviceToken
+          })
       }),
     resolveRelay: resolveMobileRelayEndpoint,
     readBundle: readMobileRelayCredentialBundle,
