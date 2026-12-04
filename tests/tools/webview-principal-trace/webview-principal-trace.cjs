@@ -370,7 +370,14 @@ async function main() {
   session
     .fromPartition('persist:webview-principal-trace')
     .setPermissionRequestHandler((_w, _p, cb) => cb(false))
-  await new Promise((r) => server.listen(P, '127.0.0.1', r))
+  // A port already in use fails the run instead of leaving it waiting.
+  await new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(P, '127.0.0.1', () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
   const hostFile = path.join(OUT_DIR, 'host.html')
   fs.writeFileSync(
     hostFile,
@@ -484,7 +491,14 @@ app
   .whenReady()
   .then(main)
   .catch((e) => {
-    log('FATAL', e?.stack ?? String(e))
-    server.close()
-    app.exit(1)
+    try {
+      const line = `[trace] FATAL ${e?.stack ?? String(e)}`
+      console.error(line)
+      fs.appendFileSync(LOG_FILE, `${line}\n`)
+    } catch {
+      // The log file is best effort here: the run still cleans up and fails.
+    } finally {
+      server.close()
+      app.exit(1)
+    }
   })
