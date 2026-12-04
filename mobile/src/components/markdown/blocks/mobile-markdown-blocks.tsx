@@ -1,10 +1,11 @@
+import { renderCode } from './mobile-markdown-fenced-code'
 import { renderImageParagraph } from './mobile-markdown-image-paragraph'
 import {
   mobileMarkdownBlockIsLiteral,
   mobileMarkdownNestedBlocks,
   mobileMarkdownParagraphImages
 } from './mobile-markdown-image-placement'
-import type { Code, List, Nodes, RootContent, Table } from 'mdast'
+import type { List, Nodes, RootContent, Table } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import { Square, SquareCheck } from 'lucide-react-native'
 import {
@@ -16,8 +17,6 @@ import {
   type TextStyle
 } from 'react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
-import { isMobileMermaidLanguage } from './mobile-mermaid-language'
-import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
 import { mobileMathMeasureText } from '../math/mobile-markdown-math-nodes'
 import {
   mobileMarkdownTableColumnWidths,
@@ -36,19 +35,13 @@ import {
 } from '../parsing/mobile-markdown-inline'
 import { DEFAULT_MARKDOWN_TONE, scaledMarkdownText } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
-import { codeFenceClosed } from './mobile-markdown-code-nodes'
 import { plainText } from '../parsing/mobile-markdown-plain-text'
-import { MermaidDiagram } from '../../mermaid/MermaidDiagram'
 import { MobileMarkdownCallout } from './MobileMarkdownCallout'
-import { MobileMarkdownCodeBlock } from './MobileMarkdownCodeBlock'
 import { MobileMarkdownDetails } from './MobileMarkdownDetails'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 import { drawnBlock } from './mobile-markdown-drawn-blocks'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { pressedStyle, type MobilePalette } from '../../../theme/mobile-theme'
-
-/** Prose base size — passed to MermaidDiagram fallback mono text. */
-const MERMAID_BASE = 13
 
 /** A field added here is compared in mobile-markdown-drawn-blocks' `sameContext` too. */
 export type MarkdownBlockContext = MarkdownInlineContext & {
@@ -76,33 +69,6 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
 
 /** How a paragraph draws in the container holding it. */
 export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
-
-function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNode {
-  // Keep streaming/unclosed Mermaid fences as code; per-tick WebView mounts would reload document up to 20x/sec. Render diagram only once complete.
-  const closed = codeFenceClosed(node)
-  if (!ctx.growing && closed && isMobileMermaidLanguage(node.lang ?? undefined)) {
-    const occurrence = ctx.mermaidOccurrences.get(node.value) ?? 0
-    ctx.mermaidOccurrences.set(node.value, occurrence + 1)
-    return (
-      <MermaidDiagram key={`${node.value}:${occurrence}`} source={node.value} base={MERMAID_BASE} />
-    )
-  }
-  return (
-    (!ctx.growing && closed
-      ? renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.renderImage)
-      : null) ?? (
-      <MobileMarkdownCodeBlock
-        key={key}
-        code={node.value}
-        language={node.lang ?? undefined}
-        codeText={ctx.styles.codeText}
-        textScale={ctx.textScale}
-        sourceLine={node.position?.start.line}
-        streaming={ctx.growing && !closed}
-      />
-    )
-  )
-}
 
 function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: number): ReactNode {
   const { styles, colors } = ctx
