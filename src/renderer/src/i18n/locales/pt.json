@@ -23799,6 +23799,7 @@
         "webhook": "Webhook",
         "gmail": "Gmail",
         "calendar": "Agenda",
+        "orchestration": "Orquestração",
         "instructions": "Instruções",
         "event": "Evento",
         "startError": "Erro",
@@ -23880,6 +23881,9 @@
           },
           "calendar": {
             "starting_soon": "Reunião começando em breve"
+          },
+          "orchestration": {
+            "worker_stopped": "Worker parado"
           },
           "other": "Evento"
         },
@@ -30010,7 +30014,8 @@
         "linearIssueMoved": "Quando uma issue do Linear for movida",
         "webhookCall": "Quando seu webhook for chamado",
         "gmailNewEmail": "Em um novo e-mail",
-        "calendarStartingSoon": "Antes de uma reunião começar"
+        "calendarStartingSoon": "Antes de uma reunião começar",
+        "orchestrationWorkerStopped": "Quando um worker para sem entregar"
       },
       "next": "Próximo",
       "openOnPage": "Abrir na página de Automações",
@@ -30033,6 +30038,9 @@
         "to": "para {{who}}",
         "subject": "assunto contendo “{{text}}”",
         "label": "com rótulo {{label}}"
+      },
+      "orchestration": {
+        "dispatch": "em {{dispatch}}"
       },
       "title": "Automações",
       "ranAt": "Executada {{time}}",
@@ -30765,6 +30773,7 @@
       "linkCopied": "Link copiado",
       "stopped": "Compartilhamento de {{name}} interrompido",
       "webhookNotShared": "Webhook · não compartilhado",
+      "orchestrationNotShared": "Regra de worker · não compartilhada",
       "commandNotShared": "Comando · não compartilhado"
     },
     "upNext": {

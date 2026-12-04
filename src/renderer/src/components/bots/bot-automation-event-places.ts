@@ -3,6 +3,7 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { AutomationConnectorEventTrigger } from '../../../../shared/automation-event-triggers'
 import type { AutomationGoogleTrigger } from '../../../../shared/automation-google-triggers'
+import type { AutomationOrchestrationTrigger } from '../../../../shared/automation-orchestration-triggers'
 import { isRefOf } from '../../../../shared/connector-place-names'
 
 type Rule = Pick<
@@ -199,4 +200,15 @@ export function googleTriggerPhrases(rule: AutomationGoogleTrigger): string[] {
       ? [translate('bots.automations.google.label', 'labelled {{label}}', { label: rule.label })]
       : [])
   ]
+}
+
+/** An orchestration rule's Dispatch ids: the refs a coordinator copies from its own dispatches. */
+export function orchestrationTriggerPhrases(rule: AutomationOrchestrationTrigger): string[] {
+  return rule.dispatch?.length
+    ? [
+        translate('bots.automations.orchestration.dispatch', 'on {{dispatch}}', {
+          dispatch: rule.dispatch.join(', ')
+        })
+      ]
+    : []
 }

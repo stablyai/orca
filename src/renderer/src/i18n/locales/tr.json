@@ -22762,6 +22762,7 @@
         "webhook": "Webhook",
         "gmail": "Gmail",
         "calendar": "Takvim",
+        "orchestration": "Orkestrasyon",
         "instructions": "Talimatlar",
         "event": "Olay",
         "startError": "Hata",
@@ -22843,6 +22844,9 @@
           },
           "calendar": {
             "starting_soon": "Toplantı yakında başlıyor"
+          },
+          "orchestration": {
+            "worker_stopped": "Worker durduruldu"
           },
           "other": "Olay"
         },
@@ -29124,7 +29128,8 @@
         "linearIssueMoved": "Bir Linear sorunu taşındığında",
         "webhookCall": "Botun webhook’u çağrıldığında",
         "gmailNewEmail": "Yeni bir e-posta geldiğinde",
-        "calendarStartingSoon": "Toplantı başlamadan önce"
+        "calendarStartingSoon": "Toplantı başlamadan önce",
+        "orchestrationWorkerStopped": "Bir worker teslim etmeden durduğunda"
       },
       "google": {
         "minutesBefore": "{{count}} dakika önce",
@@ -29133,6 +29138,9 @@
         "to": "Alıcı: {{who}}",
         "subject": "konusunda “{{text}}” geçen",
         "label": "Etiket: {{label}}"
+      },
+      "orchestration": {
+        "dispatch": "{{dispatch}} üzerinde"
       },
       "title": "Otomasyonlar",
       "ranAt": "Çalıştırma zamanı: {{time}}",
@@ -29584,6 +29592,7 @@
       "linkCopied": "Bağlantı kopyalandı",
       "stopped": "{{name}} için paylaşım durduruldu",
       "webhookNotShared": "Webhook · paylaşılmadı",
+      "orchestrationNotShared": "Worker kuralı · paylaşılmaz",
       "commandNotShared": "Komut · paylaşılmadı",
       "fileLinkNotShared": "Sembolik bağlantı veya sabit bağlantı içeriyor · paylaşılmadı",
       "outsideSkill": "{{project}} projesinin dışından",

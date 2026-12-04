@@ -21858,6 +21858,7 @@
         "webhook": "Webhook",
         "gmail": "Gmail",
         "calendar": "カレンダー",
+        "orchestration": "オーケストレーション",
         "instructions": "指示",
         "event": "イベント",
         "startError": "エラー",
@@ -21939,6 +21940,9 @@
           },
           "calendar": {
             "starting_soon": "まもなく会議開始"
+          },
+          "orchestration": {
+            "worker_stopped": "ワーカー停止"
           },
           "other": "イベント"
         },
@@ -29225,7 +29229,8 @@
         "linearIssueMoved": "Linear の Issue が移動したとき",
         "webhookCall": "Webhook が呼び出されたとき",
         "gmailNewEmail": "新着メール受信時",
-        "calendarStartingSoon": "会議の開始前"
+        "calendarStartingSoon": "会議の開始前",
+        "orchestrationWorkerStopped": "ワーカーが成果物を提出せずに停止したとき"
       },
       "google": {
         "minutesBefore": "{{count}} 分前",
@@ -29234,6 +29239,9 @@
         "to": "宛先 {{who}}",
         "subject": "件名に「{{text}}」を含む",
         "label": "ラベル {{label}}"
+      },
+      "orchestration": {
+        "dispatch": "{{dispatch}} で"
       },
       "title": "オートメーション",
       "ranAt": "{{time}} に実行",
@@ -29906,6 +29914,7 @@
       "linkCopied": "リンクをコピーしました",
       "stopped": "{{name}} の共有を停止しました",
       "webhookNotShared": "Webhook · 共有されません",
+      "orchestrationNotShared": "ワーカールール · 共有されません",
       "commandNotShared": "コマンド · 共有されません",
       "fileLinkNotShared": "シンボリックリンクまたはハードリンクを含む · 共有されません",
       "outsideSkill": "{{project}} の外部から",

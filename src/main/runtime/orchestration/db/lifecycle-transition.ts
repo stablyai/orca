@@ -1,6 +1,7 @@
 import { noteQuestionEdge } from './messages/question-edges'
 import type Database from '../../../sqlite/sync-database'
 import { workerDockSourcesFor } from './worker-dock-source-presence'
+import { dispatchSettlementNoticeFor } from './dispatch-context/dispatch-settlement-notice'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDb } from './orchestration-db'
 import { notifyPeerMailQueued } from '../federation/peer-mail/peer-mail-waiters'
@@ -202,6 +203,15 @@ export function transitionLifecycleWithDb(
   }
   if (params.entity === 'worker' && current.state !== params.to) {
     workerDockSourcesFor(db)?.changedDispatch(params.id)
+  }
+  // Every settle (report, stop, abandon, failure) ends here; the runtime decides after the commit
+  // whether the coordinator still owes an outcome.
+  if (
+    params.entity === 'dispatch' &&
+    current.state !== params.to &&
+    SETTLED_DISPATCH_STATES.has(params.to)
+  ) {
+    dispatchSettlementNoticeFor(db)?.note(params.id)
   }
   // A peer Run's change is queued home by trigger in this statement.
   notifyPeerMailQueued(db)

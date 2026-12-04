@@ -21,6 +21,7 @@ import { migrate } from './schema/migrate'
 import { backfillStructuredWorkerOrcaSessionIds } from './schema/structured-worker-orca-session-backfill'
 import { reconcileSettledWorkerDispatches } from './worker-dispatch/worker-dispatch-settlement'
 import { installWorkerStatusNotice, type DispatchRowChange } from './worker-status-notice'
+import { DispatchSettlementNotice } from './dispatch-context/dispatch-settlement-notice'
 import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { RUN_PANE_KEY_MATCH_SUFFIX_SQL } from './pane-key-match'
@@ -40,6 +41,8 @@ class OrchestrationDbCore {
   private readonly idleShrink = new SqliteIdleShrinkTimer(5 * 60_000)
   private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
   readonly workerDockSources: WorkerDockSourcePresence
+  /** The runtime's notice of each Dispatch settlement, once its write committed. */
+  readonly dispatchSettlementNotice: DispatchSettlementNotice
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined
@@ -100,6 +103,7 @@ class OrchestrationDbCore {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
     installWorkerDockSchema.call(this as unknown as OrchestrationDb)
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
+    this.dispatchSettlementNotice = new DispatchSettlementNotice(this.db)
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)
     installWorkerTerminalReleaseAttempts(this)

@@ -23468,6 +23468,7 @@
         "webhook": "Вебхук",
         "gmail": "Gmail",
         "calendar": "Календарь",
+        "orchestration": "Оркестрация",
         "instructions": "Инструкции",
         "event": "Событие",
         "startError": "Ошибка",
@@ -23549,6 +23550,9 @@
           },
           "calendar": {
             "starting_soon": "Скоро начнётся встреча"
+          },
+          "orchestration": {
+            "worker_stopped": "Воркер остановлен"
           },
           "other": "Событие"
         },
@@ -29740,7 +29744,8 @@
         "linearIssueMoved": "Когда задача Linear перемещается",
         "webhookCall": "При вызове вебхука",
         "gmailNewEmail": "При новом письме",
-        "calendarStartingSoon": "Перед началом встречи"
+        "calendarStartingSoon": "Перед началом встречи",
+        "orchestrationWorkerStopped": "Когда воркер останавливается, не передав результат"
       },
       "google": {
         "minutesBefore": "за {{count}} мин",
@@ -29749,6 +29754,9 @@
         "to": "кому: {{who}}",
         "subject": "с темой, содержащей «{{text}}»",
         "label": "с меткой {{label}}"
+      },
+      "orchestration": {
+        "dispatch": "в {{dispatch}}"
       },
       "title": "Автоматизации",
       "ranAt": "Запущено {{time}}",
@@ -30749,6 +30757,7 @@
       "linkCopied": "Ссылка скопирована",
       "stopped": "Общий доступ к {{name}} закрыт",
       "webhookNotShared": "Вебхук · не передаётся",
+      "orchestrationNotShared": "Правило воркера · не передаётся",
       "commandNotShared": "Команда · не передаётся",
       "fileLinkNotShared": "Есть символическая или жёсткая ссылка · не передаётся",
       "outsideSkill": "Из-за пределов {{project}}",

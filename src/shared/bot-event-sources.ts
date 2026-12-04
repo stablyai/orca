@@ -47,6 +47,8 @@ export function botEventSources(bot: BotConnectors): AutomationEventSource[] {
     github: bot.github,
     linear: bot.linear,
     webhook: bot.webhooks === true,
+    // Orchestration events come from this host's own workers; every bot here hears them.
+    orchestration: true,
     // Google events come from this host's own sign-in, once the owner turns Google on for the bot.
     gmail: bot.google === true,
     calendar: bot.google === true

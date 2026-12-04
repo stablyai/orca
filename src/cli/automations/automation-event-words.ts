@@ -54,6 +54,10 @@ export const EVENT_WORDS: EventWords = {
     issue_moved: 'a Linear issue moves to another status'
   },
   webhook: { call: "the automation's webhook URL is called" },
+  orchestration: {
+    worker_stopped:
+      "a worker's Dispatch settles without delivering its outcome: stopped or failed with no report to its coordinator"
+  },
   gmail: { new_email: 'a new email arrives' },
   calendar: { starting_soon: 'an event on your calendar starts soon' }
 }

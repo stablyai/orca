@@ -24,6 +24,8 @@ import {
 import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
 import { GOOGLE_TRIGGER_OPTIONS } from '../google/google-event-trigger-spec'
 import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { isOrchestrationTrigger } from '../../shared/automation-orchestration-triggers'
+import { ORCHESTRATION_TRIGGER_OPTIONS } from './automation-orchestration-trigger-spec'
 
 // Offered only for a bot whose host's Orca Cloud takes webhooks.
 const ALL_SOURCES: readonly AutomationEventSource[] = [
@@ -31,7 +33,8 @@ const ALL_SOURCES: readonly AutomationEventSource[] = [
   'github',
   'linear',
   ...GOOGLE_EVENT_SOURCES,
-  'webhook'
+  'webhook',
+  'orchestration'
 ]
 
 function isKnownSource(raw: string): raw is AutomationEventSource {
@@ -55,6 +58,9 @@ export function formatAutomationTriggerOptions(
   const sources = offeredEventSources(only, bot).map((source) => {
     if (source === 'webhook') {
       return WEBHOOK_TRIGGER_OPTIONS
+    }
+    if (isOrchestrationTrigger({ source })) {
+      return ORCHESTRATION_TRIGGER_OPTIONS
     }
     if (isGoogleTrigger({ source })) {
       return bot && !heard?.includes(source)

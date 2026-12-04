@@ -10,6 +10,11 @@ import {
   type AutomationGoogleTrigger,
   type GoogleEventSource
 } from './automation-google-triggers'
+import {
+  assertOrchestrationTrigger,
+  isOrchestrationTrigger,
+  type AutomationOrchestrationTrigger
+} from './automation-orchestration-triggers'
 
 /**
  * What each source can start a bot automation on. Anyone in a place the bot and its owner are in may
@@ -43,6 +48,8 @@ export const AUTOMATION_EVENT_KINDS = {
   linear: ['assigned', 'mentioned', 'issue_created', 'issue_moved'],
   // The automation's own URL; whoever holds its key or signature can call it.
   webhook: ['call'],
+  // Checked on the host that runs the workers; never sent to Orca Cloud.
+  orchestration: ['worker_stopped'],
   // Checked on the host that holds the Google sign-in; never sent to Orca Cloud.
   gmail: ['new_email'],
   calendar: ['starting_soon']
@@ -84,13 +91,17 @@ export function automationEventKind(source: string, event: string): AutomationEv
 }
 
 /** The sources Orca Cloud delivers: a connector app's events. */
-export type ConnectorEventSource = Exclude<AutomationEventSource, 'webhook' | GoogleEventSource>
+export type ConnectorEventSource = Exclude<
+  AutomationEventSource,
+  'webhook' | 'orchestration' | GoogleEventSource
+>
 
 /** One rule that starts the automation; the filters narrow where it listens. */
 export type AutomationEventTrigger =
   | AutomationConnectorEventTrigger
   | AutomationWebhookTrigger
   | AutomationGoogleTrigger
+  | AutomationOrchestrationTrigger
 
 export function isConnectorSource(source: AutomationEventSource): source is ConnectorEventSource {
   return source !== 'webhook' && !isGoogleTrigger({ source })
@@ -100,7 +111,7 @@ export function isConnectorSource(source: AutomationEventSource): source is Conn
 export function isConnectorTrigger(
   trigger: AutomationEventTrigger
 ): trigger is AutomationConnectorEventTrigger {
-  return !isWebhookTrigger(trigger) && !isGoogleTrigger(trigger)
+  return !isWebhookTrigger(trigger) && !isGoogleTrigger(trigger) && !isOrchestrationTrigger(trigger)
 }
 
 /** A Slack, GitHub or Linear rule. */
@@ -273,6 +284,9 @@ function assertThreadResults(automation: Automation): void {
   if (triggers.some((trigger) => isGoogleTrigger(trigger))) {
     throw new Error('A Gmail or Calendar event has no thread; send its results somewhere else.')
   }
+  if (triggers.some((trigger) => isOrchestrationTrigger(trigger))) {
+    throw new Error('An orchestration event has no thread; send its results somewhere else.')
+  }
   if (automation.bot?.runsIn !== 'new') {
     throw new Error(
       "A run that answers in the event's thread needs its own conversation (--runs-in new)."
@@ -315,6 +329,10 @@ export function assertAutomationEventTriggers(automation: Automation): void {
     }
     if (isGoogleTrigger(trigger)) {
       assertGoogleTrigger(trigger)
+      continue
+    }
+    if (isOrchestrationTrigger(trigger)) {
+      assertOrchestrationTrigger(trigger)
       continue
     }
     assertTriggerFilters(trigger)

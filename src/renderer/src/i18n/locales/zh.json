@@ -21915,6 +21915,7 @@
         "webhook": "Webhook",
         "gmail": "Gmail",
         "calendar": "日历",
+        "orchestration": "编排",
         "instructions": "指令",
         "event": "事件",
         "startError": "错误",
@@ -21996,6 +21997,9 @@
           },
           "calendar": {
             "starting_soon": "会议即将开始"
+          },
+          "orchestration": {
+            "worker_stopped": "worker 已停止"
           },
           "other": "事件"
         },
@@ -29434,6 +29438,7 @@
       "linkCopied": "链接已复制",
       "stopped": "已停止分享 {{name}}",
       "webhookNotShared": "Webhook · 未分享",
+      "orchestrationNotShared": "Worker 规则 · 不共享",
       "commandNotShared": "命令 · 未分享",
       "fileLinkNotShared": "含符号链接或硬链接 · 未分享",
       "outsideSkill": "来自 {{project}} 外",
@@ -29576,7 +29581,8 @@
         "linearIssueMoved": "Linear 议题状态变更时",
         "webhookCall": "其 Webhook 被调用时",
         "gmailNewEmail": "收到新邮件时",
-        "calendarStartingSoon": "会议开始前"
+        "calendarStartingSoon": "会议开始前",
+        "orchestrationWorkerStopped": "当 worker 停止且未交付成果时"
       },
       "google": {
         "minutesBefore": "提前 {{count}} 分钟",
@@ -29585,6 +29591,9 @@
         "to": "发给 {{who}}",
         "subject": "主题包含“{{text}}”",
         "label": "标签为 {{label}}"
+      },
+      "orchestration": {
+        "dispatch": "在 {{dispatch}} 上"
       },
       "title": "自动化",
       "ranAt": "上次运行：{{time}}",
