@@ -9,8 +9,10 @@ import { agentLaunchErrorText } from '../launch-outcome/agent-launch-pane-notice
 import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import { localizeTerminalSpawnHints } from './terminal-spawn-error-display'
 import { localizeWslDistroHoldText } from '../../../runtime/hosts/wsl/wsl-distro-hold-copy'
-import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '@/lib/agent-session/accounts/agent-account-restart-startup'
-import { windowsCodexRestartRefusalText } from '@/lib/agent-session/accounts/agent-account-restart-startup'
+import {
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
+  windowsCodexRestartRefusalText
+} from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import {
   describeSshSignInRequiredTerminalError,
   isSshSignInRequiredTerminalError

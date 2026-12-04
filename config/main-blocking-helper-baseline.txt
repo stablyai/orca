@@ -293,11 +293,8 @@
 5 src/main/codex/history/index/codex-state-db-backfill-recovery.ts
 5 src/main/codex/history/index/codex-state-db.ts
 1 src/main/codex/history/journal-views/codex-cli-conversations.ts
-3 src/main/codex/history/resume/codex-ai-vault-session-resume.ts
 2 src/main/codex/history/resume/codex-legacy-session-resume.ts
-6 src/main/codex/history/resume/codex-session-resume-home.ts
-4 src/main/codex/history/resume/codex-session-resume-launch-preparation.ts
-1 src/main/codex/history/resume/codex-session-resume-preparation.ts
+3 src/main/codex/history/resume/codex-session-resume-launch-preparation.ts
 1 src/main/codex/history/rollouts/codex-session-file-listing.ts
 2 src/main/codex/history/rollouts/codex-session-link.ts
 2 src/main/codex/history/shared-store/wsl-codex-account-history.ts
@@ -831,7 +828,7 @@
 13 src/main/orca-profiles/project-transfer/profile-project-transfer.ts
 2 src/main/orca-profiles/storage/new-profile-state.ts
 3 src/main/orca-profiles/storage/profile-legacy-state-import.ts
-4 src/main/orcad/account-launch/orcad-account-services.ts
+3 src/main/orcad/account-launch/orcad-account-services.ts
 4 src/main/orcad/account-launch/orcad-codex-account-homes.ts
 4 src/main/orcad/account-launch/orcad-host-account-launch-env-store.ts
 2 src/main/orcad/account-launch/orcad-wsl-host-claude-profile-refresh.ts

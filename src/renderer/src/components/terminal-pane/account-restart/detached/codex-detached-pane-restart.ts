@@ -6,6 +6,7 @@ import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/moun
 import {
   buildFreshAccountRestartStartup,
   buildPaneAccountRestartStartup,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
   refuseUnverifiedWindowsCodexRestart,
   showWindowsCodexRestartRefusal
 } from '@/lib/agent-session/accounts/agent-account-restart-startup'
@@ -25,7 +26,6 @@ import {
   mainRestartsDetachedPane,
   restartsDetachedPaneInMain
 } from './detached-pane-restart-through-main'
-import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import {
   killReplacedCodexPanePty,
   reapUnboundCodexPty,
