@@ -1,4 +1,4 @@
-import { ipcRenderer } from 'electron'
+import { ipcRenderer, webFrame } from 'electron'
 import type {
   NativeChatAppendedPayload,
   NativeChatReadSessionOptions,
@@ -16,6 +16,10 @@ export const nativeChatApi = {
   // Acknowledge the in-memory snapshot before guest creation can start its preload.
   publishVisualGuestTheme: (theme: NativeChatVisualTheme): void => {
     ipcRenderer.sendSync(NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH, theme)
+  },
+  spelling: {
+    isMisspelled: (word: string): boolean => webFrame.isWordMisspelled(word),
+    suggestions: (word: string): string[] => webFrame.getWordSuggestions(word)
   },
   readSession: (
     agent: AgentType,

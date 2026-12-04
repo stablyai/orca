@@ -32,7 +32,8 @@ import {
   promptLeafText,
   promptText,
   promptTextOffset,
-  promptTextPosition
+  promptTextPosition,
+  promptTextRuns
 } from './native-chat-prompt-document'
 import { openingPromptContent, promptTextContent } from './native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
@@ -323,6 +324,7 @@ function NativePromptEditor({
             focus: () => focusMountedNativeChatEditor(editor),
             contains: (node) => mountedEditorView(editor)?.dom.contains(node) === true,
             isCaretOnVisualEdge: (edge) => nativeChatCaretOnVisualEdge(editor, edge),
+            textRuns: () => promptTextRuns(editor.state.doc),
             select: () => {
               editor.commands.selectAll()
             },

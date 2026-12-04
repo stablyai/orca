@@ -200,6 +200,19 @@ export function promptTextOffset(doc: ProseMirrorNode, position: number): number
   return promptText(doc, 0, to).length
 }
 
+export type PromptTextRun = { from: number; text: string }
+
+/** The typed text without pills, each run at its offset in `promptText`. */
+export function promptTextRuns(doc: ProseMirrorNode): PromptTextRun[] {
+  const runs: PromptTextRun[] = []
+  doc.descendants((node, position) => {
+    if (node.isText) {
+      runs.push({ from: promptTextOffset(doc, position), text: node.text ?? '' })
+    }
+  })
+  return runs
+}
+
 /** Map carets inside pill tokens to the chosen edge; clamp offsets beyond the document end. */
 export function promptTextPosition(
   doc: ProseMirrorNode,
