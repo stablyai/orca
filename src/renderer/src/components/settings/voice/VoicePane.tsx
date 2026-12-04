@@ -240,13 +240,14 @@ export function VoicePane({
           setSonioxKeyProtection(null)
         } else {
           await window.api.speech.clearOpenAiApiKey()
-          updateVoiceSettings({ openAiApiKeyConfigured: false })
         }
-        const currentProvider = catalog.find(
-          (m) => m.id === voiceSettingsRef.current.sttModel
-        )?.provider
-        if (currentProvider === provider) {
-          updateVoiceSettings({ sttModel: '' })
+        const clearsSelection =
+          catalog.find((m) => m.id === voiceSettingsRef.current.sttModel)?.provider === provider
+        if (!isSoniox || clearsSelection) {
+          updateVoiceSettings({
+            ...(!isSoniox ? { openAiApiKeyConfigured: false } : {}),
+            ...(clearsSelection ? { sttModel: '' } : {})
+          })
         }
       }
       await refreshModelStates()
