@@ -25,10 +25,7 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
   unfocusedSplitGroup,
   onFocusOwningGroup
 }: SimulatorOverlaySlotProps): React.JSX.Element {
-  const { overlayCornerClass, hideSinglePaneBorder } = useTabGroupOverlayFrame(
-    tab.worktreeId,
-    groupId
-  )
+  const paneFrame = useTabGroupOverlayFrame(tab.worktreeId, groupId)
   const anchorName = groupId !== undefined ? tabGroupBodyAnchorName(groupId) : undefined
   const style: React.CSSProperties = useMemo(
     () =>
@@ -51,9 +48,9 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
   return (
     <div
       style={style}
-      className={`orca-emulator-overlay-slot flex min-h-0 min-w-0 flex-col overflow-hidden${overlayCornerClass ? ` ${overlayCornerClass}` : ''}`}
+      className="orca-emulator-overlay-slot flex min-h-0 min-w-0 flex-col overflow-hidden"
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
-      data-hide-single-pane-border={hideSinglePaneBorder ? '' : undefined}
+      {...paneFrame}
       onPointerDownCapture={() => {
         if (groupId && onFocusOwningGroup) {
           onFocusOwningGroup(groupId)

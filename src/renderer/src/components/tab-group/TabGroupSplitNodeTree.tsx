@@ -3,10 +3,7 @@ import { useAppStore } from '../../store/index'
 import TabGroupPanel, { type TabGroupPanelTabStrip } from './TabGroupPanel'
 import {
   ALL_OUTER_EDGES,
-  hasTabGroupSplitSeam,
   resolveTabGroupEdgesById,
-  seamCornersFromEdges,
-  tabGroupSeamCornerClasses,
   type TabGroupEdgeTouch
 } from './panel/tab-group-frame'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
@@ -23,7 +20,6 @@ function SplitNode({
   focusedGroupId,
   isWorktreeActive,
   hasSplitGroups,
-  hasSeam,
   edgesByGroupId,
   tabStrip,
   markdownAnnotationsEnabled,
@@ -36,7 +32,6 @@ function SplitNode({
   focusedGroupId?: string
   isWorktreeActive: boolean
   hasSplitGroups: boolean
-  hasSeam: boolean
   edgesByGroupId: ReadonlyMap<string, TabGroupEdgeTouch>
   tabStrip: TabGroupPanelTabStrip
   markdownAnnotationsEnabled: boolean
@@ -48,7 +43,6 @@ function SplitNode({
 
   if (node.type === 'leaf') {
     const edges = edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES
-    const seamCornerClass = hasSeam ? tabGroupSeamCornerClasses(seamCornersFromEdges(edges)) : ''
     return (
       <TabGroupPanel
         groupId={node.groupId}
@@ -57,8 +51,7 @@ function SplitNode({
         // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the visible focused group.
         isFocused={isWorktreeActive && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
-        hasSeam={hasSeam}
-        seamCornerClass={seamCornerClass}
+        edges={edges}
         tabStrip={tabStrip}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         reserveClosedExplorerToggleSpace={edges.top && edges.right}
@@ -87,7 +80,6 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
-          hasSeam={hasSeam}
           edgesByGroupId={edgesByGroupId}
           tabStrip={tabStrip}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
@@ -97,9 +89,8 @@ function SplitNode({
       </div>
       <ResizeHandle
         direction={node.direction}
-        // Main-window splits resize from the whole 6px seam between cards; floating panels keep a 1px divider.
-        thin={!hasSeam}
-        gutter={hasSeam}
+        // Groups resize from the whole 6px seam between their cards.
+        gutter
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
           ORCA_LAYOUT_OWNER_IS_MAIN
@@ -115,7 +106,6 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
-          hasSeam={hasSeam}
           edgesByGroupId={edgesByGroupId}
           tabStrip={tabStrip}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
@@ -158,7 +148,6 @@ export function TabGroupSplitNodeTree({
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}
       hasSplitGroups={hasSplitGroups}
-      hasSeam={hasTabGroupSplitSeam(worktreeId, hasSplitGroups)}
       edgesByGroupId={edgesByGroupId}
       tabStrip={tabStrip}
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}

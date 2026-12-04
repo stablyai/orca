@@ -2,7 +2,6 @@ import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab
 import { TabGroupSplitNodeTree } from './TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from './WorkspaceTabDragLayer'
 import { BotHomeChat } from '../bots/BotHomeChat'
-import { hasTabGroupSplitSeam } from './panel/tab-group-frame'
 
 /** Compose main-window chrome around the shared drag scope/tree; other hosts supply their own chrome. */
 export default function TabGroupSplitLayout({
@@ -16,16 +15,13 @@ export default function TabGroupSplitLayout({
   focusedGroupId?: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
-  const hasSeam = hasTabGroupSplitSeam(worktreeId, layout.type === 'split')
   return (
     <WorkspaceTabDragLayer worktreeId={worktreeId} enabled={isWorktreeActive}>
       {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
-        /* Outer edges stay flush with 0px gap; at 2+ groups a recessed canvas shows only in the 6px seams between tiles. */
+        /* One app canvas behind every group: the strips, the 6px seams and the area around pane cards. */
         <div
           ref={setDragRootNode}
-          className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden workspace-sidebar-seam${
-            hasSeam ? ' tab-group-card-canvas' : ''
-          }`}
+          className="tab-group-canvas flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden workspace-sidebar-seam"
         >
           <div className="flex flex-1 min-w-0 min-h-0 overflow-hidden">
             <TabGroupSplitNodeTree

@@ -1,4 +1,3 @@
-import { STRIP_TOOLBAR_FIELD_CLASS } from '@/components/tab-group/panel/tab-group-frame'
 import { Check, FileCode2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -34,7 +33,7 @@ export function DocPreviewDocumentChip({
           type="button"
           onClick={onBeginEdit ?? (() => void copyText())}
           aria-label={label}
-          className={`@container flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-lg px-2.5 text-left hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none ${STRIP_TOOLBAR_FIELD_CLASS}`}
+          className="@container flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-lg bg-toolbar-field px-2.5 text-left hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           {copied ? (
             <Check className="size-3.5 shrink-0 text-muted-foreground" />

@@ -93,9 +93,9 @@
   top: calc(-1 * var(--divider-grab-reach, 7px));
 }
 
-/* Every pane is a hairline card inset on its container, single or split, with gaps between split
-   terminal cards as dividers; a zoomed terminal pane fills the root edge to edge instead. Splitting
-   keeps the inset, so it costs one fit. The active card brightens only in the focused group. */
+/* Every pane is a hairline card filling its group, single or split, with gaps between split terminal
+   cards as dividers; a zoomed terminal pane fills the root edge to edge instead. The active card
+   brightens only in the focused group. */
 .terminal-pane-root {
   background: var(--orca-pane-surface);
 }
@@ -103,7 +103,6 @@
 .pane-card-slot,
 .terminal-pane-root:not([data-pane-zoomed]) {
   background: transparent;
-  padding: var(--pane-card-inset);
 }
 
 .terminal-pane-root:not([data-pane-zoomed]) .pane {
@@ -136,6 +135,43 @@
     .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes) .pane
   )[data-active-pane] {
   border-color: transparent;
+}
+
+/* Card sides on the workspace's right, bottom or left edge sit flush: the card overhangs its clip by
+   its border, so only seam-facing sides draw a line and their rounded corners sweep into the edge. A
+   terminal pane is on an edge unless it sits before (or after) a sibling in a split along that axis. */
+[data-flush-right]
+  :is(
+    .pane-card,
+    .terminal-pane-root:not([data-pane-zoomed])
+      .pane:not(
+        .pane-split.is-vertical > :first-child,
+        .pane-split.is-vertical > :first-child .pane
+      )
+  ) {
+  margin-right: -1px;
+}
+
+[data-flush-bottom]
+  :is(
+    .pane-card,
+    .terminal-pane-root:not([data-pane-zoomed])
+      .pane:not(
+        .pane-split.is-horizontal > :first-child,
+        .pane-split.is-horizontal > :first-child .pane
+      )
+  ) {
+  margin-bottom: -1px;
+}
+
+/* Against the open left sidebar the left side keeps its line and rounded corners (rounded content corners). */
+[data-flush-left]:not(.workspace-shell-content-rounded-left *)
+  :is(
+    .pane-card,
+    .terminal-pane-root:not([data-pane-zoomed])
+      .pane:not(.pane-split.is-vertical > :last-child, .pane-split.is-vertical > :last-child .pane)
+  ) {
+  margin-left: -1px;
 }
 
 /* Activity is a full app page: its portaled terminal sits flush, not in a pane card. */

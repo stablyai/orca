@@ -3,6 +3,7 @@ import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
+import { tabGroupPaneFrameAttributes, type TabGroupEdgeTouch } from './panel/tab-group-frame'
 import { getTabPaneBodyDroppableId } from './drag/useTabDragSplit'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { tabGroupBodyAnchorName } from './retained-pane/tab-group-body-anchor'
@@ -110,8 +111,7 @@ export default function TabGroupPanel({
   isVisible,
   isFocused,
   hasSplitGroups,
-  hasSeam = false,
-  seamCornerClass = '',
+  edges,
   tabStrip = 'attached',
   markdownAnnotationsEnabled = true,
   reserveClosedExplorerToggleSpace,
@@ -124,10 +124,8 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
-  /** Main-window split group tile facing a 6px inner seam. */
-  hasSeam?: boolean
-  /** Seam-facing corner radius classes; outer corners stay flush and square. */
-  seamCornerClass?: string
+  /** Which workspace edges this group touches; its pane cards sit flush there. */
+  edges: TabGroupEdgeTouch
   tabStrip?: TabGroupPanelTabStrip
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
@@ -206,17 +204,13 @@ export default function TabGroupPanel({
     [bodyAnchorName]
   )
 
-  const hideSinglePaneBorder = !hasSplitGroups
-
   return (
     <div
       // Why: store focus, not DOM focus, so clicking the sidebar or a dialog keeps the active tab's underline.
       data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
       data-split-group={hasSplitGroups ? '' : undefined}
-      data-hide-single-pane-border={hideSinglePaneBorder ? '' : undefined}
-      className={`group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
-        hasSeam ? ` tab-group-card${seamCornerClass ? ` ${seamCornerClass}` : ''}` : ''
-      }`}
+      {...tabGroupPaneFrameAttributes(edges, hasSplitGroups)}
+      className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
       onPointerDown={focusGroup}
       // Why: keyboard/AT focus can enter a split group without a pointer event.
       onFocusCapture={focusGroup}
@@ -233,10 +227,7 @@ export default function TabGroupPanel({
           hoveredTabInsertion={hoveredTabInsertion}
         />
       ) : (
-        <div
-          className="h-(--app-header-height) shrink-0 border-b border-border bg-tab-bar"
-          aria-hidden="true"
-        />
+        <div className="h-(--app-header-height) shrink-0" aria-hidden="true" />
       )}
 
       {bot?.paused ? <BotPausedBanner bot={bot} /> : null}

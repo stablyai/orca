@@ -202,8 +202,8 @@
     --tab-unfocused-active-foreground,
     color-mix(in srgb, var(--tab-active-foreground, var(--foreground)) 82%, transparent)
   );
-  --color-strip-bg-unfocused-group: var(--strip-bg-unfocused-group);
-  --color-toolbar-field-unfocused-group: var(--toolbar-field-unfocused-group);
+  --color-app-canvas: var(--app-canvas);
+  --color-toolbar-field: var(--toolbar-field);
   --color-strip-border: var(--strip-border);
   --color-pane-card-border: var(--orca-pane-title-border);
   --color-pane-card-border-active: var(--orca-pane-title-border-active);
@@ -250,7 +250,6 @@
   --radius-4xl: calc(var(--radius) * 2.6);
   --spacing-card-gutter: var(--card-gutter);
   --spacing-pane-card-gap: var(--pane-card-gap);
-  --spacing-pane-card-inset: var(--pane-card-inset);
   --spacing-tab-strip-gap: var(--tab-strip-gap);
   --spacing-tab-strip-inset: var(--tab-strip-inset);
   --spacing-pill: var(--pill-height);
@@ -284,8 +283,7 @@
 :root {
   --workspace-tab-row-height: 32px;
   --card-gutter: 6px;
-  --pane-card-gap: 4px;
-  --pane-card-inset: 4px;
+  --pane-card-gap: 6px;
   --tab-strip-gap: 6px;
   --tab-strip-inset: 6px;
   --pill-height: 26px;
@@ -458,19 +456,19 @@
     var(--foreground) var(--tab-contrast-mix),
     var(--tab-bar, var(--card))
   );
-  /* Group tiles have no border, so light themes recess the canvas below even the unfocused tile fill.
-     Black, like the unfocused tint, keeps that step on themes with soft or tinted ink. */
-  --card-canvas: color-mix(in srgb, black 9%, var(--tab-bar, var(--card)));
+  /* One app canvas behind the tab strips, the seams between groups and the pane cards. */
+  --app-canvas: var(--tab-bar, var(--sidebar));
+  /* A filled field on a strip-colored pane toolbar (address bar); one step off the canvas. */
+  --toolbar-field: color-mix(in srgb, black 6%, var(--app-canvas));
   --pill-hover-mix: 5%;
   --pill-active-unfocused-mix: 65%;
+  /* Mix base for the selected pill in an unfocused group. */
   --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-bar, var(--card)));
   --pill-active-bg-unfocused-group: color-mix(
     in srgb,
     var(--tab-active) var(--pill-active-unfocused-mix),
     var(--strip-bg-unfocused-group)
   );
-  /* Light --muted equals the unfocused strip tint, so fields on that tint step one shade further. */
-  --toolbar-field-unfocused-group: color-mix(in srgb, black 8%, var(--tab-bar, var(--card)));
   --strip-border: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
@@ -478,18 +476,6 @@
   --tab-decoration-added: color-mix(in srgb, black 15%, var(--git-decoration-added));
   --tab-decoration-renamed: color-mix(in srgb, black 20%, var(--git-decoration-renamed));
   --tab-decoration-copied: color-mix(in srgb, black 20%, var(--git-decoration-copied));
-}
-
-.light [data-unfocused-split-group] {
-  --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-bar, var(--card)));
-}
-
-.dark [data-unfocused-split-group] {
-  --strip-bg-unfocused-group: color-mix(
-    in srgb,
-    var(--tab-bar, var(--card)) 55%,
-    var(--background)
-  );
 }
 
 .light .bg-pill-active-bg,
@@ -638,7 +624,6 @@
     var(--tab-bar, var(--card))
   );
   --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
-  --card-canvas: var(--background);
   --pill-hover-mix: 6%;
   --pill-active-unfocused-mix: 40%;
   --strip-bg-unfocused-group: color-mix(
@@ -651,7 +636,9 @@
     var(--tab-active) var(--pill-active-unfocused-mix),
     var(--strip-bg-unfocused-group)
   );
-  --toolbar-field-unfocused-group: var(--muted);
+  /* Recessed below the chat surface by light mode's canvas-to-content contrast (#101010). */
+  --app-canvas: var(--tab-bar, color-mix(in srgb, var(--sidebar) 46%, var(--background)));
+  --toolbar-field: var(--muted);
   --strip-border: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 
@@ -1577,11 +1564,7 @@ body[data-modal-overlay-open]
   inset-inline: calc(-1 * var(--tab-strip-inset));
   z-index: 11;
   container-type: scroll-state;
-  --tab-dock-fill: var(--tab-bar, var(--card));
-}
-
-[data-unfocused-split-group] .terminal-tab-strip > [data-active-tab-dock] {
-  --tab-dock-fill: var(--strip-bg-unfocused-group);
+  --tab-dock-fill: var(--app-canvas);
 }
 
 /* Only while docked: an opaque backing, a gap wider on each side, hides tabs scrolling underneath.
@@ -1771,7 +1754,7 @@ html.native-shell .app-layout {
   cursor: row-resize;
 }
 
-.tab-group-split-resize-handle:not(.is-thin, .is-gutter)::after {
+.tab-group-split-resize-handle:not(.is-gutter)::after {
   content: '';
   position: absolute;
   border-radius: 1px;
@@ -1779,7 +1762,7 @@ html.native-shell .app-layout {
   transition: background 100ms ease;
 }
 
-.tab-group-split-resize-handle:not(.is-thin, .is-gutter).is-vertical::after {
+.tab-group-split-resize-handle:not(.is-gutter).is-vertical::after {
   top: 0;
   bottom: 0;
   left: 50%;
@@ -1787,7 +1770,7 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-.tab-group-split-resize-handle:not(.is-thin, .is-gutter).is-horizontal::after {
+.tab-group-split-resize-handle:not(.is-gutter).is-horizontal::after {
   left: 0;
   right: 0;
   top: 50%;
@@ -1795,33 +1778,27 @@ html.native-shell .app-layout {
   transform: translateY(-50%);
 }
 
-/* Thin seams: a 1px in-flow line, with an invisible grab area reaching into one neighbor. The reach
-   avoids the first pane's vertical scrollbar (right of a vertical line) and the second group's tab strip
-   (above a horizontal line). Retained pane hosts sit at z 10 over group bodies, so the seam stacks above them. */
-.tab-group-split-resize-handle:is(.is-thin, .is-gutter) {
+/* Retained pane hosts sit at z 10 over group bodies, so the seam stacks above them. */
+.tab-group-split-resize-handle.is-gutter {
   z-index: 11;
 }
 
-/* Framed groups: borderless tiles take their strip's fill over a recessed canvas (the gutters). */
-.tab-group-card-canvas {
-  background-color: var(--card-canvas);
+/* Groups draw no frame: one canvas, painted once behind every group, shows in the strips, the seams and
+   around pane cards (painting it per group would stack a translucent --tab-bar). */
+.tab-group-canvas {
+  background-color: var(--app-canvas);
 }
 
-.tab-group-card {
-  background-color: var(--tab-bar, var(--card));
-}
-
-.tab-group-card[data-unfocused-split-group] {
-  background-color: var(--strip-bg-unfocused-group);
-}
-
-/* Window material and theme backgrounds show through the gutters and translucent bodies, as before framing. */
-:root:is([data-window-material], [data-theme-background])
-  :is(.tab-group-card-canvas, .tab-group-card) {
+/* Window material and theme backgrounds show through the seams and translucent bodies; strips keep their fill. */
+:root:is([data-window-material], [data-theme-background]) .tab-group-canvas {
   background-color: transparent;
 }
 
-/* Framed groups: the whole gutter between cards is the grab area, with no resting line. */
+:root:is([data-window-material], [data-theme-background]) [data-tab-group-strip-id] {
+  background-color: var(--app-canvas);
+}
+
+/* The whole gutter between cards is the grab area, with no resting line. */
 .tab-group-split-resize-handle.is-gutter.is-vertical {
   width: var(--card-gutter);
 }
@@ -1834,34 +1811,12 @@ html.native-shell .app-layout {
   inset: 0;
 }
 
-.tab-group-split-resize-handle.is-thin.is-vertical {
-  width: 1px;
-}
-
-.tab-group-split-resize-handle.is-thin.is-horizontal {
-  height: 1px;
-}
-
 .tab-group-split-grab {
   position: absolute;
 }
 
-.is-vertical > .tab-group-split-grab {
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: calc(-1 * var(--divider-grab-reach));
-}
-
-.is-horizontal > .tab-group-split-grab {
-  left: 0;
-  right: 0;
-  top: calc(-1 * var(--divider-grab-reach));
-  bottom: 0;
-}
-
-.tab-group-split-resize-handle:not(.is-thin, .is-gutter):hover::after,
-.tab-group-split-resize-handle:not(.is-thin, .is-gutter).is-dragging::after {
+.tab-group-split-resize-handle:not(.is-gutter):hover::after,
+.tab-group-split-resize-handle:not(.is-gutter).is-dragging::after {
   background: var(--split-divider-hover);
 }
 
@@ -1975,14 +1930,13 @@ html.native-shell .app-layout {
 }
 
 /* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
-.tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band,
-.tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band::before {
+.tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band,
+.tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band::before {
   transition-delay: var(--divider-hover-delay);
 }
 
-.tab-group-split-resize-handle:is(.is-thin, .is-gutter).is-dragging > .panel-drag-handle-band,
-.tab-group-split-resize-handle:is(.is-thin, .is-gutter).is-dragging
-  > .panel-drag-handle-band::before {
+.tab-group-split-resize-handle.is-gutter.is-dragging > .panel-drag-handle-band,
+.tab-group-split-resize-handle.is-gutter.is-dragging > .panel-drag-handle-band::before {
   /* Dropping the transition also cancels a hover delay still pending from a quick grab. */
   transition: none;
 }
@@ -1990,8 +1944,8 @@ html.native-shell .app-layout {
 @media (prefers-reduced-motion: reduce) {
   .panel-drag-handle-band,
   .panel-drag-handle-band::before,
-  .tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band,
-  .tab-group-split-resize-handle:is(.is-thin, .is-gutter):hover > .panel-drag-handle-band::before {
+  .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band,
+  .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band::before {
     transition: none;
     transition-delay: 0s;
   }
@@ -2044,10 +1998,11 @@ html.native-shell .app-layout {
   user-select: none;
 }
 
-/* Why: when the sidebar is collapsed this header floats over the tab strip,
-   so keep the standard titlebar surface instead of the sidebar tint. */
+/* Why: when the sidebar is collapsed this header floats over the tab strip, so it takes the strip's canvas
+   and drops the hairline under it. */
 .titlebar-left-floating {
-  background: var(--bg-titlebar, var(--card));
+  background: var(--bg-titlebar, var(--app-canvas));
+  box-shadow: none;
 }
 
 .titlebar-traffic-light-pad {

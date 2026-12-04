@@ -214,6 +214,8 @@ function paintPluginTokens(
     warnUnpaintableTokens(id, tokens)
   }
   setPluginTokens(root, {
+    // Why: plugin themes keep the strip canvas on --card, the surface the tab contrast check judges.
+    '--app-canvas': 'var(--tab-bar, var(--card))',
     ...withFloatingSurfaces(safe),
     [HOST_PILL_OUTLINE_MIX_TOKEN]: `${hostPillOutlineMix(safe, base, builtIns, probe)}%`,
     [CHAT_SELECTION_MIX_TOKEN]: `${chatSelectionMix(safe, base, builtIns, probe)}%`,

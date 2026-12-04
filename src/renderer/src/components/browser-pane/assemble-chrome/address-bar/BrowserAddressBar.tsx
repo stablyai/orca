@@ -1,4 +1,3 @@
-import { STRIP_TOOLBAR_FIELD_CLASS } from '@/components/tab-group/panel/tab-group-frame'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Globe } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -309,7 +308,7 @@ export default function BrowserAddressBar({
               // Position against the toolbar row so the overlay spans it, not the squeezed slot.
               overlay
                 ? 'absolute inset-x-2 top-1/2 z-30 h-8 -translate-y-1/2 bg-background shadow-[0_10px_24px_rgba(0,0,0,0.18)]'
-                : `relative min-w-0 flex-1 ${STRIP_TOOLBAR_FIELD_CLASS}`
+                : 'relative min-w-0 flex-1 bg-toolbar-field'
             )}
             // Focus on press when clicking padding or the leading icon so a focused guest yields immediately.
             onMouseDown={(event) => {

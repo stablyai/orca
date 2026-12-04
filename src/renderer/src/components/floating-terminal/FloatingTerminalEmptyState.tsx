@@ -40,6 +40,8 @@ export function FloatingTerminalEmptyState({
       className="absolute inset-0"
       surfaceClassName="items-center justify-center bg-background"
       data-floating-terminal-empty-state=""
+      // The panel's only pane: no card border, like one group with one pane.
+      data-hide-single-pane-border=""
       data-floating-terminal-shortcut-surface=""
       onPointerDown={onFocusPanel}
     >
