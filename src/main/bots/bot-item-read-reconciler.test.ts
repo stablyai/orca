@@ -59,6 +59,28 @@ it('tries a bot at the latest cap any coalesced call asked for, and at the water
   ])
 })
 
+it('tries again at the wider cap a call asked for while an applied try ran', async () => {
+  const { reconciler, started } = tries()
+  reconciler.schedule('raised', 40)
+  reconciler.schedule('opened', 40)
+  await nextTry()
+  await nextTry()
+  reconciler.schedule('raised', 60)
+  reconciler.schedule('opened', undefined)
+  started.forEach((entry) => entry.answer.resolve('applied'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(reconciler.pending).toBe(2)
+  await nextTry()
+  await nextTry()
+  expect(started.slice(2).map(({ botId, cap }) => [botId, cap])).toEqual([
+    ['raised', 60],
+    ['opened', undefined]
+  ])
+  started.forEach((entry) => entry.answer.resolve('applied'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(reconciler.pending).toBe(0)
+})
+
 it('a settle below the cursor a bot waits for leaves it waiting; one that covers it retires it', async () => {
   const { reconciler, started } = tries()
   reconciler.schedule('b1', undefined)

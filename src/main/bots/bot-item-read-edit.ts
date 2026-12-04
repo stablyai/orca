@@ -1,6 +1,7 @@
 // One read-state call on a bot: a snapshot of its Needs you items, then the edit applied in the bot's
-// serialized update against the cursor and marks as saved. An item write between the two (any write, on any
-// bot: the generation is host-wide) makes the snapshot stale, so the edit retries on a fresh one.
+// serialized update against the cursor and marks as saved. An item write between the two that could make one of
+// this bot's items count below the snapshot's newest event (`BotItemWriteRevisions`; never another bot's item
+// writes) makes the snapshot stale, so the edit retries on a fresh one.
 import type { Bot } from '../../shared/bot-types'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import {
@@ -13,6 +14,7 @@ import {
 } from '../../shared/bots/bot-item-read-state'
 import type { BotUpdateOptions } from './bot-controller-store'
 import { BotItemError } from './bot-item-error'
+import type { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemReadReconciler } from './bot-item-read-reconciler'
 
 /** Snapshots tried before a call gives up on a consistent one. */
@@ -28,8 +30,8 @@ export type BotItemReadEditRequest = BotItemReadEdit & {
 
 export type BotItemReadEditHost = {
   snapshot: (botId: string) => Promise<BotItemsNeedsYouSnapshot>
-  /** Bumped before every item write is sent to the bots DB worker, which runs calls in order. */
-  writes: { readonly value: number }
+  /** Item writes, counted before each is sent to the bots DB worker, which runs calls in order. */
+  writes: Pick<BotItemWriteRevisions, 'readStateRevision' | 'readStateUnchanged'>
   /** The profile whose items and bots an edit reads: a switch between its snapshot and its write collides. */
   profile: () => string
   /** The bot's serialized update: the edit reads the bot as saved; null writes nothing, and so does a false
@@ -119,9 +121,9 @@ export type BotItemSnapshotEditOutcome =
   | { kind: 'stopped' }
 
 /**
- * Up to three snapshot-based tries. The generation and profile are read before each snapshot and compared inside
+ * Up to three snapshot-based tries. The write revision and profile are read before each snapshot and checked inside
  * the serialized update, at apply time, with `now` taken there too, so a snooze that ends or an item that goes
- * stale meanwhile is judged as of the write; compared again just before the save, so an item write during the
+ * stale meanwhile is judged as of the write; checked again just before the save, so an item write during the
  * update's home write collides too. No snapshot at all (failed, too slow, or one still unanswered) ends
  * the tries as collided. `alive` lets a background caller stop between steps.
  */
@@ -132,7 +134,7 @@ export async function editBotItemReadsOnSnapshot(
   alive: () => boolean = () => true
 ): Promise<BotItemSnapshotEditOutcome> {
   for (let attempt = 0; attempt < BOT_ITEM_READ_EDIT_ATTEMPTS; attempt++) {
-    const generation = host.writes.value
+    const revision = host.writes.readStateRevision()
     const profile = host.profile()
     const snapshot = await readSnapshot(host, botId)
     if (!alive()) {
@@ -144,29 +146,23 @@ export async function editBotItemReadsOnSnapshot(
     const tried: { outcome: 'applied' | 'collided' | 'stopped' } = {
       outcome: 'applied'
     }
-    const unchanged = () => host.writes.value === generation && host.profile() === profile
+    const rows = snapshot.rows.map((row) => row.uid)
+    // Stopped first: a stop or a closed store during the update's home write saves nothing.
+    const current = (): boolean => {
+      if (!alive()) {
+        tried.outcome = 'stopped'
+        return false
+      }
+      if (!host.writes.readStateUnchanged(revision, botId, rows) || host.profile() !== profile) {
+        tried.outcome = 'collided'
+        return false
+      }
+      return true
+    }
     const bot = await host.update(
       botId,
-      (current) => {
-        if (!alive()) {
-          tried.outcome = 'stopped'
-          return null
-        }
-        if (!unchanged()) {
-          tried.outcome = 'collided'
-          return null
-        }
-        return botItemReadUpdates(current, snapshot, Date.now(), request)
-      },
-      {
-        stillCurrent: () => {
-          if (unchanged()) {
-            return true
-          }
-          tried.outcome = 'collided'
-          return false
-        }
-      }
+      (saved) => (current() ? botItemReadUpdates(saved, snapshot, Date.now(), request) : null),
+      { stillCurrent: current }
     )
     if (tried.outcome === 'stopped' || !alive()) {
       return { kind: 'stopped' }

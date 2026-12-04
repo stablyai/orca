@@ -199,7 +199,7 @@ describe('Mark all read', () => {
     await h.mark({ marks: { [x.uid]: { unread: x.ol } } })
     const before = { ...h.bot() }
     const saves = h.savedCursors.length
-    h.beforeEdit.run = () => h.writes.bump()
+    h.beforeEdit.run = () => h.unsettle()
     await expect(h.opened({ readAll: { through: e(y.ol) } })).rejects.toMatchObject({
       code: 'item_changed'
     })
@@ -473,7 +473,7 @@ describe('a snapshot judged at apply time', () => {
   it('a mark that never gets a consistent snapshot keeps its marks and leaves the cursor (H12b)', async () => {
     const h = host()
     const [a, b] = await h.needsYou(2)
-    h.beforeEdit.run = () => h.writes.bump()
+    h.beforeEdit.run = () => h.unsettle()
     const reply = await h.mark({ marks: { [b.uid]: { seen: b.ol } } })
     expect(reply).toEqual({
       seenEventId: e(0),
@@ -519,23 +519,34 @@ it('keeps a manual unread on a snoozed and a stale item, and drops it once the i
   })
 })
 
-it.each(['stop', 'botDeleted', 'storeClosed'] as const)(
-  'a reconcile held in the bot update queue writes nothing once %s runs meanwhile (H15)',
-  async (trigger) => {
-    const h = host()
+const CANCELS = ['stop', 'botDeleted', 'storeClosed'] as const
+it.each(
+  CANCELS.flatMap((trigger) => [
+    { trigger, at: 'its edit' },
+    { trigger, at: "its home's write" }
+  ])
+)(
+  'a reconcile held in the bot update queue at $at writes nothing once $trigger runs meanwhile (H15)',
+  async ({ trigger, at }) => {
+    const atHomeWrite = at === "its home's write"
+    const h = host({ home: atHomeWrite })
     const [x] = await h.needsYou(1)
     // Every snapshot collides: the mark lands without one, and a reconcile is left to move the cursor.
-    h.beforeEdit.run = () => h.writes.bump()
+    h.beforeEdit.run = () => h.unsettle()
     await h.mark({ marks: { [x.uid]: { seen: x.ol } } })
     expect(h.reads.pendingReconciles).toBe(1)
     const saved = { ...h.bot() }
     const saves = h.savedCursors.length
+    const notices = h.notices()
 
-    // The reconcile's try, inside the bot's queued update, after its snapshot.
+    // The reconcile's try, inside the bot's queued update, after its snapshot: before its edit, or after it while
+    // the update writes the bot's home.
     const gate = editGate()
-    h.beforeEdit.run = gate.wait
+    h.beforeEdit.run = atHomeWrite ? null : gate.wait
+    h.beforeHomeWrite.run = atHomeWrite ? gate.wait : null
     await gate.entered
     h.beforeEdit.run = null
+    h.beforeHomeWrite.run = null
     if (trigger === 'stop') {
       h.reads.stop()
     } else if (trigger === 'botDeleted') {
@@ -548,6 +559,7 @@ it.each(['stop', 'botDeleted', 'storeClosed'] as const)(
     await h.controller.update(BOT_ID, () => null)
     expect(h.savedCursors).toHaveLength(saves)
     expect(h.bot()).toEqual(saved)
+    expect(h.notices()).toBe(notices)
     expect(h.reads.pendingReconciles).toBe(0)
   }
 )

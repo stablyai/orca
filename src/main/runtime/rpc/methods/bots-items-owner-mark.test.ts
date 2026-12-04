@@ -124,7 +124,7 @@ it('never prunes an item the same call writes, and lands the edits unverified wh
   expect(kept).not.toHaveProperty('pruneUnverified')
 
   h.seedBot({ itemActivityMarks: { [z.uid]: { seen: 1 } } })
-  h.beforeEdit.run = () => h.writes.bump()
+  h.beforeEdit.run = () => h.unsettle()
   const landed = await h.mark({ marks: { [x.uid]: { cleared: x.ol + 1 } }, prune: [z.uid] })
   expect(landed).toMatchObject({ pruneUnverified: true })
   expect(landed.marks).toEqual({ [x.uid]: { cleared: x.ol + 1 }, [z.uid]: { seen: 1 } })

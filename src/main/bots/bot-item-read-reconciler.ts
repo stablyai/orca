@@ -1,7 +1,8 @@
 // Moves a bot's read cursor later when a read-state call could not get a consistent snapshot and applied its
 // marks without one. One entry per bot at most; each try is a visit (no marks), capped at an older client's
-// explicit cursor when every call it stands for sent one, retried with backoff (250 ms doubling to 8 s: 6 tries,
-// 15,750 ms of timer delay), then dropped: the next visit or mark recomputes.
+// explicit cursor when every call it stands for sent one. A try that collides, or applies below a cap a call
+// widened while it ran, is retried with backoff (250 ms doubling to 8 s: 6 tries, 15,750 ms of timer delay), then
+// dropped: the next visit or mark recomputes.
 
 /** What one try did: applied on a snapshot, collided with item writes again, or stopped between steps. */
 export type BotItemReadReconcileOutcome = 'applied' | 'collided' | 'stopped'
@@ -58,7 +59,7 @@ export class BotItemReadReconciler {
    *  for a cursor past that cap. */
   settle(botId: string, cap: number | undefined): void {
     const entry = this.entries.get(botId)
-    if (entry && widerCap(entry.cap, cap) === cap) {
+    if (entry && covers(cap, entry.cap)) {
       this.retire(botId, entry)
     }
   }
@@ -114,9 +115,11 @@ export class BotItemReadReconciler {
     if (!this.isCurrent(botId, entry)) {
       return
     }
+    // A call scheduled while this try runs can widen the entry's cap past the one tried.
+    const tried = entry.cap
     let outcome: BotItemReadReconcileOutcome
     try {
-      outcome = await this.attempt(botId, entry.cap, () => this.isCurrent(botId, entry))
+      outcome = await this.attempt(botId, tried, () => this.isCurrent(botId, entry))
     } catch (error) {
       // A bot gone or a store that can't answer: the next visit or mark recomputes.
       this.warn(error)
@@ -129,7 +132,7 @@ export class BotItemReadReconciler {
     if (!this.isCurrent(botId, entry)) {
       return
     }
-    if (outcome !== 'collided') {
+    if (outcome === 'stopped' || (outcome === 'applied' && covers(tried, entry.cap))) {
       this.entries.delete(botId)
       return
     }
@@ -145,4 +148,9 @@ export class BotItemReadReconciler {
 /** The later of two cursor caps; undefined (the watermark) is past any. */
 function widerCap(a: number | undefined, b: number | undefined): number | undefined {
   return a === undefined || b === undefined ? undefined : Math.max(a, b)
+}
+
+/** True when a cursor edit capped at `done` also does what one capped at `wanted` would. */
+function covers(done: number | undefined, wanted: number | undefined): boolean {
+  return widerCap(done, wanted) === done
 }

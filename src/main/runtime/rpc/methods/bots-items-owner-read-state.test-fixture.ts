@@ -11,6 +11,7 @@ import { BotController } from '../../../bots/bot-controller'
 import type { BotHomeFilesystem } from '../../../bots/bot-home'
 import { trackDispatchLinks } from '../../../bots/bot-item-dispatch-link-refs'
 import { BotItemReadEdits } from '../../../bots/bot-item-read-edit'
+import { BotItemWriteRevisions } from '../../../bots/bot-item-write-revisions'
 import type { BotItemBotActor } from '../../../bots/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import { BotsDbWorkerClient } from '../../../bots/db-worker/bots-db-worker-client'
@@ -22,7 +23,6 @@ import { inProcessWorker } from '../../../worker-threads/in-process-worker.test-
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import SyncDatabase from '../../../sqlite/sync-database'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { ProducerRevision } from '../../sidebar-inputs/producer-revision'
 import { RpcDispatcher } from '../dispatcher'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 
@@ -67,7 +67,9 @@ function botRecord(): Bot {
 
 export type ReadStateHost = {
   remote: BotItemsRemote
-  writes: ProducerRevision
+  writes: BotItemWriteRevisions
+  /** Sends a write whose items are not known until the worker runs it: every snapshot read before it is stale. */
+  unsettle: () => void
   reads: BotItemReadEdits
   controller: BotController
   bot: () => Bot
@@ -102,7 +104,7 @@ export function openReadStateHost(options: { home?: boolean } = {}): ReadStateHo
   const dir = mkdtempSync(join(tmpdir(), 'bot-item-read-state-'))
   const file = join(dir, 'bot-items.sqlite')
   const client = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
-  const writes = new ProducerRevision()
+  const writes = new BotItemWriteRevisions()
   const { remote } = trackDispatchLinks((around) => client.items(file, around), writes)
   let direct: SyncDatabase | null = null
   const records = [botRecord()]
@@ -210,6 +212,7 @@ export function openReadStateHost(options: { home?: boolean } = {}): ReadStateHo
   return {
     remote,
     writes,
+    unsettle: () => writes.sent('waitEnded'),
     reads,
     controller: bots,
     bot: () => records[0],
