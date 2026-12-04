@@ -4,11 +4,13 @@ import { useShallow } from 'zustand/react/shallow'
 import {
   registerAgentSubjectReadCapture,
   subscribeAgentSubjectReads,
+  subscribeStructuredAttentionViews,
   sameStructuredReadTarget,
   type StructuredSubjectRead
 } from '@/attention/agent-subject-read-actions'
 import { findStructuredAgentSessionReadOwner } from '../structured/read/structured-agent-session-read-owner-registry'
 import { structuredAttentionReadObservation } from './structured-attention-read-observation'
+import { ViewedCodexTurnReceipts } from './viewed-codex-turn-receipts'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -66,31 +68,47 @@ function StructuredAgentSessionOwnedAttention({
   >(undefined)
   const settleRelayedPrompt = useRef<() => void>(() => {})
   useEffect(() => {
-    let lastAttempt: { observationKey: string } | undefined
-    const stopCapture = registerAgentSubjectReadCapture(paneKey, (intent) => {
-      const state = findStructuredAgentSessionReadOwner(tab.entityId, target)?.getSnapshot().state
-      const viewed = state?.cursor
-        ? { cursor: state.cursor, observationKey: structuredAttentionReadObservation(state) }
-        : undefined
-      // Marking the row read covers what lit it, even unmounted or hidden; never a later edge.
-      const edge = intent === 'explicit' ? surfaced.current : undefined
-      const boundary =
-        edge && (!viewed || isLaterCursor(edge, viewed.cursor))
-          ? {
-              cursor: edge,
-              observationKey: `${viewed?.observationKey ?? ''}|edge:${edge.epoch}:${edge.sequence}`
-            }
-          : viewed
-      if (!boundary) {
-        return null
-      }
-      return {
-        target,
-        sessionId: tab.entityId,
-        observedCursor: { ...boundary.cursor },
-        observationKey: boundary.observationKey
+    let lastNotificationAttempt: { observationKey: string } | undefined
+    const codexReceipts = new ViewedCodexTurnReceipts()
+    let committedView: StructuredSubjectRead | undefined
+    const stopViews = subscribeStructuredAttentionViews((view) => {
+      if (view.sessionId === tab.entityId && sameStructuredReadTarget(view.target, target)) {
+        committedView = view
       }
     })
+    const stopCapture = registerAgentSubjectReadCapture(
+      paneKey,
+      (intent) => {
+        const state = findStructuredAgentSessionReadOwner(tab.entityId, target)?.getSnapshot().state
+        const viewed = state?.cursor
+          ? { cursor: state.cursor, observationKey: structuredAttentionReadObservation(state) }
+          : undefined
+        // Marking the row read covers what lit it, even unmounted or hidden; never a later edge.
+        const edge = intent === 'explicit' ? surfaced.current : undefined
+        const boundary =
+          edge && (!viewed || isLaterCursor(edge, viewed.cursor))
+            ? {
+                cursor: edge,
+                observationKey: `${viewed?.observationKey ?? ''}|edge:${edge.epoch}:${edge.sequence}`
+              }
+            : viewed
+        if (!boundary) {
+          return null
+        }
+        return {
+          target,
+          sessionId: tab.entityId,
+          observedCursor: { ...boundary.cursor },
+          observationKey: boundary.observationKey,
+          ...(intent === 'view' &&
+          committedView?.observedCodexTurnId &&
+          committedView.observedCursor.epoch === boundary.cursor.epoch
+            ? { observedCodexTurnId: committedView.observedCodexTurnId }
+            : {})
+        }
+      },
+      codexReceipts.canRetry
+    )
     const stopRead = subscribeAgentSubjectReads((_reads, readsBySubjectKey) => {
       const read = readsBySubjectKey.get(paneKey)?.structured
       if (
@@ -110,11 +128,29 @@ function StructuredAgentSessionOwnedAttention({
           observedCursor: { ...read.observedCursor }
         }
       }
-      if (read.observationKey === lastAttempt?.observationKey) {
+      const finishReceipt = codexReceipts.begin(read)
+      const retirement =
+        read.observationKey !== lastNotificationAttempt?.observationKey
+          ? { observationKey: read.observationKey }
+          : undefined
+      if (!retirement && !finishReceipt) {
         return
       }
-      const attempt = { observationKey: read.observationKey }
-      lastAttempt = attempt
+      if (retirement) {
+        lastNotificationAttempt = retirement
+      }
+      const hostRead = acknowledgeStructuredAgentSessionAttention(
+        target,
+        read.sessionId,
+        read.observedCursor,
+        finishReceipt ? read.observedCodexTurnId : undefined
+      )
+      if (finishReceipt) {
+        void hostRead.then((result) => finishReceipt(result.providerTurn))
+      }
+      if (!retirement) {
+        return
+      }
       const localRetirement = (async (): Promise<boolean> => {
         try {
           await window.api?.notifications?.dismiss?.(
@@ -137,18 +173,16 @@ function StructuredAgentSessionOwnedAttention({
           return false
         }
       })()
-      void Promise.all([
-        localRetirement,
-        acknowledgeStructuredAgentSessionAttention(target, read.sessionId, read.observedCursor)
-      ]).then((results) => {
+      void Promise.all([localRetirement, hostRead]).then(([dismissed, host]) => {
         // An older result cannot release a newer read when the prompt set repeats.
-        if (lastAttempt === attempt && results.some((succeeded) => !succeeded)) {
-          lastAttempt = undefined
+        if (lastNotificationAttempt === retirement && (!dismissed || !host.acknowledged)) {
+          lastNotificationAttempt = undefined
         }
       })
     })
     return () => {
       stopRead()
+      stopViews()
       stopCapture()
       readFrontier.current = undefined
       surfaced.current = undefined

@@ -10,6 +10,7 @@ export function useStructuredAgentSessionTransport(args: {
   isVisible: boolean
   enabled: boolean
   agentName?: string
+  tracksCodexRead: boolean
 }) {
   const { agentName, enabled, isVisible, sessionId, target } = args
   const providerVisible = isVisible && enabled
@@ -24,7 +25,8 @@ export function useStructuredAgentSessionTransport(args: {
     sessionId,
     target,
     isVisible: providerVisible,
-    showsReplyText: true
+    showsReplyText: true,
+    tracksCodexRead: args.tracksCodexRead
   })
   const stateRef = useRef(read.state)
   const mutation = useStructuredAgentSessionMutate({
