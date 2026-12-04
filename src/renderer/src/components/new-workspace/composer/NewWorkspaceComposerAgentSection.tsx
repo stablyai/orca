@@ -22,7 +22,6 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'advancedOpen'
   | 'onToggleAdvanced'
 > & {
-  advancedLocked?: boolean
   setupFailed?: boolean
   visibleQuickAgents: React.ComponentProps<typeof AgentCombobox>['agents']
   defaultTuiAgent: React.ComponentProps<typeof AgentCombobox>['defaultAgent']
@@ -41,7 +40,6 @@ export function NewWorkspaceComposerAgentSection({
   createDisabled,
   onCreate,
   advancedOpen,
-  advancedLocked = false,
   setupFailed = false,
   onToggleAdvanced,
   defaultTuiAgent,
@@ -98,7 +96,6 @@ export function NewWorkspaceComposerAgentSection({
           variant="disclosure"
           size="sm"
           onClick={onToggleAdvanced}
-          disabled={advancedLocked}
           aria-expanded={advancedOpen}
           className="-ml-2"
         >

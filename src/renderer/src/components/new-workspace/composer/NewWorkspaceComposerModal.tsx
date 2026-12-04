@@ -1,3 +1,4 @@
+import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
 import { toast } from 'sonner'
 import {
@@ -93,10 +94,8 @@ function ComposerModalBody({
         ref={dialogRef}
         className="flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
         onEscapeKeyDown={(event) => {
-          const editor = dialogRef.current?.querySelector('[data-sparse-preset-editor]')
-          if (editor instanceof HTMLElement && editor.offsetParent !== null) {
+          if (dismissVisibleSparsePresetEditor(dialogRef.current)) {
             event.preventDefault()
-            editor.dispatchEvent(new CustomEvent('orca:dismiss-sparse-editor'))
           }
         }}
         onOpenAutoFocus={(event) => {

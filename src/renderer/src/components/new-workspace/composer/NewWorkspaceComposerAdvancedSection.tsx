@@ -18,6 +18,7 @@ import {
 } from '@/lib/text-input/paste/text-control-paste'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 const LazySparseCheckoutPresetSelect = lazyWithRetry(
@@ -76,8 +77,8 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'onSparseSelectPreset'
   | 'canUseSparseCheckout'
 > & {
-  sparseEditing?: boolean
-  onSparseEditingChange: (editing: boolean) => void
+  sparseDraftState?: SparsePresetDraftState
+  onSparseDraftStateChange: (state: SparsePresetDraftState) => void
   branchNameInputId: string
   showSetupAgentStartupPolicy: boolean
 }
@@ -86,8 +87,8 @@ export function NewWorkspaceComposerAdvancedSection({
   advancedOpen,
   setupChoiceRevealRequest,
   onSetupChoiceRevealed,
-  sparseEditing,
-  onSparseEditingChange,
+  sparseDraftState = 'idle',
+  onSparseDraftStateChange,
   smartNameSelection,
   name,
   onNameValueChange,
@@ -172,6 +173,7 @@ export function NewWorkspaceComposerAdvancedSection({
       .catch(() => {})
   }, [])
 
+  const sparseEditorActive = sparseDraftState !== 'idle'
   const showBranchRow =
     selectedRepoIsGit &&
     branchesEnabled &&
@@ -190,7 +192,7 @@ export function NewWorkspaceComposerAdvancedSection({
     <div
       className={cn(
         'grid transition-[grid-template-rows] duration-200 ease-out',
-        advancedOpen && sparseEditing ? 'overflow-visible' : 'overflow-hidden',
+        advancedOpen && sparseEditorActive ? 'overflow-visible' : 'overflow-hidden',
         !advancedOpen && '!mt-2',
         advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
       )}
@@ -320,7 +322,9 @@ export function NewWorkspaceComposerAdvancedSection({
                 </div>
 
                 {hasOpenedAdvanced && showCheckoutRow ? (
-                  <div className={cn(PROPERTY_ROW_CLASS, sparseEditing && 'block space-y-2 py-2')}>
+                  <div
+                    className={cn(PROPERTY_ROW_CLASS, sparseEditorActive && 'block space-y-2 py-2')}
+                  >
                     <span id={checkoutLabelId} className={PROPERTY_KEY_CLASS}>
                       {t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
                     </span>
@@ -329,7 +333,7 @@ export function NewWorkspaceComposerAdvancedSection({
                         <LazySparseCheckoutPresetSelect
                           key={repoId}
                           repoId={repoId}
-                          onEditingChange={onSparseEditingChange}
+                          onDraftStateChange={onSparseDraftStateChange}
                           presets={sparsePresets}
                           selectedPresetId={sparseSelectedPresetId}
                           onSelectPreset={onSparseSelectPreset}
@@ -362,9 +366,13 @@ export function NewWorkspaceComposerAdvancedSection({
                 className={cn('size-3 shrink-0 transition-transform', moreOpen && 'rotate-180')}
               />
             </button>
-            {sparseEditing ? (
+            {sparseDraftState === 'unsaved' ? (
               <span className="text-xs text-muted-foreground">
-                {t('auto.components.NewWorkspaceComposerCard.unsavedPreset', 'Unsaved preset')}
+                {t('auto.components.NewWorkspaceComposerCard.unsavedChanges', 'Unsaved changes')}
+              </span>
+            ) : sparseDraftState === 'editing' ? (
+              <span className="text-xs text-muted-foreground">
+                {t('auto.components.NewWorkspaceComposerCard.editingPreset', 'Editing preset')}
               </span>
             ) : null}
           </div>

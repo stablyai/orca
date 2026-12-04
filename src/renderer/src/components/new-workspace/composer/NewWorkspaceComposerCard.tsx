@@ -23,6 +23,7 @@ import {
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
 import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvancedSection'
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
@@ -104,7 +105,9 @@ export default function NewWorkspaceComposerCard(
   const nameInputFocusFrameRef = React.useRef<number | null>(null)
   const branchNameInputId = React.useId()
   const projectDescriptionId = React.useId()
-  const [sparseEditing, setSparseEditing] = React.useState(false)
+  const [sparseDraftState, setSparseDraftState] = React.useState<SparsePresetDraftState>('idle')
+  const sparseHasUnsavedChanges = sparseDraftState === 'unsaved'
+  const sparseEditorActive = sparseDraftState !== 'idle'
   const [addRemoteHostMode, setAddRemoteHostMode] = React.useState<AddRemoteHostMode | null>(null)
   const [addWslDistro, setAddWslDistro] = React.useState<string>()
   const remoteHostDialogOpenRef = React.useRef(false)
@@ -292,7 +295,7 @@ export default function NewWorkspaceComposerCard(
     <div
       ref={setComposerNode}
       data-workspace-composer-root="true"
-      data-sparse-preset-editing={sparseEditing ? 'true' : undefined}
+      data-sparse-preset-editing={sparseHasUnsavedChanges ? 'true' : undefined}
       onDragEnter={dragHandlers.onDragEnter}
       onDragLeave={dragHandlers.onDragLeave}
       className={cn(
@@ -308,7 +311,7 @@ export default function NewWorkspaceComposerCard(
       <div className={cn('min-h-0 min-w-0 space-y-4 pt-3', contentClassName)}>
         <NewWorkspaceComposerProjectSection
           {...props}
-          disabled={sparseEditing}
+          disabled={sparseEditorActive}
           projectOptions={projectOptions}
           projectHostSetupOptions={projectHostSetupOptions}
           ephemeralVmRecipes={ephemeralVmRecipes}
@@ -334,7 +337,7 @@ export default function NewWorkspaceComposerCard(
         <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
         <NewWorkspaceComposerAgentSection
           {...props}
-          createDisabled={props.createDisabled || sparseEditing}
+          createDisabled={props.createDisabled || sparseHasUnsavedChanges}
           setupFailed={Boolean(
             import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
           )}
@@ -344,8 +347,8 @@ export default function NewWorkspaceComposerCard(
         />
         <NewWorkspaceComposerAdvancedSection
           {...props}
-          onSparseEditingChange={setSparseEditing}
-          sparseEditing={sparseEditing}
+          onSparseDraftStateChange={setSparseDraftState}
+          sparseDraftState={sparseDraftState}
           branchNameInputId={branchNameInputId}
           showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
           parentWorktreeId={parentWorktreeId}
@@ -358,7 +361,15 @@ export default function NewWorkspaceComposerCard(
       <div className="shrink-0 space-y-1 border-t border-border pt-2.5">
         <NewWorkspaceComposerFooter
           {...props}
-          createDisabled={props.createDisabled || sparseEditing}
+          createDisabled={props.createDisabled || sparseHasUnsavedChanges}
+          createDisabledReason={
+            sparseHasUnsavedChanges
+              ? t(
+                  'auto.components.NewWorkspaceComposerCard.unsavedPresetCreateHint',
+                  'Unsaved preset changes. Save or cancel in Advanced to create.'
+                )
+              : undefined
+          }
           submitShortcutModifierLabel={getScreenSubmitModifierLabel()}
         />
       </div>
