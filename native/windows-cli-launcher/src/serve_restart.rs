@@ -102,6 +102,8 @@ pub fn run_if_requested() {
                 .arg(app.join("resources/app.asar.unpacked/out/cli/index.js"))
                 .args(args)
                 .env("ELECTRON_RUN_AS_NODE", "1")
+                // This handoff came from Electron, even if the installer changes the default host.
+                .env("ORCA_SERVE_RUNTIME", "electron")
                 .env("ORCA_USER_DATA_PATH", &profile)
                 .env("ORCA_WINDOWS_SERVE_RESUME_PID", pid.to_string())
                 .current_dir(&profile)

@@ -1,7 +1,6 @@
 import { spawn, type SpawnOptions } from 'node:child_process'
 import { pinLaunchUserDataPath, resolveLaunchUserDataPath } from './profile/launch-user-data-path'
 import { getMacAppBundlePath } from './serve/updates/mac-app-update-bundle'
-import { isWindowsServeInstall } from './serve/updates/windows-serve-restart'
 import { getPlatformUserDataPath } from './profile/metadata'
 import { isSameUserDataPath } from '../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
 import { RuntimeClientError } from './connection/types'
@@ -160,10 +159,7 @@ async function serveWithSelectedRuntime(
     executable,
     appRoot: resolveAppRoot(),
     userDataPath,
-    usesAppUpdateHandoff:
-      args.recipeJson !== true &&
-      (getMacAppBundlePath(executable) !== null ||
-        isWindowsServeInstall(executable, resolveAppRoot()))
+    usesMacUpdateHandoff: args.recipeJson !== true && getMacAppBundlePath(executable) !== null
   })
   if (selection.kind === 'orcad') {
     // Exit 3 waits for the profile owner; orcad’s exit 78 would count against the crash brake.

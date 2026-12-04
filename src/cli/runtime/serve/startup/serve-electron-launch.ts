@@ -1,5 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { SERVE_RUNTIME_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import {
   SERVE_UPDATE_HANDOFF_PATH_ENV,
   getServeUpdateHandoffPath
@@ -68,7 +69,9 @@ async function spawnElectronServe(
   childArgs.push(...foregroundServeIsolatedProfileSwitches())
   childArgs.push(...headlessServeOzonePlatformSwitches(process.platform))
   const windowsRestart =
-    args.recipeJson !== true && isWindowsServeInstall(executable, resolveAppRoot())
+    !args.supervise &&
+    args.recipeJson !== true &&
+    isWindowsServeInstall(executable, resolveAppRoot())
       ? await prepareWindowsServeRestart(executable, userDataPath).catch((error: unknown) => {
           process.stderr.write(`[serve] Windows update restart unavailable: ${String(error)}\n`)
           return null
@@ -81,6 +84,9 @@ async function spawnElectronServe(
   const childEnv = pinned.env
   delete childEnv[SERVE_UPDATE_HANDOFF_PATH_ENV]
   delete childEnv.ORCA_WINDOWS_SERVE_RESTART
+  if (childEnv.ORCA_WINDOWS_SERVE_RESUME_PID) {
+    delete childEnv[SERVE_RUNTIME_ENV]
+  }
   delete childEnv.ORCA_WINDOWS_SERVE_RESUME_PID
   if (handoffPath) {
     childEnv[SERVE_UPDATE_HANDOFF_PATH_ENV] = handoffPath
