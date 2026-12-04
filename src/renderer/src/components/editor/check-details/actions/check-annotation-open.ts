@@ -31,8 +31,15 @@ export function openAnnotationLocation(params: {
     { filePath: absolutePath, relativePath, worktreeId, language, mode: 'edit' },
     { forceContentReload: true }
   )
-  if (language === 'markdown') {
-    store.setMarkdownViewMode(fileId, 'source')
+  const reveal = (id: string) => {
+    if (language === 'markdown') {
+      store.setMarkdownViewMode(id, 'source')
+    }
+    scheduleEditorLineReveal(useAppStore.getState, absolutePath, line, 1, id)
   }
-  scheduleEditorLineReveal(useAppStore.getState, absolutePath, line, 1, fileId)
+  if (typeof fileId === 'string') {
+    reveal(fileId)
+  } else {
+    void fileId.then(reveal)
+  }
 }

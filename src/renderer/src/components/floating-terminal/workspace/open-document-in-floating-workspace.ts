@@ -8,7 +8,7 @@ export function openDocumentInFloatingWorkspace(
   openFile: EditorFilesSlice['openFile'],
   document: Pick<FileDocument, 'filePath' | 'relativePath'>,
   options: { targetGroupId?: string } = {}
-): string {
+) {
   return openFile(
     {
       filePath: document.filePath,

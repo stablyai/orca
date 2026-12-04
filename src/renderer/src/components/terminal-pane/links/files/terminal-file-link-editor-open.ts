@@ -43,7 +43,7 @@ export function openLinkedFileInEditor(
   intent: EditorOpenLinkIntent | null,
   position: { line: number | null; column: number | null },
   isCurrentRequest: () => boolean
-): EditorOpenResult | null {
+) {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
   // Why on shown: a layout-owner build draws a new view only with main's frame.
@@ -84,7 +84,8 @@ export function openLinkedFileInEditor(
       { ...file, language, mode: 'edit' },
       { forceContentReload: true },
       intent,
-      reveal
+      reveal,
+      isCurrentRequest
     )
 }
 
@@ -95,7 +96,7 @@ export function openLinkedFile(
   position: { line: number | null; column: number | null },
   isCurrentRequest: () => boolean,
   markdownPreview: boolean
-): boolean {
+): boolean | Promise<boolean> {
   if (markdownPreview && detectLanguage(file.filePath) === 'markdown') {
     // A newer click owns the open; the router's refusal path stays silent for a stale request.
     if (!isCurrentRequest()) {
@@ -106,5 +107,6 @@ export function openLinkedFile(
       .getState()
       .openMarkdownPreview({ ...file, language: 'markdown' }, { linkIntent: intent })
   }
-  return openLinkedFileInEditor(file, intent, position, isCurrentRequest) !== null
+  const opened = openLinkedFileInEditor(file, intent, position, isCurrentRequest)
+  return opened instanceof Promise ? opened.then((result) => result !== null) : opened !== null
 }

@@ -15,6 +15,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
 import type { OpenFileOptions } from '../types/editor-files-slice'
 import type { EditorOpenLinkIntent, EditorOpenResult } from '../types/editor-open-link-intent'
+import { editorFileAliasCandidates, findEditorFileAlias } from './local-editor-file-alias'
 
 export function createOpenFileAction(
   set: EditorSet,
@@ -25,7 +26,8 @@ export function createOpenFileAction(
     options: OpenFileOptions | undefined,
     linkIntent: EditorOpenLinkIntent | null,
     /** The view once it is drawn; null when none was. */
-    onShown?: (result: EditorOpenResult | null) => void
+    onShown?: (result: EditorOpenResult | null) => void,
+    alias?: OpenFile
   ): { fileId: string; result: EditorOpenResult | null } => {
     const editorItemWorktreeId = options?.placementWorkspaceId ?? file.worktreeId
     const intent = editorPlacementIntent(get, editorItemWorktreeId)
@@ -36,7 +38,7 @@ export function createOpenFileAction(
       refused: false
     }
     set((s) => {
-      const patch = applyOpenFileToState(s, file, options, scratch, linkIntent)
+      const patch = applyOpenFileToState(s, file, options, scratch, linkIntent, alias)
       if (!scratch.refused) {
         intent.register(scratch.editorItemFileId)
       }
@@ -61,7 +63,7 @@ export function createOpenFileAction(
           get(),
           scratch.editorItemFileId,
           editorItemWorktreeId,
-          file.relativePath,
+          scratch.editorItemRelativePath ?? file.relativePath,
           editorTabContentTypeForMode(file.mode),
           scratch.editorItemIsPreview,
           scratch.editorItemTargetGroupId,
@@ -114,15 +116,68 @@ export function createOpenFileAction(
     return { fileId: scratch.editorItemFileId, result: settled.ran ? settled.result : proposed }
   }
 
+  const resolveAlias = (file: Omit<OpenFile, 'id' | 'isDirty'>, options?: OpenFileOptions) => {
+    const candidates = editorFileAliasCandidates(get(), file, options)
+    return candidates && findEditorFileAlias(file, candidates)
+  }
+  const pendingPreviews = new Map<string, object>()
   return {
-    openFile: (file, options) => open(file, options, null).fileId,
-    openFileForLink: (file, options, intent, onShown) =>
-      open(file, { ...options, focusEditor: true }, intent, (result) => {
-        // Why: created and reused views must land identically; creating in another group leaves focus behind.
-        if (result) {
-          get().focusGroup?.(file.worktreeId, result.groupId)
+    openFile: (file, options) => {
+      const workspaceId = options?.placementWorkspaceId ?? file.worktreeId
+      if (options?.selection !== 'none') {
+        pendingPreviews.delete(workspaceId)
+      }
+      const verifying = resolveAlias(file, options)
+      if (!verifying) {
+        return open(file, options, null).fileId
+      }
+      const request = {}
+      if (options?.preview) {
+        pendingPreviews.set(workspaceId, request)
+      }
+      const { activeWorktreeId, activeFileIdByWorktree, activeGroupIdByWorktree } = get()
+      const selection = activeFileIdByWorktree[workspaceId]
+      const group = activeGroupIdByWorktree[workspaceId]
+      return verifying.then((alias) => {
+        const current = get()
+        const ownsPreview = pendingPreviews.get(workspaceId) === request
+        if (ownsPreview) {
+          pendingPreviews.delete(workspaceId)
         }
-        onShown?.(result)
-      }).result
+        const moved =
+          current.activeFileIdByWorktree[workspaceId] !== selection ||
+          current.activeGroupIdByWorktree[workspaceId] !== group ||
+          current.activeWorktreeId !== activeWorktreeId
+        // A delayed open must not replace the preview or focus the editor after the user moved on.
+        if (options?.preview && (!ownsPreview || moved)) {
+          return alias?.id ?? file.filePath
+        }
+        const placement = moved
+          ? { ...options, selection: 'none' as const, focusEditor: false }
+          : options
+        return open(file, placement, null, undefined, alias).fileId
+      })
+    },
+    openFileForLink: (file, options, intent, onShown, isCurrentRequest) => {
+      pendingPreviews.delete(options?.placementWorkspaceId ?? file.worktreeId)
+      const verifying = resolveAlias(file, options)
+      const show = (alias?: OpenFile) =>
+        open(
+          file,
+          { ...options, focusEditor: true },
+          intent,
+          (result) => {
+            // Why: created and reused views must land identically; creating in another group leaves focus behind.
+            if (result) {
+              get().focusGroup?.(file.worktreeId, result.groupId)
+            }
+            onShown?.(result)
+          },
+          alias
+        ).result
+      return verifying
+        ? verifying.then((alias) => (isCurrentRequest?.() === false ? null : show(alias)))
+        : show()
+    }
   }
 }

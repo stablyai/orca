@@ -148,7 +148,7 @@ export async function openQuickOpenFile(
   }
   assertCurrent()
   const store = useAppStore.getState()
-  const fileId = store.openFile({
+  const opened = store.openFile({
     filePath,
     relativePath,
     worktreeId,
@@ -163,6 +163,8 @@ export async function openQuickOpenFile(
     mode: 'edit'
   })
   if (!literalSelected && navigation.line !== undefined) {
+    const fileId = typeof opened === 'string' ? opened : await opened
+    assertCurrent()
     if (detectLanguage(filePath) === 'markdown') {
       useAppStore.getState().setMarkdownViewMode(fileId, 'source')
     }

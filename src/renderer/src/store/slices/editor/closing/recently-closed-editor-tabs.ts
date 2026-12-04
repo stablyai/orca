@@ -54,7 +54,13 @@ export function createRecentlyClosedEditorTabs(
           ? { groupIndex: position.groupIndex }
           : {})
       })
-      restoreRecentlyClosedTabPosition(get, worktreeId, restoredFileId, position)
+      if (typeof restoredFileId === 'string') {
+        restoreRecentlyClosedTabPosition(get, worktreeId, restoredFileId, position)
+      } else {
+        void restoredFileId.then((id) =>
+          restoreRecentlyClosedTabPosition(get, worktreeId, id, position)
+        )
+      }
       return true
     },
 
