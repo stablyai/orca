@@ -58,34 +58,19 @@ export type PortScanCommandResponse =
   | { type?: 'command'; id: number; ok: true; stdout: string; spawnMs: number }
   | { type?: 'command'; id: number; ok: false; timedOut: boolean; error: string }
 
+type WorkspacePortScanOkBase = {
+  type: 'scan'
+  id: number
+  ok: true
+  platform: NodeJS.Platform
+  scannedAt: number
+  canReconcile: boolean
+}
+
 export type WorkspacePortScanWorkerResponse =
-  | {
-      type: 'scan'
-      id: number
-      ok: true
-      unchanged: true
-      platform: NodeJS.Platform
-      scannedAt: number
-      canReconcile: boolean
-    }
-  | {
-      type: 'scan'
-      id: number
-      ok: true
-      unchanged: false
-      platform: NodeJS.Platform
-      scannedAt: number
-      canReconcile: boolean
-      ports: AttributedWorkspacePortRecord[]
-    }
-  | {
-      type: 'scan'
-      id: number
-      ok: false
-      needsProbes?: boolean
-      timedOut: boolean
-      error: string
-    }
+  | (WorkspacePortScanOkBase & { unchanged: true })
+  | (WorkspacePortScanOkBase & { unchanged: false; ports: AttributedWorkspacePortRecord[] })
+  | { type: 'scan'; id: number; ok: false; needsProbes?: boolean; timedOut: boolean; error: string }
 
 export type PortScanWorkerResponse = PortScanCommandResponse | WorkspacePortScanWorkerResponse
 
@@ -105,26 +90,16 @@ export function sameWorktreeProbes(
   previous: readonly WorkspacePortProbe[] | null,
   next: readonly WorkspacePortProbe[]
 ): boolean {
-  if (!previous) {
-    return false
-  }
-  if (previous === next) {
-    return true
-  }
-  if (previous.length !== next.length) {
-    return false
-  }
-  for (let i = 0; i < previous.length; i++) {
-    const a = previous[i]
-    const b = next[i]
-    if (
-      a.id !== b.id ||
-      a.repoId !== b.repoId ||
-      a.displayName !== b.displayName ||
-      a.path !== b.path
-    ) {
-      return false
-    }
-  }
-  return true
+  return (
+    previous !== null &&
+    (previous === next ||
+      (previous.length === next.length &&
+        previous.every(
+          (a, i) =>
+            a.id === next[i].id &&
+            a.repoId === next[i].repoId &&
+            a.displayName === next[i].displayName &&
+            a.path === next[i].path
+        )))
+  )
 }

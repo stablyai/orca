@@ -31,11 +31,12 @@ export function registerWorkspacePortIpcHandlers(
   store: Store,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  const inFlightScans: {
+  type InFlightScan = {
     repoId: string | undefined
     worktrees: WorkspacePortProbe[]
     promise: Promise<WorkspacePortScanResult>
-  }[] = []
+  }
+  const inFlightScans: InFlightScan[] = []
 
   ipc.handle(
     'workspacePorts:scan',
@@ -49,23 +50,14 @@ export function registerWorkspacePortIpcHandlers(
         return existing.promise
       }
 
-      const entry: {
-        repoId: string | undefined
-        worktrees: WorkspacePortProbe[]
-        promise: Promise<WorkspacePortScanResult>
-      } = {
-        repoId: args?.repoId,
-        worktrees,
-        promise: Promise.resolve({ platform: process.platform, scannedAt: 0, ports: [] })
-      }
-      entry.promise = scanWorkspacePortProbes(worktrees).finally(() => {
-        const index = inFlightScans.indexOf(entry)
+      const promise = scanWorkspacePortProbes(worktrees).finally(() => {
+        const index = inFlightScans.findIndex((entry) => entry.promise === promise)
         if (index !== -1) {
           inFlightScans.splice(index, 1)
         }
       })
-      inFlightScans.push(entry)
-      return entry.promise
+      inFlightScans.push({ repoId: args?.repoId, worktrees, promise })
+      return promise
     }
   )
 

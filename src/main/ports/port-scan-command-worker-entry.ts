@@ -16,7 +16,6 @@ import {
 } from './port-scan-command-execution'
 import {
   PortScanCommandTimeoutError,
-  type AttributedWorkspacePortRecord,
   type PortScanCommandRequest,
   type PortScanCommandResponse,
   type PortScanWorkerIncomingMessage,
@@ -39,14 +38,6 @@ process.once('exit', killActivePortScanCommands)
 let cachedProbesVersion = -1
 let cachedProbes: WorkspacePortProbe[] | null = null
 let lastSentSignature: string | null = null
-
-function attributedPortsSignature(
-  probesVersion: number,
-  canReconcile: boolean,
-  ports: readonly AttributedWorkspacePortRecord[]
-): string {
-  return JSON.stringify([probesVersion, canReconcile, ports])
-}
 
 async function handleCommandRequest(
   request: PortScanCommandRequest
@@ -99,30 +90,20 @@ async function handleScanRequest(
     )
     const attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees)
     const canReconcile = metadataAvailable && complete
-    const scannedAt = Date.now()
-    const signature = attributedPortsSignature(cachedProbesVersion, canReconcile, attributedPorts)
+    const base = {
+      type: 'scan' as const,
+      id: request.id,
+      ok: true as const,
+      platform: process.platform,
+      scannedAt: Date.now(),
+      canReconcile
+    }
+    const signature = JSON.stringify([cachedProbesVersion, canReconcile, attributedPorts])
     if (!request.requireMetadata && !request.forceFull && lastSentSignature === signature) {
-      return {
-        type: 'scan',
-        id: request.id,
-        ok: true,
-        unchanged: true,
-        platform: process.platform,
-        scannedAt,
-        canReconcile
-      }
+      return { ...base, unchanged: true }
     }
     lastSentSignature = signature
-    return {
-      type: 'scan',
-      id: request.id,
-      ok: true,
-      unchanged: false,
-      platform: process.platform,
-      scannedAt,
-      canReconcile,
-      ports: attributedPorts
-    }
+    return { ...base, unchanged: false, ports: attributedPorts }
   } catch (err) {
     return {
       type: 'scan',

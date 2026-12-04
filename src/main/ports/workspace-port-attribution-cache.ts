@@ -12,11 +12,10 @@ let cachedPathIndex: {
 
 export function readCachedWorkspaceRealpath(root: string, now: number): string | undefined {
   const entry = resolvedRealpathCache.get(root)
-  if (!entry) {
-    return undefined
-  }
-  if (entry.expiresAt <= now) {
-    resolvedRealpathCache.delete(root)
+  if (!entry || entry.expiresAt <= now) {
+    if (entry) {
+      resolvedRealpathCache.delete(root)
+    }
     return undefined
   }
   return entry.resolved
@@ -38,26 +37,18 @@ function sameNormalizedProbes(
   previous: readonly NormalizedWorkspacePortProbe[],
   next: readonly NormalizedWorkspacePortProbe[]
 ): boolean {
-  if (previous === next) {
-    return true
-  }
-  if (previous.length !== next.length) {
-    return false
-  }
-  for (let i = 0; i < previous.length; i++) {
-    const a = previous[i]
-    const b = next[i]
-    if (
-      a.normalizedPath !== b.normalizedPath ||
-      a.worktree.id !== b.worktree.id ||
-      a.worktree.repoId !== b.worktree.repoId ||
-      a.worktree.displayName !== b.worktree.displayName ||
-      a.worktree.path !== b.worktree.path
-    ) {
-      return false
-    }
-  }
-  return true
+  return (
+    previous === next ||
+    (previous.length === next.length &&
+      previous.every(
+        (a, i) =>
+          a.normalizedPath === next[i].normalizedPath &&
+          a.worktree.id === next[i].worktree.id &&
+          a.worktree.repoId === next[i].worktree.repoId &&
+          a.worktree.displayName === next[i].worktree.displayName &&
+          a.worktree.path === next[i].worktree.path
+      ))
+  )
 }
 
 export function getOrCreateWorkspacePortPathIndex(

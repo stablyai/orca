@@ -7,6 +7,7 @@ import {
   noteWslDistroWoken
 } from '../wsl/discovery/wsl-background-distro-gate'
 import {
+  CALL_DEADLINE_MS,
   IDLE_TEARDOWN_MS,
   PortScanCommandClient,
   isPortScanWorkerUnavailableError
@@ -313,13 +314,48 @@ describe('PortScanCommandClient', () => {
     expect(peakPermits).toBe(2)
 
     activePermits -= 2
+    const exited = new Promise<void>((resolve) => {
+      workers[0].once('exit', () => resolve())
+    })
     finishHungExit(0)
-    await Promise.resolve()
-    await Promise.resolve()
+    await exited
 
     const afterExit = await client.scanWorkspacePorts(PROBES)
     expect(afterExit.ports).toEqual(SAMPLE_PORTS)
     expect(workers).toHaveLength(2)
     expect(peakPermits).toBe(2)
+  })
+
+  it('recovers from a missed exit event during retirement after CALL_DEADLINE_MS', async () => {
+    vi.useFakeTimers()
+    const workers: FakePortScanWorker[] = []
+    const neverSettles = new Promise<number>(() => {})
+
+    const client = new PortScanCommandClient({
+      workerFactory: () => {
+        const worker = new FakePortScanWorker()
+        if (workers.length === 0) {
+          worker.terminateGate = neverSettles
+        }
+        installStandardScanHandler(worker)
+        workers.push(worker)
+        return worker
+      }
+    })
+
+    await client.scanWorkspacePorts(PROBES)
+    await vi.advanceTimersByTimeAsync(IDLE_TEARDOWN_MS + 1)
+    expect(workers[0].terminated).toBe(true)
+
+    await expect(client.scanWorkspacePorts(PROBES)).rejects.toSatisfy(
+      isPortScanWorkerUnavailableError
+    )
+    expect(workers).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(CALL_DEADLINE_MS + 1)
+
+    const recovered = await client.scanWorkspacePorts(PROBES)
+    expect(recovered.ports).toEqual(SAMPLE_PORTS)
+    expect(workers).toHaveLength(2)
   })
 })

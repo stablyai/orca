@@ -118,7 +118,8 @@ export class PortScanCommandClient {
       onUnavailable: (err) =>
         log(`[workspace-ports] probe worker unavailable. ${errorMessage(err)}`),
       onWorkerDestroy: () => this.clearWorkerState(),
-      awaitRetirement: true
+      awaitRetirement: true,
+      retirementTimeoutMs: CALL_DEADLINE_MS
     })
   }
 
@@ -217,42 +218,27 @@ export class PortScanCommandClient {
     if (attempt.response.type === 'scan' && !attempt.response.ok && attempt.response.needsProbes) {
       attempt = await dispatchScan(true)
     }
-    const { version } = attempt
-    const response = requireOkScanResponse(attempt.response)
-    if (response.unchanged) {
-      if (this.lastAttributedPorts === null || this.lastAttributedProbesVersion !== version) {
-        const fullAttempt = await dispatchScan(true)
-        const full = requireOkScanResponse(fullAttempt.response)
-        if (full.unchanged) {
-          throw new Error('Port scan worker returned unchanged without cached ports.')
-        }
-        if (fullAttempt.version === this.syncedProbesVersion) {
-          this.lastAttributedPorts = full.ports
-          this.lastAttributedProbesVersion = fullAttempt.version
-        }
-        return {
-          platform: full.platform,
-          scannedAt: full.scannedAt,
-          canReconcile: full.canReconcile,
-          ports: full.ports
-        }
-      }
-      return {
-        platform: response.platform,
-        scannedAt: response.scannedAt,
-        canReconcile: response.canReconcile,
-        ports: this.lastAttributedPorts
+    let response = requireOkScanResponse(attempt.response)
+    if (
+      response.unchanged &&
+      (this.lastAttributedPorts === null || this.lastAttributedProbesVersion !== attempt.version)
+    ) {
+      attempt = await dispatchScan(true)
+      response = requireOkScanResponse(attempt.response)
+      if (response.unchanged) {
+        throw new Error('Port scan worker returned unchanged without cached ports.')
       }
     }
-    if (version === this.syncedProbesVersion) {
-      this.lastAttributedPorts = response.ports
-      this.lastAttributedProbesVersion = version
+    const ports = response.unchanged ? this.lastAttributedPorts! : response.ports
+    if (!response.unchanged && attempt.version === this.syncedProbesVersion) {
+      this.lastAttributedPorts = ports
+      this.lastAttributedProbesVersion = attempt.version
     }
     return {
       platform: response.platform,
       scannedAt: response.scannedAt,
       canReconcile: response.canReconcile,
-      ports: response.ports
+      ports
     }
   }
 }
