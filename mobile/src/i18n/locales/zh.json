@@ -813,6 +813,7 @@
       "statusWontContinue": "Orca 不会自动继续"
     },
     "useImageUpload": {
+      "imageCountLimit": "每条消息最多可附加 {{max}} 张图片。请移除其他图片或拆分这张截图。",
       "attachFailed": "添加失败",
       "disconnected": "添加失败（连接已断开）",
       "imageTooLarge": "图片过大，无法添加",

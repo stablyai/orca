@@ -72,6 +72,19 @@ export type OpenCodeStoredSessionIdsRequest = {
   sessionIds: readonly string[]
 }
 
+export type AntigravitySummaryWorkspacesRequest = {
+  id: number
+  kind: 'antigravity-summary-workspaces'
+  dbPath: string
+  conversationIds: readonly string[]
+}
+
+export type AntigravitySummaryWorkspacesCloseRequest = {
+  id: number
+  kind: 'antigravity-summary-workspaces-close'
+  dbPath: string
+}
+
 export type OpenCodeNativeChatReadValue =
   | OpenCodeTranscriptPage
   | OpenCodeTranscriptSignal
@@ -86,6 +99,8 @@ export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeNativeChatReadRequest
   | OpenCodeForkCoverageRequest
   | OpenCodeStoredSessionIdsRequest
+  | AntigravitySummaryWorkspacesRequest
+  | AntigravitySummaryWorkspacesCloseRequest
 ) & { timeoutMs?: number }
 
 export type OpenCodeSqliteListValue = {
