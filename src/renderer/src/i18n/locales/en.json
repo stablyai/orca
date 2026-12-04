@@ -23873,7 +23873,8 @@
         "BrowserTab": {
           "closeOthers": "Close Others",
           "muteTab": "Mute Tab",
-          "unmuteTab": "Unmute Tab"
+          "unmuteTab": "Unmute Tab",
+          "openInFloatingWorkspace": "Open in Floating Workspace"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Close Others"
