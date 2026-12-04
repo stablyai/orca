@@ -75,6 +75,7 @@ export type MobileSessionTab =
       | 'isActive'
       | 'forked'
       | 'unread'
+      | 'sideChat'
       | 'unreadAt'
       | 'isPinned'
     > & {

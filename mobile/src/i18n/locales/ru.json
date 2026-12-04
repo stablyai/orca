@@ -1989,7 +1989,9 @@
         "noOtherChats": "Других чатов нет",
         "noMatchingChats": "Подходящих чатов нет",
         "permissionAgentSettings": "Настройки {{agent}}",
-        "permissionFromAgentSettings": "{{mode}}, из настроек {{agent}}"
+        "permissionFromAgentSettings": "{{mode}}, из настроек {{agent}}",
+        "permissionReadOnly": "Только чтение",
+        "permissionReadOnlyDescription": "Использует песочницу агента только для чтения без повышения разрешений"
       },
       "goal": {
         "sentAsGoal": "Отправлено как цель"
@@ -4410,6 +4412,10 @@
       "unavailable": "Чаты {{agent}} недоступны на этом компьютере.",
       "uncheckable": "Orca не удалось проверить, что запущено в этом терминале. Повторите попытку.",
       "unconfirmed": "Orca не удалось подтвердить, что чат открылся. Проверьте вкладки, прежде чем пробовать снова."
+    },
+    "currentSideChat": {
+      "open": "Новый параллельный чат",
+      "mark": "btw"
     }
   },
   "settings": {

@@ -1887,7 +1887,9 @@
         "permissionFullAccessCodexDescription": "Asla sormaz; tüm dosyaları düzenleyebilir ve ağı kullanabilir",
         "permissionFullAccessDescription": "Düzenleme veya komutlardan önce asla sormaz",
         "permissionAgentSettings": "{{agent}} ayarları",
-        "permissionFromAgentSettings": "{{mode}}, {{agent}} ayarlarından"
+        "permissionFromAgentSettings": "{{mode}}, {{agent}} ayarlarından",
+        "permissionReadOnly": "Salt okunur",
+        "permissionReadOnlyDescription": "İzin yükseltmeden ajanın salt okunur korumalı alanını kullanır"
       },
       "goal": {
         "sentAsGoal": "Hedef olarak gönderildi"
@@ -4170,6 +4172,10 @@
       "unavailable": "{{agent}} sohbetleri bu bilgisayarda kullanılamıyor.",
       "uncheckable": "Orca bu terminalde neyin çalıştığını kontrol edemedi. Tekrar deneyin.",
       "unconfirmed": "Orca sohbetin açıldığını doğrulayamadı. Tekrar denemeden önce sekmelerinizi kontrol edin."
+    },
+    "currentSideChat": {
+      "open": "Yeni yan sohbet",
+      "mark": "btw"
     }
   },
   "settings": {

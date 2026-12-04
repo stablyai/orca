@@ -1913,7 +1913,9 @@
         "permissionFullAccessCodexDescription": "從不詢問；可以編輯任何檔案並使用網路",
         "permissionFullAccessDescription": "編輯或執行命令前從不詢問",
         "permissionAgentSettings": "{{agent}} 設定",
-        "permissionFromAgentSettings": "{{mode}}，來自 {{agent}} 設定"
+        "permissionFromAgentSettings": "{{mode}}，來自 {{agent}} 設定",
+        "permissionReadOnly": "唯讀",
+        "permissionReadOnlyDescription": "使用代理的唯讀沙箱，不允許提權"
       },
       "goal": {
         "sentAsGoal": "作為目標傳送"
@@ -4153,6 +4155,10 @@
       "unavailable": "此電腦上無法使用 {{agent}} 聊天。",
       "uncheckable": "Orca 無法檢查此終端機中正在執行的內容。請再試一次。",
       "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。"
+    },
+    "currentSideChat": {
+      "open": "新增側聊",
+      "mark": "btw"
     }
   },
   "settings": {

@@ -1,3 +1,7 @@
+import { useMobileRegisteredAgent } from './native-chat/agent-session/use-mobile-registered-agent'
+import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { forkMobileStructuredChat } from './mobile-structured-chat-fork'
+import { AGENT_SESSION_CREATE_CURRENT_FORK_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { useEffect, useState, type RefObject } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { HostInstance } from 'react-native'
@@ -5,6 +9,7 @@ import {
   Columns2,
   Copy,
   FileText,
+  GitFork,
   Pencil,
   RefreshCw,
   RotateCw,
@@ -83,6 +88,17 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   const menuTab = menu.visible ? menu.tab : renderedTab
   const workspaceOnPairedHost = useWorkspaceOnPairedHost()
   // Hosts that can't take a phone's rename leave the row out.
+  const forkAgent =
+    menuTab?.type === 'agent-session' && isTuiAgent(menuTab.agent) ? menuTab.agent : null
+  const canFork = useMobileRegisteredAgent(
+    controller.client,
+    menu.visible &&
+      !!forkAgent &&
+      controller.hostCapabilities?.includes(
+        AGENT_SESSION_CREATE_CURRENT_FORK_RUNTIME_CAPABILITY
+      ) === true,
+    forkAgent
+  )?.capabilities.currentFork
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
   const tabActionsDisabled = createTabBusy || connState !== 'connected'
   // Asked only while the menu shows, as the sheet it replaced asked only once opened.
@@ -179,6 +195,24 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
           : []
       case 'agent-session':
         return [
+          ...(canFork && forkAgent
+            ? [
+                {
+                  id: 'currentSideChat',
+                  label: t('session.currentSideChat.open', 'New side chat'),
+                  icon: GitFork,
+                  disabled: tabActionsDisabled,
+                  closeBeforePress: true,
+                  onPress: () => {
+                    void forkMobileStructuredChat(controller, forkAgent, {
+                      sessionId: tab.sessionId,
+                      current: true,
+                      permission: 'inherit'
+                    })
+                  }
+                }
+              ]
+            : []),
           ...continueIn,
           ...(renamesChats
             ? [

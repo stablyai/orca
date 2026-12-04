@@ -1971,7 +1971,9 @@
         "permissionFullAccessCodexDescription": "Ne demande jamais ; peut modifier n’importe quel fichier et utiliser le réseau",
         "permissionFullAccessDescription": "Ne demande jamais avant les modifications ou les commandes",
         "permissionAgentSettings": "Paramètres de {{agent}}",
-        "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}"
+        "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}",
+        "permissionReadOnly": "Lecture seule",
+        "permissionReadOnlyDescription": "Utilise le bac à sable en lecture seule sans élévation des autorisations"
       },
       "goal": {
         "sentAsGoal": "Envoyé comme objectif"
@@ -4290,6 +4292,10 @@
       "unavailable": "Les chats {{agent}} ne sont pas disponibles sur cet ordinateur.",
       "uncheckable": "Orca n'a pas pu vérifier ce qui s'exécute dans ce terminal. Réessayez.",
       "unconfirmed": "Orca n'a pas pu confirmer l'ouverture du chat. Vérifiez vos onglets avant de réessayer."
+    },
+    "currentSideChat": {
+      "open": "Nouveau chat parallèle",
+      "mark": "btw"
     }
   },
   "settings": {

@@ -1917,7 +1917,9 @@
         "permissionFullAccessCodexDescription": "Fragt nie nach; kann jede Datei bearbeiten und das Netzwerk nutzen",
         "permissionFullAccessDescription": "Fragt nie vor Änderungen oder Befehlen",
         "permissionAgentSettings": "{{agent}}-Einstellungen",
-        "permissionFromAgentSettings": "{{mode}}, aus den {{agent}}-Einstellungen"
+        "permissionFromAgentSettings": "{{mode}}, aus den {{agent}}-Einstellungen",
+        "permissionReadOnly": "Nur lesen",
+        "permissionReadOnlyDescription": "Verwendet die schreibgeschützte Sandbox des Agenten ohne Rechteausweitung"
       },
       "goal": {
         "sentAsGoal": "Als Ziel gesendet"
@@ -4170,6 +4172,10 @@
       "unavailable": "{{agent}}-Chats sind auf diesem Computer nicht verfügbar.",
       "uncheckable": "Orca konnte nicht prüfen, was in diesem Terminal läuft. Versuche es erneut.",
       "unconfirmed": "Orca konnte nicht bestätigen, dass der Chat geöffnet wurde. Prüfe deine Tabs, bevor du es erneut versuchst."
+    },
+    "currentSideChat": {
+      "open": "Neuer Nebenchat",
+      "mark": "btw"
     }
   },
   "settings": {

@@ -14,7 +14,7 @@ const CLAUDE_PERMISSION_MODES = {
   ask: 'default',
   'accept-edits': 'acceptEdits',
   auto: 'auto'
-} as const satisfies Record<Exclude<AgentChatPermissionMode, 'full-access'>, PermissionMode>
+} as const satisfies Partial<Record<AgentChatPermissionMode, PermissionMode>>
 
 /** Claude's own mode for a chat's pick; Full access is bypass, which only a flagged launch allows. */
 export function claudePermissionModeFor(mode: AgentChatPermissionMode): PermissionMode {
@@ -25,6 +25,9 @@ export function claudePermissionModeFor(mode: AgentChatPermissionMode): Permissi
 export function claudeStructuredPermissionOptions(
   mode: AgentChatPermissionChoice
 ): ClaudePermissionOptions {
+  if (mode === 'read-only') {
+    throw new Error('Claude does not support the read-only permission mode.')
+  }
   if (mode === 'own') {
     // An omitted mode lets the CLI apply the user's settings defaultMode.
     return {}

@@ -1911,7 +1911,9 @@
         "permissionFullAccessCodexDescription": "묻지 않습니다. 모든 파일을 편집하고 네트워크를 사용할 수 있습니다",
         "permissionFullAccessDescription": "편집이나 명령 전에 묻지 않습니다",
         "permissionAgentSettings": "{{agent}} 설정",
-        "permissionFromAgentSettings": "{{mode}}, {{agent}} 설정에서"
+        "permissionFromAgentSettings": "{{mode}}, {{agent}} 설정에서",
+        "permissionReadOnly": "읽기 전용",
+        "permissionReadOnlyDescription": "권한 상승 없이 에이전트의 읽기 전용 샌드박스 사용"
       },
       "slackMirror": {
         "retry": "다시 시도",
@@ -4181,6 +4183,10 @@
       "unavailable": "이 컴퓨터에서는 {{agent}} 채팅을 사용할 수 없습니다.",
       "uncheckable": "Orca가 이 터미널에서 실행 중인 항목을 확인하지 못했습니다. 다시 시도하세요.",
       "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요."
+    },
+    "currentSideChat": {
+      "open": "새 사이드 채팅",
+      "mark": "btw"
     }
   },
   "settings": {

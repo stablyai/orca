@@ -22,6 +22,7 @@ export function MobileSessionTitleBlock({
   ref,
   title,
   forked = false,
+  sideChat,
   leading,
   subtitle,
   status,
@@ -35,6 +36,7 @@ export function MobileSessionTitleBlock({
   title: string
   /** The title names a forked chat, drawn after the fork mark. */
   forked?: boolean
+  sideChat?: boolean
   /** Before the title: the tab's mark, or a bot's avatar. */
   leading?: ReactNode
   subtitle: string
@@ -61,9 +63,10 @@ export function MobileSessionTitleBlock({
     row && {
       title: row.title,
       forked: isForkedChatTab(row.tab),
+      sideChat: row.tab.type === 'agent-session' && row.tab.sideChat,
       leading: <MobileSessionTabMark row={row} size={16} />
     }
-  const layers = [side(swipe?.previous), { title, forked, leading }, side(swipe?.next)]
+  const layers = [side(swipe?.previous), { title, forked, sideChat, leading }, side(swipe?.next)]
   // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
   return (
     <View ref={ref} style={styles.block}>
@@ -93,7 +96,7 @@ export function MobileSessionTitleBlock({
                 {layer.leading ? <View style={styles.leading}>{layer.leading}</View> : null}
                 {layer.forked ? (
                   <Text style={styles.title} numberOfLines={1}>
-                    <MobileForkMarkedName name={layer.title} />
+                    <MobileForkMarkedName name={layer.title} sideChat={layer.sideChat} />
                   </Text>
                 ) : isPathTitle(layer.title) ? (
                   <View style={styles.pathTitle}>

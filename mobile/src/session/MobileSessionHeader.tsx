@@ -131,11 +131,18 @@ export function MobileSessionHeader({
       ref={titleRef}
       title={active.title}
       forked={isForkedChatTab(active.tab)}
+      sideChat={active.tab.type === 'agent-session' && active.tab.sideChat}
       leading={<MobileSessionTabMark row={active} size={16} />}
       subtitle={connectionIssue ? terminalSummary : place}
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={
-        isForkedChatTab(active.tab) ? mobileForkAccessibleName(active.title, t) : active.title
+        isForkedChatTab(active.tab)
+          ? mobileForkAccessibleName(
+              active.title,
+              t,
+              active.tab.type === 'agent-session' && active.tab.sideChat
+            )
+          : active.title
       }
       onPress={press(openMenu)}
       showConnectionRetry={showConnectionRetry}

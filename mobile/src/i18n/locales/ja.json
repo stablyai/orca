@@ -1913,7 +1913,9 @@
         "permissionFullAccessCodexDescription": "確認しません。任意のファイルを編集し、ネットワークを使用できます",
         "permissionFullAccessDescription": "編集やコマンドの前に確認しません",
         "permissionAgentSettings": "{{agent}} の設定",
-        "permissionFromAgentSettings": "{{mode}}（{{agent}} の設定より）"
+        "permissionFromAgentSettings": "{{mode}}（{{agent}} の設定より）",
+        "permissionReadOnly": "読み取り専用",
+        "permissionReadOnlyDescription": "権限昇格を許可せず Agent の読み取り専用サンドボックスを使用"
       },
       "goal": {
         "sentAsGoal": "ゴールとして送信されました"
@@ -4155,6 +4157,10 @@
       "unavailable": "このコンピューターでは {{agent}} のチャットを利用できません。",
       "uncheckable": "このターミナルで何が実行中か Orca が確認できませんでした。再試行してください。",
       "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。"
+    },
+    "currentSideChat": {
+      "open": "新しいサイドチャット",
+      "mark": "btw"
     }
   },
   "settings": {

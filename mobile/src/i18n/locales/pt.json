@@ -1938,7 +1938,9 @@
         "permissionFullAccessCodexDescription": "Nunca pede aprovação; pode editar qualquer arquivo e usar a rede",
         "permissionFullAccessDescription": "Nunca pede aprovação antes de edições ou comandos",
         "permissionAgentSettings": "Configurações do {{agent}}",
-        "permissionFromAgentSettings": "{{mode}}, conforme as configurações do {{agent}}"
+        "permissionFromAgentSettings": "{{mode}}, conforme as configurações do {{agent}}",
+        "permissionReadOnly": "Somente leitura",
+        "permissionReadOnlyDescription": "Usa o ambiente de leitura do agente sem elevar permissões"
       },
       "turnDiff": {
         "partial": "Diff parcial",
@@ -4290,6 +4292,10 @@
       "unavailable": "Os chats do {{agent}} não estão disponíveis neste computador.",
       "uncheckable": "O Orca não conseguiu verificar o que está em execução neste terminal. Tente novamente.",
       "unconfirmed": "O Orca não conseguiu confirmar que o chat foi aberto. Verifique suas abas antes de tentar novamente."
+    },
+    "currentSideChat": {
+      "open": "Novo chat paralelo",
+      "mark": "btw"
     }
   },
   "settings": {

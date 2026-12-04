@@ -1,3 +1,4 @@
+import { structuredConversationIsSideChat } from '../chat/structured-conversation-side-chat'
 // Whose tab list a client reads and writes (teammate-rules.ts, rule 4): the routing, the guards on the
 // host's list and window, the reads of a teammate's own list, and its lifetime (that of their share).
 // The writes are in person-session-tab-writes.ts.
@@ -179,7 +180,12 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
         ? ownerHomeName(hostOwnerName())
         : name
     }
-    const titled = titleStructuredConversationTabs(snapshot, named, structuredConversationForked)
+    const titled = titleStructuredConversationTabs(
+      snapshot,
+      named,
+      structuredConversationForked,
+      structuredConversationIsSideChat
+    )
     const pinned = projectTabsWithBotHomePins(
       this.store,
       titled,

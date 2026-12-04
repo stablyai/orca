@@ -1971,7 +1971,9 @@
         "permissionFullAccessCodexDescription": "Nunca pregunta; puede editar cualquier archivo y usar la red",
         "permissionFullAccessDescription": "Nunca pregunta antes de ediciones o comandos",
         "permissionAgentSettings": "Configuración de {{agent}}",
-        "permissionFromAgentSettings": "{{mode}}, según la configuración de {{agent}}"
+        "permissionFromAgentSettings": "{{mode}}, según la configuración de {{agent}}",
+        "permissionReadOnly": "Solo lectura",
+        "permissionReadOnlyDescription": "Usa el entorno de solo lectura del agente sin elevar permisos"
       },
       "goal": {
         "sentAsGoal": "Enviado como objetivo"
@@ -4290,6 +4292,10 @@
       "unavailable": "Los chats de {{agent}} no están disponibles en este equipo.",
       "uncheckable": "Orca no pudo comprobar qué se está ejecutando en esta terminal. Vuelve a intentarlo.",
       "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo."
+    },
+    "currentSideChat": {
+      "open": "Nuevo chat paralelo",
+      "mark": "btw"
     }
   },
   "settings": {

@@ -162,7 +162,13 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       row.tab.id,
       <SidebarRow
         accessibilityLabel={[
-          isForkedChatTab(row.tab) ? mobileForkAccessibleName(row.title, t) : row.title,
+          isForkedChatTab(row.tab)
+            ? mobileForkAccessibleName(
+                row.title,
+                t,
+                row.tab.type === 'agent-session' && row.tab.sideChat
+              )
+            : row.title,
           row.stateWord,
           row.group === 'needs-you' ? row.content : null,
           row.unread ? t('agents.list.unread', 'Unread') : null
@@ -180,7 +186,16 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
           mark={<MobileSessionTabMark row={row} size={SIDEBAR_MARK_SIZE - 2} />}
         />
         <SidebarRowText
-          title={isForkedChatTab(row.tab) ? <MobileForkMarkedName name={row.title} /> : row.title}
+          title={
+            isForkedChatTab(row.tab) ? (
+              <MobileForkMarkedName
+                name={row.title}
+                sideChat={row.tab.type === 'agent-session' && row.tab.sideChat}
+              />
+            ) : (
+              row.title
+            )
+          }
           unread={row.unread}
         >
           {/* Only a waiting agent gets a second line: what it asks. */}
