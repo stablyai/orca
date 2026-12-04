@@ -6,6 +6,10 @@ import {
 } from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { applyPickerSuggestion } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-triggers'
 import {
+  applyMarkdownTextEdit,
+  markdownLineBreakEdit
+} from '../../../../../../src/shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import {
   structuredAgentSessionModePickDraft,
   structuredAgentSessionPickEntersGoalMode
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-goal-mode'
@@ -102,6 +106,17 @@ export function useMobileNativeChatComposerMenu(input: {
     // Phones have no paste event, so every field edit is read for what it put in.
     const shown = input.stripFieldEdit?.(field.display.text, typed) ?? typed
     const edit = field.edit(shown)
+    // Return continues a list or keeps a code line's indent, as Shift+Enter does on desktop. The
+    // caret may already have moved past the new line when the change arrives.
+    const at = [cursor, cursor - 1].find(
+      (offset) => offset >= 0 && edit.draft === `${value.slice(0, offset)}\n${value.slice(offset)}`
+    )
+    const markdown = at === undefined ? null : markdownLineBreakEdit(value, at, at)
+    if (markdown) {
+      setDraft(applyMarkdownTextEdit(value, markdown))
+      placeCaret(markdown.selection.end)
+      return
+    }
     const draft = skillToken ? draftAfterSkillEdit(value, edit.draft, skillToken) : edit.draft
     setDraft(draft)
     const caret = draft !== edit.draft ? 0 : edit.caret

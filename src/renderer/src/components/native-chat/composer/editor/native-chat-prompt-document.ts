@@ -15,6 +15,9 @@ import {
 } from './native-chat-prompt-document-text'
 import { ReactNodeViewRenderer, Node, type Editor, type JSONContent } from '@tiptap/react'
 import { closeHistory } from '@tiptap/pm/history'
+import { Slice } from '@tiptap/pm/model'
+import { TextSelection } from '@tiptap/pm/state'
+import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -236,4 +239,30 @@ export function promptTextPosition(
     blockStart += block.nodeSize
   }
   return end
+}
+
+/** Replaces text ranges (offsets in the prompt text) and sets the selection in one undoable step. */
+export function applyPromptTextChanges(
+  editor: Editor,
+  changes: readonly MarkdownTextChange[],
+  selection: { start: number; end: number }
+): void {
+  const { tr } = editor.state
+  // Last first, so the earlier offsets still read the unchanged text.
+  for (const change of changes.toSorted((a, b) => b.from - a.from)) {
+    const content = editor.schema.nodeFromJSON(promptTextContent(change.text))
+    tr.replaceRange(
+      promptTextPosition(tr.doc, change.from, 'before'),
+      promptTextPosition(tr.doc, change.to, 'after'),
+      new Slice(content.content, 1, 1)
+    )
+  }
+  tr.setSelection(
+    TextSelection.create(
+      tr.doc,
+      promptTextPosition(tr.doc, selection.start),
+      promptTextPosition(tr.doc, selection.end)
+    )
+  )
+  editor.view.dispatch(tr.scrollIntoView())
 }

@@ -25,6 +25,7 @@ import {
 } from './native-chat-composer-editor-owner'
 import Placeholder from '@tiptap/extension-placeholder'
 import {
+  applyPromptTextChanges,
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
@@ -343,6 +344,8 @@ function NativePromptEditor({
                 to: promptTextPosition(doc, to ?? 0)
               })
             },
+            applyTextEdit: (changes, selection) =>
+              applyPromptTextChanges(editor, changes, selection),
             insertSkill: (from, to, token, path) => {
               const { doc } = editor.state
               const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }

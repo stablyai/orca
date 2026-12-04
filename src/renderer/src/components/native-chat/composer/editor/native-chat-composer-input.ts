@@ -6,6 +6,7 @@ import {
 import type { HTMLAttributes, RefObject } from 'react'
 import { linkedSelectionText } from '../../paste/native-chat-pasted-links'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
+import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import { applyMentionSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 
 /** Text coordinates keep transport, attachments, and picker logic independent of the editor. */
@@ -41,6 +42,11 @@ export type NativeChatComposerInput = Pick<
   insertFileReferences?: (paths: string[]) => void
   /** One user paste transaction; ordinary history retains the replaced rich selection. */
   stagePastedText?: (token: string) => void
+  /** Replaces text ranges and sets the selection in one undoable step, as typing them would. */
+  applyTextEdit?: (
+    changes: readonly MarkdownTextChange[],
+    selection: { start: number; end: number }
+  ) => void
   /** True only for collapsed carets at the first/last visual line, including wraps. */
   isCaretOnVisualEdge?: (edge: 'start' | 'end') => boolean
 }
