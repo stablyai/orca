@@ -11,6 +11,25 @@ import {
 
 const WT = 'repo-1::/work/one'
 
+/** Settles an open of this id with main's refusal, returning whether its waiter was told unconfirmed. */
+function refuseAbsent(tabId: string): boolean {
+  let unconfirmed: boolean | null = null
+  const settle = open(tabId)
+  afterPendingTab(tabId, (_outcome, told) => (unconfirmed = told))
+  settle(null, 'absent')
+  return unconfirmed === true
+}
+
+/** Deletes the workspace under an open of this id, returning whether its waiter was told unconfirmed. */
+async function retireOpen(tabId: string): Promise<boolean> {
+  let unconfirmed: boolean | null = null
+  open(tabId)
+  afterPendingTab(tabId, (_outcome, told) => (unconfirmed = told))
+  retirePendingWorkspaceTabs(new Set([WT]), new Set())
+  await Promise.resolve()
+  return unconfirmed === true
+}
+
 function open(tabId: string): (outcome: string | null, reason?: NoTabReason) => void {
   return beginPendingTab(tabId, WT, tabId, { kind: 'open' })
 }
@@ -70,6 +89,40 @@ describe('opens main did not apply', () => {
     open('retired')
     retirePendingWorkspaceTabs(new Set([WT]), new Set())
     expect(takeRefusedTabOpen('retired')).toBe(false)
+  })
+
+  it('tell waiters main may hold the tab when a refusal or deletion cannot show absence', async () => {
+    open('held')('held')
+    expect(refuseAbsent('held')).toBe(true)
+    expect(await retireOpen('held')).toBe(true)
+    expect(takeRefusedTabOpen('held')).toBe(false)
+    expect(refuseAbsent('free')).toBe(false)
+    expect(await retireOpen('retired')).toBe(false)
+  })
+
+  it('drop absent facts before any held one', () => {
+    open('held')('held')
+    for (let i = 0; i < MAX_OPEN_FACTS; i++) {
+      open(`absent-${i}`)(null, 'absent')
+    }
+    expect(takeRefusedTabOpen('absent-0')).toBe(false)
+    expect(takeRefusedTabOpen('absent-1')).toBe(true)
+    expect(refuseAbsent('held')).toBe(true)
+    expect(takeRefusedTabOpen('held')).toBe(false)
+  })
+
+  it('show absence no more once a held fact had to go', async () => {
+    open('held')('held')
+    for (let i = 0; i < MAX_OPEN_FACTS; i++) {
+      open(`other-${i}`)(`other-${i}`)
+    }
+    // 'held' went to make room: main may still hold it, as may any id.
+    expect(refuseAbsent('held')).toBe(true)
+    expect(await retireOpen('held')).toBe(true)
+    expect(refuseAbsent('never-opened')).toBe(true)
+    expect(['held', 'never-opened'].some(takeRefusedTabOpen)).toBe(false)
+    _resetPendingTabsForTests()
+    expect(refuseAbsent('never-opened')).toBe(false)
   })
 
   it('stay bounded, the oldest going first', () => {
