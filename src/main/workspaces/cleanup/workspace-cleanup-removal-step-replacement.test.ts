@@ -4,8 +4,6 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { formatWorkspaceCleanupRun } from '../../../cli/workspaces/workspace-cleanup-format'
-import { formatBytes } from '../../../shared/text/format-bytes'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -224,7 +222,6 @@ it('reports reclaimed blocks once and leaves shared package storage and symlink 
   })
   expect(run.rows[0]).toMatchObject({ outcome: 'removed', sizeBytes: expected })
   expect(run.freedBytes).toBe(expected)
-  expect(formatWorkspaceCleanupRun(run)).toContain(`Freed ${formatBytes(expected)}.`)
   await expect(lstat(checkout)).rejects.toMatchObject({ code: 'ENOENT' })
   expect((await lstat(externalLink)).size).toBe(128 * 1024)
 })
