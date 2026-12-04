@@ -1,4 +1,8 @@
 import { memoizedHostSessionRouting, type HostRoutingState } from './host-session-routing-memo'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { SessionRelevantField } from './workspace-session'
 import type {
   WorkspaceSessionPatch,
@@ -89,7 +93,9 @@ function getFolderWorkspacePartitionHostId(state: HostRoutingState, key: string)
   if (scope?.type !== 'folder') {
     return LOCAL_EXECUTION_HOST_ID
   }
-  const workspace = state.folderWorkspaces?.find((entry) => entry.id === scope.folderWorkspaceId)
+  const workspace = selectFolderWorkspaces(state)?.find(
+    (entry) => entry.id === scope.folderWorkspaceId
+  )
   const group = workspace
     ? state.projectGroups?.find((entry) => entry.id === workspace.projectGroupId)
     : null
@@ -149,15 +155,15 @@ export function buildHostSessionRouting(
 
 /** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */
 function buildHostSessionRoutingFresh(state: HostRoutingState): HostSessionRouting {
+  const worktreesByRepo = selectWorktreesByRepo(state)
   const repoHostById = buildRepoHostById(state.repos)
-  const claims = indexWorktreeHostClaims(state.worktreesByRepo, repoHostById)
+  const claims = indexWorktreeHostClaims(worktreesByRepo, repoHostById)
   const restoredPrimaryByWorktreeId = new Map<string, ExecutionHostId>()
   for (const [key, hostId] of Object.entries(state.contestedPrimaryHostBySessionKey ?? {})) {
     restoredPrimaryByWorktreeId.set(normalizeWorkspaceSessionKeyToWorktreeId(key), hostId)
   }
-  const { repoIdByWorktreeId, runtimeHostIdByWorktreeId } = indexWorkspaceRuntimeHostOwnership(
-    state.worktreesByRepo
-  )
+  const { repoIdByWorktreeId, runtimeHostIdByWorktreeId } =
+    indexWorkspaceRuntimeHostOwnership(worktreesByRepo)
 
   const resolveHostId = (worktreeId: string): ExecutionHostId => {
     const workspaceScope = parseWorkspaceKey(worktreeId)

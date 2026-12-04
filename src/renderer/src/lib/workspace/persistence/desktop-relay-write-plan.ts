@@ -1,6 +1,5 @@
 import type { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 import type { HostSessionRouting, SessionApi } from './workspace-session-host-persistence'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -11,7 +10,10 @@ import type {
   WorkspaceSessionSetOptions,
   WorkspaceSessionSetResult
 } from '../../../../../shared/workspace-session/desktop-relay-write'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
 import type { SessionRelevantField } from './workspace-session'
 import { carriedRelayAnswer, type CarriedRelayStatus } from './workspace-session-host-entries-write'

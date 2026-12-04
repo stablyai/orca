@@ -1,6 +1,11 @@
 import type { SessionWriteOutcome } from './desktop-relay-write-plan'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { titleWriteHosts, TITLE_OUTPUT_FIELDS } from './workspace-session-title-partitions'
+import {
+  titleWriteHosts,
+  TITLE_OUTPUT_FIELDS,
+  TERMINAL_TITLE_SCOPE,
+  UNIFIED_TITLE_SCOPE
+} from './workspace-session-title-partitions'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
@@ -177,7 +182,7 @@ export class AcknowledgedWorkspaceSessionEntries {
             }
             this.settledRouting = routing
             for (const input of inputs) {
-              if (input === 'tabsByWorktree' || input === 'unifiedTabsByWorktree') {
+              if (input === TERMINAL_TITLE_SCOPE || input === UNIFIED_TITLE_SCOPE) {
                 this.settled.set(input, {
                   outputs,
                   hostIds: titleWriteHosts(input, hostIds, slices)

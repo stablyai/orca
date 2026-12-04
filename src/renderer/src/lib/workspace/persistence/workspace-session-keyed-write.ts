@@ -1,3 +1,4 @@
+import { TERMINAL_TITLE_SCOPE } from './workspace-session-title-partitions'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
@@ -21,7 +22,7 @@ export function buildWorkspaceSessionKeyedWrite(
 ): WorkspaceSessionFieldEntries | null {
   const entries: WorkspaceSessionFieldEntries = {}
   for (const [field, scope] of scopes) {
-    if (field === 'tabsByWorktree') {
+    if (field === TERMINAL_TITLE_SCOPE) {
       const sanitized: Record<string, unknown> = {}
       for (const worktreeId of scope) {
         const tabs = snapshot.tabsByWorktree[worktreeId]

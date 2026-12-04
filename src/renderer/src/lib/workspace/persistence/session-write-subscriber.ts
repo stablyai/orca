@@ -1,3 +1,4 @@
+import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
 import type { AppState } from '../../../store/types'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
@@ -253,7 +254,7 @@ export function createSessionWriteSubscriber({
         : SESSION_RELEVANT_FIELDS.filter((key) => prev?.[key] !== next[key])
     for (const field of changedFields) {
       const scope =
-        persistKeyed && field === 'tabsByWorktree'
+        persistKeyed && field === TERMINAL_TITLE_SCOPE
           ? changedTitleBuckets(
               'terminal',
               prev?.[field] as TabsByWorktree | null,
@@ -261,7 +262,7 @@ export function createSessionWriteSubscriber({
               prevTabsSource,
               state.tabsByWorktree
             )
-          : persistKeyed && field === 'unifiedTabsByWorktree'
+          : persistKeyed && field === UNIFIED_TITLE_SCOPE
             ? changedTitleBuckets(
                 'unified',
                 prev?.[field] as UnifiedTabsByWorktree | null,
