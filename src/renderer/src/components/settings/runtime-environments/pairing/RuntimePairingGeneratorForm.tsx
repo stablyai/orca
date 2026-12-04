@@ -7,7 +7,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { describeNetworkAddress } from './network-address-label'
 import { AddressPicker, type AddressOption } from '../../../network/AddressPicker'
 import { parseServerShareAddress } from '../../../../../../shared/network/server-share-address'
-import { GeneratedUrlRow, UnavailableUrlRow } from './RuntimePairingGeneratedUrlRows'
+import {
+  GeneratedUrlRow,
+  NoWindowCommandRow,
+  UnavailableUrlRow
+} from './RuntimePairingGeneratedUrlRows'
 import type { RuntimePairingIntent, RuntimePairingInterface } from './runtime-pairing-link-state'
 import type { RuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -23,7 +27,7 @@ type RuntimePairingGeneratorFormProps = {
   isGeneratingPairing: boolean
   webClientUrl: string | null
   runtimePairingUrl: string | null
-  copiedTarget: 'web' | 'pairing' | null
+  copiedTarget: 'web' | 'pairing' | 'command' | null
   generatedAddress: string | null
   grantRemoved: boolean
   linkExpiry: RuntimePairingLinkExpiry
@@ -31,7 +35,7 @@ type RuntimePairingGeneratorFormProps = {
   onSelectedAddressChange: (address: string) => void
   onRefreshNetworkInterfaces: () => void
   onGenerate: () => void
-  onCopy: (target: 'web' | 'pairing', value: string) => void
+  onCopy: (target: 'web' | 'pairing' | 'command', value: string) => void
 }
 
 export function RuntimePairingGeneratorForm({
@@ -377,6 +381,10 @@ export function RuntimePairingGeneratorForm({
           copied={copiedTarget === 'pairing'}
           onCopy={() => onCopy('pairing', runtimePairingUrl)}
         />
+      ) : null}
+
+      {showLink && runtimePairingUrl && intent !== 'local' ? (
+        <NoWindowCommandRow link={runtimePairingUrl} copiedTarget={copiedTarget} onCopy={onCopy} />
       ) : null}
 
       {generatedIsCurrent &&
