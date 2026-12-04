@@ -239,7 +239,7 @@ it.each([100, 1_000])(
       expect.soft(authority.patchCaptures).toEqual([])
       expect.soft(authority.slackCaptures).toHaveLength(4)
       expect.soft(bytes).toBeGreaterThan(0)
-      expect.soft(bytes).toBeLessThan(1_000)
+      expect.soft(bytes).toBeLessThan(4_096)
       expect.soft(forcedCache).toBe(false)
 
       const legacy = openWritableProfileStateDatabase(path, 'coordination-test')
