@@ -19,13 +19,13 @@ async function openWorkspaceFile(
     runtimeEnvironmentId: string | null
   }
 ): Promise<string> {
-  return page.evaluate(({ filePath, worktreeId, executionHostId, runtimeEnvironmentId }) => {
+  return page.evaluate(async ({ filePath, worktreeId, executionHostId, runtimeEnvironmentId }) => {
     const store = window.__store
     if (!store) {
       throw new Error('Editor store unavailable')
     }
     store.getState().setActiveWorktree(worktreeId, executionHostId)
-    return store.getState().openFile({
+    const id = await store.getState().openFile({
       filePath,
       relativePath: filePath.split(/[\\/]/).pop() ?? filePath,
       worktreeId,
@@ -33,6 +33,10 @@ async function openWorkspaceFile(
       language: 'plaintext',
       mode: 'edit'
     })
+    if (!id) {
+      throw new Error('Editor file did not open')
+    }
+    return id
   }, file)
 }
 

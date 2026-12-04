@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/file-access/path-existence-batch'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { readdir } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
@@ -196,8 +196,9 @@ export function registerFilesystemReadHandlers(
         connectionId?: string
         access?: LocalFileAccess
         wakeWslDistro?: boolean
+        includeFileIdentity?: boolean
       }
-    ): Promise<{ size: number; isDirectory: boolean; mtime: number }> => {
+    ): Promise<{ size: number; isDirectory: boolean; mtime: number; fileIdentity?: string }> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
@@ -205,6 +206,17 @@ export function registerFilesystemReadHandlers(
         args.filePath,
         async () => {
           const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
+          if (process.platform === 'darwin' && args.includeFileIdentity === true) {
+            const entry = await stat(filePath, { bigint: true })
+            return {
+              size: Number(entry.size),
+              isDirectory: entry.isDirectory(),
+              mtime: Number(entry.mtimeNs) / 1e6,
+              ...(entry.isFile() && entry.ino !== 0n
+                ? { fileIdentity: `${entry.dev}:${entry.ino}` }
+                : {})
+            }
+          }
           const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
           return { size: stats.size, isDirectory: stats.isDirectory(), mtime: stats.mtimeMs }
         },

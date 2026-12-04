@@ -74,6 +74,9 @@ async function openWhileMirrorDrawn(
         language: 'markdown',
         mode: 'edit'
       })
+      if (typeof fileId !== 'string') {
+        throw new Error('A paired editor open must settle synchronously')
+      }
       const tab = (store.getState().unifiedTabsByWorktree[worktreeId] ?? []).find(
         (candidate) => candidate.entityId === fileId
       )

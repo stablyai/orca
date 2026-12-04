@@ -5,7 +5,10 @@ import type {
   SearchMatch
 } from '../../../../../../shared/file-search/code-search-types'
 
+const pendingReveals = new WeakMap<React.RefObject<number | null>, object>()
+
 export function cancelRevealFrame(frameRef: React.RefObject<number | null>): void {
+  pendingReveals.delete(frameRef)
   if (frameRef.current !== null) {
     cancelAnimationFrame(frameRef.current)
     frameRef.current = null
@@ -25,11 +28,12 @@ export function openMatchResult(params: {
       mode: 'edit'
       runtimeEnvironmentId: string | null
     },
-    options: { suppressActiveRuntimeFallback: boolean }
-  ) => void
+    options: { suppressActiveRuntimeFallback: boolean; requireSelectionForResult: boolean }
+  ) => string | Promise<string | undefined>
   setPendingEditorReveal: (
     reveal: {
       filePath: string
+      fileId?: string
       line: number
       column: number
       matchLength: number
@@ -52,7 +56,7 @@ export function openMatchResult(params: {
     return
   }
 
-  openFile(
+  const opened = openFile(
     {
       filePath: fileResult.filePath,
       relativePath: fileResult.relativePath,
@@ -62,7 +66,8 @@ export function openMatchResult(params: {
       mode: 'edit'
     },
     {
-      suppressActiveRuntimeFallback: resultOwner.runtimeEnvironmentId === null
+      suppressActiveRuntimeFallback: resultOwner.runtimeEnvironmentId === null,
+      requireSelectionForResult: true
     }
   )
 
@@ -70,17 +75,34 @@ export function openMatchResult(params: {
   cancelRevealFrame(revealInnerRafRef)
   setPendingEditorReveal(null)
 
-  // Wait two frames for asynchronous tab/Monaco focus and layout before revealing, matching terminal-link navigation.
-  revealRafRef.current = requestAnimationFrame(() => {
-    revealInnerRafRef.current = requestAnimationFrame(() => {
-      setPendingEditorReveal({
-        filePath: fileResult.filePath,
-        line: match.line,
-        column: match.column,
-        matchLength: match.matchLength
+  const reveal = (fileId: string) => {
+    // Wait two frames for tab and Monaco focus and layout, matching terminal-link navigation.
+    revealRafRef.current = requestAnimationFrame(() => {
+      revealInnerRafRef.current = requestAnimationFrame(() => {
+        setPendingEditorReveal({
+          filePath: fileResult.filePath,
+          fileId,
+          line: match.line,
+          column: match.column,
+          matchLength: match.matchLength
+        })
+        cancelRevealFrame(revealRafRef)
+        cancelRevealFrame(revealInnerRafRef)
       })
-      cancelRevealFrame(revealRafRef)
-      cancelRevealFrame(revealInnerRafRef)
     })
-  })
+  }
+  if (typeof opened === 'string') {
+    reveal(opened)
+  } else {
+    const request = {}
+    pendingReveals.set(revealRafRef, request)
+    void opened.then((fileId) => {
+      if (pendingReveals.get(revealRafRef) === request) {
+        pendingReveals.delete(revealRafRef)
+        if (fileId) {
+          reveal(fileId)
+        }
+      }
+    })
+  }
 }

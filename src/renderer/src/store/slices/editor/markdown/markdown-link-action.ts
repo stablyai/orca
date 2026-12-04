@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { getOpenedEditFileIdAfterOpen } from '../file-ids/editor-file-ids'
 import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
@@ -12,7 +13,6 @@ import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routi
 import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
-import { getOpenedEditFileIdAfterOpen } from '../file-ids/editor-file-ids'
 import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
@@ -124,7 +124,7 @@ export function createMarkdownLinkAction(
           }
         }
 
-        get().openFile(
+        const opened = get().openFile(
           {
             filePath: target.absolutePath,
             relativePath: target.relativePath ?? target.absolutePath,
@@ -136,12 +136,18 @@ export function createMarkdownLinkAction(
           {
             preview: true,
             targetGroupId: get().activeGroupIdByWorktree?.[ctx.worktreeId],
-            recordReplacedPreview: true
+            recordReplacedPreview: true,
+            requireSelectionForResult: line !== undefined
           }
         )
         if (line !== undefined) {
-          const fileId = getOpenedEditFileIdAfterOpen(get(), target.absolutePath, ctx.worktreeId)
-          scheduleEditorLineReveal(get, target.absolutePath, line, column, fileId)
+          const fileId =
+            typeof opened === 'string'
+              ? getOpenedEditFileIdAfterOpen(get(), target.absolutePath, ctx.worktreeId)
+              : await opened
+          if (fileId) {
+            scheduleEditorLineReveal(get, target.absolutePath, line, column, fileId)
+          }
         }
         return
       }
@@ -167,7 +173,7 @@ export function createMarkdownLinkAction(
         return
       }
 
-      get().openFile(
+      const opened = get().openFile(
         {
           filePath: absolutePath,
           relativePath,
@@ -179,12 +185,19 @@ export function createMarkdownLinkAction(
         {
           preview: true,
           targetGroupId: get().activeGroupIdByWorktree?.[ctx.worktreeId],
-          recordReplacedPreview: true
+          recordReplacedPreview: true,
+          requireSelectionForResult: line !== undefined
         }
       )
 
       if (line !== undefined) {
-        const fileId = getOpenedEditFileIdAfterOpen(get(), absolutePath, ctx.worktreeId)
+        const fileId =
+          typeof opened === 'string'
+            ? getOpenedEditFileIdAfterOpen(get(), absolutePath, ctx.worktreeId)
+            : await opened
+        if (!fileId) {
+          return
+        }
         // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
         get().setMarkdownViewMode(fileId, 'source')
         scheduleEditorLineReveal(get, absolutePath, line, column, fileId)

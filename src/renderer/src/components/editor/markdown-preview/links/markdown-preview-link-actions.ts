@@ -241,20 +241,29 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   if (lineTarget) {
-    openFile({
-      filePath: absolutePath,
-      relativePath,
-      worktreeId: targetWorktree.id,
-      runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
-      language,
-      mode: 'edit'
-    })
-    const openedState = useAppStore.getState()
-    const targetFileId = findMarkdownPreviewOpenedEditFileId(
-      openedState.openFiles,
-      openedState.activeFileIdByWorktree,
-      { filePath: absolutePath, worktreeId: targetWorktree.id }
+    const opened = openFile(
+      {
+        filePath: absolutePath,
+        relativePath,
+        worktreeId: targetWorktree.id,
+        runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
+        language,
+        mode: 'edit'
+      },
+      { requireSelectionForResult: true }
     )
+    const openedState = useAppStore.getState()
+    const targetFileId =
+      typeof opened === 'string'
+        ? findMarkdownPreviewOpenedEditFileId(
+            openedState.openFiles,
+            openedState.activeFileIdByWorktree,
+            { filePath: absolutePath, worktreeId: targetWorktree.id }
+          )
+        : await opened
+    if (!targetFileId) {
+      return
+    }
     if (language === 'markdown') {
       setMarkdownViewMode(targetFileId, 'source')
     }

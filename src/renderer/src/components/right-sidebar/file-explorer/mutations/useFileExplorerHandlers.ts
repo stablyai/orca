@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type React from 'react'
 import type { RefObject } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
@@ -30,8 +30,8 @@ type UseFileExplorerHandlersParams = {
       suppressActiveRuntimeFallback?: boolean
       focusEditor?: boolean
     }
-  ) => void
-  makePreviewFilePermanent: (filePath: string) => void
+  ) => string | Promise<string | undefined>
+  makePreviewFilePermanent: (fileId: string) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   canToggleDirectories?: boolean
   loadDir: (
@@ -51,20 +51,18 @@ type UseFileExplorerHandlersReturn = {
   handleWheelCapture: (e: React.WheelEvent<HTMLDivElement>) => void
 }
 
-type OpenFileParams = Parameters<UseFileExplorerHandlersParams['openFile']>[0]
-type OpenFileOptions = Parameters<UseFileExplorerHandlersParams['openFile']>[1]
-
 export async function activateFileExplorerNode(args: {
   node: TreeNode
   activeWorktreeId: string | null
   runtimeEnvironmentId?: string | null
-  openFile: (params: OpenFileParams, options?: OpenFileOptions) => void
+  openFile: UseFileExplorerHandlersParams['openFile']
   toggleDir: (worktreeId: string, dirPath: string) => void
   canToggleDirectories?: boolean
   loadDir: UseFileExplorerHandlersParams['loadDir']
   statPath: UseFileExplorerHandlersParams['statPath']
   markPathAsDirectory: (path: string) => void
   setSelectedPath: (path: string) => void
+  preview?: boolean
 }): Promise<void> {
   const {
     node,
@@ -99,6 +97,9 @@ export async function activateFileExplorerNode(args: {
     }
     escapesWorktree = target?.escapesWorktree === true
     if (target?.isDirectory) {
+      if (args.preview === false) {
+        return
+      }
       // A user's expand may start a stopped WSL distro.
       const loadedAsDirectory = await loadDir(node.path, node.depth, {
         force: true,
@@ -140,7 +141,7 @@ export async function activateFileExplorerNode(args: {
       mode: 'edit'
     },
     {
-      preview: true,
+      preview: args.preview ?? true,
       // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
       focusEditor: true,
       // Suppress runtime fallback for explicit local opens.
@@ -162,19 +163,42 @@ export function useFileExplorerHandlers({
   setSelectedPath,
   scrollRef
 }: UseFileExplorerHandlersParams): UseFileExplorerHandlersReturn {
-  const handleClick = useCallback(
-    (node: TreeNode) => {
+  const lastClick = useRef<{
+    worktreeId: string | null
+    path: string
+    fileId?: string
+  } | null>(null)
+  const openNode = useCallback(
+    (node: TreeNode, preview: boolean) => {
+      const click: NonNullable<typeof lastClick.current> = {
+        worktreeId: activeWorktreeId,
+        path: node.path
+      }
+      if (preview) {
+        lastClick.current = click
+      }
       void activateFileExplorerNode({
         node,
         activeWorktreeId,
         runtimeEnvironmentId,
-        openFile,
+        openFile: (file, options) => {
+          const opened = openFile(file, options)
+          if (typeof opened === 'string') {
+            click.fileId = opened
+          } else if (preview) {
+            void opened.then((fileId) => {
+              click.fileId = fileId
+            })
+          }
+          return opened
+        },
         toggleDir,
         canToggleDirectories,
         loadDir,
         statPath,
         markPathAsDirectory,
-        setSelectedPath
+        setSelectedPath,
+        preview
       })
     },
     [
@@ -190,14 +214,20 @@ export function useFileExplorerHandlers({
     ]
   )
 
+  const handleClick = useCallback((node: TreeNode) => openNode(node, true), [openNode])
   const handleDoubleClick = useCallback(
     (node: TreeNode) => {
       if (!activeWorktreeId || node.isDirectory) {
         return
       }
-      makePreviewFilePermanent(node.path)
+      const click = lastClick.current
+      if (click?.worktreeId === activeWorktreeId && click.path === node.path && click.fileId) {
+        makePreviewFilePermanent(click.fileId)
+      } else {
+        openNode(node, false)
+      }
     },
-    [activeWorktreeId, makePreviewFilePermanent]
+    [activeWorktreeId, makePreviewFilePermanent, openNode]
   )
 
   const handleWheelCapture = useCallback(
