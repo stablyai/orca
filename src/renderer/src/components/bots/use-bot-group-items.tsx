@@ -19,6 +19,8 @@ import type { BotHostReadState } from './use-bot-host-read'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark } from './items/use-bot-items-seen-mark'
+import { botItemLiveDot, useBotItemLiveDotVersion } from './items/bot-item-live-dot'
+import { recomputeOn } from '@/lib/recompute-on'
 import {
   useBotItemsShownList,
   type BotItemsClosedPage,
@@ -207,6 +209,8 @@ export type BotGroupItems = {
   /** The open item's bot; null for an item no read holds yet. */
   botOfUid: (uid: string) => Bot | null
   seenOf: (item: BotItem) => string
+  /** A live Needs you row's dot as its member's read state is now; null where it keeps the mark it opened with. */
+  liveDotOf: (item: BotItem) => boolean | null
   /** Whole-member counts, unfiltered: the header and the tab badge. */
   needsYou: number
   working: number
@@ -252,6 +256,21 @@ export function useBotGroupItems(
   const seenOf = useCallback(
     (item: BotItem): string => seenIndexOf(shownReads).get(item.owner.botId) ?? '',
     [shownReads]
+  )
+  // Each member's live dot, by its cursor now and its marks with this window's sends over them.
+  const liveVersion = useBotItemLiveDotVersion()
+  const liveDotOf = useMemo(
+    () =>
+      recomputeOn([liveVersion], () => {
+        const dots = new Map(
+          shownReads.map((read) => [
+            read.bot.id,
+            botItemLiveDot(read.bot, read.list.read?.seenEventId)
+          ])
+        )
+        return (item: BotItem): boolean | null => dots.get(item.owner.botId)?.(item) ?? null
+      }),
+    [shownReads, liveVersion]
   )
   const ready =
     shownReads.length === members.filter((bot) => filter.botIds?.includes(bot.id) ?? true).length &&
@@ -362,6 +381,7 @@ export function useBotGroupItems(
       return botByUid.get(uid) ?? (owner ? (botById.get(owner) ?? null) : null)
     },
     seenOf,
+    liveDotOf,
     needsYou: reads.reduce((sum, read) => sum + read.needsYou, 0),
     working: reads.reduce((sum, read) => sum + read.working, 0),
     next,

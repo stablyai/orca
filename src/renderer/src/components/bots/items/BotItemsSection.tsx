@@ -141,6 +141,7 @@ export function BotItemsSection({
         bot={bot}
         groups={groups}
         seenEventId={seenEventId ?? ''}
+        listSeenEventId={read?.seenEventId ?? null}
         closedTotal={list.closedTotal}
         onMoreClosed={list.loadMoreClosed}
         staleDays={staleDays}

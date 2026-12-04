@@ -223,6 +223,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                 foldKey: `group:${group.id}`,
                 botOf: merged.botOf,
                 seenOf: merged.seenOf,
+                liveDotOf: merged.liveDotOf,
                 needBot: merged.needBot,
                 placeOf,
                 placed

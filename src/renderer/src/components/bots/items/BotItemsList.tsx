@@ -42,6 +42,7 @@ import {
   type BotItemsViewport
 } from './bot-items-viewport'
 import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items-list-owner'
+import { useBotItemLiveDot } from './bot-item-live-dot'
 
 export type { BotItemsListMembers }
 
@@ -53,8 +54,10 @@ export type BotItemsListProps = {
   /** The bot whose items these are, or a group's members. */
   bot: Bot | BotItemsListMembers
   groups: BotItemGroups
-  /** One bot's seen mark; a group's list reads its members'. */
+  /** One bot's seen mark as the list opened; a group's list reads its members'. */
   seenEventId: string
+  /** One bot's item list read's own mark, which its live Needs you dots read with the bot's cursor now. */
+  listSeenEventId?: string | null
   /** Closed items on the host, past what is loaded; Show more reads them. */
   closedTotal: number
   onMoreClosed: (() => Promise<unknown>) | null
@@ -79,7 +82,8 @@ const NO_ASKS: BotNeedsYouAsks = { needs: [], stoppedForSignIn: [], itemOf: () =
 
 export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const { groups, onOpen, scroller: panelScroller } = props
-  const owner = listOwner(props.bot, props.seenEventId, props.personMark)
+  const liveDot = useBotItemLiveDot('botOf' in props.bot ? null : props.bot, props.listSeenEventId)
+  const owner = listOwner(props.bot, props.seenEventId, props.personMark, liveDot)
   const { botOf } = owner
   const t = useTranslate()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -288,7 +292,11 @@ function BotItemGroup({
       stale={id === 'stale'}
       snoozed={id === 'snoozed'}
       snoozing={snoozing}
-      unseen={isBotItemUnseen(item, owner.seenOf(item))}
+      // A live Needs you row follows its bot's read state; the rest keep the mark the list opened with.
+      unseen={
+        (id === 'needs_you' ? owner.liveDotOf?.(item) : null) ??
+        isBotItemUnseen(item, owner.seenOf(item))
+      }
       selected={selected.has(item.uid)}
       selecting={selected.size > 0}
       now={now}
