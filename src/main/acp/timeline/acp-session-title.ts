@@ -6,15 +6,13 @@ export type AcpSessionTitleStore = {
   set: (key: string, title: string) => void
 }
 
-/** Tracks the latest normalized title per main ACP provider session so turn-end resends and
- *  title-less in-process reattaches do not overwrite an Orca rename, while genuine title changes
- *  propagate. */
+/** Tracks the latest normalized title per main ACP provider session locally, seeded from an
+ *  optional bounded store across in-process reattaches so cache eviction cannot cause a live
+ *  session's duplicate turn-end snapshot to overwrite an Orca rename. */
 export class AcpSessionTitleTracker {
-  private readonly lastObserved: AcpSessionTitleStore
+  private readonly local = new Map<string, string>()
 
-  constructor(store: AcpSessionTitleStore = new Map<string, string>()) {
-    this.lastObserved = store
-  }
+  constructor(private readonly shared?: AcpSessionTitleStore) {}
 
   observe(
     providerSessionId: string,
@@ -28,11 +26,12 @@ export class AcpSessionTitleTracker {
     if (normalized === null) {
       return null
     }
-    if (!options.live || normalized === this.lastObserved.get(providerSessionId)) {
-      this.lastObserved.set(providerSessionId, normalized)
+    const previous = this.local.get(providerSessionId) ?? this.shared?.get(providerSessionId)
+    this.local.set(providerSessionId, normalized)
+    this.shared?.set(providerSessionId, normalized)
+    if (!options.live || normalized === previous) {
       return null
     }
-    this.lastObserved.set(providerSessionId, normalized)
     return normalized
   }
 }

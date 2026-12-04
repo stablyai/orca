@@ -12,6 +12,7 @@ import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fi
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
+import { AcpSessionTitleTracker } from '../timeline/acp-session-title'
 
 const MAIN_SESSION = 'acp-main-session'
 const CHILD_SESSION = 'acp-child-session'
@@ -227,5 +228,35 @@ describe('ACP session_info_update title sync', () => {
         { sessionId: HOST_TEST_SESSION, name: 'Renamed After Reload' }
       ])
     })
+  })
+
+  it('keeps an active session title baseline even after the shared reattach cache evicts it', () => {
+    const shared = new Map<string, string>()
+    const tracker = new AcpSessionTitleTracker(shared)
+
+    expect(
+      tracker.observe(
+        MAIN_SESSION,
+        { sessionUpdate: 'session_info_update', title: 'Original Title' },
+        { live: true }
+      )
+    ).toBe('Original Title')
+
+    shared.clear()
+
+    expect(
+      tracker.observe(
+        MAIN_SESSION,
+        { sessionUpdate: 'session_info_update', title: 'Original Title' },
+        { live: true }
+      )
+    ).toBeNull()
+    expect(
+      tracker.observe(
+        MAIN_SESSION,
+        { sessionUpdate: 'session_info_update', title: 'Updated Title' },
+        { live: true }
+      )
+    ).toBe('Updated Title')
   })
 })
