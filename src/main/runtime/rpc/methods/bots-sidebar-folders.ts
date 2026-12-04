@@ -95,6 +95,7 @@ export const BOT_SIDEBAR_FOLDER_METHODS = [
   defineMethod({
     name: 'bots.folders.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) => ({
       botSidebarFolders: readRuntimeBotSidebarFolders(runtime)
@@ -103,6 +104,7 @@ export const BOT_SIDEBAR_FOLDER_METHODS = [
   defineMethod({
     name: 'bots.folders.create',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSidebarFolderCreateParams,
     handler: (params, { runtime }) => {
       const current = readRuntimeBotSidebarFolders(runtime)
@@ -128,6 +130,7 @@ export const BOT_SIDEBAR_FOLDER_METHODS = [
   defineMethod({
     name: 'bots.folders.rename',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSidebarFolderRenameParams,
     handler: (params, { runtime }) => {
       const current = readRuntimeBotSidebarFolders(runtime)
@@ -145,6 +148,7 @@ export const BOT_SIDEBAR_FOLDER_METHODS = [
   defineMethod({
     name: 'bots.folders.move',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSidebarFolderMoveParams,
     handler: (params, { runtime }) => {
       const current = readRuntimeBotSidebarFolders(runtime)
@@ -165,6 +169,7 @@ export const BOT_SIDEBAR_FOLDER_METHODS = [
   defineMethod({
     name: 'bots.folders.delete',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSidebarFolderDeleteParams,
     handler: (params, { runtime }) => {
       const current = readRuntimeBotSidebarFolders(runtime)
@@ -179,6 +184,7 @@ export const BOT_SIDEBAR_FOLDER_METHODS = [
   defineMethod({
     name: 'bots.folders.place',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSidebarFolderPlaceParams,
     handler: (params, { runtime }) => {
       const current = readRuntimeBotSidebarFolders(runtime)
@@ -200,6 +206,7 @@ export const BOT_SIDEBAR_FOLDER_METHODS = [
   defineMethod({
     name: 'bots.groups.move',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSidebarGroupMoveParams,
     handler: (params, { runtime }) => {
       const current = readRuntimeBotSidebarFolders(runtime)

@@ -2,7 +2,7 @@ import { useAppStore } from '@/store'
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { readBotHostIds } from '@/lib/bot-catalog-snapshot'
+import { readBotHostIds, readBots } from '@/lib/bot-catalog-snapshot'
 import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
 import { getBotHomes } from '../../../../shared/bots/bot-homes'
 import {
@@ -66,7 +66,7 @@ export function unfoldBotSidebarEntry(
     return
   }
 
-  const homes = withKeptBotHomes(selectFolderWorkspaces(state) ?? [], readBotHostIds())
+  const homes = withKeptBotHomes(selectFolderWorkspaces(state) ?? [], readBotHostIds(), readBots())
   const groupRows = getBotHomes(readBotGroups(), homes).map(({ bot }) => bot)
   const isGroup = groupRows.some((group) => botSidebarEntryKey(group) === entryKey)
   const containingGroup = isGroup

@@ -2,7 +2,7 @@ import type { StartupActions } from '../app-shell/startup/startup-actions-select
 import { useAppStore } from '../store'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { purgeHydratedWorktrees } from '../store/slices/worktrees/listing/hydrated-worktree-purge'
-import { listNonRuntimeReposAddedSince } from '../store/slices/worktrees/listing/added-repo-worktree-listing'
+import { refreshChangedNonRuntimeRepoWorktrees } from '../store/slices/worktrees/listing/changed-repo-worktree-listing'
 import type { WorktreeRefreshResult } from '../store/slices/worktrees/listing/worktree-refresh-result'
 import { timeRendererStartupStep } from './startup-diagnostics'
 
@@ -81,8 +81,8 @@ export async function refreshStartupWorktrees(
   } finally {
     if (!isCancelled()) {
       useAppStore.setState({ startupWorktreeRefreshCompleted: true })
-      // A project added after the scan read its list (e.g. by the CLI) has no rows yet.
-      listNonRuntimeReposAddedSince(useAppStore.getState(), scanRepos)
+      // Catch projects added or changed since the scan read its list.
+      refreshChangedNonRuntimeRepoWorktrees(useAppStore.getState(), scanRepos)
     }
   }
   if (!isCancelled()) {

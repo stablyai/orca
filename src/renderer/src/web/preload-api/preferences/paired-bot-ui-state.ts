@@ -1,7 +1,19 @@
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import { isPairingLocalCollapsedGroup } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
+import type { PreloadApi } from '../../../../../preload/api-types'
+import {
+  isPairingLocalCollapsedGroup,
+  omitPairingLocalUiFields,
+  sharedCollapsedGroups
+} from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 
-type BotUiKey = 'hideBotCreatedWorkspaces' | 'botSidebarView' | 'botSidebarFolders' | 'botChatFolds'
+type BotUiKey =
+  | 'hideBotCreatedWorkspaces'
+  | 'botSidebarView'
+  | 'botSidebarFolders'
+  | 'botsVisibleHostIds'
+  | 'botChatFolds'
+  | 'botItemActivityMarks'
+  | 'activityMarkSeeds'
 type BotUiState = { [K in BotUiKey]: PersistedUIState[K] }
 
 /** The Bots section's view stays this device's own when a paired host's UI state merges in. */
@@ -10,14 +22,33 @@ export function pinnedBotUiState(local: PersistedUIState): BotUiState {
     hideBotCreatedWorkspaces: local.hideBotCreatedWorkspaces,
     botSidebarView: local.botSidebarView,
     botSidebarFolders: local.botSidebarFolders,
-    botChatFolds: local.botChatFolds
+    botsVisibleHostIds: local.botsVisibleHostIds,
+    botChatFolds: local.botChatFolds,
+    botItemActivityMarks: local.botItemActivityMarks,
+    activityMarkSeeds: local.activityMarkSeeds
   }
 }
 
-export function onlyBotSidebarFoldsChanged(
-  previous: readonly string[],
-  next: readonly string[]
-): boolean {
+export function pairedHostUiUpdates(
+  updates: Parameters<PreloadApi['ui']['set']>[0],
+  previousFolds?: readonly string[]
+) {
+  const hostUpdates = omitPairingLocalUiFields(updates)
+  if (updates.collapsedGroups) {
+    if (
+      previousFolds &&
+      updates.groupBy === undefined &&
+      onlyBotSidebarFoldsChanged(previousFolds, updates.collapsedGroups)
+    ) {
+      delete hostUpdates.collapsedGroups
+    } else {
+      hostUpdates.collapsedGroups = sharedCollapsedGroups(updates.collapsedGroups)
+    }
+  }
+  return hostUpdates
+}
+
+function onlyBotSidebarFoldsChanged(previous: readonly string[], next: readonly string[]): boolean {
   const previousKeys = new Set(previous)
   const nextKeys = new Set(next)
   const changed = [

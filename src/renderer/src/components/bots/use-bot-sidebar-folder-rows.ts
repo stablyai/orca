@@ -5,14 +5,18 @@ import {
   getProjectGroupHeaderDragBucketKey,
   type ProjectGroupHeaderDragItem
 } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
+import type { Bot } from '../../../../shared/bot-types'
+import type { BotPreviewFacts } from '../../../../shared/bots/bot-collapsed-preview'
 import { getBotSidebarFolderGroupKey } from '../../../../shared/bots/bot-sidebar-folders'
 import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-group-parents'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { groupMemberKeys } from './bot-group-members-dialog-roster'
+import { summarizeBotSidebarFolders } from './bot-sidebar-folder-summary'
 import {
   botSidebarFolderRowId,
   buildBotSidebarFolderRows,
+  getBotSidebarGroupEndIndices,
   getBotSidebarMemberships
 } from '../../../../shared/bots/bot-sidebar-folder-rows'
 
@@ -21,10 +25,17 @@ type SortableEntry = { id: string } & (
   | { kind: 'group'; group: { sidebarOrder?: number } }
 )
 
-export function useBotSidebarFolderRows<Entry extends SortableEntry>(
-  entries: readonly Entry[],
+export function useBotSidebarFolderRows<Entry extends SortableEntry>({
+  entries,
+  groups,
+  bots,
+  facts
+}: {
+  entries: readonly Entry[]
   groups: readonly BotGroup[]
-) {
+  bots: readonly Bot[]
+  facts: readonly (BotPreviewFacts & { bot: Bot })[]
+}) {
   const { folders, placements, groupParents } = useAppStore((s) => s.botSidebarFolders)
   const groupIds = useMemo(() => groups.map(botSidebarEntryKey), [groups])
   const folderFoldKeys = useMemo(
@@ -53,6 +64,24 @@ export function useBotSidebarFolderRows<Entry extends SortableEntry>(
     () => getBotSidebarMemberships(memberKeysByGroup),
     [memberKeysByGroup]
   )
+  const membersByGroup = useMemo(() => {
+    const byKey = new Map(bots.map((bot) => [botSidebarEntryKey(bot), bot]))
+    return new Map(
+      [...memberKeysByGroup].map(([groupId, keys]) => [
+        groupId,
+        keys.flatMap((key) => byKey.get(key) ?? [])
+      ])
+    )
+  }, [bots, memberKeysByGroup])
+  const folderSummaries = useMemo(
+    () =>
+      summarizeBotSidebarFolders(
+        folders,
+        placements,
+        new Map(facts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
+      ),
+    [folders, placements, facts]
+  )
   const treeRows = useMemo(() => {
     const folded = new Set(foldedKeys)
     return buildBotSidebarFolderRows({
@@ -65,6 +94,7 @@ export function useBotSidebarFolderRows<Entry extends SortableEntry>(
       isGroupExpanded: (groupId) => !folded.has(getBotSidebarGroupFoldKey(groupId))
     })
   }, [entries, folders, placements, groupParents, groupsByMember, foldedKeys])
+  const groupEndIndices = useMemo(() => getBotSidebarGroupEndIndices(treeRows), [treeRows])
 
   const { botIdsByBucket, dragItemById } = useMemo(() => {
     const buckets = new Map<string, string[]>()
@@ -91,8 +121,10 @@ export function useBotSidebarFolderRows<Entry extends SortableEntry>(
     treeRows,
     botIdsByBucket,
     dragItemById,
-    memberKeysByGroup,
+    membersByGroup,
     groupsByMember,
+    folderSummaries,
+    groupEndIndices,
     hasFolders: folders.length > 0
   }
 }

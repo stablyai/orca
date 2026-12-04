@@ -12,11 +12,16 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  getActiveSidebarWorkspaceId
+} from '../../../../shared/workspace/identity/workspace-scope'
 import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import type { BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotSidebarTreeEntry } from './BotSidebarTreeEntry'
+import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
+import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
@@ -31,7 +36,10 @@ import {
   LazyNewBotDialog
 } from './lazy-bot-dialogs'
 import { BotCollapsedPreview, useBotPreviewFacts } from './BotCollapsedPreview'
-import { summarizeBotPreview } from '../../../../shared/bots/bot-collapsed-preview'
+import {
+  botPreviewSignal,
+  summarizeBotPreview
+} from '../../../../shared/bots/bot-collapsed-preview'
 import { BotSidebarSearchButton, BotSidebarSearchHost } from './BotSidebarSearch'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
@@ -40,10 +48,8 @@ import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
-import { getBotSidebarGroupEndIndices } from '../../../../shared/bots/bot-sidebar-folder-rows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { BotFolderDialogs, type BotFolderDialogState } from './BotFolderDialogs'
-import { summarizeBotSidebarFolders } from './bot-sidebar-folder-summary'
 import { BotGroupMoveDialog } from './BotGroupMoveDialog'
 import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-group-parents'
 import { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
@@ -59,6 +65,7 @@ export function SidebarBotsSection({
   reorderable?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasRequests = useSharedBotRequests().length > 0
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
@@ -71,7 +78,6 @@ export function SidebarBotsSection({
   )
   const groups = useBotGroups()
   const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
-  const botSidebarFolders = useAppStore((s) => s.botSidebarFolders)
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
   const activeGroup = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group : undefined
   const activeGroupId = activeGroup ? botSidebarEntryKey(activeGroup) : null
@@ -99,30 +105,54 @@ export function SidebarBotsSection({
     [bots, groups, folderWorkspaces]
   )
   // Compute home & worker statuses once and share across sorting and folded preview.
-  const savedHomes = useMemo(() => savedEntries.map((entry) => entry.home), [savedEntries])
-  const savedHomeWorkers = useBotHomeWorkers(savedHomes)
+  const savedHomeWorkers = useBotHomeWorkers(savedEntries)
   const homeWorkersByHostIdentity = useMemo(
     () =>
       new Map(
-        savedHomes.map((home, index) => [
+        savedEntries.map(({ home }, index) => [
           getFolderWorkspaceHostIdentity(home),
           savedHomeWorkers[index]!
         ])
       ),
-    [savedHomes, savedHomeWorkers]
+    [savedEntries, savedHomeWorkers]
   )
-  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers)
-  const { treeRows, botIdsByBucket, dragItemById, memberKeysByGroup, groupsByMember, hasFolders } =
-    useBotSidebarFolderRows(entries, groups)
-  const membersByGroup = useMemo(() => {
-    const byKey = new Map(bots.map((bot) => [botSidebarEntryKey(bot), bot]))
-    return new Map(
-      [...memberKeysByGroup].map(([groupId, keys]) => [
-        groupId,
-        keys.flatMap((key) => byKey.get(key) ?? [])
-      ])
-    )
-  }, [bots, memberKeysByGroup])
+  const savedRows = useMemo(
+    () => savedEntries.flatMap((entry) => (entry.kind === 'bot' ? [entry] : [])),
+    [savedEntries]
+  )
+  const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
+  // Hide sleeping bots keeps the open bot, as the projects' Hide sleeping keeps the open workspace.
+  const asleepIds = useMemo(
+    () =>
+      new Set(
+        savedFacts
+          .filter(
+            (fact) =>
+              botPreviewSignal(fact) === null &&
+              activeWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
+              !homeWorkersByHostIdentity
+                .get(getFolderWorkspaceHostIdentity(fact.home))
+                ?.workers.some((worker) => worker.id === activeWorkspaceId)
+          )
+          .map((fact) => botSidebarEntryKey(fact.bot))
+      ),
+    [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
+  )
+  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
+  const facts = useMemo(() => {
+    const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
+    return entries.flatMap((entry) => factById.get(entry.id) ?? [])
+  }, [savedFacts, entries])
+  const {
+    treeRows,
+    botIdsByBucket,
+    dragItemById,
+    membersByGroup,
+    groupsByMember,
+    hasFolders,
+    folderSummaries,
+    groupEndIndices
+  } = useBotSidebarFolderRows({ entries, groups, bots, facts })
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
@@ -130,10 +160,6 @@ export function SidebarBotsSection({
   const searchOpen = search.open
   // Only the saved order can be dragged, as for workspaces.
   const draggable = useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen
-  const rows = useMemo(
-    () => entries.flatMap((entry) => (entry.kind === 'bot' ? [entry] : [])),
-    [entries]
-  )
   const hasEntries = savedEntries.length > 0
   const cardHidden = useAppStore((s) => s.settings?.botsOnboardingCardHidden === true)
   // Folds even while empty, so the onboarding card can be put away. A fold landing mid-search
@@ -144,20 +170,6 @@ export function SidebarBotsSection({
     setNewMenuOpen(false)
   }
   const collapseAll = useBotCollapseAll(entries, savedEntries)
-  const facts = useBotPreviewFacts(rows, homeWorkersByHostIdentity)
-  const factsByEntryKey = useMemo(
-    () => new Map(rows.map((row, index) => [botSidebarEntryKey(row.bot), facts[index]!])),
-    [rows, facts]
-  )
-  const folderSummaries = useMemo(
-    () =>
-      summarizeBotSidebarFolders(
-        botSidebarFolders.folders,
-        botSidebarFolders.placements,
-        factsByEntryKey
-      ),
-    [botSidebarFolders.folders, botSidebarFolders.placements, factsByEntryKey]
-  )
   const preview = summarizeBotPreview(facts)
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
@@ -180,7 +192,6 @@ export function SidebarBotsSection({
     },
     [entries]
   )
-  const groupEndIndices = useMemo(() => getBotSidebarGroupEndIndices(treeRows), [treeRows])
   // The virtual list lays out descendants separately, so keep branches in place until the drop.
   const drag = useProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
@@ -261,7 +272,7 @@ export function SidebarBotsSection({
                   onToggle={search.toggleOpen}
                 />
               ) : null}
-              {hasEntries ? <BotSidebarOptionsMenu /> : null}
+              {hasEntries ? <BotSidebarOptionsMenu entries={savedEntries} /> : null}
               <BotSidebarNewMenu
                 open={newMenuOpen}
                 onOpenChange={setNewMenuOpen}
@@ -293,22 +304,22 @@ export function SidebarBotsSection({
             data-bot-sidebar-list=""
             className={cn(
               'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
-              treeRows.length > 0 && 'pb-1 px-1',
+              (treeRows.length > 0 || hasRequests) && 'pb-1 px-1',
               collapsed && 'hidden'
             )}
           >
+            {/* Shares offered to this account sit first, where each agent will join the list. */}
+            {collapsed ? null : <SharedBotRequestRows />}
             {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
-            {savedEntries.length > 0 && treeRows.length === 0 ? (
-              collapsed ? null : (
-                <div className="px-4 text-xs text-muted-foreground">
-                  {t('bots.options.allHidden', 'All bots are paused and hidden.')}
-                </div>
-              )
+            {collapsed ? null : savedEntries.length > 0 && treeRows.length === 0 ? (
+              <div className="px-4 text-xs text-muted-foreground">
+                {t('bots.options.noneMatch', 'No bots match these filters.')}
+              </div>
             ) : treeRows.length === 0 ? (
-              collapsed || cardHidden ? null : (
+              hasRequests || cardHidden ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
-            ) : collapsed ? null : (
+            ) : (
               <>
                 <BotSidebarVirtualRows
                   entries={treeRows}

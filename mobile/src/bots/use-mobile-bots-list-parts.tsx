@@ -148,8 +148,8 @@ export function useMobileBotsListParts(controller: HostScreenController) {
         isReadOnly={isReadOnly}
         divider={view.botDivider === true}
         treeDepth={view.botTreeDepth ?? 0}
-        onPress={() => groupEditor.open(groupFacts.group)}
-        onLongPress={() => groupEditor.showActions(groupFacts.group)}
+        onPress={() => groupEditor.open(groupFacts.group, groupFacts.host?.id)}
+        onLongPress={() => groupEditor.showActions(groupFacts.group, groupFacts.host?.id)}
       />
     ) : null
   }

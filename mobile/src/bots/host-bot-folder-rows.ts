@@ -81,16 +81,15 @@ export function buildMobileBotEntryRows(args: {
     for (const bot of listing.bots) {
       botsByKey.set(`${listing.hostId}/${bot.id}`, bot)
     }
-    if (listing.hostId !== LOCAL_EXECUTION_HOST_ID) {
-      continue
-    }
     for (const group of listing.groups ?? []) {
       const groupKey = `${listing.hostId}/${group.id}`
       groupsByKey.set(groupKey, group)
-      memberKeysByGroup.set(
-        groupKey,
-        group.members.map((member) => `${listing.hostId}/${member.botId}`)
-      )
+      if (listing.hostId === LOCAL_EXECUTION_HOST_ID) {
+        memberKeysByGroup.set(
+          groupKey,
+          group.members.map((member) => `${listing.hostId}/${member.botId}`)
+        )
+      }
     }
   }
   const entries = arranged.flatMap((home): ProjectedSidebarEntry[] => {

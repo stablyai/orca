@@ -30,6 +30,7 @@ import type { UISliceCore } from './ui-slice-contract-core'
 import type { BotSidebarFolderState } from '../../../../../shared/bots/bot-sidebar-folders'
 import type { BotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
 import type { BotChatFold } from '../../../../../shared/bots/bot-chat-tree'
+import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
 
 export type UISlicePreferences = {
   gitGraphFiltersByWorktree?: PersistedUIState['gitGraphFiltersByWorktree']
@@ -68,11 +69,21 @@ export type UISlicePreferences = {
   setBotSidebarView: (patch: Partial<BotSidebarView>) => void
   botSidebarFolders: BotSidebarFolderState
   setBotSidebarFolders: (state: BotSidebarFolderState) => void
+  /** The Bots section's host filter, this client's own; null lists every host's bots. */
+  botsVisibleHostIds: VisibleWorkspaceHostIds
+  setBotsVisibleHostIds: (ids: VisibleWorkspaceHostIds) => void
   botChatFolds: Record<string, BotChatFold>
   /** A chat's manual fold, shared by Activity and the sidebar; undefined while it folds by default. */
   botChatFold: (hostId: string, botId: string, chatId: string) => BotChatFold | undefined
   /** Null clears the manual choice, so the chat folds by its default again. */
   setBotChatFold: (hostId: string, botId: string, chatId: string, fold: BotChatFold | null) => void
+  /** Activity's marks on bots' Needs you items, keyed by `botItemActivityMarkKey`. */
+  botItemActivityMarks: Record<string, BotItemActivityMark>
+  /** Null deletes a mark; the rest replace theirs whole. */
+  applyBotItemActivityMarks: (patch: Record<string, BotItemActivityMark | null>) => void
+  /** What this device has sent its own marks to once (`activityMarkSeedKey`); only ever grows. */
+  activityMarkSeeds: readonly string[]
+  addActivityMarkSeed: (key: string) => void
   hideDetachedHeadWorkspaces: boolean
   setHideDetachedHeadWorkspaces: (v: boolean) => void
   hideWorkspacesFromOtherDevices: boolean
@@ -195,6 +206,9 @@ export type UISliceSurfaces = {
   /** Whether the floating workspace overlay is open; on screen only while the feature is enabled too. */
   floatingWorkspacePanelOpen: boolean
   setFloatingWorkspacePanelOpen: (open: boolean) => void
+  floatingWorkspaceEnabledForWindow: boolean
+  openFloatingWorkspaceForWindow: () => void
+  hideFloatingWorkspaceForWindow: () => void
 }
 
 export type UISlicePersistence = {

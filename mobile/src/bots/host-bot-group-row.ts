@@ -1,8 +1,15 @@
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import { botStatusNeedsAttention } from '../../../src/shared/bots/bot-collapsed-preview'
 import { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
 import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
+import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
+import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { hostBotActivityAt, mobileBotAvatarSource } from './host-bot-row-facts'
 import type { ListedBot } from './host-bots-operations'
 
 type AgentRow = NonNullable<Worktree['agents']>[number]
@@ -14,12 +21,64 @@ export function hostAgentsByPaneKey(rows: readonly Worktree[]): ReadonlyMap<stri
   )
 }
 
+/** Wraps each group with the execution host that listed it so `getBotHomes` matches its folder home. */
+export function listedHostBotGroups(
+  groups: readonly BotGroup[] | undefined,
+  hostId: ExecutionHostId
+) {
+  return (groups ?? []).map((group) => ({
+    group,
+    id: group.id,
+    hostId,
+    folderWorkspaceId: group.folderWorkspaceId,
+    sidebarOrder: group.sidebarOrder,
+    createdAt: group.createdAt
+  }))
+}
+
+/** O(1) lookup table for a listing's bots when building multiple group rows. */
+export function hostBotsById(bots: readonly ListedBot[]): ReadonlyMap<string, ListedBot> {
+  return new Map(bots.map((bot) => [bot.id, bot]))
+}
+
+/** Draws a group sidebar entry with its live and activity metadata for the Bots section. */
+export function drawHostBotGroupEntry(
+  input: Parameters<typeof hostBotGroupRow>[0] & {
+    homeRow: Worktree
+  }
+): {
+  hostKey: string
+  entry: { kind: 'group'; id: string; group: BotGroup }
+  items: WorkspaceListItem[]
+  live: boolean
+  activity: BotSidebarEntryActivity
+} {
+  const groupRow = hostBotGroupRow(input)
+  const dot = groupRow.view.botGroupFacts?.dot
+  return {
+    hostKey: `${input.hostId}/${input.group.id}`,
+    entry: { kind: 'group', id: input.group.id, group: input.group },
+    items: [groupRow],
+    live: !input.offline && (dot === 'working' || dot === 'permission'),
+    activity: {
+      asleep: Boolean(input.offline),
+      needsYou: !input.offline && botStatusNeedsAttention(getWorktreeDotStatus(input.homeRow)),
+      activityAt: Math.max(hostBotActivityAt([input.homeRow]), input.group.latest?.at ?? 0)
+    }
+  }
+}
+
 /** A group's row in the Bots list, drawn over its hidden home's row as the desktop draws the room. */
 export function hostBotGroupRow(input: {
   group: BotGroup
+  /** The host the room runs on, named on its row when it is a server rather than the paired computer. */
+  hostId: ExecutionHostId
+  hostLabel: string
+  /** The server's down word while offline; dims the row and hides live status. */
+  offline?: string
   drawnHome: WorkspaceListItem
   sectionListKey: string
-  bots: readonly ListedBot[]
+  bots: readonly ListedBot[] | ReadonlyMap<string, ListedBot>
   agentByPaneKey: ReadonlyMap<string, AgentRow>
 }): WorkspaceListItem {
   const { group, drawnHome } = input
@@ -31,6 +90,7 @@ export function hostBotGroupRow(input: {
       lineageDepth: 0,
       projectGroupDepth: 0,
       inFolderScanGroup: false,
+      ...(input.offline ? { dimmed: true as const } : {}),
       botGroupFacts: {
         group,
         members: botGroupMemberBots(group, input.bots).map((bot) => ({
@@ -38,7 +98,18 @@ export function hostBotGroupRow(input: {
           name: bot.name,
           avatar: mobileBotAvatarSource(bot)
         })),
-        dot: botGroupStatusOf(group, (paneKey) => input.agentByPaneKey.get(paneKey))
+        dot: input.offline
+          ? null
+          : botGroupStatusOf(group, (paneKey) => input.agentByPaneKey.get(paneKey)),
+        ...(input.hostId === LOCAL_EXECUTION_HOST_ID
+          ? {}
+          : {
+              host: {
+                id: input.hostId,
+                label: input.hostLabel,
+                ...(input.offline ? { word: input.offline } : {})
+              }
+            })
       }
     }
   }

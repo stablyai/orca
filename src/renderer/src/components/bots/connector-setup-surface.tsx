@@ -18,7 +18,8 @@ export function ConnectorSetupPill({
   done = false,
   stopLabel,
   onExpand,
-  onStop
+  onStop,
+  aboveWorkspace = false
 }: {
   connector: React.ComponentProps<typeof BotAppBrandLogo>['app']
   text: React.ReactNode
@@ -29,6 +30,7 @@ export function ConnectorSetupPill({
   stopLabel: string
   onExpand: () => void
   onStop: () => void
+  aboveWorkspace?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const textId = useId()
@@ -37,13 +39,23 @@ export function ConnectorSetupPill({
       role="status"
       aria-labelledby={textId}
       data-connector-setup-surface=""
-      className="fixed bottom-9 left-1/2 z-40 flex h-9 w-[min(372px,calc(100vw-24px))] -translate-x-1/2 items-center gap-1.5 rounded-xl border border-floating-border bg-popover pr-1 pl-0.5 text-[13px] text-popover-foreground shadow-floating"
+      className={cn(
+        'fixed bottom-9 left-1/2 flex h-9 w-[min(372px,calc(100vw-24px))] -translate-x-1/2 items-center gap-1.5 rounded-xl border border-floating-border bg-popover pr-1 pl-0.5 text-[13px] text-popover-foreground shadow-floating',
+        aboveWorkspace ? 'z-[47]' : 'z-40'
+      )}
     >
       <span aria-hidden className="relative shrink-0">
         <BotAppBrandLogo app={connector} />
         {badge ? <BotAppLogoBadge kind={badge} size="sm" /> : null}
       </span>
-      <p id={textId} className="ml-0.5 flex min-w-0 flex-1 font-medium whitespace-pre">
+      <p
+        id={textId}
+        className={cn(
+          'ml-0.5 min-w-0 flex-1 font-medium',
+          aboveWorkspace ? 'truncate' : 'flex whitespace-pre'
+        )}
+        title={aboveWorkspace && typeof text === 'string' ? text : undefined}
+      >
         {text}
       </p>
       <Button size="sm" variant="ghost" onClick={onExpand}>
@@ -90,6 +102,7 @@ export function ConnectorSetupDialog({
   service,
   botName,
   waiting,
+  pillAboveWorkspace = false,
   children
 }: {
   open: boolean
@@ -101,6 +114,7 @@ export function ConnectorSetupDialog({
   botName: string
   /** The page is still being waited on. */
   waiting: boolean
+  pillAboveWorkspace?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -124,6 +138,7 @@ export function ConnectorSetupDialog({
           })}
           onExpand={aside.comeBack}
           onStop={() => onOpenChange(false)}
+          aboveWorkspace={pillAboveWorkspace}
         />
       ) : null}
       {/* It ends on who signed in and who gets access: a trust decision. */}

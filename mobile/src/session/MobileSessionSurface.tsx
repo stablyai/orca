@@ -92,7 +92,6 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
         <View style={styles.kavInner}>
           <MobileSessionHeader
             controller={controller}
-            homeChatId={homeChatId ?? null}
             summaries={summaries}
             sidebar={sidebar}
             connectionIssue={connectionIssue}
