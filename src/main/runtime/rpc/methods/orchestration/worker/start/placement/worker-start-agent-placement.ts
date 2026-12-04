@@ -283,6 +283,7 @@ function workerSurfaceFactory(
         agent,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         taskId: args.taskId,
+        dispatchId: args.dispatchId,
         effects: args.effects
       })
       onTerminalCreation(terminal)

@@ -4,14 +4,17 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { pluginHookWanted, runPluginHook } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import type { AgentLaunchAttribution } from '../../../../shared/worktree/creation/launch-types'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { launchSourceSchema } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
 
-type AgentSpawnArgs = {
+type AgentSpawnArgs = AgentLaunchAttribution & {
   launchAgent?: TuiAgent
   command?: string
   env?: Record<string, string>
   worktreeId?: string
   preAllocatedHandle?: string
+  telemetry?: { launch_source?: unknown }
   spawnIntent?: unknown
   resumeOrigin?: unknown
   resumeProviderSession?: unknown
@@ -24,7 +27,8 @@ type AgentSpawnArgs = {
  */
 export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   args: Args,
-  runtime: { ensureStructuredAgentSessionHost(): Promise<void> } | undefined
+  runtime: { ensureStructuredAgentSessionHost(): Promise<void> } | undefined,
+  fallbackSource: 'user' | 'unknown' = 'unknown'
 ): Promise<Args> {
   const { launchAgent, command } = args
   if (
@@ -38,11 +42,19 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
     return args
   }
   const kind = args.worktreeId ? workspaceKindForWorktreeId(args.worktreeId) : null
+  const launchSource = hookLaunchSource(
+    args.launchSource ?? args.telemetry?.launch_source,
+    fallbackSource
+  )
   const decided = await runPluginHook(
     'agent.launch.before',
     PLUGIN_HOOK_SPECS['agent.launch.before'].payload,
     {
       agent: launchAgent,
+      launchSource,
+      ...(launchSource === 'orchestration' && args.workerDispatch
+        ? { dispatchId: args.workerDispatch.dispatchId, taskId: args.workerDispatch.taskId }
+        : {}),
       workspaceId: kind && kind !== 'floating' ? (args.worktreeId ?? null) : null,
       workspaceKind: kind === 'folder' ? 'folder' : kind === 'git-worktree' ? 'worktree' : null,
       ...(args.preAllocatedHandle ? { terminalId: args.preAllocatedHandle } : {}),
@@ -64,4 +76,22 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
     addWslEnvKeys(env, addedKeys)
   }
   return { ...args, command: decided.command, ...(env ? { env } : {}) }
+}
+
+function hookLaunchSource(source: unknown, fallback: 'user' | 'unknown') {
+  switch (source) {
+    case undefined:
+    case 'unknown':
+      return fallback
+    case 'user':
+    case 'cli':
+    case 'mobile':
+    case 'orchestration':
+    case 'automation':
+    case 'plugin':
+      return source
+    default:
+      // The other recognized telemetry labels name individual desktop UI surfaces.
+      return launchSourceSchema.safeParse(source).success ? 'user' : 'unknown'
+  }
 }

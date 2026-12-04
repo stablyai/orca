@@ -54,7 +54,11 @@ export async function resolveManagedWorktreeCreateStartup(
   const resolvedStartup = args.startup ?? agentStartup?.startup ?? draftStartup?.startup
   const effectiveStartup = resolvedStartup
     ? applyRemoteViewerLaunchEnv(
-        resolvedStartup,
+        {
+          ...resolvedStartup,
+          ...(args.startupLaunchSource ? { launchSource: args.startupLaunchSource } : {}),
+          ...(args.startupWorkerDispatch ? { workerDispatch: args.startupWorkerDispatch } : {})
+        },
         args.terminalImageViewerSupported,
         resolvedStartup.launchAgent ??
           args.startupAgent ??

@@ -1,6 +1,7 @@
 import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
+import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { defineMethod } from '../../core'
@@ -64,6 +65,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             { tabId: params.tabId, leafId: params.leafId },
             {
               command: params.command,
+              launchSource: 'user',
               ...(params.cwd ? { cwd: params.cwd } : {}),
               ...(params.shell ? { shellOverride: params.shell } : {}),
               startupCommandDelivery: params.startupCommandDelivery,
@@ -91,6 +93,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             // A CLI command (typed or an agent's) or a window's create is the user's act.
             wslUserAct: true,
             command: params.command,
+            launchSource: callerLaunchSource(context),
             terminalImageViewerSupported: terminalImageViewerSupported(context),
             ...(params.shell ? { shellOverride: params.shell } : {}),
             startupCommandDelivery: params.startupCommandDelivery,

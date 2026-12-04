@@ -78,9 +78,8 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   ports: RuntimeLocalWorktreeTerminalPorts
 }): Promise<RuntimeLocalWorktreeTerminalStartupResult> {
   const { request, repo, worktree, defaultTabs, startup, ports } = args
-  let { setup } = args
+  let { setup, warning } = args
   const shouldActivate = request.activate === true || request.runHooks === true
-  let warning = args.warning
   let didSpawnStartup = false
   let didSpawnSetup = false
   let setupTerminalHandle: string | null = null
@@ -135,6 +134,8 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
             : {}),
         ...(sequencedStartup.viewMode ? { viewMode: sequencedStartup.viewMode } : {}),
         startupCommandDelivery: sequencedStartup.startupCommandDelivery,
+        launchSource: sequencedStartup.launchSource,
+        workerDispatch: sequencedStartup.workerDispatch,
         telemetry: sequencedStartup.telemetry,
         // Keep failed starts visible in their panes.
         ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
