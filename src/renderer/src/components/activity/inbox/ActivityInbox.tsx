@@ -34,12 +34,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import { withOpenedEntry } from './activity-inbox-opened'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
-import {
-  ActivityInboxBotItemsReader,
-  createActivityInboxReaderSelector,
-  useActivityInboxBotSources,
-  useActivityInboxNewBotsKey
-} from './ActivityInboxBotRows'
+import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
 import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
@@ -187,24 +182,6 @@ export default function ActivityInbox({
     setStatusFilter('all')
     setSearchQuery('')
   }, [])
-  const [selectReaderBots] = useState(createActivityInboxReaderSelector)
-  const newBotsKey = useActivityInboxNewBotsKey()
-  const readerBots = useMemo(
-    () =>
-      recomputeOn([seenVersion, allBots, newBotsKey], () =>
-        selectReaderBots(sources.bots, countedBotsByKey, unreadsOnly ? itemMarks : null)
-      ),
-    [
-      seenVersion,
-      allBots,
-      newBotsKey,
-      selectReaderBots,
-      sources.bots,
-      countedBotsByKey,
-      unreadsOnly,
-      itemMarks
-    ]
-  )
   // Rows read while Unreads is on stay, dimmed, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
   const keepListed = useCallback(
@@ -310,9 +287,8 @@ export default function ActivityInbox({
   })
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
-  const itemsPending = readerBots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
-  // A counted bot left unread under Unreads still has (read) rows: keep the toolbar and Show read offered.
-  const hasRows = entries.length > 0 || readerBots.length < sources.bots.length
+  const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
+  const hasRows = entries.length > 0
   const headerActions = actionsTarget
     ? createPortal(
         <ActivityInboxMarkAllRead disabled={!hasUnread} onMarkAllRead={actions.markAllRead} />,
@@ -372,7 +348,7 @@ export default function ActivityInbox({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
-      {readerBots.map(({ bot }) => (
+      {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
       {hasRows ? (
