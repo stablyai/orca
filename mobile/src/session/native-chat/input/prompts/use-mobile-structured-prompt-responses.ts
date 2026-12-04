@@ -70,10 +70,6 @@ export function useMobileStructuredPromptResponses(args: {
       )
       if (result.status === 'unknown') {
         onSendError('Response unconfirmed — check chat before retrying')
-        // The decline may have landed and closed the card: the words wait in this chat's composer.
-        if (text !== undefined) {
-          handBack?.(text)
-        }
         return false
       }
       if (result.status === 'accepted' && text !== undefined && feedback === undefined) {

@@ -23,9 +23,7 @@ export function NativeChatApprovalDeclineField({
       const { target } = event
       const modified = event.ctrlKey || event.metaKey || event.altKey || event.isComposing
       const inField = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement
-      // A paste lands here too, not on the focused answer.
-      const paste = event.key === 'v' && (event.metaKey || event.ctrlKey) && !event.altKey
-      if (((/^\S$/.test(event.key) && !modified) || paste) && !inField) {
+      if (/^\S$/.test(event.key) && !modified && !inField) {
         inputRef.current?.focus()
       }
     }
