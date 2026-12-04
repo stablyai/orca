@@ -6,6 +6,7 @@ import {
   pageShowsLoginChallenge,
   pickAgentLoginForm
 } from './browser-password-agent-fill'
+import { isDisabledControl } from './browser-password-agent-submit'
 import { createBrowserPasswordFormScanner } from './browser-password-form-scan'
 
 const LOGIN_FORM =
@@ -38,17 +39,30 @@ function agentFill(submit: boolean) {
   scanner.notePasswordInputs(document.querySelectorAll('input'))
   const reportSubmitted = vi.fn()
   const clicked: string[] = []
+  /** One entry per submit event: the submitter's id, or '' for a submit with no submitter. */
+  const submitters: string[] = []
   const { signal } = listeners
   document.addEventListener(
     'click',
     (event) => clicked.push(event.target instanceof HTMLElement ? event.target.id : ''),
     { signal }
   )
-  document.addEventListener('submit', (event) => event.preventDefault(), { signal })
+  document.addEventListener(
+    'submit',
+    (event) => {
+      // happy-dom names the form itself when there is no submitter; a browser gives null.
+      const submitter = 'submitter' in event ? event.submitter : null
+      const button = submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement
+      submitters.push(button ? submitter.id : '')
+      event.preventDefault()
+    },
+    { signal }
+  )
   return {
     scanner,
     reportSubmitted,
     clicked,
+    submitters,
     run: () =>
       applyBrowserPasswordAgentFill(
         { requestId: 'r1', username: 'ada@example.test', password: 'made-up-pass', submit },
@@ -138,7 +152,15 @@ describe('pageShowsLoginChallenge', () => {
       'two-factor page',
       '<h1>Two-factor authentication</h1><form><input name="code" inputmode="numeric"><button>Verify</button></form>'
     ],
-    ['CAPTCHA request', '<p>Please complete the CAPTCHA to continue.</p>']
+    ['CAPTCHA request', '<p>Please complete the CAPTCHA to continue.</p>'],
+    [
+      'code request beside a hidden help link with the same words',
+      '<h1>Enter the code</h1><a href="/help" style="display:none">Enter the code</a>'
+    ],
+    [
+      'code request beside a link whose words are part of it',
+      '<p>Enter the code</p><a href="/help">the code</a>'
+    ]
   ])('is true for a %s', (_label, html) => {
     document.body.innerHTML = html
     expect(pageShowsLoginChallenge(document)).toBe(true)
@@ -196,6 +218,122 @@ describe('applyBrowserPasswordAgentFill', () => {
       pass.type = 'text'
     }
     expect(fill.run().outcome).toBe('filled')
+    expect(pass).toHaveProperty('value', 'made-up-pass')
+  })
+
+  it('fills and submits the form a disabled fieldset does not hold', () => {
+    document.body.innerHTML =
+      '<form id="off"><fieldset disabled><input name="user"><input type="password" name="pass" id="off-pass">' +
+      '<button id="off-go">Sign in</button></fieldset></form>' +
+      '<form id="on"><input name="user"><input type="password" name="pass" id="on-pass"><button id="go">Log in</button></form>'
+    const fill = agentFill(true)
+    expect(fill.run()).toMatchObject({ outcome: 'filled', submitted: true })
+    expect(fill.clicked).toEqual(['go'])
+    expect(document.getElementById('on-pass')).toHaveProperty('value', 'made-up-pass')
+    expect(document.getElementById('off-pass')).toHaveProperty('value', '')
+  })
+
+  it('skips a sign-in button a disabled fieldset holds for an enabled one', () => {
+    document.body.innerHTML =
+      '<form><input name="user"><input type="password" name="pass">' +
+      '<fieldset disabled><button id="off-go">Sign in</button></fieldset>' +
+      '<button id="go">Sign in</button></form>'
+    const fill = agentFill(true)
+    expect(fill.run()).toMatchObject({ outcome: 'filled', submitted: true })
+    expect(fill.clicked).toEqual(['go'])
+  })
+
+  it('clicks the password sign-in button, not a social sign-in before it', () => {
+    document.body.innerHTML =
+      '<form><input name="user"><input type="password" name="pass">' +
+      '<button type="button" id="google">Sign in with Google</button>' +
+      '<button type="button" id="sso">Sign in with SSO</button>' +
+      '<button type="button" id="go">Sign in</button></form>'
+    const fill = agentFill(true)
+    expect(fill.run()).toMatchObject({ outcome: 'filled', submitted: true })
+    expect(fill.clicked).toEqual(['go'])
+  })
+
+  it('submits through a form="id" button outside the form, not one naming another form', () => {
+    document.body.innerHTML =
+      '<form id="login" action="/fallback"><input name="user"><input type="password" name="pass"></form>' +
+      '<button id="go" form="login" formaction="/session">Sign in</button>'
+    const outside = agentFill(true)
+    expect(outside.run()).toMatchObject({ outcome: 'filled', submitted: true })
+    expect(outside.clicked).toEqual(['go'])
+    expect(outside.submitters).toEqual(['go'])
+
+    document.body.innerHTML =
+      '<form id="login"><input name="user"><input type="password" name="pass">' +
+      '<button id="other" form="signup">Sign in</button><button id="go">Log in</button></form>' +
+      '<form id="signup"></form>'
+    // happy-dom gives a button inside a form that form whatever its `form=` says; a browser does not.
+    Object.defineProperty(document.getElementById('other'), 'form', {
+      value: document.getElementById('signup')
+    })
+    const inside = agentFill(true)
+    expect(inside.run()).toMatchObject({ outcome: 'filled', submitted: true })
+    expect(inside.clicked).toEqual(['go'])
+  })
+
+  it('checks the form before pressing a sign-in button with an empty type', () => {
+    document.body.innerHTML =
+      '<form><input name="user"><input type="password" name="pass">' +
+      '<input type="checkbox" name="terms" required><button type="" id="go">Sign in</button></form>'
+    const fill = agentFill(true)
+    expect(fill.run()).toMatchObject({ outcome: 'filled', submitted: false })
+    expect(fill.clicked).toEqual([])
+    expect(fill.reportSubmitted).not.toHaveBeenCalled()
+  })
+
+  it('uses the form methods even when fields shadow them', () => {
+    // happy-dom has no named form properties; a browser makes each named field one, as here.
+    const shadow = (form: Element | null, name: string): void => {
+      const field = Object.assign(document.createElement('input'), { type: 'hidden', name })
+      form?.append(field)
+      Object.defineProperty(form, name, { configurable: true, value: field })
+    }
+    document.body.innerHTML =
+      '<form id="login"><input name="user"><input type="password" name="pass"><button id="go">Sign in</button></form>'
+    shadow(document.getElementById('login'), 'checkValidity')
+    // Why the press is stubbed: happy-dom's own submit calls `this.checkValidity()`; a browser's does not.
+    const go = document.getElementById('go')
+    const press = go ? vi.spyOn(go, 'click').mockImplementation(() => {}) : null
+    const named = agentFill(true)
+    expect(named.run()).toMatchObject({ outcome: 'filled', submitted: true })
+    expect(press).toHaveBeenCalledTimes(1)
+
+    document.body.innerHTML =
+      '<form id="login"><input name="user"><input type="password" name="pass"></form>'
+    shadow(document.getElementById('login'), 'requestSubmit')
+    const buttonless = agentFill(true)
+    expect(buttonless.run()).toMatchObject({ outcome: 'filled', submitted: true })
+    expect(buttonless.submitters).toEqual([''])
+
+    document.body.innerHTML =
+      '<form id="login"><input name="user"><input type="password" name="pass">' +
+      '<input type="checkbox" name="terms" required><button id="go">Sign in</button></form>'
+    shadow(document.getElementById('login'), 'noValidate')
+    const invalid = agentFill(true)
+    expect(invalid.run()).toMatchObject({ outcome: 'filled', submitted: false })
+    expect(invalid.clicked).toEqual([])
+  })
+
+  it('does not submit around a sign-in button the page disabled', () => {
+    document.body.innerHTML =
+      '<form><input name="user"><input type="password" name="pass">' +
+      '<button type="submit" id="go" disabled>Sign in</button></form>'
+    const fill = agentFill(true)
+    expect(fill.run()).toMatchObject({ outcome: 'filled', submitted: false })
+    expect(fill.submitters).toEqual([])
+    expect(fill.reportSubmitted).not.toHaveBeenCalled()
+  })
+
+  it('submits a form that has no submit button at all', () => {
+    document.body.innerHTML = '<form><input name="user"><input type="password" name="pass"></form>'
+    const fill = agentFill(true)
+    expect(fill.run()).toMatchObject({ outcome: 'filled', submitted: true })
+    expect(fill.submitters).toEqual([''])
   })
 
   it('clicks the sign-in button, not a forgot-password or show button before it', () => {
@@ -240,6 +378,24 @@ describe('applyBrowserPasswordAgentFill', () => {
       '<input type="checkbox" name="terms" required><button type="submit" id="go">Sign in</button></form>'
     const unchecked = agentFill(true)
     expect(unchecked.run()).toMatchObject({ outcome: 'filled', submitted: true })
+  })
+})
+
+describe('isDisabledControl', () => {
+  it('follows a disabled fieldset, except for its first legend', () => {
+    document.body.innerHTML =
+      '<fieldset disabled><legend><button id="in-legend">a</button></legend><button id="in-set">b</button>' +
+      '<fieldset><legend><button id="nested-legend">c</button></legend></fieldset></fieldset>' +
+      '<button id="own" disabled>d</button><button id="free">e</button>'
+    const disabled = (id: string): boolean => {
+      const element = document.getElementById(id)
+      return element !== null && isDisabledControl(element)
+    }
+    expect(disabled('in-legend')).toBe(false)
+    expect(disabled('in-set')).toBe(true)
+    expect(disabled('nested-legend')).toBe(true)
+    expect(disabled('own')).toBe(true)
+    expect(disabled('free')).toBe(false)
   })
 })
 
