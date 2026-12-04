@@ -129,8 +129,8 @@ export async function createOrcadRemoteUpdaterController(
 
   const runCheck = async (checkOptions?: UpdateCheckOptions): Promise<void> => {
     try {
-      await rm(orcadUpdateNoticePath(userDataPath), { force: true }).catch(() => undefined)
       await takeStore()
+      await rm(orcadUpdateNoticePath(userDataPath), { force: true }).catch(() => undefined)
       const resolved = await resolveRelease({ arch, targetTag: checkOptions?.targetTag, signal })
       signal.throwIfAborted()
       if (

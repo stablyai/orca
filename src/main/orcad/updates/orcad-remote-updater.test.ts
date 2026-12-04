@@ -1,12 +1,15 @@
 import { execFileSync } from 'node:child_process'
 import { getEventListeners } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { orcadPendingActivationPath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import {
+  orcadPendingActivationPath,
+  orcadUpdateNoticePath
+} from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { LiveDaemonGeneration } from '../../daemon/launch/daemon-generation-liveness'
 import {
   TerminalUpdateAdmission,
@@ -360,6 +363,30 @@ describe('collecting superseded slots', () => {
 
     await expect(server.updater.install('runtime')).resolves.toMatchObject({ accepted: true })
     expect(collection.events).toEqual(['collecting', 'collection cancelled'])
+  })
+
+  it('cancels a running collection before a check touches the update store', async () => {
+    const server = await makeServer({
+      gcUnpinnedSlots: ({ signal }) =>
+        new Promise<never>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            noticeWhenCancelled.push(existsSync(notice))
+            reject(signal.reason)
+          })
+        })
+    })
+    const notice = orcadUpdateNoticePath(server.userDataPath)
+    const noticeWhenCancelled: boolean[] = []
+    await server.download()
+    await mkdir(dirname(notice), { recursive: true })
+    await writeFile(notice, '{}')
+
+    server.updater.check('runtime')
+    await vi.waitFor(() => expect(server.state()).not.toBe('checking'))
+
+    // The check removes the notice; the collection was told to stop while it was still there.
+    expect(noticeWhenCancelled).toEqual([true])
+    expect(existsSync(notice)).toBe(false)
   })
 
   it('offers a replacement and downloads it while the replaced build is still being collected', async () => {

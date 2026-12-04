@@ -66,11 +66,15 @@ type DaemonGenerationInspection = {
 
 async function inspectDaemonGeneration(
   runtimeDir: string,
-  protocolVersion: number
+  protocolVersion: number,
+  /** A cancelled caller's fallback endpoint check gets no second probe. */
+  signal?: AbortSignal
 ): Promise<DaemonGenerationInspection> {
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
   const byEndpoint = async (): Promise<DaemonGenerationInspection> => ({
-    status: endpointIsProvenDead(await probeDaemonEndpoint(socketPath)) ? 'exited' : 'unverifiable',
+    status: endpointIsProvenDead(await probeDaemonEndpoint(socketPath, signal))
+      ? 'exited'
+      : 'unverifiable',
     record: null
   })
   let contents: string
@@ -150,7 +154,7 @@ export async function listLiveDaemonGenerations(
       getDaemonSocketPath(runtimeDir, protocolVersion),
       signal
     )
-    const { status, record } = await inspectDaemonGeneration(runtimeDir, protocolVersion)
+    const { status, record } = await inspectDaemonGeneration(runtimeDir, protocolVersion, signal)
     if (status === 'live' && record) {
       live.push({ protocolVersion, entryPath: record.entryPath })
       continue

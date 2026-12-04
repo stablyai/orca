@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { constants, existsSync } from 'node:fs'
 import {
+  chmod,
   mkdir,
   mkdtemp,
   open,
@@ -14,6 +15,7 @@ import {
   utimes,
   writeFile
 } from 'node:fs/promises'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -324,6 +326,37 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
       listLiveDaemonGenerations(profile.runtimeDir, AbortSignal.abort(new Error('stopping')))
     ).rejects.toThrow(/stopping/)
   })
+
+  it.skipIf(process.getuid?.() === 0)(
+    'starts no second endpoint probe for a torn daemon record once it is cancelled',
+    async () => {
+      const profile = await makeProfile()
+      // An endpoint this user may not connect to: every probe of it is inconclusive.
+      const socketPath = getDaemonSocketPath(profile.runtimeDir, 9001)
+      await mkdir(dirname(socketPath), { recursive: true })
+      const endpoint = createServer()
+      cleanups.push(async () => {
+        endpoint.close()
+        await rm(socketPath, { force: true })
+      })
+      await once(endpoint.listen(socketPath), 'listening')
+      await chmod(socketPath, 0)
+      // A record that is handed over only when written to, and then turns out torn.
+      const pidPath = getDaemonPidPath(profile.runtimeDir, 9001)
+      execFileSync('mkfifo', [pidPath])
+      const stop = new AbortController()
+      const scan = listLiveDaemonGenerations(profile.runtimeDir, stop.signal)
+      scan.catch(() => {})
+
+      const record = await open(pidPath, 'w')
+      stop.abort(new Error('stopping'))
+      await record.write('{"pid":')
+      await record.close()
+
+      // Without the cancel, a second probe runs and the scan answers that it cannot tell.
+      await expect(scan).rejects.toThrow(/stopping/)
+    }
+  )
 
   it('reads no further slot marker once it is cancelled', async () => {
     const profile = await profileAfterTwoUpdates()
