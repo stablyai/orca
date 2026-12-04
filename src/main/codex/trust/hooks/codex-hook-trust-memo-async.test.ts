@@ -314,7 +314,84 @@ describe('async Codex hook trust memo and stopgap reads', () => {
 
     allowStopgap.resolve()
     const status = await installPromise
-    expect(status.installed).toBe(false)
+    expect(status.managedHooksPresent).toBe(false)
     await expect(readFile(join(runtimeHome, 'hooks.json'), 'utf-8')).rejects.toThrow()
+  })
+
+  it('does not let an older Off refresh with configPreparation strip hooks installed by a newer On launch', async () => {
+    const runtimeHome = join(root, 'refresh-runtime-home')
+    const binDir = join(root, 'refresh-bin')
+    await mkdir(runtimeHome, { recursive: true })
+    await mkdir(binDir, { recursive: true })
+    const windows = process.platform === 'win32'
+    const codexVersion = 'codex-cli refresh-race-fixture'
+    const codexBin = join(binDir, windows ? 'codex.cmd' : 'codex')
+    const script = windows
+      ? `@echo ${codexVersion}\r\n`
+      : `#!/bin/sh\nprintf '%s\\n' '${codexVersion}'\n`
+    await writeFile(codexBin, script, { mode: 0o700 })
+    vi.stubEnv('PATH', [binDir, process.env.PATH].join(delimiter))
+
+    const command = buildCodexHookCommand(getManagedScriptPath())
+    const answer = {
+      kind: 'hashes' as const,
+      codexVersion,
+      hashes: {
+        session_start: 'sha256:2222222222222222222222222222222222222222222222222222222222222222'
+      }
+    }
+    await memoizeCodexHookAnswerAsync(codexBin, fingerprintCodexSync(codexBin)!, command, answer)
+
+    const memoPath = getCodexHookTrustMemoPath()
+    const offPaused = Promise.withResolvers<void>()
+    const allowOff = Promise.withResolvers<void>()
+    hooks.onRead = async (path) => {
+      if (path !== memoPath) {
+        return
+      }
+      hooks.onRead = undefined
+      offPaused.resolve()
+      await allowOff.promise
+    }
+
+    let enabled = false
+    const prep = new CodexHookLaunchPreparation()
+    const getStatus = (homePath: string) => ({
+      agent: 'codex' as const,
+      state: 'not_installed' as const,
+      configPath: join(homePath, 'hooks.json'),
+      managedHooksPresent: false,
+      detail: null
+    })
+    let configRan = false
+    const configPreparation = {
+      run: () => {
+        configRan = true
+        return true
+      },
+      complete: () => {},
+      pendingMirror: () => null,
+      settle: () => {}
+    }
+
+    const offRefresh = prep.refreshRuntimeUserHooksForLaunchPrep(
+      runtimeHome,
+      getStatus,
+      configPreparation,
+      () => enabled
+    )
+    await offPaused.promise
+
+    // Hooks turn On and a newer launch installs hooks while the older Off refresh is paused.
+    enabled = true
+    const onInstall = prep.install(runtimeHome, false, () => enabled)
+    await flushAsyncTurns()
+
+    allowOff.resolve()
+    await Promise.all([offRefresh, onInstall])
+
+    expect(configRan).toBe(true)
+    const hooksJson = JSON.parse(await readFile(join(runtimeHome, 'hooks.json'), 'utf-8'))
+    expect(hooksJson.hooks?.SessionStart?.length).toBeGreaterThan(0)
   })
 })

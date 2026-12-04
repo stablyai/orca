@@ -113,13 +113,15 @@ export class CodexHookLaunchPreparation {
       const run = async (onComplete?: () => void): Promise<AgentHookInstallStatus> => {
         const getStatus = (homePath: string): AgentHookInstallStatus =>
           readCodexHookHomeStatus(homePath, answer)
-        if (!enabled || answer.kind === 'refused') {
-          return refreshCodexRuntimeUserHooksExclusively(
+        const refresh = (): Promise<AgentHookInstallStatus> =>
+          refreshCodexRuntimeUserHooksExclusively(
             runtimeHomePath,
             getStatus,
             onComplete,
             configPreparation
           )
+        if (!enabled || answer.kind === 'refused') {
+          return refresh()
         }
         // Pending answers still consult the complete stopgap memo/ledger on every preparation.
         let hashes: CodexHookHashes
@@ -132,21 +134,12 @@ export class CodexHookLaunchPreparation {
           )
           // A definitive refusal, authoritative hashes, or Off may land during the async stopgap read.
           const latest = await readKnownCodexHookAnswerAsync()
-          if (latest && latest.kind !== 'pending') {
-            answer = latest
-          }
+          answer = latest && latest.kind !== 'pending' ? latest : answer
           enabled = isHooksEnabled()
           if (!enabled || answer.kind === 'refused') {
-            return refreshCodexRuntimeUserHooksExclusively(
-              runtimeHomePath,
-              getStatus,
-              onComplete,
-              configPreparation
-            )
+            return refresh()
           }
-          if (answer.kind === 'hashes') {
-            hashes = answer.hashes
-          }
+          hashes = answer.kind === 'hashes' ? answer.hashes : hashes
         }
         const status = await installCodexHooksExclusively(
           runtimeHomePath,
@@ -221,37 +214,41 @@ export class CodexHookLaunchPreparation {
   async refreshRuntimeUserHooksForLaunchPrep(
     runtimeHomePath: string,
     getStatus: (home: string) => AgentHookInstallStatus,
-    configPreparation?: CodexLaunchConfigPreparation
+    configPreparation?: CodexLaunchConfigPreparation,
+    isHooksEnabled?: () => boolean
   ): Promise<AgentHookInstallStatus> {
     const homePath = runtimeHomePath
     const key = `${launchPrepKey('refresh', homePath)}${configPreparation ? '\0config' : ''}`
-    if (configPreparation && (await readKnownCodexHookAnswerAsync())?.kind !== 'hashes') {
-      this.completedLaunchPrep.delete(key)
-      configPreparation.run()
-      const status = await this.refreshRuntimeUserHooksForLaunchPrep(homePath, getStatus)
-      configPreparation.complete()
-      return status
-    }
     const run = (): Promise<AgentHookInstallStatus> =>
       runExclusivelyForRuntimeAndSystemTrustConfig(homePath, async () => {
-        const refresh = (onComplete?: () => void): Promise<AgentHookInstallStatus> =>
-          refreshCodexRuntimeUserHooksExclusively(
+        const answer = await readKnownCodexHookAnswerAsync()
+        const refresh = (onComplete?: () => void): Promise<AgentHookInstallStatus> => {
+          // Recheck inside the queue so an older Off launch cannot strip hooks installed by a newer On launch.
+          if (isHooksEnabled?.()) {
+            configPreparation?.run()
+            return Promise.resolve(getStatus(homePath))
+          }
+          return refreshCodexRuntimeUserHooksExclusively(
             homePath,
             getStatus,
             onComplete,
             configPreparation
           )
-        const answer = await readKnownCodexHookAnswerAsync()
-        if (answer?.kind !== 'hashes') {
+        }
+        if (isHooksEnabled?.() || answer?.kind !== 'hashes') {
           this.completedLaunchPrep.delete(key)
+          if (configPreparation && !isHooksEnabled?.()) {
+            configPreparation.run()
+            return refreshCodexRuntimeUserHooksExclusively(homePath, getStatus)
+          }
           return refresh()
         }
-        const answerKey = JSON.stringify(answer)
         return this.reuseCompletedPreparation(
           key,
           homePath,
-          answerKey,
-          async () => JSON.stringify(await readKnownCodexHookAnswerAsync()),
+          JSON.stringify(answer),
+          async () =>
+            isHooksEnabled?.() ? null : JSON.stringify(await readKnownCodexHookAnswerAsync()),
           refresh
         )
       })

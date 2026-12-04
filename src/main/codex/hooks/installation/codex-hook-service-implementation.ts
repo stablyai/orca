@@ -190,7 +190,8 @@ export class CodexHookService {
       this.refreshRuntimeUserHooksForRuntimeHome(runtimeHomePath, target) ??
       (await this.refreshRuntimeUserHooksForLaunchPrep(
         runtimeHomePath ?? undefined,
-        configPreparation
+        configPreparation,
+        isHooksEnabled
       ))
     )
   }
@@ -250,12 +251,14 @@ export class CodexHookService {
   }
   refreshRuntimeUserHooksForLaunchPrep(
     runtimeHomePath?: string,
-    configPreparation?: CodexLaunchConfigPreparation
+    configPreparation?: CodexLaunchConfigPreparation,
+    isHooksEnabled?: () => boolean
   ): Promise<AgentHookInstallStatus> {
     return this.localLaunchPreparation.refreshRuntimeUserHooksForLaunchPrep(
       runtimeHomePath ?? getOrcaManagedCodexHomePath(),
       (home) => this.getStatus(home),
-      configPreparation
+      configPreparation,
+      isHooksEnabled
     )
   }
 
