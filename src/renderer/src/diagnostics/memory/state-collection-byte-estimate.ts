@@ -1,4 +1,4 @@
-/** Estimate sampled collection bytes alongside counts: OOM 97b9e86d grew ~700MB with only four new entries. Each slice is walked alone, so strings two slices share are reported by both; __budgetHitSlices marks scan saturation. */
+/** Estimate sampled collection bytes alongside counts: OOM 97b9e86d grew ~700MB with only four new entries. Each slice is walked alone, so strings two slices share are reported by both, and records and Maps are sampled from their first entries; __budgetHitSlices marks scan saturation. */
 import { holdsCensusBorrowedValues } from './census-borrowed-values'
 import {
   BYTES_HASH_ENTRY,
@@ -76,7 +76,7 @@ export function estimateStateCollectionKB(state: unknown, limit: number): Record
         seen
       }
       const bytes = estimateValueBytes(sliceValue, 0, ctx)
-      if (!Number.isFinite(bytes)) {
+      if (!Number.isFinite(bytes) || bytes < 0) {
         continue
       }
       totalBytes += bytes

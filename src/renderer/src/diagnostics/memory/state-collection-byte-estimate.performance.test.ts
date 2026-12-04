@@ -83,10 +83,9 @@ describe('estimateStateCollectionKB lopsided and borrowed collections contract',
       return [report.asRecord, report.asMap]
     })
 
-    for (const size of sizes) {
-      expect(size).toBeGreaterThan(500)
-      expect(size).toBeLessThan(1200)
-    }
+    expect(Math.min(...sizes)).toBeGreaterThan(500)
+    expect(Math.max(...sizes)).toBeLessThan(1200)
+    expect(Math.max(...sizes) / Math.min(...sizes)).toBeLessThan(1.1)
   })
 
   it('leaves rows a slice only indexes to the slice that owns them', () => {
