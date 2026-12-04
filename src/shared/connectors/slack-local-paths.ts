@@ -181,7 +181,7 @@ function transformSlackLocalPaths(text: string, preserveLocalPaths: boolean): st
     let end = scan.lastIndex
     if (
       !preserveLocalPaths &&
-      groups.bare !== undefined &&
+      (groups.bare !== undefined || groups.bareFile !== undefined) &&
       text[end - 1] === '\\' &&
       isMarkdownEscape(text, end - 1)
     ) {

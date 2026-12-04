@@ -89,7 +89,7 @@ export function endMirroredTurn(
     mirrored.release({
       ...end.ended,
       ...end.turnFor(read),
-      ...(isOwnerSlackDmLink(link, read.opener ?? null) ? { ownerDm: true as const } : {}),
+      ...(isOwnerSlackDmTurn(link, read) ? { ownerDm: true as const } : {}),
       origin: 'local',
       mirror: true,
       ...(message ? { lastAssistantMessage: message } : {}),

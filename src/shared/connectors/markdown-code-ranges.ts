@@ -53,6 +53,23 @@ function findInlineCodeSpans(text: string, from: number, to: number): CodeRange[
   return spans
 }
 
+const PARAGRAPH_BREAK = /\r?\n[ \t]*\r?\n/g
+
+function pushParagraphCodeSpans(text: string, from: number, to: number, out: CodeRange[]): void {
+  const segment = text.slice(from, to)
+  let start = 0
+  for (const match of segment.matchAll(PARAGRAPH_BREAK)) {
+    const end = match.index
+    if (end > start) {
+      out.push(...findInlineCodeSpans(text, from + start, from + end))
+    }
+    start = end + match[0].length
+  }
+  if (start < segment.length) {
+    out.push(...findInlineCodeSpans(text, from + start, to))
+  }
+}
+
 /** Non-overlapping ranges of fenced code blocks and inline backtick spans, in linear time. */
 export function findCodeRanges(text: string): CodeRange[] {
   if (!text.includes('`') && !text.includes('~')) {
@@ -108,18 +125,18 @@ export function findCodeRanges(text: string): CodeRange[] {
     index = lineEnd < text.length ? lineEnd + 1 : text.length
   }
 
-  // Pair inline backticks only within each prose segment between fenced blocks.
+  // Pair inline backticks only within each paragraph between fenced blocks.
   const ranges: CodeRange[] = []
   let cursor = 0
   for (const fence of fences) {
     if (fence[0] > cursor) {
-      ranges.push(...findInlineCodeSpans(text, cursor, fence[0]))
+      pushParagraphCodeSpans(text, cursor, fence[0], ranges)
     }
     ranges.push(fence)
     cursor = fence[1]
   }
   if (cursor < text.length) {
-    ranges.push(...findInlineCodeSpans(text, cursor, text.length))
+    pushParagraphCodeSpans(text, cursor, text.length, ranges)
   }
   return ranges
 }

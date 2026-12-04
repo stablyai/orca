@@ -1,7 +1,8 @@
 export const FILE_URL_PREFIX = /^file:\/\//i
 export const WSL_FILE_URL = /^file:\/\/wsl(?:\$|\.localhost)(?:[\\/]|$)/i
 
-const FILE_URL_LOCAL_PREFIX = /^file:\/\/(?:localhost(?=\/|$))?(?:\/(?=[A-Za-z]:))?/i
+const LOCAL_FILE_URL = /^file:\/\/(?:localhost(?=\/|$))?(?=\/|$)/i
+const LEADING_DRIVE_SLASH = /^\/(?=[A-Za-z]:)/
 
 function decodePercentSequences(value: string): string {
   if (!value.includes('%')) {
@@ -20,18 +21,16 @@ function decodePercentSequences(value: string): string {
   }
 }
 
-function stripFileAuthority(target: string): string {
-  return target.replace(FILE_URL_LOCAL_PREFIX, (match) =>
-    match.length === 'file://'.length && !target.slice(match.length).startsWith('/') ? '//' : ''
-  )
-}
-
 /** Fully decoded filesystem path from a `file://` URL, used for private-root classification. */
 export function decodedPathOf(target: string): string {
   if (!FILE_URL_PREFIX.test(target)) {
     return target
   }
-  return decodePercentSequences(stripFileAuthority(target))
+  if (LOCAL_FILE_URL.test(target)) {
+    const decoded = decodePercentSequences(target.replace(LOCAL_FILE_URL, ''))
+    return decoded.replace(LEADING_DRIVE_SLASH, '')
+  }
+  return decodePercentSequences(target.replace(FILE_URL_PREFIX, '//'))
 }
 
 /** Extracts a readable single-line filesystem path from a `file://` URL, keeping line breaks escaped. */

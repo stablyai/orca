@@ -20,8 +20,10 @@ import {
   writeOwnerOnlyFileDurable
 } from '../filesystem/owner-only-durable-file-write'
 import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
+import { isOwnerDmEvent, markOwnerDmEvent } from './connector-slack-text'
 
 type TurnEnded = Extract<ConnectorEvent, { kind: 'turn-ended' }>
+type StoredTurnEnded = TurnEnded & { ownerDm?: true }
 
 // Tagged with the account that produced them, so another account never sends them after a relaunch.
 const StoredOutbox = lazyZodSchema(() =>
@@ -41,14 +43,30 @@ const StoredOutbox = lazyZodSchema(() =>
         links: z.array(ConnectorWorkLink).optional().catch(undefined),
         mirror: z.literal(true).optional().catch(undefined),
         stateOnly: z.literal(true).optional().catch(undefined),
-        resumes: z.literal(true).optional().catch(undefined)
+        resumes: z.literal(true).optional().catch(undefined),
+        ownerDm: z.literal(true).optional().catch(undefined)
       })
     )
   })
 )
 
 /** What the file holds; null when there is none. */
-type StoredState = { account: string; turnEnds: readonly TurnEnded[] } | null
+type StoredState = { account: string; turnEnds: readonly StoredTurnEnded[] } | null
+
+function restoreTurnEnds(stored: readonly StoredTurnEnded[]): TurnEnded[] {
+  return stored.map(({ ownerDm, ...turnEnd }) => {
+    if (ownerDm) {
+      markOwnerDmEvent(turnEnd)
+    }
+    return turnEnd
+  })
+}
+
+function serializeTurnEnds(turnEnds: readonly TurnEnded[]): StoredTurnEnded[] {
+  return turnEnds.map((turnEnd) =>
+    isOwnerDmEvent(turnEnd) ? { ...turnEnd, ownerDm: true as const } : turnEnd
+  )
+}
 
 const files = new Map<string, TurnOutboxFile>()
 
@@ -145,7 +163,11 @@ export class ConnectorTurnEndFile {
       return
     }
     this.saved = turnEnds
-    this.file.save(turnEnds.length === 0 ? null : { account: this.account, turnEnds })
+    this.file.save(
+      turnEnds.length === 0
+        ? null
+        : { account: this.account, turnEnds: serializeTurnEnds(turnEnds) }
+    )
   }
 
   clear(): void {
@@ -167,7 +189,7 @@ export class ConnectorTurnEndFile {
     try {
       const parsed = StoredOutbox.safeParse(JSON.parse(raw))
       return parsed.success && parsed.data.account === this.account
-        ? parsed.data.turnEnds
+        ? restoreTurnEnds(parsed.data.turnEnds)
         : undefined
     } catch {
       return undefined
@@ -179,6 +201,6 @@ export class ConnectorTurnEndFile {
     if (pending === null) {
       return []
     }
-    return pending.account === this.account ? [...pending.turnEnds] : undefined
+    return pending.account === this.account ? restoreTurnEnds(pending.turnEnds) : undefined
   }
 }

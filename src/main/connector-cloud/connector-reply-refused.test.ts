@@ -188,3 +188,33 @@ it('proves owner DM recipient from link/delivery identity and rejects owner-type
     })
   ).toBe(true)
 })
+
+it('preserves owner-DM path status on pending turn-ended events across an outbox restart', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-turn-end-owner-dm-'))
+  dirs.push(dir)
+  const dm = { source: 'slack' as const, externalId: 'T0TEAM:D0OWNER:D0OWNER:U0BOT' }
+  const first = new ConnectorTurnEvents(dir, 'ada')
+  first.observe({
+    kind: 'turn-ended',
+    conversation: dm,
+    worktreeId: 'folder:bot',
+    paneKey: 'chat:1',
+    turnId: 10,
+    at: 20,
+    stopReason: 'success',
+    lastAssistantMessage: 'Edit [ov.conf](file:///Users/stometa/.openviking/server/ov.conf).',
+    ownerDm: true
+  })
+  await ConnectorTurnEvents.settled()
+
+  const reloaded = new ConnectorTurnEvents(dir, 'ada')
+  const batch = reloaded.next(1)?.batch ?? []
+  reloaded.clear()
+  expect(batch).toMatchObject([
+    {
+      kind: 'turn-ended',
+      lastAssistantMessage: 'Edit `/Users/stometa/.openviking/server/ov.conf`.'
+    }
+  ])
+  expect(batch[0]).not.toHaveProperty('ownerDm')
+})

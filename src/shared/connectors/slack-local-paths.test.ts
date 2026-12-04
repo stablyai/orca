@@ -477,6 +477,9 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths('file://localhost/Users/ada/ov.conf')).toBe('ov.conf')
     expect(redactLocalPaths('file://wsl.localhost/Ubuntu/home/ada/ov.conf')).toBe('ov.conf')
     expect(redactLocalPaths('file:///%55sers/ada/a%0Ab.conf')).toBe('a%0Ab.conf')
+    expect(redactLocalPaths('file:///%43:/Users/ada/private/report.pdf')).toBe('report.pdf')
+    expect(redactLocalPaths('file:///%43%3A/Users/ada/private/report.pdf')).toBe('report.pdf')
+    expect(redactLocalPaths(String.raw`file:///tmp/a\*b`)).toBe(String.raw`a\*b`)
     expect(redactLocalPaths('file:///etc/hosts')).toBe('file:///etc/hosts')
   })
 
@@ -585,9 +588,12 @@ describe('formatOwnerSlackLocalPaths', () => {
       '\\` literal `/tmp/cfg` `sample`'
     )
     expect(formatOwnerSlackLocalPaths('`foo\\` [cfg](file:///tmp/cfg)')).toBe('`foo\\` `/tmp/cfg`')
-    // Unmatched backtick before a fenced block never pairs with an inline span after the fence.
+    // Unmatched backtick before a fenced block or blank-line paragraph break never pairs across it.
     expect(
       formatOwnerSlackLocalPaths('unmatched `\n```\ncode\n```\n[cfg](file:///tmp/cfg) `sample`')
     ).toBe('unmatched `\n```\ncode\n```\n`/tmp/cfg` `sample`')
+    expect(formatOwnerSlackLocalPaths('unmatched `\n\n[cfg](file:///tmp/cfg) `sample`')).toBe(
+      'unmatched `\n\n`/tmp/cfg` `sample`'
+    )
   })
 })
