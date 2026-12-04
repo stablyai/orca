@@ -212,7 +212,11 @@ export type RpcContext = {
     list(
       reader?: RelayPhoneReader
     ): MobileRelayHostsListResult | Promise<MobileRelayHostsListResult>
-    worktrees(hostId: string, reader?: RelayPhoneReader): Promise<MobileRelayHostWorktreesResult>
+    worktrees(
+      hostId: string,
+      reader?: RelayPhoneReader,
+      options?: { coarseActivity: true }
+    ): Promise<MobileRelayHostWorktreesResult>
     releaseRowHolds?(connectionId: string): void
   }
   // Authenticated runtime devices see which other desktops share this server.
@@ -259,6 +263,8 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
   readonly params: TSchema
   // Startup phases this method needs; the dispatcher waits for them, bounded (orcad only).
   readonly requires?: OrcadFeatureRequirement<RpcParsedParams<TSchema>>
+  /** Set only by defineLayoutWriteMethod. */
+  readonly answersLayoutWrite?: true
   readonly handler: (params: RpcParsedParams<TSchema>, ctx: RpcContext) => TResult
 }
 
@@ -295,6 +301,7 @@ type RpcMethodWithParams<P> = {
   readonly requires?: OrcadFeatureRequirement<P>
   // Set only by defineOrchestrationMethod, whose checked handler the registry requires.
   readonly orchestrationAccess?: OrchestrationMethodAccessDeclaration
+  readonly answersLayoutWrite?: true
   readonly handler: (params: P, ctx: RpcContext) => unknown
 }
 

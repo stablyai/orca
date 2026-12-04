@@ -18,7 +18,6 @@ import {
   agentPromptSubmitJoinsPasteFrame,
   getAgentPromptHeldSubmitBudgetMs,
   getAgentPromptSubmitDelayMs,
-  getTerminalPasteIngestMs,
   resolveAgentPromptSubmitDelayForAgent
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 
@@ -73,12 +72,6 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const submitWithPaste = agentPromptSubmitJoinsPasteFrame(
       pty?.foregroundAgent ?? pty?.launchAgent
     )
-    const pasteByteLength = Buffer.byteLength(pastePayload, 'utf8')
-    const pasteIngestMs = getTerminalPasteIngestMs(writeHostPlatform, pasteByteLength)
-    // A ready Claude composer never settles this gate, adding its full 8s cap; desktop paste submits in about 2s.
-    const renderGate = options.composerReady
-      ? null
-      : this.createAgentPromptRenderGate(ptyId, pasteIngestMs, options.promptForSchedule)
     const waitTextCache: AgentPromptWaitTextCache = {}
     const preSubmitBaseline = submitWithPaste
       ? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
@@ -97,6 +90,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let withheldFor: RuntimeTerminalPromptSubmitHold | null = null
     let activeWrite: ResolvedTerminalAgentPromptWrite
     let stagedFilePath: string | null = null
+    let renderGate: ReturnType<
+      OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']
+    > = null
     try {
       await beforeWrite(admissionSignal)
       assertWritable(admissionSignal)
@@ -125,6 +121,11 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         assertWritable(admissionSignal)
         permission.assertSafe()
       }
+      // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
+      // A ready Claude composer never settles this gate, adding its full 8s cap; desktop paste submits in about 2s.
+      renderGate = options.composerReady
+        ? null
+        : this.createAgentPromptRenderGate(ptyId, activeWrite.pasteIngestMs, activeWrite.prompt)
       // Claude can lose the start of a large bracketed paste split across writes; send the whole frame together.
       renderGate?.arm()
       const initialWrite = submitWithPaste

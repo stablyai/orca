@@ -1,13 +1,12 @@
 import { homedir } from 'node:os'
+import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
-const NEW_PROFILE_AGENT_HOOK_ADMISSION = { version: 1, state: 'candidate' } as const
-
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
-const PROFILE_COHORT_SEEDS = {
+export const NEW_PROFILE_COHORT_SEEDS = {
   tabSwitchKeybindingSeed: 'done',
   searchKeybindingSeed: 'done',
   nonMacSearchKeybindingSeed: 'done',
@@ -25,19 +24,21 @@ const PROFILE_COHORT_SEEDS = {
   deleteAgentTranscriptsWithWorkspace: false
 } as const satisfies Partial<GlobalSettings>
 
-export const NEW_PROFILE_COHORT_SEEDS = {
-  ...PROFILE_COHORT_SEEDS,
-  agentHookAdmission: NEW_PROFILE_AGENT_HOOK_ADMISSION
-} as const satisfies Partial<GlobalSettings>
-
 export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
   worktreeCardsUpdateNoticeSeen: true,
-  worktreeCardsV2IntroNoticeSeen: true
+  worktreeCardsV2IntroNoticeSeen: true,
+  worktreeCardsMinimalDisplayIntroSeen: false
+} as const satisfies Partial<PersistedState['ui']>
+
+export const NEW_OFFLINE_PROFILE_NOTICES = {
+  ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  statusBarCompactChangeNoticeDismissed: true,
+  usagePercentageDisplayChangeNoticeDismissed: true
 } as const satisfies Partial<PersistedState['ui']>
 
 export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {
-  ...PROFILE_COHORT_SEEDS,
+  ...NEW_PROFILE_COHORT_SEEDS,
   // Resume on restart uses saved-profile existence, independent of the rollout cohorts.
   nativeChatResumeWorkOnRestart: false
 } as const satisfies Partial<GlobalSettings>
@@ -81,7 +82,8 @@ export function seedTelemetryOnlyProfileJson(rawJson: string): string {
   }
   return JSON.stringify({
     settings: { telemetry, ...TELEMETRY_ONLY_PROFILE_COHORT_SEEDS },
-    ui: NEW_PROFILE_WORKTREE_CARD_NOTICES
+    ui: NEW_OFFLINE_PROFILE_NOTICES,
+    chatUiLaunchTipAudience: NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
   })
 }
 

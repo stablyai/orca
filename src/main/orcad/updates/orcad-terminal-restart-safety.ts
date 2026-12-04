@@ -22,8 +22,7 @@ export async function assertOrcadTerminalRestartSafe(options: {
   signal?: AbortSignal
 }): Promise<void> {
   const collectCensus =
-    options.collectTerminalCensus ??
-    ((signal) => collectOrcadTerminalCensus(0, undefined, undefined, signal))
+    options.collectTerminalCensus ?? ((signal) => collectOrcadTerminalCensus(0, signal))
   const census = await untilAborted(() => collectCensus(options.signal), options.signal)
   const inProcess = census.inProcessSessions ?? 0
   if (inProcess > 0) {

@@ -6,6 +6,7 @@ import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { feedback, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { mobileTabCountLabel } from '../session/tabs/mobile-tab-count-label'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 
 /** A group's rooms as the session's old tab bar drew tabs: the room you're in, the count of rooms, and +
@@ -41,7 +42,7 @@ export function MobileBotGroupRoomBar({
   const active = listed ?? { id: threadId, label: newThread, icon: MessageSquare }
   const ActiveIcon = active.icon
   const count = rooms.length + (listed ? 0 : 1)
-  const countLabel = t('session.tabBar.tabCount', '{{count}} tabs', { count })
+  const countLabel = mobileTabCountLabel(t, count)
   return (
     <View style={styles.bar}>
       <View style={styles.tabCell}>
