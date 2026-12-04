@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readEditorPanelFileContent } from './editor-panel-file-reads'
-import { assertReadOnlyNotebookFits } from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
+import { admitNotebookRead } from './notebook-read-admission'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   getConnectionIdForFile,
@@ -233,7 +233,7 @@ export function useEditorPanelFileContentLoader({
         if (!requestCurrent()) {
           return
         }
-        assertReadOnlyNotebookFits(filePath, result, restoredOpenFile?.readOnly)
+        admitNotebookRead(filePath, id, result, restoredOpenFile?.readOnly, options?.force === true)
         if (result.csvPreview && useAppStore.getState().editorDrafts[id] !== undefined) {
           throw new Error(
             translate(

@@ -122,16 +122,17 @@ export function getEditorPanelRenderModel({
     markdownDefaultViewMode
   )
   const storedMarkdownViewMode = markdownViewMode[activeFile.id]
-  // Why: judged on the read file, so a Source draft that grows past the limit stays repairable there.
+  // Why: a tab already in Source keeps it, so a draft grown past the limit stays repairable
+  // there, even after a save. Opening a large notebook leaves Source first (admitNotebookRead).
   const notebookSourceTooLarge =
     viewerLanguage === 'notebook' &&
     activeFile.mode === 'edit' &&
+    storedMarkdownViewMode !== 'source' &&
     (fileContents[activeFile.id]?.content.length ?? 0) > MAX_NOTEBOOK_SOURCE_VIEW_CHARS
-  const mdViewMode: MarkdownViewMode = notebookSourceTooLarge
-    ? 'rich'
-    : hasViewModeToggle &&
-        storedMarkdownViewMode !== undefined &&
-        markdownViewModes.includes(storedMarkdownViewMode)
+  const mdViewMode: MarkdownViewMode =
+    hasViewModeToggle &&
+    storedMarkdownViewMode !== undefined &&
+    markdownViewModes.includes(storedMarkdownViewMode)
       ? storedMarkdownViewMode
       : defaultMarkdownViewMode
   const editorToggleModes = getEditorToggleModes({

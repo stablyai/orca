@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { parseIpynb } from '../document/ipynb-parse'
-import { selectHiddenNotebookOutputs } from './ipynb-output-draw-budget'
+import { prettyJsonLength, selectHiddenNotebookOutputs } from './ipynb-output-draw-budget'
 
 function notebook(outputs: unknown[][]): string {
   return `${JSON.stringify(
@@ -71,4 +71,42 @@ it('hides whole outputs past the budget in document order and keeps drawing ones
     false,
     true
   ])
+})
+
+it('measures JSON output as drawn and stops once it is over the budget', () => {
+  const value = {
+    name: 'r\u00e9sum\u00e9 "quoted"\n\u0001',
+    rows: [1, -2.5, 1e21, true, false, null, [], {}, [[{ deep: ['x'] }]]],
+    empty: {},
+    skipped: undefined,
+    held: [undefined, () => 1]
+  }
+  const drawn = JSON.stringify(value, null, 2).length
+  expect(prettyJsonLength(value, drawn)).toBe(drawn)
+  expect(prettyJsonLength(value, drawn - 1)).toBe(Number.POSITIVE_INFINITY)
+
+  const content = notebook([
+    [
+      {
+        output_type: 'display_data',
+        metadata: {},
+        data: { 'application/json': { table: 'x'.repeat(2000), more: 1 } }
+      },
+      stream(10)
+    ]
+  ])
+  const { cells } = parseIpynb(content)
+  const [json] = cells[0].outputs
+  const item = json.kind === 'display' ? json.items[0] : undefined
+  if (item?.value !== null && typeof item?.value === 'object') {
+    // Reading on past the budget would throw here.
+    Object.defineProperty(item.value, 'more', {
+      enumerable: true,
+      get: () => {
+        throw new Error('measured past the budget')
+      }
+    })
+  }
+  const hidden = selectHiddenNotebookOutputs(cells, 1000)
+  expect(cells[0].outputs.map((output) => hidden?.has(output))).toEqual([true, false])
 })

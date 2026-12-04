@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { MAX_NOTEBOOK_SOURCE_VIEW_CHARS } from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
+import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
+import {
+  MAX_NOTEBOOK_SOURCE_VIEW_CHARS,
+  opensNotebookOutOfSource
+} from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
 import { getEditorPanelRenderModel } from './editor-panel-render-model'
 
 const notebookTab: OpenFile = {
@@ -13,32 +16,42 @@ const notebookTab: OpenFile = {
   isDirty: false
 }
 
-function model(content: string, draft?: string) {
+function model(content: string, storedMode?: MarkdownViewMode) {
   return getEditorPanelRenderModel({
     activeFile: notebookTab,
     fileContents: { [notebookTab.id]: { content, isBinary: false } },
-    editorDrafts: draft === undefined ? {} : { [notebookTab.id]: draft },
+    editorDrafts: {},
     gitStatusEntries: undefined,
     gitBranchEntries: undefined,
-    // The user last chose the raw JSON view for this tab.
-    markdownViewMode: { [notebookTab.id]: 'source' },
+    markdownViewMode: storedMode ? { [notebookTab.id]: storedMode } : {},
     markdownRichModeSizeOverridden: false,
     isChangesMode: false,
     canOpenWorkspaceFileBrowser: true
   })
 }
 
+const large = ' '.repeat(MAX_NOTEBOOK_SOURCE_VIEW_CHARS + 1)
+
 it('keeps a notebook past the text-file limit out of the raw JSON editor', () => {
-  const small = model('{"cells":[]}')
+  const small = model('{"cells":[]}', 'source')
   expect(small.mdViewMode).toBe('source')
   expect(small.availableEditorToggleModes).toContain('source')
 
-  const large = model(' '.repeat(MAX_NOTEBOOK_SOURCE_VIEW_CHARS + 1))
-  expect(large.mdViewMode).toBe('rich')
-  expect(large.availableEditorToggleModes).not.toContain('source')
-  expect(large.hasEditorToggle).toBe(false)
+  // Opening one that was last shown as Source switches the tab out of Source before it renders.
+  expect(opensNotebookOutOfSource(notebookTab.filePath, large, false)).toBe(true)
+  expect(opensNotebookOutOfSource(notebookTab.filePath, '{"cells":[]}', false)).toBe(false)
+  expect(opensNotebookOutOfSource('/repo/train.json', large, false)).toBe(false)
+  for (const opened of [model(large), model(large, 'rich')]) {
+    expect(opened.mdViewMode).toBe('rich')
+    expect(opened.availableEditorToggleModes).not.toContain('source')
+    expect(opened.hasEditorToggle).toBe(false)
+  }
+})
 
-  // A Source draft that grows past the limit, perhaps as invalid JSON, stays in Source to be fixed.
-  const grownDraft = model('{"cells":[]}', ' '.repeat(MAX_NOTEBOOK_SOURCE_VIEW_CHARS + 1))
-  expect(grownDraft.mdViewMode).toBe('source')
+it('keeps a Source tab whose draft grew past the limit in Source after a save or reload', () => {
+  // A save stores the grown text as the file's content; the tab stays where it can be fixed.
+  expect(opensNotebookOutOfSource(notebookTab.filePath, large, true)).toBe(false)
+  const saved = model(large, 'source')
+  expect(saved.mdViewMode).toBe('source')
+  expect(saved.availableEditorToggleModes).toContain('source')
 })

@@ -32,6 +32,19 @@ export function assertReadOnlyNotebookFits(
   }
 }
 
+/**
+ * A notebook opened past the Source limit starts in the notebook view, so its raw JSON never
+ * reaches a text editor. A reload keeps the tab's view: a Source draft the user grew past the
+ * limit and saved stays there to be repaired.
+ */
+export function opensNotebookOutOfSource(
+  filePath: string,
+  content: string,
+  reload: boolean
+): boolean {
+  return !reload && isNotebookFilePath(filePath) && content.length > MAX_NOTEBOOK_SOURCE_VIEW_CHARS
+}
+
 export function isNotebookFilePath(filePath: string): boolean {
   return filePath.toLowerCase().endsWith('.ipynb')
 }

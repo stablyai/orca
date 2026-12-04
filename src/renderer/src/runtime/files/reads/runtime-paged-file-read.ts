@@ -63,17 +63,13 @@ export function pinRemoteFileAddress(address: RuntimeRemoteFileAddress): Runtime
  * methods already exist on hosts that page CSVs and downloads.
  */
 export async function readRemoteFileInChunks(
-  address: RuntimeRemoteFileAddress,
-  limits: { maxBytes?: number } = {}
+  address: RuntimeRemoteFileAddress
 ): Promise<PagedRemoteFileRead> {
   const remote = pinRemoteFileAddress(address)
-  return readFileInChunks(
-    {
-      stat: () => statRemoteRuntimeFile(remote),
-      readChunk: (offset, length) => readRemoteRuntimeFileChunk(remote, offset, length)
-    },
-    limits
-  )
+  return readFileInChunks({
+    stat: () => statRemoteRuntimeFile(remote),
+    readChunk: (offset, length) => readRemoteRuntimeFileChunk(remote, offset, length)
+  })
 }
 
 /** Host calls for one file; a paired web client binds them to its own session. */
