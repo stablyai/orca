@@ -435,23 +435,30 @@ it.runIf(exchangeSupported)(
       readLaunch: (identity) => launchFor(identity.providerHandle),
       connect: (launch, options) => {
         const agent = new AcpScriptedAgent()
+        const alternateModel = 'gemini-3.5-flash-low'
+        const first = agents.length === 0
+        let currentModel = first ? MODEL : alternateModel
         agents.push(agent)
-        const configOptions = [
-          {
-            id: 'mode',
-            category: 'mode',
-            type: 'select',
-            name: 'Mode',
-            currentValue: 'default',
-            options: [{ value: 'default', name: 'Default' }]
-          },
+        const mode = {
+          id: 'mode',
+          category: 'mode',
+          type: 'select',
+          name: 'Mode',
+          currentValue: 'default',
+          options: [{ value: 'default', name: 'Default' }]
+        }
+        const configOptions = () => [
+          mode,
           {
             id: 'model',
             category: 'model',
             type: 'select',
             name: 'Model',
-            currentValue: MODEL,
-            options: [{ value: MODEL, name: MODEL }]
+            currentValue: currentModel,
+            options: (first ? [MODEL] : [MODEL, alternateModel]).map((value) => ({
+              value,
+              name: value
+            }))
           }
         ]
         agent.on('initialize', (frame) =>
@@ -460,9 +467,25 @@ it.runIf(exchangeSupported)(
             agentCapabilities: { sessionCapabilities: { resume: {} } }
           })
         )
-        agent.on('session/new', (frame) => agent.reply(frame, { sessionId: 'one', configOptions }))
-        agent.on('session/resume', (frame) => agent.reply(frame, { configOptions }))
-        agent.on('session/set_config_option', (frame) => agent.reply(frame, { configOptions }))
+        agent.on('session/new', (frame) =>
+          agent.reply(frame, { sessionId: 'one', configOptions: configOptions() })
+        )
+        agent.on('session/resume', (frame) =>
+          agent.reply(frame, { configOptions: configOptions() })
+        )
+        agent.on('session/set_config_option', (frame) => {
+          if (
+            typeof frame.params === 'object' &&
+            frame.params !== null &&
+            'configId' in frame.params &&
+            frame.params.configId === 'model' &&
+            'value' in frame.params &&
+            typeof frame.params.value === 'string'
+          ) {
+            currentModel = frame.params.value
+          }
+          agent.reply(frame, { configOptions: configOptions() })
+        })
         return new FakeAcpChild(launch, options, agent)
       },
       dataDirectory: root,
@@ -548,6 +571,13 @@ it.runIf(exchangeSupported)(
             params: expect.objectContaining({ sessionId: 'one' })
           })
         )
+      )
+      const promptIndex = agents[1].frames.findIndex(({ method }) => method === 'session/prompt')
+      expect(agents[1].frames.slice(0, promptIndex)).toContainEqual(
+        expect.objectContaining({
+          method: 'session/set_config_option',
+          params: expect.objectContaining({ configId: 'model', value: MODEL })
+        })
       )
       const resumed = rig.store.getRecord(HOST_TEST_SESSION)!
       expect(resumed.launchedAccount?.accountId).toBe('b')
