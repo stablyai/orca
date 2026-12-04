@@ -207,6 +207,11 @@ async function readFullestDisk(
   try {
     while (progress.next < progress.pending.length) {
       if (expired || topology !== requested || stalledRoots.size >= MAX_STALLED_READS) {
+        // Drop consumed slots before later slices append recovered descendants.
+        if (progress.next * 2 >= progress.pending.length) {
+          progress.pending = progress.pending.slice(progress.next)
+          progress.next = 0
+        }
         return { reading: progress.first, complete: false }
       }
       const root = progress.pending[progress.next++]
