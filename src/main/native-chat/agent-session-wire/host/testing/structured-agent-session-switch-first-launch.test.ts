@@ -99,9 +99,22 @@ it('never makes Stop wait on a pick resolving its account, and a late account st
   // Stop answers while the account is still being read, and later sends no longer wait on it.
   expect(await current.stop()).toMatchObject({ ok: true })
   const before = current.dispatch.mock.calls.length
+  // A failed read of the stale pick parks delivery; it never fails the next send instead.
+  const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
+  const stale = session.pickResolving
+  const read = session.journal.reads.submission.bind(session.journal.reads)
+  let failures = 0
+  vi.spyOn(session.journal.reads, 'submission').mockImplementation(async (id) => {
+    if (id === stale && failures < 2) {
+      failures++
+      throw new Error('busy')
+    }
+    return read(id)
+  })
   const next = current.send('Still on Claude', undefined, { targetSelection: { agent: 'claude' } })
   expect(await next.result).toMatchObject({ ok: true })
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(failures).toBe(2)
   release(codexHome)
   await eventually(() =>
     expect(
@@ -139,4 +152,30 @@ it('holds a pick whose account fails and never reports its send as admitted', as
   })
   expect(onMessageAdmitted).not.toHaveBeenCalled()
   expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+it('retries a pick whose claim read fails once, so it still switches and sends', async () => {
+  let release: (home: typeof codexHome) => void = () => {}
+  const resolving = new Promise<typeof codexHome>((resolve) => (release = resolve))
+  const resolveSwitchAccountHome = vi.fn(() => resolving)
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    hostDeps: { isProviderSwitchReleased: () => true, resolveSwitchAccountHome }
+  })
+  const current = rig
+  const running = await current.workingSend()
+  const picked = current.send('On Codex', 'queue-if-active', {
+    targetSelection: { agent: 'codex' }
+  })
+  expect(await picked.result).toMatchObject({ ok: true })
+  await current.settleAccepted(running, 'running')
+  await eventually(() => expect(resolveSwitchAccountHome).toHaveBeenCalled())
+  const before = current.dispatch.mock.calls.length
+
+  const { journal } = current.host.collaboratorsForTests().sessions.get(SESSION)!
+  vi.spyOn(journal.reads, 'submission').mockRejectedValueOnce(new Error('busy'))
+  release(codexHome)
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 })

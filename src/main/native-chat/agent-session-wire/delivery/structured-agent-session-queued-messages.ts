@@ -59,6 +59,8 @@ export type QueuedMessageDrainDeps = {
 }
 
 /** Re-derive gates per serialized step; consume at most one draft, whose submission gates the next. */
+const PICK_SETTLE_ATTEMPTS = 4
+
 export class StructuredAgentSessionQueuedMessageDrain {
   private readonly scheduled = new Set<string>()
   private disposed = false
@@ -123,8 +125,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
     // Fails closed: unless this lands, the marker stays and delivery never hands the send to the
     // old agent; a Stop that takes the send back clears it (pickStillResolving).
     let landed = false
-    try {
-      await this.deps.serialize(sessionId, async () => {
+    const settle = () =>
+      this.deps.serialize(sessionId, async () => {
         const { journal } = session
         const gone = () => this.disposed || this.deps.sessions.get(sessionId) !== session
         // Quit, close or a Stop took the send back meanwhile: their own recovery owns the card.
@@ -170,12 +172,24 @@ export class StructuredAgentSessionQueuedMessageDrain {
           error: resolved.error
         })
       })
-    } catch (error) {
-      this.deps.logger.warn('settling a queued target failed; its send stays parked', {
-        scope: 'queued-target-selection',
-        sessionId,
-        error
-      })
+    try {
+      // A transient journal failure retries, so the parked send never waits on a Stop or reopen.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await settle()
+          break
+        } catch (error) {
+          if (attempt >= PICK_SETTLE_ATTEMPTS || this.disposed || !mine()) {
+            this.deps.logger.warn('settling a queued target failed; its send stays parked', {
+              scope: 'queued-target-selection',
+              sessionId,
+              error
+            })
+            break
+          }
+          await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt))
+        }
+      }
     } finally {
       if (landed && mine()) {
         session.pickResolving = undefined
@@ -240,7 +254,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
       return
     }
     // One pick resolves at a time; its landing schedules the next step.
-    if (await pickStillResolving(session)) {
+    if (await pickStillResolving(session, () => this.schedule(sessionId))) {
       return
     }
     if (this.deps.getRecord(sessionId)?.pendingProviderSwitch) {

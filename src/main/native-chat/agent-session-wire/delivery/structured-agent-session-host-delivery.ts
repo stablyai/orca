@@ -151,7 +151,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     commitPendingProviderSwitch: async (sessionId) => {
       const session = sessions.get(sessionId)
       return (
-        (session !== undefined && (await pickStillResolving(session))) ||
+        (session !== undefined &&
+          (await pickStillResolving(session, () => void loop.wake(sessionId)))) ||
         commitPendingProviderSwitch(sessionId, { reconcile: true })
       )
     },
