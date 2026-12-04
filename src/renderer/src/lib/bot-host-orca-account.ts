@@ -160,13 +160,19 @@ export async function readBotHostOnOwnAccount(hostId: ExecutionHostId): Promise<
     return false
   }
   const generation = botHostGeneration(hostId)
-  const [own] = await Promise.all([
-    window.api.orcaProfiles?.authStatus().catch(() => null),
-    refreshBotHostOrcaAccount(hostId, { fresh: true })
-  ])
+  const before = useAppStore.getState().orcaProfileAuthStatus
+  await refreshBotHostOrcaAccount(hostId, { fresh: true })
+  // The paired read can be slow enough for the desktop to switch accounts while it waits.
+  const own = await window.api.orcaProfiles?.authStatus().catch(() => null)
+  const after = useAppStore.getState().orcaProfileAuthStatus
   return (
     generation === botHostGeneration(hostId) &&
     own?.state === 'connected' &&
+    (before === after ||
+      (after?.state === 'connected' &&
+        own.activeProfileId === after.activeProfileId &&
+        own.cloud?.userId === after.cloud?.userId &&
+        own.cloud?.email === after.cloud?.email)) &&
     isSameAccount(hosts.get(hostId)?.status ?? null, own.cloud?.email ?? null)
   )
 }
