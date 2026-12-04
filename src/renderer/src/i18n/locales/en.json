@@ -2564,22 +2564,22 @@
         "previewTitle": "Couldn’t check your account",
         "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
         "rateLimitedDetail": "Wait a minute and try again.",
-        "expiredDetail": "Sign in again to check your account. If you started a deletion, check your email.",
+        "expiredDetail": "Sign in again to check your account.",
         "startRateLimitedDetail": "Nothing was changed. Wait a minute and try again.",
         "alreadyFrozenTitle": "Account already locked",
         "alreadyFrozenDetail": "Email <mail>help@stably.ai</mail> for help.",
         "afterFreezeTitle": "Deletion started, but hit a problem",
-        "afterFreezeDetail": "We’ve been notified. Check your email or contact <mail>help@stably.ai</mail>.",
-        "afterFreezeToast": "We’ve been notified. Check your email or contact help@stably.ai.",
-        "unknownOutcomeDetail": "Check your email or check again before retrying. Questions: <mail>help@stably.ai</mail>.",
+        "afterFreezeDetail": "We’ve been notified. Contact <mail>help@stably.ai</mail> if you need help.",
+        "afterFreezeToast": "We’ve been notified. Contact help@stably.ai if you need help.",
+        "unknownOutcomeDetail": "Check again before retrying. Questions: <mail>help@stably.ai</mail>.",
         "startTitle": "Couldn’t start deletion",
         "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>.",
         "unknownOutcomeTitle": "Couldn’t confirm deletion"
       },
       "toast": {
         "title": "Deleting your Orca account",
-        "description": "You’re signed out. We emailed {{email}}.",
-        "descriptionSignOutFailed": "We emailed {{email}}. Sign out manually to clear this device."
+        "description": "You’re signed out.",
+        "descriptionSignOutFailed": "Sign out manually to clear this device."
       },
       "dialogTitle": "Delete your Orca account?",
       "dialogDescription": "This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it.",
