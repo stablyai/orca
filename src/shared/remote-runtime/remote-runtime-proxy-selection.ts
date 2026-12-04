@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import type { BrowserNetworkTunnelOpen } from '../browser/network/tunnels/browser-network-tunnel-protocol'
 import { getProxyUrlFromEnvironment, normalizeProxyUrl } from '../network/network-proxy'
 import { readNetworkProxySettings } from '../../main/browser/network/execution-routes/browser-network-proxy-settings-source'
@@ -16,13 +18,43 @@ export type RemoteRuntimeProxySelection = {
 
 const DIRECT: RemoteRuntimeProxySelection = { proxy: { kind: 'direct' }, label: null }
 
-/** Loopback, private-network and Tailscale endpoints keep their direct dial. */
+// Why: names under these suffixes only resolve inside a private network or tailnet.
+const PRIVATE_NAME_SUFFIXES = ['.ts.net', '.local', '.lan', '.internal', '.intranet', '.home.arpa']
+
+/** Loopback, private-network, Tailscale and private-DNS endpoints keep their direct dial. */
 export function remoteRuntimeEndpointNeedsProxySelection(endpoint: URL): boolean {
   if (endpoint.protocol !== 'ws:' && endpoint.protocol !== 'wss:') {
     return false
   }
-  const kind = classifyRemotePairingHostname(endpoint.hostname)
-  return kind === 'public' || kind === 'custom'
+  if (classifyRemotePairingHostname(endpoint.hostname) !== 'public') {
+    return false
+  }
+  const host = endpoint.hostname.toLowerCase().replace(/\.$/, '')
+  return !PRIVATE_NAME_SUFFIXES.some((suffix) => host.endsWith(suffix))
+}
+
+type HostLookup = (hostname: string) => Promise<readonly { address: string }[]>
+
+const lookupAll: HostLookup = (hostname) => lookup(hostname, { all: true })
+
+/** True when a DNS name resolves only to loopback, private or Tailscale addresses. */
+export async function remoteRuntimeHostResolvesPrivately(
+  hostname: string,
+  resolve: HostLookup = lookupAll
+): Promise<boolean> {
+  if (isIP(hostname.replace(/^\[|\]$/g, '')) !== 0) {
+    return false
+  }
+  try {
+    const addresses = await resolve(hostname)
+    return (
+      addresses.length > 0 &&
+      addresses.every(({ address }) => classifyRemotePairingHostname(address) !== 'public')
+    )
+  } catch {
+    // Networks that only reach the outside through a proxy often cannot resolve public names.
+    return false
+  }
 }
 
 /** Orca's setting, then the environment, then the session's system proxy (desktop only). */
@@ -31,6 +63,9 @@ export async function selectRemoteRuntimeProxy(
   target: BrowserNetworkTunnelOpen,
   env: Record<string, string | undefined> = process.env
 ): Promise<RemoteRuntimeProxySelection> {
+  if (await remoteRuntimeHostResolvesPrivately(endpoint.hostname)) {
+    return DIRECT
+  }
   const settings = readNetworkProxySettings()
   const configured = normalizeProxyUrl(settings?.httpProxyUrl)
   const proxyUrl = (configured.ok && configured.value) || getProxyUrlFromEnvironment(env).value

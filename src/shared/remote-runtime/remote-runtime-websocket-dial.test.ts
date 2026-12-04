@@ -12,6 +12,10 @@ import { setDefaultProxySessionResolver } from '../../main/network/electron-defa
 import { PROXY_ENVIRONMENT_KEYS } from '../network/network-proxy'
 import { remoteRuntimeConnectFailureMessage } from './remote-runtime-connect-bound'
 import {
+  remoteRuntimeEndpointNeedsProxySelection,
+  remoteRuntimeHostResolvesPrivately
+} from './remote-runtime-proxy-selection'
+import {
   createRemoteRuntimeWebSocket,
   remoteRuntimeDialProxy
 } from './remote-runtime-websocket-dial'
@@ -214,6 +218,29 @@ describe('remote runtime WebSocket dial through a proxy', () => {
 
     expect(proxy.targets).toEqual([])
     expect(runtime.paths).toEqual(['/direct'])
+  })
+
+  it('keeps private DNS names direct and proxies only names that resolve publicly', async () => {
+    const needsProxy = (host: string): boolean =>
+      remoteRuntimeEndpointNeedsProxySelection(new URL(`wss://${host}:24004`))
+    expect(needsProxy('runtime.tail1234.ts.net')).toBe(false)
+    expect(needsProxy('nas.home.arpa')).toBe(false)
+    expect(needsProxy('buildbox')).toBe(false)
+    expect(needsProxy('runtime.example.com')).toBe(true)
+
+    const resolvesTo =
+      (...addresses: string[]) =>
+      async () =>
+        addresses.map((address) => ({ address }))
+    expect(await remoteRuntimeHostResolvesPrivately('git.corp', resolvesTo('10.1.2.3'))).toBe(true)
+    expect(
+      await remoteRuntimeHostResolvesPrivately('split.corp', resolvesTo('10.1.2.3', '8.8.8.8'))
+    ).toBe(false)
+    expect(
+      await remoteRuntimeHostResolvesPrivately('offline.example', async () => {
+        throw new Error('ENOTFOUND')
+      })
+    ).toBe(false)
   })
 
   it('reports a refused tunnel as a proxy failure without its credentials', async () => {
