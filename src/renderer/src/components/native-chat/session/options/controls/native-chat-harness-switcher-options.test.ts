@@ -83,7 +83,7 @@ it('switches once per pick: picking the agent it already switched to calls nothi
     notePick,
     () => {}
   )
-  expect(switchTo.mock.calls).toEqual([['codex', { model: 'gpt-6.2-sol' }]])
+  expect(switchTo.mock.calls).toEqual([['codex', { model: 'gpt-6.2-sol' }, undefined]])
   expect(notePick).toHaveBeenCalledTimes(1)
 })
 
