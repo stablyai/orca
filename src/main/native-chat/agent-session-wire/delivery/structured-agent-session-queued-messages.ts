@@ -29,6 +29,7 @@ export type QueuedMessageDrainDeps = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   conversationFence: (sessionId: string) => number
+  owedWork?: (sessionId: string) => Promise<boolean>
   captureSelection: (
     sessionId: string,
     journal: SqlAgentSessionJournal
@@ -289,7 +290,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
       },
       (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
       this.deps.submissionReceipt?.(sessionId),
-      admit
+      admit,
+      () => this.deps.owedWork?.(sessionId) ?? Promise.resolve(false)
     )
     if (result.kind === 'needs-admission') {
       // A card the guard refuses is held as a failed send.

@@ -13,6 +13,8 @@ export const SETTLED_SEND_STATE_SQL = `dispatch_state IN ('accepted','rejected')
 export const OPENER_TURN_ROW_SQL = `hidden=0 AND root=1 AND turn_id IS NOT NULL`
 /** The settled send a queued card was consumed as, indexed without reading card bodies. */
 export const QUEUE_CARD_CONSUMED_AS_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.consumedAs') END)`
+/** A queued card's sender kind ('agent' for another agent's card); a malformed payload has none. */
+export const QUEUE_CARD_SENDER_KIND_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.from.kind') END)`
 /** The turn row a send was answered in, as the operation window reads it. */
 export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.answeredInTurn.turnItemId') END)`
 /** Matches a status row's usage-limit failure kind without indexing non-usage-limit statuses. */
@@ -25,6 +27,8 @@ CREATE INDEX IF NOT EXISTS journal_submission_queued_card
   ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_submission_queued_card_settled
   ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1 AND ${SETTLED_SEND_STATE_SQL};
+CREATE INDEX IF NOT EXISTS journal_queue_agent_cards
+  ON journal_queue_cards(session_id, epoch, position, message_id) WHERE ${QUEUE_CARD_SENDER_KIND_SQL}='agent';
 CREATE INDEX IF NOT EXISTS journal_queue_consumed_as
   ON journal_queue_cards(session_id, epoch, message_id, ${QUEUE_CARD_CONSUMED_AS_SQL}) WHERE ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL;
 CREATE INDEX IF NOT EXISTS journal_submission_answered_turn

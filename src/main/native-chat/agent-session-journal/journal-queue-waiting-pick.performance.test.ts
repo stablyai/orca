@@ -43,15 +43,48 @@ it.each([100, 1_000])(
         now: 0,
         steer: false,
         automatic: true,
-        picksWaitFor: 'claude'
+        picks: { owner: 'claude', owes: true }
       })
       expect(pick).toEqual({ kind: 'selected', card: null })
       const pages = statements.mock.calls.filter(([sql]) =>
         sql.includes('FROM journal_queue_cards AS card')
       )
       expect(pages).toHaveLength(2)
+      // The later page visits only agent cards through the partial index, never every payload.
+      const later = String(pages[1]![0])
+      const plan = db
+        .prepare(`EXPLAIN QUERY PLAN ${later}`)
+        .all(...Array.from({ length: (later.match(/\?/g) ?? []).length }, () => null))
+      expect(JSON.stringify(plan)).toContain('journal_queue_agent_cards')
     } finally {
       db.close()
     }
   }
 )
+
+// #56507: with switching off the shared selector reads no sender field.
+it('reads no sender field when picks do not apply', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(
+      `INSERT INTO journal_chat_state(session_id,workspace_id,epoch) VALUES('chat','workspace','epoch')`
+    ).run()
+    const statements = vi.spyOn(db, 'prepare')
+    nextJournalDomainQueueCard(
+      db,
+      { sessionId: 'chat', epoch: 'epoch' },
+      { reopenFloor: null, now: 0, steer: false, automatic: true }
+    )
+    const pages = statements.mock.calls.filter(([sql]) =>
+      sql.includes('FROM journal_queue_cards AS card')
+    )
+    expect(pages.length).toBeGreaterThan(0)
+    for (const [sql] of pages) {
+      expect(sql).not.toContain('from_kind')
+      expect(sql).not.toContain('body.from.kind')
+    }
+  } finally {
+    db.close()
+  }
+})

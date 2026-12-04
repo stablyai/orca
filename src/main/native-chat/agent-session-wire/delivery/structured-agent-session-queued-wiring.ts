@@ -58,6 +58,11 @@ export function wireStructuredAgentSessionQueuedMessages(
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     keptAgentPending,
+    // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
+    owedWork: async (sessionId) => {
+      const session = sessions.get(sessionId)
+      return !!session && (await sessionOwesWorkForProviderSwitch(context(), sessionId, session))
+    },
     captureSelection: async (sessionId, journal) => {
       const ctx = context()
       const stopping = await ctx.readStopping(sessionId)
@@ -65,13 +70,6 @@ export function wireStructuredAgentSessionQueuedMessages(
       const record = ctx.deps.store.getRecord(sessionId)
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-      const session = sessions.get(sessionId)
-      // Claiming a pick now would stage a switch that blocks the very work it waits on.
-      const picksWait =
-        released &&
-        record &&
-        session &&
-        (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session))
       return {
         authority: captureHostStructuredAgentSessionWork(
           { store: ctx.deps.store, sessions },
@@ -106,7 +104,7 @@ export function wireStructuredAgentSessionQueuedMessages(
           ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
           : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
-        ...(picksWait ? { picksWaitFor: record.provider } : {})
+        ...(released && record ? { picks: { owner: record.provider } } : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),

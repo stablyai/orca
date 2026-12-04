@@ -36,7 +36,13 @@ it.each([1, 70])('holds a corrupt card %i places past a waiting pick', (gap) => 
       nextJournalDomainQueueCard(
         db,
         { sessionId: 'chat', epoch: 'epoch' },
-        { reopenFloor: null, now: 0, steer: false, automatic: true, picksWaitFor: 'claude' }
+        {
+          reopenFloor: null,
+          now: 0,
+          steer: false,
+          automatic: true,
+          picks: { owner: 'claude', owes: true }
+        }
       )
     expect(next()).toEqual({ kind: 'selected', card: null })
     insert.run('corrupt-head', -1, '{')
