@@ -116,15 +116,19 @@ export class AntigravityAccountService {
   /** Runs a prompt-free usage read/cache operation inside this service's non-prompting queue. */
   runPromptFreeUsageOp<T>(
     operation: (deps: AntigravityUsageReadDeps, persistVerified: boolean) => Promise<T>,
-    duringPrompt: 'parallel' | 'skip' = 'skip'
+    duringPrompt: 'parallel' | 'skip' = 'skip',
+    signal?: AbortSignal
   ): Promise<T | undefined> {
+    if (signal?.aborted || (this.prompting > 0 && duringPrompt === 'skip')) {
+      return Promise.resolve(undefined)
+    }
     if (this.prompting > 0) {
-      if (duringPrompt === 'skip') {
-        return Promise.resolve(undefined)
-      }
       return operation(this.usageReadDeps(), false)
     }
-    return this.serialize(() => operation(this.usageReadDeps(), true), false)
+    return this.serialize(
+      async () => (signal?.aborted ? undefined : operation(this.usageReadDeps(), true)),
+      false
+    )
   }
 
   private usageReadDeps(): AntigravityUsageReadDeps {
@@ -242,9 +246,7 @@ export class AntigravityAccountService {
     return prepareAntigravityLoginForLaunch(
       {
         store: this.store,
-        readWithoutPrompt: this.backend.readWithoutPrompt
-          ? () => this.backend.readWithoutPrompt!()
-          : undefined,
+        readWithoutPrompt: this.backend.readWithoutPrompt?.bind(this.backend),
         logins: this.logins,
         launchRestore: this.launchRestore,
         isPrompting: () => this.prompting > 0,
@@ -263,8 +265,7 @@ export class AntigravityAccountService {
     wrote?: () => void,
     beforeWrite?: () => void
   ) {
-    const switching = !current || !this.matches(selected, current)
-    if (switching) {
+    if (!current || !this.matches(selected, current)) {
       await writeAntigravitySelectionCredential(this.backend, selected, current, wrote, beforeWrite)
     }
     const { current: readback, fingerprint } = await this.logins.read()
@@ -300,8 +301,7 @@ export class AntigravityAccountService {
       if (!selected) {
         throw new Error('Antigravity account was not found.')
       }
-      const parseCredential = this.backend.parse ?? parseAntigravityNativeCredential
-      parseCredential(selected.credentials)
+      this.usageReadDeps().parseCredential(selected.credentials)
     }
     if (current && this.updateSnapshot(vault, current)) {
       await this.store.write(vault)
