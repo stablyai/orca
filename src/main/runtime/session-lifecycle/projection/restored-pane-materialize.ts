@@ -214,16 +214,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   protected async materializePendingMobileSessionTerminal(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,
-    {
-      automatic = false,
-      targetsHost = false,
-      targetGroupId,
-      sessionId,
-      wslUserAct,
-      launchToken,
-      presentation
-    }: RestoredPaneTrigger & { sessionId?: string; presentation?: 'background' }
+    trigger: RestoredPaneTrigger & { sessionId?: string; presentation?: 'background' }
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
+    const { automatic = false, targetsHost = false, sessionId, wslUserAct } = trigger
     // Recover undelivered startup commands (#7587) or recorded agent sessions (#27147, #27777); live-session attach skips startup commands, preventing double launches.
     const resumeStartup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab)
     // After a claimed-record resume starts, mark that record live.
@@ -276,8 +269,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           env: agentStartup.env,
           startupCommandDelivery: agentStartup.startupCommandDelivery,
           launchConfig: agentStartup.launchConfig,
-          ...(launchToken ? { launchToken } : {}),
-          ...(presentation ? { presentation } : {}),
+          ...(trigger.launchToken ? { launchToken: trigger.launchToken } : {}),
+          ...(trigger.presentation ? { presentation: trigger.presentation } : {}),
           launchAgent: agentStartup.launchAgent ?? tab.launchAgent,
           // Restore admission must authorize resumes too.
           ...('resumeProviderSession' in agentStartup
@@ -288,7 +281,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
               }
             : {}),
           launchRuntime: agentStartup.launchRuntime,
-          targetGroupId,
+          targetGroupId: trigger.targetGroupId,
           ...(wslUserAct ? { wslUserAct } : {}),
           onPtySpawnDispatched: () => {
             dispatched = true
@@ -300,7 +293,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
                   const refused =
                     !result.isReattach &&
                     result.agentSessionDisposition !== 'adopted' &&
-                    decision?.agent === resumeStartup?.launchAgent &&
+                    decision !== undefined &&
+                    decision.agent === resumeStartup?.launchAgent &&
                     decision.verdict !== 'admitted' &&
                     decision.verdict === result.agentResumeRefused &&
                     agentProviderSessionsEqual(
@@ -323,9 +317,12 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         }
       )
       if (created.tab.ptyId && resumedRecord) {
-        const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
         void markResumedRecordLive(
-          (edit) => this.commitWorkspaceSessionEdit(hostId, edit),
+          (edit) =>
+            this.commitWorkspaceSessionEdit(
+              this.getWorkspaceSessionHostIdForWorktree(worktreeId),
+              edit
+            ),
           paneKey,
           resumedRecord
         ).catch((err: unknown) => console.warn('[layout] could not mark a resumed pane live', err))

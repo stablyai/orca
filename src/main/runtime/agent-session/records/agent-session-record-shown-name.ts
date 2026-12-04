@@ -42,6 +42,7 @@ export function agentSessionRecordShownNameIn(
     : workspaceId
   return store &&
     record &&
+    listed !== null &&
     (record.location.workspaceId === listed ||
       (record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
         namesSameLocalWorktreePath(record.location.workspaceId, listed, process.platform)))
