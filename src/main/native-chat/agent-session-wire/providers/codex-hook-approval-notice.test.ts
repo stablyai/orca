@@ -39,15 +39,32 @@ it.each(['sessionStart', 'userPromptSubmit', 'preToolUse'])(
   }
 )
 
+it.each([false, true])(
+  'hides repeated reasons but keeps mixed errors (truncated: %s)',
+  (truncated) => {
+    const limit = truncated ? 8 : 16384
+    const repeated = hook('preToolUse', [reason, reason], limit)
+    const mixed = hook('preToolUse', [reason, 'executable missing', reason], limit)
+    expect(repeated.providerFrame?.payload.truncated).toBe(truncated)
+    expect(mixed.providerFrame?.payload.truncated).toBe(truncated)
+
+    const hidden = row('repeated cause', repeated)
+    const visible = row('mixed errors', mixed)
+    const items = [hidden, visible]
+    const saved = JSON.stringify(items)
+    const liveMixed = projectStructuredItemToNativeChat(visible)
+    expect(liveMixed?.blocks).toMatchObject([{ text: mixed.text, tone: 'error' }])
+    expect(projectStructuredItemToNativeChat(hidden)).toBeNull()
+    expect(projectStructuredItemsToNativeChat(JSON.parse(saved))).toEqual([liveMixed])
+    expect(JSON.stringify(items)).toBe(saved)
+  }
+)
+
 it('keeps other failures, warnings and quoted messages visible', () => {
-  expect(
-    projectStructuredItemToNativeChat(row('repeated cause', hook('preToolUse', [reason, reason])))
-  ).toBeNull()
   const other = hook('sessionStart', ['executable missing'])
   const items = [
     row('other failure', other),
     row('different error with same summary', { ...other, text: summary }),
-    row('mixed', hook('preToolUse', [reason, 'executable missing'])),
     row('extra text', hook('preToolUse', [`${reason}.`], 8)),
     row('other event', hook('postToolUse')),
     row(

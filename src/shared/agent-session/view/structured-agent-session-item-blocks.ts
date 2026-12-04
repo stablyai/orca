@@ -49,7 +49,14 @@ function isCodexHookApprovalNotice(body: AgentJournalStatusItem): boolean {
     // The host summarizes all error entries before bounding the frame.
     return hookApprovalEvents.some((event) => {
       const label = event[0]!.toUpperCase() + event.slice(1)
-      return body.text === `Codex ${label} hook failed: ${hookApprovalReason}`
+      const prefix = `Codex ${label} hook failed: `
+      return (
+        body.text.startsWith(prefix) &&
+        body.text
+          .slice(prefix.length)
+          .split('\n')
+          .every((line) => line === hookApprovalReason)
+      )
     })
   }
   try {
