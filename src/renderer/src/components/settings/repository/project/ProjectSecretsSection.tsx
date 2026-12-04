@@ -1,38 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, KeyRound, Plus, RefreshCw, Server, ShieldAlert, Trash2 } from 'lucide-react'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type {
-  Project,
-  ProjectSecretDeclaration,
-  ProjectUpdateArgs
-} from '../../../../../../shared/project/project-types'
-import type {
-  ProjectSecretBindingSummary,
-  ProjectSecretCheckEntry
-} from '../../../../../../shared/project/secrets/project-secret-types'
+import { useState } from 'react'
+import { Check, Plus, RefreshCw, X } from 'lucide-react'
+import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { useAppStore } from '@/store/index'
-import {
-  checkProjectSecretsReadiness,
-  deleteProjectSecretBinding,
-  listProjectSecretBindings,
-  setProjectSecretBinding
-} from '@/lib/project-secrets/project-secret-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
-import { Badge } from '../../../ui/badge'
 import { Input } from '../../../ui/input'
+import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { HostCombobox } from '@/components/host-picker/HostCombobox'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import {
-  ProjectSecretBindingEditor,
+  SETTINGS_GROUP_ROW_BLEED_CLASS,
+  SettingsGroup,
+  SettingsGroupScrollRows
+} from '../../section-layout/SettingsGroup'
+import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { PROJECT_ENV_NAME_RE } from './parse-dotenv-block'
+import { ProjectKeyValueRow } from './ProjectKeyValueRow'
+import {
+  ProjectSecretBindingDialog,
   type SecretBindingSaveInput
-} from './ProjectSecretBindingEditor'
+} from './ProjectSecretBindingDialog'
+import { ProjectSecretRow } from './ProjectSecretRow'
+import { useProjectSecretsState } from './use-project-secrets-state'
 
 type ProjectSecretsSectionProps = {
   project: Project | null
@@ -41,132 +29,50 @@ type ProjectSecretsSectionProps = {
     projectId: string,
     updates: ProjectUpdateArgs['updates']
   ) => void | Promise<unknown>
+  onRequestProviderSetup?: (provider: 'aws' | 'onepassword') => void
   forceVisible?: boolean
 }
-
-const SECRET_NAME_RE = /^[A-Z_][A-Z0-9_]{0,127}$/
 
 export function ProjectSecretsSection({
   project,
   yamlHooks,
   updateProject,
+  onRequestProviderSetup,
   forceVisible = false
 }: ProjectSecretsSectionProps): React.JSX.Element | null {
   const t = useTranslate()
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const [selectedHostIdOverride, setSelectedHostIdOverride] = useState<ExecutionHostId | null>(null)
+  const [adding, setAdding] = useState(false)
   const [newSecretName, setNewSecretName] = useState('')
-  const [bindings, setBindings] = useState<ProjectSecretBindingSummary[]>([])
-  const [readinessByName, setReadinessByName] = useState<Record<string, ProjectSecretCheckEntry>>(
-    {}
-  )
-  const [checkingReadiness, setCheckingReadiness] = useState(false)
+  const [fieldError, setFieldError] = useState<string | null>(null)
   const [editingSecret, setEditingSecret] = useState<string | null>(null)
-  const [errorText, setErrorText] = useState<string | null>(null)
 
-  const bindingTargets = useMemo(() => {
-    if (!project) {
-      return []
-    }
-    const seen = new Set<ExecutionHostId>()
-    const targets: { id: ExecutionHostId; label: string; isRemote: boolean }[] = []
-    for (const setup of projectHostSetups) {
-      if (setup.projectId !== project.id || seen.has(setup.hostId)) {
-        continue
-      }
-      const parsed = parseExecutionHostId(setup.hostId)
-      if (parsed?.kind === 'ssh') {
-        continue
-      }
-      seen.add(setup.hostId)
-      const isRemote = parsed?.kind === 'runtime'
-      const env = isRemote
-        ? runtimeEnvironments.find((entry) => entry.id === parsed.environmentId)
-        : null
-      targets.push({
-        id: setup.hostId,
-        label: isRemote
-          ? (env?.name ?? parsed.environmentId)
-          : t('settings.project.secrets.localHost', 'This device'),
-        isRemote
-      })
-    }
-    if (targets.length === 0) {
-      targets.push({
-        id: LOCAL_EXECUTION_HOST_ID,
-        label: t('settings.project.secrets.localHost', 'This device'),
-        isRemote: false
-      })
-    }
-    return targets
-  }, [project, projectHostSetups, runtimeEnvironments, t])
-
-  const activeTarget =
-    bindingTargets.find((entry) => entry.id === selectedHostIdOverride) ?? bindingTargets[0]
-  const activeHostId = activeTarget?.id ?? LOCAL_EXECUTION_HOST_ID
-
-  const declarations = useMemo<ProjectSecretDeclaration[]>(() => {
-    const map = new Map<string, ProjectSecretDeclaration>()
-    for (const decl of yamlHooks?.secrets ?? []) {
-      map.set(decl.name, decl)
-    }
-    for (const decl of project?.config?.secretDeclarations ?? []) {
-      map.set(decl.name, decl)
-    }
-    return [...map.values()]
-  }, [project?.config?.secretDeclarations, yamlHooks?.secrets])
-
-  const bindingsSeqRef = useRef(0)
-  const readinessSeqRef = useRef(0)
-
-  const loadBindings = useCallback(async (): Promise<void> => {
-    if (!project) {
-      return
-    }
-    const seq = ++bindingsSeqRef.current
-    try {
-      const list = await listProjectSecretBindings(project.id, activeHostId)
-      if (bindingsSeqRef.current !== seq) {
-        return
-      }
-      setBindings(list)
-    } catch (error) {
-      if (bindingsSeqRef.current !== seq) {
-        return
-      }
-      setBindings([])
-      setErrorText(error instanceof Error ? error.message : String(error))
-    }
-  }, [project, activeHostId])
-
-  useEffect(() => {
-    void loadBindings()
-  }, [loadBindings])
+  const state = useProjectSecretsState(project, yamlHooks)
 
   if (!project || !updateProject) {
     return null
   }
 
-  const bindingByName = new Map(bindings.map((b) => [b.name, b]))
+  const bindingByName = new Map(state.bindings.map((b) => [b.name, b]))
+  const checkedEntries = Object.values(state.readinessByName)
+  const readyCount = checkedEntries.filter((entry) => entry.status === 'resolved').length
+  const hasChecked = checkedEntries.length > 0
 
-  const handleDeclareSecret = async (): Promise<void> => {
+  const handleAddSecret = async (): Promise<void> => {
     const normalized = newSecretName.trim().toUpperCase()
-    if (!SECRET_NAME_RE.test(normalized)) {
-      setErrorText(
-        t(
-          'settings.project.secrets.invalidName',
-          'Use uppercase letters, numbers, and underscores (e.g. DATABASE_URL).'
-        )
+    if (!PROJECT_ENV_NAME_RE.test(normalized)) {
+      setFieldError(t('settings.project.env.invalidNameShort', 'Use A–Z, 0–9, and _'))
+      return
+    }
+    if (state.declarations.some((d) => d.name === normalized)) {
+      setFieldError(
+        t('settings.project.secrets.duplicateName', '{{name}} already exists', {
+          name: normalized
+        })
       )
       return
     }
-    setErrorText(null)
+    setFieldError(null)
     const existing = project.config?.secretDeclarations ?? []
-    if (existing.some((d) => d.name === normalized)) {
-      setNewSecretName('')
-      return
-    }
     await updateProject(project.id, {
       config: {
         ...project.config,
@@ -174,10 +80,14 @@ export function ProjectSecretsSection({
       }
     })
     setNewSecretName('')
+    setAdding(false)
     setEditingSecret(normalized)
   }
 
-  const handleRemoveDeclaration = async (name: string): Promise<void> => {
+  const handleRemoveSecret = async (name: string): Promise<void> => {
+    if (state.yamlSecretNames.has(name)) {
+      return
+    }
     const existing = project.config?.secretDeclarations ?? []
     await updateProject(project.id, {
       config: {
@@ -185,233 +95,231 @@ export function ProjectSecretsSection({
         secretDeclarations: existing.filter((d) => d.name !== name)
       }
     })
-    await deleteProjectSecretBinding(project.id, name, activeHostId)
-    await loadBindings()
+    await state.clearValueOnAllHosts(name)
   }
 
   const handleSaveBinding = async (input: SecretBindingSaveInput): Promise<void> => {
-    setErrorText(null)
-    try {
-      await setProjectSecretBinding(input, activeHostId)
-      setEditingSecret(null)
-      await loadBindings()
-    } catch (error) {
-      setErrorText(error instanceof Error ? error.message : String(error))
-    }
-  }
-
-  const handleCheckReadiness = (): void => {
-    const seq = ++readinessSeqRef.current
-    setCheckingReadiness(true)
-    setErrorText(null)
-    void checkProjectSecretsReadiness(
-      {
-        projectId: project.id,
-        declarations,
-        fresh: true
-      },
-      activeHostId
-    ).then(
-      (result) => {
-        if (readinessSeqRef.current !== seq) {
-          return
-        }
-        const next: Record<string, ProjectSecretCheckEntry> = {}
-        for (const entry of result.entries) {
-          next[entry.name] = entry
-        }
-        setReadinessByName(next)
-        setCheckingReadiness(false)
-      },
-      (error) => {
-        if (readinessSeqRef.current !== seq) {
-          return
-        }
-        setErrorText(error instanceof Error ? error.message : String(error))
-        setCheckingReadiness(false)
-      }
-    )
+    await state.saveBinding(input)
+    setEditingSecret(null)
   }
 
   const sectionTitle = t('settings.project.secrets.secretsTitle', 'Secrets')
-  const sectionDescription = t(
-    'settings.project.secrets.description',
-    'Declare required secret names for this project. Values and vault references resolve on each executing host and are never uploaded to Orca Cloud automatically.'
+  const baseDescription = t(
+    'settings.project.secrets.descriptionShort',
+    'Resolved on each host when a terminal or agent starts.'
   )
+  const editingSummary = editingSecret ? bindingByName.get(editingSecret) : undefined
+  const showHostPicker = state.bindingTargets.length > 1 || Boolean(state.activeTarget?.isRemote)
 
   return (
     <SearchableSetting
       title={sectionTitle}
-      description={sectionDescription}
+      description={baseDescription}
       keywords={['secrets', 'env', 'aws', '1password', 'vault', 'credentials']}
       forceVisible={forceVisible}
     >
       <SettingsGroup
         title={sectionTitle}
-        description={sectionDescription}
+        description={
+          hasChecked ? (
+            <>
+              {baseDescription}{' '}
+              <span className="text-foreground">
+                {t('settings.project.secrets.readySummary', '{{ready}} of {{total}} ready', {
+                  ready: readyCount,
+                  total: state.declarations.length
+                })}
+              </span>
+            </>
+          ) : (
+            baseDescription
+          )
+        }
+        wrapAction
         action={
-          declarations.length > 0 ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={checkingReadiness}
-              onClick={handleCheckReadiness}
-            >
-              <RefreshCw className={`size-3.5 ${checkingReadiness ? 'animate-spin' : ''}`} />
-              {t('settings.project.secrets.checkReadiness', 'Check readiness')}
-            </Button>
+          showHostPicker || state.declarations.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {showHostPicker ? (
+                <div className="w-44">
+                  <HostCombobox
+                    value={state.activeHostId}
+                    options={state.bindingTargets}
+                    onChange={(nextId) => {
+                      state.switchHost(nextId)
+                      setEditingSecret(null)
+                    }}
+                    ariaLabel={t('settings.project.secrets.targetHost', 'Bindings on host')}
+                  />
+                </div>
+              ) : null}
+              {state.declarations.length > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={state.checkingReadiness}
+                  onClick={state.checkReadiness}
+                >
+                  {state.checkingReadiness ? (
+                    <LoadingSpinner className="size-3.5" />
+                  ) : (
+                    <RefreshCw className="size-3.5" />
+                  )}
+                  {t('settings.project.secrets.checkShort', 'Check')}
+                </Button>
+              ) : null}
+            </div>
           ) : null
         }
       >
-        {bindingTargets.length > 1 || activeTarget?.isRemote ? (
-          <div
-            data-settings-row=""
-            className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-          >
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Server className="size-3.5" />
-              {t('settings.project.secrets.targetHost', 'Bindings on host')}
-            </span>
-            <div className="w-52">
-              <HostCombobox
-                value={activeHostId}
-                options={bindingTargets}
-                onChange={(nextId) => {
-                  const matched = bindingTargets.find((entry) => entry.id === nextId)
-                  if (matched) {
-                    readinessSeqRef.current += 1
-                    setSelectedHostIdOverride(matched.id)
-                    setReadinessByName({})
-                    setCheckingReadiness(false)
-                    setEditingSecret(null)
-                    setErrorText(null)
-                  }
-                }}
-                ariaLabel={t('settings.project.secrets.targetHost', 'Bindings on host')}
-              />
-            </div>
+        {state.declarations.length === 0 && !adding ? (
+          <div data-settings-row="" className="flex flex-col items-center gap-2 py-6 text-center">
+            <p className="text-sm text-muted-foreground">
+              {t('settings.project.secrets.emptyState', 'No secrets yet')}
+            </p>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                setAdding(true)
+                setFieldError(null)
+              }}
+            >
+              <Plus className="size-3.5" />
+              {t('settings.project.secrets.addSecret', 'Add secret')}
+            </Button>
           </div>
-        ) : null}
-        {declarations.map((decl) => {
-          const summary = bindingByName.get(decl.name)
-          const readiness = readinessByName[decl.name]
-          const isEditing = editingSecret === decl.name
-          const boundLabel =
-            summary?.kind === 'host-vault'
-              ? summary.hint
-                ? t('settings.project.secrets.hostVaultHint', 'Host vault ••••{{hint}}', {
-                    hint: summary.hint
-                  })
-                : t('settings.project.secrets.providerVault', 'Host vault')
-              : summary?.referenceDisplay || summary?.kind
-          return (
-            <div key={decl.name} data-settings-row="" className="space-y-3 py-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/40 text-muted-foreground">
-                    <KeyRound className="size-4" />
-                  </span>
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span className="truncate font-mono text-sm font-medium text-foreground">
-                      {decl.name}
-                    </span>
-                    {summary ? (
-                      <Badge variant="secondary">{boundLabel}</Badge>
-                    ) : (
-                      <Badge variant="outline">
-                        {t('settings.project.secrets.unbound', 'Unbound')}
-                      </Badge>
-                    )}
-                    {readiness ? (
-                      readiness.status === 'resolved' ? (
-                        <CheckCircle2 className="size-3.5 text-status-success" />
-                      ) : (
-                        <ShieldAlert className="size-3.5 text-destructive" />
-                      )
-                    ) : null}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => {
-                      setEditingSecret(isEditing ? null : decl.name)
-                      setErrorText(null)
-                    }}
-                  >
-                    {isEditing
-                      ? t('common.cancel', 'Cancel')
-                      : summary
-                        ? t('settings.project.secrets.rebind', 'Change')
-                        : t('settings.project.secrets.bind', 'Bind')}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost-muted-destructive"
-                    aria-label={t('settings.project.secrets.remove', 'Remove secret')}
-                    onClick={() => void handleRemoveDeclaration(decl.name)}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
-
-              {readiness && readiness.status !== 'resolved' && readiness.error ? (
-                <p className="pl-11 text-2xs text-destructive">{readiness.error}</p>
-              ) : null}
-
-              {isEditing ? (
-                <ProjectSecretBindingEditor
-                  key={`${project.id}:${activeHostId}:${decl.name}`}
-                  projectId={project.id}
-                  secretName={decl.name}
-                  connectors={project.config?.secretConnectors}
-                  initialKind={summary?.kind}
-                  onCancel={() => {
-                    setEditingSecret(null)
-                    setErrorText(null)
-                  }}
-                  onSave={handleSaveBinding}
+        ) : (
+          <>
+            <SettingsGroupScrollRows rowCount={state.declarations.length} label={sectionTitle}>
+              {state.declarations.map((decl) => (
+                <ProjectSecretRow
+                  key={decl.name}
+                  name={decl.name}
+                  summary={bindingByName.get(decl.name)}
+                  readiness={state.readinessByName[decl.name]}
+                  hasChecked={hasChecked}
+                  isYamlDeclared={state.yamlSecretNames.has(decl.name)}
+                  isRemoteHost={Boolean(state.activeTarget?.isRemote)}
+                  activeHostLabel={state.activeHostLabel}
+                  onEdit={() => setEditingSecret(decl.name)}
+                  onClearValue={() => void state.clearValueOnActiveHost(decl.name)}
+                  onRemoveSecret={() => void handleRemoveSecret(decl.name)}
                 />
-              ) : null}
-            </div>
-          )
-        })}
+              ))}
+            </SettingsGroupScrollRows>
 
-        <div data-settings-row="" className="flex items-center gap-3 py-3.5">
-          <Input
-            value={newSecretName}
-            onChange={(e) => setNewSecretName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                void handleDeclareSecret()
-              }
-            }}
-            placeholder={t('settings.project.secrets.addPlaceholder', 'DATABASE_URL')}
-            className="flex-1"
-          />
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => void handleDeclareSecret()}
-          >
-            <Plus className="size-3.5" />
-            {t('settings.project.secrets.declareAction', 'Declare')}
-          </Button>
-        </div>
+            {adding ? (
+              <ProjectKeyValueRow
+                label={
+                  <Input
+                    value={newSecretName}
+                    autoFocus
+                    aria-invalid={Boolean(fieldError)}
+                    onChange={(e) => {
+                      setNewSecretName(e.target.value.toUpperCase())
+                      if (fieldError) {
+                        setFieldError(null)
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        void handleAddSecret()
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault()
+                        setAdding(false)
+                        setNewSecretName('')
+                        setFieldError(null)
+                      }
+                    }}
+                    placeholder={t('settings.project.secrets.addPlaceholder', 'DATABASE_URL')}
+                    variant="code"
+                    density="compact"
+                  />
+                }
+                value={
+                  <span className="text-xs text-muted-foreground">
+                    {t('settings.project.secrets.addEnterHint', 'Press Enter to set its value')}
+                  </span>
+                }
+                actions={
+                  <>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={t('common.save', 'Save')}
+                      onClick={() => void handleAddSecret()}
+                    >
+                      <Check className="size-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={t('common.cancel', 'Cancel')}
+                      onClick={() => {
+                        setAdding(false)
+                        setNewSecretName('')
+                        setFieldError(null)
+                      }}
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </>
+                }
+                below={
+                  fieldError ? <p className="text-2xs text-destructive">{fieldError}</p> : null
+                }
+              />
+            ) : (
+              <div data-settings-row="" className={SETTINGS_GROUP_ROW_BLEED_CLASS}>
+                <button
+                  type="button"
+                  className="flex h-11 w-full items-center gap-1.5 px-5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+                  onClick={() => {
+                    setAdding(true)
+                    setFieldError(null)
+                  }}
+                >
+                  <Plus className="size-3.5" />
+                  {t('settings.project.secrets.addSecret', 'Add secret')}
+                </button>
+              </div>
+            )}
+          </>
+        )}
 
-        {errorText ? (
-          <div data-settings-row="" className="py-3 text-2xs text-destructive">
-            {errorText}
+        {state.checkError ? (
+          <div data-settings-row="" className="py-2.5 text-xs text-destructive">
+            {state.checkError}
           </div>
         ) : null}
       </SettingsGroup>
+
+      {editingSecret ? (
+        <ProjectSecretBindingDialog
+          key={`${project.id}:${state.activeHostId}:${editingSecret}`}
+          open
+          projectId={project.id}
+          secretName={editingSecret}
+          hostLabel={state.activeHostLabel}
+          hasExistingBinding={Boolean(editingSummary)}
+          connectors={project.config?.secretConnectors}
+          initialKind={editingSummary?.kind}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) {
+              setEditingSecret(null)
+            }
+          }}
+          onSave={handleSaveBinding}
+          onRequestProviderSetup={(provider) => {
+            onRequestProviderSetup?.(provider)
+          }}
+        />
+      ) : null}
     </SearchableSetting>
   )
 }

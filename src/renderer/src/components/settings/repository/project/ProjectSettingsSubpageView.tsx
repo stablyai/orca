@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
@@ -33,7 +34,10 @@ import { RepositorySourceControlAiSection } from '../source-control/RepositorySo
 import type { ProjectRuntimeSessionSummary } from '../runtime/repository-runtime-session-summary'
 import { ProjectMembersSection } from './ProjectMembersSection'
 import { ProjectEnvVarsSection } from './ProjectEnvVarsSection'
-import { ProjectSecretConnectorsSection } from './ProjectSecretConnectorsSection'
+import {
+  ProjectSecretConnectorsSection,
+  type SecretProviderDialogKind
+} from './ProjectSecretConnectorsSection'
 import { ProjectSecretsSection } from './ProjectSecretsSection'
 import type { ProjectSettingsSubpage } from './ProjectSettingsHub'
 
@@ -73,6 +77,7 @@ export function ProjectSettingsSubpageView(
   const { subpage, repo, project, yamlHooks, selectedHostId, updateSelectedRepo, updateProject } =
     props
   const t = useTranslate()
+  const [openProviderDialog, setOpenProviderDialog] = useState<SecretProviderDialogKind>(null)
   const isFolder = isFolderRepo(repo)
   const projectName = project?.displayName || repo.displayName
 
@@ -136,15 +141,18 @@ export function ProjectSettingsSubpageView(
       content = (
         <>
           <ProjectEnvVarsSection project={project} updateProject={updateProject} forceVisible />
-          <ProjectSecretConnectorsSection
-            project={project}
-            updateProject={updateProject}
-            forceVisible
-          />
           <ProjectSecretsSection
             project={project}
             yamlHooks={yamlHooks}
             updateProject={updateProject}
+            onRequestProviderSetup={(provider) => setOpenProviderDialog(provider)}
+            forceVisible
+          />
+          <ProjectSecretConnectorsSection
+            project={project}
+            updateProject={updateProject}
+            openProvider={openProviderDialog}
+            onOpenProviderChange={setOpenProviderDialog}
             forceVisible
           />
         </>

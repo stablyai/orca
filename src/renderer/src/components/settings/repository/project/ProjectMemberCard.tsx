@@ -1,10 +1,10 @@
-import { ExternalLink, Folder, GitBranch, Trash2 } from 'lucide-react'
+import { ExternalLink, Folder, GitBranch, Globe, Trash2 } from 'lucide-react'
 import type { ProjectMember } from '../../../../../../shared/project/project-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
-import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
+import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 
 type ProjectMemberCardProps = {
   member: ProjectMember
@@ -14,6 +14,12 @@ type ProjectMemberCardProps = {
   cannotRemove: boolean
   saving: boolean
   onRemove: () => void
+}
+
+type RecognizedRemote = {
+  providerLabel: string
+  repoSlug: string
+  url: string | null
 }
 
 function formatDisplayPath(fullPath: string): string {
@@ -28,9 +34,7 @@ function formatDisplayPath(fullPath: string): string {
   return fullPath
 }
 
-function formatRemoteDisplay(
-  canonicalKey: string | undefined
-): { label: string; url: string | null } | null {
+function recognizeGitRemote(canonicalKey: string | undefined): RecognizedRemote | null {
   if (!canonicalKey) {
     return null
   }
@@ -39,12 +43,29 @@ function formatRemoteDisplay(
   if (slashIdx <= 0 || slashIdx === trimmed.length - 1) {
     return null
   }
-  const host = trimmed.slice(0, slashIdx)
-  const tail = trimmed.slice(slashIdx + 1)
-  return {
-    label: host === 'github.com' ? tail : trimmed,
-    url: host.includes('.') ? `https://${trimmed}` : null
+  const host = trimmed.slice(0, slashIdx).toLowerCase()
+  const slug = trimmed.slice(slashIdx + 1)
+  const url = host.includes('.') ? `https://${trimmed}` : null
+
+  if (host === 'github.com' || host.endsWith('.github.com')) {
+    return { providerLabel: 'GitHub', repoSlug: slug, url }
   }
+  if (host === 'gitlab.com' || host.includes('gitlab')) {
+    return { providerLabel: 'GitLab', repoSlug: slug, url }
+  }
+  if (host === 'bitbucket.org' || host.includes('bitbucket')) {
+    return { providerLabel: 'Bitbucket', repoSlug: slug, url }
+  }
+  if (host === 'dev.azure.com' || host.endsWith('.visualstudio.com')) {
+    return { providerLabel: 'Azure DevOps', repoSlug: slug, url }
+  }
+  if (host === 'codeberg.org') {
+    return { providerLabel: 'Codeberg', repoSlug: slug, url }
+  }
+  if (host === 'git.sr.ht') {
+    return { providerLabel: 'SourceHut', repoSlug: slug, url }
+  }
+  return { providerLabel: host, repoSlug: slug, url }
 }
 
 export function ProjectMemberCard({
@@ -57,7 +78,7 @@ export function ProjectMemberCard({
   onRemove
 }: ProjectMemberCardProps): React.JSX.Element {
   const t = useTranslate()
-  const remoteInfo = formatRemoteDisplay(remoteCanonicalKey)
+  const remote = recognizeGitRemote(remoteCanonicalKey)
   const removeDisabledReason = isAnchor
     ? t(
         'settings.project.members.anchorRemoveDisabled',
@@ -69,7 +90,7 @@ export function ProjectMemberCard({
       )
 
   return (
-    <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-border/80">
+    <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card/60 px-4 py-3.5 transition-colors hover:border-border/80">
       <div className="flex min-w-0 items-center gap-3.5">
         <span
           className={
@@ -84,42 +105,54 @@ export function ProjectMemberCard({
             <GitBranch className="size-4" />
           )}
         </span>
-        <div className="min-w-0 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate text-sm font-medium text-foreground">
               {member.displayName}
             </span>
-            <Badge variant="secondary">
+            <SettingsBadge tone={member.kind === 'git' ? 'accent' : 'muted'}>
               {member.kind === 'folder'
                 ? t('settings.project.members.badgeFolder', 'Folder')
                 : t('settings.project.members.badgeGit', 'Git')}
-            </Badge>
+            </SettingsBadge>
             {isAnchor ? (
-              <Badge variant="outline">
+              <SettingsBadge tone="muted">
                 {t('settings.project.members.badgeInitial', 'Initial')}
-              </Badge>
+              </SettingsBadge>
             ) : null}
           </div>
-          {remoteInfo ? (
-            <div className="flex items-center gap-1.5 text-2xs text-muted-foreground">
-              {remoteInfo.url ? (
+
+          {remote ? (
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <Globe className="size-3 shrink-0 opacity-70" />
+              <span className="shrink-0 font-medium text-foreground/80">
+                {remote.providerLabel}
+              </span>
+              <span className="opacity-50">·</span>
+              {remote.url ? (
                 <button
                   type="button"
                   onClick={() => {
-                    if (remoteInfo.url) {
-                      void openSystemHttpLink(remoteInfo.url)
+                    if (remote.url) {
+                      void openSystemHttpLink(remote.url)
                     }
                   }}
-                  className="inline-flex min-w-0 items-center gap-1 truncate font-mono text-foreground/80 transition-colors hover:text-primary hover:underline"
+                  title={remote.url}
+                  className="inline-flex min-w-0 items-center gap-1 truncate font-mono text-foreground/85 transition-colors hover:text-primary hover:underline"
                 >
-                  <span className="truncate">{remoteInfo.label}</span>
+                  <span className="truncate">{remote.repoSlug}</span>
                   <ExternalLink className="size-3 shrink-0 opacity-75" />
                 </button>
               ) : (
-                <span className="truncate font-mono">{remoteInfo.label}</span>
+                <span className="truncate font-mono">{remote.repoSlug}</span>
               )}
             </div>
+          ) : member.kind === 'git' ? (
+            <div className="text-2xs text-muted-foreground">
+              {t('settings.project.members.localOnlyRemote', 'Local Git repository (no remote)')}
+            </div>
           ) : null}
+
           {displayPath ? (
             <div title={displayPath} className="truncate font-mono text-2xs text-muted-foreground">
               {formatDisplayPath(displayPath)}
