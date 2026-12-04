@@ -18,6 +18,7 @@ import { shouldSendInteractiveOutputNow } from './interactive'
 import { requestDeliveryResyncForGatedPty } from './accounting'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import { clearFlushTimerIfIdle } from './flush'
+import { invalidateHiddenRendererPtyTail } from './hidden-transition'
 import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
@@ -100,9 +101,14 @@ export function acceptPtyDataForRenderer(
     return
   }
   if (shouldDropHiddenRendererPtyData(payload.id, session.getSettings?.())) {
+    // Bytes still queued are dropped with this chunk, so a tail starting here would skip them.
+    const tailChunk =
+      preservesSeq && startSeq !== undefined && !isQueryCopy && !session.pendingData.get(payload.id)
+        ? { data: payload.data, startSeq, startsAtGround: startEscapeBoundary === '' }
+        : undefined
     discardPendingPtyDataAcrossGap(session, payload.id)
     const droppedChars = payload.data.length
-    const drop = recordHiddenRendererPtyDataDrop(payload.id, droppedChars)
+    const drop = recordHiddenRendererPtyDataDrop(payload.id, droppedChars, undefined, tailChunk)
     warnIfDroppingHiddenBytesForVisiblePty(session, payload.id, droppedChars)
     if (drop.shouldEmitActivityNotice) {
       sendPtyHiddenOutputActivity(session, payload.id)
@@ -121,6 +127,8 @@ export function acceptPtyDataForRenderer(
   if (payload.data.length === 0 && !payload.transformed) {
     return
   }
+  // Delivering past a retained tail leaves its bytes as a gap in the renderer's stream.
+  invalidateHiddenRendererPtyTail(session, payload.id, startSeq ?? outputSeq)
   const containsBackgroundOutput = rendererPtyIsKnownHidden(payload.id)
   const overflowMarkedBeforeAppend = session.pendingOverflowMarkedPtys.has(payload.id)
   const queued = session.pendingData.get(payload.id)

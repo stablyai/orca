@@ -29,6 +29,7 @@ import {
 import { PTY_DELIVERY_HEAL_MIN_ACK_SILENCE_MS } from '../delivery/constants'
 import { applyCumulativeAck } from '../delivery/accounting'
 import {
+  invalidateHiddenRendererPtyTail,
   revealHiddenRendererPty,
   updateHiddenRendererPtyClaim,
   type HiddenRendererPtyClaim
@@ -288,6 +289,8 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
 
   ipcMain.removeAllListeners('pty:clearBuffer')
   ipcMain.on('pty:clearBuffer', (_event, args: { id: string }) => {
+    // The cleared model no longer matches a view that replays pre-clear bytes.
+    invalidateHiddenRendererPtyTail(session, args.id)
     // Clear provider-side state so prompt repaint cannot reuse a stale cursor row.
     tryGetProviderForPty(args.id)
       ?.clearBuffer(args.id)
@@ -297,6 +300,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
 
   ipcMain.removeAllListeners('pty:resetInputModes')
   ipcMain.on('pty:resetInputModes', (_event, args: { id: string }) => {
+    invalidateHiddenRendererPtyTail(session, args.id)
     // Older daemon/relay rejection leaves its model modes until reattach.
     tryGetProviderForPty(args.id)
       ?.resetInputModes(args.id)
