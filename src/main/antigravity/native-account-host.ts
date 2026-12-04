@@ -19,6 +19,11 @@ import { antigravitySignInHoldsNativeLogin } from './antigravity-chat-sign-in'
 
 let service: AntigravityAccountService | null = null
 const wslServices = new Map<string, AntigravityAccountService>()
+let accountSwitchingEnabled = () => false
+
+export function setAntigravityAccountSwitchingEnabled(read: () => boolean): void {
+  accountSwitchingEnabled = read
+}
 
 export function getAntigravityAccountVaultPath(wslDistro?: string): string {
   const root = join(getAppEnvironment().getPath('userData'), 'antigravity-accounts')
@@ -41,7 +46,8 @@ function createService(
     backend,
     undefined,
     undefined,
-    launchRestore
+    launchRestore,
+    () => accountSwitchingEnabled()
   )
 }
 
