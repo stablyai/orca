@@ -31,7 +31,6 @@ export type WindowsProcessResourceRow = {
   privateMemory?: number
   name?: string
   startTicks?: bigint
-  relativeStart?: true
 }
 
 export type WindowsCpuTimes = {
@@ -186,7 +185,6 @@ export function parseTypeperfProcessOutput(
       ...(row.name ? { name: row.name } : {}),
       ...(row.elapsedSeconds !== undefined && row.elapsedSeconds >= 0 && row.elapsedSeconds < 1e9
         ? {
-            relativeStart: true,
             startTicks:
               TYPEPERF_START_ORIGIN_TICKS - BigInt(Math.round(row.elapsedSeconds * 10_000_000))
           }
