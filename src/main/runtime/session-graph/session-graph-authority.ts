@@ -278,7 +278,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
       return
     }
     const deliver = this.createMobileSessionTabsDelivery()
-    const delivered: Promise<void>[] = []
+    const delivered: Promise<boolean>[] = []
     for (const worktree of held) {
       const selected = this.selectMobileSessionTabsListeners(worktree, pairedDeviceId, candidates)
       if (selected.length === 0) {

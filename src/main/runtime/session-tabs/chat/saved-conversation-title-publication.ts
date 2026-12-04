@@ -6,7 +6,11 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredChatDisplayName } from '../../../../shared/agent-session/view/structured-chat-row-name'
 import { agentSessionRecordShownName } from '../../agent-session/records/agent-session-record-shown-name'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { namesSameLocalWorktreePath } from '../../../../shared/worktree/id'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 
@@ -99,7 +103,15 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
       for (const [sessionId, alias] of aliases) {
         const record = nameStore?.getConversation(sessionId)
         const name =
-          nameStore && record?.location.workspaceId === workspaceId
+          nameStore &&
+          record &&
+          (record.location.workspaceId === workspaceId ||
+            (record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+              namesSameLocalWorktreePath(
+                record.location.workspaceId,
+                workspaceId,
+                process.platform
+              )))
             ? agentSessionRecordShownName(nameStore, record)
             : null
         names.set(sessionId, structuredChatDisplayName(alias, name, '') || null)
