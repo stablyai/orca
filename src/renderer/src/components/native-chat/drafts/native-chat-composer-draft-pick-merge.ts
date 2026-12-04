@@ -9,7 +9,16 @@ export function sameNativeChatComposerTargetSelection(
   a: NativeChatComposerTargetSelection | undefined,
   b: NativeChatComposerTargetSelection | undefined
 ): boolean {
-  return a === b || JSON.stringify(a) === JSON.stringify(b)
+  return a === b || canonicalJson(a) === canonicalJson(b)
+}
+
+// Options picked in a different order are the same pick.
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, field: unknown) =>
+    field && typeof field === 'object' && !Array.isArray(field)
+      ? Object.fromEntries(Object.entries(field).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : field
+  )
 }
 
 /** A pick saved elsewhere joins a draft with unsaved local text; the text stays this window's.

@@ -20,6 +20,7 @@ import {
   sameNativeChatComposerTargetSelection
 } from './native-chat-composer-draft-pick-merge'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   savedNativeChatComposerDraftForm,
   withSavedNativeChatComposerPick
@@ -247,6 +248,10 @@ function adoptForeignChange(message: unknown): void {
       ? message.scopeKey
       : null
   if (typeof scopeKey !== 'string') {
+    return
+  }
+  // Only a pick joins unsaved local text, and drafts carry none while switching is off.
+  if (hasLocalChange(scopeKey) && !isAgentSessionProviderSwitchReleased()) {
     return
   }
   void nativeChatComposerDraftStorage()

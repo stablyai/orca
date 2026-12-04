@@ -41,18 +41,12 @@ export function useNativeChatTranscriptRowContext({
   onRevealDiff
 }: NativeChatTranscriptRowContextInput): NativeChatTranscriptRowContext {
   const taskListPredecessors = useNativeChatTaskListPredecessors(messages)
-  const rowAgents = useNativeChatRowAgents(messages)
+  const rowAgentNames = useNativeChatRowAgents(messages)
   return useMemo<NativeChatTranscriptRowContext>(
     () => ({
       turnBot,
       agentName: structuredAgentLabel(agent),
-      ...(rowAgents?.size
-        ? {
-            rowAgentNames: new Map(
-              [...rowAgents].map(([id, rowAgent]) => [id, structuredAgentLabel(rowAgent)])
-            )
-          }
-        : {}),
+      ...(rowAgentNames.size ? { rowAgentNames } : {}),
       heldTextSession: sessionId ?? undefined,
       savesAsRepliesGrow: agent === 'claude' || agent === 'codex',
       actionablePromptIds: hostWork?.actionablePromptIds,
@@ -72,7 +66,7 @@ export function useNativeChatTranscriptRowContext({
     }),
     [
       agent,
-      rowAgents,
+      rowAgentNames,
       sessionId,
       turnBot,
       hostWork,

@@ -36,10 +36,13 @@ export function structuredAgentSteerInterrupts(
   return (reported ?? record?.capabilities.steering) === 'queue'
 }
 
-/** The agent's record as the chat's host listed it; undefined until (or unless) it has. */
+const subscribeNothing = () => () => {}
+
+/** The agent's record as the chat's host listed it; undefined until (or unless) it has. No agent
+ *  reads nothing and subscribes to nothing. */
 export function useHostStructuredAgent(
   target: RuntimeClientTarget,
-  agent: string
+  agent: string | undefined
 ): AgentSessionRegisteredAgent | undefined {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const runtimeId = useRuntimeHostStatusViewSelector(environmentId, (entry) =>
@@ -49,10 +52,16 @@ export function useHostStructuredAgent(
     environmentId === null ? LOCAL_EXECUTION_HOST_ID : toRuntimeExecutionHostId(environmentId)
   const read = useCallback(
     () =>
-      readHostStructuredAgentsForRuntime(executionHostId, runtimeId)?.find(
-        (row) => row.agent === agent
-      ),
+      agent === undefined
+        ? undefined
+        : readHostStructuredAgentsForRuntime(executionHostId, runtimeId)?.find(
+            (row) => row.agent === agent
+          ),
     [agent, executionHostId, runtimeId]
   )
-  return useAppViewExternalStore(subscribeHostStructuredAgents, read, read)
+  return useAppViewExternalStore(
+    agent === undefined ? subscribeNothing : subscribeHostStructuredAgents,
+    read,
+    read
+  )
 }
