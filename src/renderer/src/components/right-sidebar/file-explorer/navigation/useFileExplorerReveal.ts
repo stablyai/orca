@@ -1,27 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { getRelativePathInsideRoot } from '@/lib/path'
+import { dirname, getRelativePathInsideRoot } from '@/lib/path'
+import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explorer-dir-state'
 import { getExplorerDisplayDepth } from './file-explorer-display-root'
 import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/file-explorer-display-root'
 import { useAppStore } from '@/store/index'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { getRevealTarget } from './file-explorer-paths'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { fileExplorerRevealDirToReadOn } from '../tree/file-explorer-dir-pages'
+import { createRevealGenerations } from './file-explorer-reveal-generations'
 
 type UseFileExplorerRevealParams = {
   onRevealOutsideRoot?: () => void
   activeWorktreeId: string | null
   worktreePath: string | null
   displayRootPath?: string | null
-  pendingExplorerReveal: {
-    worktreeId: string
-    filePath: string
-    requestId: number
-    flash?: boolean
-  } | null
-  clearPendingExplorerReveal: () => void
+  pendingExplorerReveal: PendingExplorerReveal | null
+  clearPendingExplorerReveal: (expected: PendingExplorerReveal) => void
   expanded: Set<string>
   dirCache: Record<string, DirCache>
   loadingDirPaths: ReadonlySet<string>
@@ -69,6 +67,21 @@ export function useFileExplorerReveal({
     }
   }, [])
 
+  const [gens] = useState(createRevealGenerations)
+  // Layout effects run before the passive effects below, so a new context or request bumps first.
+  useLayoutEffect(() => {
+    gens.onContextChange()
+    cancelRevealScroll()
+    // Unmount ends expansion ownership too: no awaited continuation may start an ancestor read.
+    return () => gens.onContextChange()
+  }, [gens, worktreePath, activeWorktreeId, displayRootPath, cancelRevealScroll])
+  useLayoutEffect(() => {
+    gens.onRequestChange(pendingExplorerReveal)
+    if (pendingExplorerReveal !== null) {
+      cancelRevealScroll()
+    }
+  }, [gens, pendingExplorerReveal, cancelRevealScroll])
+
   const cancelRevealTimers = useCallback((): void => {
     cancelRevealScroll()
     if (flashTimeoutRef.current !== null) {
@@ -115,7 +128,7 @@ export function useFileExplorerReveal({
       return
     }
     if (!pendingRevealTarget) {
-      clearPendingExplorerReveal()
+      clearPendingExplorerReveal(pendingExplorerReveal)
       return
     }
     const { ancestorDirs } = pendingRevealTarget
@@ -144,12 +157,13 @@ export function useFileExplorerReveal({
       }
     })
 
+    const expandToken = gens.expandToken()
     void (async () => {
       const rootLoaded = await loadDir(
         displayRootPath ?? worktreePath,
         getExplorerDisplayDepth(worktreePath, displayRootPath) - 1
       )
-      if (!rootLoaded) {
+      if (!rootLoaded || !gens.isExpandCurrent(expandToken)) {
         return
       }
 
@@ -158,7 +172,7 @@ export function useFileExplorerReveal({
           dirPath,
           getExplorerDisplayDepth(worktreePath, dirPath) - 1
         )
-        if (!ancestorLoaded) {
+        if (!ancestorLoaded || !gens.isExpandCurrent(expandToken)) {
           return
         }
       }
@@ -166,6 +180,7 @@ export function useFileExplorerReveal({
   }, [
     activeWorktreeId,
     clearPendingExplorerReveal,
+    gens,
     loadDir,
     pendingExplorerReveal,
     pendingRevealTarget,
@@ -180,7 +195,9 @@ export function useFileExplorerReveal({
       !activeWorktreeId ||
       pendingExplorerReveal.worktreeId !== activeWorktreeId ||
       !worktreePath ||
-      !pendingRevealTarget
+      !pendingRevealTarget ||
+      (pendingExplorerReveal.inlineAction &&
+        useAppStore.getState().pendingExplorerReveal !== pendingExplorerReveal)
     ) {
       return
     }
@@ -204,7 +221,7 @@ export function useFileExplorerReveal({
         parentDirCache?.error ||
         ancestorDirs.some((path) => dirCache[path]?.error))
     ) {
-      clearPendingExplorerReveal()
+      clearPendingExplorerReveal(pendingExplorerReveal)
       return
     }
     const readOn = loadMoreDir
@@ -216,6 +233,13 @@ export function useFileExplorerReveal({
       }
       return
     }
+    if (pendingExplorerReveal.inlineAction && missingAncestor && !missingExpandedAncestor) {
+      const parent = dirname(missingAncestor)
+      if (dirCache[parent] && !loadingDirPaths.has(parent)) {
+        clearPendingExplorerReveal(pendingExplorerReveal)
+        return
+      }
+    }
     if (
       rootStillLoading ||
       missingExpandedAncestor ||
@@ -226,15 +250,25 @@ export function useFileExplorerReveal({
       return
     }
 
+    const targetRow = rowProjection.getRowByPath(targetPath)
     const fallbackPath = rowProjection.hasPath(parentDirPath) ? parentDirPath : null
-    const revealPath = rowProjection.hasPath(targetPath) ? targetPath : fallbackPath
+    const revealPath = targetRow ? targetPath : fallbackPath
     if (!revealPath) {
-      clearPendingExplorerReveal()
+      clearPendingExplorerReveal(pendingExplorerReveal)
       return
     }
 
-    clearPendingExplorerReveal()
+    const { inlineAction } = pendingExplorerReveal
+    clearPendingExplorerReveal(pendingExplorerReveal)
     setSelectedPath(revealPath)
+    if (
+      inlineAction &&
+      targetRow &&
+      normalizeRuntimePathForComparison(targetRow.path) ===
+        normalizeRuntimePathForComparison(pendingExplorerReveal.filePath)
+    ) {
+      inlineAction.run(targetRow)
+    }
 
     // Manual reveals flash; automatic tab-switch reveals stay quiet.
     if (pendingExplorerReveal.flash !== false) {
@@ -249,10 +283,18 @@ export function useFileExplorerReveal({
     }
 
     cancelRevealScroll()
+    // The request's own clear above keeps this token; a new context or request does not.
+    const scrollToken = gens.scrollToken()
     revealScrollFrameRef.current = requestAnimationFrame(() => {
       revealScrollFrameRef.current = null
+      if (!gens.isScrollCurrent(scrollToken)) {
+        return
+      }
       revealScrollTimeoutRef.current = window.setTimeout(() => {
         revealScrollTimeoutRef.current = null
+        if (!gens.isScrollCurrent(scrollToken)) {
+          return
+        }
         const targetIndex = rowProjection.getIndexByPath(revealPath)
         if (targetIndex !== null) {
           virtualizer.scrollToIndex(targetIndex, { align: 'center' })
@@ -265,6 +307,7 @@ export function useFileExplorerReveal({
     clearPendingExplorerReveal,
     dirCache,
     expanded,
+    gens,
     loadMoreDir,
     loadingDirPaths,
     pendingExplorerReveal,

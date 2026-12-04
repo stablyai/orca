@@ -239,8 +239,15 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
         resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
           this.resolveStructuredAgentLaunchAccountHome(record, purpose),
+        resolveStructuredAgentSwitchAccountHome: (agent, record) =>
+          this.resolveStructuredAgentAccountHome(agent, 'launch', {
+            worktree: `id:${record.location.workspaceId}`,
+            location: record.location,
+            launchDirectory: record.launchDirectory
+          }),
         prepareStructuredAgentLaunchAccountHome: (record, launchDirectory) =>
           this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+        codexSystemDefaultHomeSelected: () => this.codexSystemDefaultHomeSelected(),
         onStructuredRequestFailureForErrorMail: (failure) =>
           this.onStructuredRequestFailureForErrorMail(failure),
         onStructuredIdleProviderDeathForMail: (death) =>

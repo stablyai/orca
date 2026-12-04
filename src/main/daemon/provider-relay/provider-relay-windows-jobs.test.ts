@@ -33,6 +33,7 @@ type FakeRelay = {
   live: boolean
   attachedClientId: string | null
   closeRequested: boolean
+  closeState?: { readonly closing: boolean; waitForClose(): Promise<void> }
   close: () => Promise<void>
 }
 
@@ -158,6 +159,32 @@ describe('Windows relay job lifetime', () => {
       await flushMicrotasks()
       expect([state.released, state.terminated]).toEqual(expected)
     }
+  })
+
+  it('waits for an in-flight explicit close before terminating the job on root exit', async () => {
+    let closing = true
+    const closeDone = Promise.withResolvers<void>()
+    const { relay, relays, jobs, job, managed, exited } = makeHarness({
+      closeRequested: true,
+      closeState: {
+        get closing() {
+          return closing
+        },
+        waitForClose: () => closeDone.promise
+      }
+    })
+    relays.set('r1', relay)
+    jobs.adopt('r1', job, managed, () => {})
+
+    relay.live = false
+    exited.resolve()
+    await flushMicrotasks()
+    expect([state.released, state.terminated]).toEqual([0, 0])
+
+    closing = false
+    closeDone.resolve()
+    await flushMicrotasks()
+    expect([state.released, state.terminated]).toEqual([0, 1])
   })
 
   it('terminates live detached agents in endDetached and clears held ownership first', async () => {
