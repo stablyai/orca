@@ -134,7 +134,7 @@ it.each([
     runtime.registerPty(pane.ptyId, WORKTREE_ID, null, unbound ? undefined : pane)
     try {
       if (processTitle) {
-        runtime.onPtyData(pane.ptyId, `\x1b]0;${processTitle}\x07`, Date.now())
+        runtime.onPtyData(pane.ptyId, `\x1b]0;${processTitle}\x07`, 1)
       }
       runtime.attachWindow(1)
       // The first graph may predate the spawn (#7587); the second shows the window holds no pane.
