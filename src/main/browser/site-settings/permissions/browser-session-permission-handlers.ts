@@ -121,7 +121,10 @@ export function installBrowserSessionPermissionHandlers(
       browserManager.requestExternalAppLaunch(
         webContents,
         'externalURL' in details ? details.externalURL : undefined,
-        () => resolvePermissionNoticeUrl(webContents, details) || null
+        {
+          kind: 'open-external-permission',
+          requestingUrl: resolvePermissionNoticeUrl(webContents, details) || null
+        }
       )
     ) {
       // Orca launches approved apps itself; deny Chromium's duplicate launch.

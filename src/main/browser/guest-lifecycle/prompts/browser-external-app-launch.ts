@@ -2,23 +2,20 @@ import { app, shell } from 'electron'
 
 import { DOC_PREVIEW_SCHEME } from '../../../../shared/document-preview/doc-preview-scheme'
 import { BROWSER_EXTENSION_API_SCHEME } from '../../../../shared/browser/extensions/browser-extension-worker-api'
-import {
-  BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN,
-  browserExternalAppPermission
-} from '../../../../shared/browser/site-settings/browser-site-permission'
-import { isEligibleLocalCertificateHost } from '../../../../shared/browser/navigation/browser-url'
+import { browserExternalAppPermission } from '../../../../shared/browser/site-settings/browser-site-permission'
 import { browserSessionSitePermissions } from '../../site-settings/permissions/browser-site-permission-memory'
 import {
   BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS,
   getLastBrowserGuestInputInSession,
   isRecentBrowserGuestInput
 } from '../input/browser-guest-input-gesture'
+import { openBrowserPagePrompt, type BrowserPagePromptTarget } from './browser-page-prompts'
 import {
-  browserPagePromptOrigin,
-  browserSitePermissionOrigin,
-  openBrowserPagePrompt,
-  type BrowserPagePromptTarget
-} from './browser-page-prompts'
+  attributeBrowserExternalAppRequest,
+  type BrowserExternalAppRequestSource
+} from './browser-external-app-attribution'
+import { takeBrowserExternalAppAutoLaunch } from './browser-external-app-auto-launch-budget'
+import { browserGuestAttachment, isCdpProxyDrivenGuest } from './browser-external-app-guest-state'
 
 // Deny web/internal schemes and Chrome's kDeniedSchemes (scripts, shell folders, shares).
 const NEVER_EXTERNAL_APP_PROTOCOLS: ReadonlySet<string> = new Set([
@@ -74,14 +71,6 @@ function externalAppName(url: string): string | null {
   }
 }
 
-export function initiatingFrameUrl(frame: Electron.WebFrameMain | null | undefined): string | null {
-  try {
-    return frame && !frame.isDestroyed() ? frame.url : null
-  } catch {
-    return null
-  }
-}
-
 async function launchExternalApp(url: string): Promise<'failed' | undefined> {
   try {
     await shell.openExternal(url)
@@ -96,21 +85,6 @@ async function launchExternalApp(url: string): Promise<'failed' | undefined> {
 export async function openStreamedBrowserExternalAppLink(rawUrl: unknown): Promise<boolean> {
   const url = typeof rawUrl === 'string' ? toBrowserExternalAppUrl(rawUrl) : null
   return url !== null && (await launchExternalApp(url.href)) !== 'failed'
-}
-
-// As in Chrome, remember only sites a network attacker can't impersonate.
-function isRememberableSite(site: string): boolean {
-  if (site === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN) {
-    return true
-  }
-  try {
-    const { protocol, hostname } = new URL(site)
-    return (
-      protocol === 'https:' || (protocol === 'http:' && isEligibleLocalCertificateHost(hostname))
-    )
-  } catch {
-    return false
-  }
 }
 
 function pageUrl(contents: Electron.WebContents): string | null {
@@ -129,8 +103,16 @@ function hasExternalAppHandler(url: string): boolean {
   }
 }
 
-// Input up to `clicksSpentUntil` already paid for the launch at `at`.
+// Wall-clock, like input timestamps. Input up to `clicksSpentUntil` already paid for the launch at `at`.
 const lastLaunch = new WeakMap<Electron.WebContents, { at: number; clicksSpentUntil: number }>()
+
+// Main-frame commits: a launch failing after one belongs to a page that is gone.
+const committedDocuments = new WeakMap<Electron.WebContents, number>()
+
+/** Called on each main-frame commit (not starts or in-page moves). */
+export function noteBrowserGuestMainFrameCommitted(guest: Electron.WebContents): void {
+  committedDocuments.set(guest, (committedDocuments.get(guest) ?? 0) + 1)
+}
 
 /** When the desktop user last clicked this page, if just now; agents' and other pages' input don't count. */
 function desktopUserClickAt(guest: Electron.WebContents, now: number): number | null {
@@ -143,44 +125,65 @@ function desktopUserClickAt(guest: Electron.WebContents, now: number): number | 
     : null
 }
 
-/** Require a prompt so pages cannot launch apps unasked; a streamed page's viewer opens the link itself, never the server. */
-export function requestBrowserExternalAppLaunch(args: {
+type LivePromptTarget = Exclude<BrowserPagePromptTarget, 'awaiting-registration' | 'stream-viewers'>
+
+function isLiveTabTarget(target: BrowserPagePromptTarget | null): target is LivePromptTarget {
+  return target !== null && typeof target === 'object' && !target.renderer.isDestroyed()
+}
+
+export type BrowserExternalAppLaunchRequest = {
   requester: Electron.WebContents
   target: BrowserPagePromptTarget | null
   rawUrl: string | undefined
-  /** Null omits the site from the prompt. */
-  requestingUrl: () => string | null
-  /** False when the browser itself navigated (address bar, agent goto), so the tab's page never asked. */
-  pageInitiated?: boolean
-}): boolean {
+  source: BrowserExternalAppRequestSource
+  /** An agent drives the page, or did since the desktop user last touched it. Read at admission. */
+  isAgentLed: () => boolean
+  /** The guest's current attachment; changes or clears when the page is retired or re-registered. */
+  attachment: () => number | undefined
+  /** Where the page asks now, re-read when a launch fails later. */
+  resolveTarget: () => BrowserPagePromptTarget | null
+}
+
+/**
+ * Require a prompt so pages cannot launch apps unasked. A saved "Always allow" opens the app on the
+ * desktop user's own fresh click, or, within a small budget, when the tab's main frame navigates
+ * itself there; a streamed page's viewer opens the link itself, never the server.
+ */
+export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRequest): boolean {
   const { requester, target } = args
   const url = toBrowserExternalAppUrl(args.rawUrl)
   if (!url || requester.isDestroyed()) {
     return false
   }
   const scheme = url.protocol.slice(0, -1)
-  const origin = browserPagePromptOrigin(args.requestingUrl())
-  // Unnamed frames (sandboxed, no referrer) answer for the tab's site, like other site permissions.
-  const site =
-    origin ??
-    (args.pageInitiated === false ? null : browserSitePermissionOrigin(pageUrl(requester)))
+  const permission = browserExternalAppPermission(scheme)
   const streamed = target === 'stream-viewers'
+  const { origin, site, autoAdmissible } = attributeBrowserExternalAppRequest(
+    args.source,
+    pageUrl(requester)
+  )
   // A server's remembered answers would launch apps on the server, so streamed pages always ask.
   const memory =
-    target && !streamed && site && isRememberableSite(site)
-      ? browserSessionSitePermissions(requester.session)
-      : null
+    target && !streamed && site ? browserSessionSitePermissions(requester.session) : null
   const rememberSite = memory ? site : null
-  const permission = browserExternalAppPermission(scheme)
-  const prompt = (): ReturnType<typeof openBrowserPagePrompt> =>
+  const allowed = rememberSite !== null && memory?.get(rememberSite, permission) === 'allow'
+  const prompt = (
+    promptTarget: BrowserPagePromptTarget | null
+  ): ReturnType<typeof openBrowserPagePrompt> =>
     openBrowserPagePrompt({
       kind: 'external-app',
       requester,
-      target,
+      target: promptTarget,
       details: () =>
         streamed
-          ? { appName: null, scheme, origin, rememberSite, url: url.href }
-          : { appName: externalAppName(url.href), scheme, origin, rememberSite },
+          ? { appName: null, scheme, origin, rememberSite: null, url: url.href }
+          : // Already allowed: a checkbox here would save nothing.
+            {
+              appName: externalAppName(url.href),
+              scheme,
+              origin,
+              rememberSite: allowed ? null : rememberSite
+            },
       parseAnswer: (value) => (value === true || value === 'always' ? value : undefined),
       settle: (answer) => {
         if (!answer || streamed) {
@@ -195,32 +198,93 @@ export function requestBrowserExternalAppLaunch(args: {
         return launchExternalApp(url.href)
       }
     })
+  const launch = (): void => {
+    const document = committedDocuments.get(requester)
+    const attachment = args.attachment()
+    void launchExternalApp(url.href).then((result) => {
+      // A failed launch asks instead, so Open can report why nothing opened, unless the page
+      // that asked was replaced, retired or closed meanwhile.
+      if (
+        result !== 'failed' ||
+        attachment === undefined ||
+        requester.isDestroyed() ||
+        committedDocuments.get(requester) !== document ||
+        args.attachment() !== attachment
+      ) {
+        return
+      }
+      const liveTarget = args.resolveTarget()
+      if (isLiveTabTarget(liveTarget)) {
+        prompt(liveTarget)
+      }
+    })
+  }
   const now = Date.now()
+  const previous = lastLaunch.get(requester)
   const clickAt = desktopUserClickAt(requester, now)
-  if (clickAt !== null && rememberSite && memory?.get(rememberSite, permission) === 'allow') {
-    // As in Chrome, one click opens one app; the page's other attempts from it are dropped.
-    const previous = lastLaunch.get(requester)
-    const spent = previous !== undefined && clickAt <= previous.clicksSpentUntil
-    if (spent && isRecentBrowserGuestInput(previous.at, now)) {
+  if (clickAt !== null) {
+    if (allowed) {
+      // As in Chrome, one click opens one app; the page's other attempts from it are dropped.
+      const spent = previous !== undefined && clickAt <= previous.clicksSpentUntil
+      if (spent && isRecentBrowserGuestInput(previous.at, now)) {
+        return true
+      }
+      // The OS handler lookup blocks the main thread, so it runs only for an unspent click.
+      if (!spent && hasExternalAppHandler(url.href)) {
+        // A click's release comes after its press launched the app, so it is spent too.
+        lastLaunch.set(requester, {
+          at: now,
+          clicksSpentUntil: now + BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+        })
+        launch()
+        return true
+      }
+    }
+  } else if (
+    allowed &&
+    autoAdmissible &&
+    // Tabs only: a standalone popup window keeps asking.
+    isLiveTabTarget(target) &&
+    target.standaloneWindow !== true &&
+    !args.isAgentLed()
+  ) {
+    // One page load that tries twice opens one app.
+    if (previous !== undefined && isRecentBrowserGuestInput(previous.at, now)) {
       return true
     }
-    // The OS handler lookup blocks the main thread, so it runs only for an unspent click.
-    if (!spent && hasExternalAppHandler(url.href)) {
-      // A click's release comes after its press launched the app, so it is spent too.
-      lastLaunch.set(requester, {
-        at: now,
-        clicksSpentUntil: now + BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
-      })
-      // A failed launch asks instead, so Open can report why nothing opened.
-      void launchExternalApp(url.href).then((result) => {
-        if (result === 'failed') {
-          prompt()
-        }
-      })
+    // Spent before the handler lookup, so a site with no handler can't block the main thread.
+    if (
+      takeBrowserExternalAppAutoLaunch(`${memory?.scope}\0${rememberSite}\0${scheme}`) &&
+      hasExternalAppHandler(url.href)
+    ) {
+      // Not a click: a real click right after still opens the app.
+      lastLaunch.set(requester, { at: now, clicksSpentUntil: previous?.clicksSpentUntil ?? 0 })
+      launch()
       return true
     }
   }
-  const opening = prompt()
+  const opening = prompt(target)
   // Keep blocking the link even when a quiet or busy page suppresses the prompt.
   return opening !== 'no-window'
+}
+
+/** The browser manager's view of a guest that asks to open another app. */
+export function requestBrowserExternalAppLaunchForGuest(
+  manager: {
+    isAgentLeadingGuest: (guestWebContentsId: number) => boolean
+    resolvePagePromptTarget: (guest: Electron.WebContents) => BrowserPagePromptTarget | null
+  },
+  guest: Electron.WebContents,
+  rawUrl: string | undefined,
+  source: BrowserExternalAppRequestSource
+): boolean {
+  return requestBrowserExternalAppLaunch({
+    requester: guest,
+    target: manager.resolvePagePromptTarget(guest),
+    rawUrl,
+    source,
+    isAgentLed: () => manager.isAgentLeadingGuest(guest.id) || isCdpProxyDrivenGuest(guest.id),
+    attachment: () => browserGuestAttachment(guest.id),
+    resolveTarget: () => manager.resolvePagePromptTarget(guest)
+  })
 }

@@ -13,6 +13,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Unparseable text is dropped without a reply, as it has no id to answer. */
+export function parseCdpClientMessage(raw: string): CdpClientCommandParse {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { command: null, invalidId: null }
+  }
+  return parseCdpClientCommand(parsed)
+}
+
 // Null params/sessionId mean absent, matching how the proxy treated them before validation.
 export function parseCdpClientCommand(value: unknown): CdpClientCommandParse {
   if (!isRecord(value)) {

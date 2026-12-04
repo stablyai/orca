@@ -14,6 +14,7 @@ import {
   cancelBrowserPagePrompts,
   showBrowserPagePromptsAwaitingRegistration
 } from '../../prompts/browser-page-prompts'
+import { retireAllBrowserGuestAttachments } from '../../prompts/browser-external-app-guest-state'
 import {
   clearBrowserPasskeyRequestForPage,
   syncBrowserPasskeyRequestForGuest
@@ -267,6 +268,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.unregisterGuest(browserTabId)
     }
     this.policyAttachedGuestIds.clear()
+    retireAllBrowserGuestAttachments()
     this.agentLedGuestIds.clear()
     this.offscreenGuestIds.clear()
     // Also clean up guests attached before registration.

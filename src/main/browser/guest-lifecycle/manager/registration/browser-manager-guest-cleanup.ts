@@ -2,6 +2,7 @@ import { BrowserManagerGuestNavigationPolicy } from '../navigation/browser-manag
 import { webContents } from 'electron'
 import { clearBrowserGuestUserAgentDemand } from '../../../identity/requests/browser-session-ua-demand'
 import { clearBrowserPageMemoryInvalidation } from '../../browser-page-memory'
+import { retireBrowserGuestAttachment } from '../../prompts/browser-external-app-guest-state'
 
 export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavigationPolicy {
   protected completeGuestCleanup(stage: string, cleanup: () => void): void {
@@ -26,6 +27,7 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
     const policyCleanup = this.policyCleanupByGuestId.get(guestWebContentsId)
     this.policyCleanupByGuestId.delete(guestWebContentsId)
     this.policyAttachedGuestIds.delete(guestWebContentsId)
+    retireBrowserGuestAttachment(guestWebContentsId)
     this.releaseAgentLead(guestWebContentsId)
     this.offscreenGuestIds.delete(guestWebContentsId)
     this.popupOwnerContextByGuestId.delete(guestWebContentsId)

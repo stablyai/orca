@@ -15,7 +15,11 @@ import { watchDecisionBlockedMainFrames } from '../../../sessions/requests/brows
 import { BrowserManagerGuestPopupPolicy } from '../popups/browser-manager-guest-popup-policy'
 import { isLocalFileLinkFromLocalPage } from '../popups/browser-local-file-link-policy'
 import { installBrowserGuestUnloadPolicy } from '../../navigation/browser-guest-unload-policy'
-import { initiatingFrameUrl } from '../../prompts/browser-external-app-launch'
+import { noteBrowserGuestMainFrameCommitted } from '../../prompts/browser-external-app-launch'
+import {
+  readBrowserExternalAppInitiator,
+  type BrowserExternalAppRequestSource
+} from '../../prompts/browser-external-app-attribution'
 import { isSameExtensionNavigation } from '../../../../../shared/browser/extensions/browser-extension-url'
 import {
   browserNavigationLeavesFaviconOrigin,
@@ -30,8 +34,10 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
 
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
     const navigationGuard = (
-      event: Electron.Event<{ initiator?: Electron.WebFrameMain | null }>,
-      url: string
+      event: Electron.Event,
+      url: string,
+      // Each event names its own kind, so a redirect can never pass for a page's own navigation.
+      externalAppSource: () => BrowserExternalAppRequestSource
     ): boolean => {
       // Challenge resources use HTTP(S) blobs; opaque blobs remain blocked.
       if (url.startsWith('blob:https://') || url.startsWith('blob:http://')) {
@@ -49,23 +55,24 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       if (!normalizeBrowserNavigationUrl(url)) {
         // Initial-src validation does not cover later navigations.
         event.preventDefault()
-        this.requestExternalAppLaunch(
-          guest,
-          url,
-          () => initiatingFrameUrl(event.initiator),
-          // A null initiator is a browser-started load, e.g. a typed URL that redirects.
-          Boolean(event.initiator)
-        )
+        this.requestExternalAppLaunch(guest, url, externalAppSource())
         return false
       }
       return true
     }
 
-    const willNavigateHandler = (event: Electron.Event, url: string): void => {
+    const willNavigateHandler = (
+      event: Electron.Event<Electron.WebContentsWillNavigateEventParams>,
+      url: string
+    ): void => {
       if (isLocalFileLinkFromLocalPage(guest, url)) {
         return
       }
-      navigationGuard(event, url)
+      navigationGuard(event, url, () => ({
+        kind: 'will-navigate',
+        isMainFrame: event.isMainFrame,
+        initiator: readBrowserExternalAppInitiator(event.initiator, guest)
+      }))
     }
 
     const willRedirectHandler = (
@@ -74,7 +81,12 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       _isInPlace: boolean,
       isMainFrame: boolean
     ): void => {
-      if (!navigationGuard(event, url) || isChromiumInternalErrorUrl(url)) {
+      const externalAppSource = (): BrowserExternalAppRequestSource => ({
+        kind: 'will-redirect',
+        // Null or undefined for a load the browser started, e.g. a typed URL that redirects.
+        initiator: readBrowserExternalAppInitiator(event.initiator, guest)
+      })
+      if (!navigationGuard(event, url, externalAppSource) || isChromiumInternalErrorUrl(url)) {
         return
       }
       if (!isMainFrame) {
@@ -181,6 +193,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
     }
 
     const didNavigateHandler = (_event: Electron.Event, url: string): void => {
+      noteBrowserGuestMainFrameCommitted(guest)
       // A redirect can still land on another origin.
       if (browserNavigationLeavesFaviconOrigin(publishedUrl, url)) {
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)

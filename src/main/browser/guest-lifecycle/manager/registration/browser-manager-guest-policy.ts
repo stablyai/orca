@@ -22,6 +22,7 @@ import { readBrowserMemoryPageDiscardProtection } from '../../browser-page-memor
 import { isBrowserClientPageGuest } from '../../../client-pages/lifecycle/browser-client-page-memory-registry'
 import { installBrowserNavigationStallWatchdog } from '../navigation/browser-navigation-stall-watchdog'
 import { attachGuestFileProtocolRequestGate } from '../../../sessions/requests/browser-session-request-gate'
+import { beginBrowserGuestAttachment } from '../../prompts/browser-external-app-guest-state'
 
 export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestCleanup {
   getFloatingWorkspaceShortcutsActive(): boolean {
@@ -37,6 +38,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       return
     }
     this.policyAttachedGuestIds.add(guest.id)
+    beginBrowserGuestAttachment(guest.id)
     // All profiles share attachment bookkeeping used by registration and teardown.
     if (policy.profile === 'workspace-doc') {
       this.attachWorkspaceDocGuestPolicies(guest, policy.host)

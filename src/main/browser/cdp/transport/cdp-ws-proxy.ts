@@ -14,7 +14,8 @@ import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import type { AgentInputFocusGuard } from '../input/agent-input-focus-guard'
 import { CdpPageInputCommands, type ShowAgentPointer } from '../input/cdp-page-input-commands'
 import { admitCdpProxyRequest, verifyCdpProxyUpgrade } from './cdp-loopback-request-guard'
-import { parseCdpClientCommand } from './cdp-client-command'
+import { parseCdpClientMessage } from './cdp-client-command'
+import { noteCdpProxyPageCommand } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 import {
   assertRemoteCliPageAccess,
   runUnderRemoteCliPageAdmission
@@ -204,13 +205,7 @@ export class CdpWsProxy {
   }
 
   private handleClientMessage(client: WebSocket, raw: string): void {
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      return
-    }
-    const envelope = parseCdpClientCommand(parsed)
+    const envelope = parseCdpClientMessage(raw)
     if (!envelope.command) {
       if (envelope.invalidId !== null) {
         this.responder.sendError(envelope.invalidId, 'Invalid CDP request', client)
@@ -235,6 +230,7 @@ export class CdpWsProxy {
     if (this.discovery.handleCommand(client, clientId, msg)) {
       return
     }
+    noteCdpProxyPageCommand(this.webContents.id)
     const effectiveSessionId = this.sessions.resolveDebuggerSessionId(msg.sessionId)
     this.domFocusReplay.invalidateForMethod(msg.method, effectiveSessionId)
     // Acknowledge activation without taking the user's keyboard focus (#20595).

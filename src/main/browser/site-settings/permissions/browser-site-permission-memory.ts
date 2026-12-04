@@ -9,6 +9,8 @@ import {
 } from './browser-site-permission-store'
 
 export type BrowserSitePermissionMemory = {
+  /** Who shares these answers: a saved profile across its partitions, or one session-only partition. */
+  readonly scope: string
   get(
     origin: string,
     permission: BrowserSitePermissionKey
@@ -22,6 +24,7 @@ export type BrowserSitePermissionMemory = {
 
 export function savedBrowserSitePermissions(profileId: string): BrowserSitePermissionMemory {
   return {
+    scope: `saved:${profileId}`,
     get: (origin, permission) => getBrowserSitePermissionDecision(profileId, origin, permission),
     set: (origin, permissions, decision) =>
       setBrowserSitePermissionDecisions(profileId, origin, permissions, decision)
@@ -38,6 +41,7 @@ export function sessionBrowserSitePermissions(partition: string): BrowserSitePer
   }
   const decisions = new Map<string, BrowserSitePermissionDecision>()
   const memory: BrowserSitePermissionMemory = {
+    scope: `session:${partition}`,
     get: (origin, permission) => decisions.get(`${origin} ${permission}`),
     set: (origin, permissions, decision) => {
       for (const permission of permissions) {
