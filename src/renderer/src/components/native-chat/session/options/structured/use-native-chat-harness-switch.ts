@@ -17,7 +17,7 @@ import type { NativeChatComposerTargetSelection } from '../../../drafts/native-c
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
   activeAgent: string
-  /** Staged harness while a running turn finishes on `activeAgent`, or null. */
+  /** The pick of another agent the next send carries, or null. */
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
   /** Effective harness displayed in the composer switcher pill. */
   selectedAgent: string
@@ -82,12 +82,11 @@ export function useNativeChatHarnessSwitch(args: {
         return false
       }
       // A pick of the chat's own agent is kept too: a card queued behind another pick must come back.
-      setNativeChatComposerTargetSelection(scopeKey, {
+      return setNativeChatComposerTargetSelection(scopeKey, {
         agent,
         ...(options ? { options } : {}),
         ...(modelLabel ? { modelLabel } : {})
       })
-      return true
     },
     [scopeKey, transportEnabled]
   )
@@ -101,7 +100,7 @@ export function useNativeChatHarnessSwitch(args: {
     const released = transportEnabled && isAgentSessionProviderSwitchReleased()
     return {
       activeAgent,
-      pendingSwitch: null,
+      pendingSwitch: current ? pickedSwitchSummary(current) : null,
       selectedAgent: current?.agent ?? activeAgent,
       switching: false,
       target,
@@ -120,6 +119,19 @@ export function useNativeChatHarnessSwitch(args: {
         : {})
     }
   }, [supported, activeAgent, picked, target, worktreeId, switchTo, transportEnabled])
+}
+
+function pickedSwitchSummary(
+  picked: NativeChatComposerTargetSelection
+): AgentSessionPendingProviderSwitchSummary {
+  const { model, effort, fastMode, serviceTier } = picked.options ?? {}
+  return {
+    agent: picked.agent,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(fastMode ? { fastMode } : {}),
+    ...(serviceTier ? { serviceTier } : {})
+  }
 }
 
 function sendableTargetSelection(
