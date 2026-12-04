@@ -81,7 +81,8 @@ it('keeps a newer live reading when an inactive Claude fetch completes', async (
   const service = new RateLimitService()
   const home = resolve('fixture-inactive-claude')
   const account = { accountId: 'team', runtime: 'host' as const, wslDistro: null }
-  const resetsAt = Date.now() + 3_600_000
+  const now = Date.parse('2026-06-02T12:00:00Z')
+  const resetsAt = now + 3_600_000
   const started = Promise.withResolvers<void>()
   const reading = Promise.withResolvers<ProviderRateLimits>()
   service.setAccountUsageDeltasEnabled(() => true)
@@ -96,6 +97,7 @@ it('keeps a newer live reading when an inactive Claude fetch completes', async (
     started.resolve()
     return reading.promise
   })
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
   try {
     const report = service.bindClaudeRateLimits(home, 'team')
     expect(report).toBeTypeOf('function')
@@ -110,7 +112,7 @@ it('keeps a newer live reading when an inactive Claude fetch completes', async (
       provider: 'claude',
       session: { usedPercent: 20, windowMinutes: 300, resetsAt, resetDescription: null },
       weekly: null,
-      updatedAt: Date.now(),
+      updatedAt: now,
       error: null,
       status: 'ok'
     })
@@ -127,5 +129,6 @@ it('keeps a newer live reading when an inactive Claude fetch completes', async (
     ])
   } finally {
     service.stop()
+    clock.mockRestore()
   }
 })
