@@ -3,8 +3,7 @@ import { getHistorySessionDirName } from './history-paths'
 import {
   markTerminalHistorySessionRecoveryFrozen,
   unmarkTerminalHistorySessionRecoveryFrozen,
-  type ActiveHistoryRecoveryFreeze,
-  type HistoryRecoveryFreeze
+  type ActiveHistoryRecoveryFreeze
 } from './terminal-history-recovery-quarantine'
 
 /** Pair manager freezes with process-wide sweep holds so all release paths stay synchronized. */
@@ -19,18 +18,6 @@ export class TerminalHistoryRecoveryFreezes {
 
   has(sessionId: string): boolean {
     return this.bySessionId.has(sessionId)
-  }
-
-  require(sessionId: string, handle: HistoryRecoveryFreeze): ActiveHistoryRecoveryFreeze {
-    const freeze = this.get(sessionId)
-    if (
-      handle.sessionId !== sessionId ||
-      freeze?.handle !== handle ||
-      freeze.fingerprint === undefined
-    ) {
-      throw new Error('terminal_history_recovery_freeze_invalid')
-    }
-    return freeze
   }
 
   hold(sessionId: string, freeze: ActiveHistoryRecoveryFreeze): void {

@@ -8,6 +8,7 @@ import {
   readTerminalHistoryJsonAsync
 } from './terminal-history-file-reader'
 import { TERMINAL_HISTORY_META_MAX_BYTES } from './terminal-history-file-limits'
+import { daemonRuntimeOwner } from '../../transport/client/daemon-client-socket-connect'
 import {
   PRIVATE_FILE_MODE,
   tightenPathMode,
@@ -128,6 +129,9 @@ export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): void {
 }
 
 export function updateTerminalHistoryMeta(dir: string, updates: Partial<SessionMeta>): void {
+  if (daemonRuntimeOwner.aborted) {
+    return
+  }
   const meta = readTerminalHistoryMetaFromDir(dir)
   if (!meta) {
     return
@@ -188,7 +192,7 @@ async function applySerializedMetaMutation(
 ): Promise<void> {
   const metaPath = join(dir, 'meta.json')
   let overwroteSinceSync = false
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 5 && !daemonRuntimeOwner.aborted; attempt++) {
     const versionBeforeRead = syncMetaWriteVersionByDir.get(dir) ?? 0
     const meta = overwroteSinceSync
       ? (latestSyncMetaByDir.get(dir) ?? (await readTerminalHistoryMetaFromDirAsync(dir)))
@@ -196,7 +200,7 @@ async function applySerializedMetaMutation(
     if ((syncMetaWriteVersionByDir.get(dir) ?? 0) !== versionBeforeRead) {
       continue
     }
-    if (!meta) {
+    if (!meta || daemonRuntimeOwner.aborted) {
       return
     }
     const transformed = transform(meta)
@@ -226,16 +230,38 @@ async function writeTerminalHistoryMetaAtomicallyAsync(
 ): Promise<boolean> {
   // Serialized per directory by runSerializedMetaOp, so a fixed temp path bounds crash leftovers to one file.
   const tmpPath = `${metaPath}.tmp`
+  const signal = daemonRuntimeOwner
   let renamed = false
-  try {
-    await fsPromises.writeFile(tmpPath, JSON.stringify(meta, null, 2), {
-      mode: PRIVATE_FILE_MODE
+  const stage = () =>
+    fsPromises.writeFile(tmpPath, JSON.stringify(meta, null, 2), {
+      flag: 'wx',
+      mode: PRIVATE_FILE_MODE,
+      signal
     })
+  try {
+    try {
+      await stage()
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'EEXIST' || signal.aborted) {
+        throw error
+      }
+      // Reclaim the previous owner's fixed stage before opening a fresh inode.
+      await fsPromises.unlink(tmpPath)
+      await stage()
+    }
+    if (signal.aborted) {
+      return false
+    }
     await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
-    renamed = await renameFileWithWindowsRetryAsync(tmpPath, metaPath, isCurrent)
+    renamed = await renameFileWithWindowsRetryAsync(tmpPath, metaPath, isCurrent, { signal })
     return renamed
+  } catch (error) {
+    if (signal.aborted) {
+      return false
+    }
+    throw error
   } finally {
-    if (!renamed) {
+    if (!renamed && !signal.aborted) {
       await fsPromises.rm(tmpPath, { force: true }).catch(() => {})
     }
   }

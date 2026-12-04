@@ -37,6 +37,7 @@ export async function renameFileWithWindowsRetryAsync(
     if (!(await isCurrent())) {
       return false
     }
+    signal?.throwIfAborted()
     try {
       await rename(source, target)
       return true

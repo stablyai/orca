@@ -17,7 +17,7 @@ import {
   schedulePendingSessionTreeRemovals
 } from './terminal-history-session-tombstone'
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
-import { daemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
+import { daemonRuntimeOwner } from '../../transport/client/daemon-client-socket-connect'
 import {
   newTerminalHistoryMeta,
   stampTerminalHistoryResizeModelAsync,
@@ -65,7 +65,7 @@ export class HistoryManager {
       const dir = this.sessionDir(sessionId)
       recoveryFreeze ??= await this.freezeForRecovery(sessionId)
       daemonRuntimeOwner.throwIfAborted()
-      const activeFreeze = this.recoveryFreezes.require(sessionId, recoveryFreeze)
+      const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
 
       if (opts.quarantineUnreadableRecovery) {
         quarantineTerminalHistorySession(this.basePath, sessionId, activeFreeze.fingerprint ?? null)
@@ -139,7 +139,7 @@ export class HistoryManager {
     }
     if (recoveryFreeze) {
       try {
-        const activeFreeze = this.recoveryFreezes.require(sessionId, recoveryFreeze)
+        const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
         if (
           fingerprintTerminalHistorySession(this.basePath, sessionId) !== activeFreeze.fingerprint
         ) {
@@ -230,10 +230,7 @@ export class HistoryManager {
     snapshot: TerminalSnapshot,
     opts?: { pendingOutputSeq?: number }
   ): Promise<HistoryCheckpointResult> {
-    if (this.disabledSessions.has(sessionId)) {
-      return 'unavailable'
-    }
-    const writer = this.writers.get(sessionId)
+    const writer = this.disabledSessions.has(sessionId) ? null : this.writers.get(sessionId)
     if (!writer) {
       return 'unavailable'
     }
@@ -241,9 +238,6 @@ export class HistoryManager {
     try {
       // Write asynchronously to avoid stalling IPC; per-session serialization protects the fixed temporary path.
       const checkpoint = await writer.checkpoint(snapshot, opts)
-      if (daemonRuntimeOwner.aborted) {
-        return 'unavailable'
-      }
       const resizeModel = this.hostingResizeModel()
       // The fresh log is recorded against the daemon hosting the session now; unknown keeps the stamp.
       if (checkpoint.result === 'committed' && resizeModel !== undefined) {
@@ -269,9 +263,6 @@ export class HistoryManager {
     // Normal exit must also release IDs disabled by transient write failures.
     this.disabledSessions.delete(sessionId)
     await this.mutations.wait(sessionId)
-    if (daemonRuntimeOwner.aborted) {
-      return
-    }
     try {
       updateTerminalHistoryMeta(writer.dir, { endedAt: new Date().toISOString(), exitCode })
     } catch (err) {
@@ -315,9 +306,6 @@ export class HistoryManager {
     this.writers.clear()
     this.recoveryFreezes.releaseAll()
     await Promise.all(openWriters.map(([sessionId]) => this.mutations.wait(sessionId)))
-    if (daemonRuntimeOwner.aborted) {
-      return
-    }
     // Mark orderly teardown clean so ended sessions cannot trigger cold restore.
     for (const [sessionId, writer] of openWriters) {
       try {
@@ -336,5 +324,20 @@ export class HistoryManager {
 
   private sessionDir(sessionId: string): string {
     return join(this.basePath, getHistorySessionDirName(sessionId))
+  }
+
+  private requireRecoveryFreeze(
+    sessionId: string,
+    recoveryFreeze: HistoryRecoveryFreeze
+  ): ActiveHistoryRecoveryFreeze {
+    const activeFreeze = this.recoveryFreezes.get(sessionId)
+    if (
+      recoveryFreeze.sessionId !== sessionId ||
+      activeFreeze?.handle !== recoveryFreeze ||
+      activeFreeze.fingerprint === undefined
+    ) {
+      throw new Error('terminal_history_recovery_freeze_invalid')
+    }
+    return activeFreeze
   }
 }

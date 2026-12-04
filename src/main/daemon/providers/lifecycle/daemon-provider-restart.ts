@@ -48,7 +48,10 @@ import {
 import { clearSeveredDaemon } from './daemon-host-image-state'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { recoverRetiredMacDaemonJobs } from '../../executable-host/macos/macos-retired-daemon-recovery'
-import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
+import {
+  daemonRuntimeOwner,
+  verifyDaemonRuntimeOwner
+} from '../../transport/client/daemon-client-socket-connect'
 
 // Restart only the current protocol, preserving legacy adapter instances.
 export async function restartDaemon(

@@ -1,3 +1,12 @@
+import { createHash } from 'node:crypto'
+import { constants, watch } from 'node:fs'
+import { lstat, mkdir, open, realpath } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { constants as osConstants } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
+import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { mainProcessState as state } from './main-process-state'
 import { markHostShuttingDown } from './quit/host-shutdown-state'
@@ -9,8 +18,7 @@ import {
   daemonRuntimeOwner,
   fenceDaemonRuntimeOwner,
   installDaemonRuntimeOwnerVerification
-} from '../daemon/launch/daemon-runtime-ownership'
-import { acquireRuntimeOwnerLock } from './profile-startup/runtime-owner-lock'
+} from '../daemon/transport/client/daemon-client-socket-connect'
 import {
   initializeMainProcessRuntimeLaunch,
   type MainProcessRuntimeLaunchOptions
@@ -60,5 +68,137 @@ export async function initializeMainProcessReady(
       }
     })
     throw error
+  }
+}
+
+export const RUNTIME_OWNER_LOCK_FILE = 'runtime-owner.lock'
+
+class RuntimeOwnerBusy extends Error {}
+
+type RuntimeOwnerLock = {
+  verify(): Promise<void>
+  release(): Promise<void>
+}
+
+let posixFlock: Promise<(fd: number) => void> | undefined
+
+async function loadPosixFlock(): Promise<(fd: number) => void> {
+  const { default: ffi } = await import('koffi')
+  const libc = ffi.load(null)
+  const flock = libc.func('int flock(int fd, int operation)')
+  return (fd) => {
+    // LOCK_EX | LOCK_NB. Closing a different descriptor cannot release this lock.
+    if (flock(fd, 2 | 4) !== 0) {
+      const code = ffi.errno()
+      if (code === osConstants.errno.EAGAIN || code === osConstants.errno.EWOULDBLOCK) {
+        throw new RuntimeOwnerBusy()
+      }
+      throw new Error(`Could not lock the runtime owner file (errno ${code})`)
+    }
+  }
+}
+
+async function lockPosixProfile(directory: string, onLoss: () => void): Promise<RuntimeOwnerLock> {
+  const flock = await (posixFlock ??= loadPosixFlock())
+  const path = join(directory, RUNTIME_OWNER_LOCK_FILE)
+  const file = await open(
+    path,
+    constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    0o600
+  )
+  let monitor: ReturnType<typeof watch> | undefined
+  let released = false
+  try {
+    const held = await file.stat({ bigint: true })
+    if (!held.isFile()) {
+      throw new Error(`The runtime owner lock is not a regular file: ${path}`)
+    }
+    flock(file.fd)
+    const verify = async (): Promise<void> => {
+      if (released || file.fd === -1) {
+        throw new Error(`The runtime owner file is closed: ${path}`)
+      }
+      const named = await lstat(path, { bigint: true })
+      if (held.dev !== named.dev || held.ino !== named.ino) {
+        throw new Error(`The runtime owner file was replaced: ${path}`)
+      }
+    }
+    const lost = (): void => {
+      if (!released) {
+        onLoss()
+      }
+    }
+    monitor = watch(path, { persistent: false }, () => void verify().catch(lost))
+    monitor.on('error', lost)
+    await verify()
+    return {
+      verify,
+      async release() {
+        released = true
+        monitor?.close()
+        await file.close()
+      }
+    }
+  } catch (error) {
+    monitor?.close()
+    await file.close()
+    throw error
+  }
+}
+
+async function lockWindowsProfile(
+  directory: string,
+  onLoss: () => void
+): Promise<RuntimeOwnerLock> {
+  const scope = createHash('sha256').update(directory.toLowerCase()).digest('hex')
+  const server = createServer((socket) => socket.destroy())
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(`\\\\?\\pipe\\orca-runtime-owner-${scope}`, () => {
+        server.off('error', reject)
+        server.on('error', onLoss)
+        resolve()
+      })
+    })
+  } catch (error) {
+    if (hasErrorCode(error, 'EADDRINUSE')) {
+      throw new RuntimeOwnerBusy()
+    }
+    throw error
+  }
+  server.unref()
+  return {
+    async verify() {
+      if (!server.listening) {
+        throw new Error('The runtime owner pipe is closed')
+      }
+    },
+    release: () => new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+}
+
+export async function acquireRuntimeOwnerLock(
+  directory: string,
+  onLoss: () => void,
+  waitMs = ORCAD_SHUTDOWN_DEADLINE_MS
+): Promise<RuntimeOwnerLock> {
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  const canonicalDirectory = await realpath(directory)
+  const deadline = performance.now() + waitMs
+  const lock = process.platform === 'win32' ? lockWindowsProfile : lockPosixProfile
+  for (;;) {
+    try {
+      return await lock(canonicalDirectory, onLoss)
+    } catch (error) {
+      if (!(error instanceof RuntimeOwnerBusy)) {
+        throw error
+      }
+      const remaining = deadline - performance.now()
+      if (remaining <= 0) {
+        throw new Error(`Another Orca runtime owns this profile: ${directory}`)
+      }
+      await delay(Math.min(250, remaining))
+    }
   }
 }

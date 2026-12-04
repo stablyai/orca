@@ -6,8 +6,17 @@ import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RuntimeFileReads } from '../../runtime/files/file-reads'
-import { acquireRuntimeOwnerLock, RUNTIME_OWNER_LOCK_FILE } from './runtime-owner-lock'
+import { acquireRuntimeOwnerLock, RUNTIME_OWNER_LOCK_FILE } from '../main-process-ready'
 
+vi.mock('../main-process-state', () => ({ mainProcessState: {} }))
+vi.mock('../main-window/main-process-i18n-menu', () => ({
+  initializeMainProcessI18nAndMenu: vi.fn()
+}))
+vi.mock('../main-process-ready-foundation', () => ({ initializeReadyFoundation: vi.fn() }))
+vi.mock('../main-process-ready-runtime', () => ({ initializeReadyRuntimeServices: vi.fn() }))
+vi.mock('../runtime-startup/main-process-runtime-launch', () => ({
+  initializeMainProcessRuntimeLaunch: vi.fn()
+}))
 vi.mock('../../runtime/files/chat-scratch-file-root', () => ({
   resolveRuntimeAuthorizedPath: (path: string) => Promise.resolve(path)
 }))
