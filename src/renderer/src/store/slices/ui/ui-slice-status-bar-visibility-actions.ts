@@ -33,9 +33,14 @@ export function createStatusBarVisibilityActions(
       return
     }
     set(updates)
-    const persisted = window.api.ui.set(updates).catch(console.error)
-    if (item === 'antigravity' && enabled !== wasEnabled) {
-      scheduleRemoteAntigravityUsageToggleSync(get, persisted, enabled)
+    // The acknowledged UI writer protects placement from stale snapshots.
+    if (updates.statusBarItems !== undefined) {
+      const persisted = window.api.ui
+        .set({ statusBarItems: updates.statusBarItems })
+        .catch(console.error)
+      if (item === 'antigravity') {
+        scheduleRemoteAntigravityUsageToggleSync(get, persisted, enabled)
+      }
     }
   }
 
