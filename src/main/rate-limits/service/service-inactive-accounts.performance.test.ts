@@ -11,6 +11,11 @@ it.each([100, 1_000])(
   async (size) => {
     const service = new RateLimitService()
     service.setProviderUsagePolicyResolver(() => 'disabled')
+    service.setAccountUsageDeltasEnabled(() => true)
+    const snapshots = vi.fn()
+    const legacyDeltas = vi.fn()
+    service.onStateChange(snapshots)
+    service.onUsageChange((_updates, legacy) => legacy.forEach((delta) => legacyDeltas(delta)))
     const now = Date.now()
     const slot = (accountId: string) => ({ accountId, runtime: 'host' as const, wslDistro: null })
     const ids = Array.from({ length: size }, (_, index) => `backup-${size - index - 1}`)
@@ -81,7 +86,15 @@ it.each([100, 1_000])(
       expect(
         getObservedAccountUsage(service.cachedAccountUsage('codex', true), slot(ids[1]))?.status
       ).toBe('ok')
+      await vi.waitFor(() =>
+        expect(legacyDeltas).toHaveBeenCalledWith(expect.objectContaining({ accountId: ids[1] }))
+      )
+      snapshots.mockClear()
       await service.refreshSwitchUsage('codex', ids, current)
+      await vi.waitFor(() =>
+        expect(legacyDeltas).toHaveBeenCalledWith(expect.objectContaining({ accountId: ids[3] }))
+      )
+      expect(snapshots).not.toHaveBeenCalled()
       expect(count(first)).toBe(1)
       expect(count(ids[2]) + count(ids[3])).toBe(2)
     } finally {
