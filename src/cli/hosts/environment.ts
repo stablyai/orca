@@ -25,7 +25,11 @@ import {
   type EnvironmentAddResult,
   type EnvironmentRemoveResult
 } from '../runtime/pairing/environments'
-import { savedServerHookQuestion, withHookQuestion } from '../agents/agent-hook-pending-record'
+import {
+  hookQuestionRecord,
+  savedServerHookQuestionHost,
+  withHookQuestion
+} from '../agents/agent-hook-pending-record'
 import { exchangeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -68,7 +72,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
         pairingCode
       })
     )
-    const hookQuestion = await savedServerHookQuestion(status, name, getDefaultUserDataPath())
+    const hookQuestion = hookQuestionRecord(status, savedServerHookQuestionHost(name))
     printResult(
       localSuccess(withHookQuestion({ environment }, hookQuestion, json)),
       json,

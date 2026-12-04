@@ -1,3 +1,4 @@
+import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type {
   CliStatusResult,
   RuntimeStatus
@@ -144,7 +145,9 @@ function projectConnectedStatus(
         : {}),
       ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
       ...(response.result.degradations ? { degradations: response.result.degradations } : {}),
-      ...(response.result.hookQuestion ? { hookQuestion: response.result.hookQuestion } : {})
+      ...(AGENT_HOOK_CONSENT_ACTIVE && response.result.hookQuestion
+        ? { hookQuestion: response.result.hookQuestion }
+        : {})
     },
     graph: {
       state: graphState

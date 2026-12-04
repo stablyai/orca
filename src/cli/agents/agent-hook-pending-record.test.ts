@@ -5,37 +5,16 @@ import {
   hookQuestionRecord,
   withHookQuestion
 } from './agent-hook-pending-record'
-import type { HookQuestionHost } from './agent-hook-host-question'
 
-function hostAnswering(installed: string[] | Error, calls: string[] = []): HookQuestionHost {
-  return {
-    name: 'build-1',
-    selector: '--environment build-1',
-    client: {
-      call: async <TResult>(method: string) => {
-        calls.push(method)
-        if (installed instanceof Error) {
-          throw installed
-        }
-        const result = { agents: installed }
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake returns the shape preflight.installedAgents callers read
-        return { id: 'x', ok: true as const, result: result as TResult, _meta: { runtimeId: 'r' } }
-      }
-    }
-  }
-}
+const saved = { name: 'build-1', selector: '--environment build-1' }
 
-it('tells a script the exact commands for a host whose status says a question is open', async () => {
-  const record = await hookQuestionRecord(
-    { hookQuestion: { id: 'hq_1', agents: ['claude', 'codex', 'grok'] } },
-    hostAnswering(['claude', 'aider']),
-    true
-  )
+it('tells a script the exact commands for a host whose status says a question is open', () => {
+  const record = hookQuestionRecord({ hookQuestion: { id: 'hq_1' } }, saved, true)
   expect(record).toMatchObject({
     id: 'hq_1',
-    host: { name: 'build-1', selector: '--environment build-1' },
-    agents: ['claude'],
+    host: saved,
     title: 'Orca works best with hooks',
+    questionCommand: 'orca agent hooks question --environment build-1',
     answerCommands: {
       'install-all':
         'orca agent hooks answer --environment build-1 --choice install-all --question hq_1',
@@ -50,19 +29,14 @@ it('tells a script the exact commands for a host whose status says a question is
     'dont-ask-again'
   ])
   expect(record && formatHookQuestionNotice(record)).toBe(
-    'Hooks question open on build-1 (claude). Ask the user, then run: orca agent hooks question --environment build-1'
+    'Hooks question open on build-1. Ask the user, then run: orca agent hooks question --environment build-1'
   )
 })
 
-it('says nothing and asks the host nothing when no question is open or the feature is off', async () => {
-  const calls: string[] = []
-  const host = hostAnswering(['claude'], calls)
-  expect(await hookQuestionRecord({}, host, true)).toBeUndefined()
-  expect(await hookQuestionRecord(undefined, host, true)).toBeUndefined()
-  expect(
-    await hookQuestionRecord({ hookQuestion: { id: 'hq_1', agents: ['claude'] } }, host, false)
-  ).toBeUndefined()
-  expect(calls).toEqual([])
+it('says nothing when no question is open or the feature is off', () => {
+  expect(hookQuestionRecord({}, saved, true)).toBeUndefined()
+  expect(hookQuestionRecord(undefined, saved, true)).toBeUndefined()
+  expect(hookQuestionRecord({ hookQuestion: { id: 'hq_1' } }, saved, false)).toBeUndefined()
 
   // Output for every host without a question is the very object the command already had.
   const stderr = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -73,14 +47,28 @@ it('says nothing and asks the host nothing when no question is open or the featu
   stderr.mockRestore()
 })
 
-it('names this computer, or the saved server a command was pointed at', () => {
-  const client = hostAnswering([]).client
-  expect(commandHookQuestionHost(client, new Map())).toMatchObject({
+it('names the host the connection reaches, never this computer for a remote one', () => {
+  const local = { isRemote: false, environmentSelector: null }
+  expect(commandHookQuestionHost(local, new Map())).toEqual({
     name: 'this computer',
     selector: '--environment local'
   })
-  expect(commandHookQuestionHost(client, new Map([['environment', 'Build box']]))).toMatchObject({
-    name: 'Build box',
-    selector: "--environment 'Build box'"
-  })
+  // Selected by ORCA_ENVIRONMENT or --host: no --environment flag was typed.
+  expect(
+    commandHookQuestionHost({ isRemote: true, environmentSelector: 'build-1' }, new Map())
+  ).toEqual(saved)
+  expect(
+    commandHookQuestionHost(
+      { isRemote: true, environmentSelector: 'env_123' },
+      new Map([['environment', 'Build box']])
+    )
+  ).toEqual({ name: 'Build box', selector: "--environment 'Build box'" })
+
+  // A pairing code cannot be printed back, so no command is offered that would reach this computer.
+  const paired = commandHookQuestionHost({ isRemote: true, environmentSelector: null }, new Map())
+  const record = hookQuestionRecord({ hookQuestion: { id: 'hq_1' } }, paired, true)
+  expect(record?.answerCommands).toEqual({})
+  expect(record && formatHookQuestionNotice(record)).toBe(
+    'Hooks question open on the server this pairing code reaches. Ask the user, then answer it there. Save the server with `orca environment add`, then run: orca agent hooks question --environment <name>'
+  )
 })

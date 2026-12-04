@@ -5,10 +5,11 @@ import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/ru
 import {
   groupHookQuestion,
   hookQuestionHostSelector,
-  installedAmong,
-  type GroupedHookQuestion,
-  type HookQuestionHost
+  type GroupedHookQuestion
 } from './agent-hook-host-question'
+
+/** The host a command talked to. No selector: it was reached by a pairing code, which cannot be printed back. */
+export type HookQuestionRecordHost = { name: string; selector: string | null }
 
 /** What a script or agent that just connected to, started or used a host is told about its open hook question. */
 export type HookQuestionRecord = Pick<
@@ -16,74 +17,73 @@ export type HookQuestionRecord = Pick<
   'title' | 'body' | 'choices' | 'answerCommands'
 > & {
   id: string
-  host: { name: string; selector: string }
-  agents: string[]
+  host: HookQuestionRecordHost
+  /** Reads the question with the agents it asks about; absent for a server that is not saved yet. */
+  questionCommand?: string
+  advice?: string
 }
 
-/** The host a command talked to: this computer, or the saved server it named with --environment. */
+const SAVE_SERVER_ADVICE =
+  'Save the server with `orca environment add`, then run: orca agent hooks question --environment <name>'
+
+export function savedServerHookQuestionHost(name: string): HookQuestionRecordHost {
+  return { name, selector: hookQuestionHostSelector(name) }
+}
+
+/** The host the command's own connection reaches, however it was selected: a flag, --host or the environment. */
 export function commandHookQuestionHost(
-  client: Pick<RuntimeClient, 'call'>,
+  client: Pick<RuntimeClient, 'isRemote' | 'environmentSelector'>,
   flags: ReadonlyMap<string, string | boolean>
-): HookQuestionHost {
-  const typed = flags.get('environment')
-  const named = typeof typed === 'string' && !isLocalEnvironmentSelector(typed) ? typed : null
-  return {
-    name: named ?? 'this computer',
-    selector: hookQuestionHostSelector(named),
-    client
+): HookQuestionRecordHost {
+  if (!client.isRemote) {
+    return { name: 'this computer', selector: hookQuestionHostSelector(null) }
   }
+  const typed = flags.get('environment')
+  // The name as the caller typed it reads better than the id it resolved to.
+  const saved =
+    typeof typed === 'string' && !isLocalEnvironmentSelector(typed)
+      ? typed
+      : client.environmentSelector
+  return saved
+    ? savedServerHookQuestionHost(saved)
+    : { name: 'the server this pairing code reaches', selector: null }
 }
 
 /**
- * Built from the status the command already fetched, so no host is asked anything extra unless its
- * question is open. Undefined for every host that is not new to Orca, and while the feature is off.
+ * Built only from the status the command already fetched, so no host is ever asked anything extra.
+ * Undefined for every host that is not new to Orca, and while the feature is off.
  */
-export async function hookQuestionRecord(
+export function hookQuestionRecord(
   status: Pick<RuntimeStatus, 'hookQuestion'> | undefined,
-  host: HookQuestionHost,
+  host: HookQuestionRecordHost,
   active = AGENT_HOOK_CONSENT_ACTIVE
-): Promise<HookQuestionRecord | undefined> {
+): HookQuestionRecord | undefined {
   const question = active ? status?.hookQuestion : undefined
   if (!question) {
     return undefined
   }
-  const agents = await installedAmong(host, question.agents)
   const { title, body, choices, answerCommands } = groupHookQuestion(
-    [{ name: host.name, id: question.id, agents }],
+    [{ name: host.name, id: question.id, agents: [] }],
     [],
-    host.selector
+    host.selector ?? ''
   )
   return {
     id: question.id,
-    host: { name: host.name, selector: host.selector },
-    agents,
+    host,
     title,
     body,
     choices,
-    answerCommands
+    ...(host.selector
+      ? { answerCommands, questionCommand: `orca agent hooks question ${host.selector}` }
+      : { answerCommands: {}, advice: SAVE_SERVER_ADVICE })
   }
-}
-
-/** For a server that was just saved: its connection is opened only if its status says a question is open. */
-export async function savedServerHookQuestion(
-  status: Pick<RuntimeStatus, 'hookQuestion'> | undefined,
-  name: string,
-  userDataPath: string
-): Promise<HookQuestionRecord | undefined> {
-  if (!AGENT_HOOK_CONSENT_ACTIVE || !status?.hookQuestion) {
-    return undefined
-  }
-  const { RuntimeClient: SavedServerClient } = await import('../runtime/client.js')
-  return hookQuestionRecord(status, {
-    name,
-    selector: hookQuestionHostSelector(name),
-    client: new SavedServerClient(userDataPath, 60_000, null, name)
-  })
 }
 
 /** One line for stderr, so plain output stays as it was and a script or agent still cannot miss it. */
 export function formatHookQuestionNotice(record: HookQuestionRecord): string {
-  return `Hooks question open on ${record.host.name} (${record.agents.join(', ')}). Ask the user, then run: orca agent hooks question ${record.host.selector}`
+  return `Hooks question open on ${record.host.name}. Ask the user, then ${
+    record.questionCommand ? `run: ${record.questionCommand}` : `answer it there. ${record.advice}`
+  }`
 }
 
 /** Adds the record to a result for --json, and says it on stderr otherwise. */

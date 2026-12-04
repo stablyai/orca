@@ -79,10 +79,7 @@ function meansNoQuestion(error: unknown): boolean {
  * The host asks about every agent it manages; a person only needs the ones installed there. Asked of
  * open hosts only, and a host that cannot say keeps the full list.
  */
-export async function installedAmong(
-  host: HookQuestionHost,
-  asked: readonly string[]
-): Promise<string[]> {
+async function installedAmong(host: HookQuestionHost, asked: readonly string[]): Promise<string[]> {
   try {
     const { result } = await host.client.call<{ agents: string[] }>(
       'preflight.installedAgents',

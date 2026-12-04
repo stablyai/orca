@@ -63,10 +63,7 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       rawArgs
     )
     // The agent started without hooks on a host whose question is open; say so with the launch.
-    const hookQuestion = await hookQuestionRecord(
-      hostStatus,
-      commandHookQuestionHost(client, flags)
-    )
+    const hookQuestion = hookQuestionRecord(hostStatus, commandHookQuestionHost(client, flags))
     printResult(
       { ...result, result: withHookQuestion(result.result, hookQuestion, json) },
       json,

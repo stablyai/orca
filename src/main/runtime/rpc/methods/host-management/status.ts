@@ -16,7 +16,7 @@ import { ensureBundledMobileWebBundleCheckedAsync } from '../mobile-delivery/bun
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
 
-/** What a connecting script or agent is told: the id and agents of this host's open hook question. */
+/** What a connecting script or agent is told: the id of this host's open hook question. */
 async function openHookQuestionForStatus(
   runtime: OrcaRuntimeService,
   installationId: string | undefined
@@ -26,7 +26,7 @@ async function openHookQuestionForStatus(
     hookQuestionHostId(installationId)
   )
   // A WSL host's hooks belong to the desktop's relay, as for the question calls.
-  return question && !(await isWslHostOrcadProcessAsync()) ? question : null
+  return question && !(await isWslHostOrcadProcessAsync()) ? { id: question.id } : null
 }
 
 export const STATUS_METHODS = [

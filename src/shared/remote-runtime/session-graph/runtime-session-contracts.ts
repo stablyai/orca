@@ -98,7 +98,7 @@ export type RuntimeStatus = {
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
   /** Only on a host that is new to Orca while its hook question is unanswered; absent everywhere else. */
-  hookQuestion?: { id: string; agents: string[] }
+  hookQuestion?: { id: string }
   terminalWindowsShell?: string | null
   /** Reported by Windows hosts so clients know whether a saved `git-bash` shell will fall back to PowerShell. */
   gitBashAvailable?: boolean

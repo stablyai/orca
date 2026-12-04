@@ -176,7 +176,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const caller = result.result.runtime.reachable
       ? await resolveCliStatusCaller(client)
       : undefined
-    const hookQuestion = await hookQuestionRecord(
+    const hookQuestion = hookQuestionRecord(
       result.result.runtime,
       commandHookQuestionHost(client, flags)
     )
