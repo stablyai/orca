@@ -48,9 +48,14 @@ type EmulatorDeviceFrameProps = {
   onTap: (x: number, y: number) => void
   onGesture: (points: EmulatorGesturePoint[]) => void
   onStreamLost?: () => void
+  onDeviceOrientation: (orientation: EmulatorDeviceVisualOrientation) => void
 }
 
 const MAX_GESTURE_SAMPLES = 32
+
+function streamOrientation(size: NonNullable<StreamSize>): EmulatorDeviceVisualOrientation {
+  return size.width > size.height ? 'landscape' : 'portrait'
+}
 
 type ScreenCoordinateEvent = Pick<
   PointerEvent<HTMLDivElement>,
@@ -70,7 +75,8 @@ export function EmulatorDeviceFrame({
   isActive,
   onTap,
   onGesture,
-  onStreamLost
+  onStreamLost,
+  onDeviceOrientation
 }: EmulatorDeviceFrameProps) {
   const { paneRef, paneSize } = useEmulatorPaneSize()
   const pointerSamplesRef = useRef<PointerSample[] | null>(null)
@@ -303,12 +309,19 @@ export function EmulatorDeviceFrame({
     [canInteract, inputRotation, queueWheelGesture, visualStreamGeometry]
   )
 
-  const handleStreamSize = useCallback((size: NonNullable<StreamSize>) => {
-    setStreamError(false)
-    setStreamSize((current) =>
-      current?.width === size.width && current.height === size.height ? current : size
-    )
-  }, [])
+  const handleStreamSize = useCallback(
+    (size: NonNullable<StreamSize>) => {
+      setStreamError(false)
+      setStreamSize((current) =>
+        current?.width === size.width && current.height === size.height ? current : size
+      )
+      // scrcpy encodes the display after the device rotates it, so its frame shape is the truth.
+      if (scrcpyDeviceId) {
+        onDeviceOrientation(streamOrientation(size))
+      }
+    },
+    [onDeviceOrientation, scrcpyDeviceId]
+  )
 
   const handleStreamError = useCallback(() => {
     setStreamError(true)
