@@ -1,4 +1,9 @@
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
+import {
+  getInheritMainCheckoutTrustDescription,
+  getInheritMainCheckoutTrustKeywords,
+  getInheritMainCheckoutTrustTitle
+} from './inherit-main-checkout-trust-copy'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -56,6 +61,11 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.git.search.0c75583ca9', 'safely'),
       ...translateSearchKeyword('auto.components.settings.git.search.035134fcd9', 'worktree')
     ]
+  },
+  {
+    title: getInheritMainCheckoutTrustTitle(),
+    description: getInheritMainCheckoutTrustDescription(),
+    keywords: getInheritMainCheckoutTrustKeywords()
   },
   {
     title: translate(

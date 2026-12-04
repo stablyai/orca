@@ -32,6 +32,7 @@
 3 src/main/agent-launch/trust/agent-workspace-trust.ts
 1 src/main/agent-launch/trust/antigravity-workspace-trust-ownership.ts
 8 src/main/agent-launch/trust/execution-host-workspace-trust.ts
+1 src/main/agent-launch/trust/worktree-main-checkout-trust.ts # reuses applyWorkspaceTrustOnThisHost, whose Qoder/Qwen writers sync read-modify-write for concurrency (#56677)
 3 src/main/ai-vault-search/session-search-child-service.ts
 4 src/main/ai-vault-search/session-search-enablement.ts
 2 src/main/ai-vault-search/storage/session-search-schema.ts

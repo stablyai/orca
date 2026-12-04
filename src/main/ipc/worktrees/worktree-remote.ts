@@ -3,6 +3,7 @@ import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creatio
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
+import { inheritMainCheckoutTrustForCreatedWorktree } from '../../agent-launch/trust/worktree-main-checkout-trust'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import type { BrowserWindow } from 'electron'
 import { existsSync } from 'node:fs'
@@ -1824,6 +1825,14 @@ async function performLocalWorktreeCreate(
       }
     })
   }
+
+  // Ahead of the setup and agent terminals spawned below.
+  await inheritMainCheckoutTrustForCreatedWorktree({
+    enabled: settings.inheritMainCheckoutTrustOnWorktreeCreate === true,
+    worktreePath: worktree.path,
+    mainCheckoutPath: repo.path,
+    wslDistro: localWorktreeGitOptions.wslDistro
+  })
 
   // Created branch hooks are authoritative; benign divergence from primary must not disable setup (#1280).
   let setup: CreateWorktreeResult['setup']
