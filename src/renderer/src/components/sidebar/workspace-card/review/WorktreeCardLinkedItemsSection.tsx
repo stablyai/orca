@@ -74,10 +74,7 @@ export function WorktreeCardLinkedItemsSection({
   onManage?: (event: React.MouseEvent) => void
   onOpen?: (url: string, event: React.MouseEvent) => void
   taskMenu?: { actions: WorktreeCardTaskActionHandlers; onOpenChange: (open: boolean) => void }
-  renderReviewActions?: (
-    item: WorkspaceAttachment,
-    review: WorktreeCardPrDisplay | null
-  ) => React.ReactNode
+  renderReviewActions?: (row: WorkspaceLinkedItemRow) => React.ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!workspace) {
@@ -128,7 +125,8 @@ export function WorktreeCardLinkedItemsSection({
                 onAddReference={onManage}
               />
               <div className="divide-y divide-border">
-                {group.rows.map(({ item, key, url, detail, live, liveTask }) => {
+                {group.rows.map((row) => {
+                  const { item, key, url, detail, live, liveTask } = row
                   const label = workspaceAttachmentLabel(item)
                   const source = getWorkspaceAttachmentSourceLabel(item)
                   return (
@@ -168,7 +166,7 @@ export function WorktreeCardLinkedItemsSection({
                                   onOpenChange={taskMenu.onOpenChange}
                                 />
                               )
-                            : renderReviewActions?.(item, live)
+                            : renderReviewActions?.(row)
                         }
                       />
                       {live && 'baseRefName' in live && live.baseRefName ? (

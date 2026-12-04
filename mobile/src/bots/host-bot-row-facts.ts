@@ -62,6 +62,8 @@ export type MobileBotGroupRowFacts = {
   group: BotGroup
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
   dot: ReturnType<typeof botGroupStatusOf>
+  /** A server's room: the computer it runs on, and that computer's word while it is down. */
+  host?: { id: ExecutionHostId; label: string; word?: string }
 }
 
 /** What a bot's chat row draws: the shared tree's chat, and where its fold is kept. */

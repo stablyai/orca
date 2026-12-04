@@ -14,7 +14,10 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import {
+  ORCAD_AGENT_HOOK_FRESH_HOST_ENV,
+  ORCAD_WSL_HOST_ENV
+} from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
   assertPosixOrcadHost as assertPosixHost,
   ORCAD_LOG_FILENAME,
@@ -55,6 +58,8 @@ export type OrcadLaunchSpec = {
   port: number
   /** Shared activation fence; managed SSH launches may idle out. */
   activationRoot: string
+  /** The deploy found no Orca folder on this host before its first write. */
+  agentHookFreshHost?: true
 }
 
 /** Older orcad versions ignore these launch variables. */
@@ -65,6 +70,9 @@ export function orcadManagedLaunchEnv(
   const e2eTimeout = readOrcadE2EIdleTimeoutMs(env)
   return [
     [ORCAD_MANAGED_ACTIVATION_ROOT_ENV, spec.activationRoot],
+    ...(spec.agentHookFreshHost
+      ? [[ORCAD_AGENT_HOOK_FRESH_HOST_ENV, '1'] satisfies [string, string]]
+      : []),
     ...(e2eTimeout === null
       ? []
       : [[ORCAD_E2E_IDLE_TIMEOUT_ENV, String(e2eTimeout)] satisfies [string, string]])
@@ -140,7 +148,7 @@ export function orcadLaunchCommand(
       ? setsidLaunchTail(spec, readiness, log, pidFile, launchEnv, hostEnv)
       : [
           // Open redirects under 077 before restoring daemon login umask.
-          '{ umask "$orcad_login_umask" &&',
+          '{ umask "$orcad_login_umask" && unset BUN_BE_BUN BUN_OPTIONS &&',
           ...launchEnv,
           // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
           'exec nohup "$orcad_runtime" $orcad_runtime_flags $orcad_launch_v8_flags ${orcad_launch_entry:+"$orcad_launch_entry"}',
@@ -171,7 +179,7 @@ function setsidLaunchTail(
     ...hostEnv.map(launchEnvAssignment),
     'sh -c \'orcad_detach() { if setsid -f true >/dev/null 2>&1; then setsid -f "$@"; ' +
       'else setsid "$@" & fi; }; orcad_detach "$@"\' orcad-detach',
-    `sh -c '${writeOrcadPidAtomicallyCommand('$$', '$1')} && umask "$2" && shift 2 && exec "$@"' orcad-launch ${pidFile}`,
+    `sh -c '${writeOrcadPidAtomicallyCommand('$$', '$1')} && umask "$2" && shift 2 && unset BUN_BE_BUN BUN_OPTIONS && exec "$@"' orcad-launch ${pidFile}`,
     '"$orcad_login_umask"',
     '"$orcad_runtime" $orcad_runtime_flags $orcad_launch_v8_flags ${orcad_launch_entry:+"$orcad_launch_entry"}',
     `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)}`,

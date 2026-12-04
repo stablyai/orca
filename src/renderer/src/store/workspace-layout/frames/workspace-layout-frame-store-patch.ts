@@ -1,5 +1,8 @@
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
-import { pendingEditorEntityIds } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
+  isEntityOpenPending,
+  pendingEditorEntityIds
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
@@ -118,12 +121,22 @@ export function buildLayoutFrameStorePatch(
   keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
   keyed('activeGroupIdByWorktree', (key) => built.activeGroupIdByWorktree[key])
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
-  keyed('activeFileIdByWorktree', (key) => heldOr(key, 'file', built.activeFileIdByWorktree[key]))
+  // A file the window selected on open stays selected until main's frame draws its tab.
+  const openingFileId = (key: string): string | null => {
+    const fileId = state.activeFileIdByWorktree[key]
+    return fileId && isEntityOpenPending(key, fileId) ? fileId : null
+  }
+  keyed(
+    'activeFileIdByWorktree',
+    (key) => openingFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
+  )
   keyed('activeBrowserTabIdByWorktree', (key) =>
     heldOr(key, 'browser', built.activeBrowserTabIdByWorktree[key])
   )
   keyed('activeTabTypeByWorktree', (key) =>
-    heldOr(key, 'tabType', built.activeTabTypeByWorktree[key])
+    openingFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
+      ? 'editor'
+      : heldOr(key, 'tabType', built.activeTabTypeByWorktree[key])
   )
 
   Object.assign(

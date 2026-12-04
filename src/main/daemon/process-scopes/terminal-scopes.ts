@@ -18,6 +18,7 @@ import type {
 export const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
 /** Reserve tasks for shell hooks and a build step before accepting an opt-in ceiling. */
 const MIN_CEILING = 64
+const MAX_CEILING = 0xffff_ffff
 const CGROUP_ROOT = '/sys/fs/cgroup'
 const PROBE_SCRIPT =
   'read -r line < /proc/self/cgroup; echo "$line"; d="/sys/fs/cgroup${line#0::}"; ' +
@@ -60,7 +61,7 @@ export function parsePtyProcessCeiling(
     return { kind: 'off' }
   }
   const limit = Number(raw.trim())
-  return Number.isSafeInteger(limit) && limit >= MIN_CEILING
+  return Number.isSafeInteger(limit) && limit >= MIN_CEILING && limit <= MAX_CEILING
     ? { kind: 'limit', limit }
     : { kind: 'invalid' }
 }
