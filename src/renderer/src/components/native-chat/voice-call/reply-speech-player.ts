@@ -20,7 +20,7 @@ type Session = {
 
 let state: ReplySpeechState = IDLE
 let session: Session | null = null
-// Bumped whenever the playing utterance is abandoned, so its late end or error events are ignored.
+// Bumped for each utterance spoken, so an abandoned one's late end or error event is ignored.
 let run = 0
 // Chromium can drop an utterance nothing references, and then never fires its end event.
 let current: SpeechSynthesisUtterance | null = null
@@ -43,7 +43,6 @@ function endSession(): void {
   const ended = session
   session = null
   current = null
-  run += 1
   setState(IDLE)
   ended?.finish()
 }
@@ -108,7 +107,6 @@ export function pauseReplySpeech(): void {
   if (!session || state.status !== 'speaking') {
     return
   }
-  run += 1
   current = null
   setState({ key: session.key, status: 'paused' })
   engine()?.cancel()
