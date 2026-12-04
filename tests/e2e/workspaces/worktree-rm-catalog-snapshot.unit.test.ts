@@ -84,6 +84,31 @@ it('forces removal of a worktree omitted from the Git catalog', async () => {
   expect(store.getWorktreeMeta(stale.id)).toBeUndefined()
 })
 
+// Linux filesystems can hold both Unicode spellings as distinct checkouts.
+it.runIf(process.platform === 'linux')(
+  'refuses ambiguous equivalent IDs even when the requested spelling has stale metadata',
+  async () => {
+    const { repo, store, addWorktree } = await initRemovalRepo()
+    const composed = addWorktree('café')
+    const decomposed = addWorktree('café'.normalize('NFD'))
+    const alias = composeWorktreeId(repo.id, `${composed.path}/`)
+    store.setWorktreeMeta(hostWorktreeTarget({ id: alias, hostId: 'local' }), {
+      instanceId: 'stale-spelling'
+    })
+    const rpc = new RpcDispatcher({ runtime: makeRemovalRuntime(store), methods: WORKTREE_METHODS })
+    await expect(
+      rpc.dispatch({
+        id: 'ambiguous-removal',
+        authToken: 'test',
+        method: 'worktree.rm',
+        params: { worktree: `id:${alias}`, force: true, waitForBackgroundRemoval: true }
+      })
+    ).resolves.toMatchObject({ ok: false, error: { code: 'selector_ambiguous' } })
+    expect(existsSync(composed.path)).toBe(true)
+    expect(existsSync(decomposed.path)).toBe(true)
+  }
+)
+
 it.each(['id', 'path'])(
   'includes a child created while host-pinned %s removal waits for the checkout',
   async (selectorKind) => {

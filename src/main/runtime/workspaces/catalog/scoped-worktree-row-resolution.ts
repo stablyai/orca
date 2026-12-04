@@ -70,20 +70,21 @@ export type ScopedWorktreeIdArgs = [
   requiredHostId?: ExecutionHostId,
   reads?: ScopedWorktreeReads,
   deferRemovalLineage?: ScopedRemovalLineage,
-  owner?: ScopedWorktreeOwner
+  removalOwner?: ScopedWorktreeOwner
 ]
 
 /** Resolve one id through its host owner and lineage repos; ambiguous ownership returns null for fleet fallback. */
 export async function resolveScopedWorktreeIdRow(
   deps: RepoWorktreeRowDeps,
-  ...[worktreeId, requiredHostId, reads, deferRemovalLineage, owner]: ScopedWorktreeIdArgs
+  ...[worktreeId, requiredHostId, reads, deferRemovalLineage, removalOwner]: ScopedWorktreeIdArgs
 ): Promise<RepoWorktreeRow | null> {
   const parsed = splitWorktreeIdForFilesystem(worktreeId)
   if (!parsed?.repoId || !parsed.worktreePath) {
     return null
   }
   const selected =
-    owner ?? findScopedOwner(deps, parsed.repoId, requiredHostId, Boolean(deferRemovalLineage))
+    removalOwner ??
+    findScopedOwner(deps, parsed.repoId, requiredHostId, Boolean(deferRemovalLineage))
   if (!selected) {
     return null
   }
@@ -108,7 +109,8 @@ export async function resolveScopedWorktreeIdRow(
   const equivalent = candidates.filter(
     (worktree) => worktreeIdentityKey(worktree.id) === comparisonKey
   )
-  if (deferRemovalLineage && !exact && equivalent.length > 1) {
+  // A removal miss may fall back to stale metadata. Ambiguity must never take that path.
+  if ((removalOwner || deferRemovalLineage) && !exact && equivalent.length > 1) {
     throw new Error('selector_ambiguous')
   }
   const target = exact ?? (equivalent.length === 1 ? equivalent[0] : null)
