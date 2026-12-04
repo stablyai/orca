@@ -31,6 +31,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
   /** Call as each relay link starts, before its first envelope. */
   beginRemoteRelaySession(connectionId: string): void {
     this.relaySessions.begin(connectionId)
+    this.restartRemoteModelWaitClocks(connectionId.trim())
   }
 
   /** Relay payloads cross the SSH trust boundary and require canonical validation here. */
@@ -289,6 +290,9 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         envelope.shedFields
       ),
       payload: normalizedPayload
+    }
+    if (this.isReplayedModelWaitEnd(event)) {
+      return
     }
     this.recordCurrentAuthorityObservation(event)
     const tasks = this.state.claudeRunningNonAgentTasksByPaneKey

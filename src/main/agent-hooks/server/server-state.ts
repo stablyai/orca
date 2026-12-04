@@ -63,6 +63,7 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     agentExited?(paneKey: string): void
     /** Claude waited on its model this long with no hook; true keeps the stopwatch running. */
     modelWaitElapsed?(paneKey: string, wait: TerminalModelWait): Promise<boolean>
+    wslRelayConnectionId?(paneKey: string): string | undefined
     ownsProcess(paneKey: string, ptyId: string, incarnationId?: string): boolean
     isStopping(paneKey: string): boolean
     isReversibleStop(ptyId: string, incarnationId?: string): boolean
