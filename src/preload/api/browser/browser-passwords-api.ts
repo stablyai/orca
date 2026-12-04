@@ -12,6 +12,11 @@ import type {
   BrowserPasswordSavePromptResponse,
   BrowserPasswordsStatus
 } from '../../../shared/browser/passwords/browser-passwords-types'
+import type {
+  BrowserPasswordAgentAccess,
+  BrowserPasswordAgentAccessResult,
+  BrowserPasswordAgentAuditRecord
+} from '../../../shared/browser/passwords/browser-password-agent-access'
 
 type ProfileArgs = { browserProfileId: string }
 type EntryArgs = ProfileArgs & { entryId: string }
@@ -29,6 +34,14 @@ export type BrowserPasswordsApi = {
   deleteAll: (args: ProfileArgs) => Promise<BrowserPasswordProtectedActionResult>
   copyPassword: (args: EntryArgs) => Promise<BrowserPasswordProtectedActionResult>
   deleteEntry: (args: EntryArgs) => Promise<boolean>
+  /** Asks for the same confirmation as showing a password. */
+  setAgentAccess: (
+    args: EntryArgs & { access: BrowserPasswordAgentAccess }
+  ) => Promise<BrowserPasswordAgentAccessResult>
+  /** Newest first; null when the profile's vault cannot be reached. */
+  listAgentAudit: (
+    args: ProfileArgs & { entryId?: string }
+  ) => Promise<BrowserPasswordAgentAuditRecord[] | null>
   listNever: (args: ProfileArgs) => Promise<string[] | null>
   removeNever: (args: ProfileArgs & { origin: string }) => Promise<boolean>
   importCsv: (args: ProfileArgs) => Promise<BrowserPasswordImportResult>

@@ -1301,7 +1301,32 @@
         "deleteAllAction": "Delete…",
         "title": "Passwords",
         "description": "Saved logins for Orca’s browser: add, import, edit and delete them.",
-        "httpSuffix": " · http"
+        "httpSuffix": " · http",
+        "agent": {
+          "title": "Agent access",
+          "ask": "Ask every time",
+          "never": "Never",
+          "allow": "Allow these bots without asking",
+          "noBots": "You have no bots yet.",
+          "botsOff": "Bots are turned off, so Orca cannot list them here.",
+          "botById": "Bot {{id}}",
+          "deletedBot": "Deleted bot",
+          "hint": "Only bots can be allowed, because Orca can check which bot is asking. Other agents are always asked.",
+          "authFailed": "Agent access was not changed: Orca could not confirm it is you.",
+          "saveFailed": "Could not change agent access."
+        },
+        "agentLog": {
+          "touchId": "Approved with Touch ID",
+          "dialog": "Approved in a dialog",
+          "allowRule": "Allowed without asking",
+          "denied": "Refused",
+          "none": "Not asked",
+          "pairedDevice": "Agent on a paired device",
+          "agent": "Agent on this computer",
+          "title": "Agent sign-ins",
+          "empty": "No agent has used this login.",
+          "unavailable": "Could not read the agent sign-ins for this login."
+        }
       },
       "memorySaver": {
         "unviewedForLabel": "Unviewed for",
@@ -32636,6 +32661,51 @@
   "workspaceCleanup": {
     "removal": {
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
+    }
+  },
+  "browserPasswords": {
+    "agentApproval": {
+      "cancel": "Cancel",
+      "allow": "Allow",
+      "title": "Use a saved password?",
+      "message": "Allow sign-in with a saved password?",
+      "who": "Who: {{caller}}",
+      "site": "Site: {{site}}",
+      "account": "Account: {{account}}",
+      "noAccount": "Account: (no username)",
+      "agentNeverSees": "Orca fills the password into that browser tab. The agent never sees it.",
+      "touchId": "let {{caller}} sign in to {{site}} as {{account}}",
+      "touchIdNoAccount": "let {{caller}} sign in to {{site}} as a saved account",
+      "caller": {
+        "bot": {
+          "start": "The bot “{{bot}}”",
+          "middle": "the bot “{{bot}}”"
+        },
+        "cliChat": {
+          "start": "An agent using the Orca CLI on this computer (chat {{chat}})",
+          "middle": "an agent using the Orca CLI on this computer (chat {{chat}})"
+        },
+        "cli": {
+          "start": "An agent using the Orca CLI on this computer",
+          "middle": "an agent using the Orca CLI on this computer"
+        },
+        "pairedAgent": {
+          "start": "An agent on paired device {{device}}",
+          "middle": "an agent on paired device {{device}}"
+        },
+        "pairedDevice": {
+          "start": "Paired device {{device}}",
+          "middle": "paired device {{device}}"
+        },
+        "desktop": {
+          "start": "An Orca window",
+          "middle": "an Orca window"
+        },
+        "unknown": {
+          "start": "An unidentified caller",
+          "middle": "an unidentified caller"
+        }
+      }
     }
   }
 }

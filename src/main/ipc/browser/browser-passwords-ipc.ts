@@ -21,6 +21,11 @@ const BROWSER_PASSWORDS_ENTRY_CHANNELS = [
   'browserPasswords:removeNever'
 ] as const
 
+const BROWSER_PASSWORDS_AGENT_CHANNELS = [
+  'browserPasswords:setAgentAccess',
+  'browserPasswords:listAgentAudit'
+] as const
+
 const BROWSER_PASSWORDS_IMPORT_CHANNELS = [
   'browserPasswords:importCsv',
   'browserPasswords:importFromBrowser'
@@ -44,6 +49,7 @@ export function registerBrowserPasswordsHandlers(store: BrowserPasswordsSettings
   for (const channel of [
     ...BROWSER_PASSWORDS_CORE_CHANNELS,
     ...BROWSER_PASSWORDS_ENTRY_CHANNELS,
+    ...BROWSER_PASSWORDS_AGENT_CHANNELS,
     ...BROWSER_PASSWORDS_IMPORT_CHANNELS
   ]) {
     ipcMain.removeHandler(channel)
@@ -55,6 +61,10 @@ export function registerBrowserPasswordsHandlers(store: BrowserPasswordsSettings
   registerLazyIpcHandleGroup(BROWSER_PASSWORDS_ENTRY_CHANNELS, async (ipc) => {
     const { registerBrowserPasswordsEntryHandlers } = await import('./browser-passwords-entry-ipc')
     registerBrowserPasswordsEntryHandlers(ipc)
+  })
+  registerLazyIpcHandleGroup(BROWSER_PASSWORDS_AGENT_CHANNELS, async (ipc) => {
+    const { registerBrowserPasswordsAgentHandlers } = await import('./browser-passwords-agent-ipc')
+    registerBrowserPasswordsAgentHandlers(ipc)
   })
   registerLazyIpcHandleGroup(BROWSER_PASSWORDS_IMPORT_CHANNELS, async (ipc) => {
     const { registerBrowserPasswordsImportHandlers } =
