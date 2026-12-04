@@ -20,7 +20,9 @@ import type { AgentHookServer } from '../server/agent-hook-server'
 export type AgentTransitionStore = Pick<
   AgentHookServer,
   'getStatusSnapshot' | 'getStatusSnapshotForPane' | 'subscribeStatusRowMutations'
->
+> & {
+  subscribeStatusFreshness?: AgentHookServer['subscribeStatusFreshness']
+}
 
 export type AgentPaneWorkspace = { worktreeId: string; sshHostId: ExecutionHostId | null }
 
@@ -77,6 +79,7 @@ export class AgentTransitionDetector {
   // The first title for each PTY seeds state rather than reporting a transition.
   private readonly titlePanes = new Map<string, TitlePane>()
   private readonly listeners = new Set<(change: AgentPaneChange) => void>()
+  private readonly freshnessListeners = new Set<(paneKey: string) => void>()
   private store: AgentTransitionStore | null = null
 
   constructor(
@@ -95,6 +98,14 @@ export class AgentTransitionDetector {
     }
   }
 
+  /** Freshness-only hook observations (same waiting row renewed); does not fire phase listeners. */
+  subscribeFreshness(listener: (paneKey: string) => void): () => void {
+    this.freshnessListeners.add(listener)
+    return () => {
+      this.freshnessListeners.delete(listener)
+    }
+  }
+
   attach(store: AgentTransitionStore): () => void {
     this.store = store
     for (const row of store.getStatusSnapshot()) {
@@ -107,7 +118,17 @@ export class AgentTransitionDetector {
         }
       }
     })
+    const unsubscribeFreshness = store.subscribeStatusFreshness?.(({ paneKey }) => {
+      for (const listener of this.freshnessListeners) {
+        try {
+          listener(paneKey)
+        } catch (error) {
+          console.error('[agent-transitions] freshness listener threw', error)
+        }
+      }
+    })
     return () => {
+      unsubscribeFreshness?.()
       unsubscribe()
       this.store = null
     }
