@@ -12,6 +12,7 @@ import { psLocaleEnvironment } from '../../../../shared/process-observation/tabl
 import { runPsInProcess } from '../../../../shared/process-observation/darwin/libproc-process-table'
 import {
   isWindowsProcessStartTimeAvailable,
+  readWindowsProcessCreationTime,
   readWindowsProcessIdentityTableFresh
 } from '../../../windows/windows-process-table'
 
@@ -118,9 +119,15 @@ async function readWindowsProcessStartTimeMs(pid: number): Promise<number | null
     const row = (await readWindowsProcessIdentityTableFresh()).find(
       (candidate) => candidate.pid === pid
     )
-    return row?.creationTimeMs ?? null
-  } catch {
+    if (typeof row?.creationTimeMs === 'number') {
+      return row.creationTimeMs
+    }
+    if (row || defaultIsPidPresent(pid)) {
+      return readWindowsProcessCreationTime(pid) ?? Date.now()
+    }
     return null
+  } catch {
+    return defaultIsPidPresent(pid) ? (readWindowsProcessCreationTime(pid) ?? Date.now()) : null
   }
 }
 
@@ -133,12 +140,27 @@ async function readWindowsProcessStartTimesMs(
   }
   try {
     const table = await readWindowsProcessIdentityTableFresh()
-    const startTimesByPid = new Map(table.map((row) => [row.pid, row.creationTimeMs ?? null]))
+    const startTimesByPid = new Map(
+      table.map((row) => [
+        row.pid,
+        typeof row.creationTimeMs === 'number'
+          ? row.creationTimeMs
+          : (readWindowsProcessCreationTime(row.pid) ?? Date.now())
+      ])
+    )
     for (const pid of pids) {
-      observed.set(pid, startTimesByPid.get(pid) ?? null)
+      observed.set(
+        pid,
+        startTimesByPid.get(pid) ??
+          (defaultIsPidPresent(pid) ? (readWindowsProcessCreationTime(pid) ?? Date.now()) : null)
+      )
     }
   } catch {
-    // A missing process table is unknown, never evidence that every owner exited.
+    for (const pid of pids) {
+      if (defaultIsPidPresent(pid)) {
+        observed.set(pid, readWindowsProcessCreationTime(pid) ?? Date.now())
+      }
+    }
   }
   return observed
 }
