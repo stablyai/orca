@@ -6,7 +6,8 @@ import { assertAgentPromptRequestActive } from '../../../../terminal/input/agent
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
   agentSessionRefusalError,
-  AgentSessionRefusalError
+  AgentSessionRefusalError,
+  refuse
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type {
   AgentSessionAttachResult,
@@ -33,10 +34,11 @@ import {
 } from '../../../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { StructuredAgentId } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
-
-import { commitStructuredAgentSessionCreate } from './structured-agent-session-create-commit'
-
-export { commitStructuredAgentSessionCreate }
+import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
+import { structuredAgentSessionTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
+import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -174,29 +176,121 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   }
 }
 
-export async function createStructuredAgentSessionForWorktree(args: {
+/** The commit half. Past `attach`, a failure no longer proves the session does not exist. */
+export async function commitStructuredAgentSessionCreate(args: {
   runtime: OrcaRuntimeService
-  ensureHost: () => Promise<StructuredAgentSessionHost>
   caller: StructuredAgentSessionCaller
-  envelope: AgentSessionMutationEnvelope
-  worktree: string
-  agent: StructuredAgentId
+  prepared: PreparedStructuredAgentSessionCreate
   activate: boolean
-  optionsMode?: 'replace-model-selection'
-  options?: Readonly<Record<string, string>>
-  tabId?: string
-  /** Create without starting the agent; its first message starts it. */
-  atRest?: true
-  /** False publishes no tab; use `createBackgroundStructuredAgentSession`, which also keeps a restart from restoring one. */
-  publishTab?: false
-  firstMessage?: StructuredAgentSessionFirstMessage
-  signal?: AbortSignal
-  userConversationName?: string
-  beforeFirstMessage?: () => void | Promise<void>
-  beforeDelivery?: () => boolean
-  assertActive?: () => void
-  admittedPluginLaunch?: true
+  capture?: (surface: StructuredSessionSurface) => void
+  /** This machine's window made the create and opens the chat's tab where it reserved it. */
+  placedByWindow?: boolean
+  /** Where the creating client opens the chat, in this host's ids. */
+  tabPlacement?: ChatTabPlacement
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
+  const { prepared } = args
+  const { tab, atRest } = prepared
+  const tabPlace = {
+    ...(args.capture ? { capture: args.capture } : {}),
+    ...(args.placedByWindow ? { placedByWindow: true } : {}),
+    ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
+  }
+  if (atRest) {
+    // A chat closed while it was being made gets no tab to show before main closes it.
+    const publishTab =
+      tab &&
+      (() => {
+        const {
+          surfaceTabId,
+          envelope: { sessionId }
+        } = prepared.attachParams
+        args.capture?.({
+          tableId: surfaceTabId ?? structuredAgentSessionTabId(sessionId),
+          presentation: { raw: null, saved: [] }
+        })
+        if (ORCA_LAYOUT_OWNER_IS_MAIN && structuredAgentSessionClosedBeforeCreate(sessionId)) {
+          return Promise.resolve()
+        }
+        return args.runtime.publishStructuredAgentSessionTab({
+          workspaceId: tab.workspaceId,
+          sessionId,
+          agent: tab.agent,
+          activate: args.activate,
+          ...(atRest.assertActive ? { beforeCommit: atRest.assertActive } : {}),
+          ...tabPlace,
+          ...(surfaceTabId ? { tabId: surfaceTabId } : {})
+        })
+      })
+    return prepared.host.create(args.caller, prepared.attachParams, {
+      ...atRest,
+      ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
+      ...(prepared.hostLaunchDirectory
+        ? { hostLaunchDirectory: prepared.hostLaunchDirectory }
+        : {}),
+      ...(publishTab ? { publishTab } : {})
+    })
+  }
+  const result = await prepared.host.attach(args.caller, prepared.attachParams, {
+    ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
+    ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
+  })
+  if (!result.ok || !prepared.tab) {
+    return result
+  }
+  const surfaceTabId =
+    result.value.tabId ??
+    prepared.attachParams.surfaceTabId ??
+    structuredAgentSessionTabId(result.value.sessionId)
+  args.capture?.({ tableId: surfaceTabId, presentation: { raw: null, saved: [] } })
+  // A chat closed while it was being made gets no tab to show before main closes it.
+  if (
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    structuredAgentSessionClosedBeforeCreate(result.value.sessionId)
+  ) {
+    return result
+  }
+  try {
+    await args.runtime.publishStructuredAgentSessionTab({
+      workspaceId: prepared.tab.workspaceId,
+      sessionId: result.value.sessionId,
+      agent: prepared.tab.agent,
+      activate: args.activate,
+      ...tabPlace,
+      ...(surfaceTabId ? { tabId: surfaceTabId } : {})
+    })
+  } catch (error) {
+    prepared.host.deps.logger.warn('publishing the tab of a created chat failed', {
+      scope: 'create-tab-publication',
+      sessionId: result.value.sessionId,
+      error
+    })
+    return {
+      ok: false,
+      refusal: refuse(
+        'agent_session_operation_unknown',
+        { reason: 'tabUnconfirmed' },
+        'The chat may have been created, but its tab could not be confirmed.'
+      )
+    }
+  }
+  // Read after publishing, which is what gives the chat its tab.
+  const tabId = prepared.host.getSessionTabId?.(result.value.sessionId)
+  return tabId ? { ...result, value: { ...result.value, tabId } } : result
+}
+
+export async function createStructuredAgentSessionForWorktree(
+  args: Omit<
+    Parameters<typeof prepareStructuredAgentSessionCreateForWorktree>[0],
+    'atRest' | 'forkFrom' | 'resumeFrom' | 'structuredAgentCliSourceEvidence'
+  > & {
+    activate: boolean
+    /** Create without starting the agent; its first message starts it. */
+    atRest?: true
+    /** Use `createBackgroundStructuredAgentSession` to keep a tabless chat hidden after restart. */
+    publishTab?: false
+    signal?: AbortSignal
+  }
+): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   // An at-rest create's ledger row is keyed by its intent, as a client's create is.
   const envelope = args.atRest
     ? {

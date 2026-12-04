@@ -103,6 +103,10 @@ export async function foundConversation(
     throw new Error('floating_agent_session_launch_directory_unavailable')
   }
   options.assertActive?.()
+  const now = context.now()
+  const launchArgs = await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params)
+  options.assertActive?.()
+  const launchEnv = await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params)
   const request = reserveRequestFor({
     sessionId,
     params,
@@ -110,7 +114,7 @@ export async function foundConversation(
     userConversationName: options.userConversationName,
     callerKey,
     fingerprint: params.envelope.payloadFingerprint,
-    now: context.now(),
+    now,
     authority: {
       ...(launchDirectory ? { launchDirectory } : {}),
       spawnToken: () => {
@@ -119,8 +123,8 @@ export async function foundConversation(
       claimKeyId: deps.claimKeyId,
       handoffOperationId: null,
       probe: { outcome: 'pid-absent' },
-      ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params, options.assertActive)),
-      ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params, options.assertActive))
+      ...launchArgs,
+      ...launchEnv
     }
   })
   // The opening write can outlast a plugin's approval. Only publication makes its tab restorable.
@@ -297,22 +301,16 @@ export async function foundConversation(
       session.journal.reads.cursor(),
       options.firstMessage && session.journal.reads.submission(options.firstMessage.clientMessageId)
     ])
-    const result = {
-      ok: true as const,
-      replayed,
+    const value = {
+      sessionId,
       fence,
-      cursor,
-      value: {
-        sessionId,
-        fence,
-        page: await readForkHydration(session.journal, fence, store, sessionId),
-        unconfirmedClientMessageIds: [],
-        ...(firstMessage ? { firstMessage } : {}),
-        ...(tabId ? { tabId } : {})
-      }
+      page: await readForkHydration(session.journal, fence, store, sessionId),
+      unconfirmedClientMessageIds: [],
+      ...(firstMessage ? { firstMessage } : {}),
+      ...(tabId ? { tabId } : {})
     }
     context.wakeDelivery?.(sessionId)
-    return result
+    return { ok: true, replayed, fence, cursor, value }
   } finally {
     await params.fork?.prepared.close()
     if (!committed && installation) {
