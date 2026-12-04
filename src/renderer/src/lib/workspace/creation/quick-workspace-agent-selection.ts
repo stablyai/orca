@@ -27,13 +27,19 @@ export function composerLaunchWorkspace(props: {
 export function quickWorkspacePickerInputs(
   draft: AgentPickerDraft | undefined,
   entry: AgentPickerEntry | undefined,
-  executionHostId: ExecutionHostId | undefined
+  executionHostId: ExecutionHostId | undefined,
+  copyId?: string | null
 ) {
   if (!draft) {
     return {}
   }
+  // The field shows the base agent's Arguments; unedited, a copy's own saved ones must apply instead.
   const legacyDraft =
-    draft.surface === 'terminal' && draft.arguments === undefined && entry && !entry.defaultsPending
+    draft.surface === 'terminal' &&
+    draft.arguments === undefined &&
+    entry &&
+    !entry.defaultsPending &&
+    !copyId
       ? { ...draft, arguments: entry.arguments ?? null }
       : draft
   return {
@@ -76,7 +82,7 @@ export function quickWorkspaceCopyPickerInputs(
   copyId: string | null | undefined
 ): ReturnType<typeof withQuickWorkspaceAgentCopy> {
   return withQuickWorkspaceAgentCopy(
-    quickWorkspacePickerInputs(draft, entry, executionHostId),
+    quickWorkspacePickerInputs(draft, entry, executionHostId, copyId),
     copyId
   )
 }
