@@ -5,6 +5,7 @@ import {
   EyeOff,
   FolderInput,
   FolderTree,
+  Moon,
   // `Shapes` is lucide-react's own export name; exempted in config/oxlint-anti-slop.json.
   Shapes,
   SlidersHorizontal,
@@ -19,6 +20,9 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRepositoryIconSectionId } from '@/components/settings/repository/repository-settings-targets'
 import { WslMoveProjectMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
@@ -28,6 +32,7 @@ import type {
   Repo,
   WorktreeVisibilityDefaults
 } from '../../../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import '../../../../../../shared/worktree/visibility/ownership'
 import {
@@ -37,6 +42,8 @@ import {
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
+import { hasSleepableWorkspaceActivity } from '../../workspace-actions/context-menu/workspace-lineage-menu-actions'
+import { sleepWorktreesAfterMenuClose } from '../../workspace-actions/sleep/sleep-twin-confirmation'
 
 function getWorktreeVisibilityMenuLabel(
   repo: Repo,
@@ -59,6 +66,34 @@ function getWorktreeVisibilityMenuLabel(
       )
 }
 
+function awakeProjectWorktrees(state: AppState, repos: readonly Repo[]): Worktree[] {
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  return [...new Set(repos.map((repo) => repo.id))]
+    .flatMap((repoId) => worktreesByRepo[repoId] ?? [])
+    .filter((worktree) => hasSleepableWorkspaceActivity(worktree.id, state))
+}
+
+// Its own component: menu items mount only while the menu is open, so the store read stays cheap.
+function SleepAllWorkspacesMenuItem({ repos }: { repos: readonly Repo[] }): React.JSX.Element {
+  const t = useTranslate()
+  const count = useAppStore((s) => awakeProjectWorktrees(s, repos).length)
+  return (
+    <DropdownMenuItem
+      disabled={count === 0}
+      onSelect={() =>
+        sleepWorktreesAfterMenuClose(awakeProjectWorktrees(useAppStore.getState(), repos))
+      }
+    >
+      <Moon className="size-3.5" />
+      {t(
+        'auto.components.sidebar.repoHeaderProjectActions.sleepAllWorkspaces',
+        'Sleep All Workspaces ({{value0}})',
+        { value0: count }
+      )}
+    </DropdownMenuItem>
+  )
+}
+
 export function RepoHeaderProjectActionsMenuContent({
   repo,
   hostRepos,
@@ -73,6 +108,8 @@ export function RepoHeaderProjectActionsMenuContent({
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
   const t = useTranslate()
+  // A header spanning hosts acts on every copy it shows, as Hide does.
+  const projectRepos = hostRepos ? [...hostRepos.values()] : [repo]
   return (
     <DropdownMenuContent
       align="end"
@@ -134,12 +171,9 @@ export function RepoHeaderProjectActionsMenuContent({
       ) : null}
       <WslMoveProjectMenuItem repo={repo} />
       <WslMovedRepoUseHereMenuItem repo={repo} />
+      <SleepAllWorkspacesMenuItem repos={projectRepos} />
       <DropdownMenuSeparator />
-      <DropdownMenuItem
-        onSelect={() =>
-          void setProjectHidden(hostRepos ? [...hostRepos.values()] : [repo], true, label)
-        }
-      >
+      <DropdownMenuItem onSelect={() => void setProjectHidden(projectRepos, true, label)}>
         <EyeOff className="size-3.5" />
         {t('sidebar.hiddenProjects.hideFromSidebar', 'Hide from Sidebar')}
       </DropdownMenuItem>

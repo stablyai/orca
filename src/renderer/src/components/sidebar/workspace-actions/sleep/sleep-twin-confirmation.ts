@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -7,6 +8,7 @@ import {
 import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { collectHostTwinPurgeScopes } from '@/store/slices/worktrees/teardown/host-twin-purge-scopes'
+import { runSleepWorktrees } from './sleep-worktree-flow'
 
 /** Sleeping a workspace ID also sleeps its host twins; collect the additional hosts for confirmation. */
 export function collectTwinHostsAlsoSlept(
@@ -33,4 +35,17 @@ export function collectTwinHostsAlsoSlept(
     }
   }
   return [...alsoSlept]
+}
+
+/** Sleep workspaces picked from a closing menu; confirm first when host twins would sleep too. */
+export function sleepWorktreesAfterMenuClose(worktrees: readonly Worktree[]): void {
+  const state = useAppStore.getState()
+  const worktreeIds = worktrees.map((worktree) => worktree.id)
+  // Why confirm: a twin's copies share one id, so this also sleeps copies the user didn't pick.
+  const hostIds = collectTwinHostsAlsoSlept(state, worktrees)
+  if (hostIds.length > 0) {
+    state.openModal('confirm-sleep-twin', { worktreeIds, hostIds })
+    return
+  }
+  window.setTimeout(() => void runSleepWorktrees(worktreeIds), 50)
 }
