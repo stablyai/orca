@@ -195,7 +195,7 @@ it('opens the prefilled edit dialog from the header pencil by keyboard', async (
   card()
   const edit = screen.getByRole('button', { name: 'Edit' })
   expect(edit.textContent).toBe('')
-  expect(edit.parentElement?.parentElement?.textContent).toBe('New bot')
+  expect(screen.getByText('New bot').parentElement?.contains(edit)).toBe(true)
   await user.tab()
   expect(document.activeElement).toBe(edit)
   await user.keyboard('{Enter}')

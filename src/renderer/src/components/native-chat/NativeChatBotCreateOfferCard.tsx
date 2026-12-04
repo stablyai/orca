@@ -209,7 +209,7 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
 
   return (
     <div
-      className="group/card"
+      className="group/card [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring"
       onPointerEnter={recheckUnavailable}
       onFocus={recheckUnavailable}
       onKeyDown={(event) => {
@@ -233,19 +233,20 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
         trailing={
           !card.checkCreation && view.open?.actions === 'editAndCreate' ? (
             <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost-muted"
-                  size="icon-xs"
-                  className="-my-1 opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-0 group-hover/card:disabled:opacity-50 [@media(hover:none)]:opacity-100 [@media(hover:none)]:disabled:opacity-50"
-                  aria-label={editLabel}
-                  disabled={creating}
-                  onClick={card.edit}
-                >
-                  <Pencil aria-hidden />
-                </Button>
-              </TooltipTrigger>
+              <span className="-my-1 flex opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100">
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost-muted"
+                    size="icon-xs"
+                    aria-label={editLabel}
+                    disabled={creating}
+                    onClick={card.edit}
+                  >
+                    <Pencil aria-hidden />
+                  </Button>
+                </TooltipTrigger>
+              </span>
               <TooltipContent side="top" sideOffset={4}>
                 {editLabel}
               </TooltipContent>
@@ -264,7 +265,7 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
           card.canOpen ? (
             <button
               type="button"
-              className="min-w-0 rounded-sm text-left [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-w-0 rounded-sm text-left [overflow-wrap:anywhere] hover:underline focus-visible:outline-none"
               onClick={card.openCreated}
             >
               {view.title}
@@ -333,7 +334,7 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
             type="button"
             variant="link-muted"
             size="inlineText"
-            className="mt-1 focus-visible:ring-2 focus-visible:ring-ring"
+            className="mt-1"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
