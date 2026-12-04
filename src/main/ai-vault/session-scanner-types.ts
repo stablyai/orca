@@ -31,6 +31,7 @@ export type AiVaultScanOptions = {
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
   antigravityChatBrainDir?: string
   includeAntigravityIdeSessions?: boolean
+  geminiSessionsDir?: string
   copilotSessionsDir?: string
   cursorProjectsDir?: string
   /** Native Chat's Cursor sessions and the config folders they run in; resolved by the host process. */

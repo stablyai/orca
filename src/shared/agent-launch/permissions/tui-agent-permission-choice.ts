@@ -36,12 +36,14 @@ const ASK_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   claude: '--permission-mode default',
   'claude-agent-teams': '--permission-mode default',
   grok: '--permission-mode default',
+  gemini: '--approval-mode default',
   codex: '-a on-request -s read-only -c approvals_reviewer=user'
 }
 
 const ACCEPT_EDITS_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   claude: '--permission-mode acceptEdits',
-  'claude-agent-teams': '--permission-mode acceptEdits'
+  'claude-agent-teams': '--permission-mode acceptEdits',
+  gemini: '--approval-mode auto_edit'
 }
 
 const ARGS_BY_CHOICE: Record<AgentChatPermissionMode, Partial<Record<TuiAgent, string>>> = {

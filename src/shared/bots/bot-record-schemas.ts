@@ -27,6 +27,7 @@ export const BOT_HELD_BACK_AGENTS = [] as const
 export const BOT_AGENTS = [
   'claude',
   'codex',
+  'gemini',
   'antigravity',
   'grok',
   'opencode',

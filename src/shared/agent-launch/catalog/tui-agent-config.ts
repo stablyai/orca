@@ -165,6 +165,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     promptInjectionMode: 'flag-prompt-interactive',
     preflightTrust: 'qoder-cn'
   },
+  gemini: { detectCmd: 'gemini', promptInjectionMode: 'flag-prompt-interactive' },
   antigravity: {
     detectCmd: 'agy',
     promptInjectionMode: 'flag-prompt-interactive',
@@ -177,22 +178,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitLineSettleMsPerLine: 45,
     suppressOscColorQueryReplies: true
   },
-  aider: {
-    detectCmd: 'aider',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  goose: {
-    detectCmd: 'goose',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  amp: {
-    detectCmd: 'amp',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  kilo: {
-    detectCmd: 'kilo',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  aider: { detectCmd: 'aider', promptInjectionMode: 'stdin-after-start' },
+  goose: { detectCmd: 'goose', promptInjectionMode: 'stdin-after-start' },
+  amp: { detectCmd: 'amp', promptInjectionMode: 'stdin-after-start' },
+  kilo: { detectCmd: 'kilo', promptInjectionMode: 'stdin-after-start' },
   kiro: {
     // The installer ships kiro-cli; preserve kiro as the stored preference ID.
     detectCmd: 'kiro-cli',
@@ -200,19 +189,13 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     launchCmd: 'kiro-cli chat --tui',
     promptInjectionMode: 'stdin-after-start'
   },
-  crush: {
-    detectCmd: 'crush',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  crush: { detectCmd: 'crush', promptInjectionMode: 'stdin-after-start' },
   aug: {
     // The package installs auggie; preserve aug as the stored preference ID.
     detectCmd: 'auggie',
     promptInjectionMode: 'stdin-after-start'
   },
-  cline: {
-    detectCmd: 'cline',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  cline: { detectCmd: 'cline', promptInjectionMode: 'stdin-after-start' },
   freebuff: {
     detectCmd: 'freebuff',
     promptInjectionMode: 'stdin-after-start'

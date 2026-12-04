@@ -27,6 +27,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   codex: false, // session_index.jsonl can override titles.
   copilot: true,
   cursor: false, // Sibling chat metadata enriches the transcript.
+  gemini: true,
   antigravity: false, // Workspace history enriches the transcript separately.
   opencode: false, // SQLite or a separate message directory.
   opencode2: false,

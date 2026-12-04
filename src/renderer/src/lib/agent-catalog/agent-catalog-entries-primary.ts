@@ -132,6 +132,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/PrimeIntellect-ai/prime-agent'
     },
     {
+      id: 'gemini',
+      label: translate('auto.lib.agent.catalog.12e6baa4f7', 'Gemini CLI'),
+      cmd: 'gemini',
+      searchAliases: ['gemini', 'gemini-cli'],
+      homepageUrl: 'https://github.com/google-gemini/gemini-cli'
+    },
+    {
       id: 'antigravity',
       label: translate('auto.lib.agent.catalog.691dd11789', 'Antigravity'),
       cmd: 'agy',
