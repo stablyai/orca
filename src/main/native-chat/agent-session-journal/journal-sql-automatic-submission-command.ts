@@ -1,7 +1,7 @@
 import { checkpointJournalRequestEvents } from './journal-writer-request-events'
 import type Database from '../../sqlite/sync-database'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
-import { queuedCardOptionsSupersededByProviderSwitch } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { queuedCardTurnOptions } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { JournalAutomaticSubmissionResult } from './journal-automatic-submission'
 import { selectJournalAutomaticSubmission } from './journal-domain-automatic-selection'
@@ -65,18 +65,13 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     )
   }
   const { card, steer } = selected
-  // A pick's options belong to its agent: unreleased, the pick is ignored and so are they.
-  const picked = card?.targetSelection !== undefined
-  const effectiveCardOptions =
-    card &&
-    (picked
-      ? selection.cardPicksApply === true
-      : !queuedCardOptionsSupersededByProviderSwitch(
-          card.queuedAt,
-          selection.ignoreCardOptionsBefore
-        ))
-      ? card.options
-      : undefined
+  const effectiveCardOptions = card
+    ? queuedCardTurnOptions(
+        card,
+        selection.cardPicksApply === true,
+        selection.ignoreCardOptionsBefore
+      )
+    : undefined
   if (
     !card ||
     (steer &&

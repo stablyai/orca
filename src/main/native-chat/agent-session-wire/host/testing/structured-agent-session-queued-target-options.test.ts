@@ -6,13 +6,15 @@ import {
 import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
+const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
   '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
-  () => ({ isAgentSessionProviderSwitchReleased: () => true })
+  () => ({ isAgentSessionProviderSwitchReleased: () => gate.released })
 )
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  gate.released = true
   await rig?.dispose()
   rig = undefined
 })
@@ -26,7 +28,7 @@ async function switchingRig(
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
-    hostDeps: { isProviderSwitchReleased: () => true, resolveSwitchAccountHome }
+    hostDeps: { isProviderSwitchReleased: () => gate.released, resolveSwitchAccountHome }
   })
   return rig
 }
@@ -115,4 +117,46 @@ it('resolves the target account under the permission mode the switch commits', a
     expect.anything(),
     current.store.getRecord(SESSION)?.permissionMode
   )
+})
+
+// Composed on Opus, then picked Sonnet for the same agent while switching was on.
+async function queueSonnetPick(): Promise<{
+  current: QueuedMessageTestRig
+  running: string
+  messageId: string
+}> {
+  const current = await switchingRig()
+  const running = await current.workingSend()
+  const queued = await current.send('Picked Sonnet', 'queue-if-active', {
+    carried: { model: 'claude-opus-4-8' },
+    targetSelection: { agent: 'claude', options: { model: 'claude-sonnet-5-5' } }
+  }).result
+  if (!queued.ok || !('queued' in queued.value)) {
+    throw new Error('expected the pick to queue')
+  }
+  return { current, running, messageId: queued.value.queued.messageId }
+}
+
+it.each([
+  [true, 'claude-sonnet-5-5'],
+  [false, 'claude-opus-4-8']
+])('runs a queued pick with switching on=%s on %s', async (released, model) => {
+  const { current, running } = await queueSonnetPick()
+  gate.released = released
+  await current.settleAccepted(running, 'running')
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+  expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBe(model)
+})
+
+it.each([
+  [true, 'claude-sonnet-5-5'],
+  [false, 'claude-opus-4-8']
+])('sends a queued pick now with switching on=%s on %s', async (released, model) => {
+  const { current, messageId } = await queueSonnetPick()
+  expect(await current.stop()).toMatchObject({ ok: true })
+  gate.released = released
+  const before = current.dispatch.mock.calls.length
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe(model)
 })

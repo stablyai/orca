@@ -106,24 +106,21 @@ export async function admitStructuredAgentSessionSend(
     params.envelope.expectedRuntimeFence !== null &&
     params.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
   )
-  // A pick's own options are chosen for its agent; a cross-agent pick never carries the outgoing ones.
-  const pickOptions = targetSelection?.options
-    ? {
-        options: filterSupportedSwitchOptions(
-          ctx.agents,
-          targetSelection.agent,
-          targetSelection.options
-        )
-      }
-    : targetSelection && targetSelection.agent !== record?.provider
-      ? { options: undefined }
-      : null
+  // The card keeps the options it was composed with, as before picks, so turning switching off
+  // runs it unchanged. A pick carries its own, kept for its agent; empty means none of the outgoing.
+  if (targetSelection && (targetSelection.options || targetSelection.agent !== record?.provider)) {
+    targetSelection = {
+      ...targetSelection,
+      options:
+        filterSupportedSwitchOptions(ctx.agents, targetSelection.agent, targetSelection.options) ??
+        {}
+    }
+  }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous or pending harness.
   const captured =
-    pickOptions ??
-    (pendingSwitch || staleOptionsAgent || staleSwitchFence
+    pendingSwitch || staleOptionsAgent || staleSwitchFence
       ? { options: undefined }
-      : captureStructuredExecutionOptions(ctx, params.options, params.selection))
+      : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
