@@ -38,7 +38,7 @@ export function promptTextIndex(doc: ProseMirrorNode): PromptTextIndex | null {
     if (paragraph.type.name !== 'paragraph') {
       return null
     }
-    lineStarts.push(text.length)
+    lineStarts.push(index === 0 ? 0 : text.length + 1)
     paragraphStarts.push(position)
     let line = ''
     paragraph.forEach((node) => {

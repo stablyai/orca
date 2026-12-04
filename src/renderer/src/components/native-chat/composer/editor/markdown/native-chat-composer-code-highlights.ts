@@ -28,6 +28,8 @@ export function createComposerCodeHighlights(refresh: () => void) {
   return {
     progress(open: number, language: string, code: string): SyntaxProgress | null {
       if (!language || code.length > MAX_HIGHLIGHTED_CODE) {
+        blocks.get(open)?.cancel?.()
+        blocks.delete(open)
         return null
       }
       const highlighter = loadedSyntaxHighlighter(language)

@@ -151,12 +151,7 @@ function NativePromptEditor({
         if (!content) {
           return false
         }
-        // Tagged as a paste, so undo takes it back on its own.
-        view.dispatch(
-          view.state.tr
-            .replaceSelection(new Slice(content.content, 1, 1))
-            .setMeta('uiEvent', 'paste')
-        )
+        view.dispatch(view.state.tr.replaceSelection(new Slice(content.content, 1, 1)))
         return true
       },
       transformPasted: addedSlice.transformPasted,

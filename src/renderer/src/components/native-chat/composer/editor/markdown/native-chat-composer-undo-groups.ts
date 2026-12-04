@@ -21,9 +21,12 @@ function changeKind(tr: Transaction): ChangeKind | null {
   if (tr.steps.length !== 1 || !(step instanceof ReplaceStep)) {
     return 'other'
   }
-  const inserts = step.slice.size > 0
   const deletes = step.to > step.from
-  return inserts === deletes ? 'other' : inserts ? 'insert' : 'delete'
+  // Typing adds one character at a time; more at once is a paste, a line or a Markdown key edit.
+  if (step.slice.size === 1 && !deletes) {
+    return 'insert'
+  }
+  return step.slice.size === 0 && deletes ? 'delete' : 'other'
 }
 
 /** Undo steps follow the kind of change: typing, deleting, and pasting or Markdown key edits each

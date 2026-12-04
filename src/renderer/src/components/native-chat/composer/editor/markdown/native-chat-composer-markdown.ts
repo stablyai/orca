@@ -1,21 +1,28 @@
 import { Extension, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { DecorationSet, type EditorView } from '@tiptap/pm/view'
-import { readMarkdownSyntax, type MarkdownSyntax } from './native-chat-composer-markdown-syntax'
+import {
+  readMarkdownSyntax,
+  type MarkdownBlocks,
+  type MarkdownSyntax
+} from './native-chat-composer-markdown-syntax'
 import { promptTextIndex, type PromptTextIndex } from './native-chat-composer-text-index'
 import {
   createComposerCodeHighlights,
   type ComposerCodeHighlights
 } from './native-chat-composer-code-highlights'
-import { markerDecorations, styleDecorations } from './native-chat-composer-markdown-decorations'
+import {
+  markerDecorations,
+  markerVisibility,
+  styleDecorations
+} from './native-chat-composer-markdown-decorations'
 import { mountedEditorView } from '../native-chat-mounted-editor-view'
 import './native-chat-composer-markdown.css'
 
-/** The opening fence's info string, which the language picker rewrites. */
+/** A code block's language button, by the line of its opening fence. */
 export type ComposerCodeLanguageRequest = {
   anchor: DOMRect
-  from: number
-  to: number
+  line: number
   language: string
 }
 
@@ -29,11 +36,14 @@ type Styling = {
   focused: boolean
   index: PromptTextIndex | null
   syntax: MarkdownSyntax | null
+  blocks: MarkdownBlocks
   styles: DecorationSet
 }
 
 const stylingKey = new PluginKey<Styling>('nativeChatMarkdownStyling')
-const markersKey = new PluginKey<DecorationSet>('nativeChatMarkdownMarkers')
+const markersKey = new PluginKey<Markers>('nativeChatMarkdownMarkers')
+
+type Markers = { visibility: string; set: DecorationSet }
 // Composer editors outlive the components that show them, so settings live by editor.
 const settingsByEditor = new WeakMap<Editor, ComposerMarkdownSettings>()
 
@@ -49,17 +59,18 @@ export function configureComposerMarkdown(
   }
 }
 
-/** Rewrites a code block's language, as typing it after the fence would. */
-export function setComposerCodeLanguage(
-  editor: Editor,
-  request: Pick<ComposerCodeLanguageRequest, 'from' | 'to'>,
-  language: string
-): void {
+/** Rewrites a code block's language, as typing it after the fence would. The block is found
+ *  again by its fence line, so edits made while the picker was open are respected. */
+export function setComposerCodeLanguage(editor: Editor, line: number, language: string): void {
   const view = mountedEditorView(editor)
-  const index = view && stylingKey.getState(view.state)?.index
-  if (view && index) {
+  const styling = view && stylingKey.getState(view.state)
+  const block = styling?.syntax?.code.find((code) => code.open === line)
+  if (view?.editable && styling?.index && block) {
+    const { index } = styling
     const { tr } = view.state
-    view.dispatch(tr.insertText(language, index.position(request.from), index.position(request.to)))
+    view.dispatch(
+      tr.insertText(language, index.position(block.info.from), index.position(block.info.to))
+    )
   }
 }
 
@@ -98,6 +109,7 @@ export const NativeChatComposerMarkdown = Extension.create({
             focused: false,
             index: null,
             syntax: null,
+            blocks: new Map(),
             styles: DecorationSet.empty
           }),
           apply: (tr, previous, _old, state) =>
@@ -106,6 +118,23 @@ export const NativeChatComposerMarkdown = Extension.create({
         view: (editorView) => {
           view = editorView
           return {
+            // A composer switching drafts swaps in fresh plugin state, unstyled and unfocused.
+            update: (current) => {
+              const styling = stylingKey.getState(current.state)
+              if (
+                styling &&
+                (styling.enabled !== (settings()?.enabled === true) ||
+                  styling.focused !== current.hasFocus())
+              ) {
+                queueMicrotask(() => {
+                  if (!current.isDestroyed) {
+                    current.dispatch(
+                      current.state.tr.setMeta(stylingKey, { focused: current.hasFocus() })
+                    )
+                  }
+                })
+              }
+            },
             destroy: () => {
               view = null
               highlights.keep(new Set())
@@ -130,28 +159,37 @@ export const NativeChatComposerMarkdown = Extension.create({
           }
         }
       }),
-      new Plugin<DecorationSet>({
+      new Plugin<Markers>({
         key: markersKey,
         state: {
-          init: () => DecorationSet.empty,
+          init: () => ({ visibility: '', set: DecorationSet.empty }),
           apply: (tr, previous, _old, state) => {
             // An IME composition keeps the layout it started with; ProseMirror redraws otherwise.
             if (tr.getMeta('composition') !== undefined) {
-              return previous.map(tr.mapping, tr.doc)
+              return { visibility: '', set: previous.set.map(tr.mapping, tr.doc) }
             }
             if (!tr.docChanged && !tr.selectionSet && tr.getMeta(stylingKey) === undefined) {
               return previous
             }
             const { index, syntax, focused } = stylingKey.getState(state)!
             if (!index || !syntax) {
-              return DecorationSet.empty
+              return { visibility: '', set: DecorationSet.empty }
             }
             const { from, to } = state.selection
             const caret = focused ? { from: index.offset(from), to: index.offset(to) } : null
-            return markerDecorations(state, index, syntax, caret)
+            const visibility = markerVisibility(index, syntax, caret)
+            // A caret move that reveals nothing new keeps the set as it is.
+            if (
+              !tr.docChanged &&
+              tr.getMeta(stylingKey) === undefined &&
+              visibility === previous.visibility
+            ) {
+              return previous
+            }
+            return { visibility, set: markerDecorations(state, index, syntax, visibility) }
           }
         },
-        props: { decorations: (state) => markersKey.getState(state) }
+        props: { decorations: (state) => markersKey.getState(state)?.set }
       })
     ]
   }
@@ -167,7 +205,15 @@ function applyStyling(
   const meta = tr.getMeta(stylingKey) as { focused?: boolean } | true | undefined
   const focused = typeof meta === 'object' ? (meta.focused ?? previous.focused) : previous.focused
   if (!enabled) {
-    return { enabled, focused, index: null, syntax: null, styles: DecorationSet.empty }
+    highlights.keep(new Set())
+    return {
+      enabled,
+      focused,
+      index: null,
+      syntax: null,
+      blocks: new Map(),
+      styles: DecorationSet.empty
+    }
   }
   if (tr.getMeta('composition') !== undefined) {
     return { ...previous, focused, styles: previous.styles.map(tr.mapping, tr.doc) }
@@ -176,12 +222,14 @@ function applyStyling(
     return { ...previous, focused }
   }
   const index = promptTextIndex(state.doc)
-  const syntax = index && readMarkdownSyntax(index.text)
+  const read = index && readMarkdownSyntax(index.text, previous.blocks)
+  const syntax = read?.syntax ?? null
   return {
     enabled,
     focused,
     index,
     syntax,
+    blocks: read?.blocks ?? new Map(),
     styles:
       index && syntax
         ? DecorationSet.create(state.doc, styleDecorations(index, syntax, highlights))
@@ -200,12 +248,11 @@ function handleStylingClick(
     return false
   }
   const language = target.closest<HTMLElement>('[data-nc-md-language]')
-  if (language) {
+  if (language && view.editable) {
     event.preventDefault()
     settings?.onPickLanguage?.({
       anchor: language.getBoundingClientRect(),
-      from: Number(language.dataset.from),
-      to: Number(language.dataset.to),
+      line: Number(language.dataset.ncMdCodeLine),
       language: language.dataset.ncMdLanguage ?? ''
     })
     return true

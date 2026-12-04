@@ -3,7 +3,7 @@ import { readMarkdownSyntax } from './native-chat-composer-markdown-syntax'
 
 // Each styled run as the text it covers, so expectations read as Markdown.
 function styled(text: string) {
-  const syntax = readMarkdownSyntax(text)
+  const { syntax } = readMarkdownSyntax(text)
   return {
     marks: syntax.marks.map((mark) => `${mark.mark}:${text.slice(mark.from, mark.to)}`),
     lines: syntax.lines.map((line) => `${line.line}:${line.style}`),
@@ -37,6 +37,11 @@ describe('composer Markdown syntax', () => {
       styled('edit src/__init__.py, __init__.py and src/*.ts or lib/*.js, but _src/app.ts_ is')
         .marks
     ).toEqual(['emphasis:_src/app.ts_'])
+  })
+
+  it('finds headings inside quotes and lists, and survives a bare carriage return', () => {
+    expect(styled('> # Title\n- ## Sub').lines).toEqual(['0:quote', '0:h1', '1:h2'])
+    expect(styled('progress\r# done').marks).toEqual([])
   })
 
   it('keeps an unclosed fence open to the end and leaves fence text out of the Markdown', () => {

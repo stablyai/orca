@@ -3,7 +3,6 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
-import { BoundedMap } from '../../../../../../../shared/collections/bounded-map'
 import {
   closesFence,
   openingFence,
@@ -39,13 +38,22 @@ export type CodeBlock = {
 type Chunk = { kind: 'markdown' | 'code'; line: number; from: number; to: number }
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly)
-// Bigger blocks stay plain: parsing them on every keystroke would outlast a frame.
-const MAX_PARSED_BLOCK = 20_000
-const blockCache = new BoundedMap<string, Omit<MarkdownSyntax, 'code'>>({ maxEntries: 400 })
+// Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.
+const MAX_PARSED_BLOCK = 5_000
 
-/** The styling the text calls for; each blank-line separated block is parsed once per content. */
-export function readMarkdownSyntax(text: string): MarkdownSyntax {
+/** One parsed block, by its text, so the next read reparses only the blocks that changed. */
+export type MarkdownBlocks = ReadonlyMap<string, Omit<MarkdownSyntax, 'code'>>
+
+/** The styling the text calls for. Blocks found in `previous` are reused; the returned blocks are
+ *  this text's, to pass back on the next read. */
+export function readMarkdownSyntax(
+  input: string,
+  previous: MarkdownBlocks = new Map()
+): { syntax: MarkdownSyntax; blocks: MarkdownBlocks } {
+  // A bare CR is a line break to the parser but not to the editor; same length keeps offsets.
+  const text = input.replaceAll('\r', ' ')
   const syntax: MarkdownSyntax = { marks: [], lines: [], bullets: [], tasks: [], code: [] }
+  const blocks = new Map<string, Omit<MarkdownSyntax, 'code'>>()
   for (const chunk of markdownChunks(text)) {
     if (chunk.kind === 'code') {
       syntax.code.push(codeBlock(text, chunk))
@@ -55,11 +63,8 @@ export function readMarkdownSyntax(text: string): MarkdownSyntax {
     if (source.length > MAX_PARSED_BLOCK) {
       continue
     }
-    let block = blockCache.get(source)
-    if (!block) {
-      block = parseBlock(source)
-      blockCache.set(source, block)
-    }
+    const block = blocks.get(source) ?? previous.get(source) ?? parseBlock(source)
+    blocks.set(source, block)
     const at = <T extends Range>(range: T): T => ({
       ...range,
       from: range.from + chunk.from,
@@ -76,7 +81,7 @@ export function readMarkdownSyntax(text: string): MarkdownSyntax {
       }))
     )
   }
-  return syntax
+  return { syntax, blocks }
 }
 
 /** Blank-line separated blocks, with every fenced code block as its own chunk. */
@@ -174,15 +179,11 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
         return
       }
       case 'heading': {
-        const atx = /^ {0,3}#{1,6}(?:[ \t]+|$)/.exec(lineText(firstLine))
+        // At the node, so a heading inside a quote or list item finds its hashes too.
+        const atx = /^[ \t]*#{1,6}(?:[ \t]+|$)/.exec(source.slice(from))
         const style = node.depth === 1 ? 'h1' : node.depth === 2 ? 'h2' : 'h3'
         if (atx) {
-          const start = lineStarts[firstLine]
-          block.lines.push({
-            line: firstLine,
-            style,
-            marker: { from: start, to: start + atx[0].length }
-          })
+          block.lines.push({ line: firstLine, style, marker: { from, to: from + atx[0].length } })
         } else {
           for (let line = firstLine; line < lastLine; line++) {
             block.lines.push({ line, style })
