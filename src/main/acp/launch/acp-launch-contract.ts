@@ -39,6 +39,10 @@ export type AcpConversationBackend = {
     launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>
   ): boolean
   movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
+  offeredResumeModel?(
+    cursor: string | undefined,
+    response: AcpSessionStarted['response']
+  ): string | undefined
 }
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
@@ -127,12 +131,20 @@ export type AcpLaunchSpec = {
   authMethodUnavailableMessage?: string
   /** A valid sign-in output line closes the chat signed out. */
   signIn?: Omit<AcpSignInWatch, 'link'>
+  /** Captures the auth/config snapshot at launch or discovery start so late completions cannot
+   *  vouch for a config edited while the probe or handshake was in flight. */
+  captureAuthSnapshot?(
+    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
+      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>>
+  ): Promise<string> | undefined
   /** Called when a session handshake or catalog probe proves this launch is signed in, or when
    *  opening a session fails with `notSignedIn`. */
   onAuthObserved?(
     signedIn: boolean,
     launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
-      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>>
+      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>> & {
+        authSnapshot?: Promise<string>
+      }
   ): void
   /** Launches read the account type Orca's Chat saves (its key, gcloud project and settings),
    *  like the managed server's; set for a host program run on Orca's own home for it. */

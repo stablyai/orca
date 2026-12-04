@@ -43,9 +43,9 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: "Change an item's title, description, done-means or status",
     usage:
-      'orca bot item set <id> [--expected-version <n>] [--title <text>] [--description <markdown>] [--done-means <text>] [--status planned|in-progress|waiting|needs-you|done|canceled] [--comment <text> [--file <path>]...] [--ask <question> [--option <label>[ | <detail>]]... [--recommended <n>] [--multi]]... [--note <why>] [--reason <why>] [--json]',
+      'orca bot item set <id> [--expected-version <n>] [--title <text>] [--description <markdown>] [--done-means <text>] [--status planned|in-progress|waiting|needs-you|done|canceled] [--comment <text> [--file <path>]...] [--ask <question> [--option <label>[ | <detail>]]... [--recommended <n>] [--multi]]... [--note <why>] [--reason <why>] [--force] [--json]',
     repeatableFlags: ['ask', 'option', 'recommended', 'file'],
-    booleanFlags: [...BOT_ITEM_ASK_BOOLEAN_FLAGS],
+    booleanFlags: [...BOT_ITEM_ASK_BOOLEAN_FLAGS, 'force'],
     allowedFlags: [
       ...WRITE_FLAGS,
       'id',
@@ -60,6 +60,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       'note-file',
       'reason',
       'reason-file',
+      'force',
       'comment',
       'comment-file',
       'ask',
@@ -97,19 +98,27 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'item', 'done'],
     hidden: true,
     summary: 'Close an item whose done-means is met',
-    usage: 'orca bot item done <id> [--note <text>] [--json]',
-    allowedFlags: [...WRITE_FLAGS, 'id', 'note', 'note-file'],
+    usage: 'orca bot item done <id> [--note <text>] [--force --reason <text>] [--json]',
+    booleanFlags: ['force'],
+    allowedFlags: [...WRITE_FLAGS, 'id', 'note', 'note-file', 'force', 'reason', 'reason-file'],
     positionalArgs: ['id'],
-    notes: ITEM_NOTES
+    notes: [
+      ...ITEM_NOTES,
+      'Refuses while an open/draft PR, live worker, or active wait is linked (refreshing linked PRs once first). Pass --force --reason "..." only when closing with open work is intentional.'
+    ]
   },
   {
     path: ['bot', 'item', 'cancel'],
     hidden: true,
     summary: 'Close an item that was dropped, with the reason',
-    usage: 'orca bot item cancel <id> --reason <text> [--json]',
-    allowedFlags: [...WRITE_FLAGS, 'id', 'reason', 'reason-file'],
+    usage: 'orca bot item cancel <id> --reason <text> [--force] [--json]',
+    booleanFlags: ['force'],
+    allowedFlags: [...WRITE_FLAGS, 'id', 'reason', 'reason-file', 'force'],
     positionalArgs: ['id'],
-    notes: ITEM_NOTES
+    notes: [
+      ...ITEM_NOTES,
+      'Refuses while an open/draft PR, live worker, or active wait is linked. Pass --force (with --reason) only when dropping open work is intentional.'
+    ]
   },
   {
     path: ['bot', 'item', 'link'],
@@ -123,6 +132,19 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...ITEM_NOTES,
       '<ref> is dispatch:<ctx_id>, automation:<id>, pr:<owner/repo#n> (or the PR URL), a URL or a file path. Terminal handles (`term_…`, `terminal:…`) and agent session IDs (`orca_session_id:…`) are refused: hand the task to an agent already running in a terminal with `orca orchestration worker-start --terminal <handle> --item <n> --spec "..."`, which creates and links a worker. Workers started with `worker-start --item` link themselves. Items of other bots take your own workers, PRs, URLs and files too; their status stays with their bot.'
+    ]
+  },
+  {
+    path: ['bot', 'item', 'reassign'],
+    hidden: true,
+    summary: 'Reassign an open item to another bot or to your owner',
+    usage:
+      'orca bot item reassign <id> --to <bot:<name>|owner> [--chat <id>] [--note <text>] [--expected-version <n>] [--json]',
+    allowedFlags: [...WRITE_FLAGS, 'id', 'to', 'chat', 'note', 'note-file', 'expected-version'],
+    positionalArgs: ['id'],
+    notes: [
+      ...ITEM_NOTES,
+      'Assign to another bot (--to bot:<name>, waking it) or owner (--to owner, no wake); never a worker.'
     ]
   },
   {
