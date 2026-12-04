@@ -38,7 +38,21 @@ export function selectWorkspaceAgentTaskGroups(
   worktreeId: string,
   executionHostId: ExecutionHostId | undefined
 ): WorkspaceAgentTaskGroups | undefined {
-  const row = agentTaskGroupHostRow(state, worktreeId, executionHostId)
+  return agentTaskGroupsOfHostRow(
+    state,
+    agentTaskGroupHostRow(state, worktreeId, executionHostId),
+    worktreeId,
+    executionHostId
+  )
+}
+
+/** {@link selectWorkspaceAgentTaskGroups} for a caller that already holds the host's row. */
+export function agentTaskGroupsOfHostRow(
+  state: Pick<AppState, 'agentTaskGroupsByWorkspace'>,
+  row: Pick<Worktree, 'agentTaskGroups'> | null,
+  worktreeId: string,
+  executionHostId: ExecutionHostId | undefined
+): WorkspaceAgentTaskGroups | undefined {
   if (row && row.agentTaskGroups !== undefined) {
     return row.agentTaskGroups ?? undefined
   }

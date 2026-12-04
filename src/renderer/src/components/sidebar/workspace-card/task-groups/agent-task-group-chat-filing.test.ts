@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StructuredAgentLaunchSettlement } from '@/lib/agent-session/launch/continuation/structured-agent-launch-settlement'
 import type { AgentTabLaunchOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
+import type { AgentTerminalLaunchCompletion } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 
 type Tab = { id: string; contentType: string; entityId?: string }
@@ -164,6 +165,23 @@ describe('fileLaunchInTaskGroup', () => {
 
     expect(store.state.assigned).not.toContain('unrelated')
     expect(store.state.assigned).toContain('chat-tab')
+  })
+
+  it('keeps a host-reported terminal in the group the user moved it to while its completion waited', async () => {
+    let complete: (done: AgentTerminalLaunchCompletion) => void = () => {}
+    const terminalCompletion = new Promise<AgentTerminalLaunchCompletion>((resolve) => {
+      complete = resolve
+    })
+    file({ surface: { kind: 'host-published' }, pasteDraftAfterLaunch: false, terminalCompletion })
+
+    // The host publishes the terminal, but completion still waits on prompt delivery.
+    store.openTab(WORKTREE, { id: 'host-terminal', contentType: 'terminal' })
+    moveByUser('host-terminal', 'g2')
+    complete({ outcome: { status: 'created' }, tabId: 'host-terminal' })
+    await flush()
+
+    expect(store.state.groupIdByTabId).toEqual({ 'host-terminal': 'g2' })
+    expect(store.state.assigned).toEqual([])
   })
 
   it('files nothing when a terminal opened without reporting its tab', async () => {
