@@ -6,6 +6,8 @@ export type BotsGlobalSettings = {
   botsEnabled?: boolean
   /** New Home Chat starts without asking, once the owner ticked Don't ask again. */
   skipNewHomeChatConfirm?: boolean
+  /** Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don't ask again. */
+  skipRemoveAccessConfirm?: boolean
   /** The sidebar's first-bot card stays hidden once Skip or its menu's Hide from sidebar was picked. */
   botsOnboardingCardHidden?: boolean
   /** The agent the avatar Generate tab used last; it opens on that agent while it can still run. */
