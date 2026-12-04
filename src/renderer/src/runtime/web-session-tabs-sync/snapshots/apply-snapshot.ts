@@ -95,3 +95,40 @@ export function applyWebSessionTabsSnapshotWithContext(
   const patch = buildWebSessionTabsFinalPatch(activeState)
   return identityPatch.agentSenderPublicationsByHost ? { ...patch, ...identityPatch } : patch
 }
+
+/** Reconcile close, focus, handoff and host-tab-id ledgers for a frame-drawn workspace whose store patch is dropped. */
+export function syncDrawnWebSessionTabsSnapshotLedgers(
+  state: WebSessionTabsSyncState,
+  rawSnapshot: RuntimeMobileSessionTabsResult,
+  environmentId: string,
+  now = Date.now(),
+  options?: WebSessionTabsSnapshotApplyOptions
+): void {
+  const isLocalChatInventory =
+    environmentId === LOCAL_STRUCTURED_SESSION_OWNER && options?.contentScope === 'agent-session'
+  if (
+    suppressE2eWebRuntimeBrowserSnapshot(rawSnapshot) ||
+    (rawSnapshot.worktree === FLOATING_TERMINAL_WORKTREE_ID && !isLocalChatInventory)
+  ) {
+    return
+  }
+  const worktreeId = rawSnapshot.worktree
+  const previousSnapshotTabIds =
+    ORCA_LAYOUT_OWNER_IS_MAIN && options?.contentScope !== 'agent-session'
+      ? indexMirroredTerminalSurfaces(environmentId, rawSnapshot)
+      : null
+  if (previousSnapshotTabIds && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
+    return
+  }
+  const base = prepareWebSessionTabsSnapshotBase(
+    state,
+    rawSnapshot,
+    environmentId,
+    worktreeId,
+    now,
+    undefined,
+    options
+  )
+  const browser = prepareWebSessionTabsSnapshotBrowser(base)
+  prepareWebSessionTabsSnapshotUnified(browser)
+}
