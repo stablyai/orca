@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { searchAgentPickerModels } from './agent-launch-picker-search'
 import type { AgentPickerEntry } from './agent-launch-picker'
 
+// Perf contract from #57083: typing in a 2,000-model picker must stay off the full catalog.
 afterEach(() => vi.restoreAllMocks())
 
 const wide: AgentPickerEntry = {
