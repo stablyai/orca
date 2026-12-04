@@ -5,6 +5,8 @@ type SenderState = {
   connectionId: string
   sender: WebContents
   subscriptions: Map<string, AbortController>
+  /** Unary calls that hold work while they wait (a bot's Tools check), aborted with the document. */
+  requests: Set<AbortController>
 }
 
 type CleanupRuntime = Pick<OrcaRuntimeService, 'cleanupSubscriptionsForConnection'>
@@ -23,6 +25,18 @@ export class DesktopRuntimeSenderLifecycle {
     return this.stateFor(sender).subscriptions
   }
 
+  /**
+   * A signal that aborts when this sender's current document goes (navigate, reload, crash or
+   * close), for a unary call that holds work while it waits. Taken before the call's async setup,
+   * so a document gone meanwhile aborts it too; `done` forgets it once the call answers.
+   */
+  requestSignalFor(sender: WebContents): { signal: AbortSignal; done: () => void } {
+    const state = this.stateFor(sender)
+    const controller = new AbortController()
+    state.requests.add(controller)
+    return { signal: controller.signal, done: () => state.requests.delete(controller) }
+  }
+
   existingSubscriptionsFor(sender: WebContents): Map<string, AbortController> | null {
     const state = this.senders.get(sender.id)
     return state?.sender === sender ? state.subscriptions : null
@@ -39,7 +53,8 @@ export class DesktopRuntimeSenderLifecycle {
     const state: SenderState = {
       connectionId: this.mintConnectionId(sender.id),
       sender,
-      subscriptions: new Map()
+      subscriptions: new Map(),
+      requests: new Set()
     }
     this.senders.set(sender.id, state)
     const retireDocument = (): void => this.retire(state, false)
@@ -59,10 +74,11 @@ export class DesktopRuntimeSenderLifecycle {
     } else {
       state.connectionId = this.mintConnectionId(state.sender.id)
     }
-    for (const controller of state.subscriptions.values()) {
+    for (const controller of [...state.subscriptions.values(), ...state.requests]) {
       controller.abort()
     }
     state.subscriptions.clear()
+    state.requests.clear()
     this.runtime.cleanupSubscriptionsForConnection(retiredConnectionId)
   }
 

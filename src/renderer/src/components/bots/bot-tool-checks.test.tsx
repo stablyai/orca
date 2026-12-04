@@ -185,4 +185,47 @@ describe('useBotTools', () => {
     ])
     expect(started?.params.requestId).toEqual(expect.any(String))
   })
+
+  it('stops a check its last reader lets go of, while another scope’s reader keeps its own', async () => {
+    const { useBotTools } = await import('./bot-tool-checks')
+    const signedIn = {
+      name: 'notion',
+      detail: 'https://mcp.notion.com/mcp',
+      remote: false,
+      signIn: { state: 'signed-in' as const, limited: false }
+    }
+    const all = renderHook(() => useBotTools(BOT, 'check'))
+    renderHook(() => useBotTools(BOT, 'apps'))
+    await answer(pending('bots.tools.list')[0], tools([linear, signedIn], 'a'))
+    const byScope = (scope: string) =>
+      pending('bots.tools.problems').find((call) => call.params.scope === scope)
+    all.unmount()
+    expect(pending('bots.tools.cancelProblems').map((call) => call.params.requestId)).toEqual([
+      byScope('all')?.params.requestId
+    ])
+  })
+
+  it.each(['completes', 'fails'])(
+    'shows nothing from a check of an evicted read that %s late',
+    async (settles) => {
+      const { useBotTools } = await import('./bot-tool-checks')
+      const { result } = renderHook(() => useBotTools(BOT, 'check'))
+      await answer(pending('bots.tools.list')[0], tools([linear], 'a'))
+      const held = pending('bots.tools.problems')[0]
+      // The tools, read again, name other Arguments: this read goes.
+      act(() => host.changed?.('local', undefined))
+      await answer(pending('bots.tools.list')[1], tools([linear], 'b'))
+      await act(async () => {
+        if (settles === 'completes') {
+          held?.resolve({ problems: failed })
+        } else {
+          held?.resolve(Promise.reject(new Error('gone')))
+        }
+      })
+      expect(result.current.view).not.toMatchObject({ problems: failed })
+      expect(result.current.view).not.toMatchObject({
+        problems: { linear: { kind: 'unconfirmed', detail: expect.any(String) } }
+      })
+    }
+  )
 })
