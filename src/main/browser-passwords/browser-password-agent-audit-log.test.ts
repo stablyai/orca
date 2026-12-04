@@ -1,9 +1,26 @@
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/nonexistent' } }))
+
+// Lets a test act after a file is read and before the reader gets its text, like a slow disk.
+const fsHooks = vi.hoisted(() => ({
+  afterRead: null as ((path: string) => Promise<void>) | null
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    readFile: async (path: string, encoding: BufferEncoding) => {
+      const text = await actual.readFile(path, encoding)
+      await fsHooks.afterRead?.(path)
+      return text
+    }
+  }
+})
 
 import type { BrowserPasswordAgentAuditRecord } from '../../shared/browser/passwords/browser-password-agent-access'
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
@@ -80,6 +97,64 @@ describe('BrowserPasswordAgentAuditLog', () => {
     expect(readFileSync(`${path}.1`, 'utf8').split('\n').filter(Boolean)).toHaveLength(3)
     // Records 1–3 went with the second rotation; 4–7 remain.
     expect((await log.read()).map((r) => r.at)).toEqual([7, 6, 5, 4])
+  })
+
+  it('reads every record while a rotation waits for the read to finish', async () => {
+    const lineBytes = Buffer.byteLength(`${sealer.seal(JSON.stringify(record(1)))}\n`)
+    let writeStarted = false
+    const watched: BrowserPasswordAgentAuditSeal = {
+      ...sealer,
+      seal: (plain) => {
+        writeStarted = true
+        return sealer.seal(plain)
+      }
+    }
+    // Three lines per file: 1–3 in .1, 4–6 in the current file, so the next append rotates.
+    const log = new BrowserPasswordAgentAuditLog(() => path, watched, lineBytes * 3)
+    for (let at = 1; at <= 6; at += 1) {
+      await log.append(record(at))
+    }
+    let appended: Promise<void> | undefined
+    fsHooks.afterRead = async (readPath) => {
+      if (!readPath.endsWith('.1') || appended) {
+        return
+      }
+      writeStarted = false
+      appended = log.append(record(7))
+      for (let turn = 0; turn < 5; turn += 1) {
+        await Promise.resolve()
+      }
+      // A write already under way finishes before this slow read reaches the second file.
+      if (writeStarted) {
+        await appended
+      }
+    }
+    try {
+      expect((await log.read()).map((r) => r.at)).toEqual([6, 5, 4, 3, 2, 1])
+    } finally {
+      fsHooks.afterRead = null
+    }
+    expect(appended).toBeDefined()
+    await appended
+    expect((await log.read()).map((r) => r.at)).toEqual([7, 6, 5, 4])
+  })
+
+  it('starts the next record on its own line after a torn last line', async () => {
+    const log = new BrowserPasswordAgentAuditLog(() => path, sealer)
+    await log.append(record(1))
+    const torn = String(sealer.seal(JSON.stringify(record(2)))).slice(0, 24)
+    writeFileSync(path, `${readFileSync(path, 'utf8')}${torn}`)
+    await log.append(record(3))
+    expect((await log.read()).map((r) => r.at)).toEqual([3, 1])
+  })
+
+  it('counts the limit among the records a filter keeps', async () => {
+    const log = new BrowserPasswordAgentAuditLog(() => path, sealer)
+    await log.append({ ...record(1), browserProfileId: 'work' })
+    await log.append(record(2))
+    await log.append(record(3))
+    const work = await log.read({ filter: (r) => r.browserProfileId === 'work', limit: 1 })
+    expect(work.map((r) => r.at)).toEqual([1])
   })
 
   it('skips lines that do not unseal or parse', async () => {
