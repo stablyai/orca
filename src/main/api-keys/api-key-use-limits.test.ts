@@ -17,7 +17,11 @@ import type {
 } from '../../shared/api-keys/api-keys-types'
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import type { AgentSecretDecision, AgentSecretPrompt } from '../agent-secrets/agent-secret-caller'
+import {
+  untranslated,
+  type AgentSecretDecision,
+  type AgentSecretPrompt
+} from '../agent-secrets/agent-secret-caller'
 import {
   callApiWithKey,
   listApiKeysForAgent,
@@ -140,6 +144,7 @@ describe('API key use limits', () => {
         }
       },
       decide,
+      translate: untranslated,
       fetch,
       now: () => now,
       allowLoopbackHttp: false,

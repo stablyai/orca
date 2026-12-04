@@ -8,10 +8,13 @@ import { endBotLaunchKeyGrants, withBotLaunchKeyEnv } from './api-key-bot-launch
 import type { ApiKeyGatewayPort } from './api-key-env'
 import { ApiKeyGrants } from './api-key-grants'
 
-const current = vi.hoisted(() => ({
-  deps: null as ApiKeyAgentDeps | null,
-  gateway: null as ApiKeyGatewayPort | null
-}))
+const current = vi.hoisted(() => {
+  const live: { deps: ApiKeyAgentDeps | null; gateway: ApiKeyGatewayPort | null } = {
+    deps: null,
+    gateway: null
+  }
+  return live
+})
 vi.mock('./api-key-agent-host', () => ({ loadApiKeyAgentDeps: async () => current.deps }))
 vi.mock('./api-key-gateway', async (importOriginal) => ({
   ...(await importOriginal<object>()),

@@ -340,13 +340,22 @@ describe('apiKeyEnvForBotLaunch', () => {
       const wait = new Promise<void>((resolve) => {
         release = resolve
       })
+      // Resolves once the first launch reaches the held step, so the relaunch overtakes it there.
+      let reached = (): void => undefined
+      const atHold = new Promise<void>((resolve) => {
+        reached = resolve
+      })
+      const hold = async (): Promise<void> => {
+        reached()
+        await wait
+      }
       const { list } = fake.deps.store
       const { append } = fake.deps.audit
       if (held === 'list') {
-        vi.spyOn(fake.deps.store, 'list').mockImplementationOnce(async () => (await wait, list()))
+        vi.spyOn(fake.deps.store, 'list').mockImplementationOnce(async () => (await hold(), list()))
       } else {
         vi.spyOn(fake.deps.audit, 'append').mockImplementationOnce(
-          async (one) => (await wait, append(one))
+          async (one) => (await hold(), append(one))
         )
       }
       const first = apiKeyEnvForBotLaunch(fake.deps, gateway, {
@@ -354,7 +363,7 @@ describe('apiKeyEnvForBotLaunch', () => {
         sessionId: 's1',
         fence: 1
       })
-      await new Promise((resolve) => setTimeout(resolve, 10))
+      await atHold
       const second = await apiKeyEnvForBotLaunch(fake.deps, gateway, {
         botId: 'bot-1',
         sessionId: 's1',
