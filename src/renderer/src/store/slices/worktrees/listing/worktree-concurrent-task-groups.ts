@@ -52,7 +52,9 @@ export function preserveConcurrentAgentTaskGroups<T extends Worktree>(
     const started = startedById.get(worktree.id)
     const changedSinceStart =
       started !== undefined && started.agentTaskGroups !== latest.agentTaskGroups
-    const workspaceKey = composeWorktreeHostIdentity(hostId, worktree.id)
+    // Keyed by the row's own host, as edits are: an SSH workspace listed through a paired runtime
+    // keeps its SSH host on the row, so the listing's host would name another workspace.
+    const workspaceKey = composeWorktreeHostIdentity(latest.hostId ?? hostId, worktree.id)
     const savedAt = agentTaskGroupsSavedOnHostAt(workspaceKey)
     const savedSinceListingBegan =
       listingStartedAt !== undefined && savedAt !== undefined && savedAt >= listingStartedAt

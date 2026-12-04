@@ -89,6 +89,22 @@ describe('task groups across a listing in flight', () => {
     expect(groupsOf(merged)).toEqual(['from host'])
   })
 
+  it('matches an SSH workspace listed through a paired runtime by its own host, as edits do', () => {
+    const shown = set('saved over ssh')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the preservation reads only the id, host and task groups.
+    const sshRow = { ...row(shown), hostId: 'ssh:box' } as unknown as Worktree
+    writes.savedAt.set(composeWorktreeHostIdentity('ssh:box', ID), 20)
+    const merged = preserveConcurrentAgentTaskGroups(
+      [row(set('older'))],
+      [sshRow],
+      [sshRow],
+      'runtime:env-1',
+      anyHost,
+      10
+    )
+    expect(groupsOf(merged)).toEqual(['saved over ssh'])
+  })
+
   it('keeps the shown groups while a write to the workspace is pending', () => {
     const shown = set('pending')
     const started = [row(shown)]
