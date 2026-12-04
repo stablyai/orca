@@ -375,6 +375,10 @@ import {
   Viewport
 } from './browser/browser-params'
 import {
+  BrowserPasswordLogin,
+  BrowserPasswordLogins
+} from './browser/browser-password-login-params'
+import {
   DownloadCopyStream,
   FileChooserAnswer,
   PagePromptAnswer,
@@ -1607,6 +1611,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.network': LimitParam,
   'browser.openUrl': BrowserOpenUrlParams,
   'browser.pagePromptAnswer': PagePromptAnswer,
+  'browser.passwordLogin': BrowserPasswordLogin,
+  'browser.passwordLogins': BrowserPasswordLogins,
   'browser.pdf': BrowserTarget,
   'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,
