@@ -1,5 +1,4 @@
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { mergeCapturedLeafState } from './merge-captured-leaf-state'
@@ -16,7 +15,18 @@ const MAX_BUFFER_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
 // Saved layouts replay as bare ANSI into a pane of any width, so they must not repaint cells.
 const SAVED_LAYOUT_CURSOR_OPTIONS = { repaintPendingWrap: false }
 
-type ShutdownPane = Pick<ManagedPane, 'id' | 'leafId' | 'terminal' | 'serializeAddon'>
+type ShutdownTerminal = Parameters<typeof flushTerminalOutput>[0] &
+  Parameters<typeof serializeWithAbsoluteCursor>[1] & {
+    options: { scrollback?: number }
+    buffer: { normal: { length: number } }
+  }
+
+type ShutdownPane = {
+  id: number
+  leafId: string
+  terminal: ShutdownTerminal
+  serializeAddon: Parameters<typeof serializeWithAbsoluteCursor>[0]
+}
 
 type ShutdownPaneManager = {
   getPanes(): ShutdownPane[]
@@ -81,7 +91,7 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   const seeded = maxRows > SCROLLBACK_SEED_MIN_ROWS
   const first = serializeTail(seeded ? SCROLLBACK_SEED_ROWS : scrollback)
   const firstFits = fitsSessionScrollbackByteLimit(first)
-  if (!seeded && (firstFits || scrollback <= 1)) {
+  if (!seeded && firstFits) {
     return first
   }
   let best: string | null = null
@@ -101,6 +111,7 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
     consecutiveOvers = 1
   }
   let probes = 0
+  let postFitProbes = 0
   for (;;) {
     let rows: number
     if (overRows === null) {
@@ -122,7 +133,8 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
     } else {
       if (
         best !== null &&
-        (fitBytes >= SCROLLBACK_TIGHT_FIT_BYTES || probes >= MAX_SCROLLBACK_FIT_PROBES)
+        (fitBytes >= SCROLLBACK_TIGHT_FIT_BYTES ||
+          (probes >= MAX_SCROLLBACK_FIT_PROBES && postFitProbes >= 1))
       ) {
         break
       }
@@ -132,6 +144,9 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
       if (best === null) {
         // Secant fits uniform density in one probe; the midpoint floor stops creeping on dense tails above sparse history.
         target = consecutiveOvers === 1 ? fromOver : Math.min(fromOver, midpoint)
+      } else if (postFitProbes === 0 && probes >= MAX_SCROLLBACK_FIT_PROBES) {
+        // One refinement from the dense-tail fit recovers retention after pre-fit halving undershot the cap.
+        target = estimateRows(fitRows, fitBytes, SCROLLBACK_FIT_TARGET_BYTES)
       } else if (consecutiveOvers === 1 && fromOver > midpoint) {
         // A barely-over attempt is a closer anchor than a fit far below the cap.
         target = fromOver
@@ -143,6 +158,9 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
         break
       }
       probes += 1
+      if (best !== null) {
+        postFitProbes += 1
+      }
     }
     const attempt = serializeTail(rows)
     if (fitsSessionScrollbackByteLimit(attempt)) {

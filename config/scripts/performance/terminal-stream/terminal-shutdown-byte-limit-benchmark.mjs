@@ -389,8 +389,17 @@ for (const [rows, unicode, paneCount, scrollback] of [
         assertEquivalentBuffers(
           { layout: candidate },
           { layout: baseline, trimmedLeafIds },
-          // Every tail ends with the same viewport rows and cursor restore.
-          (id, buffer) => baseline.buffersByLeafId[id].endsWith(buffer.slice(-256))
+          // Both arms must be whole-row suffixes of each other (including cursor restore).
+          (id, buffer) => {
+            const expected = baseline.buffersByLeafId[id]
+            const [longer, shorter] =
+              expected.length >= buffer.length ? [expected, buffer] : [buffer, expected]
+            return (
+              longer.endsWith(shorter) &&
+              (longer.length === shorter.length ||
+                longer.slice(0, longer.length - shorter.length).endsWith('\r\n'))
+            )
+          }
         )
     )
   } finally {

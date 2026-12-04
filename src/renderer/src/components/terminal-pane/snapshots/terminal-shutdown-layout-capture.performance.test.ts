@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/headless'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { captureTerminalShutdownLayout } from './terminal-shutdown-layout-capture'
 
-// Guards the cold-park capture stall: parking a remote tab serialized each pane's whole scrollback five times on the renderer main thread to keep a 512 KB tail.
+// Guards PR #56606: parking a remote tab serialized each pane's whole scrollback five times on the renderer main thread to keep a 512 KB tail.
 vi.mock('@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler', () => ({
   flushTerminalOutput: () => {}
 }))
@@ -43,9 +43,7 @@ async function captureScrollbackRequests(
   }
   const pane = { id: 1, leafId: LEAF_ID, terminal, serializeAddon }
   const layout = captureTerminalShutdownLayout({
-    manager: { getPanes: () => [pane] } as unknown as Parameters<
-      typeof captureTerminalShutdownLayout
-    >[0]['manager'],
+    manager: { getPanes: () => [pane] },
     paneTransports: new Map(),
     existingLayout: {
       root: { type: 'leaf', leafId: LEAF_ID },

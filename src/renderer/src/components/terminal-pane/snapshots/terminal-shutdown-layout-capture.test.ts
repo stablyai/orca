@@ -48,9 +48,7 @@ async function captureBuffer(
   await new Promise<void>((resolve) => terminal.write(lines.join('\r\n'), resolve))
   const pane = { id: 1, leafId: LEAF_ID, terminal, serializeAddon }
   const layout = captureTerminalShutdownLayout({
-    manager: { getPanes: () => [pane] } as unknown as Parameters<
-      typeof captureTerminalShutdownLayout
-    >[0]['manager'],
+    manager: { getPanes: () => [pane] },
     paneTransports: new Map(),
     existingLayout: {
       root: { type: 'leaf', leafId: LEAF_ID },
@@ -150,6 +148,23 @@ describe('captureTerminalShutdownLayout scrollback byte cap', () => {
     )
 
     expect(oldestKeptRow(buffer, 20_039)).toBeLessThan(14_000)
+    expect(utf8Bytes(buffer)).toBeLessThanOrEqual(SESSION_BUFFER_BYTE_CAP)
+  })
+
+  it('trims a dense tail above deep sparse history to whole rows close to the cap', async () => {
+    const denseRow = labelled(
+      '\x1b[38;2;200;100;50mA\x1b[38;2;50;100;200mB\x1b[38;2;10;200;10mC'.repeat(24)
+    )
+    const buffer = await captureBuffer(
+      [
+        [15_500, blank],
+        [540, denseRow]
+      ],
+      { scrollback: 16_000 }
+    )
+
+    expect(oldestKeptRow(buffer, 16_039)).toBeGreaterThan(15_500)
+    expect(utf8Bytes(buffer)).toBeGreaterThan(450_000)
     expect(utf8Bytes(buffer)).toBeLessThanOrEqual(SESSION_BUFFER_BYTE_CAP)
   })
 
