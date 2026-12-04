@@ -59,6 +59,17 @@ export function pluginGitRemoteHeadArgs(url: string): string[] {
   return ['ls-remote', '--', url, 'HEAD']
 }
 
+/** Resolves one branch, tag, full ref, or HEAD without downloading objects. */
+export function pluginGitResolveRefArgs(url: string, ref: string): string[] {
+  if (!ref) {
+    return pluginGitRemoteHeadArgs(url)
+  }
+  if (ref.startsWith('refs/')) {
+    return ['ls-remote', '--', url, ref, `${ref}^{}`]
+  }
+  return ['ls-remote', '--', url, `refs/heads/${ref}`, `refs/tags/${ref}`, `refs/tags/${ref}^{}`]
+}
+
 /** Prints the URL after insteadOf rewrites, without contacting the remote. */
 export function pluginGitResolveUrlArgs(url: string): string[] {
   return ['ls-remote', '--get-url', '--', url]
