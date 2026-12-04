@@ -13,6 +13,7 @@ import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
 import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
+import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 import {
   useMobileSessionTabSummaries,
   usePublishTabSummaries,
@@ -33,13 +34,11 @@ import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persist
 /** One 52 pt bar: back, the open tab (the workspace under it), ⋯ (a bot's Items), and the tab count that opens the sidebar. */
 export function MobileSessionHeader({
   controller,
-  homeChatId,
   summaries,
   sidebar,
   connectionIssue
 }: {
   controller: MobileSessionController
-  homeChatId: string | null
   summaries: MobileSessionTabSummaryChannel
   sidebar: MobileSessionSidebar
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
@@ -95,12 +94,13 @@ export function MobileSessionHeader({
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
   // The clock only re-reads agent states; with no tabs there is nothing to age.
   const now = useNow(60_000, controller.visibleTabs.length > 0)
-  const tabs = useMobileSessionTabSummaries(controller, homeChatId, now)
+  const tabs = useMobileSessionTabSummaries(controller, routeBot?.bot ?? null, now)
   usePublishTabSummaries(summaries, tabs)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
+  const swipe = useMobileSessionTabSwipe(tabs, activeSessionTabId, controller.switchSessionTab)
   // On the web a drag's release also clicks the bar control it ended over; that click is the drag's.
   const press = (action: () => void) => () => {
-    if (!sidebar.tapIsDragEnd()) {
+    if (!swipe.tapIsDragEnd()) {
       action()
     }
   }
@@ -115,7 +115,7 @@ export function MobileSessionHeader({
         <NavBarButton
           accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
           icon={PanelLeftOpen}
-          onPress={revealSidebar}
+          onPress={press(revealSidebar)}
         />
       ) : null}
       <NavBarButton
@@ -139,7 +139,8 @@ export function MobileSessionHeader({
       }
       onPress={press(openMenu)}
       showConnectionRetry={showConnectionRetry}
-      onRetry={retry}
+      onRetry={press(retry)}
+      swipe={swipe}
     />
   ) : (
     <MobileSessionTitleBlock
@@ -149,7 +150,7 @@ export function MobileSessionHeader({
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={workspace}
       showConnectionRetry={showConnectionRetry}
-      onRetry={retry}
+      onRetry={press(retry)}
     />
   )
   function retry() {
@@ -194,8 +195,7 @@ export function MobileSessionHeader({
   )
   return (
     <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
-      {/* Dragging the bar left opens the sidebar; nothing else in it moves sideways. */}
-      <GestureDetector gesture={sidebar.barDrag} touchAction="pan-y">
+      <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
         <View ref={keepsKeyboard}>
           <SafeAreaView
             style={[

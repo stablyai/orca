@@ -60,3 +60,17 @@ describe('parseBrowserPasswordCsv RFC 4180', () => {
     expect(result.error).toBeUndefined()
   })
 })
+
+describe('parseBrowserPasswordCsv login name', () => {
+  it('uses the Proton Pass email only in rows without a username', () => {
+    const result = parseBrowserPasswordCsv(
+      'type,name,url,autofillUrls,email,username,password,note,totp,createTime,modifyTime,vault\nlogin,A,https://a.test/,,alice@p.test,,pw1,,,1,1,Personal\nlogin,B,https://a.test/,,bob@p.test,,pw2,,,1,1,Personal\nlogin,C,https://a.test/,,carol@p.test,carol,pw3,,,1,1,Personal\nlogin,D,https://a.test/,,,dave,pw4,,,1,1,Personal'
+    )
+    expect(result.rows.map(({ username, password }) => [username, password])).toEqual([
+      ['alice@p.test', 'pw1'],
+      ['bob@p.test', 'pw2'],
+      ['carol', 'pw3'],
+      ['dave', 'pw4']
+    ])
+  })
+})

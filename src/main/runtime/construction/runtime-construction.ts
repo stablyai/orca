@@ -1,4 +1,8 @@
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  isTeammateViewDevice,
+  viewerDeviceOfView
+} from '../../bots/team-share/teammate-view-caller'
 import { collectLocalSavedStructuredAgentSessionIds } from '../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type {
   RuntimeConstructionBindings as Bindings,
@@ -234,13 +238,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
       showRepo: (selector) => this.showRepo(selector),
       showManagedWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId)
     })
-    const persistedClientTabSelections = store?.getMobileClientTabSelections?.()
-    if (persistedClientTabSelections) {
-      this.clientSessionTabSelections.hydrate(persistedClientTabSelections)
-    }
-    this.clientSessionTabSelections.setPersistListener((state) => {
-      this.store?.setMobileClientTabSelections?.(state)
-    })
+    this.wireSessionTabLists(store?.getMobileClientTabSelections?.())
     this.orchestrationEnvironmentTransport = deps?.orchestrationEnvironmentTransport ?? null
     this.workspaceSleepPlatform = deps?.workspaceSleepPlatform ?? null
     this.orchestrationFederation = new LazyRuntimeOrchestrationFederation(
@@ -264,6 +262,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.getAgentProviderSessionRowsForPaneFn = deps?.getAgentProviderSessionRowsForPane ?? null
     this.getAcceptedAgentReply = deps?.getAcceptedAgentReply ?? (() => undefined)
     this.subscribeAgentStatusRowChanges = deps?.subscribeAgentStatusRowChanges ?? (() => () => {})
+    this.subscribeAgentStatusRowChanges(() => this.agentProjections.orchestrationReply.invalidate())
     this.attestAgentHookCompatibilityAuthorityFn =
       deps?.attestAgentHookCompatibilityAuthority ?? null
     this.retireAgentHookCompatibilityAuthorityFn =
@@ -275,7 +274,12 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.forgetHookAgentExitFn = deps?.forgetHookAgentExit ?? null
     this.dropAgentStatusForRemovedWorktreeFn = deps?.dropAgentStatusForRemovedWorktree ?? null
     this.canRecoverPersistentLocalPtysFn = deps?.canRecoverPersistentLocalPtys ?? (() => true)
-    this.getPairedDeviceNameFn = deps?.getPairedDeviceName ?? (() => null)
+    const pairedDeviceName = deps?.getPairedDeviceName ?? (() => null)
+    // The owner's view of a teammate's workspace is a device on this computer, named as it is.
+    this.getPairedDeviceNameFn = (pairedDeviceId) =>
+      isTeammateViewDevice(pairedDeviceId) && !viewerDeviceOfView(pairedDeviceId)
+        ? this.machineName.read()
+        : pairedDeviceName(pairedDeviceId)
     this.getPairedDeviceAccountFn = deps?.getPairedDeviceAccount ?? (() => null)
     // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL/folder AiVault sources.
     configureRuntimeAiVaultSessionSources(store, deps?.getAdditionalAiVaultCodexHomePaths)

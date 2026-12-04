@@ -1,5 +1,6 @@
 // Open conversations with queued sends always need delivery; opening also wakes leftover recovery.
 
+import { pickStillResolving } from './structured-agent-session-queued-pause'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -146,8 +147,15 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     startProviderChild: input.startProviderChild,
     stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
     retireOutgrownChild,
-    commitPendingProviderSwitch: (sessionId) =>
-      commitPendingProviderSwitch(sessionId, { reconcile: true }),
+    // A claimed pick still resolving its account parks delivery like a pending switch; it wakes it.
+    commitPendingProviderSwitch: async (sessionId) => {
+      const session = sessions.get(sessionId)
+      return (
+        (session !== undefined &&
+          (await pickStillResolving(session, () => void loop.wake(sessionId)))) ||
+        commitPendingProviderSwitch(sessionId, { reconcile: true })
+      )
+    },
     clearProviderHandoff,
     immediatePermission: (sessionId) => {
       const record = deps.store.getRecord(sessionId)
@@ -234,9 +242,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     input.clientDelivery.publishRestored(sessionId)
     keptOpens.adopted(sessionId, session)
     await settleInterruptedStructuredAgentSessionCommands(deps, sessionId, session)
-    await commitPendingProviderSwitch(sessionId)
+    const switched = await commitPendingProviderSwitch(sessionId, { reconcile: true })
     input.clientDelivery.publishRestored(sessionId)
     if (
+      !switched &&
       (await session.journal.reads.input({ kind: 'recoverable-submissions' })).submissions.some(
         isQueuedAgentJournalSubmission
       )

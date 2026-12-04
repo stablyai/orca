@@ -5,6 +5,7 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { SessionParseCacheDatabase } from './session-parse-cache-database'
 import { importLegacySessionParseCacheJson } from './session-parse-cache-legacy-json'
+import { withSessionParseCacheTrace } from './session-parse-cache-trace'
 import {
   pruneOtherSessionParseCacheVersions,
   sessionParseCacheDatabasePath
@@ -82,20 +83,25 @@ export function resetSessionParseCachePersistenceForTests(): void {
 /** Flush queued chunks before exit instead of waiting for debounce. */
 export async function flushSessionParseCachePersist(): Promise<void> {
   clearWriteTimer()
-  while (pendingWrites.size > 0) {
-    const chunk = takeWriteChunk(pendingWrites)
-    openedDatabase()?.write(chunk, Date.now())
-    if (pendingWrites.size > 0) {
-      await yieldToEventLoop()
-    }
+  if (pendingWrites.size === 0 && pendingScopeCwds.size === 0) {
+    return
   }
-  while (pendingScopeCwds.size > 0) {
-    const chunk = takeWriteChunk(pendingScopeCwds)
-    openedDatabase()?.writeScopeCwds(chunk, Date.now())
-    if (pendingScopeCwds.size > 0) {
-      await yieldToEventLoop()
+  await withSessionParseCacheTrace('flush', async () => {
+    while (pendingWrites.size > 0) {
+      const chunk = takeWriteChunk(pendingWrites)
+      openedDatabase()?.write(chunk, Date.now())
+      if (pendingWrites.size > 0) {
+        await yieldToEventLoop()
+      }
     }
-  }
+    while (pendingScopeCwds.size > 0) {
+      const chunk = takeWriteChunk(pendingScopeCwds)
+      openedDatabase()?.writeScopeCwds(chunk, Date.now())
+      if (pendingScopeCwds.size > 0) {
+        await yieldToEventLoop()
+      }
+    }
+  })
 }
 
 function takeWriteChunk<T>(pending: Map<string, T>): [string, T][] {
@@ -120,7 +126,8 @@ function openedDatabase(): SessionParseCacheDatabase | null {
     database = new SessionParseCacheDatabase(path)
     importLegacySessionParseCacheJson(options.filePath, database, Date.now())
     pruneOtherSessionParseCacheVersions(directory, path)
-    void dropRowsForMissingTranscripts(database)
+    const opened = database
+    void withSessionParseCacheTrace('prune', () => dropRowsForMissingTranscripts(opened))
   } catch (error) {
     console.debug('[ai-vault] session parse cache database unavailable', error)
     database = null

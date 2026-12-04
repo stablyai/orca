@@ -1,5 +1,6 @@
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
+import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
 import { NativeChatUsageLimitActionsProvider } from './usage/NativeChatUsageLimitActions'
 import { NativeChatStructuredDockFooter } from './pane/dock/NativeChatStructuredDockFooter'
 import { NativeChatOrcaStopContext } from './messages/notices/native-chat-orca-stop-context'
@@ -30,6 +31,8 @@ import {
 import { useNativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
 import { useStructuredNativeChatPaneCommands } from './pane/actions/use-structured-native-chat-pane-commands'
 import { useNativeChatSurface } from './use-native-chat-surface'
+import { NativeChatHostFindContext } from './viewport/find/native-chat-host-find'
+import { useStructuredNativeChatHostFind } from './viewport/find/use-structured-native-chat-host-find'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from './NativeChatSurface'
 import type { NativeChatStructuredViewProps } from './native-chat-view-types'
 import { useNativeChatInterruptedContinuation } from './usage/NativeChatInterruptedContinue'
@@ -85,7 +88,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   )
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
     useNativeChatSessionSwapState(props.sessionId, controller.epoch, controller.contextClear.clears)
-  const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller.status)
+  const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller)
   const hostOutage = useNativeChatHostOutage(props.target)
   const hostNotice = useNativeChatHostOutageNotice(hostOutage)
   const session = useStructuredChatLiveSession(
@@ -112,9 +115,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     controller.submissions
   )
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
-    pending: controller.pending,
-    submissions: controller.submissions,
-    journalItems: controller.journalItems,
+    ...controller,
     startFailures,
     agentName: agentLabel
   })
@@ -151,8 +152,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const composerShown =
     (prompt === null || promptsUnanswerable) && readFailure?.final !== true && !botServerDown
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
+  const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
-  const install = useNativeChatInstallSlot(activeProps, agentLabel, installLayout)
+  const install = useNativeChatInstallSlot(activeProps, agentLabel, installLayout, sessionActive)
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
@@ -167,6 +169,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
+  const hostFind = useStructuredNativeChatHostFind(props.target, props.sessionId, controller)
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
   const harnessSwitch = useNativeChatHarnessSwitch({
     sessionId: props.sessionId,
@@ -219,6 +222,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     readFailure,
     composerError,
     install,
+    sessionActive,
     hostSendGate,
     hostNotice: botServerDown ? null : hostNotice,
     kickoffSignIn: bot.signInOwed
@@ -259,7 +263,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 <NativeChatContextClearFade
                   clearing={controller.contextClear.clearing && viewState.kind !== 'error'}
                   overlay={
-                    <NativeChatSurfaceFindBar surface={surface} isVisible={props.isVisible} />
+                    <NativeChatHostFindContext value={hostFind}>
+                      <NativeChatSurfaceFindBar surface={surface} isVisible={props.isVisible} />
+                    </NativeChatHostFindContext>
                   }
                 >
                   {viewState.kind !== 'ready' ? (
@@ -297,7 +303,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                 railOutline={controller.railOutline}
                                 isVisible={props.isVisible}
                                 isWorking={controller.isWorking}
-                                runningTurnId={controller.turnId}
                                 expandSignal={false}
                                 workingStartedAt={controller.workingStartedAt}
                                 settledTurns={controller.settledTurns}
@@ -321,7 +326,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
             </NativeChatDockTranscript>
             <NativeChatUsageLimitActionsProvider {...usageProviderProps}>
               {subagents.dock}
-              {subagents.pairedAsks}
+              <NativeChatPairedServerAskStack bot={chatBot} sessionId={props.sessionId} />
               {prompt ? null : (
                 <NativeChatStructuredComposerTabStrips
                   runtimeContext={imageRuntimeContext}

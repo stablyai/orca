@@ -35,6 +35,8 @@ drive the SDK and devices on the host that runs the Orca runtime, including a he
 
 ## Prerequisites
 
+- Mobile Emulator enabled in Settings. While it is disabled, `ORCA emulator devices` and
+  `attach` fail with `emulator_disabled`.
 - `adb` from the Android SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, or the per-OS default
   `%LOCALAPPDATA%\Android\Sdk`, `~/Library/Android/sdk`, `~/Android/Sdk`), or a standalone
   `adb` on `PATH` such as a distro `android-tools` package.

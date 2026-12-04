@@ -1,4 +1,4 @@
-import type { Session, WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import type { ProxySession } from '../../../network/electron-default-proxy-session'
 import {
   applySessionProbeSnapshots,
@@ -6,65 +6,94 @@ import {
   collectGuestProbeTarget,
   collectSessionProbeSnapshots,
   fenceTrackedGuest,
-  fenceTrackedGuests,
   type TrackedGuestState
 } from './local-browser-webrtc-probe-targets'
 import {
+  clearBaselineRecoveryCallback,
   isDirectLocalProfileSession,
   isLocalBrowserProfileSession,
-  probeBaselineAndUrls
+  probeBaselineAndUrls,
+  type ActiveNativeProbe
 } from './local-browser-webrtc-proxy-probe'
+import {
+  advanceSessionGeneration,
+  applyBaselineFailureFence,
+  canAdoptBaselineTimeoutProbe,
+  clearBaselineProxiedState,
+  clearFocusReverifyTimer,
+  fenceAllTrackedGuests,
+  fenceSessionForCooldownReverify,
+  getOrCreateSessionEntry,
+  getTrackedSessionEntries,
+  getTrackedSessionEntry,
+  getTrackedSessionKeys,
+  hasOtherFencedGuest,
+  isActiveEntry,
+  isActiveGuest,
+  pruneEmptySessionEntry,
+  removeTrackedGuestFromSession,
+  type TrackedSessionEntry
+} from './local-browser-webrtc-session-store'
 
-export { isLocalBrowserProfileSession }
+export {
+  fenceSessionForCooldownReverify,
+  getOrCreateSessionEntry,
+  getTrackedSessionEntries,
+  isLocalBrowserProfileSession,
+  removeTrackedGuestFromSession,
+  type TrackedSessionEntry
+}
 
 export const FOCUS_REVERIFY_COOLDOWN_MS = 3_000
 
-export type TrackedSessionEntry = {
-  session: Session
-  guests: Map<WebContents, TrackedGuestState>
-  generation: number
-  probing: boolean
-  reverifyRequested: boolean
-  baselineProxied: boolean
-  lastSessionReverifyAt: number | null
-  focusReverifyTimer: ReturnType<typeof setTimeout> | null
+function scheduleSessionVerification(
+  entry: TrackedSessionEntry,
+  options: { fence: boolean; now?: number }
+): void {
+  clearFocusReverifyTimer(entry)
+  clearBaselineRecoveryCallback(entry.session)
+  const directCandidate = isDirectLocalProfileSession(entry.session)
+  if (options.fence) {
+    fenceAllTrackedGuests(entry)
+  }
+  if (!isActiveEntry(entry)) {
+    return
+  }
+  advanceSessionGeneration(entry)
+  if (options.now !== undefined) {
+    entry.lastSessionReverifyAt = options.now
+  }
+  entry.reverifyRequested = directCandidate
+  entry.reverifyFencedOnly = !options.fence && !entry.probing
+  if (directCandidate && !entry.probing) {
+    void runSessionProxyVerification(entry)
+  }
 }
 
-const trackedGuestsBySession = new Map<ProxySession, TrackedSessionEntry>()
-
-function isActiveEntry(entry: TrackedSessionEntry): boolean {
-  return trackedGuestsBySession.get(entry.session) === entry
+function clearAndRecoverBaselineFence(
+  entry: TrackedSessionEntry,
+  guest: WebContents,
+  stillDirect: boolean,
+  isSessionStale: () => boolean
+): boolean {
+  if (!stillDirect || isSessionStale() || !entry.baselineProxied) {
+    return false
+  }
+  clearBaselineProxiedState(entry)
+  clearBaselineRecoveryCallback(entry.session)
+  if (hasOtherFencedGuest(entry, guest)) {
+    scheduleSessionVerification(entry, { fence: false, now: performance.now() })
+    return true
+  }
+  return false
 }
 
-function isActiveGuest(
+function canContinueGuestLoop(
   entry: TrackedSessionEntry,
   guest: WebContents,
   state: TrackedGuestState
 ): boolean {
-  return isActiveEntry(entry) && entry.guests.get(guest) === state && !guest.isDestroyed()
-}
-
-function clearFocusReverifyTimer(entry: TrackedSessionEntry): void {
-  if (entry.focusReverifyTimer !== null) {
-    clearTimeout(entry.focusReverifyTimer)
-    entry.focusReverifyTimer = null
-  }
-}
-
-export function pruneEmptySessionEntry(entry: TrackedSessionEntry): boolean {
-  if (entry.guests.size > 0) {
-    return false
-  }
-  clearFocusReverifyTimer(entry)
-  if (isActiveEntry(entry)) {
-    trackedGuestsBySession.delete(entry.session)
-  }
-  return true
-}
-
-function fenceAllTrackedGuests(entry: TrackedSessionEntry): void {
-  fenceTrackedGuests(entry.guests)
-  pruneEmptySessionEntry(entry)
+  return state.reverifyRequested && !entry.probing && isActiveGuest(entry, guest, state)
 }
 
 async function runGuestProxyVerification(
@@ -78,17 +107,17 @@ async function runGuestProxyVerification(
       state.reverifyRequested = false
       const checkBaseline = state.baselineCheckRequested
       state.baselineCheckRequested = false
-      const valid =
-        isActiveGuest(entry, guest, state) &&
-        !entry.probing &&
-        isDirectLocalProfileSession(entry.session)
-      if (!valid) {
+      if (
+        !isActiveGuest(entry, guest, state) ||
+        entry.probing ||
+        !isDirectLocalProfileSession(entry.session)
+      ) {
         if (!guest.isDestroyed()) {
           fenceTrackedGuest(guest, state)
         }
         return
       }
-      const sessionGen = entry.generation
+      let sessionGen = entry.generation
       const guestGen = state.probeGeneration
       const isSessionStale = (): boolean =>
         !isActiveEntry(entry) || entry.probing || entry.generation !== sessionGen
@@ -96,6 +125,13 @@ async function runGuestProxyVerification(
         isSessionStale() ||
         !isActiveGuest(entry, guest, state) ||
         state.probeGeneration !== guestGen
+      const adoptBaselineDirect = (probe: ActiveNativeProbe): number | null => {
+        if (!canAdoptBaselineTimeoutProbe(entry, probe)) {
+          return null
+        }
+        sessionGen = entry.generation
+        return sessionGen
+      }
 
       const target = collectGuestProbeTarget(guest, state)
       if (!target) {
@@ -109,48 +145,46 @@ async function runGuestProxyVerification(
         target ? target.urls : [],
         sessionGen,
         isSessionStale,
-        target ? isGuestStale : isSessionStale
+        target ? isGuestStale : isSessionStale,
+        adoptBaselineDirect
       )
-      if (outcome === 'baseline-proxied') {
+      if (outcome.kind === 'baseline-proxied' || outcome.kind === 'baseline-timeout') {
         if (!isSessionStale()) {
-          // OS proxy turned on mid-session: fence every tracked guest in the session immediately.
-          entry.generation += 1
-          entry.baselineProxied = true
-          fenceAllTrackedGuests(entry)
+          applyBaselineFailureFence(
+            entry,
+            outcome.kind,
+            true,
+            outcome.kind === 'baseline-timeout' ? outcome.probe : null,
+            () => requestSessionReverification(entry.session)
+          )
+        } else if (!guest.isDestroyed()) {
+          fenceTrackedGuest(guest, state)
         }
         return
       }
-      if (outcome === 'baseline-timeout') {
-        // Transient timeout on one guest probe fails that guest closed without dropping direct siblings.
-        if (!guest.isDestroyed()) {
-          fenceTrackedGuest(guest, state)
-        }
-        continue
-      }
-      if (outcome === 'stale') {
-        if (state.reverifyRequested && !entry.probing && isActiveGuest(entry, guest, state)) {
+      if (outcome.kind === 'stale') {
+        if (canContinueGuestLoop(entry, guest, state)) {
           continue
         }
         return
       }
       const stillDirect = isDirectLocalProfileSession(entry.session)
-      if (stillDirect && entry.baselineProxied) {
-        entry.baselineProxied = false
-        if (entry.guests.size > 1) {
-          requestSessionReverification(entry.session)
-          return
-        }
-      }
-      if (!target || isGuestStale()) {
+      if (outcome.kind === 'baseline-direct-stale' || !target || isGuestStale()) {
         if (!guest.isDestroyed()) {
           fenceTrackedGuest(guest, state)
         }
-        if (state.reverifyRequested && !entry.probing && isActiveGuest(entry, guest, state)) {
+        if (clearAndRecoverBaselineFence(entry, guest, stillDirect, isSessionStale)) {
+          return
+        }
+        if (canContinueGuestLoop(entry, guest, state)) {
           continue
         }
         return
       }
-      applyVerifiedGuestTarget(guest, state, target, outcome, stillDirect)
+      applyVerifiedGuestTarget(guest, state, target, outcome.results, stillDirect)
+      if (clearAndRecoverBaselineFence(entry, guest, stillDirect, isSessionStale)) {
+        return
+      }
     } while (state.reverifyRequested)
   } finally {
     state.probing = false
@@ -161,27 +195,31 @@ async function runSessionProxyVerification(entry: TrackedSessionEntry): Promise<
   entry.probing = true
   try {
     do {
+      const fencedOnly = entry.reverifyFencedOnly
       entry.reverifyRequested = false
+      entry.reverifyFencedOnly = false
+      clearFocusReverifyTimer(entry)
+      if (!isActiveEntry(entry)) {
+        return
+      }
+      clearBaselineRecoveryCallback(entry.session)
       entry.lastSessionReverifyAt = performance.now()
-      if (
-        !isActiveEntry(entry) ||
-        entry.guests.size === 0 ||
-        !isDirectLocalProfileSession(entry.session)
-      ) {
-        entry.baselineProxied = false
+      if (entry.guests.size === 0 || !isDirectLocalProfileSession(entry.session)) {
+        clearBaselineProxiedState(entry)
         fenceAllTrackedGuests(entry)
         return
       }
       const capturedGeneration = entry.generation
       const isStale = (): boolean =>
         !isActiveEntry(entry) || entry.generation !== capturedGeneration
-
-      const { snapshots, uniqueUrls } = collectSessionProbeSnapshots(entry.guests)
+      const { snapshots, uniqueUrls } = collectSessionProbeSnapshots(entry.guests, fencedOnly)
       if (pruneEmptySessionEntry(entry)) {
         return
       }
       if (uniqueUrls.size === 0) {
-        fenceAllTrackedGuests(entry)
+        if (!fencedOnly) {
+          fenceAllTrackedGuests(entry)
+        }
         continue
       }
       const outcome = await probeBaselineAndUrls(
@@ -190,23 +228,29 @@ async function runSessionProxyVerification(entry: TrackedSessionEntry): Promise<
         capturedGeneration,
         isStale
       )
-      if (outcome === 'stale' || isStale()) {
+      if (outcome.kind === 'stale' || outcome.kind === 'baseline-direct-stale' || isStale()) {
         if (!isActiveEntry(entry)) {
           return
         }
         continue
       }
-      if (outcome === 'baseline-proxied' || outcome === 'baseline-timeout') {
-        entry.baselineProxied = true
-        fenceAllTrackedGuests(entry)
+      if (outcome.kind === 'baseline-proxied' || outcome.kind === 'baseline-timeout') {
+        applyBaselineFailureFence(
+          entry,
+          outcome.kind,
+          !entry.reverifyRequested,
+          outcome.kind === 'baseline-timeout' ? outcome.probe : null,
+          () => requestSessionReverification(entry.session)
+        )
         continue
       }
-      entry.baselineProxied = false
+      clearBaselineProxiedState(entry)
       applySessionProbeSnapshots(
         entry.guests,
         snapshots,
-        outcome,
-        isDirectLocalProfileSession(entry.session)
+        outcome.results,
+        isDirectLocalProfileSession(entry.session),
+        fencedOnly
       )
     } while (!pruneEmptySessionEntry(entry) && entry.reverifyRequested)
   } finally {
@@ -221,48 +265,10 @@ async function runSessionProxyVerification(entry: TrackedSessionEntry): Promise<
   }
 }
 
-export function getOrCreateSessionEntry(guestSession: Session): TrackedSessionEntry {
-  let entry = trackedGuestsBySession.get(guestSession)
-  if (!entry) {
-    entry = {
-      session: guestSession,
-      guests: new Map(),
-      generation: 0,
-      probing: false,
-      reverifyRequested: false,
-      baselineProxied: false,
-      lastSessionReverifyAt: null,
-      focusReverifyTimer: null
-    }
-    trackedGuestsBySession.set(guestSession, entry)
-  }
-  return entry
-}
-
-export function removeTrackedGuestFromSession(guestSession: Session, guest: WebContents): void {
-  const current = trackedGuestsBySession.get(guestSession)
-  if (current) {
-    current.guests.delete(guest)
-    pruneEmptySessionEntry(current)
-  }
-}
-
 export function requestSessionReverification(proxySession: ProxySession): void {
-  const entry = trackedGuestsBySession.get(proxySession)
-  if (!entry) {
-    return
-  }
-  clearFocusReverifyTimer(entry)
-  const directCandidate = isDirectLocalProfileSession(entry.session)
-  fenceAllTrackedGuests(entry)
-  if (!isActiveEntry(entry)) {
-    return
-  }
-  entry.generation += 1
-  entry.lastSessionReverifyAt = performance.now()
-  entry.reverifyRequested = directCandidate
-  if (directCandidate && !entry.probing) {
-    void runSessionProxyVerification(entry)
+  const entry = getTrackedSessionEntry(proxySession)
+  if (entry) {
+    scheduleSessionVerification(entry, { fence: true, now: performance.now() })
   }
 }
 
@@ -271,7 +277,7 @@ export function requestGuestReverification(
   guest: WebContents,
   options?: { checkBaseline?: boolean }
 ): void {
-  const entry = trackedGuestsBySession.get(proxySession)
+  const entry = getTrackedSessionEntry(proxySession)
   const state = entry?.guests.get(guest)
   if (!entry || !state || guest.isDestroyed()) {
     return
@@ -289,13 +295,9 @@ export function requestGuestReverification(
 }
 
 export function reverifyAllTrackedSessions(): void {
-  for (const proxySession of trackedGuestsBySession.keys()) {
+  for (const proxySession of getTrackedSessionKeys()) {
     requestSessionReverification(proxySession)
   }
-}
-
-export function getTrackedSessionEntries(): IterableIterator<TrackedSessionEntry> {
-  return trackedGuestsBySession.values()
 }
 
 export function reverifyOrInvalidateSessionEntry(entry: TrackedSessionEntry, now?: number): void {
@@ -303,12 +305,7 @@ export function reverifyOrInvalidateSessionEntry(entry: TrackedSessionEntry, now
     return
   }
   if (entry.probing) {
-    clearFocusReverifyTimer(entry)
-    entry.generation += 1
-    if (now !== undefined) {
-      entry.lastSessionReverifyAt = now
-    }
-    entry.reverifyRequested = isDirectLocalProfileSession(entry.session)
+    scheduleSessionVerification(entry, { fence: true, now })
     return
   }
   requestSessionReverification(entry.session)

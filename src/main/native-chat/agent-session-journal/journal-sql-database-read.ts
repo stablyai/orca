@@ -35,6 +35,10 @@ import {
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
 import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
+import {
+  prepareOversizedStoredOutputRow,
+  type JournalStoredOutputPreparedRow
+} from './journal-stored-output-oversized'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
@@ -61,6 +65,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'message-chats'; messageId: string }
   | { kind: 'retired-heads'; after: string | null; through: string | null }
   | { kind: 'attachment-claims'; after: number }
+  | { kind: 'attachment-sessions'; uploadId: string }
   | { kind: 'attachment-sweeps'; after: string | null }
   | { kind: 'legacy-compares'; after: string | null }
   | { kind: 'legacy-absorbed' }
@@ -74,6 +79,7 @@ export type JournalSqlDatabaseRead =
       conversation: { source: string; externalId: string }
       turnStartedAt: number
     }
+  | { kind: 'stored-output-prepare-oversized'; rowid: number }
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
@@ -92,10 +98,12 @@ export type JournalSqlDatabaseReadResult =
       claims: { rowid: number; uploadId: string; sessionId: string }[]
     }
   | { kind: 'attachment-sweeps'; uploadIds: string[] }
+  | { kind: 'attachment-sessions'; sessionIds: string[] }
   | { kind: 'forgotten-chats'; sessionIds: string[] }
   | { kind: 'deleted-chats'; chats: DeletedChat[] }
   | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }
   | { kind: 'connector-reply-unsent'; unsent: boolean }
+  | JournalStoredOutputPreparedRow
 
 /** Profile metadata has no chat projection prerequisite; all reads still share one WAL snapshot. */
 export function readJournalSqlDatabase(
@@ -236,6 +244,14 @@ function read(
             sessionId: String(row.session_id)
           }))
       }
+    case 'attachment-sessions':
+      return {
+        kind: 'attachment-sessions',
+        sessionIds: db
+          .prepare('SELECT session_id FROM agent_session_attachment_claims WHERE upload_id=?')
+          .all(operation.uploadId)
+          .map((row) => String(row.session_id))
+      }
     case 'attachment-sweeps': {
       const rows =
         operation.after === null
@@ -262,6 +278,8 @@ function read(
       return { kind: 'deleted-chats', chats: readDeletedChats(db) }
     case 'message-chats':
       return { kind: 'message-chats', sessionIds: readMessageChats(db, operation.messageId) }
+    case 'stored-output-prepare-oversized':
+      return prepareOversizedStoredOutputRow(db, operation.rowid)
   }
 }
 

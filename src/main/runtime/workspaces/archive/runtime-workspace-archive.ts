@@ -64,8 +64,9 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
       } = await import('./workspace-archive-checkout')
       const { hostId } = await resolveArchivableCheckout(store, target, requiredHostId)
       let warning: string | undefined
+      let replacementCheckoutAtPath = false
       try {
-        ;({ warning } = await this.removeManagedWorktree(`id:${target.id}`, {
+        const removal = await this.removeManagedWorktree(`id:${target.id}`, {
           archive: {
             markArchived: (worktree) =>
               markWorktreeCheckoutArchived(store, target.id, hostId, worktree)
@@ -74,9 +75,18 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
           deleteBranch: false,
           waitForBackgroundRemoval: true,
           ...(options.hostId ? { hostId: options.hostId } : {})
-        }))
+        })
+        if (removal.replacementCheckoutAtPath) {
+          replacementCheckoutAtPath = true
+          throw new Error(
+            'A replacement checkout appeared at this path, so the workspace was not archived.'
+          )
+        }
+        warning = removal.warning
       } catch (error) {
-        await unmarkArchiveIfCheckoutRemains(store, target, hostId)
+        await unmarkArchiveIfCheckoutRemains(store, target, hostId, {
+          checkoutKnownPresent: replacementCheckoutAtPath
+        })
         throw error
       }
       const archived = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout
