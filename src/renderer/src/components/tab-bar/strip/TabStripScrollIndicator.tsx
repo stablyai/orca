@@ -52,6 +52,14 @@ export function TabStripScrollIndicator({
   }, [hasOverflow, scrollContainerRef, subscribeToStripResize])
 
   useEffect(() => {
+    if (!hasOverflow) {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current)
+        scrollTimeoutRef.current = null
+      }
+      setIsScrolling(false)
+      return
+    }
     const scrollContainer = scrollContainerRef?.current
     if (!scrollContainer) {
       return
@@ -62,6 +70,7 @@ export function TabStripScrollIndicator({
         clearTimeout(scrollTimeoutRef.current)
       }
       scrollTimeoutRef.current = setTimeout(() => {
+        scrollTimeoutRef.current = null
         setIsScrolling(false)
       }, 800)
     }
@@ -70,9 +79,10 @@ export function TabStripScrollIndicator({
       scrollContainer.removeEventListener('scroll', handleScroll)
       if (scrollTimeoutRef.current) {
         clearTimeout(scrollTimeoutRef.current)
+        scrollTimeoutRef.current = null
       }
     }
-  }, [scrollContainerRef])
+  }, [hasOverflow, scrollContainerRef])
 
   useEffect(() => {
     return () => {

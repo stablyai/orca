@@ -4,6 +4,7 @@ import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/ident
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function createNewTerminalTab(
   activeWorktreeId: string | null,
@@ -54,6 +55,13 @@ export function createNewTerminalTab(
     ...(options?.startupCwd ? { startupCwd: options.startupCwd } : {}),
     ...(options?.command ? { pendingStartup: { command: options.command } } : {})
   })
+  if (
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    !(useAppStore.getState().tabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === tabId)
+  ) {
+    options?.onSettled?.(true)
+    return
+  }
   state.setActiveTabType('terminal', activeWorktreeId)
   // Save visual order with the new terminal last or fallback ordering puts terminals first.
   persistAgentLaunchTabOrder(activeWorktreeId, tabId)

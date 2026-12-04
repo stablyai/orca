@@ -167,6 +167,32 @@ export function buildActiveSurfacePatch(
   }
 }
 
+/** Per-worktree active surface fields alone, leaving global active* untouched for background/floating worktrees. */
+export function buildWorktreeActiveSurfacePatch(
+  state: ActiveSurfaceSourceState,
+  worktreeId: string,
+  preferredGroupId?: string | null
+): Pick<
+  AppState,
+  | 'activeBrowserTabIdByWorktree'
+  | 'activeFileIdByWorktree'
+  | 'activeTabIdByWorktree'
+  | 'activeTabTypeByWorktree'
+> {
+  const {
+    activeBrowserTabIdByWorktree,
+    activeFileIdByWorktree,
+    activeTabIdByWorktree,
+    activeTabTypeByWorktree
+  } = buildActiveSurfacePatch(state, worktreeId, preferredGroupId)
+  return {
+    activeBrowserTabIdByWorktree,
+    activeFileIdByWorktree,
+    activeTabIdByWorktree,
+    activeTabTypeByWorktree
+  }
+}
+
 export function activeSurfacePatchMatchesState(
   state: Pick<
     AppState,

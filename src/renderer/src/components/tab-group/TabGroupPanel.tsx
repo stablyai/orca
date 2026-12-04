@@ -1,9 +1,8 @@
-import { useCallback, useMemo, useState } from 'react'
-import { useDroppable } from '@dnd-kit/core'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
-import { getTabPaneBodyDroppableId } from './drag/useTabDragSplit'
+import { TabGroupBodyDroppable } from './drag/TabGroupBodyDroppable'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { tabGroupBodyAnchorName } from './retained-pane/tab-group-body-anchor'
 import { registerTabGroupBody } from './retained-pane/tab-group-body-geometry'
@@ -119,7 +118,6 @@ export default function TabGroupPanel({
   suppressRightBorder = false,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
-  isTabDragActive = false,
   hoveredTabInsertion = null
 }: {
   groupId: string
@@ -174,18 +172,12 @@ export default function TabGroupPanel({
     whenEmptied()
   }, [groupId, worktreeId])
 
-  const { setNodeRef: setBodyDropRef } = useDroppable({
-    id: getTabPaneBodyDroppableId(groupId),
-    data: {
-      kind: 'pane-body',
-      groupId,
-      worktreeId
-    },
-    disabled: !isTabDragActive
-  })
+  const bodyNodeRef = useRef<HTMLDivElement | null>(null)
+  const setBodyDropRefRef = useRef<((node: HTMLDivElement | null) => void) | null>(null)
   const setBodyRef = useCallback(
     (node: HTMLDivElement | null) => {
-      setBodyDropRef(node)
+      bodyNodeRef.current = node
+      setBodyDropRefRef.current?.(node)
       if (!node) {
         return undefined
       }
@@ -194,10 +186,11 @@ export default function TabGroupPanel({
       return () => {
         unregisterBody()
         stopGridSizeReport()
-        setBodyDropRef(null)
+        bodyNodeRef.current = null
+        setBodyDropRefRef.current?.(null)
       }
     },
-    [groupId, setBodyDropRef]
+    [groupId]
   )
   const attachEditorFileDropOwner = useEditorGroupFileDropOwner({ worktreeId, groupId })
   const backdropActive = useWindowBackdropActive()
@@ -247,6 +240,12 @@ export default function TabGroupPanel({
       )}
 
       {bot?.paused ? <BotPausedBanner bot={bot} /> : null}
+      <TabGroupBodyDroppable
+        groupId={groupId}
+        worktreeId={worktreeId}
+        bodyNodeRef={bodyNodeRef}
+        setBodyDropRefRef={setBodyDropRefRef}
+      />
       <div
         ref={setBodyRef}
         data-tab-group-body-id={groupId}
