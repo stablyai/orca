@@ -47,7 +47,7 @@ function createDecorationStyles(document: Document) {
         .join(' ')
       entries.set(
         name,
-        `.monaco-editor .${name} { color: ${foreground} !important; font-style: ${fontStyle & italic ? 'italic' : 'normal'} !important; font-weight: ${fontStyle & bold ? 'bold' : 'normal'} !important; text-decoration-line: ${decoration || 'none'} !important; }`
+        `.monaco-editor .${name} { color: ${foreground} !important; font-style: ${fontStyle & italic ? 'italic' : 'normal'} !important; font-weight: ${fontStyle & bold ? 'bold' : 'inherit'} !important; text-decoration-line: ${decoration || 'none'} !important; }`
       )
     }
     return name
