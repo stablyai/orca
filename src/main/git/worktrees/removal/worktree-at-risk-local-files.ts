@@ -49,6 +49,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   mainCheckoutPath: string | null
   gitOptions?: GitRuntimeOptions
   deadlineMs?: number
+  extraRegenerablePatterns?: readonly string[]
 }): Promise<WorktreeAtRiskLocalFiles> {
   const parentSignal = args.gitOptions?.signal
   if (parentSignal?.aborted) {
@@ -60,7 +61,13 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     args.worktreePath,
     args.gitOptions ?? {},
     { family: 'status', reason: 'at-risk-files', cache: 'uncached' },
-    () => listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs)
+    () =>
+      listIgnoredPaths(
+        args.worktreePath,
+        args.gitOptions,
+        deadlineMs,
+        args.extraRegenerablePatterns
+      )
   )
   if (args.mainCheckoutPath === null) {
     return summarizeAtRiskPaths(listing.paths, listing.complete)
@@ -94,7 +101,9 @@ export async function readWorktreeAtRiskLocalFiles(args: {
       readEntryVerdict(
         join(args.worktreePath, relativePath),
         join(args.mainCheckoutPath, relativePath),
-        budget
+        budget,
+        relativePath,
+        args.extraRegenerablePatterns
       ),
       deadline
     ])
@@ -113,11 +122,12 @@ export async function readWorktreeAtRiskLocalFiles(args: {
 async function listIgnoredPaths(
   worktreePath: string,
   options: GitRuntimeOptions = {},
-  timeoutMs: number
+  timeoutMs: number,
+  extraRegenerablePatterns?: readonly string[]
 ): Promise<{ paths: string[]; complete: boolean }> {
   const paths: string[] = []
   const addPath = (relativePath: string): boolean => {
-    if (relativePath.length > 0 && !isRegenerablePath(relativePath)) {
+    if (relativePath.length > 0 && !isRegenerablePath(relativePath, extraRegenerablePatterns)) {
       paths.push(relativePath)
     }
     return paths.length >= MAX_LISTED_PATHS
@@ -154,7 +164,9 @@ async function listIgnoredPaths(
 async function readEntryVerdict(
   worktreeEntry: string,
   mainEntry: string,
-  budget: ComparisonBudget
+  budget: ComparisonBudget,
+  relativePath: string,
+  extraRegenerablePatterns?: readonly string[]
 ): Promise<EntryVerdict> {
   if (!spendBudgetEntry(budget)) {
     return 'unknown'
@@ -171,7 +183,13 @@ async function readEntryVerdict(
     return 'saved'
   }
   if (info.isDirectory()) {
-    return readDirectoryVerdict(worktreeEntry, mainEntry, budget)
+    return readDirectoryVerdict(
+      worktreeEntry,
+      mainEntry,
+      budget,
+      relativePath,
+      extraRegenerablePatterns
+    )
   }
   return info.isFile() ? readFileVerdict(worktreeEntry, info.size, mainEntry, budget) : 'saved'
 }
@@ -179,12 +197,23 @@ async function readEntryVerdict(
 async function readDirectoryVerdict(
   worktreeDirectory: string,
   mainDirectory: string,
-  budget: ComparisonBudget
+  budget: ComparisonBudget,
+  relativeDirectory: string,
+  extraRegenerablePatterns?: readonly string[]
 ): Promise<EntryVerdict> {
   try {
     // Streamed so a huge directory costs at most the entry budget (Windows lists it in full).
     for await (const child of await openDirectory(worktreeDirectory)) {
-      if (isRegenerableEntry(child.name, child.isDirectory())) {
+      const childRelativePath = relativeDirectory.endsWith('/')
+        ? `${relativeDirectory}${child.name}`
+        : `${relativeDirectory}/${child.name}`
+      const childPathForMatch = child.isDirectory() ? `${childRelativePath}/` : childRelativePath
+      if (
+        isRegenerableEntry(child.name, child.isDirectory()) ||
+        (extraRegenerablePatterns &&
+          extraRegenerablePatterns.length > 0 &&
+          isRegenerablePath(childPathForMatch, extraRegenerablePatterns))
+      ) {
         if (!spendBudgetEntry(budget)) {
           return 'unknown'
         }
@@ -193,7 +222,9 @@ async function readDirectoryVerdict(
       const verdict = await readEntryVerdict(
         join(worktreeDirectory, child.name),
         join(mainDirectory, child.name),
-        budget
+        budget,
+        childRelativePath,
+        extraRegenerablePatterns
       )
       if (verdict !== 'saved') {
         return verdict

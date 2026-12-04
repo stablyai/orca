@@ -27,6 +27,7 @@ import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 import { keptRunOutcome, workspaceCleanupRowDetails } from './workspace-cleanup-run-summary'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import { readRepoYamlCleanupsAsync } from './workspace-cleanup-bot-evidence-collection'
 
 export type DecidedCleanupWorkspace = {
   workspace: WorkspaceCleanupWorkspace
@@ -115,11 +116,13 @@ export function isWorkspaceCleanupRulesChangeEvent(event: RuntimeClientEvent): b
 }
 
 /** One entry per rule on in a project this process cleans; a new entry means a rule was turned on or changed. */
-export function listEnabledWorkspaceCleanupRules(store: RuntimeStore): Set<string> {
+export async function listEnabledWorkspaceCleanupRules(store: RuntimeStore): Promise<Set<string>> {
   const settings = store.getSettings()
+  const repos = [...listWorkspaceCleanupOwnedRepos(store).values()]
+  const yamlCleanups = await readRepoYamlCleanupsAsync(repos)
   const enabled = new Set<string>()
-  for (const repo of listWorkspaceCleanupOwnedRepos(store).values()) {
-    const { rules } = resolveWorkspaceCleanupPolicy(settings, repo)
+  for (const repo of repos) {
+    const { rules } = resolveWorkspaceCleanupPolicy(settings, repo, yamlCleanups.get(repo.id))
     for (const key of WORKSPACE_CLEANUP_RULE_KEYS) {
       if (rules[key].enabled) {
         // keepWhen decides what counts as local work, so loosening it can make a workspace removable.
@@ -131,10 +134,14 @@ export function listEnabledWorkspaceCleanupRules(store: RuntimeStore): Set<strin
 }
 
 /** True when any owned project has at least one general (non-botWorkspaces) cleanup rule turned on. */
-export function hasEnabledGeneralWorkspaceCleanupRules(store: RuntimeStore): boolean {
+export async function hasEnabledGeneralWorkspaceCleanupRules(
+  store: RuntimeStore
+): Promise<boolean> {
   const settings = store.getSettings()
-  for (const repo of listWorkspaceCleanupOwnedRepos(store).values()) {
-    const { rules } = resolveWorkspaceCleanupPolicy(settings, repo)
+  const repos = [...listWorkspaceCleanupOwnedRepos(store).values()]
+  const yamlCleanups = await readRepoYamlCleanupsAsync(repos)
+  for (const repo of repos) {
+    const { rules } = resolveWorkspaceCleanupPolicy(settings, repo, yamlCleanups.get(repo.id))
     if (hasEnabledGeneralWorkspaceCleanupRule(rules)) {
       return true
     }
@@ -143,10 +150,10 @@ export function hasEnabledGeneralWorkspaceCleanupRules(store: RuntimeStore): boo
 }
 
 /** Suppresses empty startup/hourly receipts on hosts with only default bot cleanup and no matching work. */
-export function shouldRecordWorkspaceCleanupRun(
+export async function shouldRecordWorkspaceCleanupRun(
   store: RuntimeStore,
   run: WorkspaceCleanupRun
-): boolean {
+): Promise<boolean> {
   const isScheduled = run.trigger === 'startup' || run.trigger === 'hourly'
   const onlyUnmatched =
     run.counts.removed === 0 &&
@@ -186,4 +193,19 @@ export function hasNewCleanupEntry(
     }
   }
   return false
+}
+
+export async function refreshCleanupEnabledState(
+  store: RuntimeStore,
+  previousRules: ReadonlySet<string>,
+  nextChatParts: ReadonlySet<string>,
+  previousChatParts: ReadonlySet<string>
+): Promise<{ nextRules: Set<string>; hasNewEntry: boolean }> {
+  const nextRules = await listEnabledWorkspaceCleanupRules(store)
+  return {
+    nextRules,
+    hasNewEntry:
+      hasNewCleanupEntry(nextRules, previousRules) ||
+      hasNewCleanupEntry(nextChatParts, previousChatParts)
+  }
 }

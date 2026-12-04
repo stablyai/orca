@@ -138,11 +138,12 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     // A targeted re-check projects only its worktree; a folder re-check projects once for the group.
     const needsFullListing = Boolean(args.withFolderSiblings || folderKey)
     const scopedWorktreeId = needsFullListing ? undefined : worktreeId
-    const { policies, anyRuleEnabled, anyGeneralRuleEnabled } = resolveWorkspaceCleanupPolicyScope({
-      repos,
-      globalRules,
-      scopedWorktreeId
-    })
+    const { policies, anyRuleEnabled, anyGeneralRuleEnabled } =
+      await resolveWorkspaceCleanupPolicyScope({
+        repos,
+        globalRules,
+        scopedWorktreeId
+      })
     // When general rules are on, backfill before getWorktreePs so active/live blockers reflect post-backfill state.
     if (anyGeneralRuleEnabled) {
       await backfillWorkspaceCleanupPRCache({

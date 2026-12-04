@@ -30,6 +30,7 @@ import {
 import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
+import { loadHooksAsync } from '../../../workspace-hooks/hooks'
 
 // Followers nobody is looking at: a stopped distro must stay stopped for them (E9).
 async function resolveGatedGitTarget(
@@ -115,6 +116,9 @@ export class RuntimeGitStatusCommands {
     return readWorktreeAtRiskLocalFiles({
       worktreePath: target.worktree.path,
       mainCheckoutPath: target.repo?.path ?? null,
+      extraRegenerablePatterns: target.repo?.path
+        ? (await loadHooksAsync(target.repo.path))?.cleanup?.regenerable
+        : undefined,
       gitOptions: { ...localGitOptionsForTarget(target), ...(signal ? { signal } : {}) }
     })
   }

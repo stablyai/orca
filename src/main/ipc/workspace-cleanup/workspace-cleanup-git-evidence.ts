@@ -27,6 +27,7 @@ import {
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
 import { getWorktreeSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   resolveWorkspaceCleanupWorktreeGitRoute,
   type WorkspaceCleanupGitRoute
@@ -261,6 +262,7 @@ async function readCleanupAtRiskLocalFiles(
     return await readWorktreeAtRiskLocalFiles({
       worktreePath: worktree.path,
       mainCheckoutPath: repo.path,
+      extraRegenerablePatterns: (await loadHooksAsync(repo.path))?.cleanup?.regenerable,
       gitOptions: signal ? { signal } : {},
       deadlineMs: WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS
     })

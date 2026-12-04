@@ -22,10 +22,9 @@ import {
 } from './workspace-cleanup-run-history'
 import {
   evaluateWorkspaceCleanupPass,
-  hasNewCleanupEntry,
   isWorkspaceCleanupRulesChangeEvent,
-  listEnabledWorkspaceCleanupRules,
   partitionDecidedWorkspaceCleanups,
+  refreshCleanupEnabledState,
   shouldRecordWorkspaceCleanupRun,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
@@ -89,12 +88,12 @@ export class WorkspaceCleanupRunner {
     if (this.unsubscribe) {
       return
     }
-    this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
     this.chatHistoryParts = this.chatHistory.enabledParts()
+    void this.refreshEnabledRules(false)
     this.unsubscribe = this.deps.runtime.onClientEvent(
       (event) => {
         if (isWorkspaceCleanupRulesChangeEvent(event)) {
-          this.noteRulesChanged()
+          void this.refreshEnabledRules(true)
         }
       },
       // Counting as a consumer would turn on per-chunk terminal output scanning on headless hosts.
@@ -215,16 +214,20 @@ export class WorkspaceCleanupRunner {
     }
   }
 
-  private noteRulesChanged(): void {
-    const previous = this.enabledRules
-    const chatHistoryWasOn = this.chatHistoryParts
-    this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
+  private async refreshEnabledRules(scheduleIfChanged: boolean): Promise<void> {
+    const previousChat = this.chatHistoryParts
     this.chatHistoryParts = this.chatHistory.enabledParts()
-    if (
-      hasNewCleanupEntry(this.enabledRules, previous) ||
-      hasNewCleanupEntry(this.chatHistoryParts, chatHistoryWasOn)
-    ) {
-      this.schedule(SETTINGS_DEBOUNCE_MS, 'settings')
+    const { nextRules, hasNewEntry } = await refreshCleanupEnabledState(
+      this.deps.store,
+      this.enabledRules,
+      this.chatHistoryParts,
+      previousChat
+    )
+    if (this.unsubscribe) {
+      this.enabledRules = nextRules
+      if (scheduleIfChanged && hasNewEntry) {
+        this.schedule(SETTINGS_DEBOUNCE_MS, 'settings')
+      }
     }
   }
 
@@ -250,19 +253,16 @@ export class WorkspaceCleanupRunner {
     readAutomationIndex?: () => BotAutomationIndex,
     gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
   ): Promise<DecidedCleanupWorkspace[]> {
-    return runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
-      evaluateWorkspaceCleanupPass({
-        store: this.deps.store,
-        runtime: this.deps.runtime,
-        historyDirectory: this.deps.historyDirectory,
-        globalRules,
-        now,
-        reviewNow: () => Date.now(),
-        readAutomationIndex,
-        gitEvidenceReuse,
-        signal: this.abort.signal
-      })
-    )
+    const args = {
+      ...this.deps,
+      globalRules,
+      now,
+      reviewNow: () => Date.now(),
+      readAutomationIndex,
+      gitEvidenceReuse,
+      signal: this.abort.signal
+    }
+    return runWithGitCause(RUNNER_GIT_CAUSE, undefined, () => evaluateWorkspaceCleanupPass(args))
   }
 
   private async execute(trigger: WorkspaceCleanupRunTrigger): Promise<WorkspaceCleanupRun> {
@@ -282,20 +282,21 @@ export class WorkspaceCleanupRunner {
       pass.commit(keptIds)
       // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
-      const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
-        removeWorkspacesForCleanup({
-          runtime: this.deps.runtime,
-          store: this.deps.store,
-          globalRules: () => this.globalRules(),
-          removals,
-          now: () => Date.now(),
-          readAutomationIndex: passAutomationIndex.read,
-          signal: this.abort.signal
-        })
-      )
-      for (const { ref, reason, outcome } of removalResults) {
-        rows.push({ ...ref, reason, ...outcome })
+      const removalArgs = {
+        runtime: this.deps.runtime,
+        store: this.deps.store,
+        globalRules: () => this.globalRules(),
+        removals,
+        now: () => Date.now(),
+        readAutomationIndex: passAutomationIndex.read,
+        signal: this.abort.signal
       }
+      const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
+        removeWorkspacesForCleanup(removalArgs)
+      )
+      rows.push(
+        ...removalResults.map(({ ref, reason, outcome }) => ({ ...ref, reason, ...outcome }))
+      )
     } catch (cause) {
       error = errorMessage(cause)
     } finally {
@@ -312,7 +313,7 @@ export class WorkspaceCleanupRunner {
       ...(chatHistory ? { chatHistory } : {}),
       ...(error ? { error } : {})
     })
-    const persist = shouldRecordWorkspaceCleanupRun(this.deps.store, run)
+    const persist = await shouldRecordWorkspaceCleanupRun(this.deps.store, run)
     if (persist) {
       try {
         await appendWorkspaceCleanupRun(this.deps.historyDirectory, run)

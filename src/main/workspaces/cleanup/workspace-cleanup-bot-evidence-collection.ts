@@ -29,21 +29,37 @@ import {
 } from './workspace-cleanup-bot-holds'
 import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import { buildHeldFileWorktreeIds } from './workspace-cleanup-bot-review-holds'
+import { loadHooksAsync } from '../../workspace-hooks/hooks'
+import type { OrcaYamlCleanup } from '../../../shared/workspace-setup/orca-yaml-cleanup'
 
-export function resolveWorkspaceCleanupPolicyScope(args: {
+export async function readRepoYamlCleanupsAsync(
+  repos: Iterable<Repo>
+): Promise<Map<string, OrcaYamlCleanup | undefined>> {
+  const entries = await Promise.all(
+    [...repos].map(async (repo) => [repo.id, (await loadHooksAsync(repo.path))?.cleanup] as const)
+  )
+  return new Map(entries)
+}
+
+export async function resolveWorkspaceCleanupPolicyScope(args: {
   repos: ReadonlyMap<string, Repo>
   globalRules: WorkspaceCleanupRules
   scopedWorktreeId?: string
-}): {
+}): Promise<{
   policies: Map<string, ResolvedWorkspaceCleanupPolicy>
   anyRuleEnabled: boolean
   anyGeneralRuleEnabled: boolean
-} {
+}> {
+  const yamlCleanups = await readRepoYamlCleanupsAsync(args.repos.values())
   const policies = new Map<string, ResolvedWorkspaceCleanupPolicy>()
   for (const repo of args.repos.values()) {
     policies.set(
       repo.id,
-      resolveWorkspaceCleanupPolicy({ workspaceCleanupPolicy: args.globalRules }, repo)
+      resolveWorkspaceCleanupPolicy(
+        { workspaceCleanupPolicy: args.globalRules },
+        repo,
+        yamlCleanups.get(repo.id)
+      )
     )
   }
   const scopedRepoId = args.scopedWorktreeId
