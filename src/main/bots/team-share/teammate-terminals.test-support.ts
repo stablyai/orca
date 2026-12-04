@@ -59,7 +59,7 @@ export async function agentHooks(r: Rig) {
   const detach = r.runtime.attachAgentStatusStore(server)
   return {
     server,
-    report: (row: { paneKey: string; worktreeId: string; state: 'working' | 'done' }) =>
+    report: (row: { paneKey: string; worktreeId: string; state: 'working' | 'waiting' | 'done' }) =>
       server.ingestTerminalStatus({
         paneKey: row.paneKey,
         worktreeId: row.worktreeId,
