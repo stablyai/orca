@@ -589,14 +589,16 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     const secondClose = Promise.withResolvers<{ closed: boolean }>()
     let closeCount = 0
     let detachCount = 0
+    let rebound = false
     const mockChannel = {
+      isBound: () => rebound,
       close: () => (++closeCount === 1 ? firstClose.promise : secondClose.promise),
       detach: async () => {
         detachCount += 1
       }
     }
     const cleanup = new RelayedProviderExitCleanup(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RelayedProviderExitCleanup uses only close and detach.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RelayedProviderExitCleanup uses only close, detach, and isBound.
       mockChannel as unknown as typeof channel,
       'relay-overlap'
     )
@@ -608,6 +610,27 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     expect(detachCount).toBe(0)
     firstClose.resolve({ closed: true })
     await detachPromise
+    expect(detachCount).toBe(0)
+
+    // If a newer attachment binds the relay while close is pending, stale exit cleanup must not detach it.
+    const thirdClose = Promise.withResolvers<{ closed: boolean }>()
+    const staleChannel = {
+      isBound: () => rebound,
+      close: () => thirdClose.promise,
+      detach: async () => {
+        detachCount += 1
+      }
+    }
+    const staleCleanup = new RelayedProviderExitCleanup(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RelayedProviderExitCleanup uses only close, detach, and isBound.
+      staleChannel as unknown as typeof channel,
+      'relay-rebound'
+    )
+    void staleCleanup.close()
+    const staleDetach = staleCleanup.detachIfRetained()
+    rebound = true
+    thirdClose.resolve({ closed: false })
+    await staleDetach
     expect(detachCount).toBe(0)
   })
 

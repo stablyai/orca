@@ -46,7 +46,7 @@ export class RelayedProviderExitCleanup {
         this.closing = null
       }
     }
-    if (!this.removed) {
+    if (!this.removed && !this.channel.isBound?.(this.relayId)) {
       await this.channel.detach?.(this.relayId)?.catch(() => {})
     }
   }

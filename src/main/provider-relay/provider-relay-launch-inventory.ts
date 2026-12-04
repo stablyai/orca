@@ -199,7 +199,7 @@ function instanceListing(client: DaemonClient, instance: string, fresh: boolean)
   const entry: InstanceListing = {
     settledAt: Number.POSITIVE_INFINITY,
     answered: false,
-    reportsOutputEnded: false,
+    reportsOutputEnded: cached?.reportsOutputEnded ?? false,
     listing: Promise.resolve(null),
     kept: null,
     cleaning: false,
