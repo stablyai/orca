@@ -82,6 +82,7 @@ export async function stageQueuedSendPick(
  *  card the queue won't pick up after the running turn. */
 export function queuedSendPickRefusal(
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
+  record: AgentSessionRecord | null,
   row: QueuedMessageRow,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
 ): string | null {
@@ -90,7 +91,7 @@ export function queuedSendPickRefusal(
     return `This device can't use ${agent}. Send this message from a device that can.`
   }
   const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
-  return row.state === 'returned' && busy
+  return row.state === 'returned' && (busy || record?.pendingProviderSwitch !== undefined)
     ? 'Send this message again once the current turn ends.'
     : null
 }
@@ -123,12 +124,16 @@ export function queuedSendOptions(
     : undefined
 }
 
-/** A Send whose hand-off never landed leaves no switch staged for it. */
+/** A Send whose hand-off never landed leaves no switch staged for it; one that committed keeps it. */
 export async function unstageQueuedSendPick(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
   submissionId: string
 ): Promise<void> {
+  const journal = context.sessions.get(sessionId)?.journal
+  if (!journal || (await journal.reads.submission(submissionId))) {
+    return
+  }
   if (
     context.deps.store.getRecord(sessionId)?.pendingProviderSwitch?.forSubmission !== submissionId
   ) {
