@@ -2699,6 +2699,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminais",
       "upToDate": "Atualizado",
+      "alreadyCurrent": "O Orca está atualizado",
       "updateComputerFirst": "Atualize {{computer}} primeiro"
     },
     "updateNotice": {
@@ -3313,7 +3314,9 @@
       "pasteFromClipboard": "Colar da área de transferência",
       "control": "Ctrl",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Só para a próxima tecla",
+      "latchLocked": "Permanece ativo"
     },
     "activeContent": {
       "creatingTab": "Criando…",

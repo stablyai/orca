@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
@@ -40,7 +41,7 @@ import {
 } from './droid-hook-config-files'
 
 function getFactoryDir(): string {
-  return join(homedir(), '.factory')
+  return join(resolveAbsoluteDirOverride(process.env.FACTORY_HOME_OVERRIDE, homedir()), '.factory')
 }
 
 function getManagedScriptFileName(): string {

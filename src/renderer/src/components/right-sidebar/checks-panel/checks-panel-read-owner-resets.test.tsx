@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
-import { act, useEffect, useRef } from 'react'
+import { act, useEffect, useReducer, useRef, type SetStateAction } from 'react'
 import { createRoot } from 'react-dom/client'
-import { fireEvent } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChecksDetailPollingPolicy } from '../../../../../shared/github/checks/checks-detail-polling-policy'
 import { useChecksDetailTimer } from './refresh/use-checks-detail-timer'
@@ -181,6 +181,7 @@ function reviewDataModel(
   fetchPRComments: ReviewDataModel['fetchPRComments'],
   overrides: {
     headSha?: string
+    prNumber?: number
     hostId?: NonNullable<ReviewDataModel['activeWorktree']>['hostId']
   } = {}
 ): ReviewDataModel {
@@ -193,9 +194,9 @@ function reviewDataModel(
     gitLabProjectRefRef,
     isCurrentAsyncResult,
     isPanelVisible: true,
-    pr: { number: 7, headSha: overrides.headSha ?? 'sha-1' },
+    pr: { number: overrides.prNumber ?? 7, headSha: overrides.headSha ?? 'sha-1' },
     prCacheKey: 'cache',
-    prNumber: 7,
+    prNumber: overrides.prNumber ?? 7,
     repo,
     activeWorktree: { id: 'wt', hostId: overrides.hostId ?? 'local' }
   })
@@ -227,9 +228,7 @@ describe('GitHub comments resets', () => {
     const reads = fetchPRComments.mock.calls.length
     set.setComments.mockClear()
     act(() =>
-      root.render(
-        <ReviewDataHost model={reviewDataModel(set, fetchPRComments, { headSha: 'sha-2' })} />
-      )
+      root.render(<ReviewDataHost model={reviewDataModel(set, fetchPRComments, { prNumber: 8 })} />)
     )
     await act(async () => {})
     expect(set.setComments).toHaveBeenNthCalledWith(1, undefined)
@@ -275,6 +274,49 @@ describe('comment draft owner', () => {
     expect(textarea()?.value).toBe('typed for 7')
     show('cache::other::acme/app::8::sha-3', [])
     expect(textarea()).toBeNull()
+  })
+
+  it('keeps a typed reply when a push moves the pull request head', async () => {
+    const fetchPRComments = vi.fn(async () => [
+      { id: 1, author: 'ann', authorAvatarUrl: '', body: 'Hi', createdAt: '', url: '' }
+    ])
+    const set = setters()
+    function Host({ headSha }: { headSha: string }): React.JSX.Element {
+      const [comments, setComments] = useReducer(
+        (
+          current: PRComment[] | null | undefined,
+          next: SetStateAction<PRComment[]> | null | undefined
+        ) => (typeof next === 'function' ? next(current ?? []) : next),
+        undefined
+      )
+      useChecksPanelReviewData({
+        ...reviewDataModel(set, fetchPRComments, { headSha }),
+        setComments
+      })
+      return (
+        <TooltipProvider>
+          <PRCommentsList
+            comments={comments ?? []}
+            commentsError={null}
+            commentsLoading={false}
+            loadingSkeleton={comments === undefined}
+            selectionContextKey={`cache::feature::none::7::${headSha}`}
+            onReply={async () => ({ ok: true })}
+          />
+        </TooltipProvider>
+      )
+    }
+    const textarea = (): HTMLTextAreaElement | null => container.querySelector('textarea')
+
+    act(() => root.render(<Host headSha="sha-1" />))
+    await act(async () => {})
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Reply' })))
+    act(() => {
+      fireEvent.change(textarea()!, { target: { value: 'typed reply' } })
+    })
+    act(() => root.render(<Host headSha="sha-2" />))
+    await act(async () => {})
+    expect(textarea()?.value).toBe('typed reply')
   })
 })
 

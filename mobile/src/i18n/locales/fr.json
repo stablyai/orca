@@ -2699,6 +2699,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminaux",
       "upToDate": "À jour",
+      "alreadyCurrent": "Orca est à jour",
       "updateComputerFirst": "Mettez d’abord à jour {{computer}}"
     },
     "updateNotice": {
@@ -3309,6 +3310,8 @@
       "interrupt": "Interrompre le terminal",
       "alt": "Alt",
       "shift": "Shift",
+      "latchOnce": "Pour la prochaine touche uniquement",
+      "latchLocked": "Reste actif",
       "keysModeLabel": "Mode touches : la saisie va directement au terminal. Passer en mode message",
       "messageModeLabel": "Mode message : écrivez, puis envoyez. Passer en mode touches",
       "moreKeys": "Plus de touches et d’actions",

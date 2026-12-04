@@ -36,16 +36,17 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
         await this.ensureConnected(opts?.deadlineMs)
         const inventory = this.ptyInventory.begin()
         try {
+          // A target read skips unrelated rows and never reconciles them as absent.
+          const requested = opts?.targetOwnerOnly && opts.ptyIds ? new Set(opts.ptyIds) : undefined
           const result = await this.client.request<ListSessionsResult>(
             'listSessions',
-            undefined,
+            // Daemons from earlier builds ignore the target and send every row, filtered below.
+            requested ? { sessionIds: [...requested] } : undefined,
             remainingDaemonRequestTimeoutMs(opts?.deadlineMs)
           )
           const admission = new PtyProcessListAdmission()
           const processes: PtyProcessInfo[] = []
           const aliveSessionIds = new Map<string, string | undefined>()
-          // A target read skips unrelated rows and never reconciles them as absent.
-          const requested = opts?.targetOwnerOnly && opts.ptyIds ? new Set(opts.ptyIds) : undefined
           for (const session of result.sessions) {
             if (requested && !requested.has(session.sessionId)) {
               continue
