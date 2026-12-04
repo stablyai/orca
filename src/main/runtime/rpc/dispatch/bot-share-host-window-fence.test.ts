@@ -12,8 +12,10 @@ import { reachesHostWindow } from '../../../bots/team-share/teammate-rules'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 
 const callerOf = (runtime: OrcaRuntimeService) => ({
-  pageDeviceOf: (page: string) =>
-    getRuntimeBrowserPageRegistry(runtime).getPage(page)?.pairedDeviceId
+  pageDeviceOf: (page: string) => {
+    const registered = getRuntimeBrowserPageRegistry(runtime).getPage(page)
+    return registered ? (registered.pairedDeviceId ?? null) : undefined
+  }
 })
 
 let dispatcher: RpcDispatcher
@@ -138,14 +140,13 @@ it('opens a page on the teammate’s own computer, never on the host’s window'
   expect(ran.filter((method) => method !== 'browser.tabCreate')).toEqual([])
 })
 
-it('streams and drives a page the host shows, as the owner does, and nothing it would bring up', () => {
+it('streams and drives a named host page, mounted or unmounted, and refuses other devices or pageless calls', () => {
   const runtime = new OrcaRuntimeService()
   getRuntimeBrowserPageRegistry(runtime).publishClientPage(clientPage('own-page', 'desk-b'))
   getRuntimeBrowserPageRegistry(runtime).publishClientPage(clientPage('owners-page', 'desk-owner'))
   const caller = {
     ...callerOf(runtime),
-    pairedDeviceId: 'desk-b',
-    hostPageLive: (page: string) => page === 'shown'
+    pairedDeviceId: 'desk-b'
   }
   const reaches = (method: string, params: unknown) => reachesHostWindow(method, params, caller)
   for (const method of [
@@ -155,14 +156,16 @@ it('streams and drives a page the host shows, as the owner does, and nothing it 
     'browser.tabClose'
   ]) {
     expect(reaches(method, { page: 'shown' }), method).toBe(false)
+    // Unmounted host pages wake hidden via ensureBrowserPageActive without changing host focus.
+    expect(reaches(method, { page: 'asleep' }), method).toBe(false)
     expect(reaches(method, { page: 'own-page' }), method).toBe(false)
-    // One the host would bring up in its window, another person's computer's, or its active tab.
-    expect(reaches(method, { page: 'asleep' }), method).toBe(true)
+    // Another person's computer's page or the host's pageless active tab stays refused.
     expect(reaches(method, { page: 'owners-page' }), method).toBe(true)
     expect(reaches(method, {}), method).toBe(true)
   }
   // The host's clipboard is the owner's computer's.
   expect(reaches('browser.clipboardRead', { page: 'shown' })).toBe(true)
+  expect(reaches('browser.clipboardRead', { page: 'asleep' })).toBe(true)
   expect(reaches('browser.clipboardRead', { page: 'own-page' })).toBe(false)
 })
 

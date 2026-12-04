@@ -125,12 +125,11 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       if (
         reachesHostWindow(method.name, admitted.params, {
           pairedDeviceId: options?.pairedDeviceId,
-          pageDeviceOf: (page) =>
-            getRuntimeBrowserPageRegistry(runtime).getPage(page)?.pairedDeviceId,
-          inOwnList,
-          // Registered: the host shows it, so using it brings nothing up in the owner's window.
-          hostPageLive: (page) =>
-            runtime.getAgentBrowserBridge()?.getRegisteredPageWebContentsId(page) !== undefined
+          pageDeviceOf: (page) => {
+            const clientPage = getRuntimeBrowserPageRegistry(runtime).getPage(page)
+            return clientPage ? (clientPage.pairedDeviceId ?? null) : undefined
+          },
+          inOwnList
         })
       ) {
         reportAgentShareFailure({ stage: 'admission_refused', reason: 'host_window' })
