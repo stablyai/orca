@@ -14484,6 +14484,12 @@
           "staleUsage": "上次已知用量 — 最近一次刷新失败：{{reason}}",
           "usageLabel": "用量",
           "noAllowance": "Copilot 报告此账户没有 AI 额度"
+        },
+        "EditorKeybindingsSetting": {
+          "78648745bc": "编辑器按键绑定",
+          "1b23c01cc6": "默认",
+          "77674e2d1e": "Vim",
+          "a30ca600ee": "在代码编辑器中使用 Vim 模式按键绑定，而非标准编辑方式。"
         }
       },
       "right": {

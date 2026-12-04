@@ -5,12 +5,17 @@ import type { MonacoContentSyncMode } from '../model-lifetime/buffer-text/monaco
 import type { MarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
 import type { MonacoMarkdownSelectionAnnotationTarget } from '../markdown-source-tools/monaco/monaco-markdown-selection-annotation'
 import type { MarkdownCommentPopoverState } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
+import type { EditorFilesSlice } from '@/store/slices/editor/types/editor-files-slice'
 
 export type MonacoEditorPropsRef = MutableRefObject<{
   relativePath: string
   language: string
-  onSave: (content: string) => void
+  // Save may be async; the Vim `:wq`/`:x` path awaits the returned outcome before closing.
+  onSave: (content: string) => void | Promise<boolean>
   onContentChange: (content: string) => void
+  // fileId + closeFile back the Vim `:q`/`:q!`/`:wq` close routed to the focused editor's tab.
+  fileId: string
+  closeFile: EditorFilesSlice['closeFile']
 }>
 
 export type MonacoEditorMountParams = {
