@@ -18,6 +18,15 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceInactiveAccounts {
+  /** Unselected accounts on the selected login's home (System default, legacy accounts) reuse its reading. */
+  protected claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>> {
+    const active = this.state.claude
+    const home = this.usageReadingAccounts.claude?.home
+    // Why idle only: a running refresh keeps the old reading in state until it lands.
+    const settled = active?.status === 'ok' || active?.status === 'error'
+    return new Map(!this.isFetching && home && settled ? [[home, Promise.resolve(active)]] : [])
+  }
+
   async refresh(
     displayedAccounts: readonly RuntimeTargetUsageProvider[] = []
   ): Promise<RateLimitState> {
@@ -55,8 +64,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
   }
 
   /** Account recovery uses only attributed data already in memory. */
-  cachedAccountUsage(provider: 'claude' | 'codex') {
-    if (!this.isProviderUsageEnabled(provider)) {
+  cachedAccountUsage(provider: 'claude' | 'codex', forSwitch = false) {
+    if (!forSwitch && !this.isProviderUsageEnabled(provider)) {
       return indexAccountUsageObservations<ProviderRateLimits>(null, [])
     }
     const inactive = provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
@@ -134,8 +143,18 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.refreshAndRead(this.fetchOpenCodeGoOnly({ force: true }))
   refreshZcode = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
-  refreshAntigravity = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchAntigravityOnly({ force: true, allowDisabled: true }))
+  refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
+    this.refreshAndRead(
+      this.fetchAntigravityOnly({ force: true, allowDisabled: options?.allowDisabled ?? true })
+    )
+
+  private pendingOrDisabledSnapshot(
+    provider: 'opencode-go' | 'minimax' | 'zcode'
+  ): ProviderRateLimits {
+    return this.isProviderUsageEnabled(provider)
+      ? this.withFetchingStatus(null, provider)
+      : providerDisabledUsageSnapshot(provider)
+  }
 
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
     this.providerUsageGate.clearConfiguredOnlySkipped('opencode-go')
@@ -146,24 +165,14 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       this.openCodeGoApiKeyConfigured = false
     }
     // Invalidate visible and in-flight usage when credentials change.
-    this.updateState({
-      ...this.state,
-      opencodeGo: this.isProviderUsageEnabled('opencode-go')
-        ? this.withFetchingStatus(null, 'opencode-go')
-        : providerDisabledUsageSnapshot('opencode-go')
-    })
+    this.updateState({ ...this.state, opencodeGo: this.pendingOrDisabledSnapshot('opencode-go') })
   }
 
   invalidateMiniMaxCredentialState(): void {
     this.providerUsageGate.clearSuspendedReading('minimax')
     this.minimaxFetchGeneration += 1
     // Clear before an old-cookie fetch can return.
-    this.updateState({
-      ...this.state,
-      minimax: this.isProviderUsageEnabled('minimax')
-        ? this.withFetchingStatus(null, 'minimax')
-        : providerDisabledUsageSnapshot('minimax')
-    })
+    this.updateState({ ...this.state, minimax: this.pendingOrDisabledSnapshot('minimax') })
   }
 
   invalidateZcodeCredentialState(): void {
@@ -171,12 +180,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.providerUsageGate.clearSuspendedReading('zcode')
     this.zcodeFetchGeneration += 1
     // Clear before an old-key fetch can return.
-    this.updateState({
-      ...this.state,
-      zcode: this.isProviderUsageEnabled('zcode')
-        ? this.withFetchingStatus(null, 'zcode')
-        : providerDisabledUsageSnapshot('zcode')
-    })
+    this.updateState({ ...this.state, zcode: this.pendingOrDisabledSnapshot('zcode') })
   }
 
   async refreshForCodexAccountChange(

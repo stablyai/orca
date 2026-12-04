@@ -106,6 +106,30 @@ export function antigravityUsageCancelled(now: number): ProviderRateLimits {
   return antigravityUsageUnavailable(ANTIGRAVITY_CANCELLED_REASON, 'usage-unavailable', now)
 }
 
+export function antigravityUsageTimedOut(now: number): ProviderRateLimits {
+  return antigravityUsageFailed(
+    'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
+    'usage-unavailable',
+    now
+  )
+}
+
+export function antigravityUsageSignInHold(retryAtMs: number, now: number): ProviderRateLimits {
+  return {
+    ...antigravityUsageUnavailable(
+      'Antigravity usage is not available. Sign in with `agy`, then refresh usage.',
+      'missing-credentials',
+      now
+    ),
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      failureKind: 'missing-credentials',
+      retryAtMs
+    }
+  }
+}
+
 /** Check stored host credentials non-interactively so signed-out hosts never launch browser OAuth or keyring prompts. */
 export async function checkHostAntigravityUsageCredentials(options: {
   homePath: string
@@ -185,11 +209,7 @@ export async function checkWslAntigravityUsageCredentials(options: {
     return antigravityUsageCancelled(options.now())
   }
   if (check.timedOut) {
-    return antigravityUsageFailed(
-      'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
-      'usage-unavailable',
-      options.now()
-    )
+    return antigravityUsageTimedOut(options.now())
   }
   // Fail closed when the login environment could not be resolved so default `$HOME` never mismatches `agy`'s login `$HOME`.
   if (!check.environmentResolved) {
