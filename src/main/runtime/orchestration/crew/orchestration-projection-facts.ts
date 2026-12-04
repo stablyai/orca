@@ -23,7 +23,6 @@ import { readFilePresentationCompletions } from '../db/reader-worker/presentatio
 const COMPLETION_REFRESH_DELAY_MS = 1_000
 const COMPLETION_RETRY_DELAYS_MS = [1_000, 4_000, 16_000]
 const COMPLETION_RETRY_COOLDOWN_MS = 5 * 60_000
-const TRANSACTION_RECHECK_MS = 100
 const COMPLETION_QUEUE_DEADLINE_MS = 12_000
 
 type CompletionRead = { version: unknown; zone: string; now: number }
@@ -50,14 +49,15 @@ export class OrchestrationProjectionFacts {
   private zone: string | undefined
   private readonly readerLifetime: AbortController | undefined
   private tracking = false
-  private completionNeeded = false
+  private completionDirty = false
   private pending: PendingRead | undefined
   private ready: CompletionSnapshot | undefined
   private lastCompleted: CompletionRead | undefined
   private retryAfter = -Infinity
   private failures = 0
   private scheduledRead: ReturnType<typeof setTimeout> | undefined
-  private completionFingerprint = ''
+  private stopWatchingTransaction: (() => void) | undefined
+  private completionFingerprint: string | undefined = ''
   completionRevision = 0
   private cold = true
   private previousNow = -Infinity
@@ -80,6 +80,7 @@ export class OrchestrationProjectionFacts {
       db.onClose(() => {
         this.ready = this.lastCompleted = undefined
         clearTimeout(this.scheduledRead)
+        this.stopWatchingTransaction?.()
         lifetime.abort()
       })
     }
@@ -180,9 +181,8 @@ export class OrchestrationProjectionFacts {
         published.zone !== timeZone() ||
         now < published.now
       ) {
-        if (!this.pending && performance.now() >= this.retryAfter) {
-          this.scheduleCompletionRead(now)
-        }
+        this.completionDirty = true
+        this.scheduleCompletionRead(now)
       }
       const rows = this.ready?.rows ?? [...this.candidates.rows()]
       transient.candidates.seed(
@@ -235,7 +235,7 @@ export class OrchestrationProjectionFacts {
       this.candidates.clear()
       this.candidates.seed(ready.rows, now)
       this.lastCompleted = { version: ready.version, now: ready.now, zone: ready.zone }
-      this.completionFingerprint = ready.fingerprint
+      this.completionFingerprint = ready.replayOverflow ? undefined : ready.fingerprint
     } else if (changed && !this.readerLifetime) {
       this.candidates.clear()
       this.candidates.seed(readPresentationCompletions(this.db, now).rows, now)
@@ -254,20 +254,17 @@ export class OrchestrationProjectionFacts {
     this.previousNow = now
     if (this.readerLifetime) {
       const completed = this.lastCompleted
-      this.completionNeeded =
-        (!usable && (this.completionNeeded || cold)) ||
+      this.completionDirty =
+        (!usable && (this.completionDirty || cold)) ||
         !completed ||
         completed.version !== version ||
         completed.zone !== zone ||
         now < completed.now ||
         rebuild ||
         Boolean(usable && ready.replayOverflow)
-      if (this.completionNeeded) {
+      if (this.completionDirty) {
         if (ready) {
           this.retryAfter = performance.now() + COMPLETION_REFRESH_DELAY_MS
-          if (!usable) {
-            this.scheduleCompletionRead(now, COMPLETION_REFRESH_DELAY_MS)
-          }
         }
         this.requestCompletionRead({ version, zone, now })
       }
@@ -288,47 +285,69 @@ export class OrchestrationProjectionFacts {
     }
   }
 
-  private scheduleCompletionRead(now: number, delayMs = 0): void {
-    if (this.scheduledRead) {
+  private scheduleCompletionRead(now: number, retry = false): void {
+    if (this.pending || this.scheduledRead || this.stopWatchingTransaction) {
       return
     }
-    const deadline = performance.now() + delayMs + COMPLETION_QUEUE_DEADLINE_MS
-    const schedule = (delay: number, recheckMs = TRANSACTION_RECHECK_MS) => {
-      this.scheduledRead = setTimeout(() => {
-        this.scheduledRead = undefined
-        if (this.readerLifetime?.signal.aborted) {
+    const delay = Math.max(0, Math.ceil(this.retryAfter - performance.now()))
+    if (this.failures && !retry && delay > 0) {
+      return
+    }
+    this.scheduledRead = setTimeout(() => {
+      this.scheduledRead = undefined
+      if (this.readerLifetime?.signal.aborted || !this.completionDirty) {
+        return
+      }
+      try {
+        if (this.db.db.isTransaction) {
+          this.waitForWriter(now, retry)
           return
         }
-        try {
-          if (this.db.db.isTransaction) {
-            const remaining = deadline - performance.now()
-            if (remaining > 0) {
-              schedule(Math.min(recheckMs, remaining), Math.min(recheckMs * 2, 1_000))
-            }
-            return
-          }
-          // Install tracking before sending the first read, after any enclosing commit or rollback.
-          this.ensureTracking()
-          const { version } = readProjectionDebt(this.db)
-          this.requestCompletionRead({ version, zone: timeZone(), now })
-        } catch {
-          this.retryCompletionRead(now)
-        }
-      }, delay)
-      this.scheduledRead.unref?.()
-    }
-    schedule(delayMs)
+        this.ensureTracking()
+        const { version } = readProjectionDebt(this.db)
+        this.requestCompletionRead({ version, zone: timeZone(), now }, retry)
+      } catch {
+        this.retryCompletionRead(now)
+      }
+    }, delay)
+    this.scheduledRead.unref?.()
   }
 
-  private requestCompletionRead(read: CompletionRead): void {
+  private waitForWriter(now: number, retry: boolean): void {
+    const resume = () => {
+      this.stopWatchingTransaction?.()
+      this.stopWatchingTransaction = undefined
+      clearTimeout(this.scheduledRead)
+      this.scheduledRead = undefined
+      if (!this.readerLifetime?.signal.aborted && this.completionDirty) {
+        this.scheduleCompletionRead(now, retry)
+      }
+    }
+    this.stopWatchingTransaction = this.db.db.onTransactionEnd(resume)
+    this.scheduledRead = setTimeout(() => {
+      this.scheduledRead = undefined
+      if (!this.db.db.isTransaction) {
+        resume()
+      }
+      // A long transaction retains its one-shot commit wake after the sweep.
+    }, COMPLETION_QUEUE_DEADLINE_MS)
+    this.scheduledRead.unref?.()
+  }
+
+  private requestCompletionRead(read: CompletionRead, retry = false): void {
     const lifetime = this.readerLifetime?.signal
     if (
       !lifetime ||
       lifetime.aborted ||
       this.pending ||
       this.scheduledRead ||
-      performance.now() < this.retryAfter
+      this.stopWatchingTransaction
     ) {
+      return
+    }
+    if (performance.now() < this.retryAfter) {
+      this.completionDirty = true
+      this.scheduleCompletionRead(read.now, retry)
       return
     }
     const pending = {
@@ -350,7 +369,7 @@ export class OrchestrationProjectionFacts {
         const previousFingerprint = this.ready?.fingerprint ?? this.completionFingerprint
         this.ready = { ...pending, rows, fingerprint }
         this.changes++
-        if (previousFingerprint !== fingerprint) {
+        if (previousFingerprint !== fingerprint || pending.replayOverflow) {
           this.completionRevision++
           this.db.presentationCompletionsChanged?.()
           this.db.crewChanges.notify(new Set(['presentation-completions']))
@@ -366,11 +385,12 @@ export class OrchestrationProjectionFacts {
   }
 
   private retryCompletionRead(now: number): void {
+    this.completionDirty = true
     const delay = COMPLETION_RETRY_DELAYS_MS[this.failures]
     this.failures = Math.min(this.failures + 1, COMPLETION_RETRY_DELAYS_MS.length)
     this.retryAfter = performance.now() + (delay ?? COMPLETION_RETRY_COOLDOWN_MS)
     if (delay !== undefined) {
-      this.scheduleCompletionRead(now, delay)
+      this.scheduleCompletionRead(now, true)
     }
   }
 
@@ -386,9 +406,10 @@ export class OrchestrationProjectionFacts {
       debt.queued ||
       debt.rebuild ||
       debt.version !== this.version ||
-      (this.completionNeeded &&
+      (this.completionDirty &&
         !this.pending &&
         !this.scheduledRead &&
+        !this.stopWatchingTransaction &&
         performance.now() >= this.retryAfter)
     )
   }

@@ -177,6 +177,148 @@ function completedDispatch(now: number, id: string): void {
     .run(id, run.id, task.id, stamp, stamp)
 }
 
+function burstCompletions(now: number, first: number, count = 65): void {
+  const seed = db.getDispatchContextById('seed')!
+  const stamp = new Date(now).toISOString()
+  const insert = db.db.prepare(`INSERT INTO dispatch_contexts
+    (id, run_id, task_id, assignee_orca_session_id, status, completed_at, created_at)
+    VALUES (?, ?, ?, ?, 'completed', ?, ?)`)
+  db.withoutWorkerStatusNotice(() => {
+    for (let index = first; index < first + count; index++) {
+      insert.run(
+        `burst-${index}`,
+        seed.run_id,
+        seed.task_id,
+        `b1f0c2d4-0000-4000-8000-${String(index + 2).padStart(12, '0')}`,
+        stamp,
+        stamp
+      )
+    }
+  })
+}
+
+function watchPairedCompletions() {
+  const runtime = new OrcaRuntimeService(null)
+  runtime.setOrchestrationDb(db)
+  let snapshot = runtime.readAgentOrchestrationSince()
+  let ids: string[] = []
+  const detach = runtime.onClientEvent((event) => {
+    if (event.type === 'agentOrchestrationChanged') {
+      snapshot = runtime.readAgentOrchestrationSince(snapshot.revision)
+      if ('contexts' in snapshot) {
+        ids = Object.values(snapshot.contexts).map((context) => context.dispatchId)
+      }
+    }
+  })
+  return { ids: () => ids, detach }
+}
+
+it('catches up a paired reader after a snapshot overflows its local replay keys', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now, 'seed')
+  const workers = controlReader()
+  const paired = watchPairedCompletions()
+  try {
+    const stale = workers[0].capture()
+    burstCompletions(now, 0)
+    db.listSessionDispatchesForPresentation(now)
+    stale()
+    await vi.advanceTimersByTimeAsync(999)
+    expect(paired.ids()).toEqual(['seed'])
+    expect(workers[0].requests).toHaveLength(0)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(workers[0].requests).toHaveLength(1)
+    workers[0].capture()()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(paired.ids()).toHaveLength(66)
+    expect(paired.ids()).toContain('burst-64')
+  } finally {
+    paired.detach()
+  }
+})
+
+it('wakes a paired reader when the first transaction commits after the sweep', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now - 86_400_000, 'late-commit')
+  db.db.exec('BEGIN')
+  db.withoutWorkerStatusNotice(() => {
+    db.db
+      .prepare("UPDATE dispatch_contexts SET completed_at = ? WHERE id = 'late-commit'")
+      .run(new Date(now).toISOString())
+  })
+  const workers = controlReader()
+  const paired = watchPairedCompletions()
+  try {
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(workers).toHaveLength(0)
+    db.db.prepare('COMMIT').run()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(workers).toHaveLength(1)
+    workers[0].capture()()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(paired.ids()).toEqual(['late-commit'])
+  } finally {
+    paired.detach()
+  }
+})
+
+it('sweeps a missed transaction wake without another presentation read', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now, 'missed-wake')
+  db.db.exec('BEGIN')
+  const workers = controlReader()
+  vi.spyOn(db.db, 'onTransactionEnd').mockReturnValue(() => {})
+  const paired = watchPairedCompletions()
+  try {
+    await vi.advanceTimersByTimeAsync(500)
+    db.db.exec('COMMIT')
+    expect(workers).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(11_501)
+    expect(workers).toHaveLength(1)
+    workers[0].capture()()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(paired.ids()).toEqual(['missed-wake'])
+  } finally {
+    paired.detach()
+  }
+})
+
+it('keeps only one follow-up pending during repeated completion floods', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now, 'seed')
+  const workers = controlReader()
+  const read = () => db.listSessionDispatchesForPresentation(now)
+  read()
+  let deliver = workers[0].capture()
+  let inserted = 0
+  for (const burstSize of [65, 130, 195]) {
+    burstCompletions(now, inserted, burstSize)
+    inserted += burstSize
+    read()
+    deliver()
+    await vi.advanceTimersByTimeAsync(0)
+    read()
+    for (let tick = 0; tick < 9; tick++) {
+      await vi.advanceTimersByTimeAsync(100)
+      read()
+      expect(workers[0].requests).toHaveLength(0)
+    }
+    await vi.advanceTimersByTimeAsync(100)
+    expect(workers[0].requests).toHaveLength(1)
+    deliver = workers[0].capture()
+  }
+  deliver()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(read()).toHaveLength(391)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(workers[0].requests).toHaveLength(0)
+})
+
 it('publishes the first completion to a paired snapshot reader waiting for a client event', async () => {
   vi.useFakeTimers()
   const now = Date.now()
@@ -264,7 +406,7 @@ it('reads the first transactional completion after commit without an event from 
   await vi.advanceTimersByTimeAsync(500)
   expect(workers).toHaveLength(0)
   db.db.exec('COMMIT')
-  await vi.advanceTimersByTimeAsync(250)
+  await vi.advanceTimersByTimeAsync(1)
   workers[0].capture()()
   await vi.advanceTimersByTimeAsync(0)
   expect(db.listSessionDispatchesForPresentation(now).map(({ dispatch }) => dispatch.id)).toEqual([
