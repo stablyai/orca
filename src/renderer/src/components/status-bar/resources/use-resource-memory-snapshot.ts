@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '../../../store/index'
 import { isResourceViewInactive } from '../../../../../shared/diagnostics/resource-view-admission'
+import { MEMORY_SNAPSHOT_UNAVAILABLE_ERROR } from './resource-sessions-error-state'
 
 export function useResourceMemorySnapshot(active: boolean): () => Promise<void> {
   const lifetime = useRef<{
@@ -36,7 +37,7 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
         if (current.active && current.epoch === epoch) {
           useAppStore.setState({
             memorySnapshot: snapshot,
-            memorySnapshotError: snapshot === null ? 'memory_snapshot_unavailable' : null
+            memorySnapshotError: snapshot === null ? MEMORY_SNAPSHOT_UNAVAILABLE_ERROR : null
           })
         }
       })
