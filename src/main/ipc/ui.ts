@@ -8,6 +8,7 @@ import {
   type MainRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { rebuildAppMenu } from '../menu/register-app-menu'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 
@@ -77,6 +78,10 @@ export function registerUIHandlers(
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
       store.updateUI(args)
+      // Electron menus are not reactive; keep View > Show Status Bar in sync with Settings.
+      if ('statusBarVisible' in args) {
+        rebuildAppMenu()
+      }
     }
   })
 
