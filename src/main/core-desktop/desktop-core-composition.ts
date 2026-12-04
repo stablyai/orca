@@ -22,8 +22,6 @@ import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agen
 // oxfmt-ignore
 import { isAgentStatusHooksEnabledForAgent, isAgentStatusHooksSwitchedOnForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
-// oxfmt-ignore
-import { runAfterAgentHookBirthProof, startAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
@@ -294,9 +292,8 @@ export async function composeDesktopCore(
     deps.registerCleanup(startMcpAgentFileSync())
   })
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
-  const birthProof = startAgentHookBirthProof(store, paths.userData)
   startCodexHooks({
-    startAfter: birthProof?.then(() => providerMaintenanceReady) ?? providerMaintenanceReady,
+    startAfter: providerMaintenanceReady,
     pathReady: paths.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve(),
     isEnabled: () => isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex'),
     shouldWarmAnswer: () => isAgentStatusHooksSwitchedOnForAgent(store.getSettings(), 'codex'),
@@ -308,12 +305,10 @@ export async function composeDesktopCore(
     }
   })
   if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    runAfterAgentHookBirthProof(birthProof, () => {
-      void reconcileStartupManagedAgentHooks({
-        getSettings: () => store.getSettings(),
-        isQuitting: native.isQuitting,
-        shouldHydrateShellPath: paths.isPackaged
-      })
+    void reconcileStartupManagedAgentHooks({
+      getSettings: () => store.getSettings(),
+      isQuitting: native.isQuitting,
+      shouldHydrateShellPath: paths.isPackaged
     })
   }
   native.startCrashObservers()
