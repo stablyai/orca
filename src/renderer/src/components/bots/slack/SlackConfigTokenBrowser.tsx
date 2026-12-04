@@ -14,6 +14,7 @@ import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import type { BotRef } from '@/lib/bot-hosts'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { activateBrowserWorkspaceTab } from '@/lib/browser/workspace/browser-workspace-tab-activation'
+import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { useAppStore } from '@/store'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { useBotComputerLabel } from '../use-bot-host-label'
@@ -31,7 +32,7 @@ export function SlackConfigTokenBrowser({
   bot: BotRef
   onOpenRegular: () => void
   onOpeningInOrca: () => void
-  onOpenedInOrca: (localPageId?: string) => void
+  onOpenedInOrca: (localPage?: BrowserOpenResult) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useBotComputerLabel(bot.hostId)
@@ -101,7 +102,7 @@ export function SlackConfigTokenBrowser({
         showBrowserOpenFailure(null)
         return
       }
-      onOpenedInOrca(browserPageId)
+      onOpenedInOrca(opened.result)
     } catch (error) {
       if (!request.aborted) {
         showBrowserOpenFailure(error)

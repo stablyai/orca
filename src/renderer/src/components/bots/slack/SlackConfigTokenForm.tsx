@@ -9,6 +9,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import type { BotRef } from '@/lib/bot-hosts'
 import { openSystemHttpLinkReportingOutcome } from '@/lib/browser/navigation/http-link-routing'
+import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX,
   slackConfigTokenKind
@@ -52,7 +53,7 @@ export function SlackConfigTokenForm({
     bot: BotRef
     draft?: string
     clearSavedDraft: () => void
-    stepAside: (token: string, localPageId?: string) => void
+    stepAside: (token: string, localPage?: BrowserOpenResult) => void
   }
 }): React.JSX.Element {
   const t = useTranslate()
@@ -117,7 +118,7 @@ export function SlackConfigTokenForm({
         awaitingCopy.current = null
         reads.current++
       }}
-      onOpenedInOrca={(localPageId) => browser.stepAside(currentToken.current, localPageId)}
+      onOpenedInOrca={(localPage) => browser.stepAside(currentToken.current, localPage)}
     />
   )
 

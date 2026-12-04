@@ -3,7 +3,8 @@ import { useEffect, useState, type ComponentType, type ComponentProps } from 're
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
+import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../orca-cloud-sign-in'
@@ -39,15 +40,13 @@ export function SlackSetupDialogSurface({
   onOpenChange
 }: SlackSetupDialogProps & { Flow: ComponentType<SlackSetupFlowProps> }): React.JSX.Element {
   const t = useTranslate()
-  const [tokenPage, setTokenPage] = useState<{
-    local?: { workspaceId: string; pageId: string }
-  } | null>(null)
+  const [tokenPage, setTokenPage] = useState<{ local?: BrowserOpenResult } | null>(null)
   const [tokenDraft, setTokenDraft] = useState<string>()
   const local = tokenPage?.local
   const localPageFailed = useAppStore((state) =>
     local
-      ? !state.browserPagesByWorkspace[local.workspaceId]?.some(
-          (page) => page.id === local.pageId && !page.loadError
+      ? !state.browserPagesByWorkspace[local.browserWorkspaceId]?.some(
+          (page) => page.id === local.browserPageId && !page.loadError
         )
       : false
   )
@@ -58,6 +57,14 @@ export function SlackSetupDialogSurface({
     }
   }, [localPageFailed])
   const tokenPageOpen = tokenPage !== null && !localPageFailed
+  useEffect(() => {
+    if (!tokenPageOpen || !local) {
+      return
+    }
+    // The modal must release focus before an already-active tab can receive it again.
+    const frame = requestAnimationFrame(() => focusOpenedBrowserLink(local))
+    return () => cancelAnimationFrame(frame)
+  }, [local, tokenPageOpen])
   const changeOpen = (next: boolean): void => {
     if (!next) {
       setTokenPage(null)
@@ -87,19 +94,9 @@ export function SlackSetupDialogSurface({
         setTokenDraft('')
       }
     },
-    stepAside: (token: string, localPageId?: string) => {
+    stepAside: (token: string, localPage?: BrowserOpenResult) => {
       setTokenDraft(token)
-      const workspace = localPageId
-        ? useAppStore
-            .getState()
-            .browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.find(
-              (tab) => tab.activePageId === localPageId
-            )
-        : undefined
-      setTokenPage({
-        local:
-          workspace && localPageId ? { workspaceId: workspace.id, pageId: localPageId } : undefined
-      })
+      setTokenPage({ local: localPage })
     }
   }
   return (
