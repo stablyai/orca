@@ -14,7 +14,9 @@ export function isIncompleteChildOutput(error: unknown): boolean {
 }
 
 /** A surviving pipe writer can withhold EOF after the child has already exited. */
-export function boundChildOutputAfterExit(child: ChildProcess): void {
+export function boundChildOutputAfterExit(
+  child: Pick<ChildProcess, 'stdout' | 'stderr' | 'once' | 'emit'>
+): void {
   child.once('exit', () => {
     const { stdout, stderr } = child
     const streams = [stdout, stderr]
