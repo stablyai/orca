@@ -15,6 +15,7 @@ export class AcpTimelineOwnership {
   readonly messages: AcpTurnMessages
   readonly stepBoundaries: AcpTurnStepBoundaries
   private readonly dialect: AcpDialect
+  private lastTurnUpdate: { turn: string; at: number } | null = null
   disposed = false
 
   constructor(dialect: AcpDialect) {
@@ -44,6 +45,9 @@ export class AcpTimelineOwnership {
     join: ProviderTimelineJoin
     numbersMessages: boolean
   }): { messageKey: string | undefined; events: ProviderTimelineEvent[] } {
+    if (input.turn !== undefined) {
+      this.lastTurnUpdate = { turn: input.turn, at: Date.now() }
+    }
     const numbered = this.dialect.injectedPromptIdentity === true || input.numbersMessages
     const events = this.stepBoundaries.events({
       turn: input.turn,
@@ -65,7 +69,27 @@ export class AcpTimelineOwnership {
     return { messageKey, events }
   }
 
+  /** Remaining ms to wait while the turn has an open tool call or a recent session/update. */
+  liveWorkWaitMs(turn: string | undefined, windowMs: number, at = Date.now()): number {
+    if (!turn) {
+      return 0
+    }
+    if (this.tools.running(turn)) {
+      return windowMs
+    }
+    if (this.lastTurnUpdate?.turn === turn) {
+      const remaining = this.lastTurnUpdate.at + windowMs - at
+      if (remaining > 0) {
+        return remaining
+      }
+    }
+    return 0
+  }
+
   end(turn: string): void {
+    if (this.lastTurnUpdate?.turn === turn) {
+      this.lastTurnUpdate = null
+    }
     this.tools.end(turn)
     this.messages.end(turn)
     this.stepBoundaries.end(turn)
@@ -78,6 +102,7 @@ export class AcpTimelineOwnership {
 
   dispose(): void {
     this.disposed = true
+    this.lastTurnUpdate = null
     this.tools.dispose()
     this.messages.dispose()
     this.stepBoundaries.dispose()

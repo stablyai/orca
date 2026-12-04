@@ -9,6 +9,10 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getMobileSessionSnapshotTabIdentityKeys } from '../../session-lifecycle/projection/mobile-session-tab-merge'
+import {
+  emitAbsorbedAliasReplacements,
+  emitMobileSessionTabSnapshotsForWorktrees
+} from './mobile-session-structured-alias-merge'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
@@ -228,6 +232,55 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
     }
     this.clientHostedPageReconciliation.forgetWorktree(worktreeId)
     this.clientSessionTabSelections.forgetWorktree(worktreeId)
+  }
+
+  protected emitAbsorbedMobileSessionAliases(
+    absorbedAliases: ReadonlyMap<string, readonly string[]>,
+    changedWorktrees: Set<string>
+  ): void {
+    emitAbsorbedAliasReplacements(absorbedAliases, changedWorktrees, {
+      getSnapshot: (id) => this.mobileSessionTabsByWorktree.get(id),
+      hasInterestedListeners: (id) => this.selectMobileSessionTabsListeners(id).length > 0,
+      hasSnapshot: (id) => this.mobileSessionTabsByWorktree.has(id),
+      cancelScheduled: (id) => this.cancelScheduledMobileSessionTabsChanged(id),
+      createDelivery: () => {
+        const deliver = this.createMobileSessionTabsDelivery()
+        return (snapshot) =>
+          deliver(
+            this.toMobileSessionTabsResult(snapshot),
+            ++this.mobileSessionTabsChangeSequence,
+            undefined,
+            undefined,
+            'reconciliation'
+          )
+      },
+      notifyRemoved: (id) => this.notifyMobileSessionTabsRemoved(id)
+    })
+  }
+
+  protected emitChangedMobileSessionTabWorktrees(
+    worktreeIds: Iterable<string>,
+    delivery?: 'reconciliation',
+    desktopChatOnly = false
+  ): void {
+    emitMobileSessionTabSnapshotsForWorktrees(
+      worktreeIds,
+      {
+        hasListeners: () => this.mobileSessionTabListeners.size > 0,
+        selectListeners: (id) => this.selectMobileSessionTabsListeners(id),
+        getSnapshot: (id) => this.mobileSessionTabsByWorktree.get(id),
+        toResult: (snapshot) =>
+          this.toMobileSessionTabsResult(
+            desktopChatOnly
+              ? { ...snapshot, tabs: snapshot.tabs.filter((tab) => tab.type === 'agent-session') }
+              : snapshot
+          ),
+        nextSequence: () => ++this.mobileSessionTabsChangeSequence,
+        createDelivery: () => this.createMobileSessionTabsDelivery()
+      },
+      delivery,
+      desktopChatOnly ? (s) => s.scope === 'agent-sessions' && s.clientKind !== 'mobile' : undefined
+    )
   }
 
   notifyMobileSessionTabsChanged(worktreeId?: string): void {

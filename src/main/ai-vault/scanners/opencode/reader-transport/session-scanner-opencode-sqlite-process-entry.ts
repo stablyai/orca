@@ -60,6 +60,18 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       value.sessionIds.every((id) => typeof id === 'string')
     )
   }
+  if (value.kind === 'antigravity-summary-workspaces') {
+    return (
+      'dbPath' in value &&
+      typeof value.dbPath === 'string' &&
+      'conversationIds' in value &&
+      Array.isArray(value.conversationIds) &&
+      value.conversationIds.every((id) => typeof id === 'string')
+    )
+  }
+  if (value.kind === 'antigravity-summary-workspaces-close') {
+    return 'dbPath' in value && typeof value.dbPath === 'string'
+  }
   if (value.kind === 'list') {
     return (
       'dbPaths' in value &&
