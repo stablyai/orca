@@ -30,11 +30,18 @@ describe('buildZenExtensionSource', () => {
     }
   })
 
-  it('sends the events whose order matters on the calling thread', () => {
+  it('posts every event on the calling thread so a tool result cannot overtake its Stop', () => {
     const source = buildZenExtensionSource(SCRIPT)
 
-    // A start must precede the cache-clearing it does, and a stop must not race process exit.
-    expect(source).toContain('if event in ("SessionStart", "Stop"):')
-    expect(source).toContain('threading.Thread(target=_post')
+    // A background post can land after the Stop that ended its turn, leaving the row on "working".
+    expect(source).not.toContain('threading.Thread')
+    expect(source).toContain('    _post(payload)')
+  })
+
+  it('forwards a failed tool result as the failure text', () => {
+    const source = buildZenExtensionSource(SCRIPT)
+
+    expect(source).toContain('def _result_text(event):')
+    expect(source).toContain('fields["error"] = _result_text(event)')
   })
 })

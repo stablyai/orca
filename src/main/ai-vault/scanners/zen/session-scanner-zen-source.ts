@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getZenHomeDir } from '../../../zen/hook-settings'
 import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
@@ -21,7 +20,10 @@ export const ZEN_AGENT_SOURCE: AiVaultAgentSource = {
       join(home, '.zenagent', 'projects'),
       join(home, '.zenagent', 'sessions')
     ]),
-    join(homedir(), '.zenagent', 'sessions')
+    // The pre-project flat store sits under the same home as `projects`, so it follows a custom
+    // ZENAGENT_HOME — and an explicit override (fixtures, tests) replaces the whole home tree,
+    // or a developer's real transcripts would join that scan.
+    ...(options.zenSessionsDir === undefined ? [join(getZenHomeDir(), 'sessions')] : [])
   ],
   extensions: ['.jsonl'],
   filePredicate: isZenSessionLogPath,

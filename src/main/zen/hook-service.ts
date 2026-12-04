@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
@@ -124,14 +124,19 @@ function readExtensionSource(path: string): string | null {
 
 function writeExtensionSource(path: string, source: string): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  // ZenAgent loads every `.py` here, so the module must be complete before it can be imported.
-  const temporary = `${path}.tmp-${process.pid}`
+  // ZenAgent imports every `.py` here on start, so publish a completed module by rename: rewriting
+  // the live path in place lets a concurrent import read half a file.
+  const temporary = `${path}.${process.pid}.tmp`
   writeFileSync(temporary, source, 'utf-8')
-  writeFileSync(path, source, 'utf-8')
   try {
-    unlinkSync(temporary)
-  } catch {
-    // A leftover temp file is harmless: it is not `.py`.
+    renameSync(temporary, path)
+  } catch (error) {
+    try {
+      unlinkSync(temporary)
+    } catch {
+      // A leftover temp file is harmless: it is not `.py`.
+    }
+    throw error
   }
 }
 
@@ -143,10 +148,38 @@ export class ZenHookService {
   // ZenAgent has no hooks config to merge: the extension is the whole integration, so a write is
   // an install and the status read decides what actually landed.
   install(): AgentHookInstallStatus {
+    const current = buildStatus()
+    // A hand-written bridge at the managed path is the user's, and an unreadable file is unknown:
+    // refuse before writing either file, the same way the remote installer does, instead of
+    // reporting an install that replaced it. A managed module whose script went missing is ours.
+    if (
+      current.state === 'error' ||
+      (current.state === 'partial' && !current.managedHooksPresent)
+    ) {
+      return current
+    }
     const scriptPath = getZenManagedScriptPath()
+    const extensionPath = getZenManagedExtensionPath()
     writeManagedScript(scriptPath, getManagedScript())
-    writeExtensionSource(getZenManagedExtensionPath(), buildZenExtensionSource(scriptPath))
-    return buildStatus()
+    try {
+      writeExtensionSource(extensionPath, buildZenExtensionSource(scriptPath))
+    } catch (error) {
+      return {
+        agent: 'zen',
+        state: 'error',
+        configPath: extensionPath,
+        managedHooksPresent: false,
+        detail: error instanceof Error ? error.message : String(error)
+      }
+    }
+    return {
+      agent: 'zen',
+      state: 'installed',
+      configPath: extensionPath,
+      additionalConfigPaths: [scriptPath],
+      managedHooksPresent: true,
+      detail: null
+    }
   }
 
   // ZenAgent imports the module every start, so an upgrade only has to refresh the script beside it.
