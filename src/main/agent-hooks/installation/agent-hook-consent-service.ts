@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAbsolute, relative, sep } from 'node:path'
 import type {
@@ -24,10 +23,6 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type {
-  AgentHookAnswerOutcome,
-  AgentHookQuestionChoice
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-question'
 import type { AgentHookConsentOffer } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-offer'
 import { readManagedAgentHookStatusesOffMain } from './managed-agent-hook-status-reads'
 import { recordManagedHookInstallFailure } from './install-telemetry'
@@ -50,13 +45,6 @@ export type ConsentServiceStore = {
   ) => unknown
 }
 
-export type AgentHookAnswerResult = {
-  outcome: AgentHookAnswerOutcome
-  statuses: AgentHookInstallStatus[]
-  /** What the host already holds, when this answer came second. */
-  stored?: { prompt: AgentHookPrompt | null; consent: AgentHookConsent }
-}
-
 const NO_OFFER: AgentHookConsentOffer = { ask: false, agents: [], configPath: '' }
 
 function shortHomePath(path: string): string {
@@ -74,7 +62,7 @@ function shortHomePath(path: string): string {
 
 export function createAgentHookConsentService(
   store: ConsentServiceStore,
-  options: { shouldHydrateShellPath: boolean; active?: boolean }
+  options: { shouldHydrateShellPath: boolean }
 ) {
   const writeConsent = (agentHookConsent: AgentHookConsent): void => {
     store.updateSettings({ agentHookConsent }, { notifyListeners: true })
@@ -84,7 +72,7 @@ export function createAgentHookConsentService(
   async function resolveOffer(agent: string): Promise<AgentHookConsentOffer> {
     const settings = store.getSettings()
     if (
-      !isAgentHookConsentProfile(settings, options.active) ||
+      !isAgentHookConsentProfile(settings) ||
       !isAgentHookTarget(agent) ||
       !isAgentStatusHooksEnabled(settings) ||
       readAgentHookConsent(settings, agent) !== null
@@ -168,88 +156,27 @@ export function createAgentHookConsentService(
     decision: AgentHookConsentDecision
   ): Promise<AgentHookInstallStatus[]> => enqueue(() => applyDecision(agents, decision))
 
-  /** The agents this host still has to ask about; empty for every profile that is not asked first. */
-  function openQuestionAgents(): AgentHookTarget[] {
-    const settings = store.getSettings()
-    if (
-      !isAgentHookConsentProfile(settings, options.active) ||
-      !isAgentStatusHooksEnabled(settings) ||
-      readAgentHookPrompt(settings) !== null
-    ) {
-      return []
-    }
-    return MANAGED_AGENT_HOOK_TARGETS.filter(
-      (target) =>
-        readAgentHookConsent(settings, target.agent) === null &&
-        isTuiAgentEnabled(target.tuiAgent, settings.disabledTuiAgents)
-    ).map((target) => target.agent)
-  }
-
-  /** The open question's id and agents, or null. `hostId` keeps two hosts' ids apart. */
-  function openQuestion(hostId: string): { id: string; agents: AgentHookTarget[] } | null {
-    const agents = openQuestionAgents()
-    if (agents.length === 0) {
-      return null
-    }
-    const digest = createHash('sha256')
-      .update(`${hostId}\n${agents.join(',')}`)
-      .digest('hex')
-    return { id: `hq_${digest.slice(0, 12)}`, agents }
-  }
-
-  /**
-   * An answer from a terminal or a connected client; null on a profile that is not asked first. Checked
-   * in the queue, so of two answers the first wins and the second changes nothing. Without `agent` it
-   * answers for every agent asked about. Not now saves nothing, so it never waits behind an install.
-   */
+  /** A terminal answer. Checked in the queue, so it never overrides an answer given while it waited. */
   function answerQuestion(
-    choice: AgentHookQuestionChoice,
-    agent?: AgentHookTarget,
-    pinned?: { hostId: string; questionId: string },
-    // The host's question takes an answer only for an agent it is asking about.
-    onlyAsked = false
-  ): Promise<AgentHookAnswerResult | null> {
-    const apply = async (): Promise<AgentHookAnswerResult | null> => {
+    agent: AgentHookTarget,
+    choice: 'install' | 'install-all' | 'dont-ask-again'
+  ): Promise<AgentHookInstallStatus[]> {
+    return enqueue(async () => {
       const settings = store.getSettings()
       if (
-        !isAgentHookConsentProfile(settings, options.active) ||
-        !isAgentStatusHooksEnabled(settings)
+        !isAgentHookConsentProfile(settings) ||
+        !isAgentStatusHooksEnabled(settings) ||
+        readAgentHookConsent(settings, agent) !== null ||
+        readAgentHookPrompt(settings) !== null
       ) {
-        return null
-      }
-      const asked = openQuestionAgents()
-      const closed = !agent
-        ? asked.length === 0
-        : onlyAsked
-          ? !asked.includes(agent)
-          : readAgentHookConsent(settings, agent) !== null || readAgentHookPrompt(settings) !== null
-      if (closed) {
-        const stored = {
-          prompt: readAgentHookPrompt(settings),
-          consent: settings.agentHookConsent ?? {}
-        }
-        return { outcome: 'already-answered', statuses: [], stored }
-      }
-      if (pinned && openQuestion(pinned.hostId)?.id !== pinned.questionId) {
-        return { outcome: 'question-changed', statuses: [] }
-      }
-      if (choice === 'not-now') {
-        return { outcome: 'answered', statuses: [] }
+        return []
       }
       if (choice !== 'install') {
         const prompt = choice === 'install-all' ? 'all' : 'never'
         store.updateSettings({ agentHookPrompt: prompt }, { notifyListeners: true })
       }
-      const statuses =
-        choice === 'dont-ask-again' ? [] : await applyDecision(agent ? [agent] : asked, 'granted')
-      return { outcome: 'answered', statuses }
-    }
-    if (choice === 'not-now') {
-      return apply()
-    }
-    const next = queue.then(apply, apply)
-    queue = next.catch(() => undefined)
-    return next
+      return choice === 'dont-ask-again' ? [] : applyDecision([agent], 'granted')
+    })
   }
 
   /** Don't ask again saves the answer and touches no agent file; Install for all also installs `agents`. */
@@ -264,5 +191,5 @@ export function createAgentHookConsentService(
   // Only the agents asked about.
   const statuses = (agents: readonly AgentHookTarget[]): Promise<AgentHookInstallStatus[]> =>
     agents.length === 0 ? Promise.resolve([]) : readManagedAgentHookStatusesOffMain(agents)
-  return { resolveOffer, decide, decideForAllAgents, openQuestion, answerQuestion, statuses }
+  return { resolveOffer, decide, decideForAllAgents, answerQuestion, statuses }
 }
