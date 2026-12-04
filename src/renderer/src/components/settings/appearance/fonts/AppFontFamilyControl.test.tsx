@@ -123,6 +123,42 @@ describe('AppFontFamilyControl', () => {
     expect(input.value).toBe(DEFAULT_APP_FONT_FAMILY)
   })
 
+  it('falls back to the default font when Enter confirms a cleared field', () => {
+    const { input, onUpdate } = renderControl('Menlo')
+
+    clickClear()
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onUpdate).toHaveBeenCalledWith({ appFontFamily: DEFAULT_APP_FONT_FAMILY })
+    expect(input.value).toBe(DEFAULT_APP_FONT_FAMILY)
+  })
+
+  it('commits the font chosen with the arrow keys after clearing', () => {
+    const { input, onUpdate } = renderControl('Menlo')
+
+    clickClear()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onUpdate).toHaveBeenCalledWith({ appFontFamily: 'Inter' })
+    expect(input.value).toBe('Inter')
+  })
+
+  it('commits the first match on Enter while searching', () => {
+    const { input, onUpdate } = renderControl('Menlo')
+
+    clickClear()
+    fireEvent.change(input, { target: { value: 'mon' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onUpdate).toHaveBeenCalledWith({ appFontFamily: 'Monaco' })
+    expect(input.value).toBe('Monaco')
+  })
+
   it('shows the default font again without a redundant update when it was already selected', () => {
     const { input, onUpdate } = renderControl(DEFAULT_APP_FONT_FAMILY)
 

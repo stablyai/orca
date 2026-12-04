@@ -147,7 +147,8 @@ export function FontAutocomplete({
     setPrevVisibleSuggestions(visibleSuggestions)
     setPrevOpen(open)
     setPrevHighlightedValue(value)
-    if (!open || visibleSuggestions.length === 0) {
+    // Why: an empty blur-mode draft has no pick yet, so Enter must commit the draft rather than the saved font.
+    if (!open || visibleSuggestions.length === 0 || (commitMode === 'blur' && !query.trim())) {
       setHighlightedIndex(-1)
     } else {
       const selectedIndex = visibleSuggestions.indexOf(value)
