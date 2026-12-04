@@ -21,6 +21,13 @@ const MIN_RETRY_GAP_MS = 10 * 60 * 1000
 
 type SubscribeCopied = (listener: (sessionId: string) => void) => (() => void) | null
 
+class ChatHistorySweepTimeout extends Error {
+  constructor() {
+    super(`Chat history sweep timed out after ${CHAT_HISTORY_SWEEP_MINUTES} minutes.`)
+    this.name = 'AbortError'
+  }
+}
+
 function subscribeHostCopied(listener: (sessionId: string) => void): (() => void) | null {
   return getStructuredAgentSessionHost()?.deps.store.onChatCopied(listener) ?? null
 }
@@ -130,12 +137,7 @@ export class ChatHistorySweepSchedule {
       const deadline = new AbortController()
       const signal = AbortSignal.any([this.signal, deadline.signal])
       const timer = setTimeout(() => {
-        deadline.abort(
-          new DOMException(
-            `Chat history sweep timed out after ${CHAT_HISTORY_SWEEP_MINUTES} minutes.`,
-            'AbortError'
-          )
-        )
+        deadline.abort(new ChatHistorySweepTimeout())
       }, CHAT_HISTORY_SWEEP_TIMEOUT_MS)
       const work = deleteChatHistoryOfDeletedWorkspaces(this.store, signal, onlyOrcaChats)
       try {
@@ -245,6 +247,14 @@ export class ChatHistorySweepSchedule {
         this.leaveSkipped([...this.skipped].filter((id) => !ids.has(id) || left.has(id)))
       }
     } catch (error) {
+      if (
+        error instanceof ChatHistorySweepTimeout &&
+        generation === this.generation &&
+        !this.signal.aborted
+      ) {
+        // The next hourly pass retries from fresh evidence without repeating work on a timer.
+        this.lastSweptAt = 0
+      }
       console.warn('[workspace-cleanup] Retrying chats left for later failed', error)
     }
   }

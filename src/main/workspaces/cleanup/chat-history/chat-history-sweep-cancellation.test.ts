@@ -52,3 +52,31 @@ it('retries newly copied chats once a cancelled sweep finishes draining', async 
     vi.useRealTimers()
   }
 })
+
+it('makes the next hourly sweep due when a targeted retry times out', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const abort = new AbortController()
+  const copied = Promise.withResolvers<(id: string) => void>()
+  const store = partialRuntimeStore({ getSettings: () => ({ deleteOrcaChatsWithWorkspace: true }) })
+  const schedule = new ChatHistorySweepSchedule(store, abort.signal, (listener) => {
+    copied.resolve(listener)
+    return () => {}
+  })
+  const empty = { deleted: 0, failed: 0, freedBytes: 0 }
+  const firstRunAt = Date.parse('2026-12-01T09:00:00Z')
+  const unfinished = Promise.withResolvers<ChatHistorySweepParts>()
+  vi.mocked(deleteChatHistoryOfDeletedWorkspaces)
+    .mockResolvedValueOnce({ transcripts: empty, orcaChats: { ...empty, skipped: ['chat'] } })
+    .mockReturnValueOnce(unfinished.promise)
+  try {
+    await schedule.sweepIfDue('startup', firstRunAt)
+    expect(schedule.isDue('hourly', firstRunAt + 60 * 60_000)).toBe(false)
+    ;(await copied.promise)('chat')
+    await vi.advanceTimersByTimeAsync(10 * 60_000 + 15 * 60_000)
+    unfinished.resolve({ transcripts: empty, orcaChats: empty })
+    expect(schedule.isDue('hourly', firstRunAt + 60 * 60_000)).toBe(true)
+  } finally {
+    abort.abort()
+    vi.useRealTimers()
+  }
+})

@@ -128,25 +128,28 @@ export async function deleteHostAiVaultSessionsPermanently(
     await removeAiVaultSessionPathPermanently(removal)
     freedBytes += sizeBytes
   }
-  for (const target of targets) {
-    if (signal?.aborted) {
-      break
+  try {
+    for (const target of targets) {
+      if (signal?.aborted) {
+        break
+      }
+      if (!(await shouldDelete(target))) {
+        continue
+      }
+      const result = await deleteAiVaultSessionFile(
+        { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },
+        removeAndMeasure
+      )
+      if (result.outcome === 'deleted') {
+        deleted += 1
+        deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
+      } else {
+        failed += 1
+      }
     }
-    if (!(await shouldDelete(target))) {
-      continue
-    }
-    const result = await deleteAiVaultSessionFile(
-      { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },
-      removeAndMeasure
-    )
-    if (result.outcome === 'deleted') {
-      deleted += 1
-      deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
-    } else {
-      failed += 1
-    }
+  } finally {
+    await invalidateDeletedAiVaultSessionPaths(deletedPaths)
   }
-  await invalidateDeletedAiVaultSessionPaths(deletedPaths)
   return { deleted, failed, freedBytes }
 }
 
