@@ -19,10 +19,13 @@ type FakeRenderer = {
   live: boolean
   pages: Set<string>
   // What it does with the next tab it is asked to open, and whether it answers a close.
-  create: 'open' | 'refuse' | 'unconfirmed' | 'open-unanswered' | 'drop' | 'gone'
+  create: 'open' | 'refuse' | 'unconfirmed' | 'open-unanswered' | 'drop' | 'gone' | 'pending'
   answersClose: boolean
   // The close requests it received, as sent.
   closes: RendererRequest['payload'][]
+  // The create requests it received, and the answer to the one it holds ('pending').
+  creates: RendererRequest['payload'][]
+  answerCreate: ((pageId: string) => void) | null
 }
 
 /**
@@ -36,7 +39,9 @@ const renderer = vi.hoisted(() => {
     pages: new Set(),
     create: 'open',
     answersClose: true,
-    closes: []
+    closes: [],
+    creates: [],
+    answerCreate: null
   }
   return state
 })
@@ -59,7 +64,15 @@ async function handle(request: RendererRequest): Promise<unknown> {
     return { requestId: 'r' }
   }
   const pageId = request.payload.browserPageId ?? 'unnamed'
+  renderer.creates.push(request.payload)
   switch (renderer.create) {
+    case 'pending':
+      return new Promise((resolve) => {
+        renderer.answerCreate = (opened) => {
+          renderer.pages.add(opened)
+          resolve({ requestId: 'r', browserPageId: opened })
+        }
+      })
     case 'open':
       renderer.pages.add(pageId)
       return { requestId: 'r', browserPageId: pageId }
@@ -121,6 +134,8 @@ describe('a runtime-created tab', () => {
     Object.assign(renderer, { live: true, create: 'open', answersClose: true })
     renderer.pages.clear()
     renderer.closes.length = 0
+    renderer.creates.length = 0
+    renderer.answerCreate = null
     clearBrowserPageDrives()
   })
 
@@ -183,5 +198,18 @@ describe('a runtime-created tab', () => {
     }
     await expect(open('one-too-many')).rejects.toThrow('Too many browser tabs')
     expect(renderer.pages.has('one-too-many')).toBe(false)
+  })
+
+  it('refuses a second create under an id still opening, so neither can free the other’s mark', async () => {
+    renderer.create = 'pending'
+    const first = open('shared')
+    await settle()
+    // Refused or cancelled, a second create would free the id while the first's tab may open.
+    renderer.create = 'refuse'
+    await expect(open('shared')).rejects.toThrow('still opening under this page id')
+    expect(renderer.creates.map((create) => create.browserPageId)).toEqual(['shared'])
+    renderer.answerCreate!('shared')
+    await expect(first).resolves.toEqual({ browserPageId: 'shared' })
+    expect(takeBrowserPageDrive('shared')).toEqual(AGENT)
   })
 })

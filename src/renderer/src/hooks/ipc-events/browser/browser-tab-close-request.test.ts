@@ -167,18 +167,19 @@ function sendFrame(browserTabIds: string[], epoch = EPOCH): number {
 }
 
 /** Main asks this window to open an agent's tab; the layout intent it sends main is returned. */
-async function open(): Promise<LayoutRpc> {
+async function open(requestId = 'create-1'): Promise<LayoutRpc> {
+  const sent = main.rpcs.length
   fromMain('onRequestTabCreate', {
-    requestId: 'create-1',
+    requestId,
     url: URL,
     worktreeId: WT,
     browserPageId: pageId,
     activate: false
   })
   await settle()
-  const rpc = layoutRpc('openBrowserTab')
-  expect(rpc.command).toMatchObject({ tabId: pageId, pageId })
-  return rpc
+  const rpc = main.rpcs[sent]
+  expect(rpc?.command).toMatchObject({ type: 'openBrowserTab', tabId: pageId, pageId })
+  return rpc!
 }
 
 /** Main gave up waiting on the open and asks this window to close the tab. */
@@ -390,6 +391,42 @@ describe("cancelling a runtime tab main's layout opens", () => {
       await cancel()
       expectNotFoundAnswer()
       closeReplies.length = 0
+      await cancel()
+      expectUnconfirmedAnswer()
+    })
+  })
+
+  describe('when a second open under the same page id is refused', () => {
+    /** Main took the first open, but its frame has not come; a second open asks for the same id. */
+    async function heldThenReopened(): Promise<LayoutRpc> {
+      const first = await open()
+      first.reply.resolve({ ok: true, result: { tabId: pageId }, frameSeq: seq + 1 })
+      await settle()
+      return open('create-2')
+    }
+
+    it.each(['tab_exists', 'page_exists'])(
+      'never answers the first open’s cancel not found when main says the id is taken (%s)',
+      async (code) => {
+        const second = await heldThenReopened()
+        second.reply.resolve({ ok: false, code })
+        await settle()
+        // The id is taken, so main may show a tab under it: the create cannot say none opened.
+        expect(createReplies).toContainEqual({
+          requestId: 'create-2',
+          error: 'browser_tab_create_unconfirmed'
+        })
+        await cancel()
+        expect(isDrawn()).toBe(false)
+        expectUnconfirmedAnswer()
+      }
+    )
+
+    it('never answers not found when the second open replaced the first before main answered it', async () => {
+      const second = await heldThenReopened()
+      // A refusal that alone would show the id free: the first open may still be applied.
+      second.reply.resolve({ ok: false, code: 'workspace_not_found' })
+      await settle()
       await cancel()
       expectUnconfirmedAnswer()
     })

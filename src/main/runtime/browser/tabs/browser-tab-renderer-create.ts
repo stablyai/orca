@@ -6,6 +6,7 @@ import { BrowserError } from '../../../browser/browser-error'
 import {
   expectBrowserPageDrive,
   forgetExpectedBrowserPageDrive,
+  isBrowserPageDriveExpected,
   settleExpectedBrowserPageDrive
 } from '../../../browser/guest-lifecycle/prompts/browser-page-drive-expectations'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
@@ -35,6 +36,14 @@ export async function createDrivenBrowserTabInRenderer(
   // Checked in the turn the request is sent, so a window already gone holds no id.
   if (!getRuntimeDesktopSurface().hasLiveRenderer(windowId)) {
     throw new Error('renderer_unavailable')
+  }
+  // A second create under an id still opening would share the first's mark, and either one's
+  // refusal or cancel would free it while the other's tab may still open.
+  if (requestedPageId !== undefined && isBrowserPageDriveExpected(requestedPageId)) {
+    throw new BrowserError(
+      'browser_error',
+      'A tab is still opening under this page id. Retry shortly.'
+    )
   }
   const expectedPageId = expectBrowserPageDrive(
     { agentOpened: true, cdpProxy: false },
@@ -75,9 +84,10 @@ export async function createDrivenBrowserTabInRenderer(
  * The caller was told this tab failed, yet the renderer may still have opened it: it is closed,
  * and its id freed only on the renderer's "closed" or "not found", so no late guest registers
  * unmarked. With main owning the layout, the renderer waits for an open still pending, closes a
- * tab main's frame drew, and answers this cancel "not found" only when main refused the open or
- * its workspace was deleted; otherwise, as when the open's outcome is unknown, it answers an
- * error. Any error or timeout keeps the id held.
+ * tab main's frame drew, and answers this cancel "not found" only when main refused the open in a
+ * way that shows no tab holds the id, or its workspace was deleted; otherwise, as when the open's
+ * outcome is unknown or main said the id is taken, it answers an error. Any error or timeout
+ * keeps the id held.
  */
 async function cancelUnsettledBrowserTab(windowId: number, browserPageId: string): Promise<void> {
   try {

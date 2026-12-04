@@ -51,6 +51,11 @@ export function expectBrowserPageDrive(
   return browserPageId
 }
 
+/** Whether a tab is still opening under this id, its guest to start marked. */
+export function isBrowserPageDriveExpected(browserPageId: string): boolean {
+  return expectedDriveByPageId.has(browserPageId)
+}
+
 /** The tab now exists: its mark lasts as long as the page does, and its opening slot is free. */
 export function settleExpectedBrowserPageDrive(browserPageId: string): void {
   const drive = expectedDriveByPageId.get(browserPageId)

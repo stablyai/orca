@@ -1,6 +1,7 @@
 // Send browser/chat/simulator open with proposed IDs; main’s frame draws tab/content before selection/focus. afterPendingTab waits for that result.
 
 import { sendLayoutApply, type WindowLayoutCommand } from '../commands/layout-apply-send'
+import { isLayoutOpenAbsenceRefusal } from '../../../../../shared/workspace-layout/commands/workspace-layout-open-refusal'
 import { beginPendingTab } from './layout-owner-pending-tabs'
 import { expectTabFacts, type PendingTabFacts } from './layout-owner-pending-tab-facts'
 
@@ -48,14 +49,16 @@ export function openContentTabThroughLayoutOwner(
       release()
       settle(open.drawHere())
     },
-    // A failed call may hide an open main applied; only main's own refusal says no tab comes.
+    // Only a refusal that shows no tab holds the id says none comes. A failed call may hide an
+    // open main applied, and `tab_exists` or `page_exists` say main already holds the id.
     refused: (code) => {
       release()
-      settle(null, code === 'call_failed')
+      settle(null, isLayoutOpenAbsenceRefusal(code) ? 'absent' : 'unconfirmed')
     }
   })
   if (!sent) {
     release()
+    // Main was not asked, so this says nothing of what it holds: the caller draws the tab as today.
     settle(null)
   }
   return sent
