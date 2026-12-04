@@ -23,8 +23,15 @@ import {
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
 
-/** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
-export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
+/** Sessions a host may be resuming at once: the cap a fleet waits behind, held until each resumed
+ *  turn has finished (not merely begun). A handful resumes in one pass; a large fleet starts across
+ *  later passes instead of all at once. */
+export const USAGE_LIMIT_CONTINUE_MAX_RESUMING = 2
+
+/** Longest a resume slot is held when its turn never reports an end (or the chat closes without
+ *  one), so a stuck turn cannot stall the fleet. Long enough to cover a normal resumed turn, short
+ *  enough to bound the delay for a pathological one. */
+export const USAGE_LIMIT_CONTINUE_MAX_RESUME_HOLD_MS = 15 * 60_000
 
 export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
@@ -43,6 +50,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
   private readonly told = new Set<(sessionId?: string) => void>()
+  /** Sessions whose resume is in flight, by the fence of the turn they resumed and when it began. */
+  private readonly resuming = new Map<string, { at: number; fence: number }>()
 
   /** A chat's (or, with none named, every chat's) continue may have ended without a status publish:
    *  the setting turned, or the chat closed. */
@@ -104,6 +113,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.limitedProviders.clear()
     this.cold.clear()
     this.attempts.clear()
+    this.resuming.clear()
     this.holds.clear()
   }
 
@@ -138,6 +148,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     closed.forEach((id) => this.told.forEach((listener) => listener(id)))
     for (const id of [...this.attempts.keys()].filter((id) => !shown.has(id))) {
       this.attempts.delete(id)
+    }
+    for (const id of [...this.resuming.keys()].filter((id) => !shown.has(id))) {
+      this.resuming.delete(id)
     }
     this.limitedProviders.retain(shown)
     this.cold.retain(shown)
@@ -277,10 +290,23 @@ export class StructuredAgentSessionUsageLimitContinue {
       // Publish after attribution so account or auth-method moves update loaded chats in the same tick.
       await this.publishScheduled()
       due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-      // One at a time, since a cold send can start an agent process; the rest stay due for later
-      // passes, so a reset that frees many chats does not start their agents all at once.
-      for (const next of due.slice(0, USAGE_LIMIT_CONTINUE_SENDS_PER_PASS)) {
-        await this.send(next.id, next.cut)
+      // Admit at most the cap, oldest cut first; a slot is held until its resumed turn has actually
+      // finished (not merely begun), so a fleet's running agents stay bounded instead of piling up.
+      await this.releaseFinishedResumes()
+      const pending = due.filter(({ id }) => !this.resuming.has(id))
+      const room = USAGE_LIMIT_CONTINUE_MAX_RESUMING - this.resuming.size
+      if (pending.length > 0 && this.deps.memoryLevel?.() === 'critical') {
+        this.noteDeferred('memory-pressure')
+      } else {
+        for (const next of pending.slice(0, room)) {
+          const fence = await this.send(next.id, next.cut)
+          if (fence !== undefined) {
+            this.resuming.set(next.id, { at: this.deps.now(), fence })
+          }
+        }
+        if (pending.length > room) {
+          this.noteDeferred('resume-cap')
+        }
       }
     } catch (error) {
       this.deps.host.logger.warn('usage-limit continue sweep failed', {
@@ -296,7 +322,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     }
   }
 
-  private send(id: string, cut: Cut): Promise<void> {
+  private send(id: string, cut: Cut): Promise<number | undefined> {
     return sendUsageLimitContinue({
       deps: this.deps,
       holds: this.holds,
@@ -306,5 +332,23 @@ export class StructuredAgentSessionUsageLimitContinue {
       id,
       cut
     })
+  }
+
+  /** Releases a resume slot once its resumed turn has finished, or its max hold time has passed. */
+  private async releaseFinishedResumes(): Promise<void> {
+    const now = this.deps.now()
+    for (const [id, held] of this.resuming) {
+      if (now - held.at >= USAGE_LIMIT_CONTINUE_MAX_RESUME_HOLD_MS) {
+        this.resuming.delete(id)
+      } else if (!(await this.deps.agentHasOpenWork?.(id, held.fence).catch(() => false))) {
+        // The turn at `fence` has no more work (it ended or was superseded), or the read threw.
+        this.resuming.delete(id)
+      }
+    }
+  }
+
+  /** Report why sessions stay parked: the in-flight cap, or host memory pressure. */
+  private noteDeferred(reason: 'resume-cap' | 'memory-pressure'): void {
+    this.deps.host.logger.warn('usage-limit deferred', { scope: 'usage-limit-continue', reason })
   }
 }

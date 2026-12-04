@@ -1,0 +1,222 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  StructuredAgentSessionUsageLimitContinue,
+  USAGE_LIMIT_CONTINUE_MAX_RESUME_HOLD_MS as MAX_HOLD,
+  USAGE_LIMIT_CONTINUE_MAX_RESUMING as CAP
+} from '../../recovery/structured-agent-session-usage-limit-continue'
+import type { UsageLimitSweepDeps } from '../../recovery/structured-agent-session-host-background'
+import type { HostUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
+
+const HOST = 'host-1'
+const RESET = 60_000
+
+function cutFor(id: string, resetsAt: number): HostUsageLimitCut {
+  return { chain: 0, turnItemId: `turn-${id}`, resetsAt, turnEndedAt: 0 }
+}
+
+type Harness = {
+  limit: StructuredAgentSessionUsageLimitContinue
+  sends: string[]
+  /** Sessions whose resumed turn is still running (not yet ended). */
+  running: () => string[]
+  warn: ReturnType<typeof vi.fn>
+  endTurn: (id: string) => void
+  advanceClock: (ms: number) => void
+  closeChat: (id: string) => void
+  setMemory: (level: 'none' | 'moderate' | 'critical') => void
+}
+
+function makeHarness(count: number, resetFor: (index: number) => number = () => RESET): Harness {
+  const ids = Array.from({ length: count }, (_, i) => `s${i}`)
+  const clock = { now: RESET + 30_000 }
+  const visible = [...ids]
+  const running = new Set<string>()
+  const sends: string[] = []
+  const warn = vi.fn()
+  let memory: 'none' | 'moderate' | 'critical' = 'none'
+  let fence = 0
+  const records = new Map(
+    ids.map((id) => [
+      id,
+      {
+        provider: 'claude',
+        location: { executionHostId: HOST, wslDistro: 'wsl' },
+        lease: { runtimeFence: 1 }
+      }
+    ])
+  )
+  const deps = {
+    host: {
+      logger: { warn, error: vi.fn() },
+      store: {
+        hostId: HOST,
+        listVisibleSessionIds: () => visible,
+        listBackgroundSessionIds: () => [],
+        isSessionTabVisible: (id: string) => visible.includes(id),
+        isSessionInBackground: () => false,
+        getRecord: (id: string) => records.get(id) ?? null,
+        cancelUsageLimitContinue: async () => undefined
+      },
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {}
+      }
+    },
+    sessions: new Map(ids.map((id) => [id, { child: null }])),
+    // A successful continue consumes the cut: the chat is no longer due once it has been sent.
+    readLoadedCut: async (id: string) =>
+      sends.includes(id) ? null : cutFor(id, resetFor(Number(id.slice(1)))),
+    readSavedCut: async () => null,
+    serialize: async <T>(_id: string, run: () => Promise<T>): Promise<T> => run(),
+    send: async (params: { envelope?: { sessionId?: string } }) => {
+      const id = params.envelope?.sessionId ?? ''
+      sends.push(id)
+      running.add(id)
+      fence += 1
+      return {
+        ok: true,
+        replayed: false,
+        fence,
+        cursor: undefined,
+        value: { clientMessageId: 'c' }
+      }
+    },
+    agentHasOpenWork: async (id: string) => running.has(id),
+    // The pre-revision release signal ("agent process is ready"), always true; the revised sweep
+    // ignores it, so this documents the behavior the "agent stays busy" test catches on the old commit.
+    agentTurnStarted: () => true,
+    publish: () => {},
+    now: () => clock.now,
+    memoryLevel: () => memory
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double with minimal deps shapes.
+  const sweepDeps = deps as unknown as UsageLimitSweepDeps
+
+  const limit = new StructuredAgentSessionUsageLimitContinue(sweepDeps)
+  return {
+    limit,
+    sends,
+    running: () => [...running],
+    warn,
+    endTurn: (id) => running.delete(id),
+    advanceClock: (ms) => {
+      clock.now += ms
+    },
+    closeChat: (id) => {
+      const at = visible.indexOf(id)
+      if (at !== -1) {
+        visible.splice(at, 1)
+      }
+    },
+    setMemory: (level) => {
+      memory = level
+    }
+  }
+}
+
+describe('usage-limit continue resume cap', () => {
+  it('never runs more than the cap at once; the rest start oldest-first as earlier turns end', async () => {
+    const { limit, sends, running, endTurn } = makeHarness(5)
+
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+    expect(running()).toEqual(['s0', 's1'])
+
+    // Still busy: no more start while the cap of running turns is occupied.
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+    expect(running().length).toBe(CAP)
+
+    // As each resumed turn ends, the next oldest starts.
+    endTurn('s0')
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1', 's2'])
+    expect(running().length).toBe(CAP)
+
+    endTurn('s1')
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1', 's2', 's3'])
+    expect(running().length).toBe(CAP)
+
+    endTurn('s2')
+    endTurn('s3')
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1', 's2', 's3', 's4'])
+  })
+
+  it('resumes the oldest cut first when a reset fans out across staggered cuts', async () => {
+    // s0 reset earliest, s2 latest; all are already past their reset, so all are due.
+    const { limit, sends, endTurn } = makeHarness(3, (i) => RESET - (2 - i) * 10_000)
+
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+
+    endTurn('s0')
+    endTurn('s1')
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1', 's2'])
+  })
+
+  it('reports the deferral reason while the cap holds sessions back', async () => {
+    const { limit, warn } = makeHarness(4)
+    await limit.tick()
+    await limit.tick()
+    expect(warn).toHaveBeenCalledWith(
+      'usage-limit deferred',
+      expect.objectContaining({ scope: 'usage-limit-continue', reason: 'resume-cap' })
+    )
+  })
+
+  it('starts no resume under memory pressure and resumes once it clears', async () => {
+    const { limit, sends, warn, setMemory } = makeHarness(3)
+
+    setMemory('critical')
+    await limit.tick()
+    expect(sends).toEqual([])
+    expect(warn).toHaveBeenCalledWith(
+      'usage-limit deferred',
+      expect.objectContaining({ reason: 'memory-pressure' })
+    )
+
+    setMemory('none')
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+  })
+
+  it('resumes a handful of sessions promptly in one pass', async () => {
+    const { limit, sends } = makeHarness(2)
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+  })
+
+  it('releases a slot when the resumed turn ends', async () => {
+    const { limit, sends, endTurn } = makeHarness(3)
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+
+    endTurn('s0')
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1', 's2'])
+  })
+
+  it('releases a slot when the max hold time passes', async () => {
+    const { limit, sends, advanceClock } = makeHarness(3)
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+
+    advanceClock(MAX_HOLD)
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1', 's2'])
+  })
+
+  it('releases a slot when the chat closes', async () => {
+    const { limit, sends, closeChat } = makeHarness(3)
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+
+    closeChat('s0')
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1', 's2'])
+  })
+})
