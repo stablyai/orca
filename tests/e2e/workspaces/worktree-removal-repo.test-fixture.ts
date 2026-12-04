@@ -16,6 +16,9 @@ import {
   makeRepo,
   testState
 } from '../../../src/main/persistence/persistence-test-harness'
+import { LocalPtyProvider } from '../../../src/main/providers/local-pty/local-pty-provider'
+import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
+import type { OrchestrationDb } from '../../../src/main/runtime/orchestration/db/orchestration-db'
 import { installRealWorkerThreadChildProcesses } from '../../../src/main/worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { loadWorktreeRemovalRecordsForStore } from '../../../src/main/workspaces/removal/worktree-removal-records-load'
 import { closeWorktreeRemovalRecords } from '../../../src/main/workspaces/removal/worktree-removal-table'
@@ -77,4 +80,12 @@ export async function initRemovalRepo() {
       createdAt: 1
     })
   return { git, repo, repoPath, store, addWorktree, linkFolder }
+}
+export function makeRemovalRuntime(store: ReturnType<typeof createStore>, db?: OrchestrationDb) {
+  const provider = new LocalPtyProvider()
+  const runtime = new OrcaRuntimeService(store, undefined, { getLocalProvider: () => provider })
+  if (db) {
+    runtime.setOrchestrationDb(db)
+  }
+  return runtime
 }

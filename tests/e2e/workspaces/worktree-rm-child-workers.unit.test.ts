@@ -14,12 +14,7 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../src/shared/workspace/identity/workspace-scope'
-import {
-  type createStore,
-  makeRepo,
-  testState
-} from '../../../src/main/persistence/persistence-test-harness'
-import { LocalPtyProvider } from '../../../src/main/providers/local-pty/local-pty-provider'
+import { makeRepo, testState } from '../../../src/main/persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { OrchestrationDb } from '../../../src/main/runtime/orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
@@ -28,8 +23,11 @@ import { FOLDER_WORKSPACE_METHODS } from '../../../src/main/runtime/rpc/methods/
 import { dispatchTaskToWorker } from '../../../src/main/runtime/orchestration/coordinator/dispatch/coordinator-task-dispatch'
 import { admitTestWorker } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/workspace-worker-admission.test-fixture'
 import { createWorkerWorktree } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
-
-import { initRemovalRepo, installRemovalRepoFixture } from './worktree-removal-repo.test-fixture'
+import {
+  initRemovalRepo,
+  installRemovalRepoFixture,
+  makeRemovalRuntime
+} from './worktree-removal-repo.test-fixture'
 
 installRemovalRepoFixture()
 
@@ -144,7 +142,7 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
       '{"kind":"ssh","targetId":"other-host"}'
     )
     stamp.run('legacy', 'live', 'live', 'term_legacy', 'unrecognized-host')
-    const runtime = makeTestRuntime(store, db)
+    const runtime = makeRemovalRuntime(store, db)
     let legacyHost = false
     const remove = connectRemovalCli(runtime, repoPath, () => legacyHost)
     const output = vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -296,7 +294,7 @@ it.each([
       creator: { kind: 'system' },
       maxDepth: 1
     })
-    const runtime = makeTestRuntime(store, db)
+    const runtime = makeRemovalRuntime(store, db)
     const remove = connectRemovalCli(runtime, repoPath)
     const inProgress = { message: expect.stringContaining('A worker start is in progress') }
     await expect(remove(parent.id)).rejects.toMatchObject(inProgress)
@@ -314,13 +312,6 @@ it.each([
     db.close()
   }
 })
-
-function makeTestRuntime(store: ReturnType<typeof createStore>, db: OrchestrationDb) {
-  const provider = new LocalPtyProvider()
-  const runtime = new OrcaRuntimeService(store, undefined, { getLocalProvider: () => provider })
-  runtime.setOrchestrationDb(db)
-  return runtime
-}
 
 const EMPTY_TERMINALS = { terminals: [], totalCount: 0, truncated: false }
 
@@ -407,7 +398,7 @@ it('allows unrelated admissions while a child creation fences its parent removal
   const createEntered = Promise.withResolvers<void>()
   const pending: Promise<unknown>[] = []
   try {
-    const runtime = makeTestRuntime(store, db)
+    const runtime = makeRemovalRuntime(store, db)
     const parentRow = await runtime.showManagedWorktree(`id:${parentId}`)
     const parentWorkspace = await runtime.showManagedTerminalWorkspace(`id:${parentId}`)
     const otherWorkspace = await runtime.showManagedTerminalWorkspace(`id:${otherId}`)
@@ -596,7 +587,7 @@ it('isolates same-ID local and SSH twins and fences reparenting before worktree_
          VALUES ('res-ssh', 'ssh-twin', 'ssh-twin', 'term_ssh_twin', '{"kind":"ssh","targetId":"fixture"}')`
       )
       .run()
-    const runtime = makeTestRuntime(store, db)
+    const runtime = makeRemovalRuntime(store, db)
     const localTwin = await runtime.showManagedTerminalWorkspace(`id:${twinId}`)
     const twinRecord = await runtime.showManagedWorktree(`id:${twinId}`)
     const publishedRow = await runtime.showManagedWorktree(`id:${publishedId}`)

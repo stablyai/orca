@@ -14,6 +14,7 @@ import {
   makeRepo,
   testState
 } from '../../../../persistence/persistence-test-harness'
+import { LocalPtyProvider } from '../../../../providers/local-pty/local-pty-provider'
 import { installRealWorkerThreadChildProcesses } from '../../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { closeWorktreeRemovalRecords } from '../../../../workspaces/removal/worktree-removal-table'
 import { loadWorktreeRemovalRecordsForStore } from '../../../../workspaces/removal/worktree-removal-records-load'
@@ -37,7 +38,8 @@ class SeededRemovalRuntime extends OrcaRuntimeService {
     store: ReturnType<typeof createStore>,
     private readonly rows: ReadonlyMap<string, GitWorktreeInfo[]>
   ) {
-    super(store)
+    const provider = new LocalPtyProvider()
+    super(store, undefined, { getLocalProvider: () => provider })
   }
 
   protected override async listResolvedWorktrees() {

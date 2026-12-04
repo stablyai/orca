@@ -1,14 +1,18 @@
 import { existsSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { removeTree } from '../../../src/shared/file-write/windows-transient-lock-removal'
-import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
+import { OrchestrationDb } from '../../../src/main/runtime/orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/worktree'
 import {
   lifecycleWorkspaceKey,
   withRevalidatedWorkerScope
 } from '../../../src/main/runtime/workspaces/lifecycle/workspace-worker-lifecycle'
-import { initRemovalRepo, installRemovalRepoFixture } from './worktree-removal-repo.test-fixture'
+import {
+  initRemovalRepo,
+  installRemovalRepoFixture,
+  makeRemovalRuntime
+} from './worktree-removal-repo.test-fixture'
 
 installRemovalRepoFixture()
 
@@ -17,7 +21,7 @@ it('forces removal of a worktree omitted from the Git catalog', async () => {
   const stale = addWorktree('stale')
   await removeTree(stale.path)
   git('worktree', 'prune', '--expire=now')
-  const runtime = new OrcaRuntimeService(store)
+  const runtime = makeRemovalRuntime(store)
   const selector = `id:${stale.id}`
   await expect(runtime.showManagedWorktree(selector)).rejects.toThrow('selector_not_found')
   expect(store.getWorktreeMeta(stale.id)?.instanceId).toBe('stale')
@@ -37,13 +41,14 @@ it('includes a child created while host-pinned removal waits to read the checkou
   const { repo, store, addWorktree } = await initRemovalRepo()
   const parent = addWorktree('parent')
   const child = addWorktree('child', parent)
-  const runtime = new OrcaRuntimeService(store)
-  const selector = `id:${parent.id}`
-  const initial = await runtime.showManagedWorktree(selector)
-  const parentKey = lifecycleWorkspaceKey(parent.id, 'local')
-  const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+  const db = new OrchestrationDb(':memory:')
+  const runtime = makeRemovalRuntime(store, db)
   let removal: ReturnType<RpcDispatcher['dispatch']> | undefined
   try {
+    const selector = `id:${parent.id}`
+    const initial = await runtime.showManagedWorktree(selector)
+    const parentKey = lifecycleWorkspaceKey(parent.id, 'local')
+    const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
     const lateChild = await withRevalidatedWorkerScope(
       runtime,
       () => [parentKey],
@@ -74,5 +79,7 @@ it('includes a child created while host-pinned removal waits to read the checkou
     expect(existsSync(parent.path)).toBe(false)
   } finally {
     await removal
+    runtime.stopOrchestrationFederationRelay()
+    db.close()
   }
 })
