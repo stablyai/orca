@@ -12,6 +12,8 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store/index'
+import { resolveNativeChatDraftOwner } from '@/components/native-chat/drafts/native-chat-draft-owner'
+import type { NativeChatComposerDraftOwner } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
 import type { PendingQueuedChatMessage, PendingWorktreeCreation } from './pending-worktree-creation'
 
 const SLOT_POLL_MS = 200
@@ -42,6 +44,8 @@ export type PendingCreationQueuedChatDelivery = {
     /** Whether the first message reached the chat; false keeps the rest from overtaking it. */
     firstMessage: Promise<boolean>
     isLive: () => boolean
+    /** Read while the tab is open: a closed chat's draft must still belong to its workspace. */
+    owner?: NativeChatComposerDraftOwner
   }) => Promise<void>
 }
 
@@ -94,14 +98,18 @@ export function capturePendingCreationQueuedChatMessages(
           firstMessage: !target
             ? Promise.resolve(false)
             : (firstMessage?.then(({ delivered }) => delivered) ?? Promise.resolve(true)),
-          isLive: () => useAppStore.getState().getTab(tab.id) !== null
+          isLive: () => useAppStore.getState().getTab(tab.id) !== null,
+          owner: resolveNativeChatDraftOwner(
+            state,
+            structuredAgentSessionDraftScopeKey(tab.entityId)
+          )
         })
         .catch((error: unknown) =>
           console.error('worktree create: queued messages were not delivered', error)
         )
     },
     release: () => inputs.forEach((input) => input.files.release()),
-    deliver: async ({ sessionId, target, firstMessage, isLive }) => {
+    deliver: async ({ sessionId, target, firstMessage, isLive, owner }) => {
       const handBack = (rest: readonly QueuedInput[]): void => {
         for (const input of rest) {
           try {
@@ -112,7 +120,9 @@ export function capturePendingCreationQueuedChatMessages(
               body.blocks,
               input.attachments.map((attachment) => attachment.connectionId ?? null),
               undefined,
-              body.skills
+              body.skills,
+              undefined,
+              owner
             )
           } catch (error) {
             console.error('worktree create: a queued message could not be returned', error)
