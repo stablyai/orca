@@ -2837,6 +2837,13 @@
       "name": "デスクトップ通知",
       "silentName": "Orca のサイレント通知"
     },
+    "watchPrompt": {
+      "approve": "承認",
+      "deny": "拒否",
+      "placeholder": "メッセージ",
+      "reply": "返信",
+      "send": "送信"
+    },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "Agent が対応を求めているときのみ",
       "pauseFooter": "このアプリを 7 日間開かないと、通知は一時停止されます。",

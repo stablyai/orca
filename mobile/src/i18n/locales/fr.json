@@ -2918,6 +2918,13 @@
       "name": "Notifications de l'ordinateur",
       "silentName": "Notifications silencieuses Orca"
     },
+    "watchPrompt": {
+      "approve": "Approuver",
+      "deny": "Refuser",
+      "placeholder": "Message",
+      "reply": "Répondre",
+      "send": "Envoyer"
+    },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "Uniquement quand un agent a besoin de moi",
       "pauseFooter": "Les alertes sont suspendues après 7 jours sans ouverture de cette app.",

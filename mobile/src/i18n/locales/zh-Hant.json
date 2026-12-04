@@ -2837,6 +2837,13 @@
       "name": "桌面通知",
       "silentName": "Orca 靜音通知"
     },
+    "watchPrompt": {
+      "approve": "核准",
+      "deny": "拒絕",
+      "placeholder": "訊息",
+      "reply": "回覆",
+      "send": "傳送"
+    },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "僅在代理程式需要我時",
       "pauseFooter": "若 7 天未開啟此 App，提醒就會暫停。",
