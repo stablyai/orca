@@ -69,6 +69,7 @@ export function useSettingsStoreModel() {
     () => rawProjectGroups.filter((group) => !isProjectsHiddenHost(getRepoExecutionHostId(group))),
     [rawProjectGroups]
   )
+  const projectOrderBy = useAppStore((s) => s.projectOrderBy)
   const projects = useAppStore((s) => s.projects)
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
   const updateProject = useAppStore((s) => s.updateProject)
@@ -234,6 +235,7 @@ export function useSettingsStoreModel() {
     closeSettingsPage,
     repos,
     projectGroups,
+    projectOrderBy,
     projects,
     projectHostSetups,
     updateProject,

@@ -98,6 +98,8 @@ export function renderSettingsPage(
       <SettingsSidebar
         settings={model.settings}
         activeSectionId={model.activeSectionId}
+        activeCheckout={view.activeCheckout}
+        revealRequestTick={model.pendingNavRequestTick}
         generalGroups={view.generalNavGroups}
         repoSections={view.repoNavSections}
         projectTree={view.projectTree}

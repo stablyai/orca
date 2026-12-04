@@ -104,6 +104,7 @@ export function SettingsProjectNavRow({
   depth = 0,
   suffix,
   active,
+  activeCheckout,
   navItemClassName,
   onSelectSection
 }: {
@@ -111,6 +112,7 @@ export function SettingsProjectNavRow({
   depth?: number
   suffix?: string
   active: boolean
+  activeCheckout?: ProjectHostSetup
   navItemClassName: (active: boolean) => string
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
 }): React.JSX.Element {
@@ -177,7 +179,7 @@ export function SettingsProjectNavRow({
         <CollapsibleContent className="mt-1">
           {groupSettingsCheckoutsByHost(project.setups).flatMap((group) =>
             group.map((setup) => {
-              const checkoutActive = active && setup === section.activeCheckout
+              const checkoutActive = active && setup === (activeCheckout ?? section.activeCheckout)
               return (
                 <CheckoutNavRow
                   key={getSettingsSetupCheckoutKey(setup)}

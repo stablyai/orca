@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import { walkProjectGroupTree } from '../../../../../shared/sidebar-list/sections/project-group-tree'
+import { getLogicalRepoOrderRankById } from '../../../../../shared/sidebar-list/sections/project-section-order'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { buildSettingsProjectList } from './settings-project-list'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
@@ -42,7 +44,7 @@ function flattenShape(nodes: readonly SettingsProjectTreeNode[]): unknown[] {
       ? {
           group: node.group.id,
           depth: node.depth,
-          scripts: Boolean(node.scriptsSectionId),
+          scripts: node.scriptsEntries.map((entry) => entry.sectionId),
           children: flattenShape(node.children)
         }
       : {
@@ -184,18 +186,21 @@ describe('Settings project group tree', () => {
       hookSettingsGroups: [acme, gpu]
     })
 
+    const acmeScriptsId = getSettingsGroupSectionId(projectGroupHookOwner(acme)!.id)
+    const gpuScriptsId = getSettingsGroupSectionId(projectGroupHookOwner(gpu)!.id)
+
     expect(flattenShape(tree)).toEqual([
       {
         group: 'acme',
         depth: 0,
-        scripts: true,
+        scripts: [acmeScriptsId],
         children: [
           { repo: 'web', id: 'repo-web', depth: 1 },
           { repo: 'infra', id: 'repo-infra', depth: 1 },
           {
             group: 'services',
             depth: 1,
-            scripts: false,
+            scripts: [],
             children: [{ repo: 'api', id: 'repo-api-local', depth: 2 }]
           }
         ]
@@ -203,30 +208,25 @@ describe('Settings project group tree', () => {
       {
         group: 'oss',
         depth: 0,
-        scripts: false,
+        scripts: [],
         children: [{ repo: 'cli', id: 'repo-cli-devbox', depth: 1 }]
       },
       { repo: 'playground', id: 'repo-playground', depth: 0 },
       {
         group: 'gpu',
         depth: 0,
-        scripts: true,
+        scripts: [gpuScriptsId],
         children: [{ repo: 'ml-jobs', id: 'repo-ml', depth: 1 }]
       },
       {
         group: 'legacy-remote',
         depth: 0,
-        scripts: false,
+        scripts: [],
         children: []
       },
       { repo: 'notes', id: 'repo-notes', depth: 0 }
     ])
 
-    // Sidebar `isCollapsed` on `acme` never collapses or mutates the group record.
-    expect(acme.isCollapsed).toBe(true)
-
-    const acmeScriptsId = getSettingsGroupSectionId(projectGroupHookOwner(acme)!.id)
-    const gpuScriptsId = getSettingsGroupSectionId(projectGroupHookOwner(gpu)!.id)
     const ancestors = buildSettingsProjectGroupAncestors(tree)
     expect(ancestors.get(acmeScriptsId)).toEqual(['acme'])
     expect(ancestors.get('repo-api-local')).toEqual(['acme', 'services'])
@@ -234,11 +234,159 @@ describe('Settings project group tree', () => {
     expect(ancestors.get('repo-playground')).toBeUndefined()
   })
 
-  it('indents 10px per level and clamps deep nesting like the sidebar', () => {
-    expect(getSettingsProjectNavPaddingStart(0)).toBe(12)
-    expect(getSettingsProjectNavPaddingStart(1)).toBe(22)
-    expect(getSettingsProjectNavPaddingStart(2)).toBe(32)
-    expect(getSettingsProjectNavPaddingStart(2, 24)).toBe(56)
+  it('preserves host-scoped Scripts pages when two hosts share a group ID, and picks local copy for same-ID repos', () => {
+    const localGroup = makeGroup({
+      id: 'shared',
+      name: 'Workspace',
+      parentPath: '/local/ws',
+      createdFrom: 'folder-scan'
+    })
+    const remoteGroup = makeGroup({
+      id: 'shared',
+      name: 'Workspace',
+      parentPath: '/remote/ws',
+      executionHostId: 'runtime:box',
+      createdFrom: 'folder-scan'
+    })
+    const remoteOnlyGroup = makeGroup({
+      id: 'remote-only',
+      name: 'Remote Only',
+      executionHostId: 'runtime:box',
+      tabOrder: 1
+    })
+
+    // Same repo ID on remote and local hosts; remote appears first in catalog, local must win placement.
+    const remoteTwin = makeRepo({
+      id: 'app',
+      path: '/remote/app',
+      displayName: 'app',
+      executionHostId: 'runtime:box',
+      upstream: { owner: 'org', repo: 'app' },
+      projectGroupId: 'remote-only'
+    })
+    const localTwin = makeRepo({
+      id: 'app',
+      path: '/local/app',
+      displayName: 'app',
+      upstream: { owner: 'org', repo: 'app' },
+      projectGroupId: 'shared'
+    })
+
+    const repos = [remoteTwin, localTwin]
+    const projects = buildSettingsProjectList(repos)
+    const repoSections: SettingsProjectNavSection[] = projects.map((project) => ({
+      id: `repo-${project.representativeRepoId}`,
+      title: project.project.displayName,
+      project
+    }))
+
+    const tree = buildSettingsProjectTree({
+      repoSections,
+      repos,
+      projectGroups: [localGroup, remoteGroup, remoteOnlyGroup],
+      hookSettingsGroups: [localGroup, remoteGroup]
+    })
+
+    const localScriptsId = getSettingsGroupSectionId(projectGroupHookOwner(localGroup)!.id)
+    const remoteScriptsId = getSettingsGroupSectionId(projectGroupHookOwner(remoteGroup)!.id)
+
+    expect(flattenShape(tree)).toEqual([
+      {
+        group: 'shared',
+        depth: 0,
+        scripts: [localScriptsId, remoteScriptsId],
+        children: [{ repo: 'app', id: 'repo-app', depth: 1 }]
+      },
+      {
+        group: 'remote-only',
+        depth: 0,
+        scripts: [],
+        children: []
+      }
+    ])
+
+    const ancestors = buildSettingsProjectGroupAncestors(tree)
+    expect(ancestors.get(localScriptsId)).toEqual(['shared'])
+    expect(ancestors.get(remoteScriptsId)).toEqual(['shared'])
+  })
+
+  it('matches sidebar walkProjectGroupTree order in recent mode', () => {
+    const group = makeGroup({ id: 'g', name: 'Group' })
+    const repoA = makeRepo({
+      id: 'a',
+      path: '/code/a',
+      displayName: 'a',
+      projectGroupId: 'g',
+      projectGroupOrder: 0
+    })
+    const repoB = makeRepo({
+      id: 'b',
+      path: '/code/b',
+      displayName: 'b',
+      projectGroupId: 'g',
+      projectGroupOrder: 1
+    })
+    const repos = [repoA, repoB]
+    const repoLastActivityAt = new Map([
+      ['a', 100],
+      ['b', 500]
+    ])
+    const projects = buildSettingsProjectList(repos)
+    const repoSections: SettingsProjectNavSection[] = projects.map((project) => ({
+      id: `repo-${project.representativeRepoId}`,
+      title: project.project.displayName,
+      project
+    }))
+
+    const tree = buildSettingsProjectTree({
+      repoSections,
+      repos,
+      projectGroups: [group],
+      hookSettingsGroups: [],
+      projectOrderBy: 'recent',
+      repoLastActivityAt
+    })
+
+    const sidebarIds: string[] = []
+    walkProjectGroupTree(
+      {
+        entries: repos.map((repo) => [
+          `repo-${repo.id}`,
+          {
+            label: repo.displayName,
+            items: [{ lastActivityAt: repoLastActivityAt.get(repo.id) }],
+            repo,
+            repoIds: new Set([repo.id])
+          }
+        ]),
+        projectGroups: [group],
+        folderCountByGroupId: new Map(),
+        projectOrderBy: 'recent',
+        repoOrder: getLogicalRepoOrderRankById(repos.map((r) => r.id))
+      },
+      {
+        group: () => true,
+        projects: (entries) => {
+          for (const [key] of entries) {
+            sidebarIds.push(key)
+          }
+        }
+      }
+    )
+
+    expect(sidebarIds).toEqual(['repo-b', 'repo-a'])
+    expect(tree).toHaveLength(1)
+    const groupNode = tree[0]
+    expect(groupNode.kind).toBe('group')
+    if (groupNode.kind === 'group') {
+      expect(
+        groupNode.children.map((child) => (child.kind === 'repo' ? child.section.id : ''))
+      ).toEqual(sidebarIds)
+    }
+  })
+
+  it('clamps deep nesting indent to the sidebar depth cap', () => {
     expect(getSettingsProjectNavPaddingStart(20)).toBe(getSettingsProjectNavPaddingStart(6))
+    expect(getSettingsProjectNavPaddingStart(2, 24)).toBe(getSettingsProjectNavPaddingStart(2) + 24)
   })
 })

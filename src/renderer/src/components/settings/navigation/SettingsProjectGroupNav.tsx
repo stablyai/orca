@@ -5,7 +5,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../shared/execution-host/execution-host'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -21,6 +21,7 @@ import {
 import {
   buildSettingsProjectGroupAncestors,
   getSettingsProjectNavPaddingStart,
+  type SettingsProjectGroupScriptsEntry,
   type SettingsProjectGroupTreeNode,
   type SettingsProjectTreeNode
 } from './settings-project-tree'
@@ -28,14 +29,18 @@ import {
 /** Local collapse state for Settings project groups; starts expanded and never mutates sidebar isCollapsed. */
 export function useSettingsProjectGroupCollapse(
   projectTree: readonly SettingsProjectTreeNode[],
-  activeSectionId: string
+  activeSectionId: string,
+  revealRequestTick = 0
 ): {
   collapsedGroupIds: ReadonlySet<string>
   toggleGroup: (groupId: string) => void
   revealSection: (sectionId: string) => void
 } {
   const [collapsedGroupIds, setCollapsedGroupIds] = useState<ReadonlySet<string>>(() => new Set())
-  const [revealedSectionId, setRevealedSectionId] = useState(activeSectionId)
+  const [revealedTarget, setRevealedTarget] = useState({
+    sectionId: activeSectionId,
+    tick: revealRequestTick
+  })
   const ancestorsBySectionId = useMemo(
     () => buildSettingsProjectGroupAncestors(projectTree),
     [projectTree]
@@ -55,8 +60,8 @@ export function useSettingsProjectGroupCollapse(
     })
   }
 
-  if (activeSectionId !== revealedSectionId) {
-    setRevealedSectionId(activeSectionId)
+  if (activeSectionId !== revealedTarget.sectionId || revealRequestTick !== revealedTarget.tick) {
+    setRevealedTarget({ sectionId: activeSectionId, tick: revealRequestTick })
     revealSection(activeSectionId)
   }
 
@@ -111,33 +116,37 @@ type SettingsProjectGroupNavProps = {
   collapsedGroupIds: ReadonlySet<string>
   onToggleGroup: (groupId: string) => void
   activeSectionId: string
+  activeCheckout?: ProjectHostSetup
   projectSuffixes: ReadonlyMap<string, string>
   navItemClassName: (active: boolean) => string
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
 }
 
 function SettingsProjectGroupScriptsRow({
-  sectionId,
-  group,
-  remoteHostLabel,
+  entry,
+  showHostSuffix,
   depth,
   active,
   navItemClassName,
   onSelectSection
 }: {
-  sectionId: string
-  group: ProjectGroup
-  remoteHostLabel: string | null
+  entry: SettingsProjectGroupScriptsEntry
+  showHostSuffix: boolean
   depth: number
   active: boolean
   navItemClassName: (active: boolean) => string
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const pathTooltip = group.parentPath
-    ? remoteHostLabel
-      ? `${remoteHostLabel}:${group.parentPath}`
-      : group.parentPath
+  const hostId = getRepoExecutionHostId(entry.group)
+  const isRemoteHost = hostId !== LOCAL_EXECUTION_HOST_ID
+  const hostLabel = useAppStore((state) =>
+    isRemoteHost || showHostSuffix ? selectExecutionHostDisplayLabel(state, hostId, { t }) : null
+  )
+  const pathTooltip = entry.group.parentPath
+    ? isRemoteHost && hostLabel
+      ? `${hostLabel}:${entry.group.parentPath}`
+      : entry.group.parentPath
     : undefined
 
   return (
@@ -145,13 +154,18 @@ function SettingsProjectGroupScriptsRow({
       type="button"
       aria-current={active ? 'page' : undefined}
       data-current={active ? 'true' : undefined}
-      onClick={() => onSelectSection(sectionId)}
+      onClick={() => onSelectSection(entry.sectionId)}
       style={{ paddingInlineStart: getSettingsProjectNavPaddingStart(depth) }}
       className={navItemClassName(active)}
       title={pathTooltip}
     >
       <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
-      <span className="min-w-0 truncate">{t('settings.projects.scripts', 'Scripts')}</span>
+      <span className="min-w-0 truncate">
+        {t('settings.projects.scripts', 'Scripts')}
+        {showHostSuffix && hostLabel ? (
+          <span className="font-normal text-muted-foreground"> ({hostLabel})</span>
+        ) : null}
+      </span>
     </button>
   )
 }
@@ -161,6 +175,7 @@ function SettingsProjectGroupRow({
   collapsedGroupIds,
   onToggleGroup,
   activeSectionId,
+  activeCheckout,
   projectSuffixes,
   navItemClassName,
   onSelectSection
@@ -169,6 +184,7 @@ function SettingsProjectGroupRow({
   collapsedGroupIds: ReadonlySet<string>
   onToggleGroup: (groupId: string) => void
   activeSectionId: string
+  activeCheckout?: ProjectHostSetup
   projectSuffixes: ReadonlyMap<string, string>
   navItemClassName: (active: boolean) => string
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
@@ -179,7 +195,7 @@ function SettingsProjectGroupRow({
   const remoteHostLabel = useAppStore((state) =>
     isRemoteHost ? selectExecutionHostDisplayLabel(state, hostId, { t }) : null
   )
-  const hasChildren = Boolean(node.scriptsSectionId) || node.children.length > 0
+  const hasChildren = node.scriptsEntries.length > 0 || node.children.length > 0
   const open = !collapsedGroupIds.has(node.group.id)
   const groupTitle = remoteHostLabel ? `${node.group.name} (${remoteHostLabel})` : node.group.name
   const paddingInlineStart = getSettingsProjectNavPaddingStart(node.depth)
@@ -236,22 +252,23 @@ function SettingsProjectGroupRow({
       {open ? (
         <CollapsibleContent className="mt-1">
           <div className="space-y-1">
-            {node.scriptsSectionId ? (
+            {node.scriptsEntries.map((entry) => (
               <SettingsProjectGroupScriptsRow
-                sectionId={node.scriptsSectionId}
-                group={node.group}
-                remoteHostLabel={remoteHostLabel}
+                key={entry.sectionId}
+                entry={entry}
+                showHostSuffix={node.scriptsEntries.length > 1}
                 depth={node.depth + 1}
-                active={activeSectionId === node.scriptsSectionId}
+                active={activeSectionId === entry.sectionId}
                 navItemClassName={navItemClassName}
                 onSelectSection={onSelectSection}
               />
-            ) : null}
+            ))}
             <SettingsProjectGroupNav
               nodes={node.children}
               collapsedGroupIds={collapsedGroupIds}
               onToggleGroup={onToggleGroup}
               activeSectionId={activeSectionId}
+              activeCheckout={activeCheckout}
               projectSuffixes={projectSuffixes}
               navItemClassName={navItemClassName}
               onSelectSection={onSelectSection}
@@ -268,6 +285,7 @@ export function SettingsProjectGroupNav({
   collapsedGroupIds,
   onToggleGroup,
   activeSectionId,
+  activeCheckout,
   projectSuffixes,
   navItemClassName,
   onSelectSection
@@ -282,6 +300,7 @@ export function SettingsProjectGroupNav({
             collapsedGroupIds={collapsedGroupIds}
             onToggleGroup={onToggleGroup}
             activeSectionId={activeSectionId}
+            activeCheckout={activeCheckout}
             projectSuffixes={projectSuffixes}
             navItemClassName={navItemClassName}
             onSelectSection={onSelectSection}
@@ -293,6 +312,7 @@ export function SettingsProjectGroupNav({
             depth={node.depth}
             suffix={projectSuffixes.get(node.section.id)}
             active={activeSectionId === node.section.id}
+            activeCheckout={activeSectionId === node.section.id ? activeCheckout : undefined}
             navItemClassName={navItemClassName}
             onSelectSection={onSelectSection}
           />

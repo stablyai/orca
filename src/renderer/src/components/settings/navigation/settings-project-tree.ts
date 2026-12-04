@@ -4,16 +4,19 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { ProjectOrderBy } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { walkProjectGroupTree } from '../../../../../shared/sidebar-list/sections/project-group-tree'
 import type { ProjectSectionEntry } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 import {
   getLogicalRepoOrderRankById,
   type ActivityItem
 } from '../../../../../shared/sidebar-list/sections/project-section-order'
+import type { Worktree } from '../../../../../shared/worktree/types'
+import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import {
-  projectGroupHookOwner,
-  projectGroupHookTrustKey
-} from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+  selectWorkspaceLastActivityAt,
+  type ActivityStamps
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import {
   MAX_PROJECT_GROUP_HEADER_DEPTH,
   PROJECT_GROUP_HEADER_INDENT
@@ -25,13 +28,19 @@ export const SETTINGS_NAV_BASE_PADDING = 12
 export const SETTINGS_CHECKOUT_EXTRA_INDENT = 24
 
 const EMPTY_FOLDER_COUNTS: ReadonlyMap<string, number> = new Map()
+const EMPTY_SCRIPTS_ENTRIES: readonly SettingsProjectGroupScriptsEntry[] = []
+
+export type SettingsProjectGroupScriptsEntry = {
+  sectionId: string
+  group: ProjectGroup
+}
 
 export type SettingsProjectGroupTreeNode = {
   kind: 'group'
   group: ProjectGroup
   depth: number
-  /** Section ID for the folder-backed group's Scripts page, when hook-supported. */
-  scriptsSectionId?: string
+  /** Folder-backed hook pages belonging to this group ID (more than one when hosts share a group ID). */
+  scriptsEntries: readonly SettingsProjectGroupScriptsEntry[]
   children: SettingsProjectTreeNode[]
 }
 
@@ -128,6 +137,23 @@ function selectHeaderRepoFromIndex(
   return bestLocal ?? bestAny
 }
 
+function getProjectActivityItems(
+  project: SettingsProject,
+  repoLastActivityAt: ReadonlyMap<string, number> | undefined
+): ActivityItem[] {
+  if (!repoLastActivityAt || repoLastActivityAt.size === 0) {
+    return []
+  }
+  let maxActivityAt = Number.NEGATIVE_INFINITY
+  for (const setup of project.setups) {
+    const activityAt = repoLastActivityAt.get(setup.repoId)
+    if (activityAt !== undefined && activityAt > maxActivityAt) {
+      maxActivityAt = activityAt
+    }
+  }
+  return maxActivityAt !== Number.NEGATIVE_INFINITY ? [{ lastActivityAt: maxActivityAt }] : []
+}
+
 type SettingsWalkEntry = ProjectSectionEntry<ActivityItem, Repo> & {
   section: SettingsProjectNavSection
 }
@@ -137,14 +163,31 @@ export function buildSettingsProjectTree(args: {
   repos: readonly Repo[]
   projectGroups: readonly ProjectGroup[]
   hookSettingsGroups: readonly ProjectGroup[]
+  projectOrderBy?: ProjectOrderBy
+  repoLastActivityAt?: ReadonlyMap<string, number>
 }): SettingsProjectTreeNode[] {
   const { reposByHostAndId, reposById } = indexRepos(args.repos)
   const repoOrder = getLogicalRepoOrderRankById(args.repos.map((repo) => repo.id))
-  const scriptsSectionIdByGroupKey = new Map<string, string>()
+  const projectOrderBy = args.projectOrderBy ?? 'manual'
+
+  // Preserve every host-scoped Scripts page even when two hosts share the same group ID.
+  const scriptsEntriesByGroupId = new Map<string, SettingsProjectGroupScriptsEntry[]>()
+  const seenOwnerIds = new Set<string>()
   for (const group of args.hookSettingsGroups) {
     const owner = projectGroupHookOwner(group)
-    if (owner) {
-      scriptsSectionIdByGroupKey.set(owner.id, getSettingsGroupSectionId(owner.id))
+    if (!owner || seenOwnerIds.has(owner.id)) {
+      continue
+    }
+    seenOwnerIds.add(owner.id)
+    const entry: SettingsProjectGroupScriptsEntry = {
+      sectionId: getSettingsGroupSectionId(owner.id),
+      group
+    }
+    const existing = scriptsEntriesByGroupId.get(group.id)
+    if (existing) {
+      existing.push(entry)
+    } else {
+      scriptsEntriesByGroupId.set(group.id, [entry])
     }
   }
 
@@ -163,7 +206,10 @@ export function buildSettingsProjectTree(args: {
       section.id,
       {
         label: section.title,
-        items: [],
+        items:
+          projectOrderBy === 'recent'
+            ? getProjectActivityItems(section.project, args.repoLastActivityAt)
+            : [],
         repo: headerRepo,
         repoIds: new Set(section.project.setups.map((setup) => setup.repoId)),
         section
@@ -188,17 +234,17 @@ export function buildSettingsProjectTree(args: {
       projectGroups: args.projectGroups,
       folderCountByGroupId: EMPTY_FOLDER_COUNTS,
       hideEmptyGroups: false,
-      projectOrderBy: 'manual',
+      projectOrderBy,
       repoOrder
     },
     {
       group: (group, depth) => {
-        const scriptsSectionId = scriptsSectionIdByGroupKey.get(projectGroupHookTrustKey(group))
+        const scriptsEntries = scriptsEntriesByGroupId.get(group.id) ?? EMPTY_SCRIPTS_ENTRIES
         const node: SettingsProjectGroupTreeNode = {
           kind: 'group',
           group,
           depth,
-          ...(scriptsSectionId ? { scriptsSectionId } : {}),
+          scriptsEntries,
           children: []
         }
         appendAtDepth(depth, node)
@@ -220,6 +266,35 @@ export function buildSettingsProjectTree(args: {
   return roots
 }
 
+/** Compute max non-archived worktree activity timestamp per repo from a store snapshot. */
+export function collectRepoLastActivityAt(
+  repos: readonly Repo[],
+  worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>,
+  worktreeActivityStamps: ActivityStamps
+): Map<string, number> {
+  const activityByRepoId = new Map<string, number>()
+  for (const repo of repos) {
+    const worktrees = worktreesByRepo[repo.id]
+    if (!worktrees || worktrees.length === 0) {
+      continue
+    }
+    let max = activityByRepoId.get(repo.id) ?? Number.NEGATIVE_INFINITY
+    for (const worktree of worktrees) {
+      if (worktree.isArchived) {
+        continue
+      }
+      const stamp = selectWorkspaceLastActivityAt(worktreeActivityStamps, worktree)
+      if (stamp > max) {
+        max = stamp
+      }
+    }
+    if (max !== Number.NEGATIVE_INFINITY) {
+      activityByRepoId.set(repo.id, max)
+    }
+  }
+  return activityByRepoId
+}
+
 /** Map each section inside a group (repos and Scripts pages) to the ancestor group IDs enclosing it. */
 export function buildSettingsProjectGroupAncestors(
   nodes: readonly SettingsProjectTreeNode[]
@@ -229,8 +304,8 @@ export function buildSettingsProjectGroupAncestors(
     for (const node of children) {
       if (node.kind === 'group') {
         const nextPath = [...path, node.group.id]
-        if (node.scriptsSectionId) {
-          ancestorsBySectionId.set(node.scriptsSectionId, nextPath)
+        for (const entry of node.scriptsEntries) {
+          ancestorsBySectionId.set(entry.sectionId, nextPath)
         }
         visit(node.children, nextPath)
       } else if (path.length > 0) {

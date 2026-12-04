@@ -5,6 +5,7 @@ import type {
   SettingsNavIcon,
   SettingsNavInstallStatus
 } from '@/components/settings/navigation/settings-navigation-types'
+import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
@@ -53,6 +54,8 @@ type NavGroup = {
 
 type SettingsSidebarProps = {
   activeSectionId: string
+  activeCheckout?: ProjectHostSetup
+  revealRequestTick?: number
   settings: GlobalSettings | null
   generalGroups: NavGroup[]
   repoSections: SettingsProjectNavSection[]
@@ -126,6 +129,8 @@ function SettingsSetupGuideNavRow({
 
 export function SettingsSidebar({
   activeSectionId,
+  activeCheckout,
+  revealRequestTick = 0,
   settings,
   generalGroups,
   repoSections,
@@ -169,7 +174,8 @@ export function SettingsSidebar({
   )
   const { collapsedGroupIds, toggleGroup, revealSection } = useSettingsProjectGroupCollapse(
     projectTree,
-    activeSectionId
+    activeSectionId,
+    revealRequestTick
   )
   const getOptionId = (index: number): string => `${listboxId}-option-${index}`
 
@@ -214,7 +220,8 @@ export function SettingsSidebar({
   // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
   const showSetupGuideTopRow =
     setupGuideProgress.ready && setupGuideProgress.doneCount < setupGuideProgress.total
-  const activeCheckout = repoSectionById.get(activeSectionId)?.activeCheckout
+  const resolvedActiveCheckout =
+    activeCheckout ?? repoSectionById.get(activeSectionId)?.activeCheckout
   useEffect(() => {
     if (isSearching) {
       return
@@ -226,7 +233,8 @@ export function SettingsSidebar({
     return () => cancelAnimationFrame(frameId)
   }, [
     activeSectionId,
-    activeCheckout,
+    resolvedActiveCheckout,
+    revealRequestTick,
     isSearching,
     showSetupGuideTopRow,
     repoSections.length,
@@ -375,6 +383,7 @@ export function SettingsSidebar({
                     collapsedGroupIds={collapsedGroupIds}
                     onToggleGroup={toggleGroup}
                     activeSectionId={activeSectionId}
+                    activeCheckout={resolvedActiveCheckout}
                     projectSuffixes={projectSuffixes}
                     navItemClassName={navItemClassName}
                     onSelectSection={onSelectSection}
