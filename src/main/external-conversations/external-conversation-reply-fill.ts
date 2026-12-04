@@ -191,7 +191,7 @@ export function conversationReplyFill(
       }
       const ownerDm =
         legacy &&
-        isSlackDirectMessage(row.conversation) &&
+        (isSlackDirectMessage(row.conversation) || row.conversation.source === 'feishu-local') &&
         (ownerAsked.has(keyOf(row.account, row.deliveryId)) ||
           (await askedByOwner?.(turn.sessionId, row.messageId).catch(() => false)) === true)
       silencedWhole.set(conversation, legacy && !ownerDm)

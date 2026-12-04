@@ -1,3 +1,4 @@
+import { replyWithGeneratedFile } from './bot-reply-generated-file'
 import { randomUUID } from 'node:crypto'
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -203,6 +204,9 @@ function refuseFlags(flags: HandlerContext['flags']): void {
 
 export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
   'bot reply': async ({ flags, client, json, cwd }) => {
+    if (flags.has('file-stdin')) {
+      return replyWithGeneratedFile({ flags, client, json })
+    }
     if (flags.has('leave-thread')) {
       return leaveThread({ client, flags, json })
     }
