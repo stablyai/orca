@@ -126,4 +126,14 @@ it('opens the named paired server itself, since hook commands are always given t
       ])
     )
   ).rejects.toThrow('Use either')
+  // Naming this computer must not widen the command to every saved server.
+  await expect(
+    hookQuestionHosts(
+      local,
+      new Map([
+        ['environment', 'local'],
+        ['hosts', 'all']
+      ])
+    )
+  ).rejects.toThrow('Use either')
 })

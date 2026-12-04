@@ -42,8 +42,9 @@ const AGENT_HOOK_CONSENT_COMMAND_SPECS: CommandSpec[] = [
       'orca agent hooks question (--agent <id> | [--environment <name> | --hosts all]) [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'hosts'],
     notes: [
-      'Without --agent it reads the one question a host holds for all its agents: this computer, a paired server with --environment, or all of them with `--hosts all`. Exit code 0 means no question is open; 10 means one is, so a script can stop and ask. The output names the exact answer command for each choice.',
-      'At a terminal the question is asked there and no answer means Not now. Otherwise, and with --json, the question is printed with the command for each choice so an agent can ask its user.'
+      'Without --agent it reads the one question a host holds for all its agents: this computer, a paired server with --environment, or all of them with `--hosts all`. The output names the exact answer command for each choice.',
+      'Exit codes: 0 means there is nothing to ask, or the question was just answered at the terminal; 10 means a question is open and unanswered. With --json, or without a terminal, it never asks, so 0 and 10 match the `open` field (false and true).',
+      'At a terminal the question is asked there and no answer means Not now. Not now leaves the question open although that run exits 0; read `open` with --json to check.'
     ],
     examples: [
       'orca agent hooks question --agent claude --json',

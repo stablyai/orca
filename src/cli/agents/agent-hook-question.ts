@@ -173,6 +173,10 @@ export async function hookQuestionHosts(
     )
   }
   const environment = flags.get('environment')
+  const allHosts = wantsAllHosts(flags)
+  if (environment !== undefined && allHosts) {
+    throw new RuntimeClientError('invalid_argument', 'Use either --environment or `--hosts all`.')
+  }
   const named =
     typeof environment === 'string' && !isLocalEnvironmentSelector(environment) ? environment : null
   const thisComputer: HookQuestionHost = {
@@ -180,7 +184,7 @@ export async function hookQuestionHosts(
     selector: hookQuestionHostSelector(null),
     client
   }
-  if (!wantsAllHosts(flags) && !named) {
+  if (!allHosts && !named) {
     return { hosts: [thisComputer], scope: thisComputer.selector }
   }
   const { RuntimeClient: PairedClient } = await import('../runtime/client.js')
@@ -191,9 +195,6 @@ export async function hookQuestionHosts(
     ...(sweep ? { sweep: true as const } : {})
   })
   if (named) {
-    if (wantsAllHosts(flags)) {
-      throw new RuntimeClientError('invalid_argument', 'Use either --environment or `--hosts all`.')
-    }
     const host = paired(named, false)
     return { hosts: [host], scope: host.selector }
   }
