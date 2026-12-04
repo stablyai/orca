@@ -541,8 +541,8 @@ it('keeps the last completion until its newer eligible replacement is available'
   const writer = new Database(path)
   try {
     const insert = writer.prepare(`INSERT INTO dispatch_contexts
-      (id, run_id, task_id, assignee_orca_session_id, status, completed_at, created_at)
-      SELECT ?, run_id, task_id, assignee_orca_session_id, 'completed', ?, created_at
+      (id, run_id, task_id, assignee_orca_session_id, assignee_handle, status, completed_at, created_at)
+      SELECT ?, run_id, task_id, assignee_orca_session_id, 'replacement-handle', 'completed', ?, created_at
       FROM dispatch_contexts WHERE id = 'seed'`)
     insert.run('replacement', new Date(now).toISOString())
     expect(read()).toEqual(['seed'])
@@ -554,6 +554,11 @@ it('keeps the last completion until its newer eligible replacement is available'
     workers[0].capture()()
     await vi.advanceTimersByTimeAsync(0)
     expect(read()).toEqual(['replacement'])
+    expect(
+      orchestrationProjectionFacts(db, now)
+        ?.view.listSessionDispatchesForPresentation(now)
+        .map(({ dispatch }) => dispatch.id)
+    ).toEqual(['replacement'])
     insert.run('expired', new Date(now - AGENT_STATUS_STALE_AFTER_MS - 1).toISOString())
     expect(read()).toEqual([])
     expect(

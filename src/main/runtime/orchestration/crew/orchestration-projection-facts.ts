@@ -110,8 +110,8 @@ export class OrchestrationProjectionFacts {
     return transient
   }
 
-  rows(): ReturnType<PresentationDispatchIndex['rows']> {
-    return this.candidates.rows()
+  get presentation(): Pick<PresentationDispatchIndex, 'rows' | 'keepsLastGood'> {
+    return this.candidates
   }
 
   private releaseDirtyFacts(dirty: readonly string[]): void {

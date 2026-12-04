@@ -1,10 +1,7 @@
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { orchestrationProjectionFacts } from '../../crew/orchestration-projection-facts'
-import {
-  hasEligibleReplacement,
-  isRecentPresentationDispatch
-} from './presentation-completion-source'
+import { isRecentPresentationDispatch } from './presentation-completion-source'
 
 export { isRecentPresentationDispatch }
 
@@ -18,7 +15,8 @@ export function listSessionDispatchesForPresentation(
   now: number,
   sessions?: readonly string[]
 ): { dispatch: DispatchContextRow; order: number }[] {
-  const candidates = [...(orchestrationProjectionFacts(this, now)?.rows() ?? [])]
+  const presentation = orchestrationProjectionFacts(this, now)?.presentation
+  const candidates = [...(presentation?.rows() ?? [])]
     .filter(
       (row) =>
         row.assignee_orca_session_id &&
@@ -85,9 +83,9 @@ export function listSessionDispatchesForPresentation(
         ORDER BY rowid DESC LIMIT 1) AS latest FROM json_each(?) requested`)
       .all(JSON.stringify(matches.map(([, row]) => [row[column], row.presentation_order])))
     for (const row of latest) {
-      const address = matches[Number(row.slot)]?.[0]
-      if (address && (row.latest === 1 || hasEligibleReplacement(row.latest, now, sessions))) {
-        visible.add(address)
+      const match = matches[Number(row.slot)]
+      if (match && (row.latest === 1 || presentation?.keepsLastGood(match[1], row.latest, now))) {
+        visible.add(match[0])
       }
     }
   }

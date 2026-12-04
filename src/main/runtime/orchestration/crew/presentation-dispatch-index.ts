@@ -6,7 +6,6 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow } from '../db/orchestration-records'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../db/row-column-lists'
 import {
-  hasEligibleReplacement,
   isRecentPresentationDispatch,
   type PresentationDispatchCandidate
 } from '../db/dispatch-context/presentation-completion-source'
@@ -161,6 +160,20 @@ export class PresentationDispatchIndex {
     return id === undefined ? undefined : this.candidates.get(id)
   }
 
+  keepsLastGood(row: Candidate, replacement: unknown, now: number): boolean {
+    if (typeof replacement !== 'string') {
+      return false
+    }
+    const latest: unknown = JSON.parse(replacement)
+    return (
+      Array.isArray(latest) &&
+      latest[0] === row.assignee_orca_session_id &&
+      typeof latest[1] === 'string' &&
+      isRecentPresentationDispatch({ status: 'completed', completed_at: latest[1] }, now) &&
+      this.newest(`session:${row.assignee_orca_session_id}`, false) === row
+    )
+  }
+
   activeFor(handle: string, pane?: string): Candidate | undefined {
     return (
       this.newest(`handle:${handle}`) ??
@@ -220,7 +233,7 @@ export class PresentationDispatchIndex {
       const order =
         latest && ('presentation_order' in latest ? latest.presentation_order : latest.n)
       const replacement = latest && 'completion' in latest ? latest.completion : null
-      return (order === expected || hasEligibleReplacement(replacement, now, sessions)) &&
+      return (order === expected || this.keepsLastGood(row, replacement, now)) &&
         (active(row) || isRecentPresentationDispatch(row, now))
         ? [{ dispatch: row, order: expected }]
         : []
