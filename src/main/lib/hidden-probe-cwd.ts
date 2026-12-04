@@ -95,10 +95,13 @@ export async function resolveHiddenProbeCwdAsync(options?: {
 }): Promise<string> {
   const cwd = targetHiddenProbeCwd(options)
   const cached = cachedHiddenProbeCwds.get(cwd)
-  if (cached) return cached.realCwd
+  if (cached) {
+    return cached.realCwd
+  }
   const realCwd = await ensureSafeHiddenProbeCwdAsync(cwd)
-  if (!cachedHiddenProbeCwds.has(cwd))
+  if (!cachedHiddenProbeCwds.has(cwd)) {
     cachedHiddenProbeCwds.set(cwd, { realCwd, recoveredAt: null })
+  }
   return realCwd
 }
 
