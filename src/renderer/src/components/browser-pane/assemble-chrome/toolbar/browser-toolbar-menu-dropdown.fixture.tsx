@@ -126,7 +126,6 @@ function Toolbar({
   return (
     <div className="h-[560px]">
       <BrowserChromeToolbar
-        closeTabOwner={{ worktreeId: 'fixture', browserPageId: 'fixture-page' }}
         controls={{
           canGoBack: true,
           canGoForward: false,

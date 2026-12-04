@@ -1,13 +1,15 @@
 import 'react'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../store/index'
-import TabGroupPanel, { type TabGroupPanelTabStrip } from './TabGroupPanel'
+import TabGroupPanel, { type TabGroupHostChrome } from './TabGroupPanel'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
+
+const MAIN_WINDOW_CHROME: TabGroupHostChrome = { kind: 'main-window' }
 
 function SplitNode({
   node,
@@ -16,7 +18,7 @@ function SplitNode({
   focusedGroupId,
   isWorktreeActive,
   hasSplitGroups,
-  tabStrip,
+  hostChrome,
   markdownAnnotationsEnabled,
   touchesTopEdge,
   touchesRightEdge,
@@ -32,7 +34,7 @@ function SplitNode({
   focusedGroupId?: string
   isWorktreeActive: boolean
   hasSplitGroups: boolean
-  tabStrip: TabGroupPanelTabStrip
+  hostChrome: TabGroupHostChrome
   markdownAnnotationsEnabled: boolean
   touchesTopEdge: boolean
   touchesRightEdge: boolean
@@ -54,14 +56,16 @@ function SplitNode({
         // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the visible focused group.
         isFocused={isWorktreeActive && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
-        tabStrip={tabStrip}
+        hostChrome={hostChrome}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         touchesRightEdge={touchesRightEdge}
         touchesLeftEdge={touchesLeftEdge}
         suppressLeftBorder={suppressLeftBorder}
         suppressRightBorder={suppressRightBorder}
-        reserveClosedExplorerToggleSpace={touchesTopEdge && touchesRightEdge}
-        reserveCollapsedSidebarHeaderSpace={touchesTopEdge && touchesLeftEdge}
+        touchesTopRight={touchesTopEdge && touchesRightEdge}
+        reserveCollapsedSidebarHeaderSpace={
+          hostChrome.kind === 'main-window' && touchesTopEdge && touchesLeftEdge
+        }
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
           hoveredTabInsertion?.groupId === node.groupId ? hoveredTabInsertion : null
@@ -86,7 +90,7 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
-          tabStrip={tabStrip}
+          hostChrome={hostChrome}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           touchesTopEdge={touchesTopEdge}
           touchesRightEdge={isHorizontal ? false : touchesRightEdge}
@@ -101,8 +105,8 @@ function SplitNode({
       <ResizeHandle
         direction={node.direction}
         thin
-        // Hidden attached strips unmount; re-arm tab-row measurement when the workspace reveals.
-        avoidTabRows={isHorizontal && tabStrip === 'attached' && isWorktreeActive}
+        // Hidden strips unmount; re-arm tab-row measurement when the workspace reveals.
+        avoidTabRows={isHorizontal && isWorktreeActive}
         layoutKey={node.second}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
@@ -119,7 +123,7 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
-          tabStrip={tabStrip}
+          hostChrome={hostChrome}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           touchesTopEdge={isHorizontal ? touchesTopEdge : false}
           touchesRightEdge={touchesRightEdge}
@@ -142,7 +146,7 @@ export function TabGroupSplitNodeTree({
   isWorktreeActive,
   isTabDragActive,
   hoveredTabInsertion,
-  tabStrip = 'attached',
+  hostChrome = MAIN_WINDOW_CHROME,
   markdownAnnotationsEnabled = true
 }: {
   layout: TabGroupLayoutNode
@@ -151,7 +155,7 @@ export function TabGroupSplitNodeTree({
   isWorktreeActive: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
-  tabStrip?: TabGroupPanelTabStrip
+  hostChrome?: TabGroupHostChrome
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
 }): React.JSX.Element {
@@ -163,7 +167,7 @@ export function TabGroupSplitNodeTree({
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}
       hasSplitGroups={layout.type === 'split'}
-      tabStrip={tabStrip}
+      hostChrome={hostChrome}
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}
       touchesTopEdge={true}
       touchesRightEdge={true}

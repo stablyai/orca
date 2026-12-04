@@ -1,9 +1,11 @@
 import type { MouseEvent, PointerEvent } from 'react'
-import { isFloatingTerminalDragTarget } from './floating-terminal-panel-drag-target'
+import { isFloatingTerminalDragTarget } from './floating-terminal-titlebar-drag-target'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 import type { FloatingTerminalPanelFocusReclaim } from '../focus/use-floating-terminal-panel-focus-reclaim'
 import type { FloatingTerminalPanelMaximize } from './use-floating-terminal-panel-maximize'
 import type { useFloatingTerminalPanelGeometry } from './use-floating-terminal-panel-geometry'
+
+const FLOATING_PANEL_DRAG_SURFACE = '[data-tab-group-strip-id],[data-floating-terminal-drag-handle]'
 
 type FloatingTerminalPanelDragActionsInput = Pick<
   FloatingTerminalPanelLocalState,
@@ -26,7 +28,14 @@ export function createFloatingTerminalPanelDragActions({
   toggleMaximized
 }: FloatingTerminalPanelDragActionsInput) {
   const handleDragStart = (event: PointerEvent<HTMLDivElement>): void => {
-    if (maximized || event.button !== 0 || !isFloatingTerminalDragTarget(event.target)) {
+    const surface =
+      event.target instanceof Element ? event.target.closest(FLOATING_PANEL_DRAG_SURFACE) : null
+    if (
+      maximized ||
+      event.button !== 0 ||
+      !surface ||
+      !isFloatingTerminalDragTarget(event.target)
+    ) {
       return
     }
     focusPanelForShortcuts()
@@ -37,7 +46,8 @@ export function createFloatingTerminalPanelDragActions({
       bounds,
       moved: false
     }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    // Keep clicks on a strip so they still count toward its double-click after capture.
+    surface.setPointerCapture(event.pointerId)
   }
   const handleDragMove = (event: PointerEvent<HTMLDivElement>): void => {
     const drag = dragRef.current
@@ -67,7 +77,12 @@ export function createFloatingTerminalPanelDragActions({
     dragRef.current = null
   }
   const handleTitlebarDoubleClick = (event: MouseEvent<HTMLDivElement>): void => {
-    if (event.button !== 0 || !isFloatingTerminalDragTarget(event.target)) {
+    if (
+      event.button !== 0 ||
+      !(event.target instanceof Element) ||
+      !event.target.closest(FLOATING_PANEL_DRAG_SURFACE) ||
+      !isFloatingTerminalDragTarget(event.target)
+    ) {
       return
     }
     event.preventDefault()
