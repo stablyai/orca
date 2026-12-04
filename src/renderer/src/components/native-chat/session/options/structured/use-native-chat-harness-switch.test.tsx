@@ -3,7 +3,6 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useNativeChatHarnessSwitch } from './use-native-chat-harness-switch'
 import {
-  clearNativeChatComposerTargetSelectionIfUnchanged,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../../drafts/native-chat-composer-draft-store'
@@ -88,29 +87,27 @@ it('keeps the pick across a restart', async () => {
   again.unmount()
 })
 
-it('keeps the pick when a send clears the text, until the host accepts it', async () => {
+it('keeps the pick after a send clears the text', async () => {
   const hook = await pickCodex()
   act(() => {
     updateNativeChatComposerDraft(scope, { text: 'hello' }, 'immediate')
     updateNativeChatComposerDraft(scope, { text: '', images: [] }, 'immediate')
   })
   expect(hook.result.current?.targetSelection).toEqual(CODEX)
-  // A pick made after the send left is not the one the host accepted.
-  act(() => clearNativeChatComposerTargetSelectionIfUnchanged(scope, { agent: 'gemini' }))
-  expect(hook.result.current?.targetSelection).toEqual(CODEX)
-  act(() => clearNativeChatComposerTargetSelectionIfUnchanged(scope, CODEX))
-  expect(hook.result.current?.targetSelection).toBeUndefined()
-  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
 })
 
-it('clears the target when switching back to the current agent before send', async () => {
+it('sends the chat agent explicitly, before any pick and after a pick back', async () => {
+  const idle = renderHook(() => useNativeChatHarnessSwitch(args))
+  expect(idle.result.current?.targetSelection).toEqual({ agent: 'claude' })
+  idle.unmount()
   const hook = await pickCodex()
-  expect(hook.result.current?.targetSelection).toEqual(CODEX)
   await act(async () => {
-    await hook.result.current?.switchTo('claude')
+    await hook.result.current?.switchTo('claude', { model: 'opus' })
   })
-  expect(hook.result.current?.targetSelection).toBeUndefined()
-  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+  // A card queued after the pick back must return to Claude once the Codex card switched the chat.
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'claude' })
+  expect(hook.result.current?.pickedTargetSelection).toBeUndefined()
+  expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('claude')
 })
 
 it('keeps switching unavailable when the gate is off', async () => {

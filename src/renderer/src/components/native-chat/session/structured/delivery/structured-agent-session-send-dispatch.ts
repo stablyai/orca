@@ -39,7 +39,7 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
   if (outcome.kind === 'not-sent') {
     handBack(current, outcome.parts)
   } else if (outcome.evidence.kind === 'recorded') {
-    settleRecorded(current, outcome.submission, 'reply', outcome.cursor, outcome.queued)
+    settleRecorded(current, outcome.submission, 'reply', outcome.cursor)
   } else if (outcome.evidence.kind === 'not-recorded') {
     handBackRefused(current, outcome.evidence.failure)
   } else {

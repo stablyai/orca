@@ -5,7 +5,6 @@ import type {
   NativeChatComposerDraftOwner,
   NativeChatComposerTargetSelection
 } from './native-chat-composer-draft-storage'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   ephemeralDrafts,
   scopeListeners,
@@ -258,26 +257,10 @@ export function clearNativeChatComposerDraftIfUnchanged(
   return true
 }
 
-/** Picks another agent for the chat's next send; a pick of the chat's own agent drops it. */
+/** The agent every later send targets, kept until the next pick. */
 export function setNativeChatComposerTargetSelection(
   scopeKey: string,
   targetSelection: NativeChatComposerTargetSelection | undefined
 ): void {
   updateNativeChatComposerDraft(scopeKey, { targetSelection }, 'immediate')
-}
-
-/** Drop the pick a send carried once the host took it, unless the user picked again since. */
-export function clearNativeChatComposerTargetSelectionIfUnchanged(
-  scopeKey: string,
-  sent: StructuredAgentSessionTargetSelection
-): void {
-  const current = readNativeChatComposerDraft(scopeKey).targetSelection
-  if (
-    current &&
-    current.agent === sent.agent &&
-    JSON.stringify(current.options ?? {}) === JSON.stringify(sent.options ?? {}) &&
-    current.permissionMode === sent.permissionMode
-  ) {
-    setNativeChatComposerTargetSelection(scopeKey, undefined)
-  }
 }
