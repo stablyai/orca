@@ -1,3 +1,4 @@
+import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import type { RepoWorktreeRowDeps } from './catalog/repo-worktree-row-resolution'
 import type { RemoveManagedWorktreeOptions } from './catalog/runtime-worktree-selection'
 import {
@@ -44,6 +45,10 @@ import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-ident
 
 export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeAgentLaunchPreparation {
   protected abstract repoWorktreeRowDeps(): RepoWorktreeRowDeps
+  protected abstract matchWorktreeSelector(
+    selector: string,
+    worktrees: ResolvedWorktree[]
+  ): ResolvedWorktree
 
   protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
 

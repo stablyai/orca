@@ -1,5 +1,8 @@
 import { expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { translateWslOutputPath } from '../../../git/command-runner/host-routing/wsl-path-translation'
@@ -30,8 +33,11 @@ function checkout(path: string): GitWorktreeInfo {
 class RemovalRuntime extends OrcaRuntimeService {
   fleetProjections = 0
 
-  constructor(private readonly rows: GitWorktreeInfo[]) {
-    super(partialRuntimeStore({ getRepos: () => [unrelated, repo] }))
+  constructor(
+    private readonly rows: GitWorktreeInfo[],
+    owner: Repo = repo
+  ) {
+    super(partialRuntimeStore({ getRepos: () => [unrelated, owner] }))
   }
 
   protected override async computeResolvedWorktrees() {
@@ -75,13 +81,15 @@ it.each([750, 7_500])(
 it('retains selector spelling rules and returns the listed checkout path', async () => {
   const distro = 'OrcaScopedRemovalTest'
   await settleWslAutomountRoot(distro, { read: async () => '/custom-drives/' })
-  const mounted = translateWslOutputPath('/custom-drives/c/dev/Topic', 'C:\dev\project', {
+  const mounted = translateWslOutputPath('/custom-drives/c/dev/Topic', 'C:\\dev\\project', {
     wslDistro: distro
   })
-  expect(mounted).toBe('C:\dev\Topic')
+  expect(mounted).toBe('C:\\dev\\Topic')
   const unicode = '/work/Café '
-  const unc = '\\wsl.localhost\Ubuntu\home\Topic'
-  const runtime = new RemovalRuntime([checkout(unicode), checkout(unc), checkout(mounted)])
+  const unc = '\\\\wsl.localhost\\Ubuntu\\home\\Topic'
+  const owner = { ...repo, connectionId: 'fixture-ssh' }
+  const hostId = getRepoExecutionHostId(owner)
+  const runtime = new RemovalRuntime([checkout(unicode), checkout(unc), checkout(mounted)], owner)
   for (const [selector, canonical] of [
     ['path:/work//Cafe\u0301 /', unicode],
     ['/work/Café ', unicode],
@@ -91,7 +99,7 @@ it('retains selector spelling rules and returns the listed checkout path', async
     ['path:c:/DEV/topic/', mounted],
     ['id:owner::c:/DEV/topic/', mounted]
   ]) {
-    const target = await runtime.resolveWorktreeRemovalTarget(selector, LOCAL_EXECUTION_HOST_ID)
+    const target = await runtime.resolveWorktreeRemovalTarget(selector, hostId)
     expect(target).toMatchObject({ id: `owner::${canonical}`, path: canonical })
   }
   for (const selector of ['path:/work/Café', 'path:/work/café ', 'path://wsl$/Ubuntu/home/topic']) {
