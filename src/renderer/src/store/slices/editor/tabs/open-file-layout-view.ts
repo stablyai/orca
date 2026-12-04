@@ -6,6 +6,9 @@ import { pickStoredFields } from '../../../../../../shared/workspace-layout/pers
 import type { OpenFile } from '../types/open-file'
 
 const DIFF_VIEW_FIELDS = [
+  // Why in the view and not the file: a rebuilt diff tab must read its own repository, and the
+  // saved file record holds edit-mode files only.
+  'repoPath',
   'diffSource',
   'branchCompare',
   'commitCompare',

@@ -20,6 +20,7 @@ import {
   GitForkSync,
   GitHistory,
   GitRefs,
+  GitRemotes,
   GitPush,
   GitRebaseFromBase,
   GitRemoteCommitUrl,
@@ -42,22 +43,35 @@ export const GIT_METHODS = [
     name: 'git.refs',
     permission: 'workspace',
     params: GitRefs,
-    handler: async (params, { runtime }) => runtime.getRuntimeGitRefs(params.worktree, params.query)
+    handler: async (params, { runtime }) =>
+      runtime.getRuntimeGitRefs(params.worktree, params.query, params.repoPath)
+  }),
+  defineMethod({
+    name: 'git.remotes',
+    permission: 'workspace',
+    params: GitRemotes,
+    handler: async (params, { runtime }) =>
+      runtime.getRuntimeGitRemotes(params.worktree, params.repoPath)
   }),
   defineMethod({
     name: 'git.history',
     permission: 'workspace',
     params: GitHistory,
     handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitHistory(params.worktree, {
-        limit: params.limit,
-        baseRef: params.baseRef,
-        branchOnly: params.branchOnly,
-        branchListOnly: params.branchListOnly,
-        refs: params.refs,
-        historyToken: params.historyToken,
-        skip: params.skip
-      })
+      runtime.getRuntimeGitHistory(
+        params.worktree,
+        {
+          limit: params.limit,
+          baseRef: params.baseRef,
+          branchOnly: params.branchOnly,
+          branchListOnly: params.branchListOnly,
+          includeStatistics: params.includeStatistics,
+          refs: params.refs,
+          historyToken: params.historyToken,
+          skip: params.skip
+        },
+        params.repoPath
+      )
   }),
   defineMethod({
     name: 'git.mutationInFlight',
@@ -132,7 +146,7 @@ export const GIT_METHODS = [
     permission: 'workspace',
     params: GitCommitCompare,
     handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitCommitCompare(params.worktree, params.commitId)
+      runtime.getRuntimeGitCommitCompare(params.worktree, params.commitId, params.repoPath)
   }),
   defineMethod({
     name: 'git.upstreamStatus',

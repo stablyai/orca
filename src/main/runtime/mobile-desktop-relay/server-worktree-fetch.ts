@@ -19,3 +19,19 @@ export function stampServerWorktreeRows<Row extends { hostId?: string }>(
   const hostId = toRuntimeExecutionHostId(environmentId)
   return rows.map((row) => ({ ...row, hostId }))
 }
+
+/** Bound waiting even while the call sits in the desktop queue, before its own timeout starts. */
+export async function withinFetchBound<T>(
+  refresh: Promise<T>,
+  timeoutMs: number
+): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const bound = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), timeoutMs)
+  })
+  try {
+    return await Promise.race([refresh, bound])
+  } finally {
+    clearTimeout(timer)
+  }
+}

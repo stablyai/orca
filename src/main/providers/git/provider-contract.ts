@@ -173,6 +173,8 @@ export type IGitProvider = {
     endLine?: number
   ): Promise<string | null>
   getRemoteCommitUrl(worktreePath: string, sha: string): Promise<string | null>
+  /** Every configured remote's name and credential-stripped URL, in `.git/config` order. */
+  listRemoteUrls(worktreePath: string): Promise<{ name: string; url: string }[]>
   worktreeIsClean(
     worktreePath: string,
     options?: { includeUntracked?: boolean }
