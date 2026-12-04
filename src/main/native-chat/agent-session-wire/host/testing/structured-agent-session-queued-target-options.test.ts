@@ -145,7 +145,7 @@ it.each([
   expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe(model)
 })
 
-it("sends a card picked for another agent now with its composed options, since Send now doesn't switch", async () => {
+it("sends a card picked for another agent now on that agent, with the pick's options", async () => {
   const current = await switchingRig()
   const running = await current.workingSend()
   const queued = await current.send('For Codex', 'queue-if-active', {
@@ -159,6 +159,7 @@ it("sends a card picked for another agent now with its composed options, since S
   const before = current.dispatch.mock.calls.length
   expect(await current.sendNow(queued.value.queued.messageId)).toMatchObject({ ok: true })
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).not.toBe('gpt-6.1-sol')
+  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.1-sol')
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   expect(running).toBeDefined()
 })
