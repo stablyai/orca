@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { dirname, delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as WinAcl from '../../../windows/windows-directory-acl'
+import type * as TrustWorkerClient from '../project-trust/codex-project-trust-worker-client'
+import type { CodexHookPassWorkerRequest } from '../../hooks/installation/codex-hook-pass-worker'
 
 const hooks = vi.hoisted(
   (): {
@@ -41,6 +43,16 @@ vi.mock('../../../windows/windows-directory-acl', async (importOriginal) => {
   return {
     ...actual,
     grantDirAclAsync: (dirPath: string) => hooks.grantDirAclAsync(dirPath)
+  }
+})
+
+vi.mock('../project-trust/codex-project-trust-worker-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof TrustWorkerClient>()
+  const worker = await import('../../hooks/installation/codex-hook-pass-worker')
+  return {
+    ...actual,
+    runCodexHookPassOnTrustWorker: (request: CodexHookPassWorkerRequest) =>
+      worker.runCodexHookPassRequest(request)
   }
 })
 
@@ -393,5 +405,75 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     expect(configRan).toBe(true)
     const hooksJson = JSON.parse(await readFile(join(runtimeHome, 'hooks.json'), 'utf-8'))
     expect(hooksJson.hooks?.SessionStart?.length).toBeGreaterThan(0)
+  })
+
+  it('still mirrors updated system user hooks when hooks flip Off to On during refresh with no second launch', async () => {
+    const runtimeHome = join(root, 'solo-refresh-runtime-home')
+    const systemCodexHome = join(root, 'codex-home')
+    const binDir = join(root, 'solo-refresh-bin')
+    await mkdir(runtimeHome, { recursive: true })
+    await mkdir(systemCodexHome, { recursive: true })
+    await mkdir(binDir, { recursive: true })
+    const windows = process.platform === 'win32'
+    const codexVersion = 'codex-cli solo-refresh-fixture'
+    const codexBin = join(binDir, windows ? 'codex.cmd' : 'codex')
+    const script = windows
+      ? `@echo ${codexVersion}\r\n`
+      : `#!/bin/sh\nprintf '%s\\n' '${codexVersion}'\n`
+    await writeFile(codexBin, script, { mode: 0o700 })
+    vi.stubEnv('PATH', [binDir, process.env.PATH].join(delimiter))
+
+    const command = buildCodexHookCommand(getManagedScriptPath())
+    await memoizeCodexHookAnswerAsync(codexBin, fingerprintCodexSync(codexBin)!, command, {
+      kind: 'hashes',
+      codexVersion,
+      hashes: {
+        session_start: 'sha256:3333333333333333333333333333333333333333333333333333333333333333'
+      }
+    })
+    await writeFile(
+      join(systemCodexHome, 'hooks.json'),
+      JSON.stringify({
+        hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'echo user-hook-b' }] }] }
+      })
+    )
+
+    const memoPath = getCodexHookTrustMemoPath()
+    const offPaused = Promise.withResolvers<void>()
+    const allowOff = Promise.withResolvers<void>()
+    hooks.onRead = async (path) => {
+      if (path !== memoPath) {
+        return
+      }
+      hooks.onRead = undefined
+      offPaused.resolve()
+      await allowOff.promise
+    }
+
+    let enabled = false
+    const prep = new CodexHookLaunchPreparation()
+    const getStatus = (homePath: string) => ({
+      agent: 'codex' as const,
+      state: 'not_installed' as const,
+      configPath: join(homePath, 'hooks.json'),
+      managedHooksPresent: false,
+      detail: null
+    })
+
+    const offRefresh = prep.refreshRuntimeUserHooksForLaunchPrep(
+      runtimeHome,
+      getStatus,
+      undefined,
+      () => enabled
+    )
+    await offPaused.promise
+
+    // User flips hooks On with no second launch; updated system user hooks must still be mirrored.
+    enabled = true
+    allowOff.resolve()
+    await offRefresh
+
+    const runtimeHooks = await readFile(join(runtimeHome, 'hooks.json'), 'utf-8')
+    expect(runtimeHooks).toContain('echo user-hook-b')
   })
 })
