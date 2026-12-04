@@ -23,8 +23,11 @@ import {
 export type BrowserPasswordAgentFillContext = {
   scanner: BrowserPasswordFormScanner
   recordFilledValue: BrowserPasswordFillContext['recordFilledValue']
-  /** Sends Orca's own `submitted` report, so main's login tracker judges this attempt. */
-  reportSubmitted: (form: ScannedPasswordForm) => void
+  /**
+   * Sends Orca's own `submitted` report, so main's login tracker judges this attempt, then runs
+   * `submit`; the `submit` event that dispatches is not reported again as the user's.
+   */
+  reportSubmitted: (form: ScannedPasswordForm, submit: () => void) => void
 }
 
 const AGENT_FIELD_TOKEN = 'agent-login'
@@ -264,8 +267,7 @@ export function applyBrowserPasswordAgentFill(
   if (!submit) {
     return answer(outcome)
   }
-  // Why before the click: the page's submit handlers may clear the fields this report reads.
-  context.reportSubmitted(current)
-  submit()
+  // Why the report goes first: the page's submit handlers may clear the fields it reads.
+  context.reportSubmitted(current, submit)
   return answer(outcome, true)
 }
