@@ -22141,7 +22141,9 @@
         "couldNotSend": "Envoi impossible",
         "retry": "Réessayer",
         "showLessRows": "Afficher moins",
-        "moreRows": "+{{value0}} de plus"
+        "moreRows": "+{{value0}} de plus",
+        "tooLongToSave": "Trop long pour être enregistré. Raccourcissez-le.",
+        "tooLongToSaveQuoted": "Trop long pour être enregistré. Raccourcissez-le ou retirez la citation."
       },
       "thought": "A réfléchi",
       "thoughtForDuration": "A réfléchi pendant {{duration}}",
@@ -23082,6 +23084,20 @@
           "session": "Session"
         },
         "stillFailing": "Échoue toujours après la reconnexion."
+      },
+      "reply": {
+        "action": "Répondre",
+        "showOriginal": "Afficher le message d’origine",
+        "originalUnavailable": "Message indisponible",
+        "cancel": "Annuler la réponse",
+        "replyingToLabel": "Réponse à {{name}}",
+        "replyingToName": "Réponse à <name>{{name}}</name>",
+        "repliedTo": "Réponse à {{name}}",
+        "repliedToYou": "Réponse à votre message",
+        "agentFallback": "Agent",
+        "cancelled": "Réponse annulée",
+        "replyingToYouLabel": "Réponse à votre message",
+        "replyingToYouName": "Réponse à <name>votre message</name>"
       }
     },
     "tab": {

@@ -228,6 +228,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     })
     const contextUsageSummary = useNativeChatContextUsageSummary(structuredTransport)
 
+    // What every send does to the box once it takes the draft.
+    const draftEdits = { setDraft, setCaret, clearSkillOrigin }
     const sendStructured = useNativeChatRoomSend(
       useNativeChatStructuredComposerSend({
         agent,
@@ -235,9 +237,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         imageAttachments,
         structuredTransport,
         isComposing: imeEnterGesture.isComposing,
-        clearSkillOrigin,
-        setDraft,
-        setCaret
+        classifySend,
+        ...draftEdits
       })
     )
 
@@ -246,9 +247,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       ...sessionOptions.ptyCommandRouting,
       answerCommandLocally,
       trackPendingSend,
-      setDraft,
-      setCaret,
-      clearSkillOrigin,
+      ...draftEdits,
       clearImageAttachments,
       setNotice
     }
