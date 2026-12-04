@@ -224,10 +224,12 @@ function scheduleChange(context: LspModelContext, content: string): void {
   }, CHANGE_DEBOUNCE_MS)
 }
 
-export function markLspContextUnavailable(context: LspModelContext): void {
+// A failed request does not retire a live server, so the next request re-checks status and
+// reopens right away. Only an unavailable status or a failed open waits for the retry delay.
+export function markLspContextStale(context: LspModelContext): void {
   context.opened = false
   context.status = null
-  context.nextOpenRetryAt = Date.now() + OPEN_RETRY_DELAY_MS
+  context.nextOpenRetryAt = 0
 }
 
 export function retryLspContext(context: LspModelContext): Promise<boolean> {

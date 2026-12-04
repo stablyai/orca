@@ -18,7 +18,7 @@ import {
   ensureLatestLspDocumentContent,
   findLspModelContext,
   findOpenLspNavigationModel,
-  markLspContextUnavailable,
+  markLspContextStale,
   markLspServerStarted,
   registerLspDocumentEntry,
   SUPPORTED_LSP_LANGUAGES,
@@ -89,7 +89,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
           }
         } catch {
           if (context) {
-            markLspContextUnavailable(context)
+            markLspContextStale(context)
           }
           return { suggestions: [] }
         }
@@ -117,7 +117,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
               }
         } catch {
           if (context) {
-            markLspContextUnavailable(context)
+            markLspContextStale(context)
           }
           return null
         }
@@ -180,7 +180,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
           )
         } catch {
           if (context) {
-            markLspContextUnavailable(context)
+            markLspContextStale(context)
           }
           return []
         }
