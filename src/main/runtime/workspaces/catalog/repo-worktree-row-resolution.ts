@@ -1,4 +1,4 @@
-import { preserveFolderUpgradeWorktreePath } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
+import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import { composeWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 // oxfmt-ignore
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -151,7 +151,7 @@ export async function scanRepoWorktreeRows(
             deps.getCachedSuccessfulScan?.(repo)?.worktrees ??
             listStoredWorktreeRowsForRepo(store, repo, repoOwnerCount)
         }
-  const gitWorktrees = preserveFolderUpgradeWorktreePath(repo, scan.worktrees)
+  const gitWorktrees = await preserveFolderUpgradeWorktreePathAsync(repo, scan.worktrees)
   // Cached reads must not re-prune against a generation captured after their rows were observed.
   const lineage =
     scan.ok && (deps.claimLineagePrune ? deps.claimLineagePrune(scan) : { scanGeneration })
