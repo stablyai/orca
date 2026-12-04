@@ -5,16 +5,13 @@ import type {
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
-  isAgentHookConsentProfile,
   isAgentHookTarget,
   readAgentHookConsent,
-  readAgentHookPrompt,
   withAgentHookConsent,
   withoutAgentHookConsent,
   isAgentHookInstallFailure,
   type AgentHookConsent,
-  type AgentHookConsentDecision,
-  type AgentHookPrompt
+  type AgentHookConsentDecision
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { MANAGED_AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import {
@@ -24,20 +21,14 @@ import {
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentHookConsentOffer } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-offer'
+import { adoptPresentAgentHooks } from './agent-hook-consent-adoption'
 import { readManagedAgentHookStatusesOffMain } from './managed-agent-hook-status-reads'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
 
 export type ConsentServiceStore = {
   getSettings: () => Partial<
-    Pick<
-      GlobalSettings,
-      | 'agentStatusHooksEnabled'
-      | 'agentHookConsent'
-      | 'agentHookAdmission'
-      | 'agentHookPrompt'
-      | 'disabledTuiAgents'
-    >
+    Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookConsent' | 'disabledTuiAgents'>
   >
   updateSettings: (
     updates: Partial<GlobalSettings>,
@@ -71,23 +62,16 @@ export function createAgentHookConsentService(
   /** Whether to ask about `agent`, plus the other undecided agents; the renderer keeps those it detected. */
   async function resolveOffer(agent: string): Promise<AgentHookConsentOffer> {
     const settings = store.getSettings()
-    if (
-      !isAgentHookConsentProfile(settings) ||
-      !isAgentHookTarget(agent) ||
-      !isAgentStatusHooksEnabled(settings) ||
-      readAgentHookConsent(settings, agent) !== null
-    ) {
+    if (!isAgentHookTarget(agent) || !isAgentStatusHooksEnabled(settings)) {
       return NO_OFFER
     }
-    // Don't ask again never asks; Install for all lets the normal hook setup cover a later agent.
-    if (readAgentHookPrompt(settings) !== null) {
-      return NO_OFFER
-    }
-    // Hooks already in the config never answer for the user: an older Orca may have written them.
+    // Why re-check here: a restored pane can appear before startup's adoption pass has run.
+    // Only this agent's config: startup adoption covers the rest.
     // A reader that couldn't answer rejects, so the card's queue retries instead of asking blind.
     const own = await readManagedAgentHookStatusesOffMain([agent], { rejectUnknown: true })
+    adoptPresentAgentHooks({ getSettings: () => store.getSettings(), writeConsent }, own)
     const current = store.getSettings()
-    if (readAgentHookConsent(current, agent) !== null || readAgentHookPrompt(current) !== null) {
+    if (readAgentHookConsent(current, agent) !== null) {
       return NO_OFFER
     }
     const others = MANAGED_AGENT_HOOK_TARGETS.filter(
@@ -156,17 +140,8 @@ export function createAgentHookConsentService(
     return next
   }
 
-  /** Don't ask again saves the answer and touches no agent file; Install for all also installs `agents`. */
-  function decideForAllAgents(
-    prompt: AgentHookPrompt,
-    agents: readonly AgentHookTarget[]
-  ): Promise<AgentHookInstallStatus[]> {
-    store.updateSettings({ agentHookPrompt: prompt }, { notifyListeners: true })
-    return prompt === 'all' && agents.length > 0 ? decide(agents, 'granted') : Promise.resolve([])
-  }
-
   // Only the agents asked about.
   const statuses = (agents: readonly AgentHookTarget[]): Promise<AgentHookInstallStatus[]> =>
     agents.length === 0 ? Promise.resolve([]) : readManagedAgentHookStatusesOffMain(agents)
-  return { resolveOffer, decide, decideForAllAgents, statuses }
+  return { resolveOffer, decide, statuses }
 }

@@ -7,7 +7,6 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookFootprint } from './agent-hook-footprint-file'
 import type { LocalAgentHookAccountPaths } from './local-agent-hook-footprint'
-import { trackAgentHookBirthProof } from './agent-hook-birth-proof-pending'
 import { orcaRootTraceAtEntry } from './orca-root-trace'
 
 const FOOTPRINT_WAIT_MS = 2_000
@@ -80,13 +79,11 @@ export function startAgentHookBirthProof(
     return null
   }
   const read = (options.readFootprint ?? readFootprintOffMain)(localAccountPaths(dataRoot))
-  return trackAgentHookBirthProof(
-    withinWait(read, options.waitMs ?? FOOTPRINT_WAIT_MS).then((footprint) => {
-      if (footprint === 'absent') {
-        store.updateSettings({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
-      }
-    })
-  )
+  return withinWait(read, options.waitMs ?? FOOTPRINT_WAIT_MS).then((footprint) => {
+    if (footprint === 'absent') {
+      store.updateSettings({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
+    }
+  })
 }
 
 /** Saved profiles start their hook setup at once, as before; only a profile created by this launch waits. */

@@ -100,22 +100,3 @@ it('treats any entry in an Orca folder as a trace, and a missing or empty folder
   expect(readOrcaRootTrace([join(root, 'missing')], [join(used, 'orca-data.json')])).toBe('present')
   expect(readOrcaRootTrace([empty], [join(empty, 'orca-data.json')], true)).toBe('absent')
 })
-
-it('still lets hook setup start when saving the new-profile record fails', async () => {
-  const proof = startAgentHookBirthProof(
-    {
-      profileBornThisLoad: true,
-      updateSettings: () => {
-        throw new Error('disk full')
-      }
-    },
-    '/data',
-    {
-      active: true,
-      rootTrace: 'absent',
-      waitMs: 50,
-      readFootprint: () => Promise.resolve('absent')
-    }
-  )
-  await expect(proof).resolves.toBeUndefined()
-})

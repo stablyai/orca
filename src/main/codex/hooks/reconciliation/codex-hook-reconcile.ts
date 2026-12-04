@@ -1,4 +1,3 @@
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof-pending'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   CODEX_HOOK_LAUNCH_WAIT_MS,
@@ -72,11 +71,6 @@ export function startCodexHooks({
 export function reconcileCodexHooks(
   request: ReconcileRequest = {}
 ): Promise<HookConfigFailure | undefined> {
-  const birthProof = pendingAgentHookBirthProof()
-  if (birthProof) {
-    // A launch in a brand-new profile's first seconds must not write hooks before its route is known.
-    return birthProof.then(() => reconcileCodexHooks(request))
-  }
   releaseStartup?.()
   return reconcileAfter(Promise.resolve(), request)
 }
@@ -96,10 +90,6 @@ function reconcileAfter(
 }
 
 export function scheduleCodexHookReconcile(): void {
-  if (pendingAgentHookBirthProof()) {
-    void reconcileCodexHooks()
-    return
-  }
   releaseStartup?.()
   // One run already reads after the spawn; coalesce calls from its multiple env builders.
   if (config && (!running || findingCodexAnswer)) {

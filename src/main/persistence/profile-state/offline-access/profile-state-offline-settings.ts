@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-// oxfmt-ignore
-import { parseAgentHookConsent, parseAgentHookRoute } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { parseAgentHookConsent } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
@@ -39,22 +38,11 @@ export type ProfileStateOfflineLocation = {
 
 export type AgentHookSettings = Pick<
   GlobalSettings,
-  | 'agentStatusHooksEnabled'
-  | 'disabledTuiAgents'
-  | 'agentHookConsent'
-  | 'agentHookAdmission'
-  | 'agentHookPrompt'
+  'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookConsent'
 >
 
 export type AgentHookSettingsUpdate = {
-  settings: Pick<
-    GlobalSettings,
-    | 'agentCmdOverrides'
-    | 'disabledTuiAgents'
-    | 'agentHookConsent'
-    | 'agentHookAdmission'
-    | 'agentHookPrompt'
-  >
+  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents' | 'agentHookConsent'>
   settingsPath: string
 }
 
@@ -222,8 +210,7 @@ function projectAgentHookSettings(
     disabledTuiAgents: Array.isArray(settings.disabledTuiAgents)
       ? settings.disabledTuiAgents.filter((value) => typeof value === 'string')
       : [],
-    agentHookConsent: parseAgentHookConsent(settings.agentHookConsent),
-    ...parseAgentHookRoute(settings)
+    agentHookConsent: parseAgentHookConsent(settings.agentHookConsent)
   }
 }
 
@@ -269,7 +256,6 @@ function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettin
   return {
     agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
-    agentHookConsent: parseAgentHookConsent(settings.agentHookConsent),
-    ...parseAgentHookRoute(settings)
+    agentHookConsent: parseAgentHookConsent(settings.agentHookConsent)
   }
 }
