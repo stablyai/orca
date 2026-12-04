@@ -117,7 +117,7 @@
           },
           { "regex": "^─{8,}$" },
           {
-            "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|ask)\\s+mode:\\s",
+            "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|ask)\\s+mode:(?:\\s|$)",
             "ignoreCase": true
           },
           {

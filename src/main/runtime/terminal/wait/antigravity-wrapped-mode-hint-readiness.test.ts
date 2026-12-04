@@ -30,6 +30,18 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
 
     expect(
       rule([
+        rule20,
+        '> accept-edits mode:',
+        'file edits auto-',
+        'approved (shift+tab',
+        'to cycle)',
+        rule20,
+        '? for shortcuts'
+      ])
+    ).toMatchObject({ state: 'idle', ruleId: 'composer_ready_wrapped_mode_hint' })
+
+    expect(
+      rule([
         '─'.repeat(24),
         '> Auto mode: edits & saf',
         'e commands auto-approved',

@@ -4,7 +4,7 @@ import type { RuledScreen } from './screen-input-veto'
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const COMPOSER_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
 const IDLE_CARET_RE = /^>$|^>\s+[a-z][a-z-]*\s+mode:\s/i
-const MODE_HINT_CARET_RE = /^>\s+(?:auto|accept-edits|plan|request-review|ask)\s+mode:\s/i
+const MODE_HINT_CARET_RE = /^>\s+(?:auto|accept-edits|plan|request-review|ask)\s+mode:(?:\s|$)/i
 const COMPOSER_CARET_RE = /^>(?:$|\s)/
 const BRAILLE_SPINNER_RE = new RegExp(String.raw`^[\u2800-\u28ff]`)
 const SIGNING_IN_LINE_RE = new RegExp(String.raw`^(?:[\u2800-\u28ff]\s*)?signing in\.\.\.$`, 'i')
