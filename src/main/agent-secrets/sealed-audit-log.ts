@@ -5,7 +5,7 @@
  * ever appended; when the next one would take the file past `maxBytes` it becomes `<file>.1`
  * (replacing an older one) and a new file starts.
  */
-import { appendFile, mkdir, readFile, rename, stat } from 'node:fs/promises'
+import { appendFile, mkdir, open, readFile, rename, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { browserPasswordProtectionFailure } from '../browser-passwords/browser-password-vault-file'
@@ -41,6 +41,17 @@ async function sizeOf(path: string): Promise<number> {
   }
 }
 
+// A crash mid-append can leave a last line without its newline.
+async function endsWithNewline(path: string, size: number): Promise<boolean> {
+  const handle = await open(path, 'r')
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(1), 0, 1, size - 1)
+    return bytesRead === 1 && buffer[0] === 0x0a
+  } finally {
+    await handle.close()
+  }
+}
+
 async function linesOf(path: string): Promise<string[]> {
   try {
     return (await readFile(path, 'utf8')).split('\n').filter((line) => line.length > 0)
@@ -59,8 +70,16 @@ export type SealedAuditLogOptions<R> = {
   maxBytes?: number
 }
 
+export type SealedAuditQuery<R> = {
+  entryId?: string
+  /** Keeps only the records it accepts; `limit` counts the kept ones. */
+  filter?: (record: R) => boolean
+  limit?: number
+}
+
 export class SealedAuditLog<R extends { entryId: string | null }> {
-  // Appends run one at a time so a rotation never splits or interleaves lines.
+  // Appends and reads run one at a time, so a rotation never splits or interleaves lines and never
+  // moves records between the two files while a read is between them.
   private queue: Promise<void> = Promise.resolve()
   private readonly sealer: SealedAuditSeal
   private readonly maxBytes: number
@@ -70,13 +89,20 @@ export class SealedAuditLog<R extends { entryId: string | null }> {
     this.maxBytes = options.maxBytes ?? SEALED_AUDIT_MAX_BYTES
   }
 
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(task)
+    this.queue = next.then(
+      () => undefined,
+      () => undefined
+    )
+    return next
+  }
+
   /** Resolves once the line is on disk or could not be written; never rejects. */
   append(record: R): Promise<void> {
-    const next = this.queue.then(() => this.write(record))
-    this.queue = next.catch((error: unknown) => {
+    return this.enqueue(() => this.write(record)).catch((error: unknown) => {
       console.warn(`[${this.options.label}] Could not write the record:`, error)
     })
-    return this.queue
   }
 
   private async write(record: R): Promise<void> {
@@ -90,21 +116,30 @@ export class SealedAuditLog<R extends { entryId: string | null }> {
     const size = await sizeOf(path)
     if (size > 0 && size + Buffer.byteLength(line) > this.maxBytes) {
       await rename(path, `${path}.1`)
+      await appendFile(path, line, { encoding: 'utf8', mode: 0o600 })
+      return
     }
-    await appendFile(path, line, { encoding: 'utf8', mode: 0o600 })
+    // Start after a torn last line, not on it: joined, both lines would fail to unseal.
+    const fresh = size === 0 || (await endsWithNewline(path, size))
+    await appendFile(path, fresh ? line : `\n${line}`, { encoding: 'utf8', mode: 0o600 })
   }
 
   /** Newest first; lines that do not unseal or parse are skipped. */
-  async read(query: { entryId?: string; limit?: number } = {}): Promise<R[]> {
-    await this.queue
-    const path = this.options.filePath()
-    const lines = [...(await linesOf(`${path}.1`)), ...(await linesOf(path))]
+  async read(query: SealedAuditQuery<R> = {}): Promise<R[]> {
+    const lines = await this.enqueue(async () => {
+      const path = this.options.filePath()
+      return [...(await linesOf(`${path}.1`)), ...(await linesOf(path))]
+    })
     const limit = Math.min(query.limit ?? SEALED_AUDIT_READ_MAX, SEALED_AUDIT_READ_MAX)
     const records: R[] = []
     for (let index = lines.length - 1; index >= 0 && records.length < limit; index -= 1) {
       const plain = this.sealer.unseal(lines[index])
       const record = plain === null ? null : this.options.parse(plain)
-      if (record && (query.entryId === undefined || record.entryId === query.entryId)) {
+      if (
+        record &&
+        (query.entryId === undefined || record.entryId === query.entryId) &&
+        (query.filter === undefined || query.filter(record))
+      ) {
         records.push(record)
       }
     }
