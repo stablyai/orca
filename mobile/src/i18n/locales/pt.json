@@ -580,9 +580,7 @@
       "pausedState": "Pausado",
       "queuedState": "Na fila",
       "resume": "Retomar",
-      "resumeSending": "Retomar o envio das mensagens na fila",
-      "foldedNextFrom": "{{summary}}, próxima de {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, próxima: {{message}}"
+      "resumeSending": "Retomar o envio das mensagens na fila"
     },
     "offlineQueue": {
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
@@ -2493,7 +2491,17 @@
       "openFailed": "Não foi possível abrir este PDF",
       "opening": "Abrindo PDF…",
       "updateRequired": "Atualize o Orca Mobile para abrir PDFs",
-      "needsNewerOrca": "Abrir PDFs requer uma versão mais recente."
+      "needsNewerOrca": "Abrir PDFs requer uma versão mais recente.",
+      "noViewer": "Nenhum app neste celular consegue abrir PDFs"
+    },
+    "documentPreview": {
+      "openFailed": "Não foi possível abrir este documento",
+      "updateRequired": "Atualize o Orca Mobile para abrir documentos do Office",
+      "opening": "Abrindo documento…",
+      "open": "Abrir documento",
+      "needsNewerOrca": "Abrir documentos do Office requer uma versão mais recente.",
+      "noViewer": "Nenhum app neste celular consegue abrir este documento",
+      "tooLarge": "Arquivos maiores que 256 MB não podem ser abertos no celular"
     },
     "unsavedEditsOffer": {
       "changedSince": "Alterado no desktop desde suas edições de {{time}}",
@@ -3728,6 +3736,8 @@
       "you": "Você",
       "sendAgainHint": "Enviar esta mensagem novamente",
       "steerHint": "Enviar sem interromper o modelo",
+      "interrupt": "Interromper e enviar",
+      "interruptHint": "Parar o turno atual do agente e enviar esta mensagem agora",
       "sendNow": "Enviar agora"
     },
     "queuedMessageComposer": {
@@ -8606,6 +8616,8 @@
     "cloningName": "Clonando {{name}}",
     "cloneRepository": "Clonar repositório",
     "clone": "Clonar",
+    "cancelClone": "Cancelar clonagem",
+    "cancelCloneUnconfirmed": "Não foi possível confirmar o cancelamento. A clonagem pode ainda estar em andamento.",
     "cloningElapsed": "Clonando… {{elapsed}}",
     "repositoryUrl": "URL do repositório",
     "name": "Nome",

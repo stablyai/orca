@@ -153,8 +153,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const composerShown =
     (prompt === null || promptsUnanswerable) && readFailure?.final !== true && !botServerDown
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
+  const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
-  const install = useNativeChatInstallSlot(activeProps, agentLabel, installLayout)
+  const install = useNativeChatInstallSlot(activeProps, agentLabel, installLayout, sessionActive)
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
@@ -222,6 +223,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     readFailure,
     composerError,
     install,
+    sessionActive,
     hostSendGate,
     hostNotice: botServerDown ? null : hostNotice,
     kickoffSignIn: bot.signInOwed
@@ -307,7 +309,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                 railOutline={controller.railOutline}
                                 isVisible={props.isVisible}
                                 isWorking={controller.isWorking}
-                                runningTurnId={controller.turnId}
                                 expandSignal={false}
                                 workingStartedAt={controller.workingStartedAt}
                                 settledTurns={controller.settledTurns}

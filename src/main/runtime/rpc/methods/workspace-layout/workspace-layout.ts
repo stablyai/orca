@@ -1,4 +1,5 @@
 import { withoutGitGraph } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { BrowserTabClientHost } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
 import {
   readsGitGraph,
   createGitGraphFrameProjection
@@ -14,6 +15,7 @@ import {
 import { LayoutReopenHeldPanesParams } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-held-panes-params'
 import type { WorkspaceLayoutStreamFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { defineMethod, defineStreamingMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 
@@ -96,15 +98,36 @@ export const WORKSPACE_LAYOUT_METHODS = [
   })
 ]
 
+/** A browser tab a caller names as its own is only ever that paired desktop's own tab. */
+function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabClientHost }>(
+  command: T,
+  pairedDeviceId?: string
+): T {
+  if (command.type !== 'openBrowserTab' || !command.clientHost) {
+    return command
+  }
+  return {
+    ...command,
+    clientHost: pairedDeviceId
+      ? {
+          browserHostClientId: command.clientHost.browserHostClientId,
+          pairedDeviceId,
+          desktopOnly: true,
+          savedAt: Date.now()
+        }
+      : undefined
+  }
+}
+
 /** Layout-owner builds only: main mints ids except those already drawn by the window (tabs and startup-split panes). */
 export const LAYOUT_APPLY_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'layout.apply',
     permission: 'workspace',
     params: LayoutApplyParams,
-    handler: async (params, { runtime, clientCapabilities }) => {
+    handler: async (params, { runtime, clientCapabilities, pairedDeviceId }) => {
       return runtime.applyLayoutCommand(
-        params.command,
+        withCallerClientHost(params.command, pairedDeviceId),
         readsGitGraph(clientCapabilities) ? undefined : { visibility: withoutGitGraph }
       )
     }
@@ -136,7 +159,12 @@ export const LAYOUT_VIEW_REPORT_METHODS = [
       if (connectionId === undefined || signal?.aborted) {
         throw new Error('client_disconnected')
       }
-      runtime.reportClientView(connectionId, params.activeGroupByWorkspace, params.refresh === true)
+      runtime.reportClientView(
+        connectionId,
+        params.activeGroupByWorkspace,
+        params.viewByWorkspace,
+        params.refresh === true
+      )
       return { ok: true }
     }
   })

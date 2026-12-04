@@ -41,6 +41,22 @@ describe('AgentHookConsentOfferCard', () => {
     }
   })
 
+  it('explains where to remove hooks when Remove is available', async () => {
+    render(
+      <AgentHookConsentOfferCard
+        offer={{ agent: 'claude', agents: ['claude'], configPath: '/tmp/claude.json' }}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'What hooks do' }))
+
+    expect(
+      await screen.findByText(
+        'Where Remove is available, you can remove hooks anytime in Settings › Agents.'
+      )
+    ).toBeTruthy()
+  })
+
   it('lists the exact agents installed by Install for all my agents', async () => {
     const coveredAgents: AgentHookTarget[] = [
       'claude',

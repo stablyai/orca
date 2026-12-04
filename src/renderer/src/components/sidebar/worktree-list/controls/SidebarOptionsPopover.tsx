@@ -9,7 +9,6 @@ import {
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { OptionsFilterCountBadge } from './options-filter-count-badge'
 
 /** A one-off note anchored to the options button; opening the menu dismisses it. */
 export type SidebarOptionsHint = {
@@ -18,11 +17,10 @@ export type SidebarOptionsHint = {
   content: React.ReactNode
 }
 
-/** A sidebar section's options button (sliders, filter-count badge) and the popover it opens. */
+/** A sidebar section's options button (sliders) and the popover it opens. */
 export function SidebarOptionsPopover({
   ariaLabel,
   tooltip,
-  activeFilterCount,
   preserveWorkspaceBoardOpen = false,
   onMenuOpenChange,
   hint,
@@ -30,7 +28,6 @@ export function SidebarOptionsPopover({
 }: {
   ariaLabel: string
   tooltip: string
-  activeFilterCount: number
   preserveWorkspaceBoardOpen?: boolean
   onMenuOpenChange?: (open: boolean) => void
   hint?: SidebarOptionsHint
@@ -69,12 +66,11 @@ export function SidebarOptionsPopover({
                   variant="ghost"
                   size="icon-xs"
                   type="button"
-                  className="relative text-muted-foreground"
+                  className="text-muted-foreground"
                   aria-label={ariaLabel}
                   data-workspace-board-preserve-open={preserveOpen}
                 >
                   <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
-                  <OptionsFilterCountBadge count={activeFilterCount} />
                 </Button>
               </PopoverAnchor>
             </DropdownMenuTrigger>

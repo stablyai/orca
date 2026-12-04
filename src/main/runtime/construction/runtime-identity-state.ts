@@ -1,7 +1,14 @@
 import type { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
 import * as savedChatOpen from '../agent-session/records/local-agent-session-record-store-startup-open'
-import type { SessionTitlePublisher } from '../session-tabs/publication/session-title-publisher'
+import type { MainSessionTabRows } from '../session-tabs/layout/main-session-tab-rows'
+import type {
+  AcceptedRendererMobileSnapshot,
+  PendingMobileTerminalCreate,
+  RemovedMobileSessionWorktree,
+  ScopedTitleAuthorityObserver
+} from './runtime-session-state-types'
 import { randomUUID } from 'node:crypto'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { mainBindsUnendedTerminal } from '../terminal/surface/main-pane-verdict'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
@@ -128,10 +135,27 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   mobileSessionTabsByWorktree = new MobileSessionSnapshotsByWorktree()
 
+  /** Active scoped title authority during an in-flight graph install, so row writes record prior authority. */
+  protected activeScopedTitleAuthority: ScopedTitleAuthorityObserver | null = null
+
   abstract storeMobileSessionSnapshot(
     worktreeId: string,
-    snapshot: RuntimeMobileSessionTabsSnapshot
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    projectedOrder?: MainSessionTabRows
   ): RuntimeMobileSessionTabsSnapshot
+
+  /** Version-only bump for an already-stored snapshot without re-projecting main order or retirement proofs. */
+  protected bumpMobileSessionSnapshotVersion(
+    worktreeId: string,
+    stored: RuntimeMobileSessionTabsSnapshot
+  ): RuntimeMobileSessionTabsSnapshot {
+    const bumped = { ...stored, snapshotVersion: stored.snapshotVersion + 1 }
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return this.storeMobileSessionSnapshot(worktreeId, bumped)
+    }
+    this.mobileSessionTabsByWorktree.set(worktreeId, bumped)
+    return bumped
+  }
 
   protected structuredAgentSessionTabRestorePromise: Promise<void> | null = null
 
@@ -168,24 +192,14 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   // Its occupant and inventory let a later frame name that inventory instead of resending every row.
   protected acceptedRendererMobileSnapshotByWorktree = new Map<
     string,
-    {
-      publicationEpoch: string
-      rendererVersion: number
-      rendererTabCount: number
-      rendererTabIdentityKeys: ReadonlySet<string>
-      titlePublisher?: SessionTitlePublisher
-    } & Pick<RuntimeMobileSessionTabsSnapshot, 'worktreeInstanceId' | 'browserPageInventory'>
+    AcceptedRendererMobileSnapshot
   >()
 
   // Recreated path ids need occupant fences against pre-delete renderer frames.
   // Clear on successor instance acceptance; identity-less frames remain renderer-generation-fenced.
   protected readonly removedMobileSessionWorktreeIds = new Map<
     string,
-    {
-      removedPublicationEpoch?: string
-      // Rejected frames still count as renderer-published; suppress unchanged-list resync loops.
-      rejectedPublication?: boolean
-    }
+    RemovedMobileSessionWorktree
   >()
 
   protected clientSessionTabSelections = new ClientSessionTabSelectionStore()
@@ -220,17 +234,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   // #7587: hidden renderer graph-sync can time out after a live PTY spawns.
   // In-flight mobile creates let the spawn publish main-side; ordinary renderer spawns must not.
-  protected pendingMobileTerminalCreatesByKey = new Map<
-    string,
-    {
-      activate: boolean
-      paired: boolean
-      selectIfNoActiveTab: boolean
-      viewMode?: 'terminal' | 'chat'
-      /** Retain launch delivery over bare renderer PTYs; silent settlement would lose the command (STA-3214). */
-      startupCommand?: string
-    }
-  >()
+  protected pendingMobileTerminalCreatesByKey = new Map<string, PendingMobileTerminalCreate>()
 
   protected mobileSessionTabListeners = new Set<MobileSessionTabSubscription>()
 
@@ -345,6 +349,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     getHookTurn: (ptyId, agent) => this.readTuiIdleHookTurnForPty(ptyId, agent),
     readScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId),
     readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
+    readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
     getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
     isSettledForDelivery: (ptyId) => this.isAgentSettledForDelivery(ptyId),
     hasEmptyInputComposer: (ptyId) =>

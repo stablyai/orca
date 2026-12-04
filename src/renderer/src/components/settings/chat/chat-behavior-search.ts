@@ -33,7 +33,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.usageLimitContinueCopy',
-      'Orca sends "Continue where you left off." when the limit resets. Applies to all chats with a known reset time.'
+      'Orca sends "Continue where you left off. Retry with the same models you were using, including for subagents." when the limit resets. Applies to all chats with a known reset time.'
     ),
     keywords: [
       ...translateSearchKeyword(

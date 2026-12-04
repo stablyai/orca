@@ -9,6 +9,7 @@ import {
   TOOL_RELAY_FRONT_REQUIREMENT
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
+import { closeRelayForRemoval } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
 import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
@@ -21,6 +22,7 @@ import {
 } from './provider-relay-directory'
 import { ProviderRelayWindowsJobs } from './provider-relay-windows-jobs'
 import { readProviderRelayAckFlags } from './provider-relay-ack-flags'
+import { providerRelayProcessOptions } from './provider-relay-process-options'
 
 const MAX_CHAT_KEY_CHARS = 1024
 /** Relay cleanup is disk work; shutdown waits for it only this long. */
@@ -91,8 +93,13 @@ export class ProviderRelayHost {
     return this.relays.size
   }
 
-  get runningCount(): number {
-    return [...this.relays.values()].filter((relay) => relay.live).length
+  sessionCounts(): { liveRelays: number; runningRelays: number; outstandingRelays: number } {
+    let [runningRelays, outstandingRelays] = [0, 0]
+    for (const relay of this.relays.values()) {
+      runningRelays += Number(relay.live)
+      outstandingRelays += Number(!relay.reclaimable)
+    }
+    return { liveRelays: this.liveCount, runningRelays, outstandingRelays }
   }
 
   async spawn(
@@ -128,7 +135,7 @@ export class ProviderRelayHost {
         platform: this.platform,
         inheritedEnv: {},
         ownerExecutable: spec.ownerExecutable,
-        acceptClose: (result) => result.root === 'exited' && result.tree === 'exited',
+        ...providerRelayProcessOptions(this.platform),
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
@@ -250,12 +257,9 @@ export class ProviderRelayHost {
   }
 
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
-  async close(relayId: unknown, grace: unknown): Promise<boolean> {
+  async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
     const relay = this.requireRelay(relayId)
-    const wasLive = relay.live
-    const result = await relay.close(grace === 'brief' ? 'brief' : undefined)
-    const removable = (): boolean => !relay.live && relay.closeState.canRemove(wasLive, result)
-    if (!removable() || !(await relay.drainExitForClose()) || !removable()) {
+    if (!(await closeRelayForRemoval(relay, grace, finishedOnly))) {
       return false
     }
     this.remove(relay)
