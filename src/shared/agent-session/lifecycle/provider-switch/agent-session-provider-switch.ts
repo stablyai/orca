@@ -150,13 +150,6 @@ export function isAgentSessionJournalPosition(
   )
 }
 
-/** A pick's options as a turn takes them: an empty set (a pick that carries none) is no options. */
-export function nonEmptyOptions<T extends Readonly<Record<string, string>>>(
-  options: T
-): T | undefined {
-  return Object.keys(options).length > 0 ? options : undefined
-}
-
 /** True when a queued card was created before the most recent committed harness switch. */
 export function queuedCardOptionsSupersededByProviderSwitch(
   queuedAt: AgentSessionJournalPosition | null | undefined,

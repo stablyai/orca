@@ -6,10 +6,7 @@ import { codexTurnOptionsDiffer } from '../options/structured-agent-session-mess
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import {
-  nonEmptyOptions,
-  queuedCardOptionsSupersededByProviderSwitch
-} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { queuedCardOptionsSupersededByProviderSwitch } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
@@ -69,15 +66,11 @@ export function canSteerStructuredQueuedMessage(
   },
   card: QueuedMessageRow
 ): boolean {
-  // Released, a pick's own options decide (empty: none); otherwise the card's, as before picks.
-  const pickOptions = isAgentSessionProviderSwitchReleased()
-    ? card.targetSelection?.options
-    : undefined
-  const effectiveOptions = pickOptions
-    ? nonEmptyOptions(pickOptions)
-    : queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, input.record?.providerSwitchedAt)
-      ? undefined
-      : (card.options ?? undefined)
+  // Released, a picked card's options are its pick's; unreleased, the pick is ignored as before.
+  const keepsOptions =
+    (card.targetSelection !== undefined && isAgentSessionProviderSwitchReleased()) ||
+    !queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, input.record?.providerSwitchedAt)
+  const effectiveOptions = keepsOptions ? (card.options ?? undefined) : undefined
   return Boolean(
     input.record &&
     !input.record.pendingProviderSwitch &&
