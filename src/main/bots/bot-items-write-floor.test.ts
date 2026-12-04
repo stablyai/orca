@@ -105,7 +105,7 @@ describe('items write floor', () => {
     }
     const newer = memoryFileOf(BOT_ITEMS_MIGRATIONS)
     migrateSqliteSchema(newer, [...BOT_ITEMS_MIGRATIONS, NO_OP_STEP])
-    expect(newer.pragma('user_version', { simple: true })).toBe(5)
+    expect(newer.pragma('user_version', { simple: true })).toBe(6)
     expect(floorOf(newer)).toBe(4)
     newer.close()
   })
@@ -136,7 +136,7 @@ describe('items write floor', () => {
         { uid: kept, acts: null },
         { uid, acts: '[]' }
       ],
-      version: 5
+      version: 6
     })
     const reopened = BotItemsStore.open(path)
     expect(reopened.get(uid)).toMatchObject({ title: 'Written by the older build' })
@@ -149,7 +149,7 @@ describe('items write floor', () => {
   it('stays read-only on a file one floor-raising step ahead, and says why in words', () => {
     const { path, uid } = itemsFile()
     migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE, RAISING])
-    expect(readFile(path, floorOf)).toBe(6)
+    expect(readFile(path, floorOf)).toBe(7)
 
     const store = BotItemsStore.open(path)
     expect(store.readOnly).toBe(true)
@@ -188,7 +188,7 @@ describe('items write floor', () => {
       halfDone: db
         .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'half_done'")
         .get()
-    }).toEqual({ version: 5, floor: 4, halfDone: undefined })
+    }).toEqual({ version: 6, floor: 4, halfDone: undefined })
     db.close()
   })
 })

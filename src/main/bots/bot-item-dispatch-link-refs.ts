@@ -32,6 +32,12 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   latestEventId: 'neutral',
   owedMail: 'neutral',
   owedCommentAttachmentUploads: 'neutral',
+  prWatchByPr: 'neutral',
+  prWatchArm: 'neutral',
+  prWatchUpdate: 'neutral',
+  prWatchMarkTerminal: 'neutral',
+  prWatchSync: 'neutral',
+  prWatchForgetBot: 'neutral',
   // Writes that never insert rows into item_links
   set: 'write',
   comment: 'write',

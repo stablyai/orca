@@ -7,6 +7,7 @@ import {
   type SqliteSchemaAccess
 } from '../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
+import { BOT_PR_WATCH_MIGRATION_SQL } from './bot-pr-watch-tables'
 import type {
   BotItemActor,
   BotItemChatKind,
@@ -146,6 +147,11 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ALTER TABLE item_links_next RENAME TO item_links;
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
   `
+  },
+  // Persistent bot PR-watch state: independent table older builds ignore while keeping items writable.
+  {
+    raisesWriteFloor: false,
+    sql: BOT_PR_WATCH_MIGRATION_SQL
   }
 ]
 

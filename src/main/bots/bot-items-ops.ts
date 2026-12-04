@@ -39,7 +39,13 @@ export const BOT_ITEMS_OPS = [
   'latestEventId',
   'owedMail',
   'owedCommentAttachmentUploads',
-  'markMailSent'
+  'markMailSent',
+  'prWatchByPr',
+  'prWatchArm',
+  'prWatchUpdate',
+  'prWatchMarkTerminal',
+  'prWatchSync',
+  'prWatchForgetBot'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]
