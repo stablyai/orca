@@ -1,12 +1,12 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import deCatalog from '../i18n/locales/de.json'
 import { activateMobileUiLocale, mobileI18n, translate } from '../i18n/mobile-i18n'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { showMcpAppliesToast, type McpToastAction } from './mcp-server-stale-toast'
 
 type Catalog = Record<string, unknown>
-const current = deCatalog as Catalog
-const currentMcp = current.mcpServers as Record<string, string>
+const current: Catalog = deCatalog
+const currentMcp = deCatalog.mcpServers
 
 // A phone can keep an older per-host catalog copy, or have none for this key yet.
 const { restartAction: _dropped, ...olderMcp } = currentMcp
@@ -23,11 +23,9 @@ async function useGermanCatalog(catalog: Catalog): Promise<void> {
 }
 
 async function offeredAction(): Promise<McpToastAction | undefined> {
-  const client = {
-    sendRequest: async () => ({ id: '1', ok: true, result: { count: 2, restartable: 2, busy: 0 } })
-  } as unknown as RpcClient
+  const client = createFakeRpcClient()
   let offered: McpToastAction | undefined
-  await showMcpAppliesToast({
+  const shown = showMcpAppliesToast({
     client,
     run: async () => null,
     showToast: (_message, action) => {
@@ -35,6 +33,10 @@ async function offeredAction(): Promise<McpToastAction | undefined> {
     },
     t: translate
   })
+  // Answer the stale-session check once the toast asks for it.
+  await vi.waitFor(() => expect(client.requests).toHaveLength(1))
+  client.requests[0]!.resolve({ id: '1', ok: true, result: { count: 2, restartable: 2, busy: 0 } })
+  await shown
   return offered
 }
 
