@@ -52,6 +52,7 @@ export function isPendingTeamRestart(status: UpdateStatus): boolean {
 export type PendingUserInitiatedCheck = {
   options: UpdateCheckOptions
   remoteCheck?: boolean
+  localJoined?: boolean
 }
 
 // Typed preflight context keeps UI routing independent of error-text matching.

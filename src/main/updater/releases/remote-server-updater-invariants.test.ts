@@ -44,7 +44,7 @@ describe('remote server updater invariants', () => {
   })
 
   it('resolves Linux and Windows manifests by arch while preserving omitted remote arch in REST history', async () => {
-    expect(getUpdateManifestNamesForPlatform('win32')).toEqual(['latest.yml', 'latest-arm64.yml'])
+    expect(getUpdateManifestNamesForPlatform('win32')).toEqual(['latest.yml'])
     expect(getUpdateManifestNamesForPlatform('win32', 'x64')).toEqual(['latest.yml'])
     expect(getUpdateManifestNamesForPlatform('win32', 'arm64')).toEqual(['latest-arm64.yml'])
     expect(getUpdateManifestNamesForPlatform('linux')).toEqual([
@@ -65,17 +65,22 @@ describe('remote server updater invariants', () => {
       async () => new Response(JSON.stringify(arm64OnlyRelease), { status: 200 })
     )
     const now = Date.UTC(2026, 11, 20)
-    // Local Linux stays arch-agnostic; omitted remote linux/win32 arch never falls back to relayer arch.
+    // Omitted remote linux arch stays arch-agnostic; omitted remote win32 arch stays x64-safe (latest.yml).
     const remoteLinuxOmitted = await fetchOlderReleaseTags(() => false, now, {
       platform: 'linux'
     })
     const remoteWinOmitted = await fetchOlderReleaseTags(() => false, now, { platform: 'win32' })
+    const remoteWinArm64 = await fetchOlderReleaseTags(() => false, now, {
+      platform: 'win32',
+      arch: 'arm64'
+    })
     const remoteLinuxX64 = await fetchOlderReleaseTags(() => false, now, {
       platform: 'linux',
       arch: 'x64'
     })
     expect(remoteLinuxOmitted?.map((t) => t.tag)).toEqual(['v2.1.0'])
-    expect(remoteWinOmitted?.map((t) => t.tag)).toEqual(['v2.1.0'])
+    expect(remoteWinOmitted?.map((t) => t.tag)).toEqual([])
+    expect(remoteWinArm64?.map((t) => t.tag)).toEqual(['v2.1.0'])
     expect(remoteLinuxX64?.map((t) => t.tag)).toEqual([])
 
     let seenArch: string | undefined
@@ -281,5 +286,36 @@ describe('remote server updater invariants', () => {
       )
     })
     expect(handoffUpdater.isLocalJoined()).toBe(true)
+
+    // 5. Queued unpinned remote check carries localJoined both when queued during a local check
+    //    and when a local click arrives while an unpinned remote check is already queued.
+    setFeedURL.mockClear()
+    const localThenRemoteUpdater = new InvariantUpdater()
+    localThenRemoteUpdater.checkFromLocalMenu()
+    localThenRemoteUpdater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
+    await vi.waitFor(() => {
+      expect(setFeedURL).toHaveBeenCalledTimes(1)
+    })
+    localThenRemoteUpdater.settleNotAvailable()
+    await vi.waitFor(() => {
+      expect(setFeedURL).toHaveBeenCalledTimes(2)
+    })
+    expect(localThenRemoteUpdater.isLocalJoined()).toBe(true)
+    expect(setFeedURL).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
+    )
+
+    setFeedURL.mockClear()
+    const queuedThenLocalUpdater = new InvariantUpdater()
+    queuedThenLocalUpdater.checkForRemoteServerUpdate('rt_1', {})
+    queuedThenLocalUpdater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
+    queuedThenLocalUpdater.checkFromLocalMenu()
+    queuedThenLocalUpdater.settleNotAvailable()
+    await vi.waitFor(() => {
+      expect(setFeedURL).toHaveBeenCalledWith(
+        expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
+      )
+    })
+    expect(queuedThenLocalUpdater.isLocalJoined()).toBe(true)
   })
 })

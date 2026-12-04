@@ -90,6 +90,14 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       }
     }
 
+    const localWaiting =
+      this.activeCheckContext?.remote === false ||
+      this.activeCheckContext?.localJoined === true ||
+      (this.activeCheckContext === null &&
+        (this.userInitiatedCheck || this.backgroundCheckPromotedToUserInitiated)) ||
+      (this.pendingUserInitiatedCheckAfterInFlight !== null &&
+        (!this.pendingUserInitiatedCheckAfterInFlight.remoteCheck ||
+          this.pendingUserInitiatedCheckAfterInFlight.localJoined === true))
     this.userInitiatedCheck = true
     // Manual checks are campaign-independent; clear the marker so dismiss cannot consume a nudge.
     this.activeUpdateNudgeId = null
@@ -102,14 +110,19 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
         checkVariant !== 'default' ||
         options?.ignoreUpdateDelay !== undefined ||
         targetTag !== undefined
-      if (
-        !remoteCheck &&
-        !hasExplicitCheckOptions &&
-        this.activeCheckContext?.remote === true &&
-        !hasPinnedTarget &&
-        !this.pendingUserInitiatedCheckAfterInFlight
-      ) {
-        this.activeCheckContext.localJoined = true
+      if (!remoteCheck && !hasExplicitCheckOptions) {
+        if (
+          this.pendingUserInitiatedCheckAfterInFlight?.remoteCheck &&
+          this.pendingUserInitiatedCheckAfterInFlight.options.targetTag === undefined
+        ) {
+          this.pendingUserInitiatedCheckAfterInFlight.localJoined = true
+        } else if (
+          this.activeCheckContext?.remote === true &&
+          !hasPinnedTarget &&
+          !this.pendingUserInitiatedCheckAfterInFlight
+        ) {
+          this.activeCheckContext.localJoined = true
+        }
       }
       if (!shouldIgnoreUnpinnedDuringPin && hasExplicitCheckOptions) {
         // Queue explicit channel, delay-bypass, or pinned targetTag requests after the active check settles.
@@ -121,7 +134,8 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
               : {}),
             ...(targetTag !== undefined ? { targetTag } : {})
           },
-          ...(remoteCheck ? { remoteCheck: true } : {})
+          ...(remoteCheck ? { remoteCheck: true } : {}),
+          ...(remoteCheck && targetTag === undefined && localWaiting ? { localJoined: true } : {})
         }
       }
       return

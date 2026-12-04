@@ -44,7 +44,8 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
     this.activeCheckContext = {
       remote: Boolean(pending.remoteCheck),
       pinned: pending.options.targetTag !== undefined,
-      variant: this.getUpdateCheckVariant(pending.options)
+      variant: this.getUpdateCheckVariant(pending.options),
+      ...(pending.localJoined ? { localJoined: true } : {})
     }
     setTimeout(() => {
       // Wait one tick for electron-updater to clear its promise or the modifier check dedupes into the stable check.
