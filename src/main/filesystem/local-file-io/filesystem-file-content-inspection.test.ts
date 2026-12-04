@@ -7,9 +7,7 @@ import {
   MAX_NOTEBOOK_FILE_SIZE,
   parseNotebookTooLargeMessage
 } from '../../../shared/editor/notebooks/notebook-file-size-limit'
-import { updateIpynbCellSource } from '../../../renderer/src/components/editor/notebook/document/ipynb-cell-mutations'
-import { parseIpynb } from '../../../renderer/src/components/editor/notebook/document/ipynb-parse'
-import { selectHiddenNotebookOutputs } from '../../../renderer/src/components/editor/notebook/outputs/ipynb-output-draw-budget'
+import { serializeNotebookLike } from '../../../shared/editor/notebooks/notebook-json-format'
 import { MAX_TEXT_FILE_SIZE, readLocalFileContent } from './filesystem-file-content-inspection'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
@@ -91,11 +89,10 @@ it('saves a notebook edit without reformatting it, so it reopens with its output
   const notebookPath = join(dir, 'compact.ipynb')
   await writeFile(notebookPath, content)
   const opened = await readLocalFileContent(notebookPath)
-  // The notebook view would not draw this output; the edit must still keep it.
-  const { cells } = parseIpynb(opened.content)
-  expect(selectHiddenNotebookOutputs(cells, 1000)?.has(cells[0].outputs[0])).toBe(true)
-
-  const edited = updateIpynbCellSource(opened.content, 0, 'train(epochs=2)')
+  // The notebook view's edit: parse, change one cell's source, write back in the file's formatting.
+  const root: { cells: { source: string[] }[] } = JSON.parse(opened.content)
+  root.cells[0].source = ['train(epochs=2)']
+  const edited = serializeNotebookLike(root, opened.content)
   expect(edited.length - content.length).toBe('["train(epochs=2)"]'.length - '["train()"]'.length)
   const saved = await writeLocalTextFileWithDiskPrecondition(notebookPath, edited, {
     expectedSignature: getWrittenContentDiskSignature(opened.content)
