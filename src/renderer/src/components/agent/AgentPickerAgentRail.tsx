@@ -168,9 +168,15 @@ export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
     event.target instanceof HTMLElement &&
     event.target.matches('[cmdk-input], [data-agent-picker-blank-terminal]')
   ) {
+    const selectedTab = event.currentTarget.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]'
+    )
+    if (!selectedTab || selectedTab.getClientRects().length === 0) {
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
-    event.currentTarget.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+    selectedTab.focus()
   }
 }
 
@@ -190,11 +196,9 @@ export function AgentPickerAgentRail({
     <div className="flex min-h-28 flex-1 flex-col">
       {searchRef ? <div ref={searchRef} className="shrink-0 px-2 pt-2 pb-1.5" /> : null}
       <div className="flex min-h-0 flex-1 px-2 pb-1.5">
-        {!searching ? (
-          <div className="relative w-12 shrink-0">
-            <AgentPickerAgentList {...rail} />
-          </div>
-        ) : null}
+        <div className={cn('relative w-12 shrink-0', searching && 'hidden')}>
+          <AgentPickerAgentList {...rail} />
+        </div>
         <div
           className={cn(
             'relative min-w-0 flex-1 overflow-hidden rounded-lg',

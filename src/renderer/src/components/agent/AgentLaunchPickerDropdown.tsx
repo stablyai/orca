@@ -91,7 +91,9 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const showPane = (next: Agent) => {
     setPaneAgent(next)
     setSwitched(true)
-    setSearching(false)
+    if (next !== pane.agent) {
+      setSearching(false)
+    }
     onPaneChange(next)
   }
   if (!pane) {

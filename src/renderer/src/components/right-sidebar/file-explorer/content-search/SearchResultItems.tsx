@@ -28,7 +28,7 @@ export function ToggleButton({
           type="button"
           variant="muted-field-icon"
           size="icon-xs"
-          className="size-5 shrink-0"
+          className="shrink-0"
           onClick={onClick}
           aria-label={title}
           aria-pressed={active}
