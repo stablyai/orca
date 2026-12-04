@@ -5,6 +5,10 @@ import { agentSessionFailureFact } from '../../../../../../shared/agent-session/
 import { agentSessionFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
+import {
+  lookAroundOffNoteBody,
+  type LookAroundOffNote
+} from '../../../../../../shared/bots/bot-look-around-off-note'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'
@@ -125,6 +129,24 @@ function ContextNotes(): React.JSX.Element {
 export const contextNotes = defineFixture({ width: 600, render: () => <ContextNotes /> })
 
 export const contextNotesNarrow = defineFixture({ width: 340, render: () => <ContextNotes /> })
+
+// The Home Chat line failed looks leave when they turn Look around off.
+function LookAroundOffNotes(): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-1 bg-chat-pane p-4">
+      {[10, 1].map((count) => (
+        <NativeChatNoticeRow key={count} block={lookAroundOffNoteBlock({ botId: 'b1', count })} />
+      ))}
+    </div>
+  )
+}
+
+function lookAroundOffNoteBlock(note: LookAroundOffNote): NativeChatTextBlock {
+  const { text, presentation, lookAroundOff } = lookAroundOffNoteBody(note)
+  return { type: 'text', text, presentation, lookAroundOff }
+}
+
+export const lookAroundOff = defineFixture({ width: 600, render: () => <LookAroundOffNotes /> })
 
 function AccountSwitchNote({ notice }: { notice: AgentAccountSwitchNotice }): React.JSX.Element {
   const head = JSON.stringify(notice)

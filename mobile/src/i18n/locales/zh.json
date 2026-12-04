@@ -572,9 +572,7 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息",
-      "foldedNextFrom": "{{summary}}，下一条来自 {{sender}}：{{message}}",
-      "foldedNext": "{{summary}}，下一条：{{message}}"
+      "resumeSending": "继续发送排队的消息"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -2426,7 +2424,17 @@
       "openFailed": "无法打开此 PDF",
       "opening": "正在打开 PDF…",
       "updateRequired": "更新 Orca Mobile 才能打开 PDF",
-      "needsNewerOrca": "打开 PDF 需要更新的版本。"
+      "needsNewerOrca": "打开 PDF 需要更新的版本。",
+      "noViewer": "此手机上没有能打开 PDF 的应用"
+    },
+    "documentPreview": {
+      "openFailed": "无法打开此文档",
+      "updateRequired": "更新 Orca Mobile 才能打开 Office 文档",
+      "opening": "正在打开文档…",
+      "open": "打开文档",
+      "needsNewerOrca": "打开 Office 文档需要更新的版本。",
+      "noViewer": "此手机上没有能打开此文档的应用",
+      "tooLarge": "大于 256 MB 的文件无法在手机上打开"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的编辑后，桌面上的文件已更改",

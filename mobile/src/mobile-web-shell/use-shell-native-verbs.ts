@@ -5,6 +5,7 @@ import { processDeviceStore } from '../device-store/device-store'
 import { serveDeviceStoreVerb } from './native-capabilities/device-store-verb-server'
 import { BRIDGE_STORE_VERB } from './bridge/native-capabilities/bridge-store-verb'
 import {
+  isBridgeHostFileVerb,
   storageReadParamsSchema,
   type BridgeNativeVerb
 } from './bridge/native-capabilities/bridge-native-verbs'
@@ -22,7 +23,7 @@ export function useShellNativeVerbs(
   return (verb, params) =>
     verb === 'native.storage.read'
       ? readWorkspaceKey(storageReadParamsSchema.parse(params).key).then((value) => ({ value }))
-      : verb === 'native.pdf.view' || verb === 'native.file.share'
+      : isBridgeHostFileVerb(verb)
         ? serveHostFile(verb, params)
         : verb === 'native.image.act'
           ? serveImageAction(params)

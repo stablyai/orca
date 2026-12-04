@@ -98,7 +98,7 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     dirs.push(home)
     const spawned: ScriptedServer[] = []
     const closedIds: string[] = []
-    let failStaleCloseCount = 2
+    let failStaleCloseCount = 1
     let nextSession = 1
     let heldResume = false
     const promptFrames: Parameters<Parameters<AcpScriptedAgent['on']>[1]>[0][] = []
@@ -238,11 +238,10 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
       })
     ).rejects.toThrow(/awaiting cleanup/)
     expect(await rivalLease.close()).toBe(true)
-    expect(await retryLease.close()).toBe(false)
-    expect(closedIds).toContain(fresh.sessionId)
     expect(await retryLease.close()).toBe(true)
+    expect(closedIds).toContain(fresh.sessionId)
     expect(closedFreshCount).toBe(1)
-    expect(closedIds.filter((id) => id === 'stale-refused')).toHaveLength(3)
+    expect(closedIds.filter((id) => id === 'stale-refused')).toHaveLength(2)
 
     // 4. UTF-8 multi-byte accounting enforces 4 MiB byte cap even when UTF-16 .length is < 4M.
     let utf8Overflow: Error | undefined

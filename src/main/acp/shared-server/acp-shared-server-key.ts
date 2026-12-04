@@ -3,18 +3,26 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import {
   CALLER_IDENTITY_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { withLoopbackNoProxy } from '../../mcp-servers/session-mcp-tools'
+import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import { acpRunFolder } from '../launch/acp-private-temp'
+import { resolveSharedServerTempRoot } from './acp-shared-server-process'
+import type {
+  AcpSharedServerConfig,
+  AcpSharedServerOpenInput,
+  SpawnAcpSharedServerProcess
+} from './acp-shared-server-types'
 
 const PER_CHAT_ENV_KEYS: readonly string[] = [
   ...CALLER_IDENTITY_ENV,
@@ -26,6 +34,8 @@ const PER_CHAT_ENV_KEYS: readonly string[] = [
 export type AcpSharedServerSpec = {
   key: string
   launch: ProviderProcessLaunch
+  accountKey?: string
+  loginRevision?: number
 }
 
 /** Stats only the executable binary (and any absolute prefix-arg scripts), never directories like --gemini-dir. */
@@ -103,6 +113,7 @@ export async function acpSharedServerSpec(input: {
   version?: string
   accountKey?: string
   authSignature?: string
+  loginRevision?: number
   sharedToolProvider?: string
   resolveCwd?: (input: {
     cwd: string
@@ -137,18 +148,80 @@ export async function acpSharedServerSpec(input: {
         env: sortedEnv,
         envToDelete,
         accountKey: input.accountKey ?? null,
-        authSignature: input.authSignature ?? null
+        authSignature: input.authSignature ?? null,
+        ...(input.loginRevision === undefined ? {} : { loginRevision: input.loginRevision })
       })
     )
     .digest('hex')
   return {
     key,
+    ...(input.accountKey === undefined ? {} : { accountKey: input.accountKey }),
+    ...(input.loginRevision === undefined ? {} : { loginRevision: input.loginRevision }),
     launch: {
       command: launch.command,
       args,
       cwd,
       env,
       envToDelete
+    }
+  }
+}
+
+/** Resolves a pool open input into its deterministic shared-server spec and key. */
+export function resolveSharedServerOpenSpec(
+  input: AcpSharedServerOpenInput,
+  loginRevision: number | undefined
+): Promise<AcpSharedServerSpec> {
+  return acpSharedServerSpec({
+    launch: input.launch,
+    prefixArgs: input.prefixArgs,
+    stripArgs: input.stripArgs,
+    version: input.version,
+    accountKey: input.accountKey,
+    authSignature: input.authSignature,
+    loginRevision,
+    sharedToolProvider: input.sharedToolProvider,
+    resolveCwd: input.resolveCwd
+  })
+}
+
+/** Builds an `AcpSharedServerConfig` from pool config, open input, temp cleanup, and pool lifecycle callbacks. */
+export function buildPooledSharedServerConfig(
+  poolConfig: {
+    handshakeTimeoutMs?: number
+    sessionCloseTimeoutMs?: number
+    spawnProcess?: SpawnAcpSharedServerProcess
+  },
+  input: AcpSharedServerOpenInput,
+  cleanupTemp: (() => Promise<void>) | undefined,
+  hooks: Pick<AcpSharedServerConfig, 'onFreed' | 'onRetired' | 'onStopping'>
+): AcpSharedServerConfig {
+  return {
+    clientInfo: input.clientInfo,
+    clientCapabilities: input.clientCapabilities,
+    onDiagnostic: input.options.onDiagnostic,
+    spawnProcess: poolConfig.spawnProcess,
+    handshakeTimeoutMs: poolConfig.handshakeTimeoutMs,
+    sessionCloseTimeoutMs: poolConfig.sessionCloseTimeoutMs,
+    cleanupTemp,
+    ...hooks
+  }
+}
+
+/** Allocates a private temp folder for a shared server launch and returns its env overlay + cleanup. */
+export async function withSharedServerTempDirectory(
+  launch: ProviderProcessLaunch,
+  dataDirectory: string,
+  agent: string,
+  logger?: StructuredAgentSessionLogger
+): Promise<{ launch: ProviderProcessLaunch; cleanupTemp: () => Promise<void> }> {
+  const root = await resolveSharedServerTempRoot(join(dataDirectory, 'acp-temp', agent))
+  const folder = await acpRunFolder(root, logger)
+  return {
+    cleanupTemp: folder.remove,
+    launch: {
+      ...launch,
+      env: { ...launch.env, TMPDIR: folder.path, TEMP: folder.path, TMP: folder.path }
     }
   }
 }

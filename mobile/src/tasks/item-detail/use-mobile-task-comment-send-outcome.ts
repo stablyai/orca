@@ -52,6 +52,10 @@ export function useMobileTaskCommentSendOutcome(model: {
   useLayoutEffect(() => {
     threadRef.current = detailPayload
   }, [detailPayload])
+  const openItemRef = useRef(openItem)
+  useLayoutEffect(() => {
+    openItemRef.current = openItem
+  }, [openItem])
 
   useEffect(() => {
     const unconfirmed = outcome?.unconfirmed
@@ -95,6 +99,16 @@ export function useMobileTaskCommentSendOutcome(model: {
     [requestDetailRefresh]
   )
 
+  // Reopening the item read its thread before this send landed; read it again so the comment shows.
+  const refreshIfReopened = useCallback(
+    (send: CommentSend) => {
+      if (openItemRef.current === send.item) {
+        requestDetailRefresh()
+      }
+    },
+    [requestDetailRefresh]
+  )
+
   const noteCommentNotSent = useCallback(
     (send: CommentSend, slot: CommentDraftSlot) =>
       setOutcome({ item: send.item, slot, notice: COMMENT_SEND_FAILED_NOTICE, unconfirmed: null }),
@@ -106,6 +120,7 @@ export function useMobileTaskCommentSendOutcome(model: {
       outcome && outcome.item === openItem ? { slot: outcome.slot, text: outcome.notice } : null,
     beginCommentSend,
     holdUnconfirmedCommentSend,
+    refreshIfReopened,
     noteCommentNotSent
   }
 }
