@@ -147,7 +147,8 @@ export function useNativeChatComposerKeyDown({
         }
         return
       }
-      if (applyMarkdownKey(event, inputRef?.current ?? null)) {
+      // An open picker keeps Shift+Tab for focus and Enter for its own choice.
+      if (autocomplete.mode === 'none' && applyMarkdownKey(event, inputRef?.current ?? null)) {
         event.preventDefault()
         return
       }
@@ -238,6 +239,7 @@ function applyMarkdownKey(
   if (
     (!lineBreak && event.key !== 'Tab') ||
     !input?.applyTextEdit ||
+    input.disabled ||
     event.altKey ||
     event.metaKey ||
     event.ctrlKey

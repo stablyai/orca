@@ -52,3 +52,30 @@ export function applyMarkdownTextEdit(
   }
   return result + text.slice(copied)
 }
+
+/** A phone field's Return: the field already holds `after`, `before` plus one newline. Returns the
+ *  text Shift+Enter would have made instead, or null when the plain newline stands. The field
+ *  reports text before it moves the caret, so `caret` is read first; `caret - 1` covers the other
+ *  order. */
+export function markdownReturnEdit(
+  before: string,
+  after: string,
+  caret: number
+): { text: string; caret: number } | null {
+  if (after.length !== before.length + 1) {
+    return null
+  }
+  const at = [caret, caret - 1].find(
+    (offset) =>
+      offset >= 0 &&
+      after[offset] === '\n' &&
+      after.endsWith(before.slice(offset)) &&
+      after.startsWith(before.slice(0, offset))
+  )
+  const edit = at === undefined ? null : markdownLineBreakEdit(before, at, at)
+  if (!edit) {
+    return null
+  }
+  const text = applyMarkdownTextEdit(before, edit.changes)
+  return text === after ? null : { text, caret: edit.selection.end }
+}

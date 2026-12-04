@@ -5,10 +5,7 @@ import {
   isSkillPickerTriggered
 } from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { applyPickerSuggestion } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-triggers'
-import {
-  applyMarkdownTextEdit,
-  markdownLineBreakEdit
-} from '../../../../../../src/shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import { markdownReturnEdit } from '../../../../../../src/shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
   structuredAgentSessionModePickDraft,
   structuredAgentSessionPickEntersGoalMode
@@ -107,12 +104,10 @@ export function useMobileNativeChatComposerMenu(input: {
     const shown = input.stripFieldEdit?.(field.display.text, typed) ?? typed
     const edit = field.edit(shown)
     // Return continues a list or keeps a code line's indent, as Shift+Enter does on desktop.
-    const at = returnOffset(value, edit.draft, cursor)
-    const markdown = at === null ? null : markdownLineBreakEdit(value, at, at)
-    const next = markdown ? applyMarkdownTextEdit(value, markdown.changes) : edit.draft
-    if (markdown && next !== edit.draft) {
-      setDraft(next)
-      placeCaret(markdown.selection.end)
+    const markdown = markdownReturnEdit(value, edit.draft, cursor)
+    if (markdown) {
+      setDraft(markdown.text)
+      placeCaret(markdown.caret)
       return
     }
     const draft = skillToken ? draftAfterSkillEdit(value, edit.draft, skillToken) : edit.draft
@@ -317,20 +312,4 @@ export function useMobileNativeChatComposerMenu(input: {
     onSelectionChange: field.onSelectionChange,
     resetCursor: field.resetCursor
   }
-}
-
-/** Where Return put a newline into `before`, from the caret before or after it moved; null for any
- *  other edit, or when both readings fit and the line it split is unclear. */
-function returnOffset(before: string, after: string, caret: number): number | null {
-  if (after.length !== before.length + 1) {
-    return null
-  }
-  const fits = [caret, caret - 1].filter(
-    (offset) =>
-      offset >= 0 &&
-      after[offset] === '\n' &&
-      after.startsWith(before.slice(0, offset)) &&
-      after.endsWith(before.slice(offset))
-  )
-  return fits.length === 1 ? fits[0] : null
 }

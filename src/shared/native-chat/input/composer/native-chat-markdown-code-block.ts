@@ -15,7 +15,7 @@ export function openingFence(line: string): string | null {
   return match && !(match[1][0] === '`' && match[2].includes('`')) ? match[1] : null
 }
 
-function closesFence(line: string, fence: string): boolean {
+export function closesFence(line: string, fence: string): boolean {
   const match = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(line)
   return match !== null && match[1][0] === fence[0] && match[1].length >= fence.length
 }

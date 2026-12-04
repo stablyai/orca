@@ -4,6 +4,7 @@ import {
   markdownCodeLineBreakEdit,
   markdownIndentEdit,
   markdownLineBreakEdit,
+  markdownReturnEdit,
   type MarkdownTextEdit
 } from './native-chat-markdown-line-edits'
 
@@ -33,6 +34,17 @@ const tab = (marked: string) => run(marked, (t, s, e) => markdownIndentEdit(t, s
 const shiftTab = (marked: string) => run(marked, (t, s, e) => markdownIndentEdit(t, s, e, true))
 
 describe('markdown line edits', () => {
+  it('reads a phone Return as Shift+Enter, from either caret order', () => {
+    expect(markdownReturnEdit('- a', '- a\n', 3)).toEqual({ text: '- a\n- ', caret: 6 })
+    expect(markdownReturnEdit('- a', '- a\n', 4)).toEqual({ text: '- a\n- ', caret: 6 })
+    expect(markdownReturnEdit('```\nx\n\n', '```\nx\n\n\n', 8)).toEqual({
+      text: '```\nx\n```\n',
+      caret: 10
+    })
+    expect(markdownReturnEdit('a', 'a\n', 1)).toBeNull()
+    expect(markdownReturnEdit('- a', '- ab', 3)).toBeNull()
+  })
+
   it('keeps Enter inside a fenced code block, with the line indent', () => {
     expect(enter('```ts|')).toBe('```ts\n|')
     expect(enter('\n```ts|')).toBe('\n```ts\n|')
@@ -68,10 +80,21 @@ describe('markdown line edits', () => {
     expect(lineBreak('plain|')).toBeNull()
   })
 
+  it('renumbers through loose lists and nested code, moving what is nested', () => {
+    expect(lineBreak('1. a|\n2. b\n\n3. c')).toBe('1. a\n2. |\n3. b\n\n4. c')
+    expect(lineBreak('8. h|\n9. i\n   - sub')).toBe('8. h\n9. |\n10. i\n    - sub')
+    expect(lineBreak('1. a|\n2. b\n   ```\n   3. code\n   ```\n3. c')).toBe(
+      '1. a\n2. |\n3. b\n   ```\n   3. code\n   ```\n4. c'
+    )
+  })
+
   it('nests and unnests list items with Tab and Shift+Tab', () => {
     expect(tab('- a\n- b|')).toBe('- a\n  - b|')
     expect(tab('- a\n- b|\n  - c\n- d')).toBe('- a\n  - b|\n    - c\n- d')
     expect(shiftTab('- a\n  - b|\n    - c')).toBe('- a\n- b|\n  - c')
+    expect(shiftTab('- a\n  - b|\n\t- c')).toBe('- a\n- b|\n  - c')
+    expect(tab('- a\n- b|\n  body\n\n  more\n- c')).toBe('- a\n  - b|\n    body\n\n    more\n- c')
+    expect(shiftTab('1. p\n   1. a|\n   2. b')).toBe('1. p\n2. a|\n   1. b')
     expect(tab('- first|')).toBeNull()
     expect(tab('1. a\n2. b|\n3. c')).toBe('1. a\n   1. b|\n2. c')
     expect(tab('- a\n  - b\n- c|')).toBe('- a\n  - b\n  - c|')

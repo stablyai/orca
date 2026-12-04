@@ -17,10 +17,7 @@ import { ReactNodeViewRenderer, Node, type Editor, type JSONContent } from '@tip
 import { closeHistory } from '@tiptap/pm/history'
 import { Slice } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
-import {
-  applyMarkdownTextEdit,
-  type MarkdownTextChange
-} from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -259,7 +256,7 @@ function promptTextPositions(
       positions.push(position(offsets[next++] - base))
     }
   }
-  for (let index = 0, blockStart = 0; index < doc.childCount; index++) {
+  for (let index = 0, blockStart = 0; index < doc.childCount && next < offsets.length; index++) {
     const block = doc.child(index)
     if (index > 0) {
       take(() => end, base + 1)
@@ -301,32 +298,17 @@ export function applyPromptTextChanges(
     return false
   }
   const tr = closeHistory(editor.state.tr)
-  const replace = (from: number, to: number, text: string): void => {
-    const content = editor.schema.nodeFromJSON(promptTextContent(text))
-    tr.replaceRange(from, to, new Slice(content.content, 1, 1))
-  }
-  const from = before[0]
-  const to = before.at(-1)!
-  let pills = false
-  doc.nodesBetween(from, to, (node) => {
-    pills ||= node.isInline && !node.isText
-  })
-  if (!pills) {
-    // Plain text throughout: one step, so a Tab over many lines stays one cheap replace.
-    const offset = sorted[0].from
-    const shifted = sorted.map((change) => ({
-      ...change,
-      from: change.from - offset,
-      to: change.to - offset
-    }))
-    replace(from, to, applyMarkdownTextEdit(promptText(doc, from, to), shifted))
-  } else {
-    // Last first, so the earlier positions still hold.
-    for (let index = sorted.length - 1; index >= 0; index--) {
-      replace(before[index * 2], before[index * 2 + 1], sorted[index].text)
-    }
+  // Last first, so the earlier positions still hold; small steps keep tracked positions mapped.
+  for (let index = sorted.length - 1; index >= 0; index--) {
+    const content = editor.schema.nodeFromJSON(promptTextContent(sorted[index].text))
+    tr.replaceRange(before[index * 2], before[index * 2 + 1], new Slice(content.content, 1, 1))
   }
   const [start, end] = promptTextPositions(tr.doc, [selection.start, selection.end], 'before')
-  editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, start, end)).scrollIntoView())
+  // A selection made upward keeps its moving end at the top.
+  const backward = editor.state.selection.anchor > editor.state.selection.head
+  const next = backward
+    ? TextSelection.create(tr.doc, end, start)
+    : TextSelection.create(tr.doc, start, end)
+  editor.view.dispatch(tr.setSelection(next).scrollIntoView())
   return true
 }

@@ -7,7 +7,7 @@ import {
   type MarkdownTextChange,
   type MarkdownTextEdit
 } from './native-chat-markdown-lines'
-import { openingFence } from './native-chat-markdown-code-block'
+import { closesFence, openingFence } from './native-chat-markdown-code-block'
 
 type ListItem = {
   indent: string
@@ -76,6 +76,30 @@ function parentItem(text: string, line: Line, width: number): ListItem | null {
   return null
 }
 
+/** The lines after `line` under a marker at `width` columns, down to the first non-blank line at or
+ *  left of `width`. Blank lines are skipped; fenced code bodies count as deeper than anything. */
+function* linesUnder(text: string, line: Line, width: number): Generator<[Line, number]> {
+  let fence: string | null = null
+  for (let start = line.end + 1; start <= text.length;) {
+    const below = lineAt(text, start)
+    start = below.end + 1
+    if (fence) {
+      fence = closesFence(below.text, fence) ? null : fence
+      yield [below, Infinity]
+      continue
+    }
+    if (below.text.trim() === '') {
+      continue
+    }
+    const indent = columns(leadingSpace(below.text))
+    if (indent <= width) {
+      return
+    }
+    fence = openingFence(below.text)
+    yield [below, indent]
+  }
+}
+
 /** Renumbers the ordered items after `line` at `width`, from `next`, until the list ends. */
 function renumberFollowing(
   text: string,
@@ -85,14 +109,7 @@ function renumberFollowing(
   next: number
 ): MarkdownTextChange[] {
   const changes: MarkdownTextChange[] = []
-  for (let start = line.end + 1; start <= text.length;) {
-    const below = lineAt(text, start)
-    start = below.end + 1
-    const indent = columns(leadingSpace(below.text))
-    // A fence ends the scan: numbers inside code are text, not items.
-    if (below.text.trim() === '' || indent < width || openingFence(below.text)) {
-      break
-    }
+  for (const [below, indent] of linesUnder(text, line, width - 1)) {
     if (indent > width) {
       continue
     }
@@ -104,6 +121,8 @@ function renumberFollowing(
     const replacement = numberText(next++, item.ordered.digits)
     if (replacement !== text.slice(from, from + item.ordered.digits)) {
       changes.push({ from, to: from + item.ordered.digits, text: replacement })
+      // 9 to 10 moves the item's text a column, and what is nested under it with it.
+      changes.push(...shiftChildren(text, below, width, replacement.length - item.ordered.digits))
     }
   }
   return changes
@@ -155,32 +174,32 @@ function endList(text: string, line: Line, item: ListItem): MarkdownTextEdit {
   }
 }
 
-/** Shifts the lines nested under an item by `delta` columns, so they move with it. */
+/** Shifts the lines nested under an item at `width` by `delta` columns, so they move with it. */
 function shiftChildren(
   text: string,
   line: Line,
   width: number,
   delta: number
 ): MarkdownTextChange[] {
-  const changes: MarkdownTextChange[] = []
-  for (let start = line.end + 1; start <= text.length;) {
-    const below = lineAt(text, start)
-    start = below.end + 1
-    const space = leadingSpace(below.text)
-    if (below.text.trim() === '' || columns(space) <= width) {
-      break
-    }
-    let removed = 0
-    while (removed < space.length && columns(space.slice(0, removed)) < -delta) {
-      removed++
-    }
-    changes.push({
-      from: below.start,
-      to: below.start + removed,
-      text: ' '.repeat(Math.max(delta, 0))
-    })
+  if (delta === 0) {
+    return []
   }
-  return changes
+  return [...linesUnder(text, line, width)].map(([below]) => {
+    if (delta > 0) {
+      return { from: below.start, to: below.start, text: ' '.repeat(delta) }
+    }
+    let cut = 0
+    let column = 0
+    while (column < -delta && (below.text[cut] === ' ' || below.text[cut] === '\t')) {
+      column = below.text[cut++] === '\t' ? column + 4 - (column % 4) : column + 1
+    }
+    // A tab wider than the step leaves its remainder as spaces.
+    return {
+      from: below.start,
+      to: below.start + cut,
+      text: ' '.repeat(Math.max(column + delta, 0))
+    }
+  })
 }
 
 function indentItem(
@@ -241,7 +260,9 @@ function outdentItem(
           parent!.ordered!.delimiter,
           parent!.ordered!.number + 2
         )
-      : [])
+      : []),
+    // The siblings left behind now start a sub-list, which must start at 1 to break a paragraph.
+    ...(item.ordered ? renumberFollowing(text, line, width, item.ordered.delimiter, 1) : [])
   ])
 }
 
