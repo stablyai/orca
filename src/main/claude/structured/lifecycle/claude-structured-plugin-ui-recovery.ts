@@ -1,4 +1,5 @@
 import { claudeFocusedPlugin, ClaudePluginInputError } from '../../sdk-transport/claude-plugin-ui'
+import type { ClaudeModPaneHub } from '../../mod-panes/claude-mod-pane-hub'
 import type {
   ClaudeAcquisitionAttempt,
   ClaudeAcquireCallbacks,
@@ -18,9 +19,15 @@ export function claudePluginUiRecovery(
     sessionId: string
     sessions: ReadonlyMap<string, ClaudeSession>
   },
-  current: () => ClaudeSession | null
+  current: () => ClaudeSession | null,
+  modPanes?: Pick<ClaudeModPaneHub, 'observe'>
 ): (message: Record<string, unknown>) => boolean {
   return (message) => {
+    // Orca's panel draws the panes of a chat attached as a surface, a pane that asks for the
+    // keyboard included, so the turn goes on.
+    if (modPanes?.observe(sessionId, attempt.connection, message)) {
+      return true
+    }
     const plugin = claudeFocusedPlugin(message)
     if (plugin === null) {
       return false

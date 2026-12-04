@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { MessageSquarePlus, SquareSplitVertical } from 'lucide-react'
+import { MessageSquarePlus, PanelRight, SquareSplitVertical } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -22,6 +22,7 @@ import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
+import { useNativeChatModPanesContext } from '../../mod-panes/native-chat-mod-panes-context'
 
 const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string> = {
   '--orca-pane-title-bg': 'var(--chat-canvas)'
@@ -73,6 +74,10 @@ export function NativeChatPaneHeader({
     'components.agentSessionContinuation.handOffToAnotherAgent',
     'Hand off to agent'
   )
+  const modPanes = useNativeChatModPanesContext()
+  const modPanesLabel = modPanes?.hidden
+    ? t('components.native-chat.modPanes.show', 'Show plugin panes')
+    : t('components.native-chat.modPanes.hide', 'Hide plugin panes')
   // Whose Home this chat is: on a shared agent the Home slot is the viewer's own.
   const homeOf = hostedChat && homeRule && bot ? botHomeOfSession(bot, nativeChat.sessionId) : null
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
@@ -117,6 +122,28 @@ export function NativeChatPaneHeader({
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={4}>
               {handOffLabel}
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
+        {modPanes && modPanes.roster.panes.length > 0 ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="pane-title"
+                size="icon-xs"
+                aria-label={modPanesLabel}
+                aria-pressed={!modPanes.hidden}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  modPanes.setHidden(!modPanes.hidden)
+                }}
+              >
+                <PanelRight className="size-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {modPanesLabel}
             </TooltipContent>
           </Tooltip>
         ) : null}

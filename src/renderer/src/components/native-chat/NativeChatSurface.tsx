@@ -10,6 +10,7 @@ import {
 import { NativeChatSessionHistoryScopeContext } from './native-chat-session-history-scope'
 import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
+import { NativeChatModPaneLayout } from './mod-panes/NativeChatModPanePanel'
 
 /** Every chat screen's root: the surface's handlers, appearance, context menu, link popover, and
  *  the link handler its rows read, and the Session History its composer's `/resume` opens. */
@@ -36,7 +37,8 @@ export function NativeChatSurface({
     find,
     menu,
     linkActionRequest,
-    closeLinkActions
+    closeLinkActions,
+    modPanes
   } = surface
   return (
     <div
@@ -57,7 +59,11 @@ export function NativeChatSurface({
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
           <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
-            {children}
+            {modPanes ? (
+              <NativeChatModPaneLayout panes={modPanes}>{children}</NativeChatModPaneLayout>
+            ) : (
+              children
+            )}
           </NativeChatFindQueryContext>
         </NativeChatSessionHistoryScopeContext.Provider>
       </NativeChatLinkProviders>
