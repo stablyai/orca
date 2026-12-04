@@ -10,6 +10,8 @@ import { MAX_FILE_RANGE_READ_BYTES } from '../file-content/file-range-read'
 
 // A multiple of 3, so every full chunk's base64 joins the next one without padding.
 const CHUNK_BYTES = Math.floor(MAX_FILE_RANGE_READ_BYTES / 3) * 3
+/** Base64 characters in one full range: a stride at which joined ranges split back into decodable parts. */
+export const ATTACHMENT_RANGE_BASE64_CHARS = (CHUNK_BYTES / 3) * 4
 
 export class AttachmentOverSizeLimitError extends Error {}
 

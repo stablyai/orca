@@ -72,7 +72,7 @@ export function nativeChatAttachmentPaths(text: string): string[] {
     return []
   }
   // Code quotes `@/alias` imports; blank it so those aren't taken for files.
-  const prose = text.replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/g, (code) =>
+  const prose = text.replace(/(?:^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n\1|$)|`[^`\n]*`/g, (code) =>
     ' '.repeat(code.length)
   )
   return [

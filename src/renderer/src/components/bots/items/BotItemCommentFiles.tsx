@@ -41,7 +41,9 @@ export function BotItemCommentFiles({
             className="min-w-0 max-w-full truncate text-primary underline underline-offset-2 hover:text-primary/80"
             onClick={(event) => {
               event.preventDefault()
-              if (preview) {
+              // A modified click keeps its own destination (Orca editor, system app).
+              const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+              if (preview && !modified) {
                 preview.open(path)
               } else {
                 onLinkClick?.(event, href)

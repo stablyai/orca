@@ -258,10 +258,13 @@ export async function agentReadablePickedFile(file: PickedMobileFile): Promise<P
   if (!isAgentConvertibleImagePath(file.name)) {
     return file
   }
-  // One JPEG would drop a scan's later pages, so such a TIFF goes as picked; its directory may sit at the end.
-  const bytes = decodeBase64Bytes(file.base64)
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (detectImageFileExtension(bytes) === 'tiff' && tiffFirstPage(view)?.severalPages !== false) {
+  // One JPEG would drop a scan's later pages, so such a TIFF goes as picked. Its directory can sit at
+  // the end of the file, so only a TIFF is read whole.
+  const signature = decodeBase64Bytes(file.base64.slice(0, SIGNATURE_BASE64_CHARS))
+  const bytes =
+    detectImageFileExtension(signature) === 'tiff' ? decodeBase64Bytes(file.base64) : null
+  const view = bytes && new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (view && tiffFirstPage(view)?.severalPages !== false) {
     return file
   }
   try {

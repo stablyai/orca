@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm, rmdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { AGENT_IMAGE_MAX_BYTES } from '../../../shared/clipboard/clipboard-image'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
@@ -20,7 +20,8 @@ export async function saveConvertedAgentImage(args: {
   if (
     !(args.bytes instanceof Uint8Array) ||
     args.bytes.byteLength > AGENT_IMAGE_MAX_BYTES ||
-    detectImageFileSignature(args.bytes)?.mimeType !== 'image/jpeg'
+    detectImageFileSignature(args.bytes)?.mimeType !== 'image/jpeg' ||
+    !['chat-store', 'paste-folder', 'temp'].includes(args.destination)
   ) {
     throw new Error('Not a converted chat image')
   }
@@ -40,7 +41,12 @@ export async function saveConvertedAgentImage(args: {
   const filePath = path.join(folder, name)
   // A photo can be private and temp can be shared with other accounts.
   await mkdir(folder, { recursive: true, mode: 0o700 })
-  await writeFile(filePath, args.bytes, { mode: 0o600, flag: 'wx' })
+  try {
+    await writeFile(filePath, args.bytes, { mode: 0o600, flag: 'wx' })
+  } catch (error) {
+    await rm(folder, { recursive: true, force: true })
+    throw error
+  }
   if (temporary) {
     temporaryCopies.add(filePath)
   }
@@ -50,7 +56,9 @@ export async function saveConvertedAgentImage(args: {
 export async function discardConvertedAgentImages(paths: unknown): Promise<void> {
   for (const filePath of Array.isArray(paths) ? paths : []) {
     if (typeof filePath === 'string' && temporaryCopies.delete(filePath)) {
-      await rm(path.dirname(filePath), { recursive: true, force: true }).catch(() => {})
+      // Only the file Orca wrote, then its folder if nothing else landed there.
+      await rm(filePath, { force: true }).catch(() => {})
+      await rmdir(path.dirname(filePath)).catch(() => {})
     }
   }
 }

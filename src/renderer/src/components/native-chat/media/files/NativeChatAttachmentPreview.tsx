@@ -13,6 +13,7 @@ import { CsvViewer, ImageViewer, MediaViewer } from '@/components/editor/editor-
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
+  ATTACHMENT_RANGE_BASE64_CHARS,
   attachmentBase64Ranges,
   AttachmentOverSizeLimitError
 } from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
@@ -69,6 +70,12 @@ async function* storedRanges(
   }
 }
 
+function* splitAtRanges(content: string): Generator<string> {
+  for (let at = 0; at < content.length; at += ATTACHMENT_RANGE_BASE64_CHARS) {
+    yield content.slice(at, at + ATTACHMENT_RANGE_BASE64_CHARS)
+  }
+}
+
 type Loaded = {
   ranges: string[]
   size: number
@@ -90,12 +97,13 @@ async function loadStoredAttachment(
   const ranges: string[] = []
   let size = 0
   const maxBytes = kind === 'csv' ? CSV_GRID_MAX_BYTES : AGENT_SESSION_ATTACHMENT_MAX_BYTES
+  const whole = kind === 'image' || kind === 'pdf'
   for await (const range of storedRanges(path, target, maxBytes, signal, (bytes, total) => {
     size = total
     onProgress(bytes, total)
   })) {
     ranges.push(range)
-    if (kind !== 'image' && kind !== 'pdf') {
+    if (!whole) {
       parts.push(attachmentTextBytes(range))
     }
   }
@@ -103,11 +111,12 @@ async function loadStoredAttachment(
   const csv = kind === 'csv' ? await blob.text() : null
   signal.throwIfAborted()
   return {
-    ranges,
+    // Image and PDF viewers take one string; Save splits it back at range boundaries.
+    ranges: whole ? [] : ranges,
     size,
     mediaUrl: kind === 'audio' || kind === 'video' ? URL.createObjectURL(blob) : null,
     csv,
-    content: kind === 'image' || kind === 'pdf' ? ranges.join('') : ''
+    content: whole ? ranges.join('') : ''
   }
 }
 
@@ -187,7 +196,11 @@ function FilePreviewDialog({
     const signal = closed.signal
     void saveNativeChatAttachment(
       name,
-      loaded?.ranges ?? storedRanges(path, target, AGENT_SESSION_ATTACHMENT_MAX_BYTES, signal),
+      loaded
+        ? loaded.content
+          ? splitAtRanges(loaded.content)
+          : loaded.ranges
+        : storedRanges(path, target, AGENT_SESSION_ATTACHMENT_MAX_BYTES, signal),
       () => signal.throwIfAborted()
     ).then(
       () => !signal.aborted && setSaving(false),

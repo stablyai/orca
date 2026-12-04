@@ -30,10 +30,7 @@ import {
   RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
 } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
-import {
-  filePreviewForPath,
-  isRasterImagePath
-} from '../../../../src/shared/file-preview/file-preview-kind'
+import { filePreviewForPath } from '../../../../src/shared/file-preview/file-preview-kind'
 import {
   nativeChatAttachmentPreviewKind,
   type NativeChatAttachmentPreviewKind
@@ -51,7 +48,9 @@ export function MobileChatAttachmentRoute({ params }: { params: MobileFilePrevie
   const path = params.absolutePath ?? ''
   const kind = nativeChatAttachmentPreviewKind(path)
   // React Native's Image draws no SVG; its markup reads as text.
-  return kind === 'text' || kind === 'csv' || (kind === 'image' && !isRasterImagePath(path)) ? (
+  return kind === 'text' ||
+    kind === 'csv' ||
+    filePreviewForPath(path)?.mimeType === 'image/svg+xml' ? (
     <MobileChatAttachmentPreview params={params} />
   ) : (
     <MobileChatAttachmentFilePreview params={params} kind={kind} />
