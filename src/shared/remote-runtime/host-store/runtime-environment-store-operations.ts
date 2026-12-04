@@ -150,10 +150,14 @@ export function renameEnvironment(
     throw new RuntimeEnvironmentStoreError('invalid_argument', 'Server name is required.')
   }
   const renamed = updatePersistedEnvironment(userDataPath, selector, (existing, environments) => {
-    const colliding = findCollidingEnvironmentName(
-      environments.filter((entry) => entry.id !== existing.id),
-      name
-    )
+    const otherEnvironments = environments.filter((entry) => entry.id !== existing.id)
+    if (otherEnvironments.some((entry) => entry.id === name)) {
+      throw new RuntimeEnvironmentStoreError(
+        'invalid_argument',
+        'This name matches another server’s ID.'
+      )
+    }
+    const colliding = findCollidingEnvironmentName(otherEnvironments, name)
     if (colliding) {
       throw remoteServerPairingStoreError('nameTaken', { name: colliding.name })
     }

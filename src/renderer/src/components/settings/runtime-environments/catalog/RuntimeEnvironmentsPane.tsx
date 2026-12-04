@@ -116,7 +116,10 @@ export function RuntimeEnvironmentsPane({
     connectEnvironment
   })
 
-  const environmentIdsKey = environments.map((environment) => environment.id).join('\n')
+  const environmentIdsKey = environments
+    .map((environment) => environment.id)
+    .sort()
+    .join('\n')
   useEffect(() => {
     void refreshRemoteServerUpdates()
   }, [environmentIdsKey, refreshRemoteServerUpdates])
