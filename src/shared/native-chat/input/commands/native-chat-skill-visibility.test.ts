@@ -41,4 +41,9 @@ describe('isNativeChatSkillForAgent', () => {
     expect(isNativeChatSkillForAgent('kiro', skill([AGENTS_HOME, KIRO_HOME]), result)).toBe(true)
     expect(isNativeChatSkillForAgent('kiro', skill([KIRO_HOME]), result)).toBe(true)
   })
+
+  it('offers dsh the shared roots its own pre-step expands, and no other agent roots', () => {
+    expect(isNativeChatSkillForAgent('dsh', skill([AGENTS_HOME]), result)).toBe(true)
+    expect(isNativeChatSkillForAgent('dsh', skill([CLAUDE_HOME]), result)).toBe(false)
+  })
 })

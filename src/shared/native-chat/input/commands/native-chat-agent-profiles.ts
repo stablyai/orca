@@ -135,8 +135,13 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
   },
-  // DSH ACP exposes no slash command protocol; prompts go directly to the model.
-  dsh: null
+  // DSH has no ACP slash protocol, but its own pre-step expands a `/name` token from the prompt text.
+  dsh: {
+    skillPrefix: '/',
+    skillSourceOwner: 'dsh',
+    keepsScannedSkills: true,
+    expandsSlashCommandsFromText: true
+  }
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets
