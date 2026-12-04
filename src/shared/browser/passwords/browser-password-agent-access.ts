@@ -89,9 +89,12 @@ export type BrowserPasswordAgentAuditApproval =
   | 'denied'
   | 'none'
 
-/** One line per agent `login` call, whatever its result. Never a value or a username. */
+/**
+ * One line per agent `login` call, whatever its result, plus one before the password is filled.
+ * Never a value or a username.
+ */
 export type BrowserPasswordAgentAuditRecord = {
-  /** Epoch ms when the call ended. */
+  /** Epoch ms when the call ended, or, on a `started` line, when the fill began. */
   at: number
   entryId: string | null
   pageOrigin: string | null
@@ -99,8 +102,13 @@ export type BrowserPasswordAgentAuditRecord = {
   caller: BrowserPasswordAgentAuditCaller
   action: 'login'
   approval: BrowserPasswordAgentAuditApproval
-  /** The status the agent got, or `error` when the call threw. */
-  result: BrowserPasswordAgentLoginStatus | 'error'
+  /** Set on both lines of an approved call: `started`, written before the fill, and its result. */
+  useId?: string
+  /**
+   * The status the agent got, `error` when the call threw, or `started`: the password was about to
+   * be filled and no result was recorded after (Orca quit, or that write failed).
+   */
+  result: BrowserPasswordAgentLoginStatus | 'error' | 'started'
 }
 
 /** Settings asks for the newest records first, optionally for one entry. */
