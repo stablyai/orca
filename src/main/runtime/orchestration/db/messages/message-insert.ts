@@ -17,7 +17,10 @@ import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
 
 const MESSAGE_INSERT_SAVEPOINT = 'message_insert_batch'
-const WORKER_DONE_MESSAGE_SAVEPOINT = 'worker_done_message_commit'
+const MESSAGE_MUTATION_SAVEPOINTS = {
+  workerDone: 'worker_done_message_commit',
+  fencedDispatch: 'fenced_dispatch_enqueue'
+} as const
 const HANDOFF_INSERT_SAVEPOINT = 'handoff_message_insert'
 
 export type MessageInsert = {
@@ -140,20 +143,24 @@ export function insertMessages(this: OrchestrationDb, messages: MessageInsert[])
   }
 }
 
-export function commitWorkerDoneMessageMutation<T>(this: OrchestrationDb, mutation: () => T): T {
-  return runLifecycleWriteTransaction(this.db, WORKER_DONE_MESSAGE_SAVEPOINT, mutation)
+export function commitMessageMutation<T>(
+  this: OrchestrationDb,
+  kind: keyof typeof MESSAGE_MUTATION_SAVEPOINTS,
+  mutation: () => T
+): T {
+  return runLifecycleWriteTransaction(this.db, MESSAGE_MUTATION_SAVEPOINTS[kind], mutation)
 }
 
 export type MessageInsertMethods = {
   insertMessage: typeof insertMessage
   insertMessages: typeof insertMessages
-  commitWorkerDoneMessageMutation: typeof commitWorkerDoneMessageMutation
+  commitMessageMutation: typeof commitMessageMutation
 }
 
 export function attachMessageInsert(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     insertMessage,
     insertMessages,
-    commitWorkerDoneMessageMutation
+    commitMessageMutation
   })
 }

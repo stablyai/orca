@@ -34,6 +34,7 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   botsDbWorker: 'src/main/bots/db-worker/bots-db-worker-entry.ts',
   orchestrationReader:
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts',
+  hwRunStorage: 'src/main/runtime/orchestration/hw-run-storage-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
   commandPathDirectoryWorker: 'src/main/ipc/command-path/command-path-directory-worker-entry.ts',
   sessionScanner: 'src/main/ai-vault/scan-service/session-scanner-service-entry.ts',

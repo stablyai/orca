@@ -59,6 +59,17 @@ export async function attachOrcadRuntimeServices(args: {
   return relay
 }
 
+export async function startOrcadHwRun(
+  runtime: OrcaRuntimeService,
+  registerCleanup: (cleanup: BackendServiceCleanup) => void
+): Promise<void> {
+  if (process.platform === 'linux' && process.env.ORCA_HW_RUN_SOCKET_PATH) {
+    const { startConfiguredHwRunRuntime } =
+      await import('../../runtime/orchestration/hw-run-startup')
+    await startConfiguredHwRunRuntime(runtime, registerCleanup)
+  }
+}
+
 /** Starts session search plus the rule and speech services paired clients read through this host. */
 export async function startOrcadHostSearchAndModels(
   store: Store,
