@@ -9,7 +9,7 @@ import type { ApiKeyAddInput } from '../../shared/api-keys/api-keys-types'
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { ApiKeyAuditLog, apiKeyAuditRecord, readApiKeyAuditRecord } from './api-key-audit-log'
-import { apiKeyReachChanged } from './api-key-reach'
+import { apiKeyReachChanged, sameApiKeyReach } from './api-key-reach'
 import { ApiKeyStore } from './api-key-store'
 
 const KEY = 'sk-store-test-Mx81Lq20Pz'
@@ -234,6 +234,26 @@ describe('apiKeyReachChanged', () => {
 
   it('is false for a new name, service or note only', () => {
     expect(apiKeyReachChanged(entry, { ...fields, name: 'OWM_KEY', service: 'OWM' })).toBe(false)
+  })
+
+  it('is true for a new name that moves an env-allowed key to another variable', () => {
+    const inEnv = { ...entry, envAllowed: true }
+    expect(apiKeyReachChanged(inEnv, { ...fields, envAllowed: true, name: 'OWM_KEY' })).toBe(true)
+    expect(
+      apiKeyReachChanged(
+        { ...inEnv, envName: 'OWM' },
+        { ...fields, envAllowed: true, envName: 'OWM', name: 'OWM_KEY' }
+      )
+    ).toBe(false)
+    expect(
+      apiKeyReachChanged(inEnv, {
+        ...fields,
+        envAllowed: true,
+        name: 'OWM_KEY',
+        envName: entry.name
+      })
+    ).toBe(false)
+    expect(sameApiKeyReach(inEnv, { ...inEnv, name: 'OWM_KEY' })).toBe(false)
   })
 
   it('is true for new hosts, attachment, env use or agent access', () => {
