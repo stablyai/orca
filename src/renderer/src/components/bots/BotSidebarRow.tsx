@@ -186,7 +186,12 @@ export function BotSidebarRow({
                     ) : null}
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
                     {age || hoverAction ? (
-                      <span className="relative ml-auto flex shrink-0 items-center">
+                      <span
+                        className={cn(
+                          'relative ml-auto flex shrink-0 items-center',
+                          !age && hoverAction && 'min-w-5'
+                        )}
+                      >
                         {age ? (
                           <span
                             className={cn(
