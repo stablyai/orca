@@ -191,6 +191,7 @@ export class AcpTurnFlight {
     }
     const { lane, now } = this.ctx.deps
     const lost = lane.translator.failures.takeSessionLoss()
+    const retire = !!lost && !this.ctx.deps.keepSessionAfterLoss?.(lost)
     const stopped = !!lost || this.ctx.isStopped()
     const cancel =
       forcedCancel !== undefined
@@ -198,9 +199,19 @@ export class AcpTurnFlight {
           ? 'stop'
           : 'steer'
         : this.ctx.steerCancel.cause(entry.send, stopped)
+    const nextTurn =
+      !retire && !this.ctx.isEnded() && this.steering !== null
+        ? acpPromptTurnId(this.steering.send.clientMessageId)
+        : undefined
     const { clientMessageId } = entry.send
-    lane.apply(lane.translator.promptResult(clientMessageId, result, now(), cancel))
+    lane.apply(
+      nextTurn !== undefined
+        ? lane.translator.promptResult(clientMessageId, result, now(), cancel, nextTurn)
+        : lane.translator.promptResult(clientMessageId, result, now(), cancel)
+    )
     this.ctx.sink.accept(clientMessageId)
+    // Only an answered prompt proves its turn ended; a failed one may leave the agent's turn running.
+    this.ctx.deps.withdrawPromptRequests(clientMessageId)
     this.finish(entry, lost)
   }
 

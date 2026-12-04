@@ -23,6 +23,7 @@ import type { StructuredAgentRuntimeMetadata } from '../installation/structured-
 import { recaptureHostShellEnvironment } from '../environment/structured-agent-shell-environment'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
+import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
@@ -87,7 +88,8 @@ async function observeHostAgent(
 /** Resolve chat program without spawn; bare names miss unless relative PATH entries require workspace resolution. */
 async function observeChatProgram(
   { definition: { agent }, chatProgram, supportsLocation }: StructuredAgentRuntimeMetadata,
-  runtime: HealthRuntime
+  runtime: HealthRuntime,
+  cachedOnly = false
 ): Promise<NonNullable<AgentSessionAgentAvailability['chatProgram']>> {
   if (!chatProgram) {
     return 'unknown'
@@ -96,7 +98,7 @@ async function observeChatProgram(
   let settings: LaunchEnvironmentSettings
   try {
     settings = runtime.requireStore().getSettings()
-    shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
+    shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings, cachedOnly)
     const { command, env } = await chatProgram.resolve(shellEnv, settings)
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
@@ -136,6 +138,15 @@ export async function structuredAgentChatProgramNeedsInstall(
     metadata?.chatProgram?.installable &&
     (await observeChatProgram(metadata, runtime)) === 'installable'
   )
+}
+
+/** One-shot single-agent check without spawning or starting the shared availability monitor. */
+export async function structuredAgentChatProgramInstalled(
+  agent: string,
+  runtime: HealthRuntime
+): Promise<boolean> {
+  const metadata = structuredAgentRuntimeMetadata(agent)
+  return metadata ? chatProgramInstalled(await observeChatProgram(metadata, runtime, true)) : false
 }
 
 /** Refresh shell facts on install, settings or agent Refresh; retain health without readers for immediate later subscription. */

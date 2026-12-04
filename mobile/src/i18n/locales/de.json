@@ -455,7 +455,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "Angehängtes Bild",
-      "image": "Bild",
       "openImageHint": "Öffnet das Bild in voller Größe"
     },
     "nativeChatToolLine": {
@@ -1292,7 +1291,11 @@
       "once": "Einmal zulassen",
       "always": "{{server}} immer zulassen",
       "deny": "Ablehnen",
-      "thisServer": "diesen Server"
+      "thisServer": "diesen Server",
+      "onThisServer": "diesem Server",
+      "serverAccess": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
+      "allow": "Erlauben",
+      "notNow": "Nicht jetzt"
     },
     "mcp": {
       "status": {
@@ -7391,7 +7394,8 @@
       "runningCount": "{{count}} laufend",
       "needsYouCount": "{{count}} mit Rückfrage",
       "open": "Öffnen",
-      "delete": "Chat löschen"
+      "delete": "Chat löschen",
+      "noMessages": "Noch keine Nachrichten"
     },
     "panel": {
       "needYou_one": "{{count}} braucht dich",
@@ -7497,13 +7501,6 @@
       "composioKeyNeedsPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung. Er benötigt {{permission}}.",
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt."
     },
-    "pairedServers": {
-      "heading": "Gekoppelte Server",
-      "remove": "Entfernen",
-      "removeServer": "{{server}} entfernen",
-      "unnamed": "Gekoppelter Server",
-      "footer": "Agenten dieser Server können ohne deine Genehmigung fragen."
-    },
     "automations": {
       "couldNotFinish": "Fehlgeschlagen",
       "runNow": "Jetzt ausführen",
@@ -7525,7 +7522,8 @@
       "waitingCount": "Ausstehende Ereignisse: {{count}}",
       "waitingFor": "Wartet auf {{label}}",
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
-      "idle": "Inaktiv"
+      "idle": "Inaktiv",
+      "permissionNeeded": "Berechtigung erforderlich"
     },
     "apps": {
       "line": {
@@ -7653,7 +7651,6 @@
       "updatedAt": "Aktualisiert am {{date}}",
       "upToDate": "Aktuell",
       "changedSince": "Bot seitdem geändert",
-      "copy": "Kopieren",
       "copyLink": "Link kopieren",
       "secretFoundTitle": "Secret gefunden",
       "secretWhere": "{{flag}} in {{where}}, Zeile {{line}}",
@@ -7758,11 +7755,21 @@
       "linkNoLongerAvailable": "Dieser geteilte Link ist nicht mehr verfügbar.",
       "signInOtherSite": "Der Computer hat einen Anmeldelink für eine andere Website gesendet, daher wurde er nicht geöffnet.",
       "original": {
-        "sharedBy": "Geteilt von {{who}}",
         "viewOriginal": "Original anzeigen",
-        "originalGone": "Nicht mehr verfügbar"
+        "originalGone": "Nicht mehr verfügbar",
+        "copiedFrom": "Kopiert von {{who}}",
+        "sharedBy": "Geteilt von {{who}}"
       },
-      "sameLinkShort": "Bereits erstellte Kopien bleiben unverändert."
+      "sameLinkShort": "Bereits erstellte Kopien bleiben unverändert.",
+      "invite": {
+        "invitedYou": "{{owner}} hat dich eingeladen",
+        "view": "Einladung ansehen",
+        "sharedWithYou": "{{owner}} hat ihn mit dir geteilt",
+        "ownWorkspace": "Du bekommst eigene Chats, Terminals und Browser-Tabs auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
+        "everyoneSeesChats": "Alle mit Zugriff sehen alle Chats von {{name}}.",
+        "pausesThere": "Er pausiert, solange dieser Computer aus ist.",
+        "uses": "Nutzt"
+      }
     },
     "settingsPage": {
       "off": "Aus",

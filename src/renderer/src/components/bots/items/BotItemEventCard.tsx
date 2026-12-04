@@ -1,7 +1,17 @@
 // One event in an item's Activity as its card: the sentence, its actor first, heads it (each locale's
 // words are written around the actor); a status note and an edit's before and after go in its body.
+// Orca's own events stay one muted line on the rail, with no card.
 import { useContext, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import {
+  AlarmClock,
+  AlarmClockOff,
+  ChevronRight,
+  Hourglass,
+  Link,
+  Pencil,
+  Plus,
+  UserRoundPen
+} from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -15,13 +25,14 @@ import {
 } from '../../../../../shared/bots/bot-items'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
-import { BotItemBotNamesContext } from './BotItemAssigneeMenu'
+import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssigneeMenu'
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
+import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
 export const BOT_ITEM_ACTOR = 'font-medium text-foreground/80'
 // Where a linked event's refs go in its translated sentence.
@@ -86,12 +97,17 @@ function editedFields(data: BotItemEvent['data']): [string, unknown][] {
   return Object.entries(typeof data.fields === 'object' && data.fields !== null ? data.fields : {})
 }
 
-function assigneeLabel(v: unknown, names: ReadonlyMap<string, string>, t: Translate): string {
+function assigneeLabel(
+  v: unknown,
+  names: ReadonlyMap<string, string>,
+  t: Translate,
+  bot: Bot
+): string {
   const a = botItemEventAssignee(v)
   return !a
     ? ''
     : a.kind === 'owner'
-      ? t('bots.items.assignee.you', 'You')
+      ? botItemOwnerAssigneeLabel(bot, t)
       : (a.botId && names.get(a.botId)) ||
         a.name ||
         t('bots.items.activity.anotherAgent', 'Another agent')
@@ -101,7 +117,8 @@ function eventActorName(
   e: BotItemEvent,
   item: BotItem,
   names: ReadonlyMap<string, string>,
-  t: Translate
+  t: Translate,
+  bot: Bot
 ) {
   if (e.actor.kind === 'bot' && e.actor.botId !== item.owner.botId) {
     const from = e.kind === 'reassigned' ? botItemEventAssignee(e.data.from) : null
@@ -111,7 +128,7 @@ function eventActorName(
       return name
     }
   }
-  return botItemActorName(e, item, t)
+  return botItemActorName(e, item, t, bot)
 }
 
 /** An event's sentence, its actor first; a status note and an edit's before and after go in the body. */
@@ -120,13 +137,16 @@ function EventBody({
   actorName,
   event,
   openFields,
-  onToggleField
+  onToggleField,
+  statusGlyph = true
 }: {
   bot: Bot
   actorName: string
   event: BotItemEvent
   openFields: ReadonlySet<string>
   onToggleField: (field: string) => void
+  /** Off where the row's own icon already shows the destination. */
+  statusGlyph?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const botNames = useContext(BotItemBotNamesContext)
@@ -155,7 +175,7 @@ function EventBody({
       const status = BOT_ITEM_STATUSES.find((entry) => entry === data.to)
       // The destination's glyph: before its name, or after a close's words, which name it.
       const glyph = (className: string) =>
-        status ? (
+        status && statusGlyph ? (
           <BotItemStatusIcon status={status} className={`${className} inline-block align-[-1px]`} />
         ) : null
       return (
@@ -210,13 +230,13 @@ function EventBody({
     case 'reassigned': {
       const from = isSameBotItemActorAssignee(event.actor, botItemEventAssignee(data.from))
         ? ''
-        : assigneeLabel(data.from, botNames, t)
+        : assigneeLabel(data.from, botNames, t, bot)
       const label = from
         ? t('bots.items.activity.reassignedFrom', 'reassigned this from {{from}} to', { from })
         : t('bots.items.activity.reassignedTo', 'reassigned this to')
       return (
         <>
-          {by} {label} <b className={BOT_ITEM_ACTOR}>{assigneeLabel(data.to, botNames, t)}</b>
+          {by} {label} <b className={BOT_ITEM_ACTOR}>{assigneeLabel(data.to, botNames, t, bot)}</b>
         </>
       )
     }
@@ -248,6 +268,91 @@ function EventBody({
   }
 }
 
+function EventIcon({ event }: { event: BotItemEvent }): React.JSX.Element | null {
+  switch (event.kind) {
+    case 'made':
+      return <Plus className="size-3" />
+    case 'edited':
+      return <Pencil className="size-3" />
+    case 'linked':
+      return <Link className="size-3" />
+    case 'wait_ended':
+      return <Hourglass className="size-3" />
+    case 'snoozed':
+      return <AlarmClock className="size-3" />
+    case 'unsnoozed':
+      return <AlarmClockOff className="size-3" />
+    case 'reassigned':
+      return <UserRoundPen className="size-3" />
+    case 'status': {
+      const status = BOT_ITEM_STATUSES.find((entry) => entry === event.data.to)
+      return status ? <BotItemStatusIcon status={status} /> : null
+    }
+    case 'commented':
+      return null
+  }
+}
+
+function EditDiffs({
+  event,
+  openFields
+}: {
+  event: BotItemEvent
+  openFields: ReadonlySet<string>
+}): React.JSX.Element[] {
+  const t = useTranslate()
+  const diffs =
+    event.kind === 'edited'
+      ? editedFields(event.data).filter(([field]) => openFields.has(field))
+      : []
+  return diffs.map(([field, change]) => {
+    const diff: { from?: unknown; to?: unknown } =
+      typeof change === 'object' && change !== null ? change : {}
+    // Each before and after under its field's name, so several read apart from their headings.
+    return (
+      <div key={field} className="mt-1 first:mt-0">
+        <div className="text-xs text-muted-foreground first-letter:uppercase">
+          {fieldName(field, t)}
+        </div>
+        <Diff from={str(diff.from)} to={str(diff.to)} />
+      </div>
+    )
+  })
+}
+
+/** Orca's own event: its glyph on the rail, the sentence and the time on one muted line. */
+function OrcaEventRow({
+  event,
+  sentence,
+  openFields
+}: {
+  event: BotItemEvent
+  sentence: React.ReactNode
+  openFields: ReadonlySet<string>
+}): React.JSX.Element {
+  const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
+  return (
+    <div className="relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[18px] text-muted-foreground">
+      <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]">
+        <EventIcon event={event} />
+      </span>
+      {/* Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways. */}
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        {sentence}
+        {note ? `: ${note}` : null}
+        <EditDiffs event={event} openFields={openFields} />
+      </div>
+      {/* A narrow list puts the time under the line, so dates don't squeeze it. */}
+      <span className="flex shrink-0 @max-[320px]/item-activity:basis-full @max-[320px]/item-activity:pl-7">
+        <NativeChatMessageTimestamp
+          timestamp={event.at}
+          className="text-2xs text-muted-foreground"
+        />
+      </span>
+    </div>
+  )
+}
+
 export const BOT_ITEM_EVENT_BODY =
   'text-[13px] leading-[19px] text-muted-foreground [overflow-wrap:anywhere]'
 
@@ -267,7 +372,8 @@ export function BotItemEventCard({
   if (event.kind === 'wait_ended' && !itemWaitEnded(event.data)) {
     return null
   }
-  const name = eventActorName(event, item, botNames, t)
+  const name = eventActorName(event, item, botNames, t, bot)
+  const orca = event.actor.kind === 'orca'
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,
     name,
@@ -280,6 +386,7 @@ export function BotItemEventCard({
       actorName={name}
       event={event}
       openFields={openFields}
+      statusGlyph={!orca}
       onToggleField={(field) => {
         const next = new Set(openFields)
         if (!next.delete(field)) {
@@ -289,6 +396,9 @@ export function BotItemEventCard({
       }}
     />
   )
+  if (orca) {
+    return <OrcaEventRow event={event} sentence={sentence} openFields={openFields} />
+  }
   // A wait's end and an early return from snooze are whole sentences without their actor: it heads the card.
   if (event.kind === 'wait_ended' || (event.kind === 'unsnoozed' && event.data.early)) {
     return (
@@ -298,28 +408,14 @@ export function BotItemEventCard({
     )
   }
   const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
-  const diffs =
-    event.kind === 'edited'
-      ? editedFields(event.data).filter(([field]) => openFields.has(field))
-      : []
+  const opened =
+    event.kind === 'edited' && editedFields(event.data).some(([f]) => openFields.has(f))
   return (
     <BotItemActivityCard {...card} heading={sentence}>
-      {note || diffs.length > 0 ? (
+      {note || opened ? (
         <div className={BOT_ITEM_EVENT_BODY}>
           {note}
-          {diffs.map(([field, change]) => {
-            const diff: { from?: unknown; to?: unknown } =
-              typeof change === 'object' && change !== null ? change : {}
-            // Each before and after under its field's name, so several read apart from their headings.
-            return (
-              <div key={field} className="mt-1 first:mt-0">
-                <div className="text-xs text-muted-foreground first-letter:uppercase">
-                  {fieldName(field, t)}
-                </div>
-                <Diff from={str(diff.from)} to={str(diff.to)} />
-              </div>
-            )
-          })}
+          <EditDiffs event={event} openFields={openFields} />
         </div>
       ) : null}
     </BotItemActivityCard>

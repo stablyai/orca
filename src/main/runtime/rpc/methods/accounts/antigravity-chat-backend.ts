@@ -27,6 +27,10 @@ import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-f
 import { antigravityUsesFileStoreAsync } from '../../../../antigravity/native-file-credentials'
 import { envSelectsAgyAdcAuth } from '../../../../antigravity/antigravity-chat-credential'
 import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
+import {
+  resolveWslDefaultDistro,
+  UNRESOLVED_WSL_DEFAULT
+} from '../../../../wsl/discovery/wsl-default-distro'
 
 const CHAT_BACKEND_WAIT_MS = 1_500
 const LAUNCH_HOME_WAIT_MS = 1_000
@@ -105,9 +109,14 @@ export async function withAntigravityChatBackend(
   target: AntigravityAccountTarget,
   state: AntigravityAccountState
 ): Promise<AntigravityAccountState> {
-  // Chats never run in WSL.
+  // Chats never run in WSL; attach the concrete distro so "WSL default" callers invalidate only it.
   if (target.runtime !== 'host') {
-    return state
+    const trimmed = target.wslDistro?.trim()
+    const resolved =
+      trimmed || (await resolveWslDefaultDistro().catch(() => UNRESOLVED_WSL_DEFAULT))
+    return typeof resolved === 'string' && resolved
+      ? { ...state, resolvedWslDistro: resolved }
+      : state
   }
   // Found as a launch finds it (PATH, then Google's install folders), on the host, not in WSL.
   const input = await withTimeout(
