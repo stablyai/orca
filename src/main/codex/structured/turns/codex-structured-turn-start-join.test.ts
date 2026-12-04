@@ -2,7 +2,8 @@
 // its echo there records the join, as a steer's does, so whom the turn answered (and who typed in
 // it) includes it. A start that opens its own fresh turn records no join.
 import { describe, expect, it, vi } from 'vitest'
-import { createCodexDispatchEchoes, readCodexDispatchEcho } from './codex-structured-dispatch-echo'
+import { readCodexDispatchEcho } from './codex-dispatch-receipt-correlation'
+import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import {
   codexAcceptedSend,
   codexEchoVia
@@ -97,7 +98,10 @@ it('does not give an ambiguous steer echo to either send sharing the turn', () =
   echoes.settle('first')
   expect(readCodexDispatchEcho(user, identity, echoes)?.clientMessageId).toBe('first')
   expect(
-    readCodexDispatchEcho({ ...user, id: 'old-replay' }, identity, echoes, beforeEitherWrite)
+    readCodexDispatchEcho({ ...user, id: 'old-replay' }, identity, echoes, {
+      params: { turnId: 'turn' },
+      dispatchSequenceAtReceipt: beforeEitherWrite
+    })
   ).toBeNull()
 })
 

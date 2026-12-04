@@ -18,6 +18,7 @@ import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
 import {
   type CodexActiveJournalItem,
   type CodexItemTranslation,
+  type CodexJournalItemNotification,
   type CodexJournalTranslationAdmission,
   type CodexJournalTranslatorDeps,
   CODEX_JOURNAL_ADMITTED
@@ -31,7 +32,7 @@ import {
 import { appendCodexLifecycleItem, publishCodexLifecycle } from './codex-structured-journal-sink'
 import { readCodexJournalString } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { readCodexDispatchEcho } from '../turns/codex-structured-dispatch-echo'
+import { readCodexDispatchEcho } from '../turns/codex-dispatch-receipt-correlation'
 import { codexCompletedItem, interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
 import {
   endedJournalReasoning,
@@ -84,13 +85,7 @@ export class CodexJournalItems {
   }
 
   handle(
-    event: {
-      threadId: string
-      method: string
-      params: unknown
-      observedAt?: number
-      dispatchSequenceAtReceipt?: number
-    },
+    event: CodexJournalItemNotification,
     source: 'live' | 'history' = 'live'
   ): CodexItemTranslation {
     const params =
@@ -101,20 +96,14 @@ export class CodexJournalItems {
     if (!item) {
       return { handled: false }
     }
-    const notifiedTurnId = readCodexTurnId(event.params)
-    const turnId = notifiedTurnId ?? this.activeTurn(event.threadId)
+    const turnId = readCodexTurnId(event.params) ?? this.activeTurn(event.threadId)
     // A running tool keeps the row it streams to (a seeded one's own, even once out of the cache).
     const tracked = this.activeItems.get(codexStructuredItemKey(event.threadId, item.id))?.identity
     const identity =
       tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
     // Count echoes for stable resume ordinals, but user bubbles come from submissions.
     if (source === 'live' && item.type === 'userMessage') {
-      const echo = readCodexDispatchEcho(
-        item,
-        identity,
-        notifiedTurnId ? this.deps.dispatchEchoes : undefined,
-        event.dispatchSequenceAtReceipt
-      )
+      const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes, event)
       return {
         handled: true,
         admission: CODEX_JOURNAL_ADMITTED,

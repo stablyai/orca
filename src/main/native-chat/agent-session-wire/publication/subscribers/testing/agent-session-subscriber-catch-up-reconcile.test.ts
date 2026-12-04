@@ -7,10 +7,8 @@ import {
   reduceStructuredAgentSession,
   type StructuredAgentSessionState
 } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import {
-  createCodexDispatchEchoes,
-  readCodexDispatchEcho
-} from '../../../../../codex/structured/turns/codex-structured-dispatch-echo'
+import { createCodexDispatchEchoes } from '../../../../../codex/structured/turns/codex-structured-dispatch-echo'
+import { readCodexDispatchEcho } from '../../../../../codex/structured/turns/codex-dispatch-receipt-correlation'
 import { structuredAgentSessionHandoverAuthority } from '../../../delivery/structured-agent-session-handing-over'
 import { settleStructuredAgentSessionLateDispatch } from '../../../operations/structured-agent-session-late-dispatch'
 import type { StructuredAgentSessionMutationContext } from '../../../operations/structured-agent-session-mutation-context'

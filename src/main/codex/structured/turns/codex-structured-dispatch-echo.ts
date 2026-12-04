@@ -325,22 +325,3 @@ export function createCodexDispatchEchoes(
     }
   }
 }
-
-export function readCodexDispatchEcho(
-  item: { type: string; id: string } & Record<string, unknown>,
-  identity: AgentJournalItemIdentity,
-  echoes?: CodexDispatchEchoes,
-  dispatchSequenceAtReceipt?: number
-): { clientMessageId: string; providerIdentity: AgentJournalItemIdentity } | null {
-  if (item.type !== 'userMessage' || identity.provider !== 'codex') {
-    return null
-  }
-  const clientId =
-    typeof item.clientId === 'string' && item.clientId.length > 0 ? item.clientId : null
-  const clientMessageId = echoes
-    ? echoes.receipt(identity, item.id, clientId, dispatchSequenceAtReceipt)
-    : clientId
-  return typeof clientMessageId === 'string' && clientMessageId.length > 0
-    ? { clientMessageId, providerIdentity: identity }
-    : null
-}

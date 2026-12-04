@@ -13,6 +13,11 @@ import type { CodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexHelperName } from '../items/codex-collab-agent-item-translation'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
+export type CodexJournalItemNotification = Pick<
+  Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
+  'threadId' | 'method' | 'params' | 'observedAt' | 'dispatchSequenceAtReceipt'
+>
+
 export type CodexActiveJournalItem = {
   threadId: string
   turnId: string | null

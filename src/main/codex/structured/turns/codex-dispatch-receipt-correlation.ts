@@ -1,5 +1,6 @@
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnJoin } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { CODEX_USER_MESSAGE_ORDINAL } from '../journal/codex-turn-ordinals'
 
 export const MAX_CODEX_PENDING_DISPATCH_ECHOES = 256
@@ -214,4 +215,24 @@ export function createCodexDispatchReceiptCorrelation(
       echoedJoins.clear()
     }
   }
+}
+
+export function readCodexDispatchEcho(
+  item: { type: string; id: string } & Record<string, unknown>,
+  identity: AgentJournalItemIdentity,
+  echoes?: Pick<ReturnType<typeof createCodexDispatchReceiptCorrelation>, 'receipt'>,
+  event?: { params: unknown; dispatchSequenceAtReceipt?: number }
+): { clientMessageId: string; providerIdentity: AgentJournalItemIdentity } | null {
+  if (item.type !== 'userMessage' || identity.provider !== 'codex') {
+    return null
+  }
+  const clientId =
+    typeof item.clientId === 'string' && item.clientId.length > 0 ? item.clientId : null
+  const clientMessageId =
+    echoes && (!event || readCodexTurnId(event.params))
+      ? echoes.receipt(identity, item.id, clientId, event?.dispatchSequenceAtReceipt)
+      : clientId
+  return typeof clientMessageId === 'string' && clientMessageId.length > 0
+    ? { clientMessageId, providerIdentity: identity }
+    : null
 }
