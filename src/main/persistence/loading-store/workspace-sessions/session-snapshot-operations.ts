@@ -20,10 +20,10 @@ import {
   type SessionSnapshotOperationsRuntime
 } from './session-snapshot-operations-context'
 
+import { setHostWorkspaceSession } from './host-workspace-session-publication'
 import {
   type SessionHostPartitionOperations,
   resolveHostId,
-  setHostWorkspaceSession,
   withRequiredWorkspaceSessionMaps
 } from './session-host-partitions'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
@@ -192,14 +192,13 @@ export class SessionSnapshotOperations {
       session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
     }
     const scope = withStoreRewrites(written, rewrites)
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      previous &&
-      scope &&
-      !scope.refs?.size &&
-      !hasWslMoveFrozenSessions()
-    ) {
-      noteSlicedSessionPatch(previous, session, [...scope.workspaces])
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && previous && scope && !hasWslMoveFrozenSessions()) {
+      noteSlicedSessionPatch(
+        previous,
+        session,
+        [...scope.workspaces],
+        scope.refs?.size ? [...scope.refs] : undefined
+      )
     }
     const { runtime, scheduling } = this[sessionSnapshotOperationsContext]
     if (hostId === LOCAL_EXECUTION_HOST_ID) {

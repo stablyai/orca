@@ -15,7 +15,7 @@ export const MAX_SESSION_PATCH_DELTA_CHAIN = 16
 
 type SessionDeltaLog = {
   nextRevision: number
-  entries: { revision: number; keys: readonly string[] }[]
+  entries: { revision: number; keys: readonly string[]; refs?: readonly string[] }[]
 }
 
 /** Per-session lineage handle: holds only bounded string-key entries and never retains earlier sessions. */
@@ -32,22 +32,24 @@ let lastMembership = new Map<string, number>()
 /** Latest session recorded by noteSlicedSessionPatch, cleared when consumed by cachedSessionRefs. */
 let latestDeltaSession: WorkspaceSessionState | null = null
 
-/** Record that `next` differs from `previous` only on `keys` (empty when workspace refs are unchanged). */
+/** Record that `next` differs from `previous` only on `keys` and workspaces holding `refs` (empty when workspace refs are unchanged). */
 export function noteSlicedSessionPatch(
   previous: WorkspaceSessionState,
   next: WorkspaceSessionState,
-  keys: readonly string[]
+  keys: readonly string[],
+  refs?: readonly string[]
 ): void {
   if (next === previous) {
     return
   }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN && keys.length === 0) {
+  const hasRefs = refs !== undefined && refs.length > 0
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN && keys.length === 0 && !hasRefs) {
     return
   }
   const prevInfo = ORCA_LAYOUT_OWNER_IS_MAIN ? sessionPatchRevisions.get(previous) : undefined
   if (prevInfo && prevInfo.revision === prevInfo.log.nextRevision) {
     const revision = ++prevInfo.log.nextRevision
-    prevInfo.log.entries.push({ revision, keys })
+    prevInfo.log.entries.push(hasRefs ? { revision, keys, refs } : { revision, keys })
     if (prevInfo.log.entries.length > MAX_SESSION_PATCH_DELTA_CHAIN) {
       prevInfo.log.entries.shift()
     }
@@ -55,7 +57,7 @@ export function noteSlicedSessionPatch(
   } else {
     const log: SessionDeltaLog = {
       nextRevision: 1,
-      entries: [{ revision: 1, keys }]
+      entries: [hasRefs ? { revision: 1, keys, refs } : { revision: 1, keys }]
     }
     sessionPatchRevisions.set(previous, { log, revision: 0 })
     sessionPatchRevisions.set(next, { log, revision: 1 })
@@ -70,7 +72,8 @@ export function hasPendingSessionPatchDeltaFor(session: WorkspaceSessionState): 
 /** Collect keys touched between `previous` and `current` along a single bounded lineage; null on fork, cap overflow, or unknown write. */
 function patchDeltaKeysBetween(
   previous: WorkspaceSessionState,
-  current: WorkspaceSessionState
+  current: WorkspaceSessionState,
+  refsIndex: SessionRefsIndex
 ): Set<string> | null {
   const prevInfo = sessionPatchRevisions.get(previous)
   const currInfo = sessionPatchRevisions.get(current)
@@ -100,6 +103,13 @@ function patchDeltaKeysBetween(
     }
     for (const key of entry.keys) {
       keys.add(key)
+    }
+    if (entry.refs) {
+      for (const ref of entry.refs) {
+        for (const key of refsIndex.keysFor(ref)) {
+          keys.add(key)
+        }
+      }
     }
   }
   return keys
@@ -182,7 +192,7 @@ export function cachedSessionRefs(
     return { refs: lastSessionRefs, keys: lazyKeys(session) }
   }
   if (lastSession && lastSessionRefs) {
-    const deltaKeys = patchDeltaKeysBetween(lastSession, session)
+    const deltaKeys = patchDeltaKeysBetween(lastSession, session, lastSessionRefs)
     const canApplyDelta =
       deltaKeys !== null &&
       (ORCA_LAYOUT_OWNER_IS_MAIN ||
