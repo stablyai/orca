@@ -8584,7 +8584,7 @@
     "appliesToNew": "Se aplica a las sesiones nuevas",
     "restartSessions": "Reiniciar ({{count}} en la última comprobación)",
     "restartOfferLastCheck": "Se aplica a las sesiones nuevas. Al tocar Reiniciar, puede reiniciarse cualquier sesión que cumpla los requisitos en ese momento. El número puede cambiar.",
-    "restartOfferLastCheckWithBusy": "Se aplica a las sesiones nuevas · {{count}} ocupadas. Al tocar Reiniciar, puede reiniciarse cualquier sesión que cumpla los requisitos en ese momento. El número puede cambiar.",
+    "restartOfferLastCheckWithBusy": "Se aplica a las sesiones nuevas · ocupadas: {{count}}. Al tocar Reiniciar, puede reiniciarse cualquier sesión que cumpla los requisitos en ese momento. El número puede cambiar.",
     "restarted": "Sesiones reiniciadas: {{count}}",
     "agentFileTitle": "¿Activar {{server}} para {{agent}}?",
     "agentFileMessage": "Orca guardará tus servidores MCP en el archivo de configuración de {{agent}} ({{file}}). Tus propias entradas se quedan como están.",

@@ -8584,7 +8584,7 @@
     "appliesToNew": "S'applique aux nouvelles sessions",
     "restartSessions": "Redémarrer ({{count}} au dernier contrôle)",
     "restartOfferLastCheck": "S'applique aux nouvelles sessions. Quand vous touchez Redémarrer, toute session éligible à ce moment-là peut redémarrer. Le nombre peut changer.",
-    "restartOfferLastCheckWithBusy": "S'applique aux nouvelles sessions · {{count}} occupées. Quand vous touchez Redémarrer, toute session éligible à ce moment-là peut redémarrer. Le nombre peut changer.",
+    "restartOfferLastCheckWithBusy": "S'applique aux nouvelles sessions · occupées : {{count}}. Quand vous touchez Redémarrer, toute session éligible à ce moment-là peut redémarrer. Le nombre peut changer.",
     "restarted": "Sessions redémarrées : {{count}}",
     "agentFileTitle": "Activer {{server}} pour {{agent}} ?",
     "agentFileMessage": "Orca gardera vos serveurs MCP dans le fichier de paramètres de {{agent}} ({{file}}). Vos propres entrées restent telles quelles.",
