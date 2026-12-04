@@ -67,7 +67,7 @@ function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
       aria-label={name}
     >
       {iconAgent ? (
-        <AgentIcon agent={iconAgent} size={14} />
+        <AgentIcon agent={iconAgent} size={14} monochrome />
       ) : knownOrCustom ? (
         // Two-letter 18px/8px chip for logo-less agents (intentionally distinct from the status-row letter icon).
         <span
