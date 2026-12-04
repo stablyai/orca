@@ -18,6 +18,7 @@ import {
   adoptBrowserPageDrive,
   retireAllBrowserGuestAttachments
 } from '../../prompts/browser-external-app-guest-state'
+import { closeBrowserPageDrive } from '../../prompts/browser-page-drive-expectations'
 import {
   clearBrowserPasskeyRequestForPage,
   syncBrowserPasskeyRequestForGuest
@@ -81,6 +82,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     const previousWebContentsId = this.webContentsIdByTabId.get(browserTabId)
     if (previousWebContentsId !== undefined && previousWebContentsId !== webContentsId) {
       if (options?.retainPreviousGuestPolicies) {
+        this.carryAgentLeadToPage(browserTabId, previousWebContentsId)
         // A staged swap must be able to restore this still-live guest on failure.
         this.tabIdByWebContentsId.delete(previousWebContentsId)
       } else {
@@ -89,10 +91,11 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.viewportPresetByTabId.delete(browserTabId)
       this.viewportScrollStateByTabId.delete(browserTabId)
     }
+    // Before it becomes the page's tab, so neither a page an agent or driven page opened nor the
+    // next guest of a driven page ever asks unmarked.
+    adoptBrowserPageDrive(browserTabId, guest)
     this.webContentsIdByTabId.set(browserTabId, webContentsId)
     this.tabIdByWebContentsId.set(webContentsId, browserTabId)
-    // In the same turn it becomes a tab, so a page an agent or driven page opened never asks unmarked.
-    adoptBrowserPageDrive(browserTabId, guest)
     if (workspaceId) {
       this.workspaceIdByPageId.set(browserTabId, workspaceId)
     }
@@ -215,6 +218,10 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
         this.windowPageRows.forgetTab(closedTabId)
       }
       this.windowPageRows.changed(windowPageWorktreeId)
+      // Also frees the id of a tab closed before its guest ever registered.
+      if (reason === 'page-closed' && !this.webContentsIdByTabId.has(browserTabId)) {
+        closeBrowserPageDrive(browserTabId)
+      }
     }
   }
 

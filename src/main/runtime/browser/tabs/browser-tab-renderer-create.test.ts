@@ -1,24 +1,81 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  clearExpectedBrowserPageDrives,
+  clearBrowserPageDrives,
   expectBrowserPageDrive,
+  forgetExpectedBrowserPageDrive,
   MAX_EXPECTED_BROWSER_PAGES,
-  takeExpectedBrowserPageDrive
+  takeBrowserPageDrive
 } from '../../../browser/guest-lifecycle/prompts/browser-page-drive-expectations'
 import { createDrivenBrowserTabInRenderer } from './browser-tab-renderer-create'
 
-const { requestRenderer } = vi.hoisted(() => ({ requestRenderer: vi.fn() }))
+type RendererRequest = {
+  channel: string
+  payload: { browserPageId?: string; tabId?: string | null }
+  timeoutMessage: string
+}
+
+type FakeRenderer = {
+  live: boolean
+  pages: Set<string>
+  // What it does with the next tab it is asked to open, and whether it answers a close.
+  create: 'open' | 'refuse' | 'open-unanswered' | 'drop' | 'gone'
+  answersClose: boolean
+}
+
+/** The renderer that owns the tab model, handling requests in order as the real one does. */
+const renderer = vi.hoisted(() => {
+  const state: FakeRenderer = { live: true, pages: new Set(), create: 'open', answersClose: true }
+  return state
+})
+
+async function handle(request: RendererRequest): Promise<unknown> {
+  const timedOut = (): Error => new Error(request.timeoutMessage)
+  if (request.channel === 'browser:requestTabClose') {
+    const pageId = request.payload.tabId ?? ''
+    if (!renderer.answersClose) {
+      throw timedOut()
+    }
+    if (!renderer.pages.delete(pageId)) {
+      return {
+        requestId: 'r',
+        code: 'browser_tab_not_found',
+        error: `Browser tab ${pageId} not found`
+      }
+    }
+    return { requestId: 'r' }
+  }
+  const pageId = request.payload.browserPageId ?? 'unnamed'
+  switch (renderer.create) {
+    case 'open':
+      renderer.pages.add(pageId)
+      return { requestId: 'r', browserPageId: pageId }
+    case 'refuse':
+      return { requestId: 'r', error: 'No active worktree' }
+    case 'open-unanswered':
+      renderer.pages.add(pageId)
+      throw timedOut()
+    case 'drop':
+      throw timedOut()
+    case 'gone':
+      throw new Error('renderer_unavailable')
+  }
+}
 
 vi.mock('../../construction/runtime-desktop-surface', () => ({
-  getRuntimeDesktopSurface: () => ({ requestRenderer, rendererIdOfWindow: () => null })
+  getRuntimeDesktopSurface: () => ({
+    hasLiveRenderer: () => renderer.live,
+    requestRenderer: (_window: number, request: RendererRequest) => handle(request),
+    rendererIdOfWindow: () => null
+  })
 }))
 vi.mock('../../rpc/callers/active-call', () => ({
   captureActiveRpcCall: () => (run: () => void) => run()
 }))
 vi.mock('../../../browser/guest-lifecycle/browser-page-memory', () => ({
-  retainBrowserMemoryPageForAgent: vi.fn()
+  retainBrowserMemoryPageForAgent: () => {}
 }))
 
+const AGENT = { agentOpened: true, cdpProxy: false }
 const host = { getAuthoritativeWindowId: () => 1 }
 const open = (pageId?: string) =>
   createDrivenBrowserTabInRenderer(
@@ -30,45 +87,77 @@ const open = (pageId?: string) =>
     false,
     pageId
   )
-const requestedPageId = (): string => requestRenderer.mock.calls.at(-1)?.[1].payload.browserPageId
+
+/** Ids held for tabs still opening, read through the cap itself. */
+function openingSlotsInUse(): number {
+  const probes: string[] = []
+  for (let id = expectBrowserPageDrive(AGENT); id !== null; id = expectBrowserPageDrive(AGENT)) {
+    probes.push(id)
+  }
+  probes.forEach(forgetExpectedBrowserPageDrive)
+  return MAX_EXPECTED_BROWSER_PAGES - probes.length
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('a runtime-created tab', () => {
   afterEach(() => {
-    requestRenderer.mockReset()
-    clearExpectedBrowserPageDrives()
+    Object.assign(renderer, { live: true, create: 'open', answersClose: true })
+    renderer.pages.clear()
+    clearBrowserPageDrives()
   })
 
-  it('opens under the id its mark waits on, kept if the renderer may still open it', async () => {
-    requestRenderer.mockImplementation(async (_window, { payload }) => ({
-      requestId: 'r',
-      browserPageId: payload.browserPageId
-    }))
+  it('registers marked under the id it opened with, however many open without registering', async () => {
+    for (let i = 0; i < MAX_EXPECTED_BROWSER_PAGES + 10; i++) {
+      await open()
+    }
     const { browserPageId } = await open('agent-page')
     expect(browserPageId).toBe('agent-page')
-    expect(takeExpectedBrowserPageDrive('agent-page')).toEqual({
-      agentOpened: true,
-      cdpProxy: false
-    })
-
-    requestRenderer.mockRejectedValue(new Error('Tab creation timed out'))
-    await expect(open()).rejects.toThrow('timed out')
-    expect(takeExpectedBrowserPageDrive(requestedPageId())).not.toBeNull()
+    expect(openingSlotsInUse()).toBe(0)
+    // Its guest registering, however late, starts marked.
+    expect(takeBrowserPageDrive('agent-page')).toEqual(AGENT)
   })
 
-  it('frees the mark when the renderer refuses, so refusals never fill the table', async () => {
-    requestRenderer.mockResolvedValue({ requestId: 'r', error: 'No active worktree' })
+  it('frees its id when refused or when no window is open to ask', async () => {
+    renderer.create = 'refuse'
     for (let i = 0; i <= MAX_EXPECTED_BROWSER_PAGES; i++) {
       await expect(open()).rejects.toThrow('No active worktree')
     }
-    expect(takeExpectedBrowserPageDrive(requestedPageId())).toBeNull()
-    expect(expectBrowserPageDrive({ agentOpened: true, cdpProxy: false })).not.toBeNull()
+    renderer.live = false
+    await expect(open('no-window')).rejects.toThrow('renderer_unavailable')
+    expect(openingSlotsInUse()).toBe(0)
+    expect(takeBrowserPageDrive('no-window')).toBeNull()
   })
 
-  it('is refused before the renderer hears of it when too many are still opening', async () => {
+  it('closes a tab that opened after its request timed out before freeing its id', async () => {
+    renderer.create = 'open-unanswered'
+    await expect(open('late')).rejects.toThrow('timed out')
+    await settle()
+    expect(renderer.pages.has('late')).toBe(false)
+    renderer.create = 'drop'
+    await expect(open('never')).rejects.toThrow('timed out')
+    await settle()
+    expect(openingSlotsInUse()).toBe(0)
+  })
+
+  it('keeps the id held while nothing confirms the tab will never open', async () => {
+    renderer.create = 'open-unanswered'
+    renderer.answersClose = false
+    await expect(open('unconfirmed')).rejects.toThrow('timed out')
+    renderer.create = 'gone'
+    await expect(open('renderer-gone')).rejects.toThrow('renderer_unavailable')
+    await settle()
+    expect(openingSlotsInUse()).toBe(2)
+    // A guest that registers under either id later starts marked.
+    expect(takeBrowserPageDrive('unconfirmed')).toEqual(AGENT)
+    expect(takeBrowserPageDrive('renderer-gone')).toEqual(AGENT)
+  })
+
+  it('is refused before the renderer opens anything when too many are still opening', async () => {
     for (let i = 0; i < MAX_EXPECTED_BROWSER_PAGES; i++) {
-      expectBrowserPageDrive({ agentOpened: true, cdpProxy: false })
+      expectBrowserPageDrive(AGENT)
     }
-    await expect(open()).rejects.toThrow('Too many browser tabs')
-    expect(requestRenderer).not.toHaveBeenCalled()
+    await expect(open('one-too-many')).rejects.toThrow('Too many browser tabs')
+    expect(renderer.pages.has('one-too-many')).toBe(false)
   })
 })

@@ -77,7 +77,10 @@ export class BrowserManager extends BrowserManagerEventForwarding {
 
 export const browserManager = new BrowserManager()
 // A route popup's mark lives on its opener, so the opener's destruction must be observable.
-resolveBrowserGuestDriveContentsWith((webContentsId) => webContents.fromId(webContentsId) ?? null)
+resolveBrowserGuestDriveContentsWith(
+  (webContentsId) => webContents.fromId(webContentsId) ?? null,
+  (webContentsId) => browserManager.getTabIdForWebContentsId(webContentsId)
+)
 export const browserCertificateTrustController = new BrowserCertificateTrustController({
   resolveManagedGuestContext: (webContentsId) =>
     browserManager.getManagedBrowserGuestContext(webContentsId),
