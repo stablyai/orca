@@ -57,6 +57,11 @@ export type WorkspaceCleanupRunnerDeps = {
 }
 
 /** Applies the user's cleanup rules to the workspaces this process owns, one run at a time. */
+// Startup and user-asked runs read everything fresh; hourly runs reuse unchanged kept rows.
+function reusesEvidence(trigger: WorkspaceCleanupRunTrigger): boolean {
+  return trigger === 'hourly'
+}
+
 export class WorkspaceCleanupRunner {
   private readonly deps: WorkspaceCleanupRunnerDeps
   private current: Promise<WorkspaceCleanupRun> | null = null
@@ -117,7 +122,7 @@ export class WorkspaceCleanupRunner {
   async runNow(
     trigger: Extract<WorkspaceCleanupRunTrigger, 'run-now' | 'cli'>
   ): Promise<WorkspaceCleanupRun> {
-    while (this.current && this.currentTrigger === 'hourly') {
+    while (this.current && this.currentTrigger && reusesEvidence(this.currentTrigger)) {
       await this.current.catch(() => undefined)
     }
     return this.current ?? this.track(this.execute(trigger), trigger)
@@ -266,8 +271,7 @@ export class WorkspaceCleanupRunner {
     let error: string | undefined
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
-      // Startup and user-asked runs read everything fresh; hourly runs reuse unchanged kept rows.
-      const pass = this.evidenceReuse.beginPass({ reuse: trigger === 'hourly', now: startedAt })
+      const pass = this.evidenceReuse.beginPass({ reuse: reusesEvidence(trigger), now: startedAt })
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         this.enabledRules.size > 0
