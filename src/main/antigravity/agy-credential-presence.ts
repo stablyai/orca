@@ -4,7 +4,14 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { antigravityKeyringFallbackMarker } from './native-credential-backend'
-import { antigravityUsesFileStoreAsync } from './native-file-credentials'
+import {
+  antigravityUsesFileStoreAsync,
+  reconcileAbandonedAntigravityCredentialSwitch
+} from './native-file-credentials'
+import {
+  hasCrossProcessAntigravityCredentialSwitch,
+  waitForAntigravityCredentialSwitchSettlement
+} from './native-file-credential-switch-wait'
 import { readAntigravityMacOSCredentialPresence } from './native-macos-credentials'
 import {
   AntigravityKeyringToolMissingError,
@@ -49,10 +56,30 @@ export async function agyCredentialPresence(
   if (trustKeyringFallbackMarker && (await exists(antigravityKeyringFallbackMarker(homePath)))) {
     return 'present'
   }
-  const tokenFile = (): Promise<AgyCredentialPresence> =>
-    exists(join(homePath, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')).then((found) =>
-      found ? 'present' : 'absent'
-    )
+  const tokenPath = join(homePath, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
+  const tokenFile = async (): Promise<AgyCredentialPresence> => {
+    if (await exists(tokenPath)) {
+      return 'present'
+    }
+    if (process.platform === 'win32') {
+      return 'absent'
+    }
+    const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenPath, signal)
+    if (settlement === 'pending') {
+      const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenPath)
+      if (recovery.status !== 'reconciled' || signal?.aborted) {
+        return 'locked'
+      }
+    } else if (settlement !== 'settled') {
+      return 'locked'
+    }
+    if (await exists(tokenPath)) {
+      return 'present'
+    }
+    return (await hasCrossProcessAntigravityCredentialSwitch(tokenPath, signal))
+      ? 'locked'
+      : 'absent'
+  }
   // Windows environment names are case-insensitive.
   const env =
     process.platform === 'win32'

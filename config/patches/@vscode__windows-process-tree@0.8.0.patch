@@ -184,12 +184,19 @@ index 5253960..da7acb8 100644
  }
  
 diff --git a/src/process.cc b/src/process.cc
-index ad63727..95bd465 100644
+index ad63727..9db2e82 100644
 --- a/src/process.cc
 +++ b/src/process.cc
-@@ -11,7 +11,8 @@
+@@ -10,8 +10,15 @@
+ #include <psapi.h>
  #include <limits>
  
++// Reading lsass's command line copies System32\lsass.exe into this process, the wide string
++// malware sandboxes match with the mimikatz_lsass_mdmp YARA rule (#25582).
++static bool WithholdsCommandLine(const char* exe_name) {
++  return _stricmp(exe_name, "lsass.exe") == 0;
++}
++
  uint32_t GetRawProcessList(std::vector<ProcessInfo>& process_info,
 -                           DWORD process_data_flags) {
 +                           DWORD process_data_flags,
@@ -197,7 +204,7 @@ index ad63727..95bd465 100644
    // Fetch the PID and PPIDs
    PROCESSENTRY32 process_entry = { 0 };
    DWORD parent_pid = 0;
-@@ -21,7 +22,8 @@
+@@ -21,7 +28,8 @@
    if (Process32First(snapshot_handle, &process_entry)) {
      do {
        if (process_entry.th32ProcessID != 0) {
@@ -207,7 +214,13 @@ index ad63727..95bd465 100644
          pinfo.pid = process_entry.th32ProcessID;
          pinfo.ppid = process_entry.th32ParentProcessID;
  
-@@ -33,23 +35,53 @@
+@@ -29,27 +37,58 @@
+           GetProcessMemoryUsage(pinfo);
+         }
+ 
+-        if (COMMANDLINE & process_data_flags) {
++        if ((COMMANDLINE & process_data_flags) &&
++            !WithholdsCommandLine(process_entry.szExeFile)) {
            GetProcessCommandLine(pinfo);
          }
  
@@ -263,7 +276,7 @@ index ad63727..95bd465 100644
  
    if (hProcess == NULL) {
      return;
-@@ -81,7 +113,8 @@
+@@ -81,7 +120,8 @@
    DWORD pid = cpu_info.pid;
    HANDLE hProcess;
  
