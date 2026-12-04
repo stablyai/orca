@@ -77,11 +77,13 @@ it('lists external checkouts only while their bare store is available', async ()
   const store = join(scratch, 'bare.git')
   const offlineStore = join(scratch, 'offline.git')
   const checkout = join(scratch, 'checkout')
+  const offlineCheckout = join(scratch, 'offline-checkout')
   await mkdir(project, { recursive: true })
   await git(scratch, 'init', '-qb', 'main', seed)
   await git(seed, 'commit', '--allow-empty', '-qm', 'seed')
   await git(scratch, 'clone', '-q', '--bare', seed, store)
   await git(store, 'worktree', 'add', '-q', checkout, 'main')
+  await git(store, 'worktree', 'add', '-qb', 'another', join(scratch, 'another-checkout'), 'main')
   await writeFile(join(project, '.git'), 'gitdir: ../../bare.git\n')
 
   expect(await listsWorktree(project, checkout)).toBe(true)
@@ -97,6 +99,13 @@ it('lists external checkouts only while their bare store is available', async ()
     isUnavailableWorktreeCatalogRoot
   )
   await rename(offlineStore, store)
+  expect(await listsWorktree(project, checkout)).toBe(true)
+
+  await rename(checkout, offlineCheckout)
+  await expect(listRegisteredWorktreeCatalog(project)).rejects.toBeInstanceOf(
+    WorktreeCatalogUnavailableError
+  )
+  await rename(offlineCheckout, checkout)
   expect(await listsWorktree(project, checkout)).toBe(true)
 })
 

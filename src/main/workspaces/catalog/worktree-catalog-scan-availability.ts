@@ -59,7 +59,8 @@ async function catalogProvesExternalBareStore(
   options: GitWorktreeExecOptions
 ): Promise<boolean> {
   const bareStore = rows.find((row) => row.isBare && !row.prunable)
-  if (!bareStore) {
+  // A live store can still list checkouts on offline drives; publishing them would let consumers prune them.
+  if (!bareStore || rows.some((row) => row.prunable)) {
     return false
   }
   try {
