@@ -3,15 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotGroup } from '../../shared/bots/bot-group'
+import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
+import { botGroupRoomRowTurns, botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import SyncDatabase from '../sqlite/sync-database'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { BOT_GROUP_METHODS } from '../runtime/rpc/methods/bot-groups'
+import { limitRuntimeRpcReplySize } from '../runtime/rpc/server/runtime-rpc-reply-size-limit'
 import { mailRoot } from './bot-group-mail-root'
 import { narrowGroupMailBatch, reserveGroupMailTurn } from './bot-group-peer-requests'
 import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
-import type { BotGroupRuntime } from './bot-group-runtime'
-import { BotGroupStore } from './bot-group-store'
-import { resumeBotGroupReplies } from './bot-group-latest'
+import { runtimeBotGroups } from './bot-group-runtime'
+import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 
 const { journal } = vi.hoisted(() => ({ journal: vi.fn() }))
 vi.mock('./bot-structured-host', async (load) => ({
@@ -38,30 +40,30 @@ const TURN = {
 
 let directory: string
 let db: OrchestrationDb
-let roomDb: SyncDatabase
 let runId: string
 
 function open() {
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
-  roomDb = new SyncDatabase(join(directory, 'rooms.db'))
-  const store = new BotGroupStore(roomDb)
   const bots = {
+    assertEnabled: () => {},
     list: () => [
       { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' },
       { id: 'bot-1', name: 'Writer', avatar: null, agent: 'claude' }
     ]
   }
-  const runtime = { getOrchestrationDb: () => db, bots }
-  const groupHost = {
-    store,
+  const runtime = { getOrchestrationDb: () => db, bots, notifyBotGroupsChanged: () => {} }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room reads and recovery only use the runtime ports above.
+  const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)
+  return { store: groups.store, groups }
+}
+
+function readRoom(runtime: OrcaRuntimeService, options: Record<string, unknown> = {}) {
+  const rpc = BOT_GROUP_METHODS.find((method) => method.name === 'bots.groups.read')!
+  return rpc.handler(rpc.params.parse({ groupId: 'room-1', ...options }), {
     runtime,
-    changed: () => {},
-    queues: new Map(),
-    deliveries: new Set()
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these flows use only the store, queue, delivery set and runtime mock above.
-  const groups = groupHost as unknown as BotGroupRuntime
-  return { store, groups }
+    caller: { kind: 'paired-device', deviceId: 'phone' },
+    clientKind: 'mobile'
+  })
 }
 
 function start(followUpOf?: string): string {
@@ -80,7 +82,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   db.close()
-  roomDb.close()
   rmSync(directory, { recursive: true, force: true })
 })
 
@@ -118,8 +119,145 @@ function room() {
   return { groups, first }
 }
 
+function appendReply(
+  store: ReturnType<typeof open>['store'],
+  number: number,
+  frozenText?: string
+): BotGroupMessage {
+  return store.append({
+    id: `mail:follow-up-${number}`,
+    groupId: 'room-1',
+    author: { kind: 'bot', id: TURN.botId, name: TURN.botName },
+    text: 'Worker finished',
+    createdAt: number,
+    mailFollowUp: true,
+    turns: [
+      {
+        ...TURN,
+        operationId: `follow-up-${number}`,
+        reply: `Finished ${number}`,
+        ...(frozenText === undefined
+          ? {}
+          : {
+              frozenItems: [
+                {
+                  itemId: `result-${number}`,
+                  revision: 1,
+                  sequence: 1,
+                  observedAt: number,
+                  body: {
+                    kind: 'message' as const,
+                    role: 'assistant' as const,
+                    blocks: [{ type: 'text' as const, text: frozenText }]
+                  }
+                }
+              ]
+            })
+      }
+    ]
+  })
+}
+
 describe("a room worker's follow-up reports", () => {
-  it('finishes a saved reply handoff exactly once after reopening without detached replies', async () => {
+  it('skips all detached SQL for legacy readers and caps the first opted-in page', async () => {
+    const { groups } = room()
+    const store = groups.store
+    const wakes = Array.from({ length: 45 }, (_, index) => appendReply(store, index))
+    let anchor = 0
+    for (let index = 0; index < 40; index += 1) {
+      anchor = store.append({
+        id: `post-${index + 2}`,
+        groupId: 'room-1',
+        author: { kind: 'owner' },
+        text: `Post ${index + 2}`,
+        createdAt: 100 + index,
+        turns: []
+      }).sequence
+    }
+    for (const wake of wakes) {
+      store.postReply(wake, { after: anchor, reply: wake.sequence })
+    }
+    const sql = vi.spyOn(db.db, 'prepare')
+    const legacy = await readRoom(groups.runtime)
+    const unnegotiated = await readRoom(groups.runtime, {
+      replyRefresh: { afterId: 0, revision: 1, throughSequence: anchor }
+    })
+    expect(legacy).toEqual(unnegotiated)
+    expect(legacy.replies).toBeUndefined()
+    expect(legacy.replyCursor).toBeUndefined()
+    expect(
+      sql.mock.calls.filter(([query]) => query.includes('bot_group_posted_replies'))
+    ).toHaveLength(0)
+    sql.mockRestore()
+
+    const page = await readRoom(groups.runtime, { includeReplies: true })
+    expect(page.replies?.map(({ turn }) => turn.operationId)).toEqual(
+      wakes.slice(5).map((wake) => wake.turns[0]!.operationId)
+    )
+    const earlier = await readRoom(groups.runtime, {
+      includeReplies: true,
+      beforeSequence: page.messages[0]!.sequence
+    })
+    const oldest = await readRoom(groups.runtime, {
+      includeReplies: true,
+      beforeSequence: earlier.messages[0]!.sequence
+    })
+    const history = botGroupRoomTimeline(
+      [...oldest.messages, ...earlier.messages, ...page.messages],
+      page.replies
+    )
+    expect(
+      history
+        .flatMap(botGroupRoomRowTurns)
+        .map((turn) => turn.operationId)
+        .filter((id) => id !== 'op-1')
+    ).toEqual(wakes.map((wake) => wake.turns[0]!.operationId))
+  })
+
+  it('keeps a detached batch with oversized frozen journals below the relay reply limit', async () => {
+    const { groups } = room()
+    const store = groups.store
+    const wakes = Array.from({ length: 39 }, (_, index) =>
+      appendReply(store, index, '🦦'.repeat(6_000))
+    )
+    wakes.push(appendReply(store, 39, '🦦'.repeat(1_100_000)))
+    let anchor = 0
+    for (let index = 0; index < 40; index += 1) {
+      anchor = store.append({
+        id: `post-${index + 2}`,
+        groupId: 'room-1',
+        author: { kind: 'owner' },
+        text: '字'.repeat(24_000),
+        createdAt: 100 + index,
+        turns: []
+      }).sequence
+    }
+    for (const wake of wakes) {
+      store.postReply(wake, { after: anchor, reply: wake.sequence })
+    }
+    const result = await readRoom(groups.runtime, { includeReplies: true })
+    expect(result.replies!.length).toBeLessThan(40)
+    expect(result.replies!.some(({ turn }) => turn.frozenItems?.length === 1)).toBe(true)
+    const biggest = result.replies!.at(-1)!.turn
+    expect(biggest).toMatchObject({ operationId: 'follow-up-39', reply: 'Finished 39' })
+    expect(biggest.frozenItems).toBeUndefined()
+    const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
+    expect(bytes(result.replies)).toBeLessThan(512 * 1024)
+    expect(bytes(result)).toBeLessThan(3 * 1024 * 1024)
+
+    const envelope = JSON.stringify({ id: 'rpc-1', ok: true, result, _meta: { runtimeId: 'host' } })
+    const sent: string[] = []
+    limitRuntimeRpcReplySize(
+      'rpc-1',
+      (response) => sent.push(response),
+      () => {
+        throw new Error('reply_too_large')
+      }
+    )(envelope)
+    expect(sent).toEqual([envelope])
+  })
+
+  it('recovers a finished follow-up in posting order and hands it off once after a journal failure', async () => {
     const { groups } = room()
     const { store } = groups
     const group = store.get('room-1')
@@ -140,13 +278,6 @@ describe("a room worker's follow-up reports", () => {
       mailFollowUp: true,
       turns: [{ ...TURN, operationId: 'op-report', mailbox: true }]
     })
-    roomDb.exec(`CREATE TABLE bot_group_reply_intents (
-      reply_order INTEGER PRIMARY KEY, session_id TEXT NOT NULL, turn_id TEXT NOT NULL,
-      group_id TEXT NOT NULL, thread_id TEXT, after_sequence INTEGER NOT NULL, ended_at INTEGER NOT NULL,
-      UNIQUE(session_id, turn_id));`)
-    roomDb
-      .prepare('INSERT INTO bot_group_reply_intents VALUES (?, ?, ?, ?, NULL, ?, ?)')
-      .run(100, SESSION, 'turn', group.id, 2, 20)
     const items: AgentJournalRenderItem[] = [
       {
         itemId: 'turn',
@@ -184,6 +315,21 @@ describe("a room worker's follow-up reports", () => {
         }
       }
     ]
+    journal
+      .mockRejectedValueOnce(new Error('journal closed'))
+      .mockRejectedValueOnce(new Error('journal closed'))
+    await expect(noteBotGroupMemberReply(groups.runtime, SESSION, 'turn')).rejects.toThrow(
+      'journal closed'
+    )
+    expect(store.pendingReplyIntents(0)).toMatchObject([{ turnId: 'turn', after: 2 }])
+    store.append({
+      id: 'later-post',
+      groupId: group.id,
+      author: { kind: 'owner' },
+      text: 'Posted while the journal was unavailable',
+      createdAt: 21,
+      turns: []
+    })
     journal.mockResolvedValueOnce({
       snapshot: {
         items,
@@ -193,7 +339,6 @@ describe("a room worker's follow-up reports", () => {
       }
     })
     db.close()
-    roomDb.close()
     const { groups: reopened } = open()
     await resumeBotGroupReplies(reopened, () => true)
     await resumeBotGroupReplies(reopened, () => true)
@@ -201,6 +346,12 @@ describe("a room worker's follow-up reports", () => {
     const handoffs = reopened.store.messages(group.id).filter((message) => message.mentioned)
     expect(handoffs.map((message) => message.turns[0]?.botId)).toEqual(['bot-1'])
     expect(reopened.store.pendingReplyIntents(0)).toEqual([])
+    const page = await readRoom(reopened.runtime, { includeReplies: true })
+    expect(
+      botGroupRoomTimeline(page.messages, page.replies).map((row) =>
+        row.kind === 'turn' ? row.turn.operationId : row.message.id
+      )
+    ).toEqual(['post-1', 'mail:report', handoffs[0]?.id, 'op-report', 'later-post'])
   })
 
   it('wake the member that started the worker, down the whole follow-up chain', () => {
@@ -216,7 +367,6 @@ describe("a room worker's follow-up reports", () => {
     const { first } = room()
     const third = start(start(first))
     db.close()
-    roomDb.close()
     const { groups } = open()
     expect(narrowGroupMailBatch(groups, SESSION, [report(third)]).messages).toEqual([report(third)])
   })

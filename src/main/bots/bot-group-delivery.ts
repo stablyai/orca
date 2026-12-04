@@ -1,5 +1,8 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
+import type { BotGroupRead } from '../../shared/bots/bot-group-command-schemas'
+import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
+import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import {
   isBotGroupMemberSession,
   type BotGroupMessage,
@@ -22,11 +25,9 @@ import { requireStructuredHost } from './bot-chat-session'
 import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { deliverRemoteAsks } from './bot-group-remote'
-import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 
 export type SendBotGroupMessageOptions = {
@@ -296,25 +297,22 @@ export function resumePendingGroupDeliveries(groups: BotGroupRuntime): void {
 /** One room's latest page; its `group` carries that room's member sessions. */
 export function readBotGroup(
   groups: BotGroupRuntime,
-  groupId: string,
-  beforeSequence?: number,
-  threadId?: string
+  { groupId, beforeSequence, threadId, includeReplies }: z.infer<typeof BotGroupRead>
 ) {
   const group = groups.store.room(groupId, threadId)
   const messages = collectRemoteAnswers(
     groups,
-    groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
+    groups.store.roomMessages(groupId, threadId, 40, beforeSequence, includeReplies)
   )
   settleDeadGroupMailTurns(groups, messages)
+  const first = messages[0]?.sequence
   return {
     group,
-    // Saved replies feed later posts' context only; the room renders each turn from its chat.
+    // Saved replies feed later posts' context; inline turns render from the journal.
     messages: presentPageAnswers(messages).map(({ mailFollowUp: _mailFollowUp, ...message }) => ({
       ...message,
       turns: message.turns.map(({ reply: _reply, ...turn }) => turn)
     })),
-    hasEarlier:
-      messages.length > 0 &&
-      groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0
+    hasEarlier: first !== undefined && groups.store.roomSequence(groupId, threadId, first) > 0
   }
 }

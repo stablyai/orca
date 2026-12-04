@@ -26,19 +26,20 @@ export async function noteBotGroupMemberReply(
   }
   // Taken before the await: the reply follows every post already stored and precedes any later one,
   // and follows any reply whose turn ended earlier.
-  await settleReply(
-    groups,
-    {
-      sessionId,
-      turnId,
-      groupId: owner.group.id,
-      threadId: owner.threadId,
-      after: groups.store.messages(owner.group.id, 1)[0]?.sequence ?? 0,
-      reply: groups.store.reserveReplyOrder(),
-      endedAt: Date.now()
-    },
-    false
-  )
+  const intent: BotGroupReplyIntent = {
+    sessionId,
+    turnId,
+    groupId: owner.group.id,
+    threadId: owner.threadId,
+    after: groups.store.messages(owner.group.id, 1)[0]?.sequence ?? 0,
+    reply: groups.store.reserveReplyOrder(),
+    endedAt: Date.now()
+  }
+  const reserved = groups.store.reserveReplyIntent(intent)
+  await settleReply(groups, reserved ?? intent, { saved: reserved !== undefined, restoring: false })
+  if (reserved) {
+    groups.store.deleteReplyIntent(reserved.reply)
+  }
 }
 
 export async function resumeBotGroupReplies(
@@ -56,7 +57,7 @@ export async function resumeBotGroupReplies(
         return
       }
       try {
-        await settleReply(groups, intent, true)
+        await settleReply(groups, intent, { saved: true, restoring: true })
         groups.store.deleteReplyIntent(intent.reply)
       } catch (error) {
         console.warn('[bot-groups] could not recover a reply', error)
@@ -69,7 +70,7 @@ export async function resumeBotGroupReplies(
 async function settleReply(
   groups: BotGroupRuntime,
   { sessionId, turnId, groupId, threadId, after, reply, endedAt }: BotGroupReplyIntent,
-  restoring: boolean
+  { saved, restoring }: { saved: boolean; restoring: boolean }
 ): Promise<void> {
   // The turn this end names, and the rows that place it: a later turn may have ended since.
   const read = async () =>
@@ -78,7 +79,7 @@ async function settleReply(
       withoutToolOutput: true
     })
   const { snapshot } = await read().catch((error: unknown) => {
-    if (!restoring || isHostShuttingDown()) {
+    if (!saved || isHostShuttingDown()) {
       throw error
     }
     return read()
@@ -109,23 +110,39 @@ async function settleReply(
   const finished = ended?.completed
     ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
     : null
-  // Saved now, while the chat is open, so later posts never reopen it to quote this reply.
-  groups.store.update({
-    ...message,
-    turns: message.turns.map((candidate) =>
-      candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
-    )
-  })
-  if (!finished) {
-    return
+  const posted =
+    message.mailFollowUp &&
+    groups.store.message(message.id, true)?.postedReply?.operationId === operationId
+  const place =
+    finished && message.mailFollowUp && !posted
+      ? { after: groups.store.roomSequence(groupId, threadId, after + 1), reply }
+      : null
+  let kept = false
+  if (!posted) {
+    groups.store.transaction(() => {
+      const settled = {
+        ...message,
+        turns: message.turns.map((candidate) =>
+          candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
+        )
+      }
+      groups.store.update(settled)
+      if (place) {
+        groups.store.postReply(settled, place)
+      }
+      if (finished) {
+        kept = groups.store.setLatest(
+          groupId,
+          { authorName: turn.botName, text: finished.text, at: finished.completedAt ?? endedAt },
+          { after, reply }
+        )
+      }
+    })
   }
-  const kept = groups.store.setLatest(
-    groupId,
-    { authorName: turn.botName, text: finished.text, at: finished.completedAt ?? endedAt },
-    { after, reply }
-  )
-  if (kept) {
+  if (kept || place) {
     groups.changed(groupId)
   }
-  await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
+  if (finished) {
+    await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
+  }
 }

@@ -1,10 +1,11 @@
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
 import { View } from 'react-native'
+import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/bot-group'
 import {
-  botGroupOwnerMessageBlocks,
-  type BotGroupMessage
-} from '../../../src/shared/bots/bot-group'
+  botGroupRoomRowTurns,
+  type BotGroupRoomRow
+} from '../../../src/shared/bots/bot-group-room-order'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
@@ -18,14 +19,14 @@ import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
 
 export function MobileBotGroupPost({
-  message,
+  row,
   client,
   bots,
   sessions,
   onStop,
   onReply
 }: {
-  message: BotGroupMessage
+  row: BotGroupRoomRow
   client: RpcClient
   bots: readonly PhoneBot[]
   sessions: ReadonlyMap<string, MobileBotGroupSession>
@@ -34,9 +35,10 @@ export function MobileBotGroupPost({
 }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
+  const message = row.kind === 'post' ? row.message : null
   return (
     <View>
-      {message.author.kind === 'owner' ? (
+      {message?.author.kind === 'owner' ? (
         <>
           <MobileNativeChatMessage
             message={{
@@ -58,10 +60,10 @@ export function MobileBotGroupPost({
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={1} />
           </View>
         </>
-      ) : (
+      ) : message ? (
         <MobileBotGroupPeerRequestLine message={message} />
-      )}
-      {message.turns.map((turn) => (
+      ) : null}
+      {botGroupRoomRowTurns(row).map((turn) => (
         <MobileBotGroupTurn
           key={turn.operationId}
           turn={turn}
@@ -72,7 +74,7 @@ export function MobileBotGroupPost({
           onReply={() => onReply(turn.botId)}
         />
       ))}
-      {message.remoteAsks?.map((ask) => (
+      {message?.remoteAsks?.map((ask) => (
         <MobileBotGroupRemoteAsk key={ask.requestId} ask={ask} />
       ))}
     </View>

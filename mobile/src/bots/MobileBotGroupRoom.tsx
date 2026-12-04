@@ -27,7 +27,6 @@ import { botGroupReplyDraft } from '../../../src/shared/bots/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
-import { botGroupRoomOrder } from '../../../src/shared/bots/bot-group-room-order'
 import { groupNewThread, groupSend, groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
@@ -108,9 +107,7 @@ export function MobileBotGroupRoom({
     visible && connected,
     setError
   )
-  const { data, group: anyRoomGroup, apply, bots, readers } = transcript
-  const messages = data?.messages
-  const orderedMessages = useMemo(() => botGroupRoomOrder(messages ?? []), [messages])
+  const { data, group: anyRoomGroup, apply, bots, timeline, readers } = transcript
   const group = data?.group
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
@@ -234,10 +231,10 @@ export function MobileBotGroupRoom({
               </Text>
             </Pressable>
           ) : null}
-          {orderedMessages.map((message) => (
+          {timeline.map((row) => (
             <MobileBotGroupPost
-              key={message.id}
-              message={message}
+              key={row.kind === 'turn' ? `turn:${row.turn.operationId}` : `post:${row.message.id}`}
+              row={row}
               client={client}
               bots={bots}
               sessions={sessions}

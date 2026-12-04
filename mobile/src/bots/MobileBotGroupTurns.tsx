@@ -224,6 +224,7 @@ export function MobileBotGroupTurn({
   )
   // The answer a member asked for closes what shows, unless the shown words already said it: folding
   // may hide the prose that held it.
+  const answer = turn.answer ?? (items.length === 0 ? (turn.reply ?? undefined) : undefined)
   const shown = useMemo(
     () =>
       withBotGroupTurnAnswer(
@@ -233,9 +234,9 @@ export function MobileBotGroupTurn({
             !undrawn.has(index) &&
             !isAgentSessionReplyBoundary(message)
         ),
-        { operationId: turn.operationId, answer: turn.answer }
+        { operationId: turn.operationId, answer }
       ),
-    [messages, fold, undrawn, turn.operationId, turn.answer]
+    [messages, fold, undrawn, turn.operationId, answer]
   )
   return (
     // Group turns keep the action sheet for every link; the phone's link setting isn't read here.

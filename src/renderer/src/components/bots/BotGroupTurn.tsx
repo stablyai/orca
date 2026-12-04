@@ -121,13 +121,14 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     () => project(projection.messages, { items, submissions }),
     [project, projection.messages, items, submissions]
   )
+  const answer = turn.answer ?? (items.length === 0 ? (turn.reply ?? undefined) : undefined)
   const messages = useMemo(
     () =>
       withBotGroupTurnAnswer(
         projected.conversation.filter((message) => message.role !== 'user'),
-        { operationId: turn.operationId, answer: turn.answer }
+        { operationId: turn.operationId, answer }
       ),
-    [projected.conversation, turn.operationId, turn.answer]
+    [projected.conversation, turn.operationId, answer]
   )
   useBotGroupTranscriptRows(roomRows, turn.operationId, messages)
   // Each room turn opens its subagents in place, as a chat pane does, keyed to this turn.

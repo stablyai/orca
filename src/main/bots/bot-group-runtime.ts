@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { BotGroupRead } from '../../shared/bots/bot-group-command-schemas'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -31,6 +32,7 @@ import {
   type SendBotGroupMessageOptions
 } from './bot-group-delivery'
 import { stopBotGroup } from './bot-group-stop'
+import { addDetachedBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
 import {
@@ -231,8 +233,8 @@ export class BotGroupRuntime {
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
-  read = (groupId: string, beforeSequence?: number, threadId?: string) =>
-    readBotGroup(this, groupId, beforeSequence, threadId)
+  read = (params: z.infer<typeof BotGroupRead>) =>
+    addDetachedBotGroupReplies(this, params, readBotGroup(this, params))
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
   resumePending = () => resumePendingGroupDeliveries(this)

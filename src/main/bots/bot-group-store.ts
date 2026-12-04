@@ -42,8 +42,14 @@ import {
 import {
   deleteBotGroupReplyIntent,
   listBotGroupReplyIntents,
+  reserveBotGroupReplyIntent,
   storedBotGroupReplyOrder
 } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
+import {
+  latestBotGroupRoomSequence,
+  listBotGroupRoomReplyWakes,
+  postBotGroupReply
+} from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
@@ -54,6 +60,9 @@ type BotGroupStoreBackendKeys =
   | 'setBotGroupSidebarOrder'
   | 'setBotGroupLatest'
   | 'storedBotGroupReplyOrder'
+  | 'reserveBotGroupReplyIntent'
+  | 'listBotGroupRoomReplyWakes'
+  | 'postBotGroupReply'
   | 'listBotGroupReplyIntents'
   | 'deleteBotGroupReplyIntent'
   | 'listLegacyBotGroups'
@@ -62,6 +71,7 @@ type BotGroupStoreBackendKeys =
   | 'deleteBotGroup'
   | 'listBotGroupMessages'
   | 'listBotGroupRoomMessages'
+  | 'latestBotGroupRoomSequence'
   | 'getBotGroupMessage'
   | 'getBotGroupRemoteAskMessage'
   | 'getBotGroupOperationMessage'
@@ -97,6 +107,9 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
     setBotGroupLatest: (groupId, latest, order) =>
       setBotGroupLatest.call(conn, groupId, latest, order),
     storedBotGroupReplyOrder: () => storedBotGroupReplyOrder.call(conn),
+    reserveBotGroupReplyIntent: (intent) => reserveBotGroupReplyIntent.call(conn, intent),
+    listBotGroupRoomReplyWakes: (...args) => listBotGroupRoomReplyWakes.call(conn, ...args),
+    postBotGroupReply: (...args) => postBotGroupReply.call(conn, ...args),
     listBotGroupReplyIntents: (order) => listBotGroupReplyIntents.call(conn, order),
     deleteBotGroupReplyIntent: (order) => deleteBotGroupReplyIntent.call(conn, order),
     listLegacyBotGroups: () => listLegacyBotGroups.call(conn),
@@ -105,9 +118,9 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
     deleteBotGroup: (groupId) => deleteBotGroup.call(conn, groupId),
     listBotGroupMessages: (groupId, limit, beforeSequence) =>
       listBotGroupMessages.call(conn, groupId, limit, beforeSequence),
-    listBotGroupRoomMessages: (groupId, threadId, limit, beforeSequence) =>
-      listBotGroupRoomMessages.call(conn, groupId, threadId, limit, beforeSequence),
-    getBotGroupMessage: (id) => getBotGroupMessage.call(conn, id),
+    listBotGroupRoomMessages: (...args) => listBotGroupRoomMessages.call(conn, ...args),
+    latestBotGroupRoomSequence: (...args) => latestBotGroupRoomSequence.call(conn, ...args),
+    getBotGroupMessage: (id, includeReplies) => getBotGroupMessage.call(conn, id, includeReplies),
     getBotGroupRemoteAskMessage: (requestId) => getBotGroupRemoteAskMessage.call(conn, requestId),
     getBotGroupOperationMessage: (operationId) =>
       getBotGroupOperationMessage.call(conn, operationId),
@@ -237,13 +250,36 @@ export class BotGroupStore {
     groupId: string,
     threadId: string | undefined,
     limit = 40,
-    beforeSequence = Number.MAX_SAFE_INTEGER
+    beforeSequence = Number.MAX_SAFE_INTEGER,
+    includeReplies = false
   ): BotGroupMessage[] {
-    return this.backend.listBotGroupRoomMessages(groupId, threadId, limit, beforeSequence)
+    return this.backend.listBotGroupRoomMessages(
+      groupId,
+      threadId,
+      limit,
+      beforeSequence,
+      includeReplies
+    )
   }
 
-  message(id: string): BotGroupMessage | null {
-    return this.backend.getBotGroupMessage(id)
+  roomSequence(...args: Parameters<typeof latestBotGroupRoomSequence>): number {
+    return this.backend.latestBotGroupRoomSequence(...args)
+  }
+
+  roomReplyWakes(...args: Parameters<typeof listBotGroupRoomReplyWakes>) {
+    return this.backend.listBotGroupRoomReplyWakes(...args)
+  }
+
+  postReply(...args: Parameters<typeof postBotGroupReply>): void {
+    this.backend.postBotGroupReply(...args)
+  }
+
+  reserveReplyIntent(intent: Parameters<typeof reserveBotGroupReplyIntent>[0]) {
+    return this.backend.reserveBotGroupReplyIntent(intent)
+  }
+
+  message(id: string, includeReplies?: boolean): BotGroupMessage | null {
+    return this.backend.getBotGroupMessage(id, includeReplies)
   }
 
   /** The post that asked this remote question. */
