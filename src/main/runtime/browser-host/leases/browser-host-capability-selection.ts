@@ -55,9 +55,27 @@ export function selectActiveBrowserHostLease(
   browserHostClientId?: string,
   requiredCapabilities: readonly string[] = []
 ): BrowserHostLease {
-  return selectBrowserHostLease(
-    new Map([...leasesByClientId].filter(([, state]) => state.status === 'active')),
-    browserHostClientId,
-    requiredCapabilities
-  )
+  if (browserHostClientId) {
+    const exact = leasesByClientId.get(browserHostClientId)
+    if (!exact || exact.status !== 'active') {
+      throw new Error('browser_host_unavailable')
+    }
+    if (!hasCapabilities(exact.lease, requiredCapabilities)) {
+      throw new Error('browser_host_capability_unavailable')
+    }
+    return exact.lease
+  }
+  const capable: BrowserHostLease[] = []
+  for (const state of leasesByClientId.values()) {
+    if (state.status === 'active' && hasCapabilities(state.lease, requiredCapabilities)) {
+      capable.push(state.lease)
+    }
+  }
+  if (capable.length > 1) {
+    throw new BrowserHostAmbiguousError(capable.map((lease) => lease.browserHostClientId))
+  }
+  if (!capable[0]) {
+    throw new Error('browser_host_unavailable')
+  }
+  return capable[0]
 }

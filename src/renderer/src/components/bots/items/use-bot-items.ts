@@ -84,17 +84,44 @@ export function readMoreBotItems(bot: BotRef): Promise<BotItemsRead | null> {
   return itemsRead.requestMore(bot)
 }
 
-export function useBotItems(bot: Bot | null): {
+export function useBotItems(
+  bot: Bot | null,
+  kinds?: readonly BotChangeKind[],
+  /** See `useBotHostRead`. */
+  rereadHeld = true
+): {
   read: BotItemsRead | null
   state: BotHostReadState
   /** The latest re-read failed; `read` is the last good one. */
   refreshFailed: boolean
   /** A read landed since this tab opened; until then `read` may be the bot's kept list. */
   landed: boolean
+  /** A re-read is due, running, or deferred while hidden: `read` may be behind. */
+  pending: boolean
   retry: () => void
 } {
-  const read = useBotHostRead(itemsRead, bot)
+  const read = useBotHostRead(itemsRead, bot, undefined, kinds, rereadHeld)
   return { read, ...useBotHostReadState(itemsRead, bot) }
+}
+
+/**
+ * Whether `read` is the bot's list as of now, without subscribing: it is the one held, a read landed since its
+ * surfaces opened, the latest read didn't fail, and none is due, running or deferred. A surface's report of it can
+ * lag a frame behind the store; this can't.
+ */
+export function isBotItemsReadCurrent(bot: BotRef, read: BotItemsRead): boolean {
+  const key = botRefKey(bot)
+  return (
+    itemsRead.snapshot(key) === read &&
+    itemsRead.landed(key) &&
+    !itemsRead.pending(key) &&
+    !itemsRead.refreshFailed(key)
+  )
+}
+
+/** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
+export function botItemsLastRead(bot: BotRef): readonly BotItem[] | null {
+  return itemsRead.snapshot(botRefKey(bot))?.items ?? null
 }
 
 /** The item as an Items tab last read it, without subscribing; null until one has. */

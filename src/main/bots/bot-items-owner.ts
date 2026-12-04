@@ -79,16 +79,22 @@ export class BotItemsOwner extends BotItemsWrites {
       // item on with a line still open: replies go to it.
       const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
       const asking = question !== null || waitingAsk !== null
-      if (
-        asking &&
-        questionEventId !== undefined &&
-        question?.id !== questionEventId &&
-        waitingAsk !== questionEventId
-      ) {
-        throw new BotItemError(
-          'item_changed',
-          `Item ${item.number} has a new question. Read it, then reply.`
-        )
+      if (questionEventId !== undefined) {
+        if (!isOpenBotItemStatus(item.status)) {
+          throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
+        }
+        if (!asking) {
+          throw new BotItemError(
+            'item_changed',
+            `Item ${item.number} is no longer waiting on that question.`
+          )
+        }
+        if (question?.id !== questionEventId && waitingAsk !== questionEventId) {
+          throw new BotItemError(
+            'item_changed',
+            `Item ${item.number} has a new question. Read it, then reply.`
+          )
+        }
       }
       // While the bot asks, a comment not sent as plain is the answer: it names the question (a quick
       // reply's own, else the ask waiting), and the move it makes says so. A plain one leaves the item
@@ -141,7 +147,7 @@ export class BotItemsOwner extends BotItemsWrites {
     return event?.actor.kind === 'bot' ? event : null
   }
 
-  private ownerCommentByRequest(uid: string, requestId: string): number | null {
+  ownerCommentByRequest(uid: string, requestId: string): number | null {
     const row: unknown = this.db
       .prepare(
         `SELECT id FROM item_events WHERE item_uid = ? AND kind = 'commented'

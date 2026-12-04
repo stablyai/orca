@@ -8,6 +8,7 @@ import { Inbox } from 'lucide-react-native'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
+  botItemGroupNextStep,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
   filterBotItems,
   groupBotItems,
@@ -32,18 +33,26 @@ import {
   LIST_LEADING_INSET
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
 import { MobileBotNeedsYouGroup } from './MobileBotNeedsYouGroup'
+import { HeldWorkerApprovalStreams } from './MobileBotWorkerApprovalAnswers'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { openPhoneAsk, type PhoneAsk, type PhoneAskOpeners } from './phone-needs-you-asks'
+import {
+  needsYouItemKey,
+  openPhoneAsk,
+  type PhoneAsk,
+  type PhoneAskOpeners
+} from './phone-needs-you-asks'
 import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
+import type { ToastContent } from '../../components/feedback/toast-content'
+import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './needs-you-held-answers'
+import { shownRowCount } from '../../../../src/shared/list-overflow'
 
 export function MobileBotItemsTab({
   bot,
@@ -87,11 +96,12 @@ export function MobileBotItemsTab({
   asks: readonly PhoneAsk[]
   askOpeners: PhoneAskOpeners
   client: RpcClient | null
-  showToast: (message: string) => void
+  showToast: (toast: string | ToastContent) => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
+  useNeedsYouAnswersOwner(true, showToast)
   const botName = bot.name
   const failed = items.error !== null
   const all = useMemo(() => mergeBotItemsByUid(read?.items ?? [], items.items), [read, items.items])
@@ -100,8 +110,17 @@ export function MobileBotItemsTab({
     () => groupBotItems(shown, staleDays, now, seenEventId),
     [shown, staleDays, now, seenEventId]
   )
+  const unansweredNeedsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const visibleGroups = useMemo(
+    () =>
+      unansweredNeedsYou === groups.needs_you
+        ? groups
+        : { ...groups, needs_you: [...unansweredNeedsYou] },
+    [groups, unansweredNeedsYou]
+  )
   const filtered = filter.needsYou
   const below = filtered ? null : after
+  const heldStreams = <HeldWorkerApprovalStreams client={client} disabled={!online} />
   const asksOnly = (
     <MobileBotNeedsYouGroup
       botName={botName}
@@ -111,13 +130,16 @@ export function MobileBotItemsTab({
       disabled={!online}
       renderItem={() => null}
       onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
+      onDeclineAccess={askOpeners.decline}
       client={client}
-      onSkipFailed={showToast}
+      hostName={hostName}
+      showToast={showToast}
     />
   )
   if (!read) {
     return (
       <>
+        {heldStreams}
         {asksOnly}
         {!online ? (
           <MobileOfflineState hostName={hostName} />
@@ -169,7 +191,10 @@ export function MobileBotItemsTab({
     )
   } else if (shown.length === 0 && asks.length > 0) {
     body = asksOnly
-  } else if (shown.length === 0) {
+  } else if (
+    shown.length === 0 ||
+    (filtered && asks.length === 0 && visibleGroups.needs_you.length === 0)
+  ) {
     body = (
       <MobileNoMatchState
         message={t('bots.items.empty.needsYou', 'Nothing needs you.')}
@@ -179,7 +204,7 @@ export function MobileBotItemsTab({
     )
   } else {
     const disabled = failed || !online
-    const row = (item: BotItem, id: BotItemGroupId) => (
+    const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => (
       <MobileBotItemRow
         key={item.uid}
         item={item}
@@ -190,9 +215,14 @@ export function MobileBotItemsTab({
         now={now}
         disabled={disabled}
         onPress={() =>
-          selecting ? toggle(item) : onOpen(item, botItemWalkOf(groups, closedTotal, item.uid))
+          selecting
+            ? toggle(item)
+            : onOpen(item, botItemWalkOf(visibleGroups, closedTotal, item.uid))
         }
-        onLongPress={() => (selecting ? toggle(item) : setSheet({ kind: 'row', item }))}
+        onLongPress={(anchor) =>
+          selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
+        }
+        answers={selecting ? undefined : answers}
       />
     )
     // Paused and offline say so elsewhere, as on the desktop.
@@ -201,20 +231,22 @@ export function MobileBotItemsTab({
       asks.length === 0 &&
       online &&
       !bot.paused &&
-      groups.needs_you.length + groups.working.length === 0
+      visibleGroups.needs_you.length + visibleGroups.working.length === 0
     const list = BOT_ITEM_GROUP_IDS.map((id) =>
       id === 'needs_you' ? (
         <MobileBotNeedsYouGroup
           key={id}
           botName={botName}
           asks={asks}
-          items={groups.needs_you}
+          items={visibleGroups.needs_you}
           now={now}
           disabled={disabled}
-          renderItem={(item) => row(item, id)}
+          renderItem={(item, answers) => row(item, id, answers)}
           onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
+          onDeclineAccess={askOpeners.decline}
           client={client}
-          onSkipFailed={showToast}
+          hostName={hostName}
+          showToast={showToast}
         />
       ) : (
         <ItemGroup
@@ -242,6 +274,7 @@ export function MobileBotItemsTab({
   }
   return (
     <>
+      {heldStreams}
       {failed ? <ReadFailed onRetry={items.retry} /> : null}
       <View style={failed ? styles.dimmed : undefined}>{body}</View>
       {below}
@@ -251,6 +284,7 @@ export function MobileBotItemsTab({
 
 /** A re-read that failed, over the last good list it keeps up. */
 export function ReadFailed({ onRetry }: { onRetry: () => void }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <ListGroup style={styles.failed}>
@@ -282,6 +316,7 @@ export function ItemGroup({
   renderItem: (item: BotItem) => ReactNode
   onCancelAll: (() => void) | null
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [folded, setFolded] = useState(BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id))
   const [shown, setShown] = useState(BOT_ITEM_GROUP_ROWS)
@@ -290,28 +325,40 @@ export function ItemGroup({
     return null
   }
   const fresh = id === 'closed' ? items.filter(isUnseen) : []
-  const more = total - Math.min(shown, items.length)
+  const listed = Math.min(items.length, shownRowCount(total, shown))
+  const more = total - listed
   const showMore = async () => {
-    if (shown + BOT_ITEM_GROUP_ROWS > items.length && onMoreClosed) {
+    const next = botItemGroupNextStep({
+      shown,
+      step: BOT_ITEM_GROUP_ROWS,
+      loaded: items.length,
+      total
+    })
+    if (next.read && onMoreClosed) {
       setReading(true)
       await onMoreClosed().catch(() => {})
       setReading(false)
     }
-    setShown(shown + BOT_ITEM_GROUP_ROWS)
+    setShown(next.shown)
   }
   return (
     <View>
       <SectionHeader
-        title={`${botItemGroupName(id, t)} ${total}`}
+        title={botItemGroupName(id, t)}
+        count={total}
+        accessibilityLabel={`${botItemGroupName(id, t)} ${total}`}
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
-        trailing={
+        action={
           onCancelAll && !folded ? (
             <MobileBotTextButton
               label={t('bots.items.stale.cancelAll', 'Cancel all')}
               onPress={onCancelAll}
             />
-          ) : fresh.length > 0 && folded ? (
+          ) : undefined
+        }
+        trailing={
+          fresh.length > 0 && folded ? (
             <View style={styles.fresh}>
               <View style={styles.unseen} />
               <Text style={styles.freshText}>
@@ -324,7 +371,7 @@ export function ItemGroup({
       {folded ? null : (
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {[
-            ...items.slice(0, shown).map(renderItem),
+            ...items.slice(0, listed).map(renderItem),
             ...(more > 0
               ? [
                   <ListRow
@@ -343,7 +390,7 @@ export function ItemGroup({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   unseen: {
     width: 6,
     height: 6,

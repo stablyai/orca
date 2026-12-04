@@ -1,3 +1,6 @@
+import { redactClientBrowserAutomationResult } from './browser-client-automation-result-metadata'
+import { browserClientNavigationFailure } from './browser-client-navigation-failure'
+import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 import { actOnRuntimeBrowserInitialization } from './runtime-browser-page-initialization-action'
 import { isSameBrowserUrl } from '../../../../shared/browser/client-hosting/browser-expected-url'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
@@ -27,6 +30,8 @@ type ClientAutomationRoute = {
   caller: RpcCallerIdentity | undefined
   pages: RuntimeBrowserPageRegistry
   leases: BrowserHostLeaseRegistry
+  hasLocalBrowser?: () => boolean
+  canPlacePairedPage?: () => boolean
   resolveExecutionHostKey?(workspaceId: string): Promise<BrowserExecutionHostKeyResolution>
   notifyWorkspace?(workspaceId: string): void
   resolveWorkspace(selector: string): Promise<{ id: string }>
@@ -41,6 +46,15 @@ export async function routeRuntimeBrowserClientAutomation(
   }
   const page = await resolveTargetPage(options.params, options.pages, options.resolveWorkspace)
   if (!page) {
+    if (!options.hasLocalBrowser?.() && options.canPlacePairedPage?.()) {
+      const requestedPage =
+        typeof options.params.page === 'string' && options.params.page.length > 0
+          ? options.params.page
+          : undefined
+      throw requestedPage
+        ? new BrowserError('browser_tab_not_found', `Browser page ${requestedPage} was not found`)
+        : new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
+    }
     return { handled: false }
   }
   // Refused here so an older desktop, which would run them, never receives them.
@@ -95,7 +109,7 @@ async function runOnClientPage(
     if (!current || !url) {
       throw new Error('browser_page_placement_stale')
     }
-    return { handled: true, result: { url, title: current.title } }
+    return { handled: true, result: redactBrowserMetadata({ url, title: current.title }) }
   }
   if (method === 'browser.download') {
     const result = await downloadClientPageToPath(requestParams, page.browserPageId, (params) =>
@@ -157,9 +171,9 @@ async function issueOnClientPage(
   if (result.status === 'failed') {
     throw result.expectedUrlMismatch
       ? browserExpectedUrlMismatchError(result.expectedUrlMismatch)
-      : browserClientPageRefusal(result.errorCode, result.errorMessage)
+      : browserClientNavigationFailure(method, params, result.errorCode, result.errorMessage)
   }
-  return result.value
+  return redactClientBrowserAutomationResult(method, result.value, params)
 }
 
 async function resolveTargetPage(

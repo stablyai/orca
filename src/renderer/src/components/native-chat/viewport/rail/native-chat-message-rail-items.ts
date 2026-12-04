@@ -40,21 +40,49 @@ export type NativeChatRailTurnRows = {
   turnKeys: readonly (string | undefined)[]
 }
 
-/** Resolve replies only on preview to avoid rebuilding ticks on every stream frame; loaded turn tails outrank host previews. */
-export function nativeChatRailReplyPreview(
+/** The previewed turn's rows, found on the rows as last saved: ids and turns don't move as text
+ *  streams, so only the preview's text needs the newest rows. */
+export type NativeChatRailPreviewTurn = {
+  turnKey: string | undefined
+  /** Every row of the turn, in order; another scope's note can sit between them. */
+  rows: readonly number[]
+  hostReply: string
+}
+
+export function nativeChatRailPreviewTurn(
   { messages, turnKeys }: NativeChatRailTurnRows,
   items: readonly NativeChatRailItem[],
   id: string
-): string {
+): NativeChatRailPreviewTurn {
   const row = messages.findIndex((message) => message.id === id)
   const item = items.find((candidate) => candidate.id === id)
-  // Unloaded prompts default to their own turn; steers use the host’s opener key.
   const turnKey = row === -1 ? (item?.turnKey ?? id) : turnKeys[row]
+  const rows: number[] = []
+  if (turnKey !== undefined) {
+    turnKeys.forEach((key, index) => {
+      if (key === turnKey) {
+        rows.push(index)
+      }
+    })
+  }
+  return { turnKey, rows, hostReply: item?.reply ?? '' }
+}
+
+/** The turn's reply from the newest rows, read only within the turn. */
+export function nativeChatRailTurnReply(
+  rows: NativeChatRailTurnRows,
+  turn: NativeChatRailPreviewTurn
+): string {
+  const { turnKey } = turn
   const loaded =
-    turnKey === undefined
+    turnKey === undefined || turn.rows.length === 0
       ? undefined
-      : nativeChatTurnReplyPreviews(messages, turnKeys, turnKey).get(turnKey)
-  return loaded ?? item?.reply ?? ''
+      : nativeChatTurnReplyPreviews(
+          turn.rows.map((index) => rows.messages[index]!),
+          turn.rows.map(() => turnKey),
+          turnKey
+        ).get(turnKey)
+  return loaded ?? turn.hostReply
 }
 
 export function buildNativeChatRailItems(
@@ -63,38 +91,42 @@ export function buildNativeChatRailItems(
 ): readonly NativeChatRailItem[] {
   const items: NativeChatRailItem[] = []
   for (const [slotIndex, slot] of slots.entries()) {
-    // Exclude withdrawn sends.
-    if (
-      slot.kind !== 'message' ||
-      slot.message.role !== 'user' ||
-      slot.message.orcaNotice !== undefined ||
-      slot.message.from !== undefined ||
-      slot.message.stoppedBeforeStart === true
-    ) {
+    if (slot.kind !== 'message') {
       continue
     }
-    const run = slot.message.automationRun
-    // A run's tick names its automation, never the prompt as if the owner wrote it.
-    const preview = run
-      ? { text: run.automation.name, imageCount: 0 }
-      : nativeChatUserMessagePreview(slot.message)
-    const hasImages = preview.imageCount > 0
-    const prior = previous[items.length]
-    items.push(
-      prior?.id === slot.message.id &&
-        prior.slotIndex === slotIndex &&
-        prior.text === preview.text &&
-        prior.hasImages === hasImages &&
-        prior.timestamp === slot.message.timestamp
-        ? prior
-        : {
-            id: slot.message.id,
-            slotIndex,
-            text: preview.text,
-            hasImages,
-            timestamp: slot.message.timestamp
-          }
-    )
+    for (const message of slot.updates ?? [slot.message]) {
+      // Exclude withdrawn sends.
+      if (
+        message.role !== 'user' ||
+        message.orcaNotice !== undefined ||
+        message.from !== undefined ||
+        message.stoppedBeforeStart === true
+      ) {
+        continue
+      }
+      const run = message.automationRun
+      // A run's tick names its automation, never the prompt as if the owner wrote it.
+      const preview = run
+        ? { text: run.automation.name, imageCount: 0 }
+        : nativeChatUserMessagePreview(message)
+      const hasImages = preview.imageCount > 0
+      const prior = previous[items.length]
+      items.push(
+        prior?.id === message.id &&
+          prior.slotIndex === slotIndex &&
+          prior.text === preview.text &&
+          prior.hasImages === hasImages &&
+          prior.timestamp === message.timestamp
+          ? prior
+          : {
+              id: message.id,
+              slotIndex,
+              text: preview.text,
+              hasImages,
+              timestamp: message.timestamp
+            }
+      )
+    }
   }
   return items.length === previous.length && items.every((item, index) => item === previous[index])
     ? previous

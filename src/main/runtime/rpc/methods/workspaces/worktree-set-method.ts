@@ -18,7 +18,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
             })
         : undefined
     const worktree = await runtime.updateManagedWorktreeMeta(params.worktree, {
-      displayName: params.displayName,
+      displayName: params.displayName?.trim(),
       ...(params.firstAgentMessageRenameError === null
         ? { firstAgentMessageRenameError: null }
         : {}),
@@ -60,6 +60,9 @@ export const WORKTREE_SET_METHOD = defineMethod({
       diffComments: params.diffComments,
       ...(params.diffCommentsBase !== undefined
         ? { diffCommentsBase: params.diffCommentsBase }
+        : {}),
+      ...(params.deliveredDiffCommentSnapshots !== undefined
+        ? { deliveredDiffCommentSnapshots: params.deliveredDiffCommentSnapshots }
         : {}),
       mobileDiffReview: params.mobileDiffReview,
       lineage:

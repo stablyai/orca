@@ -136,9 +136,13 @@ for images and fonts, and do not rely on storage, workers or WASM loaded by URL 
 A worker's `main` module's **default export** is `activate(orca)`, which Orca calls once when the
 worker starts; it may be `async`. A named `export function activate` is not called: the worker
 fails to start with an error saying so.
-An optional `export function deactivate()` runs (and is awaited) before the worker stops, for
-flushing state; the worker may also stop when it has been idle for a while, and starts again on
-its next command, event or panel request.
+An optional `export function deactivate()` runs (and is awaited, for up to 2 seconds) before the
+worker stops, for flushing state. If Orca's main process crashes or is force-quit, every pending
+or new `orca` call rejects with code `unavailable`, and `deactivate` still runs within the same
+2 seconds (but not if this happens while `activate` is still running). Catch those rejections: an
+unhandled one, even in background code, ends the worker before `deactivate` finishes. The worker
+may also stop when it has been idle for a while, and starts again on its next command, event or
+panel request.
 
 ```ts
 import type { OrcaWorkerApi } from 'orca/worker'
@@ -199,12 +203,26 @@ worker. `orca/worker` holds only types, so import it with `import type`; a value
 the worker starts.
 
 A worker does not inherit Orca's full environment: tokens, shell-rc variables and display variables
-(`DISPLAY`, `WAYLAND_DISPLAY`) are withheld. It keeps `PATH`, `HOME`, locale and temp-dir
-variables, plus `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS` and `SSH_AUTH_SOCK` from Orca's launch
+(`DISPLAY`, `WAYLAND_DISPLAY`) are withheld. It keeps `PATH`, `HOME`, the login name (`USER`,
+`LOGNAME`, `USERNAME`), locale and temp-dir variables, plus `XDG_RUNTIME_DIR`,
+`DBUS_SESSION_BUS_ADDRESS` and `SSH_AUTH_SOCK` from Orca's launch
 environment, so `git` credential helpers (such as libsecret) and ssh-agent can reach the session
-Orca started in. `GIT_TERMINAL_PROMPT=0` is set, so `git` fails instead of asking for a password.
+Orca started in. `ORCA_USER_DATA_PATH` names the profile Orca runs from, and on Windows the
+worker also keeps `APPDATA` and `LOCALAPPDATA`, so the `orca` CLI reaches the running app. `GIT_TERMINAL_PROMPT=0` is set, so `git` fails instead of asking
+for a password. TLS trust settings (`NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, `SSL_CERT_FILE`,
+`SSL_CERT_DIR`) pass through when Orca's launch environment sets them.
 This filter only keeps secrets held in Orca's environment out of plugins; it is not a sandbox. A
 worker runs as you and can read your files, saved logins and SSH keys like any other program.
+
+The worker always runs on the desktop machine, even when the agent does not: a workspace on an SSH
+host or a `runtime:<environment>` host (a WSL distro, a paired machine), a workspace whose path is
+inside WSL, or a project on a Windows drive whose runtime is set to WSL. An agent there cannot run
+scripts by their desktop paths or reach a socket the worker opens. Before an `agent.launch.before`
+hook adds such paths to a command, look the workspace up in `workspace.list` and leave the launch
+unchanged unless `hostId` is `local` or null (this machine) and `path` does not start with
+`\\wsl.localhost\`, `\\wsl$\` or `//wsl.localhost/` (compared case-insensitively). Also leave it
+unchanged when `workspaceId` is null or the lookup finds no workspace. A Windows-drive project
+running in WSL still reports `local` with a `C:\` path, so a hook cannot tell it apart yet.
 
 ### Panels, workers and data
 

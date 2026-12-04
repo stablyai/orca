@@ -13,6 +13,7 @@ import {
   backfillAutomationRunNumbers,
   pruneAutomationRuns
 } from '../../../../shared/automations/history/automation-run-retention'
+import { markLoadedAutomationRunsUnchanged } from '../automation-state/automation-runs-change-tracker'
 import { repairAnsweredTogetherRun } from '../../../../shared/automations/history/automation-run-answered-together'
 import {
   parseWorkspaceSessionsByHostId,
@@ -72,17 +73,29 @@ export function normalizeLoadedAutomationRuns(
     return []
   }
   const runs = pruneAutomationRuns(backfillAutomationRunNumbers(parsed.automationRuns))
-  // Persist pruning even when no unrelated save follows startup.
-  if (runs.length !== parsed.automationRuns.length) {
-    markNeedsSave()
-  }
-  return runs.map((run) => {
-    const decoded = repairAnsweredTogetherRun(decodeSavedLocalAutomationRun(run))
-    if (decoded !== run) {
-      markNeedsSave()
+  let changed = runs.length !== parsed.automationRuns.length
+  if (!changed) {
+    for (let i = 0; i < runs.length; i++) {
+      if (runs[i] !== parsed.automationRuns[i]) {
+        changed = true
+        break
+      }
     }
-    return decoded
+  }
+  const decoded = runs.map((run) => {
+    const next = repairAnsweredTogetherRun(decodeSavedLocalAutomationRun(run))
+    if (next !== run) {
+      changed = true
+    }
+    return next
   })
+  // Persist pruning/repair even when no unrelated save follows startup.
+  if (changed) {
+    markNeedsSave()
+    return decoded
+  }
+  markLoadedAutomationRunsUnchanged(parsed.automationRuns)
+  return parsed.automationRuns
 }
 
 /** Repair untrusted catalog fields and persist them before republishing to paired clients. */

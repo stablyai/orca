@@ -3,6 +3,7 @@ const WINDOWS_RESERVED_FILENAME =
   /^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|com[1-9\u00B9\u00B2\u00B3]|lpt[1-9\u00B9\u00B2\u00B3])(?:\.|$)/iu
 
 export const MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS = 1_000
+const COMPRESSED_EXTENSION = /^(?:bz|bz2|gz|lz|lzma|lzo|xz|z|zst)$/i
 
 export function normalizeBrowserDownloadFilename(
   filename: string,
@@ -24,9 +25,16 @@ export function normalizeBrowserDownloadFilename(
   if (!safeName || safeName === '.' || safeName === '..') {
     return 'download'
   }
-  return platform === 'win32' && WINDOWS_RESERVED_FILENAME.test(safeName)
-    ? `_${safeName}`
-    : safeName
+  return escapeWindowsDeviceName(safeName, platform)
+}
+
+/** Windows reads names like `NUL.txt` or `COM1 .log` as devices, so most tools can't open them. */
+export function escapeWindowsDeviceName(filename: string, platform: NodeJS.Platform): string {
+  if (platform !== 'win32') {
+    return filename
+  }
+  const stem = filename.split('.', 1)[0].trimEnd()
+  return WINDOWS_RESERVED_FILENAME.test(stem) ? `_${filename}` : filename
 }
 
 /** A name another machine sent for a file saved here: no folders, and not a hidden file. */
@@ -42,7 +50,15 @@ export function buildBrowserDownloadCollisionCandidate(filename: string, suffix:
   if (suffix === 0) {
     return filename
   }
-  const dot = filename.lastIndexOf('.')
+  const lastDot = filename.lastIndexOf('.')
+  const innerDot = lastDot > 0 ? filename.lastIndexOf('.', lastDot - 1) : -1
+  const innerExtensionLength = lastDot - innerDot - 1
+  const hasCompressedDoubleExtension =
+    innerDot > 0 &&
+    innerExtensionLength >= 1 &&
+    innerExtensionLength <= 4 &&
+    COMPRESSED_EXTENSION.test(filename.slice(lastDot + 1))
+  const dot = hasCompressedDoubleExtension ? innerDot : lastDot
   const extension = dot > 0 ? filename.slice(dot) : ''
   const stem = extension ? filename.slice(0, -extension.length) : filename
   return `${stem} (${suffix})${extension}`
