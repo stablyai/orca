@@ -17,19 +17,21 @@ import {
 
 export type RpcRateLimitsResponse = {
   rateLimits?: CodexRateLimitWindowsSnapshot | null
+  rateLimitsByLimitId?: Record<string, CodexRateLimitWindowsSnapshot | null | undefined> | null
   rateLimitResetCredits?: RpcRateLimitResetCredits
 }
 
 export function mapCodexRpcRateLimits(wrapper: RpcRateLimitsResponse): ProviderRateLimits {
-  const classified = classifyCodexRateLimitWindows(wrapper?.rateLimits)
+  const snapshot = wrapper?.rateLimitsByLimitId?.codex ?? wrapper?.rateLimits
+  const classified = classifyCodexRateLimitWindows(snapshot)
   const credits = mapRpcRateLimitResetCredits(wrapper?.rateLimitResetCredits)
-  const extraUsage = mapCodexCredits(wrapper?.rateLimits?.credits)
+  const extraUsage = mapCodexCredits(snapshot?.credits)
   const session = mapCodexRateLimitWindow(classified.session, CODEX_SESSION_WINDOW_MINUTES)
   const weekly = mapCodexRateLimitWindow(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
   // Why: workspace seats can report only a spend cap; like Claude's spend limit, show it only when no 5h/7d window exists.
   const monthly =
-    session || weekly ? null : mapCodexIndividualLimitWindow(wrapper?.rateLimits?.individualLimit)
-  const planType = wrapper?.rateLimits?.planType
+    session || weekly ? null : mapCodexIndividualLimitWindow(snapshot?.individualLimit)
+  const planType = snapshot?.planType
   return {
     provider: 'codex',
     session,

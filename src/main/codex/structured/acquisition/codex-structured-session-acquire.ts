@@ -1,3 +1,4 @@
+import { codexLaunchAccountRateLimits } from '../catalog/codex-usage-limits'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { codexLaunchedAccountHome } from '../launch/codex-structured-launch-resolution'
 import {
@@ -137,6 +138,9 @@ export async function acquireCodexStructuredSession(input: {
           }
     acquisitions.assertCurrent(sessionId, attempt)
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined
+    const report = codexLaunchAccountRateLimits(acquireInput, launch, deps.bindAccountRateLimits)
+    const deliver = (work: () => void, payload: unknown): void =>
+      input.deliver(acquisition, sessionId, work, Buffer.byteLength(JSON.stringify(payload)))
     const startup = { attempt, signal: acquireInput.signal }
     const open = codexConnectionOpener(deps, sessionId, launch, startup)
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
@@ -150,6 +154,7 @@ export async function acquireCodexStructuredSession(input: {
         ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
       },
       {
+        ...(report ? { onAccountRateLimits: report } : {}),
         onNotification: codexAcquisitionNotificationHandler({
           acquisition,
           sessionId,
@@ -160,19 +165,9 @@ export async function acquireCodexStructuredSession(input: {
           now: deps.now ?? Date.now
         }),
         onServerRequest: (request) =>
-          input.deliver(
-            acquisition,
-            sessionId,
-            () => input.handleServerRequest(sessionId, request),
-            Buffer.byteLength(JSON.stringify(request), 'utf8')
-          ),
+          deliver(() => input.handleServerRequest(sessionId, request), request),
         onUnhandledFrame: (kind, payload) =>
-          input.deliver(
-            acquisition,
-            sessionId,
-            () => input.handleUnhandledFrame(sessionId, kind, payload),
-            Buffer.byteLength(JSON.stringify(payload ?? null), 'utf8')
-          ),
+          deliver(() => input.handleUnhandledFrame(sessionId, kind, payload), payload ?? null),
         onSpawned: spawnIdentity.onSpawned,
         onClose: (error) => attempt.historyCatchUp?.abort(error),
         onExit: (error, exit) => {
@@ -267,6 +262,7 @@ export async function acquireCodexStructuredSession(input: {
           deps,
           launch,
           account,
+          ...(report ? { reportAccountRateLimits: report } : {}),
           sessions,
           acquisitions,
           attempt,

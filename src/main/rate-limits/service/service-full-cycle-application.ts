@@ -13,6 +13,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     signal: AbortSignal,
     options?: { force?: boolean }
   ): Promise<void> {
+    const codexStartedAt = Date.now()
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
     const museProviderSignal = this.providerUsageAbortSignal('muse')
@@ -174,7 +175,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         ? this.resolveClaudeFetchApply(claude, previousState.claude)
         : this.state.claude,
       codex: shouldApplyCodex
-        ? this.applyStalePolicy(codex, previousState.codex)
+        ? this.resolveCodexFetchApply(codex, previousState.codex, this.state.codex, codexStartedAt)
         : codexBecameUnavailable
           ? codexStateBeforeFetch
           : this.state.codex,

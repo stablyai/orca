@@ -56,27 +56,29 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     connect: typeof spawnCodexAppServerConnection = spawnCodexAppServerConnection,
     readonly sweep?: CodexSharedServerProcessSweep,
     /** Run under the terminal daemon (a kept one's relay and chats, when it is reattached). */
-    readonly relayed?: CodexSharedServerRelayed
+    readonly relayed?: CodexSharedServerRelayed,
+    onAccountRateLimits?: Parameters<typeof startCodexSharedServer>[3]
   ) {
     const opener = relayed
       ? spawnRelayedCodexAppServerConnection(
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
       : connect
-    this.ready = startCodexSharedServer(this, retiringHungCodexServers(opener), relayed)
+    this.ready = startCodexSharedServer(
+      this,
+      retiringHungCodexServers(opener),
+      relayed,
+      onAccountRateLimits
+    )
   }
 
   /** The transport, once connected (startCodexSharedServer sets it). */
   physicalConnection: CodexAppServerConnection | null = null
 
-  /** Present once the daemon runs it, so its chats can outlive this app. */
   get relay(): CodexSharedServerKeep | undefined {
     return this.physicalConnection?.relay ? this.keep : undefined
   }
-
-  /** A chat left: a close waiting on a change re-checks. */
   ended = (): void => (this.turns.changed(), this.onEnded(this))
-
   get pid(): number | undefined {
     return this.physicalConnection?.pid
   }
@@ -127,13 +129,10 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     )
   }
 
-  trackTurnStart(threadId: string, request: Promise<unknown>): void {
+  trackTurnStart = (threadId: string, request: Promise<unknown>): void =>
     this.turns.trackStart(threadId, request)
-  }
-
-  noteTurnStarted(threadId: string, turnId: string): void {
+  noteTurnStarted = (threadId: string, turnId: string): void =>
     this.turns.noteStarted(threadId, turnId)
-  }
 
   /** Interrupts the chat's turns and waits for each to end, then stops its commands and
    *  unsubscribes the threads no later chat claimed. A turn that won't end keeps the chat on the
@@ -274,9 +273,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     return letGo
   }
 
-  threadReleased(threadId: string): Promise<void> {
-    return this.releasingThreads.get(threadId) ?? Promise.resolve()
-  }
+  threadReleased = (threadId: string): Promise<void> =>
+    this.releasingThreads.get(threadId) ?? Promise.resolve()
 
   /** A chat's work that its own cleanup couldn't stop or prove gone: with no other chat on the
    *  server, stop the server (its exit reaps the tree); else drain it so it ends with the last. */
@@ -294,17 +292,13 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   }
 
   /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
-  workloadVerdict(): DescendantTreeVerdict {
-    if (!this.physicalConnection) {
-      return 'exited'
-    }
-    return this.physicalConnection.closeResult?.tree ?? 'unverifiable'
-  }
+  workloadVerdict = (): DescendantTreeVerdict =>
+    this.physicalConnection
+      ? (this.physicalConnection.closeResult?.tree ?? 'unverifiable')
+      : 'exited'
 
   /** Settles once an exited server's process tree has been reaped and judged. */
-  afterReap(): Promise<void> {
-    return this.reaping ?? Promise.resolve()
-  }
+  afterReap = (): Promise<void> => this.reaping ?? Promise.resolve()
 
   /** Stops the process (only the pool calls this, for a server with no chats left); resolves
    *  whether its exit is proven. */

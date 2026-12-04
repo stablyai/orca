@@ -63,7 +63,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   }
 
   protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
-    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
+    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits' | 'bindCodexRateLimits'> {
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees.
@@ -88,6 +88,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
       bindClaudeRateLimits: (home, accountId) =>
         this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
+      bindCodexRateLimits: (home) => this.accounts.usageRateLimits()?.bindCodexRateLimits(home),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),
       ...(this.prepareCodexCatalogProbeHomeFn
         ? { prepareCodexCatalogProbeHome: this.prepareCodexCatalogProbeHomeFn }

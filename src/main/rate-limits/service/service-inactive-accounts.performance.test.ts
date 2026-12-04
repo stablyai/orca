@@ -291,3 +291,112 @@ it.each([
     }
   }
 )
+
+it.each([
+  { cachedWeekly: null, liveWeekly: null, expectedWeekly: 40 },
+  { cachedWeekly: 15, liveWeekly: null, expectedWeekly: 40 },
+  { cachedWeekly: 15, liveWeekly: 65, expectedWeekly: 65 }
+])(
+  'merges overlapping inactive Codex readings by field with weekly $cachedWeekly → $liveWeekly',
+  async ({ cachedWeekly, liveWeekly, expectedWeekly }) => {
+    const service = new RateLimitService()
+    const home = resolve('fixture-inactive-codex')
+    const account = { accountId: 'backup', runtime: 'host' as const, wslDistro: null }
+    const now = Date.parse('2026-06-02T12:00:00Z')
+    const resetsAt = now + 3_600_000
+    const fetchedWindow = (usedPercent: number, windowMinutes: number) => ({
+      usedPercent,
+      windowMinutes,
+      resetsAt,
+      resetDescription: null
+    })
+    const liveWindow = (usedPercent: number, windowDurationMins: number) => ({
+      usedPercent,
+      windowDurationMins,
+      resetsAt: resetsAt / 1_000
+    })
+    const started = Promise.withResolvers<void>()
+    const reading = Promise.withResolvers<ProviderRateLimits>()
+    service.setAccountUsageDeltasEnabled(() => true)
+    service.setProviderUsagePolicyResolver(() => 'enabled')
+    service.setInactiveCodexAccountsResolver(() => [
+      {
+        id: 'backup',
+        readingAccount: account,
+        resolveHome: () => ({ kind: 'ready', managedHomePath: home, backendUsageOnly: true })
+      }
+    ])
+    service.setLiveUsageAccountResolver(() => ({
+      account,
+      credentialRevision: 1,
+      selectedOnHost: false
+    }))
+    vi.mocked(fetchCodexRateLimits).mockImplementationOnce(() => {
+      started.resolve()
+      return reading.promise
+    })
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const report = service.bindCodexRateLimits(home)
+      expect(report).toBeTypeOf('function')
+      if (cachedWeekly !== null) {
+        report?.({
+          payload: {
+            rateLimits: {
+              limitId: 'codex',
+              secondary: liveWindow(cachedWeekly, 10_080)
+            }
+          },
+          observedAt: now
+        })
+      }
+      clock.mockReturnValue(now + 1_000)
+      const fetch = service.fetchInactiveCodexAccountsOnOpen()
+      await started.promise
+      clock.mockReturnValue(now + 2_000)
+      report?.({
+        payload: {
+          rateLimits: {
+            limitId: 'codex',
+            primary: liveWindow(71, 300),
+            ...(liveWeekly === null ? {} : { secondary: liveWindow(liveWeekly, 10_080) })
+          }
+        },
+        observedAt: now + 2_000
+      })
+      clock.mockReturnValue(now + 3_000)
+      reading.resolve({
+        provider: 'codex',
+        session: fetchedWindow(20, 300),
+        weekly: fetchedWindow(40, 10_080),
+        planType: 'pro',
+        rateLimitResetCredits: { availableCount: 2 },
+        updatedAt: now + 3_000,
+        error: null,
+        status: 'ok',
+        usageMetadata: {
+          source: 'cli',
+          readingAccount: account,
+          attemptedAccount: account
+        }
+      })
+      await fetch
+      expect((await service.getState()).inactiveCodexAccounts).toMatchObject([
+        {
+          accountId: 'backup',
+          isFetching: false,
+          rateLimits: {
+            session: { usedPercent: 71 },
+            weekly: { usedPercent: expectedWeekly },
+            planType: 'pro',
+            rateLimitResetCredits: { availableCount: 2 },
+            usageMetadata: { source: 'live-session', readingAccount: account }
+          }
+        }
+      ])
+    } finally {
+      service.stop()
+      clock.mockRestore()
+    }
+  }
+)

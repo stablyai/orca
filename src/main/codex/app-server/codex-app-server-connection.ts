@@ -1,3 +1,4 @@
+import { codexAccountRateLimitNotifications } from '../../rate-limits/providers/codex/codex-rate-limit-window-classification'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import { spawnProcess } from '@orca/process-host'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
@@ -84,7 +85,7 @@ async function connectCodexAppServer(
   }
 
   const dispatcher = createCodexAppServerRecordDispatcher({
-    handlers,
+    handlers: reattached ? handlers : codexAccountRateLimitNotifications(handlers),
     writeResponse,
     previousAppRequestsThrough: requestFloor,
     onProtocolFailure: (error) => {
@@ -113,9 +114,7 @@ async function connectCodexAppServer(
     }
   }
 
-  child.on('error', (error) => {
-    handleUnexpectedEnd(error)
-  })
+  child.on('error', (error) => handleUnexpectedEnd(error))
   managed.onExit(() => handleUnexpectedEnd())
   child.stdin.on('error', (error) => {
     // Broken pipes invalidate the transport; during close, fail calls without claiming root exit.
@@ -266,8 +265,7 @@ async function connectCodexAppServer(
       return closing || managed.rootVerdict === 'exited' || terminalError !== null
     },
     get processTreeUnproven() {
-      const result = connection.closeResult
-      return result?.root === 'exited' && result.tree !== 'exited'
+      return connection.closeResult?.root === 'exited' && connection.closeResult.tree !== 'exited'
     },
     get closeResult() {
       const result = managed.lastCloseResult

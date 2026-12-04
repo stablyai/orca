@@ -7,14 +7,51 @@ import {
   type AgentSessionUsageLimit,
   type AgentSessionUsageLimitWindow
 } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { CodexRateLimitWindowsSnapshot } from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
+import {
+  CODEX_ACCOUNT_RATE_LIMITS_UPDATED,
+  readCodexAccountRateLimits,
+  type CodexAccountRateLimits
+} from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
 import {
   readCodexErrorAdditionalDetails,
   readCodexErrorInfo,
   readCodexErrorMessage
 } from '../../app-server/codex-structured-thread-facts'
 
-const RATE_LIMITS_UPDATED = 'notification:account/rateLimits/updated'
+const CODEX_NON_SUBSCRIPTION_ENV = [
+  'CODEX_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENAI_BASE_URL',
+  'CHATGPT_BASE_URL'
+] as const
+
+/** Bind live usage only for local, stock, subscription-backed host Codex launches. */
+export function codexLaunchAccountRateLimits<T>(
+  input: { launch?: { location: { executionHostId: string; wslDistro: string | null } } },
+  launch: {
+    codexHome: string | null
+    customCommand?: boolean
+    env?: Record<string, string>
+    envToDelete?: readonly string[]
+  },
+  bind: ((home: string) => T | undefined) | undefined
+): T | undefined {
+  const location = input.launch?.location
+  const env = launch.env
+  if (
+    !bind ||
+    location?.executionHostId !== 'local' ||
+    location.wslDistro !== null ||
+    !launch.codexHome ||
+    env?.CODEX_HOME !== launch.codexHome ||
+    launch.envToDelete?.includes('CODEX_HOME') ||
+    launch.customCommand ||
+    CODEX_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())
+  ) {
+    return undefined
+  }
+  return bind(launch.codexHome)
+}
 /** The last report can trail a rejection by the request that went over, so a window this full counts as the spent one. */
 const NEARLY_SPENT_PERCENT = 90
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -54,15 +91,6 @@ export function codexUsageLimitResetFromText(text: string, now: number): number 
   return reset > now ? usageLimitResetsAt(reset, now) : undefined
 }
 
-type CodexAccountRateLimits = CodexRateLimitWindowsSnapshot & {
-  rateLimitReachedType?: unknown
-  planType?: unknown
-}
-
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : null
-}
-
 export class CodexUsageLimits {
   private snapshot: CodexAccountRateLimits = {}
 
@@ -74,12 +102,11 @@ export class CodexUsageLimits {
 
   /** Consume usage reports without journaling them as generic frames. */
   observe(kind: string, payload: unknown): boolean {
-    if (kind !== RATE_LIMITS_UPDATED) {
+    if (kind !== `notification:${CODEX_ACCOUNT_RATE_LIMITS_UPDATED}`) {
       return false
     }
-    const update = record(record(payload)?.rateLimits)
-    // Model-specific buckets do not describe the account's session or weekly limits.
-    if (update && (update.limitId == null || update.limitId === 'codex')) {
+    const update = readCodexAccountRateLimits(payload)
+    if (update) {
       // Reports may omit unchanged fields.
       this.snapshot = {
         ...this.snapshot,

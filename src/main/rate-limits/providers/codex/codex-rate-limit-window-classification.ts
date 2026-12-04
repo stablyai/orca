@@ -1,6 +1,7 @@
 export const CODEX_SESSION_WINDOW_MINUTES = 300
 export const CODEX_WEEKLY_WINDOW_MINUTES = 10080
 export const CODEX_MONTHLY_WINDOW_MINUTES = 43_200
+export const CODEX_ACCOUNT_RATE_LIMITS_UPDATED = 'account/rateLimits/updated'
 
 // Older Codex bucket lengths drift by one minute; tolerate that without absorbing other durations.
 const CODEX_WINDOW_DURATION_TOLERANCE_MINUTES = 1
@@ -12,6 +13,7 @@ export type CodexRateWindowSnapshot = {
 }
 
 export type CodexRateLimitWindowsSnapshot = {
+  limitId?: unknown
   primary?: CodexRateWindowSnapshot | null
   secondary?: CodexRateWindowSnapshot | null
   /** Per-seat monthly spend cap on workspace plans. */
@@ -27,6 +29,58 @@ export type CodexRateLimitWindowsSnapshot = {
   } | null
   /** The account's plan, e.g. "pro"; older app-servers omit it. */
   planType?: unknown
+}
+
+export type CodexAccountRateLimits = CodexRateLimitWindowsSnapshot & {
+  rateLimitReachedType?: unknown
+}
+
+function plainRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : null
+}
+
+function isCoreCodexRateLimitBucket(
+  value: Record<string, unknown> | null
+): value is CodexAccountRateLimits {
+  // Model-specific buckets (e.g. Spark) do not describe the account's core session or weekly limits.
+  return value !== null && (value.limitId == null || value.limitId === 'codex')
+}
+
+export function readCodexAccountRateLimits(payload: unknown): CodexAccountRateLimits | null {
+  const root = plainRecord(payload)
+  if (!root) {
+    return null
+  }
+  const byLimitId = plainRecord(root.rateLimitsByLimitId)
+  const coreByLimitId = plainRecord(byLimitId?.codex)
+  if (isCoreCodexRateLimitBucket(coreByLimitId)) {
+    return coreByLimitId
+  }
+  const direct = plainRecord(root.rateLimits)
+  return isCoreCodexRateLimitBucket(direct) ? direct : null
+}
+
+export function codexAccountRateLimitNotifications<
+  T extends {
+    onAccountRateLimits?: ((params: unknown) => void) | undefined
+    onNotification?: (method: string, params: unknown) => void
+  }
+>(
+  handlers: T
+): Omit<T, 'onNotification'> & { onNotification?: (method: string, params: unknown) => void } {
+  const report = handlers.onAccountRateLimits
+  if (!report) {
+    return handlers
+  }
+  return {
+    ...handlers,
+    onNotification(method: string, params: unknown) {
+      if (method === CODEX_ACCOUNT_RATE_LIMITS_UPDATED) {
+        report(params)
+      }
+      handlers.onNotification?.(method, params)
+    }
+  }
 }
 
 type MappableCodexRateWindowSnapshot = CodexRateWindowSnapshot & { usedPercent: number }

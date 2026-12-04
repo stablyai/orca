@@ -11,6 +11,16 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 
 type SwitchBackupRead = { ids: readonly string[]; isCurrent: () => boolean; signal?: AbortSignal }
 
+function pruneStaleIds(
+  store: { keys: () => Iterable<string>; delete: (id: string) => unknown },
+  currentIds: Set<string>,
+  keep?: Set<string>
+): void {
+  Array.from(store.keys())
+    .filter((id) => !currentIds.has(id) && !keep?.has(id))
+    .forEach((id) => store.delete(id))
+}
+
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   protected abstract claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>>
 
@@ -18,6 +28,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     claude: new Map<string, number>(),
     codex: new Map<string, number>()
   }
+  private readonly evictedCodexAccountGenerations = new Map<string, number>()
 
   async fetchInactiveClaudeAccountsOnOpen(
     nativeChatPreview = false,
@@ -29,10 +40,11 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         (nativeChatPreview
           ? this.providerUsageGate.getPolicy('claude', false, true) !== 'disabled'
           : this.isProviderUsageEnabled('claude')))
-    if (!isEnabled() || this.inactiveClaudeFetchInFlight) {
-      return
-    }
-    if (!request && Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+    if (
+      !isEnabled() ||
+      this.inactiveClaudeFetchInFlight ||
+      (!request && Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS)
+    ) {
       return
     }
     this.pruneInactiveClaudeState()
@@ -133,16 +145,15 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   }
 
   async fetchInactiveCodexAccountsOnOpen(request?: SwitchBackupRead): Promise<void> {
-    if (!request && !this.isProviderUsageEnabled('codex')) {
-      return
-    }
-    if (!request && Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+    if (
+      this.inactiveCodexFetchInFlight ||
+      (!request &&
+        (!this.isProviderUsageEnabled('codex') ||
+          Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS))
+    ) {
       return
     }
     this.pruneInactiveCodexState()
-    if (this.inactiveCodexFetchInFlight) {
-      return
-    }
     const roster = this.inactiveCodexAccountsResolver?.() ?? []
     const accounts = request
       ? pickSwitchBackups(
@@ -238,6 +249,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       if (isCancelled()) {
         return
       }
+      const before = this.inactiveCodexCache.get(account.id) ?? null
+      const startedAt = Date.now()
+      const evictedGen = this.evictedCodexAccountGenerations.get(account.id) ?? 0
       // Read the managed home directly; do not materialize credentials in the shared runtime.
       const fresh = await fetchCodexRateLimits({
         codexHomePath: home.managedHomePath,
@@ -246,17 +260,20 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         networkProxySettings: this.networkProxySettingsResolver?.(),
         signal
       })
-      if (isCancelled()) {
+      if (
+        isCancelled() ||
+        (this.evictedCodexAccountGenerations.get(account.id) ?? 0) !== evictedGen
+      ) {
         return
       }
       if (!this.isCurrentInactiveCodexAccount(account.id)) {
         this.inactiveCodexCache.delete(account.id)
         return
       }
-      const cached = this.inactiveCodexCache.get(account.id) ?? null
-      const applied = this.applyStalePolicy(fresh, cached)
+      const current = this.inactiveCodexCache.get(account.id) ?? null
+      const applied = this.resolveCodexFetchApply(fresh, before, current, startedAt)
       this.inactiveCodexCache.set(account.id, applied)
-      if (applied !== cached) {
+      if (applied !== current) {
         this.inactiveReadingApplied('codex', account.id, applied, forSwitch)
       }
     } catch {
@@ -277,39 +294,22 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   }
 
   protected pruneInactiveClaudeState(): void {
-    const currentIds = new Set(
-      (this.inactiveClaudeAccountsResolver?.() ?? []).map((account) => account.id)
-    )
-    for (const accountId of this.inactiveClaudeCache.keys()) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveClaudeCache.delete(accountId)
-      }
-    }
-    for (const accountId of this.inactiveClaudeFetching) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveClaudeFetching.delete(accountId)
-      }
-    }
+    const ids = new Set((this.inactiveClaudeAccountsResolver?.() ?? []).map((a) => a.id))
+    pruneStaleIds(this.inactiveClaudeCache, ids)
+    pruneStaleIds(this.inactiveClaudeFetching, ids)
   }
 
   protected pruneInactiveCodexState(): void {
-    const currentIds = new Set(
-      (this.inactiveCodexAccountsResolver?.() ?? []).map((account) => account.id)
-    )
-    for (const accountId of this.inactiveCodexCache.keys()) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveCodexCache.delete(accountId)
-      }
-    }
-    for (const accountId of this.inactiveCodexFetching) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveCodexFetching.delete(accountId)
-      }
-    }
+    const ids = new Set((this.inactiveCodexAccountsResolver?.() ?? []).map((a) => a.id))
+    pruneStaleIds(this.inactiveCodexCache, ids)
+    pruneStaleIds(this.inactiveCodexFetching, ids)
+    pruneStaleIds(this.evictedCodexAccountGenerations, ids, this.inactiveCodexFetching)
   }
 
   evictInactiveCodexCache(accountId: string): void {
-    // Clear one account without invalidating sibling fetches/results.
+    // Fence in-flight previews for this account without invalidating sibling fetches/results.
+    const next = (this.evictedCodexAccountGenerations.get(accountId) ?? 0) + 1
+    this.evictedCodexAccountGenerations.set(accountId, next)
     this.inactiveCodexCache.delete(accountId)
     this.inactiveCodexFetching.delete(accountId)
     this.pushToRenderer()

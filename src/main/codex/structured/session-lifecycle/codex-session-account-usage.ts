@@ -23,7 +23,7 @@ const COLD_USAGE_TIMEOUT_MS = 30_000
 
 async function readUsage(
   request: CodexAppServerRpc['request']
-): Promise<Omit<CodexAccountUsageRead, 'live'>> {
+): Promise<Omit<CodexAccountUsageRead, 'live'> & { rawLimits: unknown }> {
   const accountReply = await request('account/read', {}, { timeoutMs: USAGE_RPC_TIMEOUT_MS })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Codex's account/read response owns the account envelope.
   const { account } = (accountReply ?? {}) as Pick<CodexAccountUsageRead, 'account'>
@@ -32,14 +32,19 @@ async function readUsage(
   }
   const limits = await request('account/rateLimits/read', {}, { timeoutMs: USAGE_RPC_TIMEOUT_MS })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the existing mapper reads Codex's optional rate-limit response fields.
-  return { account, rateLimits: mapCodexRpcRateLimits((limits ?? {}) as RpcRateLimitsResponse) }
+  return {
+    account,
+    rateLimits: mapCodexRpcRateLimits((limits ?? {}) as RpcRateLimitsResponse),
+    rawLimits: limits
+  }
 }
 
 /** A chat running on `record.accountHome` reads on its own connection; otherwise that home is read
  *  through a short-lived app-server launched as the chat is, without resuming the thread. */
 export function readCodexSessionAccountUsage(
   sessions: Map<string, CodexSession>,
-  readInvocation: () => CodexProviderInvocationDeps | undefined
+  readInvocation: () => CodexProviderInvocationDeps | undefined,
+  now: () => number = Date.now
 ): NonNullable<StructuredAgentSessionAdapter['readAccountUsage']> {
   return async (record, signal) => {
     const codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
@@ -52,9 +57,11 @@ export function readCodexSessionAccountUsage(
       normalizeRuntimePathForComparison(live.codexHome) ===
         normalizeRuntimePathForComparison(codexHome)
     ) {
-      const usage = await readUsage((method, params, options) =>
+      const observedAt = now()
+      const { rawLimits, ...usage } = await readUsage((method, params, options) =>
         connection.request(method, params, options)
       )
+      live.reportAccountRateLimits?.({ payload: rawLimits, observedAt })
       return { ...usage, live: true }
     }
     const invocation = readInvocation()
@@ -67,7 +74,10 @@ export function readCodexSessionAccountUsage(
         record,
         invocation,
         { timeoutMs: COLD_USAGE_TIMEOUT_MS, signal },
-        (rpc) => readUsage(rpc.request)
+        async (rpc) => {
+          const { rawLimits: _raw, ...usage } = await readUsage(rpc.request)
+          return usage
+        }
       )
     })
   }

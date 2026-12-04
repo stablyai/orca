@@ -238,6 +238,7 @@ export class CodexAccountSelection {
   private adoptManagedHomeIdentities(): void {
     const settings = this.dependencies.store.getSettings()
     let changed = false
+    const adoptedIds: string[] = []
     const accounts = settings.codexManagedAccounts.map((account) => {
       // WSL homes are read over UNC, which can block when the distro is stopped.
       if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
@@ -256,6 +257,7 @@ export class CodexAccountSelection {
         '[codex-accounts] Managed home holds a different Codex login; updating its label'
       )
       changed = true
+      adoptedIds.push(account.id)
       return {
         ...account,
         email: identity.email,
@@ -267,6 +269,13 @@ export class CodexAccountSelection {
     })
     if (changed) {
       this.dependencies.store.updateSettings({ codexManagedAccounts: accounts })
+      const activeHostId = normalizeCodexRuntimeSelection(settings).host
+      for (const accountId of adoptedIds) {
+        this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
+      }
+      if (activeHostId !== null && adoptedIds.includes(activeHostId)) {
+        this.startQuotaRefresh(undefined, { runtime: 'host', wslDistro: null })
+      }
     }
   }
 

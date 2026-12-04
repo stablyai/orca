@@ -23,11 +23,18 @@ import {
   type LiveUsageAccountResolver,
   type LiveUsageProvider
 } from '../../providers/accounts/provider-live-usage-accounts'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import {
+  mergeCodexFetchAlongsideLive,
+  mergeCodexLiveUsage,
+  type CodexFieldObservedAt
+} from '../providers/codex/codex-live-usage-merge'
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
 export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
+  private readonly codexFieldObservedAt = new WeakMap<ProviderRateLimits, CodexFieldObservedAt>()
   protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
 
   ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
@@ -206,6 +213,71 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       cacheId,
       !slot
     )
+  }
+
+  protected acceptLiveCodexRateLimits(event: unknown, slot: LiveUsageAccount, home: string): void {
+    if (
+      this.publicationStopped ||
+      (slot.selectedOnHost && this.codexFetchTarget.runtime !== 'host')
+    ) {
+      return
+    }
+    const cacheId = slot.selectedOnHost
+      ? null
+      : (slot.account.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.codex)
+    const cached = cacheId
+      ? this.inactiveCodexCache.get(cacheId)
+      : this.state.codex === providerDisabledUsageSnapshot('codex')
+        ? this.providerUsageGate.peekSuspendedReading('codex')
+        : this.state.codex
+    const previous = isSameUsageSlot(
+      cached?.usageMetadata?.readingAccount ?? cached?.usageMetadata?.attemptedAccount,
+      slot.account
+    )
+      ? (cached ?? null)
+      : null
+    const merged = mergeCodexLiveUsage({
+      event,
+      previous,
+      previousObserved: previous ? this.codexFieldObservedAt.get(previous) : undefined,
+      account: slot.account,
+      now: Date.now(),
+      dedupeMs: LIVE_CLAUDE_INGEST_DEDUPE_MS
+    })
+    if (!merged) {
+      return
+    }
+    if (cacheId === null) {
+      this.rememberUsageReadingAccount(
+        'codex',
+        this.codexFetchTarget,
+        home,
+        this.getCodexProvenance(this.codexFetchTarget, slot.account.accountId ? home : null)
+      )
+    }
+    this.codexFieldObservedAt.set(merged.rateLimits, merged.fieldObservedAt)
+    this.applyLiveUsage(merged.rateLimits, 'codex', cacheId)
+  }
+
+  protected resolveCodexFetchApply(
+    fresh: ProviderRateLimits,
+    before: ProviderRateLimits | null,
+    current: ProviderRateLimits | null,
+    startedAt: number
+  ): ProviderRateLimits {
+    const merged = mergeCodexFetchAlongsideLive({
+      fresh,
+      before,
+      current,
+      currentObserved: current ? this.codexFieldObservedAt.get(current) : undefined,
+      startedAt,
+      now: Date.now(),
+      applyStalePolicy: (next, prev) => this.applyStalePolicy(next, prev)
+    })
+    if (merged.fieldObservedAt) {
+      this.codexFieldObservedAt.set(merged.rateLimits, merged.fieldObservedAt)
+    }
+    return merged.rateLimits
   }
 
   private applyLiveUsage(

@@ -56,6 +56,7 @@ type CodexOpenContext = {
   deps: CodexStructuredSessionAdapterDeps
   launch: CodexStructuredLaunch
   account: AgentSessionAccountKind | undefined
+  reportAccountRateLimits?: CodexSession['reportAccountRateLimits']
   sessions: Map<string, CodexSession>
   acquisitions: CodexAcquisitionRegistry
   attempt: CodexAcquisitionAttempt
@@ -209,7 +210,6 @@ export async function openCodexStructuredSession(
         )
       : { turns: [], spawns: [] }
   current()
-  const keptTurns = kept.turns
   const serviceTier = await waitForPromiseWithSignal(
     openedCodexServiceTier(opened, () =>
       readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd)
@@ -218,11 +218,13 @@ export async function openCodexStructuredSession(
   )
   current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
+  const reportAccountRateLimits = keptRunning || rebuilt ? undefined : start.reportAccountRateLimits
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
+    ...(reportAccountRateLimits ? { reportAccountRateLimits } : {}),
     connection,
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,
@@ -236,7 +238,7 @@ export async function openCodexStructuredSession(
     },
     // A kept turn still running is Stop's to interrupt, as when it started live.
     activeTurnIds: new Set(
-      keptTurns.flatMap((turn) =>
+      kept.turns.flatMap((turn) =>
         turn.threadId === opened.threadId && turn.status === 'inProgress' ? [turn.turnId] : []
       )
     ),
@@ -269,12 +271,10 @@ export async function openCodexStructuredSession(
   }
   current()
   sessions.set(sessionId, session)
-  for (const event of attempt.window.drain()) {
-    event()
-  }
+  attempt.window.drain().forEach((event) => event())
   restateKeptCodexBackgroundWork(
     session.backgroundTasks,
-    keptTurns,
+    kept.turns,
     connection.relay?.endedWork()?.command,
     connection.relay?.openWork()?.command ?? kept.open,
     kept.spawns,

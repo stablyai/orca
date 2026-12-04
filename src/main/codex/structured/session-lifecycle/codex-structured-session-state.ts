@@ -99,6 +99,7 @@ export type CodexStructuredSessionEvent =
 export type CodexStructuredSessionAdapterDeps = {
   providerInvocation?: CodexProviderInvocationDeps
   resolveAccountKind?: (home: string) => AgentSessionAccountKind | undefined
+  bindAccountRateLimits?: (home: string) => ((event: unknown) => void) | undefined
   atRestCommands?: StructuredAgentSessionAtRestCommands
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<CodexStructuredLaunch>
   onEvent?: (event: CodexStructuredSessionEvent) => void
@@ -151,6 +152,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
+  /** Bound live-usage publisher for this fresh, verified local subscription launch. */
+  reportAccountRateLimits?: (event: unknown) => void
   connection: CodexAppServerConnection
   ended: boolean
   /** First observed child exit survives rejected settlement admission. */

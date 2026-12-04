@@ -36,6 +36,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const codexHomePath = codexHome.homePath
     const codexProvenance = this.getCodexProvenance(codexTarget, codexHomePath)
     const previousState = this.state
+    const codexStartedAt = Date.now()
 
     this.updateState({
       ...previousState,
@@ -99,7 +100,9 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     }
     this.updateState({
       ...this.state,
-      codex: shouldApplyCodex ? this.applyStalePolicy(codex, previousState.codex) : this.state.codex
+      codex: shouldApplyCodex
+        ? this.resolveCodexFetchApply(codex, previousState.codex, this.state.codex, codexStartedAt)
+        : this.state.codex
     })
   }
 
