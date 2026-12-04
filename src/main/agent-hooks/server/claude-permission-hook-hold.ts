@@ -2,11 +2,12 @@ import type { IncomingHttpHeaders } from 'node:http'
 import type { HookHttpResponse } from '../ingress/hook-http-request'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import { AGENT_TOOL_DECISION_HEADER } from '../tool-events/agent-tool-plugin-hooks'
-
-/** Sent by hook scripts that wait for, and print, Orca's answer to a Claude Code PermissionRequest. */
-export const CLAUDE_PERMISSION_REQUEST_DECISION = 'claude-permission-request-v1'
-// Why 122 s: past Claude's 2:00 auto-block, inside the script's 126 s curl and the entry's 130 s timeout.
-export const CLAUDE_PERMISSION_HOLD_BUDGET_MS = 122_000
+import {
+  CLAUDE_PERMISSION_HOLD_BUDGET_MS,
+  CLAUDE_PERMISSION_REQUEST_DECISION,
+  hookIngressNow
+} from '../ingress/hook-ingress-protocol'
+export { CLAUDE_PERMISSION_REQUEST_DECISION } from '../ingress/hook-ingress-protocol'
 
 export type ClaudePermissionVerdict = { behavior: 'allow' } | { behavior: 'deny'; message: string }
 
@@ -66,11 +67,15 @@ export function openClaudePermissionHookChannel(
     return response.end(200, claudePermissionReply(verdict), true)
   }
   // The body is read; the budget, not the slowloris cap, bounds the rest.
-  response.setTimeout(budgetMs + 5_000)
+  const remaining =
+    response.permissionDeadline === undefined
+      ? budgetMs
+      : Math.max(0, Math.min(budgetMs, response.permissionDeadline - hookIngressNow()))
+  response.setTimeout(remaining + 5_000)
   const budget = setTimeout(() => {
     void write(null)
     end('budget')
-  }, budgetMs)
+  }, remaining)
   budget.unref?.()
   response.onClose(() => {
     if (!replied) {

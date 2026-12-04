@@ -26,6 +26,7 @@ import {
 } from './hook-http-request'
 import {
   HOOK_INGRESS_REQUEST_CEILING_MS,
+  hookIngressNow,
   type HookIngressInput,
   type HookIngressOutput,
   type HookIngressStart,
@@ -43,6 +44,7 @@ type Pending = {
   request?: HookHttpRequest
   response: HookHttpResponse
   deadline: NodeJS.Timeout
+  permission: boolean
   done: (delivered: boolean) => void
   replied: boolean
 }
@@ -130,8 +132,10 @@ export function serveHookIngress(
       toolCount -= Number(entry.tool)
       const slot = pending.get(entry.id)
       if (slot?.request) {
-        // Queue time is separate from the response window granted at dispatch.
-        slot.deadline.refresh()
+        // Permission hooks have an absolute sender deadline.
+        if (!slot.permission) {
+          slot.deadline.refresh()
+        }
         const deadline = setTimeout(stalled, HOOK_INGRESS_REQUEST_CEILING_MS).unref()
         inFlight.set(entry.id, deadline)
         send({ type: 'request', id: entry.id, request: slot.request })
@@ -145,6 +149,14 @@ export function serveHookIngress(
     isCurrent: () => server.listening,
     statusGeneration: () => generation,
     async onRequest(request, response) {
+      const permissionDeadline = request.permissionDeadline
+      const permission = permissionDeadline !== undefined
+      const expiresIn = permission
+        ? permissionDeadline - hookIngressNow()
+        : HOOK_INGRESS_REQUEST_CEILING_MS
+      if (expiresIn <= 0) {
+        return await response.end(200, '{}')
+      }
       const requestId = ++id
       const delayed = inFlight.size >= MAX_IN_FLIGHT || queued.size > 0
       const key = (delayed ? snapshotKey(request) : undefined) ?? requestId
@@ -189,8 +201,9 @@ export function serveHookIngress(
         done,
         deadline: setTimeout(() => {
           done(false)
-          void response.end(503)
-        }, HOOK_INGRESS_REQUEST_CEILING_MS).unref(),
+          void (permission ? response.end(200, '{}') : response.end(503))
+        }, expiresIn).unref(),
+        permission,
         replied: false
       }
       pending.set(requestId, slot)
@@ -228,6 +241,7 @@ export function serveHookIngress(
         return
       case 'generation':
         generation = message.generation
+        send({ type: 'generationApplied', generation })
         return
       case 'diagnosticsReceived':
         clearTimeout(reportDeadline)
@@ -241,7 +255,9 @@ export function serveHookIngress(
         return
       case 'timeout': {
         const slot = pending.get(message.id)
-        slot?.deadline.refresh()
+        if (slot && !slot.permission) {
+          slot.deadline.refresh()
+        }
         slot?.response.setTimeout(message.ms)
         return
       }

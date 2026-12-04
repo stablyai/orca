@@ -47,6 +47,7 @@ export function startHostedHookIngress({
   const exited = Promise.withResolvers<void>()
   let active = true
   let listening = false
+  let generationUpdate: { generation: number; deadline: NodeJS.Timeout } | undefined
   let stopTimeout: ReturnType<typeof setTimeout> | undefined
   const bindTimeout = setTimeout(
     () => lost(new Error('Hook ingress did not bind in time')),
@@ -57,6 +58,8 @@ export function startHostedHookIngress({
     active = false
     listening = false
     clearTimeout(bindTimeout)
+    clearTimeout(generationUpdate?.deadline)
+    generationUpdate = undefined
     for (const finish of pending.values()) {
       finish(false)
     }
@@ -119,6 +122,12 @@ export function startHostedHookIngress({
       case 'failed':
         lost(new Error(message.reason))
         break
+      case 'generationApplied':
+        if (generationUpdate?.generation === message.generation) {
+          clearTimeout(generationUpdate.deadline)
+          generationUpdate = undefined
+        }
+        break
       case 'diagnostics':
         if (message.droppedTools) {
           console.warn(
@@ -139,6 +148,10 @@ export function startHostedHookIngress({
         break
       case 'request': {
         const { id, request } = message
+        const nextGeneration = generationUpdate?.generation
+        if (nextGeneration === request.statusGeneration + 1) {
+          request.statusGeneration = nextGeneration
+        }
         let replied = false
         let delivery: PromiseWithResolvers<boolean> | undefined
         const closeListeners: ((delivered: boolean) => void)[] = []
@@ -153,6 +166,7 @@ export function startHostedHookIngress({
         deadline.unref()
         pending.set(id, finish)
         const response: HookHttpResponse = {
+          permissionDeadline: request.permissionDeadline,
           async end(...args) {
             const confirm = args[2]
             if (replied || !pending.has(id)) {
@@ -174,7 +188,7 @@ export function startHostedHookIngress({
             }
           },
           setTimeout: (ms) => {
-            if (ms > 0 && pending.has(id)) {
+            if (ms > 0 && request.permissionDeadline === undefined && pending.has(id)) {
               deadline.refresh()
             }
             send({ type: 'timeout', id, ms })
@@ -198,7 +212,14 @@ export function startHostedHookIngress({
     },
     whenClosed: () => exited.promise,
     setStatusGeneration: (generation) => {
-      send({ type: 'generation', generation })
+      if (send({ type: 'generation', generation })) {
+        const deadline =
+          generationUpdate?.deadline ??
+          setTimeout(() => {
+            lost(new Error('Hook ingress did not apply the status generation'))
+          }, HOOK_INGRESS_REQUEST_CEILING_MS).unref()
+        generationUpdate = { generation, deadline }
+      }
     }
   }
 }

@@ -14,15 +14,22 @@ import {
 } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/agent-launch/startup/opencode-startup-prompt'
+import {
+  CLAUDE_PERMISSION_HOLD_BUDGET_MS,
+  CLAUDE_PERMISSION_REQUEST_DECISION,
+  hookIngressNow
+} from './hook-ingress-protocol'
 
 export type HookHttpRequest = {
   pathname: string
   headers: IncomingHttpHeaders
   body: unknown
   statusGeneration: number
+  permissionDeadline?: number
 }
 
 export type HookHttpResponse = {
+  permissionDeadline?: number
   end: (status: number, json?: string, confirm?: boolean, toolHooks?: boolean) => Promise<boolean>
   onClose: (listener: (delivered: boolean) => void) => void
   setTimeout: (ms: number) => void
@@ -53,6 +60,9 @@ export function createHookHttpServer(
       return response.end(403)
     }
     const statusGeneration = options.statusGeneration()
+    if (req.headers['x-orca-hook-decision'] === CLAUDE_PERMISSION_REQUEST_DECISION) {
+      response.permissionDeadline = hookIngressNow() + CLAUDE_PERMISSION_HOLD_BUDGET_MS
+    }
     let slowloris = false
     req.setTimeout(HOOK_REQUEST_SLOWLORIS_MS, () => {
       slowloris = true
@@ -66,7 +76,13 @@ export function createHookHttpServer(
         return await response.end(204)
       }
       return await options.onRequest(
-        { pathname, headers: req.headers, body, statusGeneration },
+        {
+          pathname,
+          headers: req.headers,
+          body,
+          statusGeneration,
+          permissionDeadline: response.permissionDeadline
+        },
         response
       )
     } catch (error) {

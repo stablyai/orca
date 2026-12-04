@@ -7,9 +7,10 @@ import { expect, it, vi } from 'vitest'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   CLAUDE_PERMISSION_HOLD_BUDGET_MS,
-  CLAUDE_PERMISSION_REQUEST_DECISION
-} from '../server/claude-permission-hook-hold'
-import type { HookIngressInput, HookIngressOutput } from './hook-ingress-protocol'
+  CLAUDE_PERMISSION_REQUEST_DECISION,
+  type HookIngressInput,
+  type HookIngressOutput
+} from './hook-ingress-protocol'
 import { serveHookIngress } from './hook-ingress-worker-server'
 
 type FixtureBody = {
@@ -21,18 +22,25 @@ type FixtureBody = {
   toolCalls?: { name: string }[]
 }
 
-function afterBodyRead(marker: string): Promise<void> {
+function afterBodiesRead(...markers: string[]): Promise<string[]> {
   const channel = 'http.server.request.start'
-  const complete = Promise.withResolvers<void>()
+  const pending = new Set(markers)
+  const received: string[] = []
+  const complete = Promise.withResolvers<string[]>()
   const signal = AbortSignal.timeout(2_000)
   const observe = (message: unknown) => {
-    if (
-      isRecord(message) &&
-      message.request instanceof IncomingMessage &&
-      message.request.headers['x-fixture-order'] === marker
-    ) {
-      // Let the listener's read promise finish admitting the body before the test continues.
-      message.request.once('end', () => setImmediate(complete.resolve))
+    if (isRecord(message) && message.request instanceof IncomingMessage) {
+      const marker = message.request.headers['x-fixture-order']
+      if (typeof marker === 'string' && pending.has(marker)) {
+        message.request.once('end', () => {
+          received.push(marker)
+          pending.delete(marker)
+          if (pending.size === 0) {
+            // Continue after the listener's read promise has admitted the final body.
+            setImmediate(() => complete.resolve(received))
+          }
+        })
+      }
     }
   }
   subscribe(channel, observe)
@@ -130,16 +138,31 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
       open.push(post({ hook_event_name: 'UserPromptSubmit' }))
       await arrived
     }
-    const tools = Array.from({ length: 20 }, (_, index) => {
+    const toolMarkers = Array.from({ length: 20 }, (_, index) => `tool-${index}`)
+    const toolsReceived = afterBodiesRead(...toolMarkers)
+    const tools = toolMarkers.map((marker, index) => {
+      const headers = { 'x-fixture-order': marker }
       if (index < 9) {
-        return post({ payload: { toolCalls: [{ name: 'Bash' }] } }, '/hook/copilot')
+        return post({ payload: { toolCalls: [{ name: 'Bash' }] } }, '/hook/copilot', headers)
       }
       return post({ toolCalls: [{ name: 'Bash' }] }, '/hook/copilot', {
+        ...headers,
         'x-orca-pane-key': 'pane'
       })
     })
     open.push(...tools)
-    await expect(Promise.race(tools)).resolves.toMatchObject({ status: 503 })
+    expect((await toolsReceived).sort()).toEqual([...toolMarkers].sort())
+    const blockedAgents = ['agent-a', 'agent-b', 'agent-c']
+    const decisionsReceived = afterBodiesRead(...blockedAgents)
+    // Each managed sender waits for its answer before starting another decision.
+    const decisions = blockedAgents.map((agent) =>
+      post({ hook_event_name: 'PreToolUse', tool_name: 'Bash' }, '/hook/claude', {
+        'x-orca-hook-decision': 'claude-pre-tool-use-v1',
+        'x-fixture-order': agent
+      })
+    )
+    open.push(...decisions)
+    expect((await decisionsReceived).sort()).toEqual(blockedAgents)
     const status = (revision: string) =>
       post(
         {
@@ -149,7 +172,7 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
         '/statusline/claude',
         { 'x-fixture-order': revision }
       )
-    const oldAdmitted = afterBodyRead('old')
+    const oldAdmitted = afterBodiesRead('old')
     const old = status('old')
     open.push(old)
     await oldAdmitted
@@ -162,6 +185,14 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
     requests.forEach(({ id }) => acknowledge(id))
     const replies = await Promise.all(open)
     expect(replies.filter((reply) => reply.status === 503)).toHaveLength(12)
+    expect((await Promise.all(decisions)).map(({ status }) => status)).toEqual([204, 204, 204])
+    expect(
+      requests
+        .flatMap(({ request }) =>
+          request.headers['x-orca-hook-decision'] ? [request.headers['x-fixture-order']] : []
+        )
+        .sort()
+    ).toEqual(blockedAgents)
     await vi.waitFor(() => expect(droppedTools).toBe(12))
     const snapshots = requests.filter(({ request }) => request.pathname === '/statusline/claude')
     expect(snapshots.map(({ request }) => request.body)).toEqual([
@@ -182,8 +213,8 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
   }
 })
 
-it('keeps the full permission reply window after waiting for relay credit', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+it('answers a permission hook before the sender deadline even after waiting for credit', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const { port1, port2 } = new MessageChannel()
   const send = (message: HookIngressInput) => port1.postMessage(message)
   const next = async (): Promise<HookIngressOutput> => {
@@ -194,7 +225,8 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
   }
   const listening = next()
   const server = serveHookIngress(port2, { token: 'test', generation: 0 })
-  const open: Promise<number | undefined>[] = []
+  type Reply = { status: number | undefined; body: string }
+  const open: Promise<Reply>[] = []
   const abort = new AbortController()
   try {
     const ready = await listening
@@ -202,7 +234,7 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
       throw new Error('Hook worker did not bind')
     }
     const post = (permission: boolean) =>
-      new Promise<number | undefined>((resolve, reject) => {
+      new Promise<Reply>((resolve, reject) => {
         const req = request(
           {
             host: '127.0.0.1',
@@ -223,9 +255,13 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
             signal: abort.signal
           },
           (response) => {
-            response.once('end', () => resolve(response.statusCode))
+            let body = ''
+            response.setEncoding('utf8')
+            response.on('data', (chunk: string) => {
+              body += chunk
+            })
+            response.once('end', () => resolve({ status: response.statusCode, body }))
             response.once('error', reject)
-            response.resume()
           }
         )
         req.once('error', reject)
@@ -245,7 +281,7 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
       }
       occupied.push(event.id)
     }
-    const admitted = afterBodyRead('permission')
+    const admitted = afterBodiesRead('permission')
     const permission = post(true)
     open.push(permission)
     await admitted
@@ -261,9 +297,10 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
     }
     send({ type: 'handled', id: event.id })
     await Promise.all(open.slice(0, -1))
-    vi.advanceTimersByTime(CLAUDE_PERMISSION_HOLD_BUDGET_MS)
-    send({ type: 'reply', id: event.id, args: [200, '{}', true] })
-    await expect(permission).resolves.toBe(200)
+    const expired = next()
+    vi.advanceTimersByTime(CLAUDE_PERMISSION_HOLD_BUDGET_MS - 10_000)
+    expect(await expired).toEqual({ type: 'closed', id: event.id, delivered: false })
+    await expect(permission).resolves.toEqual({ status: 200, body: '{}' })
   } finally {
     const settled = Promise.allSettled(open)
     abort.abort()
