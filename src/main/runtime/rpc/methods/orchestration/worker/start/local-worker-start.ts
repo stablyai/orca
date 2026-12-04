@@ -37,7 +37,7 @@ import {
   closeFailedSetupOnceRetryReady,
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
-import { requireWorkerAuthority } from './placement/worker-placement-topology'
+import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
@@ -239,22 +239,16 @@ export async function startLocalWorker(args: {
     const handle = terminalHandle
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
-    // A hand-over from the background wait gets a fresh delivery budget; one in time keeps the shared one.
-    const bindTerminal = (): void => {
-      if (retained) {
-        return retained.assertStarting(started.dispatch.id)
-      }
-      const terminalAuthority = authority ?? requireWorkerAuthority(runtime, handle)
-      db.prepareStartingWorkerAuthority({
-        dispatchId: started.dispatch.id,
-        handle,
-        ...terminalAuthority,
-        worktreeId: placement.worktree.id,
-        effects,
-        setupState: setupReceipt.state,
-        terminalOwnership: external ? 'external' : 'created',
-        sleptProcessIncarnation: sleptIncarnation
-      })
+    const bindTerminal = createWorkerTerminalBinder({
+      runtime,
+      setupStage,
+      authority,
+      external,
+      sleptProcessIncarnation: sleptIncarnation,
+      retained
+    })
+    if (placement.startupPromptCarried) {
+      bindTerminal()
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
       bindTerminal()
@@ -277,6 +271,7 @@ export async function startLocalWorker(args: {
         requestId: orchestrationMutation?.requestId ?? started.dispatch.id,
         agent: agent ?? null,
         launchedAgent: external || workerChat ? null : (agent ?? null),
+        ...(placement.startupPromptCarried ? { startupPromptCarried: true } : {}),
         setupReceipt,
         launchReceipt: placement.launch,
         mode,
@@ -291,6 +286,7 @@ export async function startLocalWorker(args: {
       runtime,
       structuredSession,
       workerChat: Boolean(workerChat),
+      ...(placement.startupPromptCarried ? { startupPromptCarried: true } : {}),
       setupStage,
       readiness,
       timeoutMs,
