@@ -202,6 +202,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     }
     if (
       !this.respawnFn ||
+      this.respawnAdoptionClosed ||
       !this.runtimeDir ||
       !this.packagedAppVersion ||
       this.activeSessionIds.size > 0 ||
@@ -229,23 +230,26 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       tokenPath: this.tokenPath,
       protocolVersion: this.protocolVersion,
       currentVersion: packagedAppVersion,
-      ensureConnected: () => this.ensureConnected(),
+      ensureConnected: (deadline) => this.ensureConnected(deadline),
       hasLiveSessions: () => this.activeSessionIds.size > 0
     })
-    if (retirement === 'preserved') {
+    if (
+      retirement === 'preserved' ||
+      this.respawnAdoptionClosed ||
+      this.activeSessionIds.size > 0 ||
+      (retirement === 'unverifiable' && this.client.isConnected())
+    ) {
       return
     }
     if (retirement === 'retiring') {
       this.fanoutSyntheticExits(-1)
     }
-    if (!this.respawnPromise) {
-      this.respawnPromise = this.doRespawn(
-        '[daemon] Rechecking ownership after a stale terminal host retirement request',
-        'stale_bundle'
-      ).finally(() => {
-        this.respawnPromise = null
-      })
-    }
+    this.respawnPromise ??= this.doRespawn(
+      '[daemon] Rechecking ownership after a stale terminal host retirement request',
+      'stale_bundle'
+    ).finally(() => {
+      this.respawnPromise = null
+    })
     await this.respawnPromise
   }
 

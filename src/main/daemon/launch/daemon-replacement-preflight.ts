@@ -20,7 +20,10 @@ import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attr
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import { probeSocketConnect } from '../endpoint/publication/daemon-endpoint-probe'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
@@ -73,12 +76,12 @@ async function retireStaleBundle(
   try {
     return await preserveDaemon()
   } catch (error) {
-    // A lost retirement reply or concurrent clean exit can remove both artifacts before reconnect.
+    // A clean exit leaves the socket name for the next publisher to replace after its own probe.
     const missingPidRecord = await lstat(getDaemonPidPath(runtimeDir)).then(
       () => false,
       (failure: NodeJS.ErrnoException) => failure.code === 'ENOENT'
     )
-    if (missingPidRecord && (await probeSocketConnect(socketPath)) === 'missing') {
+    if (missingPidRecord && endpointIsProvenDead(await probeSocketConnect(socketPath))) {
       return null
     }
     throw new DaemonEndpointOwnershipError('Stale terminal daemon could not be safely replaced', {

@@ -1,4 +1,5 @@
 import { DaemonClient } from '../../transport/client/daemon-client'
+import { noteStaleBundleSessionExit } from '../../launch/daemon-bundle-staleness'
 import { DaemonPtyInputClosedIncarnations } from './daemon-pty-input-closed-incarnations'
 import { DaemonPtyInventoryObservation } from './daemon-pty-inventory-observation'
 import { createDaemonAuditEligibilityTracker } from '../../observability/daemon-audit-eligibility-event'
@@ -180,6 +181,7 @@ export abstract class DaemonPtyRuntimeState {
     if (!this.ptyInventory.retire(sessionId, expectedIncarnationId)) {
       return
     }
+    noteStaleBundleSessionExit(this.client, sessionId)
     this.activeSessionIds.delete(sessionId)
     this.inputClosedIncarnations.delete(sessionId)
     this.clearSessionAwaitingDaemonRecovery(sessionId)
