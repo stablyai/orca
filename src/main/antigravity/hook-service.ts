@@ -42,8 +42,6 @@ import {
 import { refreshAntigravityHookEntries } from './hook-entry-refresh'
 import { installAntigravityHooksRemote } from './remote-hook-install'
 
-export { getConfigPath as getAntigravityHookConfigPath }
-
 function getConfigPath(): string {
   return join(homedir(), '.gemini', 'config', 'hooks.json')
 }

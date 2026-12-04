@@ -37,8 +37,6 @@ function getCopilotHome(): string {
   return fromEnv ? fromEnv : join(homedir(), '.copilot')
 }
 
-export { getConfigPath as getCopilotHookConfigPath }
-
 function getConfigPath(): string {
   return join(getCopilotHome(), 'hooks', 'orca.json')
 }

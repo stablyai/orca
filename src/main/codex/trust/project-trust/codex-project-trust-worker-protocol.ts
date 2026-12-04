@@ -3,8 +3,6 @@ import type {
   CodexHookPassWorkerResult
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookStatusTarget } from '../../hooks/reconciliation/codex-hook-status'
-import type { AgentHookFootprint } from '../../../agent-hooks/installation/agent-hook-footprint-file'
-import type { LocalAgentHookAccountPaths } from '../../../agent-hooks/installation/local-agent-hook-footprint'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -24,7 +22,6 @@ export type CodexProjectTrustWorkerRequest =
   | ({ id: number; kind: 'hookPass' } & CodexHookPassWorkerRequest)
   | { id: number; kind: 'hookStatus'; target: CodexHookStatusTarget }
   | { id: number; kind: 'agentHookStatuses'; agents: AgentHookTarget[] }
-  | { id: number; kind: 'agentHookFootprint'; paths: LocalAgentHookAccountPaths }
 
 export type CodexProjectTrustWorkerFailure = { name: string; message: string; code?: string }
 
@@ -36,6 +33,5 @@ export type CodexProjectTrustWorkerResponse =
       hookPass?: CodexHookPassWorkerResult
       hookStatus?: AgentHookInstallStatus
       hookStatuses?: AgentHookInstallStatus[]
-      hookFootprint?: AgentHookFootprint
     }
   | { id: number; ok: false; error: CodexProjectTrustWorkerFailure }
