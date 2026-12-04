@@ -354,6 +354,7 @@ export function AccountsPane({
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
         owner={accountOwner}
         accountSwitchingEnabled={accountOrder !== undefined}
+        reorderEnabled={automaticSwitching?.enabled === true}
         target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
         label={accountRuntimeSentenceLabel}
         ownerPlatform={accountOwnerPlatform}
