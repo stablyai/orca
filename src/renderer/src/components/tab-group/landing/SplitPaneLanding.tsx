@@ -303,7 +303,7 @@ export function SplitPaneLanding({
         </div>
       </div>
       {onClosePane ? (
-        <div className="order-1 flex h-6 shrink-0 items-center justify-end">
+        <div className="order-1 flex h-6 shrink-0 items-center justify-end pr-0.5">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
