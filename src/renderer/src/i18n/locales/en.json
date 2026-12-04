@@ -28815,7 +28815,7 @@
       "error": "Check the connection method and access rules, then confirm this app is available for this bot.",
       "expired": "Pairing expired. Disconnect and pair again.",
       "hostError": "Could not read the bot’s host.",
-      "line": "Direct messages and group @mentions with your Feishu bot",
+      "line": "Direct messages and group @mentions",
       "listening": "Listening for DMs from you and allowlisted members. Images and files are accepted only in your DM.",
       "loading": "Checking the host…",
       "noProfiles": "No Feishu profile available",
