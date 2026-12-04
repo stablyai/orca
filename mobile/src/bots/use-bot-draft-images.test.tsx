@@ -10,6 +10,7 @@ import {
   subscribeMobileNativeChatDraftInputs
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { MobileImageCountError } from '../files/attachments/mobile-agent-image-fit'
+import type * as MobileAgentImageFit from '../files/attachments/mobile-agent-image-fit'
 import type {
   MediaPicker,
   PickedMobileImage
@@ -41,7 +42,7 @@ vi.mock('../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
 vi.mock('../files/attachments/mobile-agent-image-fit', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../files/attachments/mobile-agent-image-fit')>()),
+  ...(await importOriginal<typeof MobileAgentImageFit>()),
   fitMobileAgentImages: fitMobileAgentImagesMock
 }))
 vi.mock('../files/attachments/mobile-agent-session-attachment-upload', () => ({

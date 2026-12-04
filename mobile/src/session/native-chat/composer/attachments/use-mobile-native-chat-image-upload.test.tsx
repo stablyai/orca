@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
 import { saveMobileClipboardImageAsTempFile } from '../../../../files/attachments/mobile-clipboard-image'
+import type * as MobileAgentImageFit from '../../../../files/attachments/mobile-agent-image-fit'
 import type { PickedMobileImage } from '../../../../platform/media-picking/media-picker-contract'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
@@ -44,9 +45,7 @@ vi.mock('../../../../files/attachments/mobile-clipboard-image', () => ({
   saveMobileClipboardImageAsTempFile: vi.fn()
 }))
 vi.mock('../../../../files/attachments/mobile-agent-image-fit', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('../../../../files/attachments/mobile-agent-image-fit')
-  >()),
+  ...(await importOriginal<typeof MobileAgentImageFit>()),
   fitMobileAgentImages: fitMobileAgentImagesMock
 }))
 
