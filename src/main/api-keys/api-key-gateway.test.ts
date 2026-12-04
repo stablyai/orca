@@ -26,6 +26,7 @@ const noValueIn = (text: string) => Object.values(VALUES).filter((value) => text
 let clock = 1_000
 const gateways: ApiKeyGateway[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const gateway of gateways.splice(0)) {
     gateway.close()
   }
@@ -273,6 +274,14 @@ describe('the gateway listener', () => {
         headers: { 'x-echo': value, 'content-type': 'application/json' }
       })
     })
+
+  it('stops a listener still starting when the gateway closes, and starts afresh after', async () => {
+    const gateway = gatewayFor(setup().deps)
+    const starting = gateway.origin()
+    gateway.close()
+    await expect(starting).rejects.toThrow()
+    expect(await gateway.origin()).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+  })
 
   it("puts the real key in the key's header in place of the program's, and scrubs it from the answer", async () => {
     const fake = setup()
