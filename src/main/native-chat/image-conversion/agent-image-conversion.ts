@@ -14,6 +14,7 @@ import { detectImageFileExtension } from '../../../shared/file-content/image-fil
 import type { AgentImageConversionResult } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { shellInertFileName } from '../../window/clipboard/clipboard-image-temp-file'
 import { nativeChatPasteFolder } from '../paste-files/native-chat-paste-files'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import { WorkerThreadRequestQueue } from '../../worker-threads/worker-thread-request-queue'
 import {
@@ -28,7 +29,11 @@ const CONVERSION_TIMEOUT_MS = 60_000
 // A 32-megapixel TIFF is about 128 MB uncompressed; HEIC photos are a few MB.
 const MAX_SOURCE_BYTES = 256 * 1024 * 1024
 
-class UnsupportedConversion extends Error {}
+class ConversionRefused extends Error {
+  constructor(readonly reason: 'unsupported' | 'pages') {
+    super(reason)
+  }
+}
 
 /** sips renders a truncated HEIC as a black image and exits 0, so require every top-level box to fit. */
 export async function assertIsoMediaBoxesComplete(filePath: string, size: number): Promise<void> {
@@ -49,6 +54,25 @@ export async function assertIsoMediaBoxesComplete(filePath: string, size: number
       }
       offset += length
     }
+  } finally {
+    await file.close()
+  }
+}
+
+/** A TIFF whose first directory links to another holds more pages than one JPEG can carry. */
+async function tiffHasSeveralPages(filePath: string): Promise<boolean> {
+  const file = await open(filePath, 'r')
+  try {
+    const header = Buffer.alloc(8)
+    await file.read(header, 0, 8, 0)
+    const little = header.toString('latin1', 0, 2) === 'II'
+    const first = little ? header.readUInt32LE(4) : header.readUInt32BE(4)
+    const count = Buffer.alloc(2)
+    await file.read(count, 0, 2, first)
+    const entries = little ? count.readUInt16LE(0) : count.readUInt16BE(0)
+    const next = Buffer.alloc(4)
+    const { bytesRead } = await file.read(next, 0, 4, first + 2 + entries * 12)
+    return bytesRead === 4 && (little ? next.readUInt32LE(0) : next.readUInt32BE(0)) !== 0
   } finally {
     await file.close()
   }
@@ -136,12 +160,27 @@ async function readSignature(filePath: string): Promise<Buffer> {
   }
 }
 
-/** A JPEG copy in the chat paste folder, named after the source, so drafts can bring it back. */
-export async function convertImageForAgent(
+// One conversion at a time across every intake: each is a full-image decode.
+let conversions: Promise<unknown> = Promise.resolve()
+
+/** A JPEG copy named after the source: in the paste folder for a local draft, else in OS temp. */
+export function convertImageForAgent(
   sourcePath: string,
+  forLocalDraft: boolean,
   platform: NodeJS.Platform = process.platform
 ): Promise<AgentImageConversionResult> {
-  const folder = path.join(nativeChatPasteFolder(), `orca-paste-${randomUUID()}`)
+  const run = conversions.then(() => convertOne(sourcePath, forLocalDraft, platform))
+  conversions = run.catch(() => {})
+  return run
+}
+
+async function convertOne(
+  sourcePath: string,
+  forLocalDraft: boolean,
+  platform: NodeJS.Platform
+): Promise<AgentImageConversionResult> {
+  const root = forLocalDraft ? nativeChatPasteFolder() : getAppEnvironment().getPath('temp')
+  const folder = path.join(root, `orca-paste-${randomUUID()}`)
   try {
     const { size, isFile } = await stat(sourcePath).then((s) => ({
       size: s.size,
@@ -158,11 +197,14 @@ export async function convertImageForAgent(
     await mkdir(folder, { recursive: true })
     if (kind === 'heic' || kind === 'heif') {
       if (platform !== 'darwin') {
-        throw new UnsupportedConversion()
+        throw new ConversionRefused('unsupported')
       }
       await assertIsoMediaBoxesComplete(sourcePath, size)
       await convertWithSips(sourcePath, outputPath)
     } else if (kind === 'tiff') {
+      if (await tiffHasSeveralPages(sourcePath)) {
+        throw new ConversionRefused('pages')
+      }
       await (platform === 'darwin'
         ? convertWithSips(sourcePath, outputPath)
         : convertTiffInWorker(sourcePath, outputPath))
@@ -175,8 +217,8 @@ export async function convertImageForAgent(
     return { ok: true, path: outputPath }
   } catch (error) {
     await rm(folder, { recursive: true, force: true }).catch(() => {})
-    if (error instanceof UnsupportedConversion) {
-      return { ok: false, reason: 'unsupported' }
+    if (error instanceof ConversionRefused) {
+      return { ok: false, reason: error.reason }
     }
     console.warn('[chat-images] Image conversion failed:', error)
     return { ok: false, reason: 'failed' }

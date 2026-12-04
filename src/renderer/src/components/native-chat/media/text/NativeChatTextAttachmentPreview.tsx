@@ -60,7 +60,11 @@ async function exportTextAttachment({
     } else {
       await saveNativeChatAttachment(
         path.split(/[\\/]/).at(-1) || 'attachment.txt',
-        source.bytes(),
+        (async function* () {
+          for await (const bytes of source.bytes()) {
+            yield btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
+          }
+        })(),
         () => source.assertCurrent()
       )
     }

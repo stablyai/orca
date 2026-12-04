@@ -1,15 +1,16 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { base64Bytes } from './native-chat-attachment-file-read'
 
 /** Save dialog on desktop, a download in the web client; `assertCurrent` throws once the preview closed. */
 export async function saveNativeChatAttachment(
   name: string,
-  chunks: AsyncIterable<Uint8Array>,
+  base64Chunks: AsyncIterable<string>,
   assertCurrent: () => void = () => {}
 ): Promise<void> {
   if (isWebClientLocation()) {
     const parts: Uint8Array<ArrayBuffer>[] = []
-    for await (const bytes of chunks) {
-      parts.push(new Uint8Array(bytes))
+    for await (const chunk of base64Chunks) {
+      parts.push(base64Bytes(chunk))
     }
     assertCurrent()
     const url = URL.createObjectURL(new Blob(parts))
@@ -29,15 +30,14 @@ export async function saveNativeChatAttachment(
   }
   let finished = false
   try {
-    for await (const bytes of chunks) {
+    for await (const contentBase64 of base64Chunks) {
       assertCurrent()
-      if (!bytes.length) {
-        continue
+      if (contentBase64) {
+        await window.api.fs.appendDownloadedFileChunk({
+          transferId: output.transferId,
+          contentBase64
+        })
       }
-      await window.api.fs.appendDownloadedFileChunk({
-        transferId: output.transferId,
-        contentBase64: btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
-      })
     }
     assertCurrent()
     await window.api.fs.finishDownloadedFile({ transferId: output.transferId })

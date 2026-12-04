@@ -29,7 +29,8 @@ export function BotItemCommentFiles({
           path,
           t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
         )
-        const fallback = openAttachment && isChatAttachmentStorePath(path) ? openAttachment : null
+        const fallback =
+          openAttachment && isChatAttachmentStorePath(path) ? openAttachment.open : null
         const href = createNativeChatFileHref(path, 'literal')
         return (
           <a

@@ -172,14 +172,25 @@ export function useNativeChatExternalAttachments({
       }
       const claimedPaths = new Set<string>()
       const run = async (picked: NativeChatReservedAttachment[]): Promise<void> => {
-        const { converted, notice } = await convertNativeChatAgentImages(picked)
-        await dispatch(converted)
-        // After the attach, whose own notices would replace it.
-        if (notice) {
+        // A local draft keeps its JPEG to bring back; an upload's copy only has to outlive the upload.
+        const { converted, notice } = await convertNativeChatAgentImages(
+          picked,
+          owner.kind === 'local'
+        )
+        let noticed = false
+        await dispatch(converted, (next) => {
+          noticed ||= next !== null
+          setNotice(next)
+        })
+        // Last, since attaching clears notices; an attach failure's own notice wins.
+        if (notice && !noticed) {
           setNotice(notice)
         }
       }
-      const dispatch = async (reserved: NativeChatReservedAttachment[]): Promise<void> => {
+      const dispatch = async (
+        reserved: NativeChatReservedAttachment[],
+        setNotice: (notice: string | null) => void
+      ): Promise<void> => {
         if (owner.kind === 'runtime-session') {
           await attachNativeChatSessionAttachmentPaths({
             pending: reserved,

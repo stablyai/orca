@@ -1,6 +1,5 @@
 import { useContext } from 'react'
 import { NativeChatAttachmentOpener } from '../../media/text/NativeChatTextAttachments'
-import { isAbsoluteChatPath } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
   useNativeChatPastedTextScope,
   useNativeChatPastedTextState
@@ -28,8 +27,8 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   const open = useContext(NativeChatAttachmentOpener)
   const scope = useNativeChatPastedTextScope()
   const live = pasteId ? nativeChatPastedTextOperations.get(pasteId) : undefined
-  // Attached files are absolute paths on the chat's host; an unsaved paste opens from memory.
-  const canOpen = open && (live?.scopeKey === scope || isAbsoluteChatPath(path))
+  // An unsaved paste opens from memory.
+  const canOpen = open && (live?.scopeKey === scope || open.canOpen(path))
   const unsaved = state === 'unsaved'
   const pasted = unsaved || Boolean(pasteId) || isNativeChatPastedTextPath(path)
   const label = unsaved
@@ -59,7 +58,7 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
           type="button"
           className="inline max-w-full cursor-pointer text-left"
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => open(path, live?.scopeKey === scope ? live.text : undefined)}
+          onClick={() => open.open(path, live?.scopeKey === scope ? live.text : undefined)}
         >
           {pill}
         </button>

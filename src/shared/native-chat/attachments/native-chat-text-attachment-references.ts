@@ -66,13 +66,19 @@ export function chatTextAttachmentName(path: string, pastedText = 'Pasted text')
   return /^orca-paste-.*\.txt$/.test(name) ? pastedText : name
 }
 
-/** Every file a message attaches, of any type: an `@` reference to an absolute path, stored or local. */
+/** Every file a message attaches, of any type: an `@` reference to an absolute file path, outside code. */
 export function nativeChatAttachmentPaths(text: string): string[] {
+  // Code quotes `@/alias` imports; blank it so those aren't taken for files.
+  const prose = text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, (code) => ' '.repeat(code.length))
   return [
     ...new Set(
-      nativeChatTextAttachmentParts(text, true, isAbsoluteChatPath).flatMap((part) =>
-        part.path ? [part.path] : []
-      )
+      nativeChatTextAttachmentParts(
+        prose,
+        true,
+        (path) =>
+          isChatAttachmentStorePath(path) ||
+          (isAbsoluteChatPath(path) && /\.[a-z0-9]{1,10}$/i.test(path))
+      ).flatMap((part) => (part.path ? [part.path] : []))
     )
   ]
 }

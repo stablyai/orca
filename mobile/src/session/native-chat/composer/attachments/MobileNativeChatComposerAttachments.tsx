@@ -74,60 +74,52 @@ export function MobileNativeChatComposerAttachments({
       style={styles.strip}
       contentContainerStyle={styles.stripContent}
     >
-      {images.map((image, index) => (
-        <View key={image.id} style={styles.thumb}>
-          {isRenderableImageUri(image.previewUri) ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('chat.composerAttachments.viewImage', 'View image')}
-              onPress={() =>
-                openImage({
-                  uri: image.previewUri,
-                  label:
-                    image.path.split(/[\\/]/).at(-1) ||
-                    t('chat.composerAttachments.attachedImage', 'Attached image')
-                })
-              }
-            >
-              <Image
-                source={{ uri: image.previewUri }}
-                style={styles.thumbImage}
-                resizeMode="cover"
+      {images.map((image, index) => {
+        const label =
+          image.path.split(/[\\/]/).at(-1) ||
+          t('chat.composerAttachments.attachedImage', 'Attached image')
+        return (
+          <View key={image.id} style={styles.thumb}>
+            {isRenderableImageUri(image.previewUri) ? (
+              <Pressable
+                disabled={!openImage}
+                accessibilityRole={openImage ? 'button' : 'image'}
+                accessibilityLabel={label}
+                onPress={() => openImage?.({ uri: image.previewUri, label })}
+              >
+                <Image
+                  source={{ uri: image.previewUri }}
+                  style={styles.thumbImage}
+                  resizeMode="cover"
+                />
+              </Pressable>
+            ) : (
+              <View style={styles.fileIcon} accessible accessibilityLabel={label}>
+                <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
+              </View>
+            )}
+            {image.path ? null : (
+              <View
+                style={styles.uploading}
+                accessibilityLabel={t('chat.composerAttachments.uploadingImage', 'Uploading image')}
+              >
+                <ActivityIndicator size="small" color={colors.onAccent} />
+              </View>
+            )}
+            {numbered ? (
+              <View style={styles.number}>
+                <Text style={styles.numberText}>{index + 1}</Text>
+              </View>
+            ) : null}
+            {onRemoveImage ? (
+              <RemoveBadge
+                label={t('chat.composerAttachments.removeImage', 'Remove image')}
+                onPress={() => onRemoveImage(image.id)}
               />
-            </Pressable>
-          ) : (
-            <View
-              style={styles.fileIcon}
-              accessible
-              accessibilityLabel={
-                image.path.split(/[\\/]/).at(-1) ||
-                t('chat.composerAttachments.attachedImage', 'Attached image')
-              }
-            >
-              <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
-            </View>
-          )}
-          {image.path ? null : (
-            <View
-              style={styles.uploading}
-              accessibilityLabel={t('chat.composerAttachments.uploadingImage', 'Uploading image')}
-            >
-              <ActivityIndicator size="small" color={colors.onAccent} />
-            </View>
-          )}
-          {numbered ? (
-            <View style={styles.number}>
-              <Text style={styles.numberText}>{index + 1}</Text>
-            </View>
-          ) : null}
-          {onRemoveImage ? (
-            <RemoveBadge
-              label={t('chat.composerAttachments.removeImage', 'Remove image')}
-              onPress={() => onRemoveImage(image.id)}
-            />
-          ) : null}
-        </View>
-      ))}
+            ) : null}
+          </View>
+        )
+      })}
       {files.map((file) => (
         <View key={file.id} style={styles.fileCard}>
           <View style={styles.fileIcon}>

@@ -29,7 +29,7 @@ export function isAgentConvertibleImagePath(path: string): boolean {
   return AGENT_CONVERTIBLE_IMAGE_EXTENSIONS.has(filePreviewExtension(path))
 }
 
-/** `unsupported`: this platform has no decoder for the format (HEIC off macOS). */
+/** `unsupported`: no decoder on this platform (HEIC off macOS); `pages`: a multi-page TIFF. */
 export type AgentImageConversionResult =
   | { ok: true; path: string }
-  | { ok: false; reason: 'unsupported' | 'failed' }
+  | { ok: false; reason: 'unsupported' | 'pages' | 'failed' }

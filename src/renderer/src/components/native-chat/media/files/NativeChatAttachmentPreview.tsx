@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -10,59 +10,65 @@ import {
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { CsvViewer, ImageViewer, MediaViewer } from '@/components/editor/editor-lazy-views'
-import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
 import { formatBytesOneDecimal } from '../../../../../../shared/text/format-bytes'
 import { filePreviewForPath } from '../../../../../../shared/file-preview/file-preview-kind'
 import {
   nativeChatAttachmentPreviewKind,
   type NativeChatAttachmentPreviewKind
 } from '../../../../../../shared/native-chat/attachments/native-chat-attachment-preview-kind'
-import {
-  chatTextAttachmentName,
-  isChatAttachmentStorePath
-} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { chatTextAttachmentName } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { nativeChatFileType } from '../../files/NativeChatFileCard'
 import { NativeChatTextAttachmentPreview } from '../text/NativeChatTextAttachmentPreview'
 import {
-  NativeChatAttachmentTooLargeError,
-  nativeChatAttachmentBytes,
-  readNativeChatAttachmentFile,
-  type NativeChatAttachmentFile
+  base64Bytes,
+  readStoredAttachment,
+  storedAttachmentRanges
 } from './native-chat-attachment-file-read'
 import { saveNativeChatAttachment } from './native-chat-attachment-save'
+
+// The editor pages CSVs past this size; a larger one opens as paged text instead of a grid.
+const CSV_GRID_MAX_BYTES = 1024 * 1024
+// Whole base64 characters of 256 KiB, the size of one store range.
+const SAVE_CHUNK_CHARS = (256 * 1024 * 4) / 3
 
 type Props = {
   path: string
   /** A live paste's text, which may not be saved anywhere yet. */
   text?: string
-  context: RuntimeFileOperationArgs | null
+  target: RuntimeClientTarget | null
   onClose: () => void
 }
 
-/** Opens an attachment in the viewer its type has: text, table, PDF, image, audio, video, or none. */
-export function NativeChatAttachmentPreview({ path, text, context, onClose }: Props) {
+/** A stored attachment in the viewer its type has: text, table, PDF, image, audio, video, or none. */
+export function NativeChatAttachmentPreview({ path, text, target, onClose }: Props) {
   const kind = nativeChatAttachmentPreviewKind(path)
-  // Stored text pages through its own reader; a file elsewhere is read whole like any other kind.
-  if (text !== undefined || (kind === 'text' && isChatAttachmentStorePath(path))) {
+  const [csvAsText, setCsvAsText] = useState(false)
+  if (text !== undefined || kind === 'text' || csvAsText) {
     return (
-      <NativeChatTextAttachmentPreview
-        path={path}
-        text={text}
-        target={context?.target ?? null}
-        onClose={onClose}
-      />
+      <NativeChatTextAttachmentPreview path={path} text={text} target={target} onClose={onClose} />
     )
   }
-  return <FilePreviewDialog path={path} kind={kind} context={context} onClose={onClose} />
+  return (
+    <FilePreviewDialog
+      path={path}
+      kind={kind}
+      target={target}
+      onClose={onClose}
+      onTooLarge={kind === 'csv' ? () => setCsvAsText(true) : undefined}
+    />
+  )
 }
 
 type LoadState =
   | { status: 'loading'; bytes: number; total: number }
-  | { status: 'ready'; file: NativeChatAttachmentFile }
+  | { status: 'ready'; base64: string; size: number; mediaUrl: string | null; csv: string | null }
   | { status: 'error'; message: string }
 
 function loadErrorMessage(error: unknown, t: Translate): string {
-  return error instanceof NativeChatAttachmentTooLargeError
+  return error instanceof AttachmentOverSizeLimitError
     ? t('components.native-chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
     : error instanceof Error && error.message
       ? error.message
@@ -72,96 +78,115 @@ function loadErrorMessage(error: unknown, t: Translate): string {
 function FilePreviewDialog({
   path,
   kind,
-  context,
-  onClose
+  target,
+  onClose,
+  onTooLarge
 }: {
   path: string
   kind: NativeChatAttachmentPreviewKind
-  context: RuntimeFileOperationArgs | null
+  target: RuntimeClientTarget | null
   onClose: () => void
+  onTooLarge?: () => void
 }) {
   const t = useTranslate()
   const name = chatTextAttachmentName(path)
+  const mimeType = filePreviewForPath(path)?.mimeType
   // A file with no viewer loads only when saved.
   const viewable = kind !== 'none'
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<LoadState>({ status: 'loading', bytes: 0, total: 0 })
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  // A new context object for the same owner must not restart a read.
-  const contextKey = JSON.stringify(context)
-  const latest = useRef({ context, t })
-  latest.current = { context, t }
+  // Closing the dialog cancels its reads, a Save's included.
+  const closed = useRef(new AbortController())
+  useEffect(() => () => closed.current.abort(), [])
+  const latest = useRef({ t, onTooLarge })
+  latest.current = { t, onTooLarge }
+  const targetKey = JSON.stringify(target)
   useEffect(() => {
-    const { context, t } = latest.current
     if (!viewable) {
       return
     }
     const controller = new AbortController()
+    let mediaUrl: string | null = null
     setState({ status: 'loading', bytes: 0, total: 0 })
-    if (!context) {
-      setState({
-        status: 'error',
-        message: t(
-          'components.native-chat.attachmentPreview.hostUnavailable',
-          'The attachment host is unavailable. Reconnect and retry.'
-        )
-      })
-      return
-    }
-    readNativeChatAttachmentFile(path, context, controller.signal, (bytes, total) => {
-      if (!controller.signal.aborted) {
-        setState({ status: 'loading', bytes, total })
+    readStoredAttachment(
+      path,
+      target,
+      kind === 'csv' ? CSV_GRID_MAX_BYTES : AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+      controller.signal,
+      (bytes, total) => !controller.signal.aborted && setState({ status: 'loading', bytes, total })
+    ).then(
+      ({ base64, size }) => {
+        if (controller.signal.aborted) {
+          return
+        }
+        // Players need a URL; it lives exactly as long as this read's result.
+        mediaUrl =
+          kind === 'audio' || kind === 'video'
+            ? URL.createObjectURL(new Blob([base64Bytes(base64)], { type: mimeType }))
+            : null
+        const csv = kind === 'csv' ? new TextDecoder().decode(base64Bytes(base64)) : null
+        setState({ status: 'ready', base64, size, mediaUrl, csv })
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+        if (error instanceof AttachmentOverSizeLimitError && latest.current.onTooLarge) {
+          latest.current.onTooLarge()
+          return
+        }
+        setState({ status: 'error', message: loadErrorMessage(error, latest.current.t) })
       }
-    }).then(
-      (file) => !controller.signal.aborted && setState({ status: 'ready', file }),
-      (error: unknown) =>
-        !controller.signal.aborted &&
-        setState({ status: 'error', message: loadErrorMessage(error, t) })
     )
-    return () => controller.abort()
-  }, [attempt, contextKey, path, viewable])
+    return () => {
+      controller.abort()
+      if (mediaUrl) {
+        URL.revokeObjectURL(mediaUrl)
+      }
+    }
+    // targetKey stands for target: a new object for the same owner must not restart a read.
+  }, [attempt, kind, mimeType, path, targetKey, viewable])
 
-  const file = state.status === 'ready' ? state.file : null
+  const loaded = state.status === 'ready' ? state : null
   const save = async (): Promise<void> => {
     setSaveError('')
     setSaving(true)
+    const signal = closed.current.signal
     try {
-      let loaded = file
-      if (!loaded) {
-        if (!context) {
-          throw new Error(
-            t(
-              'components.native-chat.attachmentPreview.hostUnavailable',
-              'The attachment host is unavailable. Reconnect and retry.'
-            )
-          )
-        }
-        loaded = await readNativeChatAttachmentFile(
-          path,
-          context,
-          new AbortController().signal,
-          () => {}
-        )
-      }
-      const bytes =
-        loaded.kind === 'url'
-          ? new Uint8Array(await (await fetch(loaded.url)).arrayBuffer())
-          : nativeChatAttachmentBytes(loaded)
       await saveNativeChatAttachment(
         name,
-        (async function* () {
-          yield bytes
-        })()
+        loaded
+          ? (async function* () {
+              for (let at = 0; at < loaded.base64.length; at += SAVE_CHUNK_CHARS) {
+                yield loaded.base64.slice(at, at + SAVE_CHUNK_CHARS)
+              }
+            })()
+          : (async function* () {
+              for await (const range of storedAttachmentRanges(
+                path,
+                target,
+                AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+                signal
+              )) {
+                yield range.base64
+              }
+            })(),
+        () => signal.throwIfAborted()
       )
     } catch (error) {
-      setSaveError(loadErrorMessage(error, t))
+      if (!signal.aborted) {
+        setSaveError(loadErrorMessage(error, t))
+      }
     } finally {
-      setSaving(false)
+      if (!signal.aborted) {
+        setSaving(false)
+      }
     }
   }
 
-  const size = file?.size ?? (state.status === 'loading' ? state.total : 0)
+  const size = loaded?.size ?? (state.status === 'loading' ? state.total : 0)
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl">
@@ -203,9 +228,20 @@ function FilePreviewDialog({
                 {t('common.retry', 'Retry')}
               </Button>
             </PreviewMessage>
-          ) : file ? (
+          ) : loaded ? (
             <Suspense fallback={<PreviewLoading />}>
-              <AttachmentViewer path={path} kind={kind} file={file} />
+              {loaded.csv !== null ? (
+                <CsvViewer content={loaded.csv} filePath={path} />
+              ) : loaded.mediaUrl && mimeType ? (
+                <MediaViewer src={loaded.mediaUrl} mimeType={mimeType} filePath={path} />
+              ) : (
+                <ImageViewer
+                  content={loaded.base64}
+                  byteSize={loaded.size}
+                  filePath={path}
+                  mimeType={mimeType}
+                />
+              )}
             </Suspense>
           ) : (
             <PreviewLoading
@@ -247,55 +283,5 @@ function PreviewLoading({ progress }: { progress?: string }) {
         {progress ? ` ${progress}` : ''}
       </span>
     </PreviewMessage>
-  )
-}
-
-function AttachmentViewer({
-  path,
-  kind,
-  file
-}: {
-  path: string
-  kind: NativeChatAttachmentPreviewKind
-  file: NativeChatAttachmentFile
-}) {
-  const mimeType = filePreviewForPath(path)?.mimeType
-  // Media plays from a URL: the host's range-read one, or a blob of the bytes read here.
-  const blobUrl = useMemo(
-    () =>
-      (kind === 'audio' || kind === 'video') && file.kind === 'base64'
-        ? URL.createObjectURL(new Blob([nativeChatAttachmentBytes(file)], { type: mimeType }))
-        : null,
-    [file, kind, mimeType]
-  )
-  useEffect(() => () => (blobUrl ? URL.revokeObjectURL(blobUrl) : undefined), [blobUrl])
-  const text =
-    file.kind === 'text'
-      ? file.text
-      : file.kind === 'base64' && (kind === 'csv' || kind === 'text')
-        ? new TextDecoder().decode(nativeChatAttachmentBytes(file))
-        : ''
-  if (kind === 'image' || kind === 'pdf') {
-    return (
-      <ImageViewer
-        content={file.kind === 'base64' ? file.base64 : ''}
-        src={file.kind === 'url' ? file.url : undefined}
-        byteSize={file.size}
-        filePath={path}
-        mimeType={mimeType}
-      />
-    )
-  }
-  if (kind === 'audio' || kind === 'video') {
-    const src = file.kind === 'url' ? file.url : blobUrl
-    return src && mimeType ? <MediaViewer src={src} mimeType={mimeType} filePath={path} /> : null
-  }
-  if (kind === 'csv') {
-    return <CsvViewer content={text} filePath={path} />
-  }
-  return (
-    <pre className="scrollbar-sleek min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-foreground">
-      {text}
-    </pre>
   )
 }

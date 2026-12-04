@@ -21,9 +21,12 @@ import {
   createMobileChatAttachmentReader,
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR
 } from './mobile-chat-attachment-read'
-import { readAttachmentBase64InRanges } from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
+import {
+  attachmentBase64Ranges,
+  AttachmentOverSizeLimitError
+} from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
+import { assertRasterImagePreviewWithinLimits } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
-import { attachmentTextChunkSchema } from '../../../../src/shared/attachment-text/attachment-text-source'
 import { filePreviewForPath } from '../../../../src/shared/file-preview/file-preview-kind'
 import {
   nativeChatAttachmentPreviewKind,
@@ -84,46 +87,59 @@ function MobileChatAttachmentFilePreview({
     const controller = new AbortController()
     const sink = createMobileMediaSink(path, mimeType)
     setState({ status: 'loading', bytes: 0, total: 0 })
-    let loaded = 0
-    void readAttachmentBase64InRanges(
-      async (request) => {
-        const chunk = attachmentTextChunkSchema.parse(await read(request, controller.signal))
-        if (request.length > 1) {
-          loaded += chunk.bytesRead
-          if (!controller.signal.aborted) {
-            setState({ status: 'loading', bytes: loaded, total: chunk.size })
-          }
+    void (async () => {
+      const images: Uint8Array[] = []
+      let size = 0
+      // Each range is decoded and handed on as it arrives; no whole-file base64 is ever held.
+      for await (const range of attachmentBase64Ranges(
+        (request) => read(request, controller.signal),
+        path,
+        AGENT_SESSION_ATTACHMENT_MAX_BYTES
+      )) {
+        const bytes = decodeCanonicalBase64Bytes(range.base64)
+        if (!bytes) {
+          throw new Error('Unreadable attachment reply. Try again.')
         }
-        return chunk
-      },
-      path,
-      AGENT_SESSION_ATTACHMENT_MAX_BYTES
+        sink.append(bytes)
+        if (kind === 'image') {
+          images.push(bytes)
+        }
+        size = range.size
+        if (!controller.signal.aborted) {
+          setState({ status: 'loading', bytes: range.offset, total: range.size })
+        }
+      }
+      // An image's header must pass the preview pixel limit before the phone decodes it.
+      if (kind === 'image') {
+        const whole = new Uint8Array(size)
+        let at = 0
+        for (const bytes of images) {
+          whole.set(bytes, at)
+          at += bytes.length
+        }
+        assertRasterImagePreviewWithinLimits(whole, mimeType)
+      }
+      return size
+    })().then(
+      (size) =>
+        !controller.signal.aborted && setState({ status: 'ready', uri: sink.finish(), size }),
+      (error: unknown) =>
+        !controller.signal.aborted &&
+        setState({
+          status: 'error',
+          error:
+            error instanceof AttachmentOverSizeLimitError
+              ? new Error(
+                  t('chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
+                )
+              : error
+        })
     )
-      .then(
-        (base64) => {
-          if (controller.signal.aborted) {
-            return
-          }
-          if (base64 === null) {
-            throw new Error(
-              t('chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
-            )
-          }
-          const bytes = decodeCanonicalBase64Bytes(base64)
-          if (!bytes) {
-            throw new Error('Unreadable attachment reply. Try again.')
-          }
-          sink.append(bytes)
-          setState({ status: 'ready', uri: sink.finish(), size: loaded })
-        },
-        (error: unknown) => !controller.signal.aborted && setState({ status: 'error', error })
-      )
-      .catch((error: unknown) => !controller.signal.aborted && setState({ status: 'error', error }))
     return () => {
       controller.abort()
       sink.dispose()
     }
-  }, [attempt, mimeType, path, read, t, viewable])
+  }, [attempt, kind, mimeType, path, read, t, viewable])
 
   const size = state.status === 'ready' ? state.size : state.status === 'loading' ? state.total : 0
   const type = (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? 'file').toUpperCase()

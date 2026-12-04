@@ -196,7 +196,11 @@ export type FilesystemApi = {
       wakeWslDistro?: boolean
     }) => Promise<{ size: number; isDirectory: boolean; mtime: number }>
     /** A JPEG copy of a local HEIC/HEIF/TIFF the user attached, for chats and agents. */
-    convertImageForAgent: (args: { filePath: string }) => Promise<AgentImageConversionResult>
+    convertImageForAgent: (args: {
+      filePath: string
+      /** Kept where drafts bring pastes back; otherwise in OS temp, for an upload to read once. */
+      forLocalDraft: boolean
+    }) => Promise<AgentImageConversionResult>
     /** Local only: the first or deepest symlink below `rootPath` on the way to `path`, or null (the root watch can't see past one). */
     findSymlinkBelowRoot: (args: {
       rootPath: string

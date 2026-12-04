@@ -47,7 +47,11 @@ function fitRgbaOnWhite(
 
 /** First page of a TIFF as a JPEG no longer than the agent image edge; never upscaled. */
 export function tiffToJpeg(bytes: Uint8Array): Uint8Array {
-  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  // A whole-file read owns its buffer; copy only a view into a shared one.
+  const buffer =
+    bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+      ? bytes.buffer
+      : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
   const [page] = UTIF.decode(buffer as ArrayBuffer)
   const width = Number(page?.t256?.[0])
   const height = Number(page?.t257?.[0])
