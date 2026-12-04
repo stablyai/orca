@@ -25,6 +25,8 @@ export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
 
 type ListRowProps = {
   title: string
+  /** Title clamp. One line unless a caller needs more, or wrapTitle lets it run on. */
+  titleLines?: number
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
   /** A long title loses its middle; 'email' keeps the name before "@", which tells same-domain accounts apart. */
@@ -95,6 +97,7 @@ type ListRowProps = {
 /** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
 export function ListRow({
   title,
+  titleLines = 1,
   wrapTitle = false,
   titleEllipsis,
   subtitle,
@@ -153,7 +156,7 @@ export function ListRow({
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
-        <Text style={titleStyle} numberOfLines={wrapTitle ? undefined : 1}>
+        <Text style={titleStyle} numberOfLines={wrapTitle ? undefined : titleLines}>
           {titlePrefix !== undefined ? (
             <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
           ) : null}

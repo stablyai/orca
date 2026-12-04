@@ -19,6 +19,11 @@ import { WorkspaceDeleteConfirmSheet } from './workspace-actions/workspace-delet
 import { useWorkspaceRowMenuActions } from './workspace-actions/use-workspace-row-menu-actions'
 import { useWorkspaceHandToBot } from './workspace-actions/use-workspace-hand-to-bot'
 import { useBottomDrawerFollowUp } from '../components/bottom-drawer/use-bottom-drawer-follow-up'
+import { SidebarSessionActionSheet } from './SidebarSessionActionSheet'
+import { closeHostSidebarSession } from './sidebar-session-close'
+import { clearClosedSidebarSession } from './sidebar-session-action'
+import { WorkspaceSessionJumpList } from './WorkspaceSessionJumpList'
+import { useSharedNow } from '../hooks/use-now'
 import type { HostScreenController } from './use-host-screen-controller'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
@@ -39,6 +44,7 @@ function workspaceSubjectLine(row: Worktree): string {
 export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const now = useSharedNow(30_000)
   const insets = useSafeAreaInsets()
   // A workspace on a server the computer reaches: its refusal names that server.
   const deleteHostId = controller.actions.deleteFailure?.item.hostId
@@ -172,13 +178,23 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
               }
             >
               {actionTarget ? (
-                <WorkspaceDetailsSheet
-                  row={actionTarget}
-                  onOpenLink={(url) => {
-                    openExternalLink(url)
-                    state.setActionTarget(null)
-                  }}
-                />
+                <>
+                  <WorkspaceDetailsSheet
+                    row={actionTarget}
+                    onOpenLink={(url) => {
+                      openExternalLink(url)
+                      state.setActionTarget(null)
+                    }}
+                  />
+                  <WorkspaceSessionJumpList
+                    agents={actionTarget.agents}
+                    now={now}
+                    onJump={(paneKey) => {
+                      actions.openWorktreeSession(actionTarget, paneKey)
+                      state.setActionTarget(null)
+                    }}
+                  />
+                </>
               ) : null}
             </ActionSheetContent>
           )}
@@ -219,6 +235,39 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         />
       </BottomDrawerModalHost>
 
+      <SidebarSessionActionSheet
+        session={state.sessionAction ?? null}
+        onDismiss={() => state.setSessionAction(null)}
+        onOpen={(session) => {
+          actions.openWorktreeSession(session.worktree, session.paneKey)
+          state.setSessionAction(null)
+        }}
+        onCloseSession={(session) => {
+          state.setSessionAction(null)
+          void closeHostSidebarSession(
+            client,
+            hostCapabilities,
+            session.worktree,
+            session.paneKey
+          ).then((outcome) => {
+            if (outcome === 'closed') {
+              clearClosedSidebarSession(session)
+              return
+            }
+            state.setActionError(
+              outcome === 'missing'
+                ? t(
+                    'hostScreen.hostScreenOverlays.closeSessionMissing',
+                    'This session is no longer open.'
+                  )
+                : t(
+                    'hostScreen.hostScreenOverlays.closeSessionFailed',
+                    'This session could not be closed.'
+                  )
+            )
+          })
+        }}
+      />
       <HostUpdateToast
         visible={actions.deleteFailure?.hostUpdate === true}
         {...(deleteServerName ? { serverName: deleteServerName } : {})}
