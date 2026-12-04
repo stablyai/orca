@@ -29,6 +29,7 @@ import {
   botGroupRoomKey,
   parseGroupRouteExecutionHost
 } from './bot-group-room-host'
+import { botGroupMainThreadId } from '../../../src/shared/bots/bot-group'
 import { hostBotsKey } from './host-bots-read'
 
 export function MobileBotGroupChat() {
@@ -105,9 +106,8 @@ export function MobileBotGroupChat() {
     subscribeKeptHomeComputers,
     () => keptHomeComputers().get(params.hostId)?.kept ?? null
   )
-  const keptName = kept?.groupsByKey[computerKey]?.find(
-    (group) => group.id === params.groupId
-  )?.name
+  const keptGroup = kept?.groupsByKey[computerKey]?.find((group) => group.id === params.groupId)
+  const keptName = keptGroup?.name
   const keptServerLabel = executionHost
     ? kept?.answers.find((entry) => entry.key === computerKey)?.serverLabel
     : undefined
@@ -143,7 +143,9 @@ export function MobileBotGroupChat() {
         connected={connected}
         outage={outage}
         place={place}
-        initialThreadId={params.threadId}
+        initialThreadId={
+          params.threadId ?? (keptGroup ? botGroupMainThreadId(keptGroup) : undefined)
+        }
         hostName={hostName}
         visible={focused}
       />

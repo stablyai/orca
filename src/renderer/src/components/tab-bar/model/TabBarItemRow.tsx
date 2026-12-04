@@ -33,11 +33,15 @@ import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-h
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
+import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
-import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
+import { setBotGroupMainRoom } from '@/lib/bot-group-room-main'
+import {
+  botGroupMainChatErrorMessage,
+  botGroupRenameErrorMessage
+} from '../../bots/bot-presentation'
 import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
@@ -138,7 +142,8 @@ function TabBarItemRow({
       item.type === 'agent-session' &&
       isBotSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
   )
-  const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
+  const roomInfo = useBotGroupTabInfo(item.type === 'room' ? item.data.entityId : null)
+  const roomMembers = roomInfo.members
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
   const roomUnread = useAppStore(
     (s) =>
@@ -269,6 +274,15 @@ function TabBarItemRow({
     )
   }
   if (effectiveItem.type === 'room') {
+    const memberNames =
+      roomMembers.length > 0 ? roomMembers.map((member) => member.name).join(', ') : null
+    const roomDetail = roomInfo.isMainChat
+      ? memberNames
+        ? t('bots.groups.mainChatDetailWithMembers', 'Main chat · {{members}}', {
+            members: memberNames
+          })
+        : t('bots.groups.mainChatDetail', 'Main chat: opens when clicking this group.')
+      : (memberNames ?? undefined)
     return (
       <SortableTab
         {...sortableTabProps}
@@ -292,10 +306,20 @@ function TabBarItemRow({
             effectiveItem.data.customLabel ?? effectiveItem.data.label
           ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
         }}
-        identityIcon={<BotGroupTabIcon members={roomMembers} />}
-        identityDetail={
-          roomMembers.length > 0 ? roomMembers.map((member) => member.name).join(', ') : undefined
+        groupMainChat={
+          roomInfo.hasGroup
+            ? {
+                isMain: roomInfo.isMainChat,
+                onSetMain: () => {
+                  setBotGroupMainRoom(effectiveItem.data.entityId).catch((error: unknown) =>
+                    toast.error(botGroupMainChatErrorMessage(error))
+                  )
+                }
+              }
+            : undefined
         }
+        identityIcon={<BotGroupTabIcon members={roomMembers} />}
+        identityDetail={roomDetail}
         unread={roomUnread}
       />
     )

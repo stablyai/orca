@@ -80,6 +80,7 @@ export default function SortableTab({
   sizing = 'terminal',
   canPin = true,
   isBotHome = false,
+  groupMainChat,
   canContinueInTerminal = true,
   identityIcon,
   identityDetail,
@@ -187,6 +188,7 @@ export default function SortableTab({
   const slotProps = useTabStripSlotProps(tab.id, isActive, sizing)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} narrowIcon /> : displayTitle
+  const showMainAccent = isBotHome || groupMainChat?.isMain === true
   const tabRoot = (
     <div
       ref={setNodeRef}
@@ -198,6 +200,7 @@ export default function SortableTab({
       data-active={isActive ? 'true' : 'false'}
       data-agent-activity-status={activityStatus}
       data-bot-home={isBotHome ? '' : undefined}
+      data-bot-group-main={groupMainChat?.isMain ? '' : undefined}
       // The drag handle's describedby owns the description, so the names join the tab's name.
       aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
       {...attributes}
@@ -234,7 +237,7 @@ export default function SortableTab({
       }}
     >
       {isActive && <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />}
-      {isBotHome && <BotHomeTabAccent />}
+      {showMainAccent && <BotHomeTabAccent />}
       {showUnreadActivity && (
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.
         <span aria-hidden className="pointer-events-none absolute inset-0 bg-amber-500/10" />
@@ -275,7 +278,7 @@ export default function SortableTab({
         />
       ) : (
         <span
-          className={`${TAB_LABEL_WIDTH_CLASSES} mr-1 ${isBotHome ? BOT_HOME_TAB_LABEL_CLASSES : ''}`}
+          className={`${TAB_LABEL_WIDTH_CLASSES} mr-1 ${showMainAccent ? BOT_HOME_TAB_LABEL_CLASSES : ''}`}
         >
           {titleNode}
         </span>
@@ -403,6 +406,7 @@ export default function SortableTab({
             onToggleViewMode={onToggleViewMode}
             canSplitTerminal={canSplitTerminal}
             nativeChat={nativeChat}
+            groupMainChat={groupMainChat}
           />
         </React.Suspense>
       ) : null}
