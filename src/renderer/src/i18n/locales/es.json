@@ -13426,7 +13426,14 @@
           "usageLabel": "Uso",
           "usageTitle": "Créditos de IA",
           "ghMismatch": "La sesión de GitHub CLI está iniciada como @{{ghLogin}}. Se usa la caché de Copilot CLI de @{{copilotLogin}}.",
-          "staleUsage": "Último uso conocido. No se pudo actualizar ({{reason}})"
+          "staleUsage": "Último uso conocido. No se pudo actualizar ({{reason}})",
+          "signedIn": "Sesión iniciada",
+          "signedInFrom": "Sesión iniciada. Orca consulta los créditos de IA en la fuente «{{source}}».",
+          "signedInGeneric": "Sesión iniciada a través de Copilot CLI en este equipo.",
+          "signedOut": "No se encontró ninguna sesión de GitHub Copilot CLI en este equipo",
+          "source": {
+            "cliCache": "Caché de Copilot CLI"
+          }
         },
         "CursorAccountsSection": {
           "dashboardLink": "Panel de Cursor",

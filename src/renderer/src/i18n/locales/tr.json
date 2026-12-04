@@ -14231,7 +14231,14 @@
           "usageLabel": "Kullanım",
           "usageTitle": "Yapay zekâ kredileri",
           "ghMismatch": "GitHub CLI’da @{{ghLogin}} olarak oturum açık. @{{copilotLogin}} için Copilot CLI önbelleği kullanılıyor.",
-          "staleUsage": "Bilinen son kullanım. Son yenileme başarısız oldu ({{reason}})"
+          "staleUsage": "Bilinen son kullanım. Son yenileme başarısız oldu ({{reason}})",
+          "signedIn": "Oturum açık",
+          "signedInFrom": "Oturum açık. Orca, yapay zekâ kredilerini {{source}} üzerinden okur.",
+          "signedInGeneric": "Bu bilgisayarda Copilot CLI üzerinden oturum açıldı.",
+          "signedOut": "Bu bilgisayarda açık bir GitHub Copilot CLI oturumu bulunamadı",
+          "source": {
+            "cliCache": "Copilot CLI önbelleği"
+          }
         },
         "CursorAccountsSection": {
           "source": {
