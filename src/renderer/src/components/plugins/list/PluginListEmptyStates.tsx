@@ -83,14 +83,14 @@ export function PluginNoneInstalled({ onBrowse }: { onBrowse: () => void }): Rea
       title={t('auto.components.settings.PluginManager.noneInstalledTitle', 'No plugins installed')}
       action={
         <Button variant="outline" size="sm" onClick={onBrowse}>
-          {t('auto.components.settings.PluginManager.browseAll', 'Browse all plugins')}
+          {t('auto.components.settings.PluginManager.browseAll', 'Show all plugins')}
         </Button>
       }
     />
   )
 }
 
-/** The Not installed filter once every catalog plugin is installed. */
+/** The Browse filter once every catalog plugin is installed. */
 export function PluginAllInstalled({
   onShowInstalled
 }: {

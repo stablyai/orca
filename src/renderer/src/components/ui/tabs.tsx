@@ -33,6 +33,7 @@ const tabsListVariants = cva(
       size: {
         default: 'group-data-[orientation=horizontal]/tabs:h-9',
         // Compact 32px track below 380px container width; wraps cleanly if labels still overflow.
+        // Requires an ancestor @container (provided by the plugin list section); without one the compact query does not apply and the default layout stays.
         responsive:
           'max-w-full flex-wrap justify-start min-h-9 group-data-[orientation=horizontal]/tabs:h-auto @max-[380px]:min-h-8',
         sm: 'group-data-[orientation=horizontal]/tabs:h-7',
