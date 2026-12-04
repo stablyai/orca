@@ -129,6 +129,70 @@ fn send_reply(
     let _ = wire::write_json_frame(&mut *guard, &reply);
 }
 
+fn finish_in_flight_dispose(
+    sessions: &Arc<Mutex<HashMap<u32, Arc<PtySession>>>>,
+    lock: &Mutex<SpawnPoolState>,
+    cvar: &Condvar,
+    out: &Arc<Mutex<BufWriter<Stdout>>>,
+    pty_id: u32,
+    session_to_remove: Option<&Arc<PtySession>>,
+    spawn_error_reply: Option<(Option<u64>, String)>,
+) {
+    if let Some((spawn_id, err)) = spawn_error_reply {
+        send_reply(out, spawn_id, Err(err));
+    }
+    loop {
+        let dispose_ids = {
+            let mut map = sessions.lock().unwrap_or_else(|e| e.into_inner());
+            let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(session) = session_to_remove {
+                if map.get(&pty_id).is_some_and(|s| Arc::ptr_eq(s, session)) {
+                    map.remove(&pty_id);
+                }
+            }
+            let pending = pool
+                .in_flight
+                .get_mut(&pty_id)
+                .map(|f| std::mem::take(&mut f.dispose_reply_ids))
+                .unwrap_or_default();
+            if pending.is_empty() {
+                pool.in_flight.remove(&pty_id);
+                cvar.notify_all();
+                return;
+            }
+            pending
+        };
+        for dispose_id in dispose_ids {
+            send_reply(out, dispose_id, Ok(serde_json::json!({})));
+        }
+    }
+}
+
+fn close_and_drain_spawn_pool(spawn_pool: &Arc<(Mutex<SpawnPoolState>, Condvar)>) {
+    let (lock, cvar) = &**spawn_pool;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+    pool.closed = true;
+    pool.queue.clear();
+    pool.in_flight.retain(|_, flight| !flight.queued);
+    for flight in pool.in_flight.values_mut() {
+        flight.cancelled = true;
+    }
+    cvar.notify_all();
+    // Wait briefly for in-flight workers to finish cancelling/disposing their spawns and
+    // scheduling any Unix SIGKILL escalations before drain_pending_dispose_escalations runs.
+    while !pool.in_flight.is_empty() {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        let (next, _) = cvar
+            .wait_timeout(pool, remaining)
+            .unwrap_or_else(|e| e.into_inner());
+        pool = next;
+    }
+}
+
 fn dispose_all_sessions(sessions: &Arc<Mutex<HashMap<u32, Arc<PtySession>>>>) {
     let all: Vec<Arc<PtySession>> = {
         let mut map = sessions.lock().unwrap_or_else(|e| e.into_inner());
@@ -176,11 +240,16 @@ fn main() {
         })
     };
 
-    let on_exit_cleanup: Arc<dyn Fn(u32) + Send + Sync> = {
+    let on_exit_cleanup: Arc<dyn Fn(u32, usize) + Send + Sync> = {
         let sessions_ref = Arc::clone(&sessions);
-        Arc::new(move |pty_id: u32| {
+        Arc::new(move |pty_id: u32, session_ptr: usize| {
             let mut map = sessions_ref.lock().unwrap_or_else(|e| e.into_inner());
-            map.remove(&pty_id);
+            if map
+                .get(&pty_id)
+                .is_some_and(|s| Arc::as_ptr(s) as usize == session_ptr)
+            {
+                map.remove(&pty_id);
+            }
         })
     };
 
@@ -263,6 +332,7 @@ fn main() {
                                 }
                                 Err(err) => {
                                     let flight = pool.in_flight.remove(&pty_id).unwrap_or_default();
+                                    cvar.notify_all();
                                     SpawnCommit::Failed {
                                         err,
                                         dispose_ids: flight.dispose_reply_ids,
@@ -277,17 +347,15 @@ fn main() {
                             if let Some((pending_io, session)) = maybe_spawned {
                                 session.dispose_cancelled_spawn(pending_io);
                             }
-                            let dispose_ids = {
-                                let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
-                                pool.in_flight
-                                    .remove(&pty_id)
-                                    .map(|f| f.dispose_reply_ids)
-                                    .unwrap_or_default()
-                            };
-                            send_reply(&out_ref, id, Err("spawn cancelled".to_string()));
-                            for dispose_id in dispose_ids {
-                                send_reply(&out_ref, dispose_id, Ok(serde_json::json!({})));
-                            }
+                            finish_in_flight_dispose(
+                                &sessions_ref,
+                                lock,
+                                cvar,
+                                &out_ref,
+                                pty_id,
+                                None,
+                                Some((id, "spawn cancelled".to_string())),
+                            );
                         }
                         SpawnCommit::Published {
                             pending_io,
@@ -297,32 +365,49 @@ fn main() {
                             let payload = serde_json::to_value(info)
                                 .map_err(|err| format!("serialize spawn response: {err}"));
                             send_reply(&out_ref, id, payload);
-                            session.start_io(pending_io);
-                            let needs_late_dispose = {
-                                let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
-                                let cancelled =
-                                    pool.in_flight.get(&pty_id).is_some_and(|f| f.cancelled);
-                                if !cancelled {
-                                    pool.in_flight.remove(&pty_id);
-                                }
-                                cancelled
+                            let cancelled_during_reply = {
+                                let pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+                                pool.closed
+                                    || pool.in_flight.get(&pty_id).is_some_and(|f| f.cancelled)
                             };
-                            if needs_late_dispose {
-                                // Keep `in_flight[pty_id]` and `sessions[pty_id]` intact while
-                                // disposing so concurrent Dispose/Shutdown calls wait and cover it.
-                                session.dispose();
-                                let dispose_ids = {
-                                    let mut map =
-                                        sessions_ref.lock().unwrap_or_else(|e| e.into_inner());
+                            if cancelled_during_reply {
+                                // Dispose before starting pty-wait so a fast Windows launcher
+                                // cannot exit and release its non-kill-on-close job first.
+                                session.dispose_cancelled_spawn(pending_io);
+                                finish_in_flight_dispose(
+                                    &sessions_ref,
+                                    lock,
+                                    cvar,
+                                    &out_ref,
+                                    pty_id,
+                                    Some(&session),
+                                    None,
+                                );
+                            } else {
+                                session.start_io(pending_io);
+                                let needs_late_dispose = {
                                     let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
-                                    map.remove(&pty_id);
-                                    pool.in_flight
-                                        .remove(&pty_id)
-                                        .map(|f| f.dispose_reply_ids)
-                                        .unwrap_or_default()
+                                    let cancelled = pool.closed
+                                        || pool.in_flight.get(&pty_id).is_some_and(|f| f.cancelled);
+                                    if !cancelled {
+                                        pool.in_flight.remove(&pty_id);
+                                        cvar.notify_all();
+                                    }
+                                    cancelled
                                 };
-                                for dispose_id in dispose_ids {
-                                    send_reply(&out_ref, dispose_id, Ok(serde_json::json!({})));
+                                if needs_late_dispose {
+                                    // Keep `in_flight[pty_id]` and `sessions[pty_id]` intact while
+                                    // disposing so concurrent Dispose/Shutdown calls wait and cover it.
+                                    session.dispose();
+                                    finish_in_flight_dispose(
+                                        &sessions_ref,
+                                        lock,
+                                        cvar,
+                                        &out_ref,
+                                        pty_id,
+                                        Some(&session),
+                                        None,
+                                    );
                                 }
                             }
                         }
@@ -605,16 +690,7 @@ fn main() {
                         }
                     }
                     CommandOp::Shutdown => {
-                        {
-                            let (lock, cvar) = &*spawn_pool;
-                            let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
-                            pool.closed = true;
-                            pool.queue.clear();
-                            for flight in pool.in_flight.values_mut() {
-                                flight.cancelled = true;
-                            }
-                            cvar.notify_all();
-                        }
+                        close_and_drain_spawn_pool(&spawn_pool);
                         dispose_all_sessions(&sessions);
                         send_reply(&out, id, Ok(serde_json::json!({ "shuttingDown": true })));
                         return;
@@ -625,15 +701,6 @@ fn main() {
         }
     }
 
-    {
-        let (lock, cvar) = &*spawn_pool;
-        let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
-        pool.closed = true;
-        pool.queue.clear();
-        for flight in pool.in_flight.values_mut() {
-            flight.cancelled = true;
-        }
-        cvar.notify_all();
-    }
+    close_and_drain_spawn_pool(&spawn_pool);
     dispose_all_sessions(&sessions);
 }

@@ -182,7 +182,9 @@ type PtyWriter = std::fs::File;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum IoStartState {
     NotStarted,
+    Starting,
     DisposedBeforeStart,
+    DisposedWhileStarting,
     Started,
 }
 
@@ -225,7 +227,7 @@ pub struct PtySession {
     disposed: AtomicBool,
     handles_disposed: AtomicBool,
     emit_event: EventCallback,
-    on_exit_cleanup: Arc<dyn Fn(u32) + Send + Sync>,
+    on_exit_cleanup: Arc<dyn Fn(u32, usize) + Send + Sync>,
 }
 
 impl PtySession {
@@ -233,7 +235,7 @@ impl PtySession {
         req: SpawnRequest,
         emit_data: DataCallback,
         emit_event: EventCallback,
-        on_exit_cleanup: Arc<dyn Fn(u32) + Send + Sync>,
+        on_exit_cleanup: Arc<dyn Fn(u32, usize) + Send + Sync>,
     ) -> Result<(Arc<Self>, SpawnResponse, PendingSessionIo), String> {
         let cols = req.cols.max(1);
         let rows = req.rows.max(1);
@@ -394,10 +396,12 @@ impl PtySession {
             match *state {
                 IoStartState::DisposedBeforeStart => true,
                 IoStartState::NotStarted => {
-                    *state = IoStartState::Started;
+                    *state = IoStartState::Starting;
                     false
                 }
-                IoStartState::Started => return,
+                IoStartState::Starting
+                | IoStartState::DisposedWhileStarting
+                | IoStartState::Started => return,
             }
         };
         if disposed_before_start {
@@ -407,9 +411,10 @@ impl PtySession {
         let pty_id = self.pty_id;
         let emit_data = pending.emit_data;
         let reader_file = pending.reader_file;
-        // Start pty-read BEFORE pty-wait so Windows ConPTY always has a draining reader (or
-        // closed reader_file if spawn fails) before handle_child_exited can run ClosePseudoConsole.
-        {
+        // Start pty-read BEFORE publishing `Started` and BEFORE spawning pty-wait so Windows
+        // ConPTY always has a draining reader (or closed reader_file on spawn failure) before
+        // handle_child_exited or Shutdown/Dispose can call ClosePseudoConsole.
+        let read_failed = {
             let session_ref = Arc::clone(self);
             let read_res = std::thread::Builder::new()
                 .name(format!("pty-read-{pty_id}"))
@@ -419,9 +424,25 @@ impl PtySession {
                     #[cfg(windows)]
                     session_ref.run_windows_reader(reader_file, emit_data);
                 });
-            if read_res.is_err() {
-                self.handle_reader_done();
-            }
+            read_res.is_err()
+        };
+        let disposed_while_starting = {
+            let mut state = self
+                .io_start_state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let was_disposed = *state == IoStartState::DisposedWhileStarting;
+            *state = IoStartState::Started;
+            was_disposed
+        };
+        if disposed_while_starting {
+            // Complete deferred ClosePseudoConsole/master drop now that reader_file is handed off.
+            self.dispose();
+        }
+        if read_failed {
+            // Close the PTY and terminate the child so an interactive child cannot block forever.
+            self.dispose();
+            self.handle_reader_done();
         }
         #[cfg(unix)]
         let mut child = pending.child;
@@ -443,6 +464,8 @@ impl PtySession {
                 });
             if wait_res.is_err() {
                 self.kill(Some("SIGKILL"));
+                #[cfg(unix)]
+                self.reap_verified_unix_child_inline();
                 self.handle_child_exited(1, None);
             }
         }
@@ -1052,15 +1075,20 @@ impl PtySession {
             {
                 // Avoid leaking a zombie or cancelling SIGKILL escalation when thread spawn fails.
                 self.force_kill_after_dispose();
-                if let Some(pid) = self.pid.filter(|&p| p > 0) {
-                    if self.pid_matches_identity(pid) {
-                        let mut status: libc::c_int = 0;
-                        // SAFETY: pid is our verified child process; waitpid reaps it after SIGKILL.
-                        let _ = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, 0) };
-                    }
-                }
+                self.reap_verified_unix_child_inline();
             }
             self.is_alive.store(false, Ordering::Release);
+        }
+    }
+
+    #[cfg(unix)]
+    fn reap_verified_unix_child_inline(&self) {
+        if let Some(pid) = self.pid.filter(|&p| p > 0) {
+            if self.pid_matches_identity(pid) {
+                let mut status: libc::c_int = 0;
+                // SAFETY: pid is our verified child process; waitpid reaps it after SIGKILL.
+                let _ = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, 0) };
+            }
         }
     }
 
@@ -1100,7 +1128,13 @@ impl PtySession {
                     *state = IoStartState::DisposedBeforeStart;
                     true
                 }
-                IoStartState::DisposedBeforeStart => return false,
+                IoStartState::Starting => {
+                    *state = IoStartState::DisposedWhileStarting;
+                    true
+                }
+                IoStartState::DisposedBeforeStart | IoStartState::DisposedWhileStarting => {
+                    return false
+                }
                 IoStartState::Started => false,
             }
         };
@@ -1338,7 +1372,7 @@ impl PtySession {
             let mut job = self.job.lock().unwrap_or_else(|e| e.into_inner());
             *job = None;
         }
-        (self.on_exit_cleanup)(self.pty_id);
+        (self.on_exit_cleanup)(self.pty_id, self as *const PtySession as usize);
         (self.emit_event)(HostEvent::Exit {
             pty_id: self.pty_id,
             exit_code,
