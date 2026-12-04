@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { describeAutomationSchedule, formatAutomationSchedule } from './automation-schedules'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
 } from './automation-schedule-occurrences'
+import { canonicalAutomationSchedule } from './automation-schedule-canonical-form'
 import {
   getAutomationScheduleInputError,
   isRunnableAutomationSchedule,
@@ -12,6 +13,43 @@ import {
 } from './automation-schedule-parsing'
 
 describe('automation schedules', () => {
+  it('accepts mixed-case RRULE keywords and runs on the requested weekday', () => {
+    const schedule = 'freq=WeEkLy;byday=mo,Fr;BYHOUR=9;BYMINUTE=15;wkst=su'
+    const start = Date.parse('2026-12-02T00:00:00Z')
+    expect(getAutomationScheduleInputError(schedule)).toBeNull()
+    expect(nextAutomationOccurrenceAfter(schedule, start, start, 'UTC')).toBe(
+      Date.parse('2026-12-04T09:15:00Z')
+    )
+    expect(canonicalAutomationSchedule(schedule)).toBe(
+      'FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=15;WKST=SU'
+    )
+    expect(canonicalAutomationSchedule('0 9 * * mon')).toBe('0 9 * * mon')
+    // Only ASCII folds: older parsers refuse look-alikes such as dotless ı.
+    expect(getAutomationScheduleInputError('FREQ=DAıLY;BYHOUR=9;BYMINUTE=0')).not.toBeNull()
+  })
+
+  // Follow the local-time occurrence tests: Windows Node may ignore runtime TZ changes.
+  it.skipIf(process.platform === 'win32')('keeps the configured time on spring-forward day', () => {
+    const timeZone = 'America/New_York'
+    try {
+      vi.stubEnv('TZ', timeZone)
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-03-08T12:00:00-04:00'))
+      expect(new Date(2026, 2, 8, 2, 30).getHours()).toBe(3)
+      // Format the expected wall time independently of the runner's locale.
+      const expectedTime = new Intl.DateTimeFormat(undefined, {
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZone
+      }).format(new Date('2026-03-09T02:30:00-04:00'))
+
+      expect(formatAutomationSchedule('30 2 * * *')).toBe(`Daily at ${expectedTime}`)
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+    }
+  })
+
   it.each([
     ['\u001b[2J', '\\x1b[2J'],
     ['\u001b]52;c;ZXZpbA==\u0007', '\\x1b]52;c;ZXZpbA==\\x07'],

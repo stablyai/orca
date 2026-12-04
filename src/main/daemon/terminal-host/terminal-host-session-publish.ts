@@ -122,6 +122,7 @@ export async function spawnAndPublishSession(
     shellReadySupported,
     scrollback: resolveDaemonSessionScrollbackRows(),
     historySeedChunks: opts.historySeedChunks,
+    historySeedAfterContent: opts.historySeedAfterContent,
     ...(opts.startupIngress ? { startupIngress: opts.startupIngress } : {}),
     wslDistro,
     // A WSL guest root rides only this live session's inventory row; it dies with the session.
@@ -182,6 +183,9 @@ export async function spawnAndPublishSession(
   onPublished(opts.sessionId, session.isAlive)
   const token = session.attachClient(opts.streamClient)
   attachSessionInputViewer(session, opts.streamClient)
+  if (opts.startupNotice && opts.command) {
+    session.startupIngress.accept(opts.startupNotice)
+  }
 
   const startupCommandWritten =
     Boolean(opts.command) && !subprocess.startupCommandDeliveredInShellArgs

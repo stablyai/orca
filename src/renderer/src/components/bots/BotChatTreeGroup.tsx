@@ -5,13 +5,15 @@ import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusI
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useBotUsageLimitStopIndex } from './use-bot-usage-limit-stops'
-import { UsageLimitStopMark, usageLimitStopText } from './BotUsageLimitMark'
+import { UsageLimitStopMark } from './BotUsageLimitMark'
+import { usageLimitStopText } from '../../../../shared/bots/bot-usage-limit-stop'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   CHAT_TREE_CAPS,
+  botChatTreeWorkerIsWorking,
   chatFoldCounts,
   chatFoldSummary,
   chatRunningCount,
@@ -23,6 +25,7 @@ import {
   botChatPlace,
   chatsTabWorkers
 } from '../../../../shared/bots/bot-chat-tree-view'
+import { shownRowCount } from '../../../../shared/list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -139,7 +142,7 @@ function ChatRowLive({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
 
 const META = 'flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums'
 
-/** The preview line's end while workers wait or run: "N waiting" with the waiting dot and "N running"
+/** The preview line's end while workers wait or run: "N needs you" with its dot and "N running"
  *  with its spinner (their glyphs alone when narrow), and how many stopped on a usage limit. */
 function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | null {
   const t = useTranslate()
@@ -154,10 +157,10 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
   const running =
     chatRunningCount(chat) -
     stoppedWorkers.filter(
-      (worker) => chat.running.includes(worker) && worker.state !== 'unreachable'
+      (worker) => botChatTreeWorkerIsWorking(worker) && chat.running.includes(worker)
     ).length
   if (waiting + running + stopped.length > 0) {
-    const waitingLabel = t('bots.chats.waitingCount', '{{count}} waiting', { count: waiting })
+    const waitingLabel = t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting })
     const runningLabel = t('bots.chats.runningCount', '{{count}} running', { count: running })
     return (
       <span className="flex shrink-0 items-center gap-2">
@@ -354,7 +357,7 @@ export function BotChatTreeGroup({
                 ? [
                     {
                       label: t('bots.chats.showMoreCount', 'Show {{count}} more', {
-                        count: Math.min(more, CHAT_TREE_CAPS.step)
+                        count: shownRowCount(more, CHAT_TREE_CAPS.step)
                       }),
                       onClick: showMore
                     }

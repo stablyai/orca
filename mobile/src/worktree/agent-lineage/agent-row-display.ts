@@ -4,7 +4,7 @@ import { agentVerdictDisplayMark } from '../../../../src/shared/agent-status/lif
 import { resolveDecayedAgentRowState } from '../../../../src/shared/agent-status/presentation/agent-row-decay-state'
 import { getAgentRowPrimaryText } from '../../../../src/shared/agent-status/presentation/agent-row-primary-text'
 import type { AgentListStatus } from '../../../../src/shared/agent-status/presentation/agent-list-status'
-import { translate, type Translate } from '../../i18n/mobile-i18n'
+import type { Translate } from '../../i18n/mobile-i18n'
 
 // Desktop AgentStateDot's vocabulary.
 export type AgentDotState = AgentListStatus
@@ -38,30 +38,30 @@ export function agentDotState(
 }
 
 // Mirrors desktop agentStateLabel.
-export function agentStateLabel(state: AgentDotState): string {
+export function agentStateLabel(state: AgentDotState, t: Translate): string {
   switch (state) {
     case 'working':
-      return translate('worktree.agentRowDisplay.working', 'Working')
+      return t('worktree.agentRowDisplay.working', 'Working')
     case 'monitoring':
-      return translate('worktree.agentRowDisplay.monitoring', 'Monitoring background tasks')
+      return t('worktree.agentRowDisplay.monitoring', 'Monitoring background tasks')
     case 'blocked':
-      return translate('worktree.agentRowDisplay.blocked', 'Blocked')
+      return t('worktree.agentRowDisplay.blocked', 'Blocked')
     case 'waiting':
-      return translate('worktree.agentRowDisplay.waiting', 'Waiting for input')
+      return t('worktree.agentRowDisplay.waiting', 'Waiting for input')
     case 'interrupted':
-      return translate('worktree.agentRowDisplay.interrupted', 'Interrupted')
+      return t('worktree.agentRowDisplay.interrupted', 'Interrupted')
     case 'failed':
-      return translate('worktree.agentRowDisplay.failed', 'Failed')
+      return t('worktree.agentRowDisplay.failed', 'Failed')
     case 'unconfirmed':
-      return translate('worktree.agentRowDisplay.unconfirmed', 'Couldn’t confirm')
+      return t('worktree.agentRowDisplay.unconfirmed', 'Couldn’t confirm')
     case 'done':
-      return translate('worktree.agentRowDisplay.done', 'Done')
+      return t('worktree.agentRowDisplay.done', 'Done')
     case 'idle':
-      return translate('worktree.agentRowDisplay.idle', 'Idle')
+      return t('worktree.agentRowDisplay.idle', 'Idle')
     case 'unverifiable':
-      return translate('worktree.agentRowDisplay.unverifiable', 'No recent update')
+      return t('worktree.agentRowDisplay.unverifiable', 'No recent update')
     case 'permission':
-      return translate('worktree.agentRowDisplay.permission', 'Needs attention')
+      return t('worktree.agentRowDisplay.permission', 'Needs attention')
   }
 }
 
@@ -77,11 +77,11 @@ export function agentDisplayForkedLead(
 }
 
 // Match desktop's compact row: name then message, else message → prompt → state; Stop leads while ending the turn.
-export function agentDisplayLabel(row: RuntimeWorktreeAgentRow, now: number): string {
+export function agentDisplayLabel(row: RuntimeWorktreeAgentRow, now: number, t: Translate): string {
   const name = row.conversationName?.trim()
   const message = row.lastAssistantMessage?.trim()
   if (row.state === 'working' && row.mainAgent?.stopping === true) {
-    const stopping = translate('worktree.agentRowDisplay.stopping', 'Stopping…')
+    const stopping = t('worktree.agentRowDisplay.stopping', 'Stopping…')
     return name ? `${stopping} · ${name}` : stopping
   }
   if (name) {
@@ -94,7 +94,7 @@ export function agentDisplayLabel(row: RuntimeWorktreeAgentRow, now: number): st
   if (prompt) {
     return prompt
   }
-  return agentStateLabel(agentDotState(row, now))
+  return agentStateLabel(agentDotState(row, now), t)
 }
 
 // Mirror desktop lastEnteredDoneAt: date main-agent failures independently while subagents remain active.
@@ -111,7 +111,7 @@ export function agentRowTimeAt(
 export function formatCompactUnit(
   count: number,
   unit: 'minute' | 'hour' | 'day',
-  t: Translate = translate
+  t: Translate
 ): string {
   if (unit === 'minute') {
     return count === 1
@@ -128,7 +128,7 @@ export function formatCompactUnit(
     : t('worktree.agentRowDisplay.days_other', '{{count}}d', { count })
 }
 
-export function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {
+export function formatTimeAgo(ts: number, now: number, t: Translate): string {
   const delta = now - ts
   if (delta < 60_000) {
     return t('worktree.agentRowDisplay.justNow', 'just now')

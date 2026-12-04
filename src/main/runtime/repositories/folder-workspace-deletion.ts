@@ -2,6 +2,7 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
+import { botHomeFolder } from '../../bots/bot-home'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
 import {
   assertWslMoveProjectWritable,
@@ -18,6 +19,8 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   allowFailedArchiveHook?: boolean
   /** Bot homes are torn down by the bot's own delete, which checks for unsaved drafts only before it starts. */
   discardUnsavedDrafts?: boolean
+  /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
+  allowBotHome?: boolean
 }
 
 function hasUnsavedDraft(
@@ -56,7 +59,25 @@ export async function deleteFolderWorkspaceRow(
   if (options.requireUniqueId && !workspace) {
     return { deleted: false }
   }
-  if (workspace && isLocalWslMoveRow(workspace)) {
+  const local = workspace && isLocalWslMoveRow(workspace)
+  if (workspace && !options.allowBotHome) {
+    const bots = store.getBotsIncludingPending?.() ?? store.getBots?.()
+    if (
+      bots?.some(
+        (bot) =>
+          bot.folderWorkspaceId === folderWorkspaceId ||
+          (local && bot.folderWorkspaceId === bot.id && botHomeFolder(bot) === workspace.folderPath)
+      )
+    ) {
+      throw new Error('Cannot delete a bot home folder workspace directly. Delete the bot instead.')
+    }
+    if (await deps.isBotGroupHome?.(folderWorkspaceId)) {
+      throw new Error(
+        'Cannot delete a bot group home folder workspace directly. Delete the bot group instead.'
+      )
+    }
+  }
+  if (local) {
     assertWslMoveProjectWritable(store, { folderWorkspaceId })
   }
   // The purge drops the session's unsaved editor text, which lives nowhere else; desktop blocks first.

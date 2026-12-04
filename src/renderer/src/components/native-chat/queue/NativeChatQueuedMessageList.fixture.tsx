@@ -55,11 +55,17 @@ const noop = async (): Promise<void> => {}
 
 function controller(
   list: QueuedMessageCard[],
-  paused = false
+  paused = false,
+  steerInterrupts = false
 ): StructuredAgentSessionQueuedMessagesController {
   return {
     cards: list,
     queueCapable: true,
+    holds: () => false,
+    agentMail: [],
+    agentMailEditable: () => false,
+    mailLeads: false,
+    stopping: false,
     clearCapable: true,
     pause: paused ? { reason: 'user' } : null,
     resume: async () => true,
@@ -72,7 +78,8 @@ function controller(
     editor: undefined,
     edit: noop,
     steerHead: undefined,
-    isWorking: true
+    isWorking: true,
+    steerInterrupts
   }
 }
 
@@ -187,6 +194,11 @@ export const sixQueuedWithQuestion = defineFixture({
 export const queuedOnComposer = defineFixture({
   width: 560,
   render: () => <Pane queue={controller(cards(3))} height={700} />
+})
+
+export const interruptsTurn = defineFixture({
+  width: 560,
+  render: () => <Pane queue={controller(cards(3), false, true)} height={700} />
 })
 
 export const paused = defineFixture({

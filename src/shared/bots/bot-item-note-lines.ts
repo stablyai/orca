@@ -10,6 +10,7 @@ import type {
 import { botItemStatusName } from './bot-item-status-name'
 import { botAct, type BotAct } from './bot-item-note-acts'
 import type { BotItemCommentImage } from './bot-items'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
@@ -36,7 +37,7 @@ const ITEM_TEXT_MAX = 240
 
 function short(text: string): string {
   const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > ITEM_TEXT_MAX ? `${line.slice(0, ITEM_TEXT_MAX - 1)}…` : line
+  return line.length > ITEM_TEXT_MAX ? `${sliceAtCodeUnitLimit(line, ITEM_TEXT_MAX - 1)}…` : line
 }
 
 function byItem(entries: readonly BotItemNoteEntry[]): BotItemNoteEntry[][] {
@@ -185,7 +186,10 @@ function chatSentence(act: BotAct, chat: string, t: Translate): string {
 }
 
 /** How a line names another chat: Home Chat, its title, or "Another chat". */
-function chatName(chat: BotItemNoteChat | null, t: Translate): string {
+function chatName(chat: BotItemNoteChat | 'other-agent' | null, t: Translate): string {
+  if (chat === 'other-agent') {
+    return t('bots.items.chat.anotherAgent', 'Another agent')
+  }
   return chat?.home
     ? t('bots.items.homeChat', 'Home Chat')
     : chat?.title || t('bots.items.chat.anotherChat', 'Another chat')
@@ -202,7 +206,7 @@ function actKey({ added, ...act }: { added: boolean } & BotAct): string {
 function botLines(
   entries: readonly BotItemNoteEntry[],
   t: Translate,
-  by?: BotItemNoteChat | null
+  by?: BotItemNoteChat | 'other-agent' | null
 ): BotItemNoteLine[] {
   const sentence = (act: { added: boolean } & BotAct): Around => {
     if (by === undefined) {
@@ -210,7 +214,7 @@ function botLines(
     }
     const name = chatName(by, t)
     const link = act.act === 'link' ? act.link : undefined
-    return by
+    return by && by !== 'other-agent'
       ? around(
           chatSentence(act, CHAT, t),
           { chatId: by.chatId, name, ...(by.home ? { home: true as const } : {}) },
@@ -306,7 +310,7 @@ export function botItemNoteLines(note: BotItemNoteView, t: Translate): BotItemNo
   }
   return by === 'bot'
     ? botLines(note.entries, t)
-    : botLines(note.entries, t, typeof by === 'object' ? by : null)
+    : botLines(note.entries, t, typeof by === 'object' || by === 'other-agent' ? by : null)
 }
 
 /** A folded run of the owner's quick changes to one item: first → last status and how many. */

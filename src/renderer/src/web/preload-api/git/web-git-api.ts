@@ -3,6 +3,7 @@ import { createGitHistoryApi } from './web-git-history-api'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abortable-runtime-environment-call'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
+import { createWebGitRebaseApi } from './web-git-rebase-api'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
@@ -115,19 +116,15 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         worktree: toRuntimeWorktreeSelector(worktree.id)
       })
     },
-    abortRebase: async ({ worktreePath }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      await callRuntimeResult('git.abortRebase', {
-        worktree: toRuntimeWorktreeSelector(worktree.id)
-      })
-    },
-    diff: async ({ worktreePath, filePath, staged, compareAgainstHead, oldPath }) => {
+    ...createWebGitRebaseApi(),
+    diff: async ({ worktreePath, filePath, staged, compareAgainstHead, oldPath, encoding }) => {
       const file = await resolveRuntimeFilePath(filePath, worktreePath)
       return callRuntimeResult('git.diff', {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
         filePath: file.relativePath,
         staged,
         compareAgainstHead,
+        ...(encoding ? { encoding } : {}),
         ...(oldPath ? { oldPath } : {})
       })
     },
@@ -171,11 +168,12 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         60_000
       )
     },
-    push: async ({ worktreePath, publish, pushTarget }) => {
+    push: async ({ worktreePath, publish, forceWithLease, pushTarget }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       await callRuntimeResult('git.push', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
         publish,
+        forceWithLease,
         pushTarget
       })
     },
@@ -195,27 +193,29 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     },
     rebaseFromBase: async ({ worktreePath, baseRef }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      await callRuntimeResult('git.rebaseFromBase', {
+      return callRuntimeResult('git.rebaseFromBase', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
         baseRef
       })
     },
-    branchDiff: async ({ worktreePath, filePath, compare, oldPath }) => {
+    branchDiff: async ({ worktreePath, filePath, compare, oldPath, encoding }) => {
       const file = await resolveRuntimeFilePath(filePath, worktreePath)
       return callRuntimeResult('git.branchDiff', {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
         filePath: file.relativePath,
         compare,
+        ...(encoding ? { encoding } : {}),
         oldPath
       })
     },
-    commitDiff: async ({ worktreePath, filePath, commitOid, parentOid, oldPath }) => {
+    commitDiff: async ({ worktreePath, filePath, commitOid, parentOid, oldPath, encoding }) => {
       const file = await resolveRuntimeFilePath(filePath, worktreePath)
       return callRuntimeResult('git.commitDiff', {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
         filePath: file.relativePath,
         commitOid,
         parentOid,
+        ...(encoding ? { encoding } : {}),
         oldPath
       })
     },

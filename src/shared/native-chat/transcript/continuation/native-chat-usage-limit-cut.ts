@@ -9,8 +9,10 @@ import type { AgentSessionUsageLimit } from '../../../agent-session/failures/age
 import type { UsageLimitContinueIdentity } from '../../../agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { findInNativeChatTurn, latestNativeChatTurnSinceRequest } from './native-chat-orca-stop-cut'
 
-/** What the agent is sent when the person continues a turn its usage limit ended. */
-export const NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE = 'Continue where you left off.'
+/** What the agent is sent when a turn its usage limit ended is continued. It asks for the same
+ *  models, or agents read the old limit line as one model's quota and switch models or stop. */
+export const NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE =
+  'Continue where you left off. Retry with the same models you were using, including for subagents.'
 
 /** The limit a row reports, when it is a usage-limit row. */
 export function nativeChatUsageLimitOfRow(
@@ -46,13 +48,10 @@ export function isNativeChatUsageLimitCutSchedulable(
   )
 }
 
-/** The latest root turn, when a usage limit ended it and nothing was sent since. Null otherwise. */
-export function latestNativeChatUsageLimitCut(
+function usageLimitCutFromLatest(
   items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalCardSubmission[],
-  bodyOf?: Parameters<typeof latestNativeChatTurnSinceRequest>[2]
+  latest: ReturnType<typeof latestNativeChatTurnSinceRequest>
 ): NativeChatUsageLimitCut | null {
-  const latest = latestNativeChatTurnSinceRequest(items, submissions, bodyOf)
   if (!latest || latest.verdict !== 'failure') {
     return null
   }
@@ -68,6 +67,47 @@ export function latestNativeChatUsageLimitCut(
   }
 }
 
+/** The latest root turn, when a usage limit ended it and nothing was sent since. Null otherwise. */
+export function latestNativeChatUsageLimitCut(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalCardSubmission[],
+  bodyOf?: Parameters<typeof latestNativeChatTurnSinceRequest>[2]
+): NativeChatUsageLimitCut | null {
+  return usageLimitCutFromLatest(
+    items,
+    latestNativeChatTurnSinceRequest(items, submissions, bodyOf)
+  )
+}
+
+/** Same usage-limit cut, retained across unconfirmed pending/held submissions until an accepted
+ *  send or newer turn supersedes it in the journal. Used for keeping the dock card visible while
+ *  disabling its actionable controls during ambiguous sends. */
+export function latestUnresolvedNativeChatUsageLimitCut(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalCardSubmission[],
+  bodyOf?: Parameters<typeof latestNativeChatTurnSinceRequest>[2]
+): NativeChatUsageLimitCut | null {
+  return usageLimitCutFromLatest(
+    items,
+    latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, {
+      ignoreUnconfirmedPending: true
+    })
+  )
+}
+
+/** The latest root turn, a conversation command's included, when nothing was sent since: its
+ *  usage-limit notice is still current even when no cut takes it (a command, or a Stop's verdict). */
+export function latestNativeChatTurnItemIdSinceSend(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalCardSubmission[]
+): string | null {
+  return (
+    latestNativeChatTurnSinceRequest(items, submissions, undefined, undefined, {
+      countCommandTurns: true
+    })?.turnItem.itemId ?? null
+  )
+}
+
 /** The latest cut's automatic-continue identity, when its reset time is known. */
 export function latestUsageLimitContinueIdentity(snapshot: {
   items: readonly AgentJournalRenderItem[]
@@ -76,6 +116,17 @@ export function latestUsageLimitContinueIdentity(snapshot: {
   return usageLimitContinueIdentity(
     latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions)
   )
+}
+
+/** What a Stop withdraws: the cut's automatic continue, or, with an unknown reset, the one an
+ *  account switch can still give it. A cancel of a switched cut matches by turn, so its reset
+ *  here is only a placeholder. */
+export function usageLimitStopWithdrawal(
+  cut: NativeChatUsageLimitCut | null
+): UsageLimitContinueIdentity | undefined {
+  return cut
+    ? (usageLimitContinueIdentity(cut) ?? { turnItemId: cut.turnItemId, resetsAt: 0 })
+    : undefined
 }
 
 /** A cut's automatic-continue identity, when its reset time is known. */

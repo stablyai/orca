@@ -1,32 +1,32 @@
-import { useState } from 'react'
-import { BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
+import { useState, type ReactNode } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import {
+  BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
+  BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
+} from '../../../src/shared/bot-runtime-capabilities'
 import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
-import { lookAroundSupported, type BotLookAround } from '../../../src/shared/bots/bot-look-around'
-import type { BotTidyUp } from '../../../src/shared/bots/bot-tidy-up'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../src/shared/worktree/removal/removal'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botAvatarUpload, botDelete, botUpdate } from './bot-sheet-operations'
 import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
-import {
-  MobileLookAroundPage,
-  MobileLookAroundSection,
-  type LookAroundPage
-} from './MobileBotLookAround'
-import { MobileTidyUpPage, MobileTidyUpSection, type TidyUpPage } from './MobileBotTidyUp'
-import { useMobileBotTidyUp } from './use-mobile-bot-tidy-up'
 import { phoneAccessHost } from './bot-access-request-copy'
 import type { BotAccessRequests } from './use-bot-access-requests'
 import type { RouteBot } from './use-route-bot'
 import { readConnectionStatusProbe } from '../transport/connection/runtime-status-probe'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import {
   MobileBotSettingsRoot,
   MobileBotStalePage,
-  type BotSettingsTarget
+  type BotSettingsTarget,
+  type SettingsFeature,
+  type SettingsRootPage
 } from './MobileBotSettingsRoot'
 import { MobileBotPermissionsPage } from './MobileBotPermissionsPage'
 import { MobileBotIdentityPage } from './MobileBotIdentityPage'
@@ -37,10 +37,14 @@ import { ensureBotHomeChat } from './host-bots-read'
 import { useMobileBotConnectorSettings } from './connectors/MobileBotConnectors'
 import { useBotSoulMemorySkills } from './use-bot-soul-memory-skills'
 import { useMobileBotSharingSettings } from './sharing/MobileBotSharing'
+import { useBotSharedFromSettings } from './sharing/MobileBotSharedFrom'
 import { botSaveErrorMessage } from './mobile-bot-sheet-copy'
+import { useBotScheduleSettings } from './MobileBotScheduleSettings'
+import { whoCanAskLine } from './bot-settings-lines'
+import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'
 
-/** The bot's home folder on its computer (null until read), and where to go once Settings deletes it. */
-export type BotSettingsHome = { folderPath: string | null; onDeleted: () => void }
+/** Pages that claim Back themselves, for the pages they open. */
+const OWN_BACK: readonly SettingsRootPage[] = ['tools', 'look-around', 'tidy-up', 'original']
 
 /** The bot's Settings, as the desktop's: one list, and a page for each row that has more. */
 export function MobileBotSettingsTab(props: {
@@ -56,7 +60,8 @@ export function MobileBotSettingsTab(props: {
   /** The host answers: off, every setting is read-only. */
   online: boolean
   hostName: string
-  home: BotSettingsHome
+  /** The bot's home folder on its computer (null until read), and where to go once Settings deletes it. */
+  home: { folderPath: string | null; onDeleted: () => void }
   /** Puts a draft in the bot's Home Chat, where hooks are made; null while no chat shows. */
   onAskInChat?: ((draft: string) => void) | null
   onOpenFile?: (path: string) => void
@@ -64,30 +69,27 @@ export function MobileBotSettingsTab(props: {
   initialPage?: BotSettingsTarget
 }) {
   const t = useMobileTranslation()
+  const hostUpdateLine = useHostUpdateToast().message
   const { bot, applyBot } = props.routeBot
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
+  const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
+  const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
   const accessBot = { ...bot, accessHost: phoneAccessHost(status) }
   const [saving, setSaving] = useState(false)
   const locked = saving || !props.online
   const offlineBanner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
-  // A page drilled into from Look around or Memory upkeep; its Back returns there.
-  const [lookPage, setLookPage] = useState<LookAroundPage | null>(null)
-  const [tidyPage, setTidyPage] = useState<TidyUpPage | null>(null)
   const closePage = () => setPage(null)
   useBackClaim(
-    // Tools claims Back itself, for the pages it opens.
-    page && page !== 'tools' && !lookPage && !tidyPage
+    page && !OWN_BACK.includes(page)
       ? () => {
           closePage()
           return true
         }
       : null
   )
-  const tidyUp = useMobileBotTidyUp(props.client, bot.id, props.routeBot.reads, props.showToast)
   const access = props.accessRequests
-  const lookAround = lookAroundSupported(bot.agent) ? props.upNext : null
   const sharing = useMobileBotSharingSettings(props, offlineBanner)
   const backToSettings = {
     label: t('bots.lookAround.back', 'Back to Settings'),
@@ -124,6 +126,45 @@ export function MobileBotSettingsTab(props: {
     initialPage: typeof props.initialPage === 'object' ? props.initialPage : undefined
   })
   const knows = useBotSoulMemorySkills(props, offlineBanner, page, setPage, save)
+  const schedule = useBotScheduleSettings(props, {
+    banner: offlineBanner,
+    locked,
+    page,
+    setPage,
+    save
+  })
+  const whoCanAsk: SettingsFeature = {
+    rows: [
+      {
+        key: 'who-can-ask',
+        group: 'access',
+        node: (
+          <DrillRow
+            label={t('bots.settings.whoCanAsk', 'Who can ask')}
+            value={whoCanAskLine(bot.members, access?.requests.length ?? 0, t)}
+            detail
+            onPress={() => setPage('who-can-ask')}
+          />
+        )
+      }
+    ],
+    page:
+      page === 'who-can-ask' ? (
+        <MobileBotWhoCanAskPage
+          {...props}
+          bot={accessBot}
+          access={access}
+          locked={locked}
+          banner={offlineBanner}
+          onBack={backToSettings}
+          save={save}
+          setSaving={setSaving}
+        />
+      ) : null
+  }
+  // In the desktop's order within each group: Access is Connectors, Who can ask, Tools, then Skills.
+  const sharedFrom = useBotSharedFromSettings(props, { banner: offlineBanner, page, setPage })
+  const features = [sharedFrom, schedule, connectors, whoCanAsk, knows, sharing]
 
   const upload = async (png: string): Promise<boolean> => {
     if (!props.client) {
@@ -147,12 +188,15 @@ export function MobileBotSettingsTab(props: {
 
   const deleteBot = async (client: RpcClient) => {
     setSaving(true)
+    // The destructive confirm press is also the send's start: one buzz, the confirm kind.
+    triggerMediumImpact()
     try {
       botDelete.interpret(
         await botDelete.request(client, { botId: bot.id }, { failWhenDisconnected: true })
       )
       props.home.onDeleted()
     } catch (error) {
+      triggerError()
       props.showToast(
         isHostNotConnectedError(error)
           ? errorMessage(error)
@@ -170,223 +214,145 @@ export function MobileBotSettingsTab(props: {
     }
   }
 
-  const hookPage = connectors.page ?? sharing.page ?? knows.page
-  if (hookPage) {
-    return hookPage
-  }
+  const featurePage = features.find((feature) => feature.page)?.page
+  const levelNode = (): ReactNode => {
+    if (featurePage) {
+      return featurePage
+    }
 
-  if (deleting) {
-    return (
-      <ConfirmContent
-        title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
-        message={
-          props.home.folderPath
-            ? t(
-                'bots.settings.deleteDetail',
-                'Its folder stays at {{path}}, with its soul and memory.',
-                { path: props.home.folderPath }
-              )
-            : t(
-                'bots.settings.deleteDetailNoPath',
-                'Its folder stays on {{host}}, with its soul and memory.',
-                { host: props.hostName }
-              )
-        }
-        confirmLabel={t('bots.settings.deleteConfirm', 'Delete bot')}
-        destructive
-        onCancel={() => setDeleting(false)}
-        onConfirm={() => props.client && void deleteBot(props.client)}
-      />
-    )
-  }
+    if (deleting) {
+      return (
+        <ConfirmContent
+          title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
+          message={
+            props.home.folderPath
+              ? t(
+                  'bots.settings.deleteDetail',
+                  'Its folder stays at {{path}}, with its soul and memory.',
+                  { path: props.home.folderPath }
+                )
+              : t(
+                  'bots.settings.deleteDetailNoPath',
+                  'Its folder stays on {{host}}, with its soul and memory.',
+                  { host: props.hostName }
+                )
+          }
+          confirmLabel={t('bots.settings.deleteConfirm', 'Delete bot')}
+          destructive
+          onCancel={() => setDeleting(false)}
+          onConfirm={() => props.client && void deleteBot(props.client)}
+        />
+      )
+    }
 
-  const saveLookAround = (lookAround: Partial<BotLookAround>) => void save({ lookAround })
-  const saveTidyUp = (change: Partial<BotTidyUp>) => void save({ tidyUp: change })
-  if (page === 'tidy-up' && tidyPage && lookAround) {
-    return (
-      <MobileTidyUpPage
-        page={tidyPage}
-        bot={bot}
-        view={tidyUp.view}
-        busy={tidyUp.busy}
-        disabled={!props.online}
-        banner={offlineBanner}
-        save={saveTidyUp}
-        onUndo={tidyUp.undo}
-        onBack={() => setTidyPage(null)}
-      />
-    )
-  }
-  if (page === 'look-around' && lookPage && lookAround) {
-    return (
-      <MobileLookAroundPage
-        page={lookPage}
-        bot={bot}
-        save={saveLookAround}
-        onBack={() => setLookPage(null)}
-        disabled={!props.online}
-        banner={offlineBanner}
-      />
-    )
-  }
-  if (page === 'look-around' && lookAround) {
-    return (
-      <>
-        <SheetHeader title={t('bots.lookAround.title', 'Look around')} onBack={backToSettings} />
-        {offlineBanner}
-        <MobileLookAroundSection
+    if (page === 'identity') {
+      return (
+        <MobileBotIdentityPage
           bot={bot}
-          upNext={props.routeBot.activity?.upNext}
-          disabled={locked || lookAround.busy}
-          save={saveLookAround}
-          onOpen={setLookPage}
-          onLookNow={lookAround.lookNow}
+          avatar={props.routeBot.avatar}
+          takesColor={takesColor}
+          takesOutfit={takesOutfit}
+          disabled={!props.online}
+          banner={offlineBanner}
+          onCancel={closePage}
+          onSave={save}
+          onUpload={upload}
+          showToast={props.showToast}
         />
-      </>
-    )
-  }
-  if (page === 'tidy-up' && lookAround) {
-    return (
-      <>
-        <SheetHeader title={t('bots.tidyUp.title', 'Memory upkeep')} onBack={backToSettings} />
-        {offlineBanner}
-        <MobileTidyUpSection
+      )
+    }
+    if (page === 'agent') {
+      return (
+        <MobileBotAgentPage
           bot={bot}
-          view={tidyUp.view}
-          disabled={locked || tidyUp.busy}
-          save={saveTidyUp}
-          onOpen={setTidyPage}
-          onTidyNow={tidyUp.tidyNow}
+          client={props.client}
+          online={props.online}
+          disabled={locked}
+          banner={offlineBanner}
+          onBack={backToSettings}
+          onLaunch={(launch) => void save({ launch })}
+          onSwitch={async (agent) => {
+            // The Home Chat starts fresh now, not on its next message, as the desktop's switch does.
+            if ((await save({ agent, launch: null })) && props.client) {
+              await ensureBotHomeChat(props.client, bot.id, undefined, hostUpdateLine).then(
+                ({ refusal }) => refusal && props.showToast(refusal, 3000)
+              )
+            }
+          }}
         />
-      </>
-    )
-  }
-  if (page === 'identity') {
+      )
+    }
+    if (page === 'computer') {
+      return (
+        <MobileBotComputerPage
+          client={props.client}
+          online={props.online}
+          hostName={props.hostName}
+          folderPath={props.home.folderPath}
+          banner={offlineBanner}
+          showToast={props.showToast}
+          onBack={backToSettings}
+        />
+      )
+    }
+    if (page === 'stale') {
+      return (
+        <MobileBotStalePage
+          stale={bot.itemsStale}
+          disabled={locked}
+          banner={offlineBanner}
+          onBack={backToSettings}
+          onPick={(itemsStale) => {
+            void save({ itemsStale })
+            closePage()
+          }}
+        />
+      )
+    }
+    if (page === 'permissions') {
+      return (
+        <MobileBotPermissionsPage
+          bot={bot}
+          disabled={!props.online}
+          banner={offlineBanner}
+          onBack={backToSettings}
+          onPick={(permissionMode) => {
+            void save({ permissionMode })
+            closePage()
+          }}
+        />
+      )
+    }
     return (
-      <MobileBotIdentityPage
+      <MobileBotSettingsRoot
         bot={bot}
         avatar={props.routeBot.avatar}
-        takesColor={status?.capabilities?.includes(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY) === true}
-        disabled={!props.online}
-        banner={offlineBanner}
-        onCancel={closePage}
-        onSave={save}
-        onUpload={upload}
-        showToast={props.showToast}
-      />
-    )
-  }
-  if (page === 'agent') {
-    return (
-      <MobileBotAgentPage
-        bot={bot}
-        client={props.client}
-        online={props.online}
-        disabled={locked}
-        banner={offlineBanner}
-        onBack={backToSettings}
-        onLaunch={(launch) => void save({ launch })}
-        onSwitch={async (agent) => {
-          // The Home Chat starts fresh now, not on its next message, as the desktop's switch does.
-          if ((await save({ agent, launch: null })) && props.client) {
-            await ensureBotHomeChat(props.client, bot.id).then(
-              (refusal) => refusal && props.showToast(refusal, 3000)
-            )
-          }
-        }}
-      />
-    )
-  }
-  if (page === 'computer') {
-    return (
-      <MobileBotComputerPage
-        client={props.client}
-        online={props.online}
         hostName={props.hostName}
-        folderPath={props.home.folderPath}
-        banner={offlineBanner}
-        showToast={props.showToast}
-        onBack={backToSettings}
-      />
-    )
-  }
-  if (page === 'stale') {
-    return (
-      <MobileBotStalePage
-        stale={bot.itemsStale}
-        disabled={locked}
-        banner={offlineBanner}
-        onBack={backToSettings}
-        onPick={(itemsStale) => {
-          void save({ itemsStale })
-          closePage()
-        }}
-      />
-    )
-  }
-  if (page === 'who-can-ask') {
-    return (
-      <MobileBotWhoCanAskPage
-        {...props}
-        bot={accessBot}
-        access={access}
+        online={props.online}
         locked={locked}
-        banner={offlineBanner}
-        onBack={backToSettings}
-        save={save}
-        setSaving={setSaving}
+        open={setPage}
+        setActive={(active) => void save({ paused: !active })}
+        setNotification={(key, on) =>
+          void save({ notifications: { ...bot.notifications, [key]: on } })
+        }
+        onDelete={() => setDeleting(true)}
+        rows={features.flatMap((feature) => feature.rows)}
+        header={
+          <>
+            {props.onBack ? (
+              <SheetHeader title={t('bots.sheet.settings', 'Settings')} onBack={props.onBack} />
+            ) : null}
+            {offlineBanner}
+          </>
+        }
       />
     )
   }
-
-  if (page === 'permissions') {
-    return (
-      <MobileBotPermissionsPage
-        bot={bot}
-        disabled={!props.online}
-        banner={offlineBanner}
-        onBack={backToSettings}
-        onPick={(permissionMode) => {
-          void save({ permissionMode })
-          closePage()
-        }}
-      />
-    )
-  }
+  // Each page slides in over the list, and back off it, as the pages the Items page pushes do.
+  const level = page ?? (featurePage ? 'feature' : null)
   return (
-    <MobileBotSettingsRoot
-      bot={bot}
-      avatar={props.routeBot.avatar}
-      hostName={props.hostName}
-      online={props.online}
-      locked={locked}
-      schedule={
-        lookAround
-          ? {
-              lastLookedAt: props.routeBot.activity?.upNext?.state.lastLookedAt,
-              tidyView: tidyUp.view
-            }
-          : null
-      }
-      accessRequests={access?.requests.length ?? 0}
-      memoryTopics={knows.memoryTopics}
-      open={setPage}
-      setActive={(active) => void save({ paused: !active })}
-      setNotification={(key, on) =>
-        void save({ notifications: { ...bot.notifications, [key]: on } })
-      }
-      onDelete={() => setDeleting(true)}
-      connectorsRow={connectors.row}
-      accessRows={knows.accessRows}
-      sharing={sharing.row}
-      header={
-        <>
-          {props.onBack ? (
-            <SheetHeader title={t('bots.sheet.settings', 'Settings')} onBack={props.onBack} />
-          ) : null}
-          {offlineBanner}
-        </>
-      }
-    />
+    <PushLevels level={level ?? 'list'} depth={level ? 1 : 0}>
+      {levelNode()}
+    </PushLevels>
   )
 }

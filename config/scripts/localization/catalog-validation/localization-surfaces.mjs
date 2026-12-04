@@ -2,6 +2,13 @@ import path from 'node:path'
 
 // Copy both surfaces render; each resolves it in its own catalog through an injected translator.
 const USAGE_STATUS_COPY_ROOT = path.join('src', 'shared', 'agent-usage', 'status-copy')
+const QUEUE_BATCH_COPY = path.join(
+  'src',
+  'shared',
+  'agent-session',
+  'requests',
+  'agent-session-queued-message-wire.ts'
+)
 
 // Desktop and mobile ship separate catalogs under one contract: same call shape, key rules and gates.
 export const LOCALIZATION_SURFACES = {
@@ -13,9 +20,21 @@ export const LOCALIZATION_SURFACES = {
       // Shared copy the desktop draws (the phone draws it too).
       path.join('src', 'shared', 'bots', 'bot-item-note-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-first-look-words.ts'),
+      path.join('src', 'shared', 'bots', 'bot-failure-copy.ts'),
+      path.join('src', 'shared', 'bots', 'bot-usage-limit-stop.ts'),
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
       path.join('src', 'shared', 'bots', 'bot-item-status-name.ts'),
+      path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),
+      path.join('src', 'shared', 'bots', 'bot-settings-row-lines.ts'),
+      path.join('src', 'shared', 'bots', 'bot-template-text.ts'),
+      path.join('src', 'shared', 'bots', 'bot-app-lines.ts'),
+      path.join('src', 'shared', 'bots', 'bot-tool-draft.ts'),
+      path.join('src', 'shared', 'bot-tools.ts'),
+      path.join('src', 'shared', 'bot-tool-paste.ts'),
+      path.join('src', 'shared', 'bot-tool-sign-in.ts'),
+      path.join('src', 'shared', 'plugins', 'plugin-display-text.ts'),
       path.join('src', 'shared', 'agent-session', 'journal', 'agent-journal-typed-by.ts'),
+      path.join('src', 'shared', 'agent-session', 'chat-deletion', 'orca-chat-delete.ts'),
       path.join(
         'src',
         'shared',
@@ -24,7 +43,8 @@ export const LOCALIZATION_SURFACES = {
         'accounts',
         'agent-session-usage-account-label.ts'
       ),
-      USAGE_STATUS_COPY_ROOT
+      USAGE_STATUS_COPY_ROOT,
+      QUEUE_BATCH_COPY
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
@@ -43,12 +63,24 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'bot-sidebar-tree.ts'),
       path.join('src', 'shared', 'bots', 'bot-chat-tree-view.ts'),
       path.join('src', 'shared', 'bots', 'bot-row-line.ts'),
+      path.join('src', 'shared', 'bots', 'bot-usage-limit-stop.ts'),
       path.join('src', 'shared', 'bots', 'bot-item-note-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-first-look-words.ts'),
+      path.join('src', 'shared', 'bots', 'bot-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'bot-item-status-name.ts'),
+      path.join('src', 'shared', 'automations', 'automation-wait-label.ts'),
+      path.join('src', 'shared', 'automations', 'item-wait-copy.ts'),
+      path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),
+      path.join('src', 'shared', 'bots', 'bot-settings-row-lines.ts'),
+      path.join('src', 'shared', 'bots', 'bot-template-text.ts'),
       path.join('src', 'shared', 'bots', 'bot-group-remote-ask-lines.ts'),
+      path.join('src', 'shared', 'bots', 'bot-app-lines.ts'),
+      path.join('src', 'shared', 'bots', 'bot-tool-draft.ts'),
+      path.join('src', 'shared', 'bot-tools.ts'),
+      path.join('src', 'shared', 'bot-tool-sign-in.ts'),
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
       path.join('src', 'shared', 'agent-session', 'journal', 'agent-journal-typed-by.ts'),
+      path.join('src', 'shared', 'agent-session', 'chat-deletion', 'orca-chat-delete.ts'),
       path.join(
         'src',
         'shared',
@@ -57,7 +89,8 @@ export const LOCALIZATION_SURFACES = {
         'accounts',
         'agent-session-usage-account-label.ts'
       ),
-      USAGE_STATUS_COPY_ROOT
+      USAGE_STATUS_COPY_ROOT,
+      QUEUE_BATCH_COPY
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),
     syncCatalogCommand: 'pnpm run sync:mobile-localization',

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { PushGatewayClient } from './push-gateway-client'
 import {
   dropDeadPushRegistrations,
+  livePushTargets,
   MAX_REGISTRATIONS_PER_SEND,
   type PushDispatcherRegistry
 } from './push-dispatcher'
@@ -19,7 +20,7 @@ type PushBadgeSyncOptions = {
   registry: PushDispatcherRegistry
   runtime: {
     countUnreadWorkspaces: () => number
-    onWorkspaceRecordsWritten: (listener: () => void) => () => void
+    onUnreadStateWritten: (listener: () => void) => () => void
   }
 }
 
@@ -50,7 +51,7 @@ export class PushBadgeSync {
 
   start(): void {
     this.stopped = false
-    this.unsubscribe ??= this.runtime.onWorkspaceRecordsWritten(() => this.request())
+    this.unsubscribe ??= this.runtime.onUnreadStateWritten(() => this.request())
     this.request()
   }
 
@@ -129,13 +130,9 @@ export class PushBadgeSync {
     if (now < this.pausedUntil) {
       return this.pausedUntil - now
     }
-    const live = this.registry
-      .listDevices()
-      .flatMap(({ deviceId, pushRegistration: registration }) =>
-        registration && registration.filter.badge === true && registration.expiresAt > now
-          ? [{ deviceId, registration }]
-          : []
-      )
+    const live = livePushTargets(this.registry.listDevices(), now).filter(
+      (target) => target.registration.filter.badge === true
+    )
     const liveIds = new Set(live.map((target) => target.registration.registrationId))
     for (const registrationId of this.accepted.keys()) {
       if (!liveIds.has(registrationId)) {

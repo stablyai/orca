@@ -1,4 +1,7 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { UsageLimitAccountSwitching } from '../recovery/structured-agent-session-usage-limit-account-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
   AgentModelCatalogSource,
   AgentModelCatalogService
@@ -30,7 +33,7 @@ import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/li
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-hold'
+import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
 import type {
   AgentSessionNamingError,
   AgentSessionStatusSummary
@@ -116,6 +119,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   readonly permissionMode?: AgentChatPermissionChoice
   /** The account home it was launched under, in memory only; absent when its adapter reports none. */
   readonly accountHome?: AgentSessionAccountHome
+  /** The saved account it launched on, when its home can't tell (memory only). */
+  readonly accountKey?: string
   /** The launch source that may publish observations for this child. */
   readonly catalogSource?: AgentModelCatalogSource
   /** Read adapter-held sends at each decision. */
@@ -140,7 +145,10 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
     /** Defaults to provider exit without details. */
     failure?: SubmissionRejectionFact
     duringStartup: boolean
+    /** A kept agent that had ended before its acquisition: queued sends never reached it. */
+    endedBeforeAcquire?: true
     startedFor?: string
+    observedAt?: number
     /** Order exit against acceptance; requested closes retain their original Stop boundary. */
     endedAt: AgentJournalCursor
   }
@@ -166,6 +174,9 @@ export type StructuredAgentSessionHostSession = {
 }
 
 export type StructuredAgentSessionHostDeps = {
+  readWorkerDockPresence?: (sessionId: string) => WorkerDockPresence | undefined
+  /** The read gate's group membership, as a non-throwing predicate; absent means every session. */
+  sessionMembershipCurrent?: (sessionId: string) => boolean
   store: AgentSessionRecordStore
   adapter: StructuredAgentSessionAdapter
   /** Capabilities come from registry declarations, never adapters. */
@@ -189,14 +200,24 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchEnv?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
+  /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
+  resolveSwitchAccountHome?: (
+    agent: StructuredAgentId,
+    record: AgentSessionRecord
+  ) => Promise<AgentSessionAccountHome>
+  /** Release gate for send-bound agent selections; production uses the shared gate. */
+  isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
+  /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
+  canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
-  usageLimitAutoContinue?: {
+  usageLimitAutoContinue?: UsageLimitAccountSwitching & {
     isEnabled: () => boolean
+    isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
-    isWorkspaceAsleep: (workspaceId: string) => boolean
+    isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
@@ -204,6 +225,25 @@ export type StructuredAgentSessionHostDeps = {
     ) => Promise<UsageLimitAccountScope | undefined>
     /** Synchronous witness of every source `accountUsage` reads; an attribution holds while it does. */
     accountWitness?: (provider: AgentSessionRecord['provider']) => string
+    /** The saved account a start of this chat would launch on now, where one home holds several
+     *  (agy's); undefined when its agent names none. */
+    launchAccountId?: (record: AgentSessionRecord) => string | undefined
+    /** Normalizes a persisted hit account ID (e.g. a prior-boot direct login) before attribution. */
+    normalizeHitAccountId?: (provider: AgentSessionRecord['provider'], accountId: string) => string
+    /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
+    legacyHitAccountId?: (
+      record: AgentSessionRecord,
+      home: AgentSessionAccountHome
+    ) => string | undefined
+    /** A saved account's name for the person, as the row shows it. */
+    accountLabel?: (
+      provider: AgentSessionRecord['provider'],
+      accountId: string
+    ) => string | undefined
+    /** Called when the provider's selected saved account changed; returns the unsubscribe. */
+    subscribeAccounts?: (changed: () => void) => () => void
+    /** Called when the set of providers with an open usage-limited chat changes. */
+    setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -227,6 +267,8 @@ export type StructuredAgentSessionHostDeps = {
   onRequestFailure?: (failure: StructuredAgentSessionRequestFailure) => void
   /** A provider died on its own with no running or failed request to carry the news. */
   onIdleProviderDeath?: (death: StructuredAgentSessionIdleDeath) => void
+  /** A person's close ended a running provider; must not throw. */
+  onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
     sessionId: string,
@@ -242,6 +284,8 @@ export type StructuredAgentSessionHostDeps = {
   statusSink?: StructuredAgentSessionStatusSink
   /** Absent catalog reads return unknown. */
   modelCatalog?: AgentModelCatalogService
+  /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
+  toolFreeSession?: (sessionId: string) => boolean
   /** The account home a start of this chat would launch under now, read without side effects;
    *  null for an agent whose chats keep the account they were created on. The default read may
    *  throw while that account's folder is missing; `identity` names it regardless. */
@@ -249,13 +293,15 @@ export type StructuredAgentSessionHostDeps = {
     record: AgentSessionRecord,
     purpose?: 'read' | 'identity'
   ) => Promise<AgentSessionAccountHome | null>
-  /** The tools a chat's agent launched with, against what its next launch would get; absent or a
-   *  chat that launched none (not a bot's, or look-around) never refreshes for tools. */
+  /** The MCP servers a chat's agent launched with from Orca (a bot's own, the host list's), against
+   *  what its next launch would get; a chat that got none never refreshes for tools. */
   launchTools?: {
     /** Rereads the tools, so it also sees edits made outside Orca. */
     changed: (sessionId: string) => Promise<boolean>
     /** No I/O: whether Orca itself changed or signed in to the tools since launch. */
     outdated: (sessionId: string) => boolean
+    /** The host-list servers the running chat got that Orca has since removed or changed. */
+    hostChanges?: (sessionId: string) => Promise<ReadonlyMap<string, 'removed' | 'changed'>>
   }
   conversationNaming?: StructuredAgentSessionConversationNaming
   /** What rides ahead of a person's words for this host; absent adds nothing. */
@@ -315,6 +361,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined
+  /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
+  clearProviderHandoff?: () => Promise<void>
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<
@@ -323,6 +371,8 @@ export type StructuredAgentSessionConversationLifetime = ReturnType<
 
 export type StructuredAgentSessionConversationDelivery = {
   loop: StructuredAgentSessionDeliveryLoop
+  /** The chat closed: a run it waited on stops being asked about for it. */
+  closed: (sessionId: string) => void
   open: (
     sessionId: string,
     options?: StructuredAgentSessionConversationOpenOptions

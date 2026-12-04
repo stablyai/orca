@@ -55,8 +55,8 @@ function widgetProvider(limits: ProviderRateLimits | null): UsageWidgetProvider[
 
 // The active login per provider, in the Usage tab's order.
 function widgetProviders(snapshot: AccountsSnapshot): UsageWidgetProvider[] {
-  const accountProviders = selectHomeUsageSections(snapshot).map((section) =>
-    getActiveProviderRateLimits(snapshot, section.provider)
+  const accountProviders = selectHomeUsageSections(snapshot).flatMap((section) =>
+    section.id === 'other' ? [] : [getActiveProviderRateLimits(snapshot, section.id)]
   )
   return [...accountProviders, ...getOtherUsageProviders(snapshot)].flatMap(widgetProvider)
 }

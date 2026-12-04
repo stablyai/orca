@@ -135,13 +135,13 @@ function widgetMeter(
   }
   const current = currentWindow(window, now)
   const used = current?.usedPercent ?? null
-  const { shown } = usageBarFill(used, current === null, display)
+  const fillFor = (scheme: MobileColorScheme) =>
+    usageBarFill(used, current === null, display, paletteForScheme(scheme))
+  const { shown } = fillFor('light')
   return {
     value: formatUsageBarValue(shown, display, t),
     fill: (shown ?? 0) / 100,
-    color: schemed(
-      (scheme) => usageBarFill(used, current === null, display, paletteForScheme(scheme)).color
-    ),
+    color: schemed((scheme) => fillFor(scheme).color),
     ...(current?.resetsAt == null || !counting
       ? {}
       : {
@@ -160,7 +160,7 @@ function widgetLabels(t: Translate): UsageWidgetProps['labels'] {
   return {
     session: t('accounts.screen.sessionWindow', '5h'),
     weekly: t('accounts.screen.weeklyWindow', '7d'),
-    empty: t('home.usage.pairDesktop', 'Pair a desktop to see agent account usage.')
+    empty: t('home.usage.pairComputer', 'Pair a computer to see agent account usage.')
   }
 }
 

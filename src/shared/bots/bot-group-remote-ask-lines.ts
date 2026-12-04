@@ -1,13 +1,18 @@
 // What a group post's question to a bot on a paired computer says: a short status beside the bot's
 // name, a sentence under it while no answer came, and the shortened note; desktop and phone say it here.
 import type { BotGroupRemoteAsk } from './bot-group-schema'
+import { botCodedText } from './bot-failure-copy'
+import { endsInCjkText, joinSentences } from '../text/sentence-joining'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
+// Why: ja/zh-Hant reasons end in 。 and zh ones drop it; a CJK name inside an English reason still gets the ".".
 /** A reason as a sentence, so the line under it can follow. */
 function sentence(text: string): string {
   const trimmed = text.trim()
-  return trimmed === '' || /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`
+  return trimmed === '' || /[.!?…]$/.test(trimmed) || endsInCjkText(trimmed)
+    ? trimmed
+    : `${trimmed}.`
 }
 
 export function botGroupRemoteAskLines(
@@ -24,6 +29,7 @@ export function botGroupRemoteAskLines(
   shortened: string | null
 } {
   const values = { bot: ask.name, computer: ask.computer }
+  const error = ask.error ? botCodedText(ask.error, ask.failure, t) : ''
   const answer = ask.reply?.kind === 'answer' ? ask.reply.text : null
   const status =
     answer !== null
@@ -44,9 +50,9 @@ export function botGroupRemoteAskLines(
     answer !== null || ask.reply?.kind === 'notice'
       ? null
       : ask.state === 'failed'
-        ? sentence(ask.error ?? '')
+        ? sentence(error)
         : ask.state === 'unknown'
-          ? [mayAnswer, ask.error ? sentence(ask.error) : ''].join(' ').trim()
+          ? joinSentences([mayAnswer, sentence(error)])
           : ask.stopped
             ? mayAnswer
             : null

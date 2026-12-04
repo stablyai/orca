@@ -24,6 +24,11 @@ import {
   orcadTemplateCommonFilenames,
   orcadTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import {
+  isOrcadNativeBinaryArtifact,
+  orcadStandaloneTemplateCommonFilenames,
+  orcadStandaloneTemplateTargetFilenames
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
 import { orcadAgentBrowserNativeName } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import {
   COMPAT_SERVER_TARGET_BASES,
@@ -38,10 +43,11 @@ import {
   findSlotProblems,
   readManifest
 } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
-import { runProcessSync } from '@orca/process-host'
+import { runProcess } from '@orca/process-host'
 import { verifyPackagedOrcadTemplate } from './verify-packaged-orcad-template.cjs'
 import { readOrcadMobileWebAssetFilenames } from '../server-bundle/orcad-mobile-web-bundle.mjs'
 import { assertNotDarkBuild, darkBuildMarkers } from '../../../dark-build-switches.cjs'
+import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
 
 const root = resolve(import.meta.dirname, '../../../..')
 const outputDir = join(root, 'out', 'orcad-template')
@@ -59,14 +65,37 @@ function sha256(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
 }
 
-/** One full package per target; each needs that target's node-pty slot in out/orcad-prebuilds. */
-function buildTargetPackage(target) {
+const isStandaloneBunMode =
+  process.argv.includes('--standalone-bun') ||
+  process.env.ORCA_ORCAD_STANDALONE_BUN === '1' ||
+  process.env.ORCA_ORCAD_STANDALONE_BUN === 'true'
+
+function prebuiltSlotsDir() {
+  const index = process.argv.indexOf('--prebuilt-slots-dir')
+  if (index !== -1 && process.argv[index + 1]) {
+    return resolve(process.argv[index + 1])
+  }
+  return process.env.ORCAD_PREBUILT_SLOTS_DIR ? resolve(process.env.ORCAD_PREBUILT_SLOTS_DIR) : null
+}
+
+/** One full package per target; Node mode needs out/orcad-prebuilds, standalone Bun mode compiles via Bun or reuses prebuilt slots. */
+async function buildTargetPackage(target) {
+  const prebuiltRoot = prebuiltSlotsDir()
+  if (isStandaloneBunMode && prebuiltRoot) {
+    const prebuiltSlot = join(prebuiltRoot, target)
+    if (existsSync(prebuiltSlot)) {
+      return prebuiltSlot
+    }
+  }
   const packageDir = join(buildDir, target, 'orcad')
-  const result = runProcessSync({
+  const scriptPath = isStandaloneBunMode
+    ? join(root, 'config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs')
+    : join(root, 'config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs')
+  const result = await runProcess({
     program: process.execPath,
     args: [
       '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
-      join(root, 'config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs'),
+      scriptPath,
       '--target',
       target,
       '--out-dir',
@@ -85,17 +114,48 @@ function buildTargetPackage(target) {
   return packageDir
 }
 
+async function buildTargetPackagesInParallel(targets, concurrency = 4) {
+  const packages = {}
+  const queue = [...targets]
+  let failure = null
+  const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+    // Why no early throw: exiting while siblings still write buildDir would orphan them into a retry.
+    while (queue.length > 0 && !failure) {
+      const target = queue.shift()
+      try {
+        packages[target] = await buildTargetPackage(target)
+      } catch (error) {
+        failure ??= error
+      }
+    }
+  })
+  await Promise.all(workers)
+  if (failure) {
+    throw failure
+  }
+  return packages
+}
+
 function stageTarget(target, packageDir) {
   const destination = join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
   const files = {}
-  for (const filename of orcadTemplateTargetFilenames(target)) {
+  const [targetPlatform, targetArch, targetLibc] = target.split('-')
+  const formatOptions = targetLibc ? { libc: targetLibc } : {}
+  const targetFilenames = isStandaloneBunMode
+    ? orcadStandaloneTemplateTargetFilenames(target)
+    : orcadTemplateTargetFilenames(target)
+  for (const filename of targetFilenames) {
     const staged = join(destination, ...filename.split('/'))
-    copy(join(packageDir, ...filename.split('/')), staged, isOrcadExecutableArtifact(filename))
+    const executable = isOrcadExecutableArtifact(filename)
+    copy(join(packageDir, ...filename.split('/')), staged, executable)
+    if (isOrcadNativeBinaryArtifact(filename)) {
+      verifyNativeBinaryFormat(staged, targetPlatform, targetArch, formatOptions)
+    }
     files[filename] = sha256(staged)
   }
   const browserName = orcadAgentBrowserNativeName(
-    target.split('-')[0],
-    target.split('-')[1],
+    targetPlatform,
+    targetArch,
     target.endsWith('-musl') ? 'musl' : 'glibc'
   )
   const browserSource = join(packageDir, browserName)
@@ -104,6 +164,7 @@ function stageTarget(target, packageDir) {
   }
   const browserDestination = join(destination, browserName)
   copy(browserSource, browserDestination, true)
+  verifyNativeBinaryFormat(browserDestination, targetPlatform, targetArch, formatOptions)
   return { files, browserName, browserSha256: sha256(browserDestination) }
 }
 
@@ -191,16 +252,15 @@ async function main() {
   assertTemplateBuildAllowed()
   const templateTargets = requestedTemplateTargets()
   rmSync(buildDir, { recursive: true, force: true })
-  const packages = Object.fromEntries(
-    templateTargets.map((target) => [target, buildTargetPackage(target)])
-  )
+  const packages = await buildTargetPackagesInParallel(templateTargets)
   rmSync(outputDir, { recursive: true, force: true })
   mkdirSync(outputDir, { recursive: true })
   const [firstTarget] = templateTargets
   // Every package carries the same page: its manifest is a common file, checked byte for byte below.
-  const commonArtifacts = orcadTemplateCommonFilenames(
-    readOrcadMobileWebAssetFilenames(packages[firstTarget])
-  )
+  const mobileWebAssets = readOrcadMobileWebAssetFilenames(packages[firstTarget])
+  const commonArtifacts = isStandaloneBunMode
+    ? orcadStandaloneTemplateCommonFilenames(mobileWebAssets)
+    : orcadTemplateCommonFilenames(mobileWebAssets)
   for (const filename of commonArtifacts) {
     const source = join(packages[firstTarget], ...filename.split('/'))
     // Why check every target: the template keeps one copy, so a per-target difference would ship wrong bytes.
@@ -214,21 +274,26 @@ async function main() {
   const targets = Object.fromEntries(
     templateTargets.map((target) => [target, stageTarget(target, packages[target])])
   )
-  // A partial CI template stages a compat target only beside its base target.
-  for (const compat of COMPAT_SERVER_TARGETS.filter((candidate) =>
-    templateTargets.includes(COMPAT_SERVER_TARGET_BASES[candidate])
-  )) {
-    const staged = stageCompatTarget(compat, packages[COMPAT_SERVER_TARGET_BASES[compat]])
-    if (staged) {
-      targets[compat] = staged
+  // A partial CI template stages a compat target only beside its base target (Node-only).
+  if (!isStandaloneBunMode) {
+    for (const compat of COMPAT_SERVER_TARGETS.filter((candidate) =>
+      templateTargets.includes(COMPAT_SERVER_TARGET_BASES[candidate])
+    )) {
+      const staged = stageCompatTarget(compat, packages[COMPAT_SERVER_TARGET_BASES[compat]])
+      if (staged) {
+        targets[compat] = staged
+      }
     }
   }
   const commonSha256 = Object.fromEntries(
     commonArtifacts.map((filename) => [filename, sha256(join(outputDir, filename))])
   )
+  const manifestPayload = isStandaloneBunMode
+    ? { schemaVersion: 6, runtime: 'standalone-bun', commonSha256, targets }
+    : { schemaVersion: 3, commonSha256, targets }
   writeFileSync(
     join(outputDir, ORCAD_TEMPLATE_MANIFEST_FILENAME),
-    `${JSON.stringify({ schemaVersion: 3, commonSha256, targets }, null, 2)}\n`
+    `${JSON.stringify(manifestPayload, null, 2)}\n`
   )
   verifyPackagedOrcadTemplate(join(root, 'out'), templateTargets)
   // Outside the manifest, so deploys never copy it; it marks the whole template as test-only.

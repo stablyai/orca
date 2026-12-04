@@ -6,6 +6,7 @@ import type {
 
 /** Plain-words names for the rule that matched a workspace. */
 export const WORKSPACE_CLEANUP_RULE_REASON_LABELS: Record<WorkspaceCleanupRuleReason, string> = {
+  'bot-workspace': 'finished bot workspace',
   merged: 'merged',
   unchanged: 'no changes',
   inactive: 'inactive',
@@ -24,6 +25,10 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'recently-active': 'used recently',
   'active-workspace': 'active workspace',
   'agent-running': 'agent running',
+  'bot-work-active': 'bot work still active',
+  'bot-workspace-shared': 'still needed by a bot',
+  'bot-storage-unverified': "couldn't verify bot state",
+  'open-pr': 'pull request still open',
   'terminal-running': 'terminal running a process',
   'terminal-unknown': 'terminal state unknown',
   'unsaved-editor-changes': 'unsaved editor changes',

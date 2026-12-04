@@ -71,3 +71,105 @@ describe('acpFormElicitationPresentation', () => {
     })
   })
 })
+
+function form(required: string[]) {
+  return acpFormElicitationPresentation({
+    mode: 'form',
+    message: 'Configure the deploy',
+    requestedSchema: {
+      properties: {
+        region: { type: 'string', title: 'Region', enum: ['us', 'eu'] },
+        features: { type: 'array', title: 'Features', items: { enum: ['auth', 'billing'] } }
+      },
+      required
+    }
+  })
+}
+
+describe('ACP form elicitation replies', () => {
+  it('lets only optional fields be skipped', () => {
+    const { body } = form(['features'])
+    expect(body.kind === 'question' && body.questions?.map((q) => q.skippable)).toEqual([
+      true,
+      undefined
+    ])
+  })
+
+  it('leaves a skipped optional field out of the form content', () => {
+    expect(
+      form([]).reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: ['o2'] },
+          { questionId: 'q2', optionIds: [] }
+        ]
+      })
+    ).toEqual({ action: 'accept', content: { region: 'eu' } })
+  })
+
+  it('refuses a reply that skips a required field', () => {
+    expect(() =>
+      form(['features']).reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: ['o2'] },
+          { questionId: 'q2', optionIds: [] }
+        ]
+      })
+    ).toThrow(/does not match/)
+  })
+})
+
+function numberForm() {
+  return acpFormElicitationPresentation({
+    mode: 'form',
+    message: 'Size the cluster',
+    requestedSchema: {
+      properties: {
+        replicas: { type: 'integer', title: 'Replicas' },
+        cpu: { type: 'number', title: 'CPU cores' }
+      },
+      required: ['replicas']
+    }
+  })
+}
+
+function answerNumbers(replicas: string, cpu: string) {
+  return numberForm().reply({
+    kind: 'answers',
+    answers: [
+      { questionId: 'q1', optionIds: [], other: replicas },
+      { questionId: 'q2', optionIds: [], other: cpu }
+    ]
+  })
+}
+
+describe('ACP form number fields', () => {
+  it('asks for a number field as typed text', () => {
+    const { body } = numberForm()
+    const questions = body.kind === 'question' ? (body.questions ?? []) : []
+    expect(questions.map((question) => question.header)).toEqual(['Replicas', 'CPU cores'])
+    for (const question of questions) {
+      expect(question.options).toEqual([])
+      expect(question.freeTextQuestionId).toBe(question.id)
+    }
+  })
+
+  it('sends typed text that reads as the field type as a number', () => {
+    expect(answerNumbers('3', ' 2.5 ')).toEqual({
+      action: 'accept',
+      content: { replicas: 3, cpu: 2.5 }
+    })
+  })
+
+  it('sends typed text that does not read as the field type as written', () => {
+    expect(answerNumbers('2.5', 'about four')).toEqual({
+      action: 'accept',
+      content: { replicas: '2.5', cpu: 'about four' }
+    })
+  })
+
+  it('refuses an empty answer to a required number field', () => {
+    expect(() => answerNumbers('', '1')).toThrow(/does not match/)
+  })
+})

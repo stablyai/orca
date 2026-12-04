@@ -108,11 +108,19 @@ export function createStructuredAgentSessionOptionsReadOwner(
           isCurrentRead() &&
           support &&
           same(support.owner, attached.owner) &&
-          support.result.canSwitchAccount === true
+          (support.result.canSwitchAccount === true ||
+            support.result.canSwitchAntigravityAccount === true)
         ) {
           snapshot = {
             ...snapshot,
-            support: { ...support, result: { ...support.result, canSwitchAccount: false } }
+            support: {
+              ...support,
+              result: {
+                ...support.result,
+                canSwitchAccount: false,
+                canSwitchAntigravityAccount: false
+              }
+            }
           }
           notify()
         }
@@ -158,11 +166,23 @@ export function createStructuredAgentSessionOptionsReadOwner(
       }
     }).catch(() => undefined)
   }
-  const invalidate = () => {
+  const invalidate = (options?: { accountRecoveryOwner: readonly unknown[] }) => {
     cancelRetry()
     retries = 0
     version++
     dirty = true
+    const { support } = snapshot
+    if (
+      options &&
+      support?.result.accountRecovery &&
+      same(support.owner, options.accountRecoveryOwner)
+    ) {
+      snapshot = {
+        ...snapshot,
+        support: { ...support, result: { ...support.result, accountRecovery: undefined } }
+      }
+      notify()
+    }
     schedule()
   }
   return {

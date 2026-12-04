@@ -5,6 +5,7 @@ import { extractPairingCodeFromUrl } from '../pairing/pairing'
 import { consumeInitialLaunchIntent } from './initial-launch-intent'
 import { parseBotLinkTarget } from '../bots/bot-link-target'
 import { publishBotLink } from '../bots/pending-bot-link'
+import { takeConnectorReturn } from '../bots/connectors/connector-return-link'
 
 export function usePairingLinks(): void {
   const router = useRouter()
@@ -18,6 +19,9 @@ export function usePairingLinks(): void {
       if (code) {
         // Replace the camera's unmatched pair route so Back cannot reveal the router error.
         router.replace({ pathname: '/pair-confirm', params: { code } })
+        return
+      }
+      if (takeConnectorReturn(url)) {
         return
       }
       const botLink = parseBotLinkTarget(url)

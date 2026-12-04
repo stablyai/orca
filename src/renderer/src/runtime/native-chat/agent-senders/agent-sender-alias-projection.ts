@@ -1,13 +1,11 @@
 import type { AppState } from '@/store/types'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   resolveStructuredAgentSessionOwner,
   structuredAgentSessionOwnerInputs
 } from '../session-ownership/structured-agent-session-owner'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
@@ -75,8 +73,11 @@ function part(
   return result
 }
 
+export type AgentSenderAliasState = Pick<AppState, 'unifiedTabsByWorktree' | 'tabsByWorktree'> &
+  WorktreeRuntimeOwnerState
+
 /** Each tab bucket's aliases, recomputed only for a bucket whose array or read hosts changed. */
-export function agentSenderAliasParts(state: AppState): readonly AliasPart[] {
+export function agentSenderAliasParts(state: AgentSenderAliasState): readonly AliasPart[] {
   for (const id of lastByBucket.keys()) {
     const split = id.indexOf(':')
     const buckets = id.startsWith('chat:') ? state.unifiedTabsByWorktree : state.tabsByWorktree
@@ -98,10 +99,9 @@ export function agentSenderAliasParts(state: AppState): readonly AliasPart[] {
           // The chat's own recorded host, else its workspace's owner, as the sidebar reads it.
           const host = tab.executionHostId ?? hostOf(tab.worktreeId)
           if (host && tab.contentType === 'agent-session') {
-            const pane = structuredAgentSessionPaneKey(tab.id, tab.entityId)
+            const pane = chatPaneKey(tab.entityId)
             chats.push([key(host, pane), tab])
-            const canonical = structuredAgentSessionTabId(tab.entityId)
-            visible.push([key(host, structuredAgentSessionPaneKey(canonical, tab.entityId)), pane])
+            visible.push([key(host, pane), pane])
           }
         }
         return { visible, chats }
