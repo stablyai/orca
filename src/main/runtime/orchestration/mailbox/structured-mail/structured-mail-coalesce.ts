@@ -68,6 +68,17 @@ export class StructuredMailBurstWait {
     }
   ) {}
 
+  pending(mailboxHandle: string): boolean {
+    return this.waiting.has(mailboxHandle)
+  }
+
+  rewind(mailboxHandle: string): void {
+    const waiting = this.waiting.get(mailboxHandle)
+    if (waiting) {
+      waiting.through = 0
+    }
+  }
+
   /** A wait still holds: checked before a pass reads the mailbox's mail, so an arrival inside the
    *  window costs a read of that arrival alone. Mail that needs action, or the chat working, ends it. */
   async holding(db: OrchestrationDb, mailboxHandle: string, sessionId: string): Promise<boolean> {
@@ -82,6 +93,7 @@ export class StructuredMailBurstWait {
     waiting.through = scan.through
     return (
       (await this.deps.idle(sessionId).catch(() => false)) === true &&
+      !waiting.fired &&
       this.waiting.get(mailboxHandle) === waiting
     )
   }

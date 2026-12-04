@@ -223,7 +223,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
         this.notifyStructuredSessionJournalActivity(summary.sessionId)
         return
       }
-      this.redriveStructuredSessionMail(summary.sessionId)
+      this.redriveStructuredSessionMail(summary.sessionId, true)
     } catch (error) {
       console.warn('[orchestration] structured session mail redrive failed', {
         sessionId: summary.sessionId,
@@ -233,10 +233,11 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   /** A chat's idle edge for its mail: parked mail retried, and the mailboxes it owns re-derived. */
-  redriveStructuredSessionMail(sessionId: string): void {
+  redriveStructuredSessionMail(sessionId: string, runningAgentOnly = false): void {
     this.notifyStructuredSessionJournalActivity(sessionId)
     const openDb = () => this.getExistingOrchestrationDb()
-    const deliver = (mailbox: string) => this.deliverPendingMessagesForHandle(mailbox)
+    const deliver = (mailbox: string) =>
+      this.orchestrationMailboxNotifications.deliverForHandle(mailbox, undefined, runningAgentOnly)
     structuredSessionIdleEdgeMailboxes(sessionId, openDb).forEach(deliver)
   }
 
@@ -340,7 +341,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
 
   protected repointPendingMessagesForHandle(handle: string): void {
     try {
-      this.deliverPendingMessagesForHandle(handle)
+      this.orchestrationMailboxNotifications.deliverForHandle(handle, undefined, true)
     } catch {
       // The unref'd repair can outlive a test/runtime-owned database during shutdown.
     }

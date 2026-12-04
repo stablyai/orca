@@ -55,7 +55,11 @@ function makeRig(state: HostState) {
                 }
               }
             : undefined,
-        getConversation: (id: string) => (id === SESSION ? { currentFence: 1 } : undefined)
+        getConversation: (id: string) =>
+          id === SESSION
+            ? { currentFence: 1, sessionId: SESSION, location: { executionHostId: 'local' } }
+            : undefined,
+        listConversations: () => []
       }
     },
     observeConversationPublications: () => () => {},
@@ -73,9 +77,14 @@ function makeRig(state: HostState) {
     wakeQueuedMessages: () => {},
     send: async (
       _caller: unknown,
-      params: { envelope: { clientOperationId: string }; beforeRun?: () => void | Promise<void> }
+      params: {
+        envelope: { clientOperationId: string }
+        beforeRun?: () => void | Promise<void>
+        admitting?: () => void
+      }
     ) => {
       await params.beforeRun?.()
+      params.admitting?.()
       admittedOperations.push(params.envelope.clientOperationId)
       return {
         ok: true as const,
@@ -207,16 +216,16 @@ describe('structured mail after restart', () => {
     rig = makeRig({ startFlight: false, childPhase: null, lease: null })
     const message = putMail(rig.db, 'worker_done')
     // Exercise the real idle-edge mailbox discovery, with the same delivery dependencies as the runtime.
-    const runtime: Pick<OrcaRuntimeWithGetPtyRecordForPaneKey, 'redriveStructuredSessionMail'> =
+    const runtime: Pick<OrcaRuntimeWithGetPtyRecordForPaneKey, 'onStructuredSessionStatusForMail'> =
       Object.assign(Object.create(OrcaRuntimeWithGetPtyRecordForPaneKey.prototype), {
         orchestrationMailboxNotifications: rig.coordinator,
-        notifyStructuredSessionJournalActivity: (sessionId: string) =>
-          rig.structuredPointerDelivery.onJournalActivity(sessionId),
+        orchestrationStructuredMailboxPointerDelivery: rig.structuredPointerDelivery,
+        chatWorkerModelWaitWatch: { observe: () => {} },
         deliverPendingMessagesForHandle: (handle: string) => rig.coordinator.deliverForHandle(handle),
         getExistingOrchestrationDb: () => rig.db
       })
     await rig.coordinator.deliverRestoredForHandle(MAILBOX)
-    runtime.redriveStructuredSessionMail(SESSION)
+    runtime.onStructuredSessionStatusForMail({ sessionId: SESSION, status: 'idle' })
     await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
 
     expect(rig.admittedOperations).toEqual([])

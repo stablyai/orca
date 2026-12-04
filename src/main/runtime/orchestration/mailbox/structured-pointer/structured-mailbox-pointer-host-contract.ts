@@ -39,8 +39,8 @@ export type StructuredMailboxPointerHost = {
     body: AgentJournalMessageItem
     /** Rechecked at admission: the mail may have been taken, or its owner changed, while the send waited. */
     stillOwed: () => boolean
-    /** Restored mail to it is refused at admission unless an agent is attached and answering. */
-    mailboxHandle?: string
+    /** Restored mail is refused at admission unless an agent is attached and answering. */
+    runningAgentOnly?: boolean
     /** The chat's journal has it: called as admission returns, before any wait for the agent. */
     admitted?: () => void
   }) => Promise<StructuredPointerSendOutcome>
@@ -94,7 +94,7 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   /** Resolve dispatch or direct-worker mail to its session; null delegates to the PTY lane. */
   resolveStructuredTarget: (mailboxHandle: string) => StructuredPointerTarget | null
-  redeliver?: (mailboxHandle: string) => void
+  redeliver?: (mailboxHandle: string, runningAgentOnly: boolean) => void
   escalationAdmission?: (
     messageId: string,
     mailbox: string,

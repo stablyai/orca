@@ -274,7 +274,7 @@ export class RestoredMailRedrive {
 }
 
 /** A delivery can start an agent and recovery must start none: a chat gets restored mail only once its
- *  agent is proven running (attached here, or its lease reconciled as live), and admission refuses it
+ *  agent is attached and ready, and admission refuses it
  *  again if the agent is gone by then. Host presence and shutdown are checked before target resolution. */
 export function createRuntimeRestoredMailRedrive(deps: {
   hasDb: () => boolean
@@ -297,16 +297,14 @@ export function createRuntimeRestoredMailRedrive(deps: {
         return 'none'
       }
       if (host.agentRunning(sessionId)) {
-        return 'running'
+        return host.reads?.agentStarting?.(sessionId) ? 'unknown' : 'running'
       }
       const lease = host.deps.store.getRecord(sessionId)?.lease
       if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
         return 'none'
       }
-      // A saved process identity proves nothing until reconciliation has checked it.
-      return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'
-        ? 'unknown'
-        : 'running'
+      // A retained process may be live before this host can send to it.
+      return 'unknown'
     },
     deliver: deps.deliver,
     stopped: () => deps.closedForQuit() || !deps.hasDb() || isHostShuttingDown(),
