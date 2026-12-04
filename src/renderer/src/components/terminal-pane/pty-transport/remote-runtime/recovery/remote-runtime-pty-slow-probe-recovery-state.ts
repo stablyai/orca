@@ -55,6 +55,7 @@ export class RemoteRuntimePtySlowProbeRecoveryState extends RemoteRuntimePtyReco
     // Why: the window stays spent, so a failed probe re-latches as the same outage.
     this.deadlineExpired = true
     this.phase = 'recovering'
+    this.awaitWakeEvidence()
     this.changed()
     retry(epoch)
     return true

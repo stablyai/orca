@@ -15,3 +15,6 @@ export const REMOTE_RUNTIME_SLOW_PROBE_BUDGET_MS = 2 * REMOTE_RUNTIME_RECOVERY_A
 
 // Why hours: past this the host needs a person, and a wake, a ready control socket or Reconnect restarts it.
 export const REMOTE_RUNTIME_SLOW_RETRY_GIVE_UP_MS = 12 * 60 * 60_000
+
+// Once one pane attaches, the host's other latched panes follow at this pace instead of all at once.
+export const REMOTE_RUNTIME_SLOW_RETRY_DRAIN_MS = 1000

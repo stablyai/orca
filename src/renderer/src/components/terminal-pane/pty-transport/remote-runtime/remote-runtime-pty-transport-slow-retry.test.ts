@@ -14,6 +14,11 @@ vi.mock('@/store/index', () => ({
   useAppStore: { getState: () => ({ wslHostStatuses: {}, tabsByWorktree: {} }) }
 }))
 
+let hostStatuses = new Map<string, unknown>()
+vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
+  readRuntimeStatuses: () => hostStatuses
+}))
+
 let subscriptionCallbacks: MultiplexSubscriptionCallbacks = null
 let resolvedPaneHandle = 'terminal-1'
 
@@ -135,6 +140,7 @@ describe('remote pane keeps a slow retry after the recovery cutoff', () => {
     resetRemoteRuntimeTransport()
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0)
+    hostStatuses = new Map()
   })
   afterEach(() => {
     vi.restoreAllMocks()
@@ -215,6 +221,19 @@ describe('remote pane keeps a slow retry after the recovery cutoff', () => {
     const subscribesAtEnd = subscribeFrameCount()
     await vi.advanceTimersByTimeAsync(60 * 60_000)
     expect(subscribeFrameCount()).toBe(subscribesAtEnd)
+  })
+
+  it('makes no attempt on a host the user disconnected', async () => {
+    const { transport, streamId } = await attachServerPane()
+    loseHost(streamId)
+    // No status and a closed control connection is how a manual disconnect reads.
+    hostStatuses = new Map([['env-1', { status: null, remoteControl: { state: 'closed' } }]])
+    await vi.advanceTimersByTimeAsync(CUTOFF_MS + 30_000)
+    expect(transport.getRecoveryState?.()).toEqual(expect.not.objectContaining({ autoRetry: true }))
+    const callsAtCutoff = runtimeCall.mock.calls.length
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(runtimeCall.mock.calls.length).toBe(callsAtCutoff)
+    expect(transport.getRecoveryState?.().phase).toBe('disconnected')
   })
 
   it('does not spin on a broken handle the host keeps republishing', async () => {

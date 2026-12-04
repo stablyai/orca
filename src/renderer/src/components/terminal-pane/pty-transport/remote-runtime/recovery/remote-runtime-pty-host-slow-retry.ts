@@ -1,6 +1,9 @@
 import { withReconnectJitter } from '../../../../../../../shared/network/reconnect-jitter'
 import { SHARED_CONTROL_IDLE_ONLY_RECONNECT_DELAYS_MS as SLOW_DELAYS_MS } from '../../../../../../../shared/remote-runtime/control/remote-runtime-shared-control-reconnect'
-import { REMOTE_RUNTIME_SLOW_RETRY_GIVE_UP_MS } from './remote-runtime-pty-recovery-limits'
+import {
+  REMOTE_RUNTIME_SLOW_RETRY_DRAIN_MS,
+  REMOTE_RUNTIME_SLOW_RETRY_GIVE_UP_MS
+} from './remote-runtime-pty-recovery-limits'
 
 export type HostSlowRetryStatus = 'latched' | 'probing' | 'active' | 'recovered' | 'gone'
 
@@ -23,6 +26,9 @@ type HostSlowRetry = {
   /** Panes that latched during this outage and have not settled since. */
   outage: Set<HostSlowRetryMember>
   latched: Set<HostSlowRetryMember>
+  lastProbed: HostSlowRetryMember | null
+  /** An attach proved the host, so the rest follow one at a time until one fails. */
+  draining: boolean
   timer: ReturnType<typeof setTimeout> | null
   dueAt: number | null
   attempt: number
@@ -72,13 +78,19 @@ function arm(host: HostSlowRetry): void {
     host.dueAt = null
     return
   }
-  if (host.timer || windowHidden()) {
+  const now = Date.now()
+  // Why before the hidden check: the give-up budget measures the outage, not the time the window was shown.
+  host.startedAt ??= now
+  // Why: a drain continues only once the pane before it has attached.
+  const drainProbeInFlight = host.draining && host.lastProbed?.slowRetryStatus === 'probing'
+  if (host.timer || windowHidden() || drainProbeInFlight) {
     return
   }
-  const now = Date.now()
-  host.startedAt ??= now
   host.dueAt ??=
-    now + withReconnectJitter(SLOW_DELAYS_MS[Math.min(host.attempt, SLOW_DELAYS_MS.length - 1)])
+    now +
+    (host.draining
+      ? REMOTE_RUNTIME_SLOW_RETRY_DRAIN_MS
+      : withReconnectJitter(SLOW_DELAYS_MS[Math.min(host.attempt, SLOW_DELAYS_MS.length - 1)]))
   const timer = setTimeout(
     () => {
       host.timer = null
@@ -99,7 +111,7 @@ function tick(host: HostSlowRetry): void {
     }
     return
   }
-  for (const member of Array.from(host.latched)) {
+  for (const member of host.latched) {
     // Why re-add: a pane that cannot probe goes to the back, so one stuck pane cannot starve the rest.
     host.latched.delete(member)
     if (member.slowRetryStatus !== 'latched') {
@@ -107,6 +119,7 @@ function tick(host: HostSlowRetry): void {
     }
     host.latched.add(member)
     host.attempt += 1
+    host.lastProbed = member
     member.probeAfterDeadline()
     break
   }
@@ -119,6 +132,7 @@ function restart(host: HostSlowRetry): void {
   host.attempt = 0
   host.startedAt = null
   host.gaveUp = false
+  host.draining = false
 }
 
 /** Called on every recovery transition of a pane; keeps at most one timer per host. */
@@ -135,6 +149,8 @@ export function syncRemoteRuntimePtyHostSlowRetry(
     host = {
       outage: new Set(),
       latched: new Set(),
+      lastProbed: null,
+      draining: false,
       timer: null,
       dueAt: null,
       attempt: 0,
@@ -149,17 +165,25 @@ export function syncRemoteRuntimePtyHostSlowRetry(
   if (status === 'latched') {
     host.outage.add(member)
     host.latched.add(member)
+    if (host.lastProbed === member && host.draining) {
+      // Why: the host stopped answering for this pane, so the rest go back to the slow cadence.
+      host.draining = false
+      host.attempt = 0
+      stopTimer(host)
+      host.dueAt = null
+    }
   } else {
     host.latched.delete(member)
   }
   if (status === 'recovered' || status === 'gone') {
-    const provedHost = host.outage.delete(member) && status === 'recovered'
-    if (provedHost) {
+    if (host.lastProbed === member) {
+      host.lastProbed = null
+    }
+    if (host.outage.delete(member) && status === 'recovered') {
       // Why only an attach: snapshots and republishes prove nothing, so they never reset the cadence.
+      // Why a drain, not a burst: N panes attaching at once would crowd the host's call queue.
       restart(host)
-      for (const other of Array.from(host.latched)) {
-        other.probeAfterDeadline()
-      }
+      host.draining = true
     }
   }
   if (host.outage.size === 0) {

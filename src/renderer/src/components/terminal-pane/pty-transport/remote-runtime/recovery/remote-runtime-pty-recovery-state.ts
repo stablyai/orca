@@ -305,6 +305,11 @@ export class RemoteRuntimePtyRecoveryState {
     }
   }
 
+  /** Online and resume reach only registered states; a probe in flight has nothing parked to register it. */
+  protected awaitWakeEvidence(): void {
+    scheduledRecoveries.add(this)
+  }
+
   protected clearRetryTimer(): void {
     this.stopRetryTimer()
     this.pendingRetry = null

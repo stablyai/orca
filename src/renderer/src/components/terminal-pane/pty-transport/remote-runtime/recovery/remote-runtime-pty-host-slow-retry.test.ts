@@ -3,6 +3,7 @@ import { RemoteRuntimePtySlowProbeRecoveryState } from './remote-runtime-pty-slo
 import {
   REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS,
   REMOTE_RUNTIME_SLOW_PROBE_BUDGET_MS,
+  REMOTE_RUNTIME_SLOW_RETRY_DRAIN_MS,
   REMOTE_RUNTIME_SLOW_RETRY_GIVE_UP_MS
 } from './remote-runtime-pty-recovery-limits'
 
@@ -112,16 +113,35 @@ describe('remote terminal slow retry after the recovery cutoff', () => {
     expect(pane.probes).toHaveLength(3)
   })
 
-  it('gives every latched pane of a host one attempt once a probe attaches', async () => {
-    const host = await latchedPanes(4)
+  it('follows a proven host one pane a second, stops at the first failure, and never in a hidden window', async () => {
+    const page = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} }
+    vi.stubGlobal('document', page)
+    const host = await latchedPanes(6)
+    const answering = new Set(host.slice(0, 3))
     onProbe = (pane) => {
-      if (pane === host[0]) {
+      if (answering.has(pane)) {
         pane.state.markHealthy()
       }
     }
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(host.map((pane) => pane.probes.length)).toEqual([1, 1, 1, 1])
-    expect(host[0].state.currentPhase).toBe('idle')
+    // One attach is not a burst of five.
+    expect(probeCount(host)).toBe(1)
+    await vi.advanceTimersByTimeAsync(2 * REMOTE_RUNTIME_SLOW_RETRY_DRAIN_MS)
+    expect(host.slice(0, 3).every((pane) => pane.state.currentPhase === 'idle')).toBe(true)
+
+    // The fourth pane fails, so the rest wait for the slow cadence again.
+    await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_SLOW_RETRY_DRAIN_MS)
+    expect(probeCount(host)).toBe(4)
+    await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_SLOW_PROBE_BUDGET_MS + 20_000)
+    expect(probeCount(host)).toBe(4)
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(probeCount(host)).toBe(5)
+
+    answering.add(host[4])
+    page.visibilityState = 'hidden'
+    host[4].state.markHealthy()
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(host[5].probes).toHaveLength(0)
   })
 
   it('makes no attempt in a hidden window, for a pane no retry can fix, or after the give-up bound', async () => {

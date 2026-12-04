@@ -140,6 +140,7 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../../shared/re
 import { runRemoteAgentSessionLaunch } from '@/runtime/hosted-terminals/creation/agent-launch/remote-agent-session-launch'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { recordWebAgentSessionHandoff } from '@/runtime/hosted-terminals/creation/agent-launch/web-agent-session-handoff'
 import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import {
@@ -448,7 +449,8 @@ export function createRemoteRuntimePtyTransport(
         disconnectedInputGrace.reset()
         discardPendingInput()
       }
-      if (leftLatchForRetry) {
+      // Why not a probe: background attempts must neither extend nor restart the grace for typed input.
+      if (leftLatchForRetry && !recovery.isProbingAfterDeadline) {
         if (discardExpiredDisconnectedInput()) {
           // Why: a retry after the grace starts fresh; keys typed during it belong to this attempt.
           disconnectedInputGrace.reset()
@@ -497,7 +499,10 @@ export function createRemoteRuntimePtyTransport(
         surfacedErrorMessages.size === 0 &&
         !terminalCreateNeedsReconciliation &&
         !agentSessionRequiresHostAuthorityReplay &&
-        useAppStore.getState().wslHostStatuses[runtimeEnvironmentId] === undefined,
+        useAppStore.getState().wslHostStatuses[runtimeEnvironmentId] === undefined &&
+        // Why: a disconnected or refusing host answers every call locally, which the handle wait absorbs without surfacing.
+        runtimeHostConnectionStateForEntry(readRuntimeStatuses().get(runtimeEnvironmentId)) !==
+          'disconnected',
       replay: (epoch) => retryAfterRecoverableConnectFailure(epoch)
     }
   )
@@ -756,7 +761,7 @@ export function createRemoteRuntimePtyTransport(
     // Why no epoch while latched: slow probes advance it, and a tick must not re-render the pane.
     const progress = state.phase === 'disconnected' ? '' : `${state.epoch}:${state.attempt}`
     const key = `${state.phase}:${progress}:${state.reason ?? ''}:${state.cause ?? ''}:${state.waiting ?? ''}:${state.autoRetry ?? ''}`
-    if (!force && key === lastRecoveryStateKey) {
+    if ((!force || recovery.isProbingAfterDeadline) && key === lastRecoveryStateKey) {
       return
     }
     lastRecoveryStateKey = key
@@ -2711,19 +2716,12 @@ export function createRemoteRuntimePtyTransport(
           }
           // After deadline, a published surface permits one fenced-handle reattach per handle and incarnation, not one per snapshot or window.
           const probedSurface = `${previousHandle}\u0000${update.incarnationId ?? ''}`
-          if (postDeadlineProbedSurface === probedSurface) {
+          // Why the probe: its own attempt is in flight, and a second subscribe would share its epoch.
+          if (postDeadlineProbedSurface === probedSurface || recovery.isProbingAfterDeadline) {
             return
           }
           postDeadlineProbedSurface = probedSurface
-          autoRecoveryWindowSpent = false
-          const reattachEpoch = recovery.begin()
-          clearPublishedHandleWait()
-          const reusedPtyId = remotePtyId
-          void subscribeToHandle(reattachEpoch, true).catch((error) => {
-            if (!recoverAfterSubscribeFailure(error, previousHandle, reusedPtyId)) {
-              handleRemoteTerminalError(error)
-            }
-          })
+          reattachFencedHandleAfterDeadline(previousHandle)
           return
         }
         if (recovery.currentPhase === 'disconnected') {
@@ -2740,6 +2738,19 @@ export function createRemoteRuntimePtyTransport(
         })
       }
     )
+  }
+
+  // Why the cutoff matters: only a spent window licenses reattaching the fenced same handle (#12683).
+  function reattachFencedHandleAfterDeadline(fencedHandle: string): void {
+    autoRecoveryWindowSpent = false
+    const reattachEpoch = recovery.begin()
+    clearPublishedHandleWait()
+    const reusedPtyId = remotePtyId
+    void subscribeToHandle(reattachEpoch, true).catch((error) => {
+      if (!recoverAfterSubscribeFailure(error, fencedHandle, reusedPtyId)) {
+        handleRemoteTerminalError(error)
+      }
+    })
   }
 
   function handleRemoteTerminalError(error: unknown): void {
@@ -4341,6 +4352,19 @@ export function createRemoteRuntimePtyTransport(
       ) {
         recovery.begin()
         void connectHoldingRestoredInput(lastConnectOptions, true)
+        return true
+      }
+      if (
+        !destroyed &&
+        !terminalEnded &&
+        connected &&
+        handle &&
+        postDeadlineProbedSurface !== null &&
+        recovery.currentPhase === 'disconnected' &&
+        autoRecoveryWindowSpent
+      ) {
+        // Why: republishes get one fenced reattach per handle, but the user asking again licenses another.
+        reattachFencedHandleAfterDeadline(handle)
         return true
       }
       // Why: online/resume fires a parked retry; the button must not be weaker than an event (#12684).
