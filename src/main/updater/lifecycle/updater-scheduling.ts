@@ -41,7 +41,10 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
       // Long-running apps need main-process timers independent of renderer/relaunch lifetime.
       if (!this.runBackgroundUpdateCheck()) {
         // Deferred checks have no outcome handler; re-arm here or automatic checks stop forever.
-        this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS)
+        // A stuck native check may clear any time, so retry on the backoff instead of a day later.
+        this.scheduleAutomaticUpdateCheck(
+          this.isNativeCheckStuck() ? AUTO_UPDATE_RETRY_INTERVAL_MS : AUTO_UPDATE_CHECK_INTERVAL_MS
+        )
       }
     }, effectiveDelayMs)
   }
@@ -67,7 +70,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     }
     if (this.pendingOfferRefresh) {
       // electron-updater shares one in-flight check; run this one once the offer refresh settles.
-      this.deferBackgroundCheckUntilRefreshSettles(null)
+      if (!this.rejectWhileNativeCheckStuck(false)) {
+        this.deferBackgroundCheckUntilRefreshSettles(null)
+      }
       return false
     }
     if (

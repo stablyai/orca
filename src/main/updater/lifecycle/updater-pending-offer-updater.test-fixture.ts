@@ -51,6 +51,9 @@ export class TestUpdater extends UpdaterSetup {
   enterLocalBuild(): void {
     this.activeUpdateSource = 'local'
   }
+  hasDeferredBackgroundCheck(): boolean {
+    return this.deferredBackgroundCheck !== null
+  }
   checkNudgeNow(): Promise<void> {
     this.lastNudgeCheckAt = Number.NEGATIVE_INFINITY
     return this.checkForUpdateNudge()

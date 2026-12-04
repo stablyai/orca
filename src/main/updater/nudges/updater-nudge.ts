@@ -55,7 +55,10 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
    */
   protected applyUpdateNudge(nudge: NudgeConfig): void {
     if (this.pendingOfferRefresh) {
-      this.deferBackgroundCheckUntilRefreshSettles(nudge)
+      // Left uncommitted while a stuck check fences native; the next nudge poll retries it.
+      if (!this.rejectWhileNativeCheckStuck(false)) {
+        this.deferBackgroundCheckUntilRefreshSettles(nudge)
+      }
       return
     }
     // A replay re-judges the campaign: checks may be off now, or it was handled meanwhile.

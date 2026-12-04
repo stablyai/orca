@@ -4,11 +4,9 @@ import { fetchChangelog } from '../releases/updater-changelog'
 import { updateInfoDaemonProtocolError } from '../releases/updater-daemon-protocol-hold'
 import { getReleaseDownloadUrl } from '../releases/updater-release-readiness'
 import { releaseSelectionPolicy } from '../releases/updater-release-policy'
-import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 import { getRetainedLinuxPackageManualInstallStatus } from '../linux-package/linux-package-downloaded-status'
 import * as linuxPackageRecovery from '../linux-package/linux-package-update-recovery'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
-import type { NudgeConfig } from '../nudges/nudge-campaign'
 import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
   AUTO_UPDATE_RETRY_INTERVAL_MS,
@@ -16,14 +14,12 @@ import {
   type PendingOfferRefresh,
   type PendingOfferSnapshot
 } from './updater-state'
-import { UpdaterScheduling } from './updater-scheduling'
+import {
+  UpdaterPendingOfferRelease,
+  type PendingOfferRefreshOutcome
+} from './updater-pending-offer-release'
 
-/**
- * replaced: a confirmed newer offer is published. kept: the offer and its download target stand.
- * failed: no native answer; the offer stands and the probe backs off. dropped: the download
- * target could not be re-established, so the offer was withdrawn for a fresh check.
- */
-export type PendingOfferRefreshOutcome = 'replaced' | 'kept' | 'failed' | 'dropped'
+export type { PendingOfferRefreshOutcome }
 
 type ProbeableOffer = Extract<UpdateStatus, { state: 'available' }>
 type NativeUpdateInfo = { version: string }
@@ -42,7 +38,7 @@ type NativeCheckResult =
  * from the native check's own result. Other checks, downloads and paired requests wait for it,
  * because they would share electron-updater's single in-flight check and cached download target.
  */
-export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
+export abstract class UpdaterPendingOfferRefresh extends UpdaterPendingOfferRelease {
   protected isProbeablePendingOffer(status: UpdateStatus): status is ProbeableOffer {
     return (
       status.state === 'available' &&
@@ -118,7 +114,8 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
       downloadQueued: false,
       queuedMenuCheck: null,
       automaticDownloadRequested: false,
-      nativeCheck: null
+      nativeCheck: null,
+      nativeTimedOut: false
     }
     this.pendingOfferRefresh = refresh
     let outcome: PendingOfferRefreshOutcome = 'failed'
@@ -134,43 +131,6 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
       this.releaseWhenNativeCheckSettles(refresh, outcome)
     }
     return outcome
-  }
-
-  /**
-   * The caller's wait is bounded, but electron-updater cannot cancel a check: until a timed-out
-   * check settles, any new check would attach to it and its late result can still replace the
-   * cached download target. So the refresh keeps ownership (other work stays queued, deferred or
-   * busy) until then, and re-pins the offer's feed before queued work runs.
-   */
-  private releaseWhenNativeCheckSettles(
-    refresh: PendingOfferRefresh,
-    outcome: PendingOfferRefreshOutcome
-  ): void {
-    const nativeCheck = refresh.nativeCheck
-    if (!nativeCheck) {
-      this.releasePendingOfferRefresh(refresh, outcome)
-      return
-    }
-    console.warn('[updater] pending offer refresh timed out; holding updater until native settles')
-    void nativeCheck.then(() => {
-      try {
-        this.restorePendingOfferFeed(refresh)
-      } catch (error) {
-        // Queued checks pin their own feed; a stale pin cannot reach a download without one.
-        console.warn('[updater] pending offer feed restore failed', error)
-      }
-      this.releasePendingOfferRefresh(refresh, outcome)
-    })
-  }
-
-  private releasePendingOfferRefresh(
-    refresh: PendingOfferRefresh,
-    outcome: PendingOfferRefreshOutcome
-  ): void {
-    if (this.pendingOfferRefresh === refresh) {
-      this.pendingOfferRefresh = null
-    }
-    this.runActionsQueuedDuringRefresh(refresh, outcome)
   }
 
   private async settlePendingOfferRefresh(
@@ -256,14 +216,6 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
     )
   }
 
-  private restorePendingOfferFeed(refresh: PendingOfferRefresh): void {
-    this.teamUpdateApproval = refresh.priorApproval
-    this.releaseFeedUrl = refresh.priorFeedUrl
-    if (refresh.priorFeedUrl) {
-      this.getAutoUpdater().setFeedURL(getGenericUpdateFeedOptions(refresh.priorFeedUrl))
-    }
-  }
-
   private async reconfirmPendingOffer(
     refresh: PendingOfferRefresh
   ): Promise<PendingOfferRefreshOutcome> {
@@ -315,47 +267,8 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
     )
   }
 
-  protected deferBackgroundCheckUntilRefreshSettles(nudge: NudgeConfig | null): void {
-    this.deferredBackgroundCheck = { nudge: nudge ?? this.deferredBackgroundCheck?.nudge ?? null }
-  }
-
-  private runActionsQueuedDuringRefresh(
-    refresh: PendingOfferRefresh,
-    outcome: PendingOfferRefreshOutcome
-  ): void {
-    const deferred = this.deferredBackgroundCheck
-    this.deferredBackgroundCheck = null
-    // Priority: the user's Update, then automatic mode's download (eligibility and mode re-checked
-    // against the surviving offer), then Check for Updates, then a deferred routine check or nudge.
-    // Each later action stands down on its own guards once an earlier one has started.
-    if (refresh.downloadQueued) {
-      this.downloadUpdate()
-    } else if (refresh.automaticDownloadRequested) {
-      this.downloadAvailableUpdateAutomatically()
-    }
-    if (refresh.queuedMenuCheck) {
-      const { options } = refresh.queuedMenuCheck
-      // Match launchPendingUserInitiatedCheckAfterInFlight: start after electron-updater's promise clears.
-      setTimeout(() => this.checkForUpdatesFromMenu(options), 0)
-    }
-    if (!deferred) {
-      return
-    }
-    setTimeout(() => {
-      if (deferred.nudge) {
-        this.applyUpdateNudge(deferred.nudge)
-      } else if (outcome !== 'replaced' && !refresh.queuedMenuCheck) {
-        // A replacement or the user's queued check already covers the due routine check.
-        this.runBackgroundUpdateCheck()
-      }
-    }, 0)
-  }
-
   protected abstract publishUpdateOffer(
     status: UpdateStatus,
     options: { eligible: boolean; backgroundCheck: boolean }
   ): void
-  protected abstract downloadUpdate(automatic?: boolean): void
-  protected abstract downloadAvailableUpdateAutomatically(): void
-  protected abstract applyUpdateNudge(nudge: NudgeConfig): void
 }

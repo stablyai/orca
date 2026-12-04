@@ -185,6 +185,9 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   protected downloadUpdate(automatic = false): void {
     if (this.pendingOfferRefresh) {
       // Native may be caching a newer release; act on whichever offer the refresh leaves.
+      if (this.rejectWhileNativeCheckStuck(!automatic)) {
+        return
+      }
       if (automatic) {
         this.pendingOfferRefresh.automaticDownloadRequested = true
       } else {

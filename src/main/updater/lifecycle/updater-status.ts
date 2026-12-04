@@ -4,7 +4,7 @@ import { statusesEqual } from '../releases/updater-fallback'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
-import { UpdaterState as BaseUpdaterState } from './updater-state'
+import { NATIVE_CHECK_STUCK_MESSAGE, UpdaterState as BaseUpdaterState } from './updater-state'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
 
 export abstract class UpdaterStatus extends BaseUpdaterState {
@@ -35,6 +35,24 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
 
   protected isAutomaticDownloadAndInstallEnabled(): boolean {
     return this.getEffectiveAutomaticUpdateMode() === 'auto'
+  }
+
+  /**
+   * electron-updater would attach any new check to a stuck one, so work arriving while it is stuck
+   * fails fast; a user action says so. Returns whether the caller must stop.
+   */
+  protected rejectWhileNativeCheckStuck(userInitiated: boolean): boolean {
+    if (!this.isNativeCheckStuck()) {
+      return false
+    }
+    if (userInitiated) {
+      // Forced so every click is answered, not deduped against the error already shown.
+      this.sendStatus(
+        { state: 'error', message: NATIVE_CHECK_STUCK_MESSAGE, userInitiated: true },
+        { force: true }
+      )
+    }
+    return true
   }
 
   protected clearAutomaticUpdateTimers(): void {

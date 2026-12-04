@@ -32,6 +32,7 @@ export const PRE_QUIT_CLEANUP_TIMEOUT_MS = 2_500
 export const REQUIRED_PRE_QUIT_CLEANUP_TIMEOUT_MS = 90_000
 export const UPDATE_CHECK_SILENT_SETTLE_DELAY_MS = 1_000
 export const UPDATE_CHECK_STALL_TIMEOUT_MS = 45_000
+export const NATIVE_CHECK_STUCK_MESSAGE = 'Update check timed out; restart Orca to check again.'
 // Squirrel re-reads/verifies the bundle through localhost; report prolonged silence instead of leaving staging invisible.
 export const MAC_DEFERRED_STAGING_TIMEOUT_MS = 120_000
 
@@ -68,6 +69,8 @@ export type PendingOfferRefresh = PendingOfferSnapshot & {
   // Settles with the refresh's native check. A timed-out check still owns electron-updater's
   // shared in-flight check and cache, so the refresh keeps ownership until this settles.
   nativeCheck: Promise<void> | null
+  // The bounded wait expired with that check still live; new work fails fast instead of queueing.
+  nativeTimedOut: boolean
 }
 
 export function isPendingTeamRestart(status: UpdateStatus): boolean {
@@ -209,6 +212,11 @@ export abstract class UpdaterState {
   constructor() {}
 
   // Resolve the lifecycle owner each time; setup can lag behind a replacement window.
+  /** A timed-out refresh still fences a native check that may never settle. */
+  protected isNativeCheckStuck(): boolean {
+    return this.pendingOfferRefresh?.nativeTimedOut === true
+  }
+
   protected sendToMainWindow(channel: string, ...args: unknown[]): void {
     const win = this.getMainWindow()
     if (!win || win.isDestroyed() || win.webContents.isDestroyed()) {

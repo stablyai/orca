@@ -26,7 +26,9 @@ export abstract class UpdaterMenuChecks extends UpdaterPendingOfferProbe {
     }
     if (this.pendingOfferRefresh) {
       // electron-updater shares one in-flight check; run this one once the offer refresh settles.
-      this.pendingOfferRefresh.queuedMenuCheck = { options }
+      if (!this.rejectWhileNativeCheckStuck(true)) {
+        this.pendingOfferRefresh.queuedMenuCheck = { options }
+      }
       return
     }
     if (!app.isPackaged) {
