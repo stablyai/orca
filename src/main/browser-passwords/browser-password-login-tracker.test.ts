@@ -184,6 +184,32 @@ describe('BrowserPasswordLoginTracker outcome listener', () => {
     expect(t.onLoginSucceeded).toHaveBeenCalledWith(expect.objectContaining({ username: null }))
   })
 
+  it('drops an attempt a listener starts while dispose tells it abandoned, even when it throws', () => {
+    for (const throws of [false, true]) {
+      const t = setup()
+      const later: BrowserPasswordLoginOutcome[] = []
+      t.tracker.awaitNextAttemptOutcome((outcome) => {
+        t.outcomes.push(outcome)
+        t.tracker.awaitNextAttemptOutcome((next) => later.push(next))
+        t.tracker.submitted(ORIGIN, capture)
+        if (throws) {
+          throw new Error('listener broke')
+        }
+      })
+      t.tracker.submitted(ORIGIN, capture)
+      if (throws) {
+        expect(() => t.tracker.dispose()).toThrow('listener broke')
+      } else {
+        t.tracker.dispose()
+      }
+      t.fire(6000)
+      t.tracker.formGone(capture.formSignature)
+      expect(t.outcomes).toEqual(['abandoned'])
+      expect(later).toEqual([])
+      expect(t.onLoginSucceeded).not.toHaveBeenCalled()
+    }
+  })
+
   it('leaves a listener for its own submit when a login typed before it navigates away', () => {
     const t = setup()
     t.tracker.typed(ORIGIN, capture)
