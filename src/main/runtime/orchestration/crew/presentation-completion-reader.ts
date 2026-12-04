@@ -11,7 +11,7 @@ const COMPLETION_QUEUE_DEADLINE_MS = 12_000
 
 type CompletionRead = { version: unknown; zone: string; sequence: number }
 type PendingRead = CompletionRead & { keys: Set<string>; replayOverflow: boolean; capacity: number }
-type CompletionSnapshot = PendingRead & CompletionBatch
+type CompletionSnapshot = PendingRead & CompletionBatch & { refreshRevision: number }
 
 export function completionTimeZone(): string {
   return `${process.env.TZ ?? ''}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`
@@ -21,6 +21,7 @@ export class PresentationCompletionReader {
   private readonly lifetime = new AbortController()
   private now = -Infinity
   private sequence = 0
+  private refreshRevision = 0
   private completionDirty = false
   private pending: PendingRead | undefined
   private ready: CompletionSnapshot | undefined
@@ -94,22 +95,26 @@ export class PresentationCompletionReader {
     }
     const ready = this.ready
     this.ready = undefined
+    if (ready?.replayOverflow && ready.refreshRevision < this.refreshRevision) {
+      this.completionDirty = true
+      this.completionFingerprint = undefined
+      this.retryAfter = performance.now() + COMPLETION_REFRESH_DELAY_MS
+      return undefined
+    }
     return ready?.sequence === this.sequence && ready.zone === zone ? ready : undefined
   }
 
-  recordInstalled(snapshot: CompletionSnapshot): void {
-    const { version, zone, sequence } = snapshot
-    this.lastCompleted = { version, zone, sequence }
-    this.completionFingerprint = snapshot.replayOverflow ? undefined : snapshot.fingerprint
-  }
-
   refresh(
-    version: unknown,
+    { version, queued, rebuild }: ReturnType<typeof readProjectionDebt>,
     zone: string,
     cold: boolean,
-    rebuild: boolean,
     ready: CompletionSnapshot | undefined
   ): void {
+    this.refreshRevision += queued || rebuild ? 1 : 0
+    if (ready) {
+      this.lastCompleted = { version: ready.version, zone: ready.zone, sequence: ready.sequence }
+      this.completionFingerprint = ready.replayOverflow ? undefined : ready.fingerprint
+    }
     this.completionDirty =
       (!ready && (this.completionDirty || cold)) ||
       !this.matchesRead(this.lastCompleted, version, zone) ||
@@ -197,6 +202,7 @@ export class PresentationCompletionReader {
       version,
       zone,
       sequence: this.sequence,
+      refreshRevision: this.refreshRevision,
       keys: new Set<string>(),
       replayOverflow: false,
       capacity: Math.max(64, this.candidates.size)
@@ -241,10 +247,9 @@ export class PresentationCompletionReader {
 
   private retryCompletionRead(): void {
     this.completionDirty = true
-    const cap = COMPLETION_RETRY_DELAYS_MS.length + 1
     const delay = COMPLETION_RETRY_DELAYS_MS[this.failures]
     this.retryAfter = performance.now() + (delay ?? COMPLETION_RETRY_COOLDOWN_MS)
-    if (this.failures < cap) {
+    if (this.failures <= COMPLETION_RETRY_DELAYS_MS.length) {
       this.failures++
       this.scheduleCompletionRead(true)
     } else {

@@ -20,7 +20,6 @@ export class OrchestrationProjectionSnapshot {
   private tracking = false
   private cold = true
   private previousNow = -Infinity
-  /** Counts refreshes that consumed a change, so a reader sees one another reader drained. */
   changes = 0
 
   constructor(
@@ -51,7 +50,8 @@ export class OrchestrationProjectionSnapshot {
     const raw = this.db.db
     raw.exec('SAVEPOINT orchestration_projection_refresh')
     try {
-      const { version, queued, rebuild } = readProjectionDebt(this.db)
+      const debt = readProjectionDebt(this.db)
+      const { version, queued, rebuild } = debt
       const zone = completionTimeZone()
       const cold = this.cold
       const changed =
@@ -64,13 +64,9 @@ export class OrchestrationProjectionSnapshot {
       const previousSize = this.candidates.size
       const ready = this.reader?.takeSnapshot(now, zone, rebuild, dirty)
       this.invalidateFacts(changed || ready ? undefined : dirty)
-      if (ready) {
+      if (ready || (changed && !this.reader)) {
         this.candidates.clear()
-        this.candidates.seed(ready.rows, now)
-        this.reader?.recordInstalled(ready)
-      } else if (changed && !this.reader) {
-        this.candidates.clear()
-        this.candidates.seed(readPresentationCompletions(this.db, now).rows, now)
+        this.candidates.seed(ready?.rows ?? readPresentationCompletions(this.db, now).rows, now)
       }
       if (changed || ready) {
         this.candidates.replaceActive(readActivePresentationDispatches(this.db), now)
@@ -84,7 +80,7 @@ export class OrchestrationProjectionSnapshot {
       this.version = version
       this.zone = zone
       this.previousNow = now
-      this.reader?.refresh(version, zone, cold, rebuild, ready)
+      this.reader?.refresh(debt, zone, cold, ready)
       raw.exec('RELEASE orchestration_projection_refresh')
     } catch (error) {
       raw.exec('ROLLBACK TO orchestration_projection_refresh')

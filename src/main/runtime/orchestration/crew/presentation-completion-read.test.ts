@@ -131,21 +131,21 @@ it('keeps the last completion snapshot while a reply is missing and refreshes af
     expect(whileOverflowed).not.toContain('fourth')
     workers[1].capture()()
     await vi.advanceTimersByTimeAsync(0)
+    expect(read()).toEqual(whileOverflowed)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(read()).toEqual(whileOverflowed)
+    expect(workers[1].requests).toHaveLength(1)
+    workers[1].emit('exit', 9)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(read()).toEqual(whileOverflowed)
+    expect(workers).toHaveLength(3)
+    workers[2].capture()()
+    await vi.advanceTimersByTimeAsync(0)
     const refreshed = read()
     expect(refreshed).toHaveLength(70)
     expect(refreshed).toContain('burst_64')
     expect(refreshed).toContain('fourth')
-
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(read()).toEqual(refreshed)
-    expect(workers[1].requests).toHaveLength(1)
-    workers[1].emit('exit', 9)
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(read()).toEqual(refreshed)
-    expect(workers).toHaveLength(3)
-    workers[2].capture()()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(read()).toEqual(refreshed)
   } finally {
     external.close()
   }
@@ -224,10 +224,10 @@ it('catches up a paired reader after a snapshot overflows its local replay keys'
   try {
     const stale = workers[0].capture()
     burstCompletions(now, 0)
-    db.listSessionDispatchesForPresentation(now)
+    const shown = db.listSessionDispatchesForPresentation(now).map(({ dispatch }) => dispatch.id)
     stale()
     await vi.advanceTimersByTimeAsync(999)
-    expect(paired.ids()).toEqual(['seed'])
+    expect(paired.ids().sort()).toEqual(shown.sort())
     expect(workers[0].requests).toHaveLength(0)
 
     await vi.advanceTimersByTimeAsync(1)
@@ -238,6 +238,34 @@ it('catches up a paired reader after a snapshot overflows its local replay keys'
     expect(paired.ids()).toContain('burst-64')
   } finally {
     paired.detach()
+  }
+})
+
+it('keeps acknowledged completions visible when a stale overflowed reply arrives', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now, 'seed')
+  const workers = controlReader()
+  const read = () => db.listSessionDispatchesForPresentation(now).map(({ dispatch }) => dispatch.id)
+  read()
+  workers[0].capture()()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(read()).toEqual(['seed'])
+
+  const writer = new Database(path)
+  try {
+    writer.prepare("UPDATE dispatch_contexts SET status = 'failed' WHERE id = 'seed'").run()
+    expect(read()).toEqual(['seed'])
+    const stale = workers[0].capture()
+    burstCompletions(now, 0)
+    const shown = read()
+    expect(shown).toHaveLength(66)
+    expect(shown).toContain('burst-64')
+    stale()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(read()).toEqual(shown)
+  } finally {
+    writer.close()
   }
 })
 
