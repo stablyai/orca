@@ -11609,6 +11609,9 @@
           "cancel": "Cancelar",
           "confirm": "Remover",
           "unknownHost": "Host desconhecido"
+        },
+        "DeepSeekAccountsSection": {
+          "keySaveFailed": "Não foi possível atualizar a chave de API do DeepSeek."
         }
       },
       "right": {

@@ -15061,6 +15061,9 @@
           "shownPluginCount_other": "{{count}} plugins correspondants affichés, dont celui-ci",
           "samePublisher": "Autres éléments répertoriés sous {{value0}}",
           "shownPluginCount_many": "{{count}} plugins correspondants affichés, dont celui-ci"
+        },
+        "DeepSeekAccountsSection": {
+          "keySaveFailed": "La mise à jour de la clé API DeepSeek a échoué."
         }
       },
       "right": {
