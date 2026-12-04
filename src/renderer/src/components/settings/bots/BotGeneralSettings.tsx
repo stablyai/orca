@@ -5,6 +5,7 @@ import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confir
 import { useBotSettingsAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { chatUnavailableLabel } from '@/components/agent/launch-menu/agent-menu-row-presentation'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
@@ -77,6 +78,14 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           withPermission={false}
           onChange={(setup) => void setAgentSetup(setup)}
         />
+        {menu.unavailable ? (
+          // The picker still shows the bot's agent; this says why it can't run here as it is now.
+          <p className="text-xs text-muted-foreground">
+            {menu.unavailable === 'off'
+              ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
+              : chatUnavailableLabel(menu.unavailable, t)}
+          </p>
+        ) : null}
       </div>
     </SettingsInsetGroup>
   )
