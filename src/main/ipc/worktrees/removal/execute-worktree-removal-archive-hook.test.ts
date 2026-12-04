@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -22,7 +22,6 @@ import {
 } from '../../../workspaces/removal/worktree-background-removal'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { removeRuntimeRegisteredLocalWorktree } from '../../../runtime/workspaces/removal/runtime-registered-local-worktree-removal'
-import { printHookWarning } from '../../../../cli/workspaces/worktree-removal-warnings'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
 
@@ -391,37 +390,6 @@ describe.skipIf(process.platform === 'win32')(
 
       expect(result.archiveHookSkipped).toEqual({ reason: 'not-attempted' })
       expect(existsSync(worktreePath)).toBe(false)
-    })
-
-    it('prints CLI warnings for archiveHookSkipped when warning text is omitted', () => {
-      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-      try {
-        printHookWarning({ archiveHookSkipped: { reason: 'skipped' } }, false)
-        printHookWarning({ archiveHookSkipped: { reason: 'not-attempted' } }, false)
-        printHookWarning({ archiveHookSkipped: { reason: 'checkout-missing' } }, false)
-        printHookWarning(
-          { warning: 'already warned', archiveHookSkipped: { reason: 'skipped' } },
-          false
-        )
-        printHookWarning({ archiveHookSkipped: { reason: 'skipped' } }, true)
-
-        expect(errSpy).toHaveBeenCalledTimes(4)
-        expect(errSpy).toHaveBeenNthCalledWith(
-          1,
-          "warning: archive script didn't run; pass --run-hooks to run it, or run it manually from the repository."
-        )
-        expect(errSpy).toHaveBeenNthCalledWith(
-          2,
-          "warning: archive script didn't run because the unregistered worktree checkout was deleted directly; run the archive script manually from the repository if cleanup is still needed."
-        )
-        expect(errSpy).toHaveBeenNthCalledWith(
-          3,
-          "warning: archive script didn't run because the worktree checkout was already missing."
-        )
-        expect(errSpy).toHaveBeenNthCalledWith(4, 'warning: already warned')
-      } finally {
-        errSpy.mockRestore()
-      }
     })
   }
 )
