@@ -4,7 +4,8 @@ import type { CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
-  resolveNativeChatAppearanceSettings
+  resolveNativeChatAppearanceSettings,
+  resolveNativeChatFontSizes
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { resolveConfiguredTerminalColors } from '../../../../../shared/terminal-themes/terminal-theme-selection'
@@ -55,12 +56,7 @@ export function nativeChatColumnWidthBucket(width: number | null | undefined): n
 const NATIVE_CHAT_SYSTEM_FONT_FAMILY =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
 
-/** 20px at the default 13px, rounded so lines land on whole pixels at every size. */
-function nativeChatLineHeightPx(fontSize: number): number {
-  return Math.round((fontSize * 20) / 13)
-}
-
-/** Labels, icons and spacing keep their 14px size at the 13px default; elsewhere they match Text size. */
+/** Labels, icons and spacing keep their 14px size at the 13px default; elsewhere they stay in 12–20. */
 function nativeChatUiFontSize(fontSize: number): number {
   return fontSize === DEFAULT_NATIVE_CHAT_FONT_SIZE ? 14 : Math.max(12, Math.min(20, fontSize))
 }
@@ -189,11 +185,8 @@ export function nativeChatAppearanceStyle(
 ): NativeChatAppearanceStyle {
   const appearance = resolveNativeChatAppearanceSettings(settings?.nativeChatAppearance)
   const { width } = appearance
-  const matching = appearance.matchTerminalInterface
-  const terminalFontSize = settings?.terminalFontSize ?? 14
-  const fontSize = matching ? terminalFontSize : appearance.fontSize
-  const codeFontSize = matching ? terminalFontSize : appearance.codeFontSize
-  // Message text follows the terminal (10-24); labels, controls and spacing stay in the chat's 12-20.
+  const { fontSize, codeFontSize, lineHeightPx, matching } = resolveNativeChatFontSizes(settings)
+  // Message text can scale up to 28px; labels, controls and spacing stay in the chat's 12–20 range.
   const uiFontSize = matching
     ? Math.max(12, Math.min(20, fontSize))
     : nativeChatUiFontSize(fontSize)
@@ -208,7 +201,7 @@ export function nativeChatAppearanceStyle(
   const style: NativeChatAppearanceStyle = {
     '--chat-font-size': `${fontSize}px`,
     '--chat-ui-font-size': `${uiFontSize}px`,
-    '--chat-line-height': `${nativeChatLineHeightPx(fontSize)}px`,
+    '--chat-line-height': `${lineHeightPx}px`,
     '--chat-code-font-size': `${codeFontSize}px`,
     '--chat-content-max-width': width === 'full' ? 'none' : width === 'wide' ? '60rem' : '46rem',
     '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`,
