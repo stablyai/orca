@@ -133,7 +133,12 @@ describe('API key use limits', () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('ok', { status: 200 }))
     const deps: ApiKeyAgentDeps = {
       store,
-      audit: { append: async (record) => void audit.push(record) },
+      audit: {
+        append: async (record) => {
+          audit.push(record)
+          return true
+        }
+      },
       decide,
       fetch,
       now: () => now,
@@ -209,12 +214,15 @@ describe('API key use limits', () => {
       )
       expect(prompt.touchIdReason).toContain("past the key's daily limit")
       expect(fetch).toHaveBeenCalledTimes(4)
-      expect(audit.map((record) => record.approval)).toEqual([
+      // Each use's result line; its started line before it carries the same approval.
+      const ended = audit.filter((record) => record.result !== 'started')
+      expect(ended.map((record) => record.approval)).toEqual([
         'allow-rule',
         'allow-rule',
         'touch-id',
         'touch-id'
       ])
+      expect(audit).toHaveLength(8)
       // The uses the person allowed count too.
       expect(await usage()).toEqual({ day: '2026-12-03', count: 4 })
     })

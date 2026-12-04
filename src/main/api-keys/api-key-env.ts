@@ -2,7 +2,8 @@
  * API keys for a program: `orca keys run` for one child the CLI starts, and a bot's run at launch. The
  * program never gets a value: each key it may use becomes a grant in main, and its environment gets
  * the key's placeholder and the grant's gateway address (api-key-gateway-env.ts). Only keys that
- * allow env use qualify; the grant is approved once, by the key's rule, when it is made.
+ * allow env use qualify; the grant is approved once, by the key's rule, when it is made. Each grant's
+ * `started` line is on disk before the grant exists; when one can't be written the key isn't granted.
  */
 import type { ApiKeyAuditRecord, ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
 import type {
@@ -19,6 +20,11 @@ import {
   browserPasswordAgentAuditCaller,
   decideBrowserPasswordAgentAccess
 } from '../browser-passwords/browser-password-agent-access-rule'
+import {
+  SEALED_AUDIT_STARTED,
+  newSealedAuditUseId,
+  recordBeforeUse
+} from '../agent-secrets/sealed-audit-log'
 import {
   API_KEY_PAIRED_DETAIL,
   findApiKey,
@@ -39,6 +45,9 @@ import {
 export type ApiKeyGatewayPort = Pick<ApiKeyGateway, 'grants' | 'origin'>
 
 const MAX_SHOWN_COMMAND = 600
+
+export const API_KEY_RUN_NOT_RECORDED_DETAIL =
+  'Orca could not record this use, so the program did not run. Ask the user to check that Orca can write to its data folder.'
 
 // Line breaks, other control characters, zero-width and bidi marks: an agent's argument could
 // otherwise draw a fake line in the dialog or reorder what the person reads.
@@ -92,13 +101,16 @@ export async function apiKeyEnvForRun(
   }
   const audited = browserPasswordAgentAuditCaller(caller.rpc, caller.agentSessionId, caller.bot)
   const program = programName(input.command[0] ?? '')
-  const record = (
+  // A key's use id once its grant is about to be made; its result line carries it too.
+  const useIds = new Map<string, string>()
+  const line = (
     entry: ApiKeyEntry | null,
     name: string,
     approval: ApiKeyAuditRecord['approval'],
     result: string
-  ) =>
-    deps.audit.append({
+  ): ApiKeyAuditRecord => {
+    const useId = entry ? useIds.get(entry.id) : undefined
+    return {
       at: deps.now(),
       entryId: entry?.id ?? null,
       keyName: entry?.name ?? name.slice(0, 64),
@@ -107,8 +119,12 @@ export async function apiKeyEnvForRun(
       approval,
       launch: 'keys-run',
       program,
+      ...(useId ? { useId } : {}),
       result
-    })
+    }
+  }
+  const record = (...args: Parameters<typeof line>): Promise<boolean> =>
+    deps.audit.append(line(...args))
   const entries: ApiKeyEntry[] = []
   for (const name of new Set(input.keys)) {
     const found = await findApiKey(deps, name)
@@ -149,37 +165,56 @@ export async function apiKeyEnvForRun(
     }
     approvals.push(approved.approval)
   }
-  // Made only once every key is approved, so no lease runs out while a person reads a dialog.
-  const runId = newApiKeyGrantToken()
-  const origin = await gateway.origin()
-  const env: Record<string, string> = {}
-  // Recorded only once every grant exists: a run that fails partway gave the program nothing.
-  const granted: number[] = []
-  for (const [at, entry] of entries.entries()) {
-    const grant = gateway.grants.add(
-      {
-        owner: runId,
-        entryId: entry.id,
-        keyName: entry.name,
-        caller: audited,
-        approval: approvals[at],
-        launch: 'keys-run',
-        program
-      },
-      API_KEY_RUN_LEASE_MS
-    )
-    if (!grant) {
-      gateway.grants.end(runId)
+  const started = entries.map((entry, at) => {
+    useIds.set(entry.id, newSealedAuditUseId())
+    return line(entry, entry.name, approvals[at], SEALED_AUDIT_STARTED)
+  })
+  const failAll = async (): Promise<void> => {
+    for (const [at, entry] of entries.entries()) {
       await record(entry, entry.name, approvals[at], 'failed')
-      return { status: 'failed', detail: 'Orca has too many key grants open right now.' }
     }
-    Object.assign(env, Object.fromEntries(grantEnv(origin, grant, entry)))
-    granted.push(at)
   }
-  for (const at of granted) {
-    await record(entries[at], entries[at].name, approvals[at], 'granted')
+  // Every key's started line is on disk before any grant exists.
+  const used = await recordBeforeUse(
+    (one) => deps.audit.append(one),
+    started,
+    async (): Promise<ApiKeyRunStartResult> => {
+      // Made only once every key is approved, so no lease runs out while a person reads a dialog.
+      const runId = newApiKeyGrantToken()
+      const origin = await gateway.origin()
+      const env: Record<string, string> = {}
+      // Granted only once every grant exists: a run that fails partway gave the program nothing.
+      for (const [at, entry] of entries.entries()) {
+        const grant = gateway.grants.add(
+          {
+            owner: runId,
+            entryId: entry.id,
+            keyName: entry.name,
+            caller: audited,
+            approval: approvals[at],
+            launch: 'keys-run',
+            program
+          },
+          API_KEY_RUN_LEASE_MS
+        )
+        if (!grant) {
+          gateway.grants.end(runId)
+          await failAll()
+          return { status: 'failed', detail: 'Orca has too many key grants open right now.' }
+        }
+        Object.assign(env, Object.fromEntries(grantEnv(origin, grant, entry)))
+      }
+      for (const [at, entry] of entries.entries()) {
+        await record(entry, entry.name, approvals[at], 'granted')
+      }
+      return { status: 'ok', runId, env, renewEveryMs: API_KEY_RUN_RENEW_EVERY_MS }
+    }
+  )
+  if (used.recorded) {
+    return used.value
   }
-  return { status: 'ok', runId, env, renewEveryMs: API_KEY_RUN_RENEW_EVERY_MS }
+  await failAll()
+  return { status: 'failed', detail: API_KEY_RUN_NOT_RECORDED_DETAIL }
 }
 
 /** The CLI's lease on its run's grants while the child runs. */
@@ -222,22 +257,8 @@ export async function apiKeyEnvForBotLaunch(
     if (variablesOf(entry).some((name) => env[name] !== undefined)) {
       continue
     }
-    const grant = gateway.grants.add(
-      {
-        owner,
-        entryId: entry.id,
-        keyName: entry.name,
-        caller,
-        approval: 'allow-rule',
-        launch: 'bot-launch'
-      },
-      API_KEY_GRANT_MAX_MS
-    )
-    if (!grant) {
-      break
-    }
-    Object.assign(env, Object.fromEntries(grantEnv(origin, grant, entry)))
-    await deps.audit.append({
+    const useId = newSealedAuditUseId()
+    const line = (result: string): ApiKeyAuditRecord => ({
       at: deps.now(),
       entryId: entry.id,
       keyName: entry.name,
@@ -245,8 +266,36 @@ export async function apiKeyEnvForBotLaunch(
       action: 'key-env',
       approval: 'allow-rule',
       launch: 'bot-launch',
-      result: 'granted'
+      useId,
+      result
     })
+    // The grant is made only once its started line is on disk; a launch that can't record one stops
+    // granting keys.
+    const made = await recordBeforeUse(
+      (one) => deps.audit.append(one),
+      [line(SEALED_AUDIT_STARTED)],
+      async () =>
+        gateway.grants.add(
+          {
+            owner,
+            entryId: entry.id,
+            keyName: entry.name,
+            caller,
+            approval: 'allow-rule',
+            launch: 'bot-launch'
+          },
+          API_KEY_GRANT_MAX_MS
+        )
+    )
+    if (!made.recorded) {
+      break
+    }
+    if (!made.value) {
+      await deps.audit.append(line('failed'))
+      break
+    }
+    Object.assign(env, Object.fromEntries(grantEnv(origin, made.value, entry)))
+    await deps.audit.append(line('granted'))
   }
   return env
 }

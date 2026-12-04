@@ -17,7 +17,7 @@ describe('loadApiKeyAgentDeps', () => {
         touch: async () => undefined,
         countUse: async () => ({ ok: false, reason: 'not-found' })
       },
-      audit: { append: async () => undefined },
+      audit: { append: async () => true },
       decide: async () => ({ allowed: false, reason: 'declined' }),
       fetch: globalThis.fetch,
       now: () => 0,
