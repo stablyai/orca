@@ -1,11 +1,7 @@
 import { MobileSlackMirrorItem } from '../slack-mirror/MobileSlackMirrorItem'
-import { getNativeChatAgentProfile } from '../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
-import { recordMobileNativeChatSkillPick } from './drafts/mobile-native-chat-draft-store'
 import { useMobileNativeChatComposerDictation } from './dictation/use-mobile-native-chat-composer-dictation'
-import {
-  pruneMobileNativeChatDraftSkills,
-  useMobileComposerFocus
-} from './drafts/mobile-native-chat-draft-inputs'
+import { useMobileComposerFocus } from './drafts/mobile-native-chat-draft-inputs'
+import { mobileNativeChatComposerSkillCallbacks } from './skills/mobile-native-chat-composer-skill-callbacks'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
 import { useRef } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
@@ -46,6 +42,7 @@ import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-ch
 import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatQuoteTab } from './quotes/MobileNativeChatQuoteTab'
+import { MobileNativeChatPromptSuggestionTab } from './suggestions/MobileNativeChatPromptSuggestionTab'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -133,24 +130,14 @@ export function MobileNativeChatComposer({
   })
   const menu = useMobileNativeChatComposerMenu({
     value,
-    onChangeText: (text) => {
-      if (editSession && draftScopeKey) {
-        pruneMobileNativeChatDraftSkills(
-          draftScopeKey,
-          text,
-          getNativeChatAgentProfile(agent)?.skillPrefix ?? '/'
-        )
-      }
-      onChangeText(text)
-    },
-    onPickSkill: (skill) => {
-      if (onPickSkill && skill.path) {
-        onPickSkill({ name: skill.token.slice(1), path: skill.path })
-      }
-      if (!editSession) {
-        recordMobileNativeChatSkillPick(sendSurfaceId, skill)
-      }
-    },
+    ...mobileNativeChatComposerSkillCallbacks({
+      editing: editSession !== undefined,
+      draftScopeKey,
+      agent,
+      sendSurfaceId,
+      onChangeText,
+      onPickSkill
+    }),
     refuseCommand: editSession?.refuseCommand ?? orca.refusesPick,
     onPickOrcaCommand: editSession ? undefined : orca.onPickCommand,
     editing: editSession !== undefined,
@@ -280,6 +267,19 @@ export function MobileNativeChatComposer({
         {orca.usageSheet}
         {goal.strip}
         {editSession ? null : <MobileNativeChatQuoteTab {...{ value, onChangeText, fieldRef }} />}
+        <MobileNativeChatPromptSuggestionTab
+          offerable={
+            !(value || attachmentCount || isAttaching || sending || micLive) &&
+            !(editSession || picker || disabled || offline || goal.placeholder)
+          }
+          {...{ getComposerEditGeneration, getSendCompletionGeneration }}
+          fill={(text) => {
+            onChangeText(text)
+            menu.placeCaret(text.length)
+            // In the tap itself: iOS opens the keyboard only for a focus the gesture made.
+            fieldRef.current?.focus()
+          }}
+        />
         <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
           <View
             style={[styles.barContent, collapsed && styles.barContentPill]}

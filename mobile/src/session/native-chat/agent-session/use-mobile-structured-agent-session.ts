@@ -49,6 +49,7 @@ import { useMobileStructuredTranscript } from '../transcript/ingestion/use-mobil
 import { useMobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import { useMobileStructuredAgentRewind } from './use-mobile-structured-agent-rewind'
 import { useMobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
+import { useMobileNativeChatCommandRefusalCauses } from '../composer/delivery/use-mobile-native-chat-send-error'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
@@ -63,7 +64,8 @@ export function useMobileStructuredAgentSession(
     enabled,
     onSendError,
     hostSupport,
-    onCommandsChanged
+    onCommandsChanged,
+    showsPromptSuggestions
   } = args
   // Gate queueing by capability while accepting published cards from every host.
   const queueCapable = hostSupport?.queuedMessages === true
@@ -71,8 +73,8 @@ export function useMobileStructuredAgentSession(
   const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, agent, sessionId)
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
-  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, savedAt } =
-    useMobileStructuredAgentState(stateArgs)
+  const read = useMobileStructuredAgentState({ ...stateArgs, showsPromptSuggestions })
+  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, savedAt } = read
 
   const mutate = useMobileStructuredAgentMutate({
     client,
@@ -194,12 +196,9 @@ export function useMobileStructuredAgentSession(
     sendSelection: options.sendSelection,
     takesSkills: hostSupport?.sendSkills === true
   })
-  const commandRefusalCauses = useMemo(
-    () => ({
-      working: turnId !== null || queueSendsNext,
-      prompt: approvalPrompt !== null || questionPrompt !== null
-    }),
-    [approvalPrompt, questionPrompt, queueSendsNext, turnId]
+  const commandRefusalCauses = useMobileNativeChatCommandRefusalCauses(
+    turnId !== null || queueSendsNext,
+    approvalPrompt !== null || questionPrompt !== null
   )
   const { rewind, sendWithOutcome } = useMobileStructuredAgentRewind({
     ...args,
@@ -305,6 +304,7 @@ export function useMobileStructuredAgentSession(
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
     rewind,
     usageLimit,
-    unresolvedFailureRows
+    unresolvedFailureRows,
+    promptSuggestion: read.promptSuggestion
   }
 }

@@ -11,8 +11,14 @@ import type { ConnectionState } from '../../../transport/connection/connection-s
 import { useMobileNativeChatSession } from './use-mobile-native-chat-session'
 import { useMobileStructuredAgentSession } from '../agent-session/use-mobile-structured-agent-session'
 import { useMobileStructuredSessionCommands } from '../composer/commands/use-mobile-structured-session-commands'
-import type { MobileNativeChatResolution } from './mobile-native-chat-eligibility'
+import type {
+  MobileNativeChatResolution,
+  MobileNativeChatTab
+} from './mobile-native-chat-eligibility'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
+import { useNativeChatPromptSuggestionsShown } from '../preferences/native-chat-prompt-suggestions-preference'
+import { useMobileNativeChatOnScreen } from './use-mobile-native-chat-on-screen'
+import { useMobileTerminalClaudePromptSuggestion } from './use-mobile-terminal-claude-prompt-suggestion'
 
 // Run both hooks in fixed order and starve the inactive lane’s identity so flips preserve cached transcripts.
 export function useMobileNativeChatSessionLane({
@@ -26,6 +32,8 @@ export function useMobileNativeChatSessionLane({
   hostSupport,
   appendComposerTextRef,
   enabled,
+  activeHandle,
+  activeSessionTab,
   connState,
   onSendError,
   onQueuedEditNotice,
@@ -44,6 +52,9 @@ export function useMobileNativeChatSessionLane({
   // Defer Edit through the composer ref because drafts mount after this lane.
   appendComposerTextRef: { readonly current: (text: string) => boolean }
   enabled: boolean
+  /** The pane a terminal-driven chat drives. */
+  activeHandle: string | null
+  activeSessionTab: MobileNativeChatTab | null
   connState: ConnectionState
   onQueuedEditNotice?: (message: string) => void
   onSendError: MobileNativeChatSendErrorReporter
@@ -55,7 +66,10 @@ export function useMobileNativeChatSessionLane({
   /** What the chat's controller shows from this lane as is. */
   controllerFields: Pick<
     MobileNativeChatController,
-    'nativeChatSessionCommands' | 'nativeChatWorkerApprovals' | 'nativeChatWorkerDock'
+    | 'nativeChatSessionCommands'
+    | 'nativeChatWorkerApprovals'
+    | 'nativeChatWorkerDock'
+    | 'nativeChatPromptSuggestion'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -80,6 +94,12 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? null : sessionId,
     transcriptPath: structured ? null : (resolution?.transcriptPath ?? null)
   })
+  // Asked only while this chat is on screen: each suggestion costs the host a model request.
+  const onScreen = useMobileNativeChatOnScreen(enabled)
+  const wantsPromptSuggestions = useNativeChatPromptSuggestionsShown() && onScreen
+  // A host without suggestions is never asked, so a change here never reopens its read.
+  const showsPromptSuggestions =
+    wantsPromptSuggestions && structured && hostSupport?.promptSuggestions === true
   const structuredSession = useMobileStructuredAgentSession({
     itemLink,
     client,
@@ -91,6 +111,7 @@ export function useMobileNativeChatSessionLane({
     appendComposerText,
     composerScopeKey,
     enabled,
+    showsPromptSuggestions,
     // Holds are connection-scoped; dropping this on transport loss lets the hook
     // reacquire the provider without clearing the cached transcript.
     connected: connState === 'connected',
@@ -123,6 +144,29 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? sessionId : null,
     onAnswerError: onSendError
   })
+  // A terminal-driven Claude chat's suggestion comes off its pane, where Claude shows one only between turns.
+  const terminalHandle = !structured && agent === 'claude' ? activeHandle : null
+  const terminalSuggestion = useMobileTerminalClaudePromptSuggestion({
+    client,
+    handle: terminalHandle,
+    scope: `${hostId}\0${terminalHandle}\0${sessionId}`,
+    turnEndedAt: activeSessionTab?.agentStatus?.turnEndedAt,
+    enabled:
+      wantsPromptSuggestions &&
+      connState === 'connected' &&
+      hostSupport?.claudeTerminalPromptSuggestions === true
+  })
+  // Between turns only: no turn, prompt, queued message or unconfirmed transcript holds the input.
+  const betweenTurns =
+    !structuredSession.isWorking &&
+    !structuredSession.permission &&
+    !structuredSession.question &&
+    structuredSession.queued.cards.length === 0 &&
+    !structuredSession.queued.editor &&
+    structuredSession.session.status === 'ready' &&
+    !structuredSession.session.transcriptLoading &&
+    // A dropped link withdraws it in this render; the read's own cleanup only runs after it.
+    connState === 'connected'
   return {
     structuredSession,
     session: structured ? structuredSession.session : bridgeSession,
@@ -130,7 +174,12 @@ export function useMobileNativeChatSessionLane({
     controllerFields: {
       nativeChatSessionCommands: sessionCommands,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
-      nativeChatWorkerDock: workerDock
+      nativeChatWorkerDock: workerDock,
+      nativeChatPromptSuggestion: structured
+        ? betweenTurns
+          ? structuredSession.promptSuggestion
+          : null
+        : terminalSuggestion
     }
   }
 }

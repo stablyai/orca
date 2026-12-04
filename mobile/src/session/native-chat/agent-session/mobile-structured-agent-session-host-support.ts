@@ -11,6 +11,7 @@ import {
 } from '../../../../../src/shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
 import {
   AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY,
@@ -43,12 +44,15 @@ import {
 import { SKILL_DISCOVER_WORKSPACE_CAPABILITY } from '../../../../../src/shared/skills/capabilities/skill-install-capability'
 import { AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
 import { PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
+import { TERMINAL_CLAUDE_PROMPT_SUGGESTION_RUNTIME_CAPABILITY } from '../../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
 
 export type StructuredAgentSessionHostSupport = {
   commandsOnRequest?: boolean
   coherentModelCatalog?: boolean
   modelEffortDiscovery?: boolean
   promptCancel: boolean
+  /** The host generates the agent's suggested next prompt for a reader that asks. */
+  promptSuggestions?: boolean
   questionAnswers: boolean
   // Older hosts send mid-turn messages immediately instead of queueing drafts.
   queuedMessages: boolean
@@ -102,6 +106,8 @@ export type StructuredAgentSessionHostSupport = {
   mcpServers?: boolean
   /** The host takes a phone's switch between its saved Antigravity accounts. */
   phoneProviderAccountSwitch?: boolean
+  /** The host reads Claude's suggested next prompt off a terminal pane for a terminal-driven chat. */
+  claudeTerminalPromptSuggestions?: boolean
 }
 
 export function structuredAgentSessionHostSupport(
@@ -112,6 +118,7 @@ export function structuredAgentSessionHostSupport(
     coherentModelCatalog: capabilities.includes(AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY),
     modelEffortDiscovery: capabilities.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY),
     promptCancel: capabilities.includes(AGENT_SESSION_PROMPT_CANCEL_RUNTIME_CAPABILITY),
+    promptSuggestions: capabilities.includes(AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY),
     questionAnswers: capabilities.includes(AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY),
     queuedMessages: capabilities.includes(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY),
     queueBatch: capabilities.includes(AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY),
@@ -160,6 +167,9 @@ export function structuredAgentSessionHostSupport(
     mcpServers: capabilities.includes(MCP_SERVERS_RUNTIME_CAPABILITY),
     phoneProviderAccountSwitch: capabilities.includes(
       PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
+    ),
+    claudeTerminalPromptSuggestions: capabilities.includes(
+      TERMINAL_CLAUDE_PROMPT_SUGGESTION_RUNTIME_CAPABILITY
     )
   }
 }

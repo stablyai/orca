@@ -50,6 +50,20 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
       )
   })
 
+  /** Tells the screen's readers a restore settled it, once the model has applied what is queued now. */
+  protected abstract notifyScreenSeeded(ptyId: string): void
+
+  override seedHeadlessTerminal(
+    ...args: Parameters<OrcaRuntimeWithSerializeMainTerminalBuffer['seedHeadlessTerminal']>
+  ): void {
+    const [ptyId] = args
+    const fresh = !this.headlessTerminals.has(ptyId)
+    super.seedHeadlessTerminal(...args)
+    if (fresh) {
+      this.notifyScreenSeeded(ptyId)
+    }
+  }
+
   /** Claims a startup-dialog card choice while the screen still reads as that card; a moved highlight, a new dialog or an earlier claim on this screen fails. */
   claimStartupDialogChoice(ptyId: string, prompt: string): boolean {
     const received = this.getPtyOutputSequence(ptyId)
@@ -151,6 +165,8 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
       } finally {
         if (this.headlessTerminals.get(ptyId) === state) {
           this.headlessHydrationState.set(ptyId, 'done')
+          // Seeded or not, the live bytes queued behind it may have drawn what no new output announces.
+          this.notifyScreenSeeded(ptyId)
         }
       }
     })

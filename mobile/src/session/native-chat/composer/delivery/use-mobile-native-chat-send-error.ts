@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type { StructuredAgentSessionCommandRefusalCause } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
 import { triggerError } from '../../../../platform/haptics/haptics'
 
@@ -15,6 +15,14 @@ export type MobileNativeChatSendErrorReporter = (
 export type MobileNativeChatCommandRefusalCauses = Readonly<
   Partial<Record<StructuredAgentSessionCommandRefusalCause, boolean>>
 >
+
+/** What would refuse a command now; the same object while neither cause changes. */
+export function useMobileNativeChatCommandRefusalCauses(
+  working: boolean,
+  prompt: boolean
+): MobileNativeChatCommandRefusalCauses {
+  return useMemo(() => ({ working, prompt }), [working, prompt])
+}
 
 const NATIVE_CHAT_SEND_ERROR_HOLD_MS = 4000
 const NATIVE_CHAT_SEND_ERROR_TOAST_MS = 1600
