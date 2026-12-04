@@ -124,7 +124,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
       lastActedAt: now
     })
 
-    // Subscribe-fresh in auto mode takes the floor. Headless hosts start in desktop mode, so a lone viewer arrives here only after input or a phone-mode request.
+    // A fresh subscription in auto mode takes the floor.
     this.setDriver(ptyId, { kind: 'mobile', clientId })
 
     // The first transition has no layout entry yet; admit it through the fresh-subscribe guard.
