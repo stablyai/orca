@@ -582,7 +582,38 @@ it('bounds recoverable-submissions SQL reads to limit and forwards AbortSignal t
   }
   expect(scope.work.rows).toBe(64)
 
-  // A pre-open handed send behind 200 newer queued=1 rows remains visible via bounded head fallback.
+  // Interleaving: 1,000 older unrecovered unknowns + 2 recent handed-over pending rows + 64 newly admitted queued sends.
+  for (let i = 0; i < 64; i++) {
+    f.admit(`startup-queued-${String(i).padStart(2, '0')}`)
+  }
+  const interleavedScope = new JournalSqlScope(f.db, target.sessionId, target.epoch)
+  const interleaved = readJournalSqlInput(interleavedScope, {
+    kind: 'recoverable-submissions',
+    limit: 64
+  })
+  expect(interleaved.kind).toBe('recoverable-submissions')
+  if (interleaved.kind === 'recoverable-submissions') {
+    expect(interleaved.submissions).toHaveLength(64)
+    expect(interleaved.submissions[0]?.clientMessageId).toBe('unk-0938')
+    expect(interleaved.submissions.slice(-2).map((entry) => entry.clientMessageId)).toEqual([
+      'live-1',
+      'live-2'
+    ])
+  }
+  expect(interleavedScope.work.rows).toBe(64)
+  const plan = f.db
+    .prepare(`EXPLAIN QUERY PLAN SELECT payload_json FROM journal_submission_attempts
+      INDEXED BY journal_submission_recovery
+      WHERE session_id=? AND epoch=? AND current=1
+        AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
+        AND queued=0
+      ORDER BY ordinal DESC,message_id DESC LIMIT ?`)
+    .all(target.sessionId, target.epoch, 64)
+    .map((row) => String(row.detail))
+  expect(plan.join(' ')).toContain('USING INDEX journal_submission_recovery')
+  expect(plan.join(' ')).not.toContain('TEMP B-TREE')
+
+  // A pre-open handed send behind 200 newer queued=1 rows remains visible in a single bounded query.
   const qf = fixture()
   qf.admit('handed-pre')
   qf.dispatch({
@@ -600,7 +631,7 @@ it('bounds recoverable-submissions SQL reads to limit and forwards AbortSignal t
   if (qBounded.kind === 'recoverable-submissions') {
     expect(qBounded.submissions.map((entry) => entry.clientMessageId)).toEqual(['handed-pre'])
   }
-  expect(qScope.work.rows).toBeLessThanOrEqual(128)
+  expect(qScope.work.rows).toBe(1)
 
   const seenSignals: (AbortSignal | undefined)[] = []
   const reads = journalSqlReads(

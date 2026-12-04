@@ -215,41 +215,22 @@ function boundedRecoverableSubmissions(
   if (limit === 0) {
     return []
   }
-  const selected: { ordinal: number; submission: AgentJournalSubmission }[] = []
-  const seen = new Set<string>()
-  const collect = (dir: 'DESC' | 'ASC'): number => {
-    const rows = scope.db
-      .prepare(`SELECT message_id,ordinal,queued,payload_json FROM journal_submission_attempts
-      INDEXED BY journal_submission_recovery WHERE session_id=? AND epoch=? AND current=1
-      AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
-      ORDER BY ordinal ${dir},message_id ${dir} LIMIT ?`)
-      .all(...scope.prefix, limit)
-    for (const row of rows) {
-      scope.examined(row)
-      if (Number(row.queued) !== 0) {
-        continue
-      }
-      const messageId = String(row.message_id)
-      if (seen.has(messageId)) {
-        continue
-      }
-      const submission = scope.decode<AgentJournalSubmission>(row.payload_json)
-      if (submission) {
-        seen.add(messageId)
-        selected.push({ ordinal: Number(row.ordinal), submission })
-        if (selected.length >= limit) {
-          break
-        }
-      }
+  const rows = scope.db
+    .prepare(`SELECT payload_json FROM journal_submission_attempts
+      INDEXED BY journal_submission_recovery
+      WHERE session_id=? AND epoch=? AND current=1
+        AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
+        AND queued=0
+      ORDER BY ordinal DESC,message_id DESC LIMIT ?`)
+    .all(...scope.prefix, limit)
+  const selected: AgentJournalSubmission[] = []
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const submission = scope.decode<AgentJournalSubmission>(scope.examined(rows[i]!).payload_json)
+    if (submission) {
+      selected.push(submission)
     }
-    return rows.length
   }
-  const descCount = collect('DESC')
-  if (selected.length < limit && descCount === limit) {
-    collect('ASC')
-  }
-  selected.sort((a, b) => a.ordinal - b.ordinal)
-  return selected.map((entry) => entry.submission)
+  return selected
 }
 
 function latestReceiptSequence(scope: JournalSqlScope): number {
