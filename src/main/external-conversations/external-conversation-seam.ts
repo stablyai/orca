@@ -210,7 +210,7 @@ export class ExternalConversationSeam {
           if (!isBotAgent(agent)) {
             return refused('unsupported_agent')
           }
-          const chat = await botChatFor(this.deps.store, host.bots, key, target)
+          const chat = await botChatFor(this.deps.store, host.bots, key, target, message)
           return 'outcome' in chat
             ? chat
             : this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal)
@@ -338,7 +338,7 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     const chat = link.bot
-      ? await botChatFor(this.deps.store, host.bots, key, link.bot)
+      ? await botChatFor(this.deps.store, host.bots, key, link.bot, message)
       : linkedChat(workspace.worktreeId, link)
     return 'outcome' in chat
       ? chat

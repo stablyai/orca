@@ -37,6 +37,7 @@ export type BrowserClientPageOpeningHost = Pick<
   | 'getRuntimeBrowserPageRegistry'
   | 'markHeadlessBrowserSessionTabActive'
   | 'notifyHeadlessBrowserSessionTabsChanged'
+  | 'notifyBrowserPageList'
   | 'retireRuntimeOwnedBrowserSessionTab'
 > &
   Partial<Pick<RuntimeBrowserCommandHost, 'serveBrowserTabs' | 'getAvailableAuthoritativeWindowId'>>
@@ -57,6 +58,7 @@ export type BrowserClientPageCreateParams = {
 export type BrowserClientPageCaller = {
   pairedDeviceId?: string
   clientKind?: 'mobile' | 'runtime'
+  selectsHostList?: boolean
   signal?: AbortSignal
 }
 
@@ -101,7 +103,8 @@ async function startBrowserClientPage(
   const focus = resolveBrowserTabCreateFocus({
     activate: params.activate,
     navigation: params.navigation,
-    clientKind: caller.clientKind
+    clientKind: caller.clientKind,
+    selectsHostList: caller.selectsHostList
   })
   const browserPageId = params.page ?? randomUUID()
   const executionHost = await host.resolveBrowserNetworkExecutionHost(worktree)
@@ -120,8 +123,9 @@ async function startBrowserClientPage(
     workspaceId: worktree.id,
     signal: caller.signal,
     committed: (placement) => {
+      let filedUnder = worktree.id
       try {
-        pages.publishClientPage(
+        filedUnder = pages.publishClientPage(
           {
             browserPageId,
             workspaceId: worktree.id,
@@ -134,7 +138,7 @@ async function startBrowserClientPage(
             active: focus.startsActive
           },
           picker
-        )
+        ).workspaceId
         publication = publishCreatedBrowserSessionTab(host, {
           placementKind: 'client',
           browserPageId,
@@ -145,7 +149,7 @@ async function startBrowserClientPage(
         })
       } catch (error) {
         if (pages.retirePage(browserPageId, placement)) {
-          host.retireRuntimeOwnedBrowserSessionTab?.(worktree.id, browserPageId)
+          host.retireRuntimeOwnedBrowserSessionTab?.(filedUnder, browserPageId)
         }
         throw error
       }
@@ -158,17 +162,17 @@ async function startBrowserClientPage(
     throw error
   }
   if (url !== 'about:blank') {
-    try {
-      await navigateRuntimeBrowserClientPage(authority, {
-        browserPageId,
-        placement: created.placement,
-        url
-      })
-      pages.updatePage(browserPageId, created.placement, { url, loading: false })
-    } catch {
-      pages.updatePage(browserPageId, created.placement, { loading: false })
-    }
-    host.notifyHeadlessBrowserSessionTabsChanged?.(worktree.id)
+    // A failed navigation leaves the page where it was.
+    const loaded = await navigateRuntimeBrowserClientPage(authority, {
+      browserPageId,
+      placement: created.placement,
+      url
+    })
+      .then(() => ({ url }))
+      .catch(() => ({}))
+    host.notifyBrowserPageList(
+      pages.updatePage(browserPageId, created.placement, { ...loaded, loading: false })
+    )
   }
   return { browserPageId }
 }

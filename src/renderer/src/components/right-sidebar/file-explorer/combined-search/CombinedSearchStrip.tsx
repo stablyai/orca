@@ -23,7 +23,7 @@ export function CombinedSearchStrip({
 
   return (
     <div
-      className="border-b border-border px-2 py-2"
+      className="px-2 pt-0.5 pb-1.5"
       data-ignore-file-explorer-keys="true"
       onBlur={(event) => {
         const next = event.relatedTarget

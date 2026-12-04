@@ -120,6 +120,7 @@ export default function TabGroupPanel({
   suppressLeftBorder = false,
   suppressRightBorder = false,
   touchesTopRight,
+  reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   isTabDragActive = false,
   hoveredTabInsertion = null
@@ -137,6 +138,7 @@ export default function TabGroupPanel({
   suppressLeftBorder?: boolean
   suppressRightBorder?: boolean
   touchesTopRight: boolean
+  reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   isTabDragActive?: boolean
   hoveredTabInsertion?: HoveredTabInsertion | null
@@ -151,7 +153,6 @@ export default function TabGroupPanel({
   } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
-  const reserveClosedExplorerToggleSpace = touchesTopRight && hostChrome.kind === 'main-window'
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
 
   const focusGroup = useCallback(

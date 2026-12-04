@@ -144,7 +144,7 @@ class Re2ToJs {
       case '\\':
         return this.escape()
       case '.':
-        return piece('.', new CharSet().add([[10, 10]], true).cost(this.folding))
+        return piece('.', new CharSet().add([[10, 10]], true).cost())
       case '^':
       case '$':
         return piece(c, 1, true)
@@ -210,9 +210,7 @@ class Re2ToJs {
       return quoted === '' ? piece('', 0, true) : this.atom()
     }
     const perl = perlClass(c)
-    return perl === null
-      ? this.literal(this.escapedChar(c))
-      : piece(`\\${c}`, perl.cost(this.folding))
+    return perl === null ? this.literal(this.escapedChar(c)) : piece(`\\${c}`, perl.cost())
   }
 
   /** ParseEscape for one character; `c` was just consumed. */
@@ -265,9 +263,12 @@ class Re2ToJs {
     }
     this.pos++
     // RE2 folds the listed members, then negates.
-    const members = new CharSet().add(set.ranges())
-    const src = rangesSource((this.folding ? members.foldCase() : members).ranges())
-    return piece(`[${negated ? '^' : ''}${src}]`, (negated ? set.negate() : set).cost(this.folding))
+    if (this.folding) {
+      set.foldCase()
+    }
+    const src = rangesSource(set.ranges())
+    const cost = (negated ? set.negate() : set).cost()
+    return piece(`[${negated ? '^' : ''}${src}]`, cost)
   }
 
   private classChar(): number {

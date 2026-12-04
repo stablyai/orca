@@ -6,6 +6,7 @@ import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 
@@ -49,6 +50,10 @@ function SplitNode({
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
 
   if (node.type === 'leaf') {
+    // A teammate's workspace keeps that space in its viewing row above the strips.
+    const reserveSidebarHeaderSpace =
+      hostChrome.kind === 'main-window' && !isPersonWorkspaceKey(worktreeId)
+
     return (
       <TabGroupPanel
         groupId={node.groupId}
@@ -64,8 +69,11 @@ function SplitNode({
         suppressLeftBorder={suppressLeftBorder}
         suppressRightBorder={suppressRightBorder}
         touchesTopRight={touchesTopEdge && touchesRightEdge}
+        reserveClosedExplorerToggleSpace={
+          reserveSidebarHeaderSpace && touchesTopEdge && touchesRightEdge
+        }
         reserveCollapsedSidebarHeaderSpace={
-          hostChrome.kind === 'main-window' && touchesTopEdge && touchesLeftEdge
+          reserveSidebarHeaderSpace && touchesTopEdge && touchesLeftEdge
         }
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
