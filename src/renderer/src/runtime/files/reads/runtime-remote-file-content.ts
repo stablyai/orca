@@ -1,6 +1,14 @@
 import type { RuntimeFileReadResult } from '../../../../../shared/file-content/runtime-file-read'
 import { BINARY_PROBE_BYTES } from '../../../../../shared/file-preview/binary-buffer'
-import { remoteFileRequest } from '../../../../../shared/file-access/remote-file-locator'
+import {
+  isNotebookFilePath,
+  MAX_NOTEBOOK_FILE_SIZE,
+  notebookTooLargeMessage
+} from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
+import {
+  remoteFilePath,
+  remoteFileRequest
+} from '../../../../../shared/file-access/remote-file-locator'
 import type { RuntimeReadableFileContent } from '../runtime-file-client-types'
 import type { RuntimeRemoteFileAddress } from './runtime-file-range-client'
 import { readRemoteRangePreview } from './runtime-file-range-preview'
@@ -53,15 +61,21 @@ export async function readRemoteFileContent(
     return { content: '', isBinary: true }
   }
   if (!result || result.truncated) {
+    const notebook = isNotebookFilePath(remoteFilePath(remote))
     // Replies stop at 512KiB; page the whole file or later editable saves truncate it.
-    const paged = await readRemoteFileInChunks(remote)
+    const paged = await readRemoteFileInChunks(
+      remote,
+      notebook ? { maxBytes: MAX_NOTEBOOK_FILE_SIZE } : {}
+    )
     if (paged.kind === 'ok') {
       return pagedTextFileResult(paged.bytes)
     }
     throw new Error(
       paged.kind === 'unsupported'
         ? REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE
-        : `Remote file is too large to open in the editor (${paged.size} bytes)`
+        : notebook
+          ? notebookTooLargeMessage(paged.size)
+          : `Remote file is too large to open in the editor (${paged.size} bytes)`
     )
   }
   return { content: result.content, isBinary: false }

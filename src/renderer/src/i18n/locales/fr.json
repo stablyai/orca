@@ -18042,6 +18042,7 @@
           "noPython": "Python est introuvable sur cet ordinateur. Installez-le depuis [python.org](https://www.python.org/downloads/), puis réexécutez la cellule.",
           "kernelDied": "Le kernel est mort.",
           "outputTruncated": "Sortie tronquée : Orca a conservé le début de la sortie de cette cellule et supprimé le reste. Pour tout garder, écrivez-la plutôt dans un fichier.",
+          "outputNotDrawn": "Sortie non affichée : ce notebook contient trop de sortie à afficher. Elle est conservée dans le fichier.",
           "localOnly": "Les cellules du notebook ne peuvent s'exécuter que pour des fichiers sur cet ordinateur.",
           "pythonOnly": "Seuls les notebooks Python peuvent s'exécuter dans Orca.",
           "commandCopied": "Commande copiée.",
@@ -18682,7 +18683,8 @@
           "changedDuringRead": "Le fichier a changé sur le disque pendant son chargement. Rechargez le fichier pour voir la dernière version.",
           "remotePathIsDirectory": "Le chemin distant est un dossier",
           "remotePagedReadUnsupported": "Le fichier distant dépasse les 512 Ko que ce serveur Orca peut envoyer. Mettez à jour le serveur pour l'ouvrir.",
-          "remoteFileTooLarge": "Le fichier distant est trop volumineux pour être ouvert dans l'éditeur ({{bytes}} octets)"
+          "remoteFileTooLarge": "Le fichier distant est trop volumineux pour être ouvert dans l'éditeur ({{bytes}} octets)",
+          "notebookTooLarge": "Ce notebook fait {{size}} Mo, au-delà de la limite de {{limit}} Mo d'Orca pour les notebooks. Effacez ses sorties pour l'ouvrir."
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "Impossible de télécharger « {{value0}} ».",

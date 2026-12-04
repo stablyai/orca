@@ -11,6 +11,7 @@ import {
   getMarkdownViewModes
 } from '../view-mode/markdown-preview-controls'
 import { getEditorHeaderOpenFileState } from './header/editor-header'
+import { MAX_NOTEBOOK_SOURCE_VIEW_CHARS } from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
 import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import { canToggleChangesModeForFile } from '../view-mode/editor-panel-file-mode'
@@ -121,10 +122,16 @@ export function getEditorPanelRenderModel({
     markdownDefaultViewMode
   )
   const storedMarkdownViewMode = markdownViewMode[activeFile.id]
-  const mdViewMode: MarkdownViewMode =
-    hasViewModeToggle &&
-    storedMarkdownViewMode !== undefined &&
-    markdownViewModes.includes(storedMarkdownViewMode)
+  const notebookSourceTooLarge =
+    viewerLanguage === 'notebook' &&
+    activeFile.mode === 'edit' &&
+    (editorDrafts[activeFile.id] ?? fileContents[activeFile.id]?.content ?? '').length >
+      MAX_NOTEBOOK_SOURCE_VIEW_CHARS
+  const mdViewMode: MarkdownViewMode = notebookSourceTooLarge
+    ? 'rich'
+    : hasViewModeToggle &&
+        storedMarkdownViewMode !== undefined &&
+        markdownViewModes.includes(storedMarkdownViewMode)
       ? storedMarkdownViewMode
       : defaultMarkdownViewMode
   const editorToggleModes = getEditorToggleModes({
@@ -134,10 +141,13 @@ export function getEditorPanelRenderModel({
   })
   const isBinaryEditSurface =
     activeFile.mode === 'edit' && fileContents[activeFile.id]?.isBinary === true
-  const availableEditorToggleModes =
+  const changesToggleModes =
     isBinaryEditSurface || !canToggleChangesModeForFile(activeFile)
       ? editorToggleModes.filter((mode) => mode !== 'changes')
       : editorToggleModes
+  const availableEditorToggleModes = notebookSourceTooLarge
+    ? changesToggleModes.filter((mode) => mode !== 'source')
+    : changesToggleModes
   const inlineFileContent = activeFile.mode === 'edit' ? fileContents[activeFile.id] : undefined
   const customEditorContentReady =
     activeFile.mode === 'edit' &&
@@ -147,7 +157,10 @@ export function getEditorPanelRenderModel({
     activeFile.conflict === undefined
   // Read-only tabs keep raw source, as for every other rich view.
   const textEditorEligible =
-    customEditorContentReady && !rawReadOnly && inlineFileContent?.isBinary !== true
+    customEditorContentReady &&
+    !rawReadOnly &&
+    inlineFileContent?.isBinary !== true &&
+    !notebookSourceTooLarge
   // Bytes editors honor read-only themselves, so they open read-only tabs too; they need a pageable route.
   const bytesEditorEligible =
     customEditorContentReady && inlineFileContent?.byteSource !== undefined

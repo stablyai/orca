@@ -17981,6 +17981,7 @@
           "noPython": "在此電腦上未找到 Python。請從 [python.org](https://www.python.org/downloads/) 安裝，然後重新執行儲存格。",
           "kernelDied": "核心已停止。",
           "outputTruncated": "輸出已截斷：Orca 保留了此儲存格輸出的開頭部分，並捨棄其餘內容。如需保留全部輸出，請改為寫入檔案。",
+          "outputNotDrawn": "未顯示輸出：此筆記本的輸出過多，無法繪製。輸出仍保留在檔案中。",
           "localOnly": "筆記本儲存格只能針對此電腦上的檔案執行。",
           "pythonOnly": "Orca 中只能執行 Python 筆記本。",
           "ownerUnresolved": "Orca 尚無法判斷此筆記本位於哪台電腦，因此無法執行其中的儲存格。",
@@ -18586,7 +18587,8 @@
           "changedDuringRead": "檔案在載入期間於磁碟上遭到變更。請重新載入檔案以檢視最新版本。",
           "remotePathIsDirectory": "遠端路徑是目錄",
           "remotePagedReadUnsupported": "遠端檔案超過此 Orca 伺服器可傳送的 512 KB 上限。請更新伺服器以開啟此檔案。",
-          "remoteFileTooLarge": "遠端檔案太大，無法在編輯器中開啟（{{bytes}} 位元組）"
+          "remoteFileTooLarge": "遠端檔案太大，無法在編輯器中開啟（{{bytes}} 位元組）",
+          "notebookTooLarge": "此筆記本為 {{size}} MB，超過 Orca 的 {{limit}} MB 筆記本上限。請清除其輸出後再開啟。"
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "無法下載「{{value0}}」。",

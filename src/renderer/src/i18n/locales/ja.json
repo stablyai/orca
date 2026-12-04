@@ -17245,6 +17245,7 @@
           "noPython": "このコンピュータに Python が見つかりません。[python.org](https://www.python.org/downloads/) からインストールして、セルを再実行してください。",
           "kernelDied": "カーネルが停止しました。",
           "outputTruncated": "出力を切り詰めました: Orca はこのセルの出力の先頭部分を保持し、残りを破棄しました。すべて残すには、ファイルに書き出してください。",
+          "outputNotDrawn": "出力は表示されていません: このノートブックは描画するには出力が多すぎます。出力はファイルに保持されています。",
           "localOnly": "ノートブックセルはこのコンピュータ上のファイルでのみ実行できます。",
           "pythonOnly": "Orca では Python ノートブックのみ実行できます。",
           "commandCopied": "コマンドをコピーしました",
@@ -17875,7 +17876,8 @@
           "changedDuringRead": "読み込み中にディスク上のファイルが変更されました。最新のバージョンを表示するには、ファイルを再読み込みしてください。",
           "remotePathIsDirectory": "リモートパスはディレクトリです",
           "remotePagedReadUnsupported": "リモートファイルが、この Orca サーバーが送信できる 512 KB を超えています。開くにはサーバーを更新してください。",
-          "remoteFileTooLarge": "リモートファイルが大きすぎるため、エディターで開けません ({{bytes}} バイト)"
+          "remoteFileTooLarge": "リモートファイルが大きすぎるため、エディターで開けません ({{bytes}} バイト)",
+          "notebookTooLarge": "このノートブックは {{size}} MB で、Orca のノートブック上限 {{limit}} MB を超えています。開くには出力をクリアしてください。"
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "「{{value0}}」のダウンロードに失敗しました。",

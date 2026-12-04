@@ -17406,6 +17406,7 @@
           "noPython": "이 컴퓨터에서 Python을 찾을 수 없습니다. [python.org](https://www.python.org/downloads/)에서 설치한 뒤 셀을 다시 실행하세요.",
           "kernelDied": "커널이 종료되었습니다.",
           "outputTruncated": "출력이 잘렸습니다: Orca가 이 셀 출력의 앞부분만 보관하고 나머지는 버렸습니다. 전부 보관하려면 파일에 기록하세요.",
+          "outputNotDrawn": "출력이 표시되지 않음: 이 노트북은 그리기에 출력이 너무 많습니다. 출력은 파일에 유지됩니다.",
           "localOnly": "노트북 셀은 이 컴퓨터의 파일에 대해서만 실행할 수 있습니다.",
           "pythonOnly": "Orca에서는 Python 노트북만 실행할 수 있습니다.",
           "commandCopied": "명령이 복사되었습니다.",
@@ -18041,7 +18042,8 @@
           "changedDuringRead": "불러오는 동안 디스크의 파일이 변경되었습니다. 파일을 다시 불러와 최신 버전을 확인하세요.",
           "remotePathIsDirectory": "원격 경로가 디렉터리입니다",
           "remotePagedReadUnsupported": "원격 파일이 이 Orca 서버가 보낼 수 있는 512 KB보다 큽니다. 서버를 업데이트해야 열 수 있습니다.",
-          "remoteFileTooLarge": "원격 파일이 너무 커서 편집기에서 열 수 없습니다 ({{bytes}}바이트)"
+          "remoteFileTooLarge": "원격 파일이 너무 커서 편집기에서 열 수 없습니다 ({{bytes}}바이트)",
+          "notebookTooLarge": "이 노트북은 {{size}}MB로 Orca의 노트북 한도 {{limit}}MB를 넘습니다. 열려면 출력을 지우세요."
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "'{{value0}}'을(를) 다운로드하지 못했습니다.",

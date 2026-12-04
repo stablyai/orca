@@ -17367,6 +17367,7 @@
           "noPython": "在此电脑上未找到 Python，请从 [python.org](https://www.python.org/downloads/) 安装，然后重新运行单元格",
           "kernelDied": "内核已停止",
           "outputTruncated": "输出已截断：Orca 保留了此单元格输出的开头部分，并丢弃了其余内容。如需保留全部输出，请改为写入文件",
+          "outputNotDrawn": "未显示输出：此笔记本的输出过多，无法绘制。输出仍保留在文件中。",
           "localOnly": "笔记本单元格只能针对此电脑上的文件运行",
           "pythonOnly": "Orca 中只能运行 Python 笔记本",
           "commandCopied": "命令已复制",
@@ -18003,7 +18004,8 @@
           "changedDuringRead": "文件在加载过程中已在磁盘上更改，请重新加载文件以查看最新版本",
           "remotePathIsDirectory": "远程路径是一个目录",
           "remotePagedReadUnsupported": "远程文件超过了此 Orca 服务器可发送的 512 KB 上限，请更新服务器后再打开",
-          "remoteFileTooLarge": "远程文件过大，无法在编辑器中打开（{{bytes}} 字节）"
+          "remoteFileTooLarge": "远程文件过大，无法在编辑器中打开（{{bytes}} 字节）",
+          "notebookTooLarge": "此笔记本为 {{size}} MB，超过 Orca 的 {{limit}} MB 笔记本上限。请清除其输出后再打开。"
         },
         "PluginEditorNeedsDesktopNotice": {
           "browser": "{{value0}} 只能在隔离框架中运行，而浏览器客户端无法提供隔离框架",
