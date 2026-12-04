@@ -1,3 +1,4 @@
+import { updateLatestHostSetting } from './host-setting-write-queue'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -79,6 +80,7 @@ export function useServerSettingValue<T>(args: {
   )
   // A slower reply to an earlier write, or one from the previous host, must not undo a later state.
   const generation = useRef(0)
+  const activeOwner = useRef(environmentId)
   const settle = useCallback(
     (owner: string, settings: HostSettingsReply): void => {
       const value = read(settings)
@@ -109,6 +111,7 @@ export function useServerSettingValue<T>(args: {
   }, [environmentId])
 
   useEffect(() => {
+    activeOwner.current = environmentId
     if (!environmentId) {
       return
     }
@@ -143,8 +146,8 @@ export function useServerSettingValue<T>(args: {
       if (!environmentId) {
         return
       }
-      const written = ++generation.current
-      if (shown !== undefined) {
+      const written = activeOwner.current === environmentId ? ++generation.current : null
+      if (written !== null && shown !== undefined) {
         setRemote((prev) => ({
           environmentId,
           confirmed: prev?.environmentId === environmentId ? prev.confirmed : { state: 'loading' },
@@ -158,7 +161,7 @@ export function useServerSettingValue<T>(args: {
           updates,
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
         )
-        if (written === generation.current) {
+        if (activeOwner.current === environmentId && written === generation.current) {
           settle(environmentId, result.settings)
         }
       } catch (error) {
@@ -167,16 +170,18 @@ export function useServerSettingValue<T>(args: {
           id: `host-setting:${environmentId}`,
           description: errorMessage(error)
         })
-        onFailure?.()
+        if (activeOwner.current === environmentId) {
+          onFailure?.()
+        }
         // Put back what the host really has, unless a later edit took over.
         void readHostSettings(environmentId).then(
           (result) => {
-            if (written === generation.current) {
+            if (activeOwner.current === environmentId && written === generation.current) {
               settle(environmentId, result.settings)
             }
           },
           () => {
-            if (written === generation.current) {
+            if (activeOwner.current === environmentId && written === generation.current) {
               failRead(environmentId)
             }
           }
@@ -208,6 +213,9 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
 }): {
   setting: HostSetting<HostOwnedSettings[K]>
   update: (value: HostOwnedSettings[K]) => Promise<void>
+  updateFromLatest: (
+    change: (current: HostOwnedSettings[K]) => HostOwnedSettings[K]
+  ) => Promise<void>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -217,12 +225,28 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   )
   const remote = useServerSettingValue({ environmentId, read, updateFailedMessage })
 
+  const updateLocal = async (value: HostOwnedSettings[K]) => {
+    try {
+      await updateLocalSettings({ [settingKey]: value })
+    } catch (error) {
+      toast.error(updateFailedMessage, { description: errorMessage(error) })
+    }
+  }
   if (!environmentId) {
     return {
       setting: { state: 'ready', value: resolveHostOwnedSetting(localSettings, settingKey) },
-      update: async (value) => {
+      update: updateLocal,
+      updateFromLatest: async (change) => {
         try {
-          await updateLocalSettings({ [settingKey]: value })
+          await updateLatestHostSetting({
+            environmentId: 'local',
+            settingKey,
+            read: async () => resolveHostOwnedSetting(await window.api.settings.get(), settingKey),
+            update: change,
+            write: async (value) => {
+              await updateLocalSettings({ [settingKey]: value })
+            }
+          })
         } catch (error) {
           toast.error(updateFailedMessage, { description: errorMessage(error) })
         }
@@ -231,7 +255,27 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   }
   return {
     setting: remote.setting,
-    update: (value) => remote.update({ [settingKey]: value }, value)
+    update: (value) => remote.update({ [settingKey]: value }, value),
+    updateFromLatest: async (change) => {
+      try {
+        await updateLatestHostSetting({
+          environmentId,
+          settingKey,
+          read: async () => {
+            const reply = await readHostSettings(environmentId, true)
+            const value = read(reply.settings)
+            if (value === undefined) {
+              throw new Error('This host does not support this setting.')
+            }
+            return value
+          },
+          update: change,
+          write: (value) => remote.update({ [settingKey]: value }, value)
+        })
+      } catch (error) {
+        toast.error(updateFailedMessage, { description: errorMessage(error) })
+      }
+    }
   }
 }
 

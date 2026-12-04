@@ -1,3 +1,4 @@
+import { switchUsageLimitAccount } from './structured-agent-session-usage-limit-account-fallback'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import {
   switchFreeIdentity as attemptIdentity,
@@ -121,6 +122,10 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private noteLimitedCut(id: string, read: HostUsageLimitCut | null): void {
     if (!this.disposed) {
+      const record = this.deps.host.store.getRecord(id)
+      if (record && read) {
+        this.deps.host.usageLimitAutoContinue?.noteAccountUsageLimit?.(record, read)
+      }
       this.limitedProviders.noteCut(id, this.isCutStillBlocked(id, read), this.deps.host.store)
     }
   }
@@ -238,6 +243,27 @@ export class StructuredAgentSessionUsageLimitContinue {
         // and a switched account frees the chat before it, even when its reset is unknown.
         if (read) {
           await this.holds.attribute(id, this.deps.host, read, this.deps.now())
+        }
+        this.noteLimitedCut(id, read)
+        const tracked = this.attempts.get(id)
+        if (
+          read &&
+          this.continuable(id, read) &&
+          this.isCutStillBlocked(id, read) &&
+          !tracked?.unconfirmed &&
+          (tracked?.count ?? 0) < 5
+        ) {
+          const switched = await switchUsageLimitAccount({
+            deps: this.deps,
+            id,
+            cut: read,
+            currentCut: () => this.cold.read(id),
+            continuable: this.continuable
+          })
+          if (switched) {
+            this.holds.beginPass(this.deps.now())
+            await this.holds.attribute(id, this.deps.host, read, this.deps.now())
+          }
         }
         this.noteLimitedCut(id, read)
         const cut = read && this.holds.withSwitchReset(id, read)

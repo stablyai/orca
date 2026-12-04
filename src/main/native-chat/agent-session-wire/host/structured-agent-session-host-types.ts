@@ -212,6 +212,14 @@ export type StructuredAgentSessionHostDeps = {
   now?: () => number
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
   usageLimitAutoContinue?: {
+    noteAccountUsageLimit?: (
+      record: AgentSessionRecord,
+      cut: { turnEndedAt?: number; fence?: number }
+    ) => void
+    prepareAccountFallback?: (
+      record: AgentSessionRecord,
+      turnEndedAt?: number
+    ) => Promise<(() => Promise<boolean>) | null>
     isEnabled: () => boolean
     subscribe: (changed: () => void) => () => void
     isWorkspaceAsleep: (workspaceId: string) => boolean

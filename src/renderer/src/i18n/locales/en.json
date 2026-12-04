@@ -26576,6 +26576,16 @@
       "matchCount": "{{value0}} of {{value1}}",
       "clear": "Clear search",
       "clearButton": "Clear"
+    },
+    "fallback": {
+      "title": "Switch accounts automatically on usage limits",
+      "description": "Select accounts in priority order. While a chat waits on a usage limit, Orca checks for quota and changes the selected account for this agent on this host. Requires automatic continuation in Chat settings. With no available account, the chat keeps waiting for reset.",
+      "interval": "Check every",
+      "minutes": "{{value0}} min",
+      "moveUp": "Move {{account}} up",
+      "moveDown": "Move {{account}} down",
+      "noAccounts": "Add accounts on this host to configure automatic switching.",
+      "agyCachedQuota": "Antigravity uses saved quota readings from the last 5 minutes. It skips missing or older readings and never switches accounts just to check quota. Uses saved Google sign-ins only."
     }
   },
   "fileSearch": {

@@ -1,3 +1,9 @@
+import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
+import { createAgyFallbackSource } from './usage-limit-agy-fallback'
+import { envSelectsAgyAdcAuth } from '../../../antigravity/antigravity-chat-credential'
+import { isAntigravityHostAccountHome } from '../../../antigravity/antigravity-host-acp'
+import { isAntigravityAgyOrcaAccountHome } from '../../../antigravity/antigravity-agy-orca-home'
+import { UsageLimitAccountFallback } from './usage-limit-account-fallback'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
@@ -23,6 +29,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
 import {
+  createStructuredAgentEnvironmentResolvers,
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
@@ -45,6 +52,41 @@ function withSavedAccounts(
 }
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
+  private readonly agyFallback = createAgyFallbackSource({
+    settings: () => this.requireStore().getSettings(),
+    rateLimits: () => this.accounts.usageRateLimits(),
+    launchUsesSavedAccounts: async (record) =>
+      (isAntigravityHostAccountHome(record.accountHome) ||
+        isAntigravityAgyOrcaAccountHome(record.accountHome)) &&
+      !envSelectsAgyAdcAuth(
+        await resolveHostStructuredAgentLaunchEnvironment(
+          'antigravity',
+          this.requireStore().getSettings()
+        )
+      )
+  })
+
+  private readonly usageLimitAccountFallback = new UsageLimitAccountFallback({
+    settings: () => this.requireStore().getSettings(),
+    usage: () => this.accounts.usageRateLimits(),
+    additionalSource: this.agyFallback.prepare,
+    launchEnvironment: async () => {
+      const settings = this.requireStore().getSettings()
+      return createStructuredAgentEnvironmentResolvers({
+        prewarm: false,
+        resolveEnvironment: () => hostShellEnvironment(true),
+        resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings),
+        resolveAgentLaunchEnv: () => this.structuredAgentLaunchEnv('claude', settings)
+      }).resolveAgentEnvironment('claude')
+    },
+    select: async (provider, id) => {
+      await (provider === 'codex'
+        ? this.accounts.selectCodex(id)
+        : this.accounts.selectClaude(id, { movesRunningSessions: true }))
+    },
+    launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity')
+  })
+
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
   protected structuredAgentLaunchEnv(
     agent: StructuredAgentId,
@@ -94,6 +136,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
     return {
+      noteAccountUsageLimit: this.agyFallback.noteHit,
+      prepareAccountFallback: this.usageLimitAccountFallback.prepare,
       isEnabled: () =>
         this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),

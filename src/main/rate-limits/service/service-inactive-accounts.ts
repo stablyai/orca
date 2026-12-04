@@ -1,3 +1,4 @@
+import { pruneInactiveAccountCache } from './inactive-account-cache'
 import { RateLimitServicePolling } from './service-polling'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
@@ -101,7 +102,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
-  private applyInactiveClaudeFetch(
+  protected applyInactiveClaudeFetch(
     fresh: ProviderRateLimits,
     before: ProviderRateLimits | null,
     current: ProviderRateLimits | null,
@@ -211,7 +212,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
-  private async readInactiveCodexAccount(
+  protected async readInactiveCodexAccount(
     account: InactiveCodexAccountInfo,
     home: Extract<InactiveCodexHome, { kind: 'ready' }>,
     fetchGeneration: number,
@@ -281,35 +282,19 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   }
 
   protected pruneInactiveClaudeState(): void {
-    const currentIds = new Set(
-      (this.inactiveClaudeAccountsResolver?.() ?? []).map((account) => account.id)
+    pruneInactiveAccountCache(
+      this.inactiveClaudeAccountsResolver?.() ?? [],
+      this.inactiveClaudeCache,
+      this.inactiveClaudeFetching
     )
-    for (const accountId of this.inactiveClaudeCache.keys()) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveClaudeCache.delete(accountId)
-      }
-    }
-    for (const accountId of this.inactiveClaudeFetching) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveClaudeFetching.delete(accountId)
-      }
-    }
   }
 
   protected pruneInactiveCodexState(): void {
-    const currentIds = new Set(
-      (this.inactiveCodexAccountsResolver?.() ?? []).map((account) => account.id)
+    pruneInactiveAccountCache(
+      this.inactiveCodexAccountsResolver?.() ?? [],
+      this.inactiveCodexCache,
+      this.inactiveCodexFetching
     )
-    for (const accountId of this.inactiveCodexCache.keys()) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveCodexCache.delete(accountId)
-      }
-    }
-    for (const accountId of this.inactiveCodexFetching) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveCodexFetching.delete(accountId)
-      }
-    }
   }
 
   evictInactiveCodexCache(accountId: string): void {

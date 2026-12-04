@@ -171,13 +171,26 @@ export class AntigravityAccountService {
    *  with the selection it replaced (read in this serialized step, so each sees its own). */
   selectAccount(
     id: string,
-    switched?: (previous: string | null) => void
+    switched?: (previous: string | null) => void,
+    expected?: {
+      selectedAccountId: string | null
+      candidateUpdatedAt: number
+      stillAllowed: (candidate: StoredAntigravityAccount) => boolean
+    }
   ): Promise<AntigravityAccountState> {
     return this.serialize(async () => {
       const { vault, current } = await this.reconcile(id)
       const selected = vault.accounts.find((account) => account.id === id)
       if (!selected) {
         throw new Error('Antigravity account was not found.')
+      }
+      if (
+        expected &&
+        (vault.selectedAccountId !== expected.selectedAccountId ||
+          selected.updatedAt !== expected.candidateUpdatedAt ||
+          !expected.stillAllowed(selected))
+      ) {
+        throw new Error('Antigravity fallback was superseded by an account or setting change.')
       }
       const { readback } = await this.switchNative(selected, current, () =>
         switched?.(vault.selectedAccountId ?? null)

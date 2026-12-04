@@ -1,4 +1,4 @@
-import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
+import { RateLimitServiceFallbackAccountUsage } from './service-fallback-account-usage'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   normalizeCodexAccountSelectionTarget,
@@ -16,7 +16,7 @@ import type {
   CodexRateLimitResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceInactiveAccounts {
+export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceFallbackAccountUsage {
   async refresh(
     displayedAccounts: readonly RuntimeTargetUsageProvider[] = []
   ): Promise<RateLimitState> {

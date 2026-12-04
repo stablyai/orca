@@ -1,3 +1,4 @@
+import { DEFAULT_NATIVE_CHAT_ACCOUNT_FALLBACK } from '../native-chat/settings/native-chat-account-fallback'
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -26,6 +27,12 @@ const HostOwnedSettingsSchema = z.object({
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
+  nativeChatUsageLimitAccountFallback: z.object({
+    codex: z.array(z.string().min(1).max(200)).max(100),
+    claude: z.array(z.string().min(1).max(200)).max(100),
+    antigravity: z.array(z.string().min(1).max(200)).max(100).optional(),
+    checkIntervalMinutes: z.number().int().min(1).max(60)
+  }),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatInheritShellEnvironment: z.boolean(),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
@@ -58,6 +65,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
   nativeChatAutoContinueAfterUsageLimit: false,
+  nativeChatUsageLimitAccountFallback: DEFAULT_NATIVE_CHAT_ACCOUNT_FALLBACK,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],
