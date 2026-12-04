@@ -28,8 +28,3 @@ const AGENT_CONVERTIBLE_IMAGE_EXTENSIONS = new Set(['.heic', '.heif', '.tif', '.
 export function isAgentConvertibleImagePath(path: string): boolean {
   return AGENT_CONVERTIBLE_IMAGE_EXTENSIONS.has(filePreviewExtension(path))
 }
-
-/** `unsupported`: no decoder on this platform (HEIC off macOS); `pages`: a multi-page TIFF. */
-export type AgentImageConversionResult =
-  | { ok: true; path: string }
-  | { ok: false; reason: 'unsupported' | 'pages' | 'failed' }

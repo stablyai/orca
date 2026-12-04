@@ -21,7 +21,6 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'claude-conversation-fork-worker-entry',
   'claude-profile-setup-worker-entry',
   'google-pdf-text-worker-entry',
-  'tiff-to-jpeg-worker-entry',
   ...(['backup', 'writer'] as const).map((kind) => `profile-state-${kind}-worker-entry` as const),
   'plugin-source-transpile-worker-entry'
 ] as const

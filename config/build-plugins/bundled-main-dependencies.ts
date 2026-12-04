@@ -24,9 +24,5 @@ export const BUNDLED_MAIN_DEPENDENCIES = new Set([
   'qrcode',
   // Cold Windows Defender scans each loose file on first read; ~1,250 files froze the window after paint.
   'electron-updater',
-  'posthog-node',
-  // TIFF to JPEG for chat attachments off macOS; pure JS, so bundling needs no packaged node_modules.
-  'utif2',
-  'pako',
-  'jpeg-js'
+  'posthog-node'
 ])

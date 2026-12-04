@@ -247,15 +247,15 @@ importers:
       '@parcel/watcher':
         specifier: ^2.5.6
         version: 2.5.6
+      heic-to:
+        specifier: ^1.6.7
+        version: 1.6.7
       i18next:
         specifier: ^26.7.2
         version: 26.7.2(typescript@7.0.2)
       iconv-lite:
         specifier: 0.7.3
         version: 0.7.3
-      jpeg-js:
-        specifier: ^0.4.4
-        version: 0.4.4
       jschardet:
         specifier: 3.1.4
         version: 3.1.4
@@ -5724,6 +5724,9 @@ packages:
 
   headers-polyfill@5.0.1:
     resolution: {integrity: sha512-1TJ6Fih/b8h5TIcv+1+Hw0PDQWJTKDKzFZzcKOiW1wJza3XoAQlkCuXLbymPYB8+ZQyw8mHvdw560e8zVFIWyA==}
+
+  heic-to@1.6.7:
+    resolution: {integrity: sha512-GCPYNl86u6eZ7mr2aa+uQB+PrQOVKSBYfH8esovr8kh2c6EYQSDYIJ6uhXSmM2hPC8PdBVJ/Trn0jnfM9H9gvg==}
 
   highlight.js@11.11.1:
     resolution: {integrity: sha512-Xwwo44whKBVCYoliBQwaPvtd/2tYFkRQtXDWj1nackaV2JPXx3L0+Jvd8/qCJ2p+ML0/XVkJ2q+Mr+UVdpJK5w==}
@@ -12327,6 +12330,8 @@ snapshots:
       '@types/set-cookie-parser': 2.4.10
       set-cookie-parser: 3.1.2
     optional: true
+
+  heic-to@1.6.7: {}
 
   highlight.js@11.11.1: {}
 

@@ -213,18 +213,13 @@ export function registerFilesystemReadHandlers(
     }
   )
 
-  // The user named this file by dropping or picking it; the JPEG copy lands in the paste folder.
+  // A HEIC/TIFF attachment the renderer converted; main accepts only JPEG bytes under the agent cap.
   ipc.handle(
-    'fs:convertImageForAgent',
-    async (_event, args: { filePath: string; forLocalDraft: boolean }) => {
-      const filePath = await resolveLocalFileRequestPath(
-        args.filePath,
-        { kind: 'user-file' },
-        store
-      )
-      const { convertImageForAgent } =
-        await import('../../../native-chat/image-conversion/agent-image-conversion')
-      return convertImageForAgent(filePath, args.forLocalDraft === true)
+    'fs:saveConvertedImage',
+    async (_event, args: { name: string; bytes: Uint8Array; forLocalDraft: boolean }) => {
+      const { saveConvertedAgentImage } =
+        await import('../../../native-chat/image-conversion/converted-agent-image-save')
+      return saveConvertedAgentImage(args)
     }
   )
 

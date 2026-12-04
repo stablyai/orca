@@ -20,7 +20,7 @@ const FILESYSTEM_READ_CHANNELS = [
   'fs:findSymlinkBelowRoot',
   'fs:pathsExist',
   'fs:pathExists',
-  'fs:convertImageForAgent'
+  'fs:saveConvertedImage'
 ] as const
 const FILESYSTEM_WRITE_CHANNELS = [
   'fs:writeFile',
