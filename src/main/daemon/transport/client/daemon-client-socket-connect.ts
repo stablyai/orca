@@ -9,6 +9,8 @@ let verifyOwner: (() => Promise<void>) | undefined
 export const daemonRuntimeOwner = owner.signal
 setMaxListeners(0, daemonRuntimeOwner)
 
+export class DaemonRuntimeOwnershipLostError extends Error {}
+
 export function fenceDaemonRuntimeOwner(): void {
   owner.abort(new Error('The runtime no longer owns this profile'))
 }
@@ -27,7 +29,10 @@ export async function verifyDaemonRuntimeOwner(): Promise<void> {
   if (verifyOwner) {
     try {
       await verifyOwner()
-    } catch {
+    } catch (error) {
+      if (!(error instanceof DaemonRuntimeOwnershipLostError)) {
+        throw error
+      }
       fenceDaemonRuntimeOwner()
     }
     daemonRuntimeOwner.throwIfAborted()

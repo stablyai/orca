@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
-import { constants, watch } from 'node:fs'
+import { constants, watch, type BigIntStats } from 'node:fs'
 import { lstat, mkdir, open, realpath } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { constants as osConstants } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
+import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { mainProcessState as state } from './main-process-state'
@@ -15,6 +16,7 @@ import { initializeReadyRuntimeServices } from './main-process-ready-runtime'
 import { releaseDesktopActivationAfter } from './serve-launch/serve-desktop-activation'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import {
+  DaemonRuntimeOwnershipLostError,
   daemonRuntimeOwner,
   fenceDaemonRuntimeOwner,
   installDaemonRuntimeOwnerVerification
@@ -75,6 +77,38 @@ export const RUNTIME_OWNER_LOCK_FILE = 'runtime-owner.lock'
 
 class RuntimeOwnerBusy extends Error {}
 
+const RETRYABLE_OWNER_STAT_ERRORS = new Set([
+  'EAGAIN',
+  'EBUSY',
+  'EINTR',
+  'EIO',
+  'EMFILE',
+  'ENFILE',
+  'ESTALE',
+  'ETIMEDOUT',
+  'EWOULDBLOCK'
+])
+
+async function readRuntimeOwnerPath(path: string): Promise<BigIntStats> {
+  let wasMissing = false
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await lstat(path, { bigint: true })
+    } catch (error) {
+      const code = errnoCodeOrUnknown(error)
+      const missing = code === 'ENOENT'
+      if (missing && wasMissing) {
+        throw new DaemonRuntimeOwnershipLostError(`The runtime owner file is missing: ${path}`)
+      }
+      if (attempt >= 2 || (!missing && !RETRYABLE_OWNER_STAT_ERRORS.has(code))) {
+        throw error
+      }
+      wasMissing = missing
+      await delay(25)
+    }
+  }
+}
+
 type RuntimeOwnerLock = {
   verify(): Promise<void>
   release(): Promise<void>
@@ -116,20 +150,22 @@ async function lockPosixProfile(directory: string, onLoss: () => void): Promise<
     flock(file.fd)
     const verify = async (): Promise<void> => {
       if (released || file.fd === -1) {
-        throw new Error(`The runtime owner file is closed: ${path}`)
+        throw new DaemonRuntimeOwnershipLostError(`The runtime owner file is closed: ${path}`)
       }
-      const named = await lstat(path, { bigint: true })
+      const named = await readRuntimeOwnerPath(path)
       if (held.dev !== named.dev || held.ino !== named.ino) {
-        throw new Error(`The runtime owner file was replaced: ${path}`)
+        throw new DaemonRuntimeOwnershipLostError(`The runtime owner file was replaced: ${path}`)
       }
     }
-    const lost = (): void => {
-      if (!released) {
-        onLoss()
-      }
+    const checkOwnership = (): void => {
+      void verify().catch((error: unknown) => {
+        if (!released && error instanceof DaemonRuntimeOwnershipLostError) {
+          onLoss()
+        }
+      })
     }
-    monitor = watch(path, { persistent: false }, () => void verify().catch(lost))
-    monitor.on('error', lost)
+    monitor = watch(path, { persistent: false }, checkOwnership)
+    monitor.on('error', checkOwnership)
     await verify()
     return {
       verify,
@@ -157,7 +193,11 @@ async function lockWindowsProfile(
       server.once('error', reject)
       server.listen(`\\\\?\\pipe\\orca-runtime-owner-${scope}`, () => {
         server.off('error', reject)
-        server.on('error', onLoss)
+        server.on('error', () => {
+          if (!server.listening) {
+            onLoss()
+          }
+        })
         resolve()
       })
     })
@@ -171,7 +211,7 @@ async function lockWindowsProfile(
   return {
     async verify() {
       if (!server.listening) {
-        throw new Error('The runtime owner pipe is closed')
+        throw new DaemonRuntimeOwnershipLostError('The runtime owner pipe is closed')
       }
     },
     release: () => new Promise<void>((resolve) => server.close(() => resolve()))

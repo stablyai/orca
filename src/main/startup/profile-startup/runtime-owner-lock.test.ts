@@ -1,11 +1,17 @@
 import { once } from 'node:events'
 import * as fs from 'node:fs'
-import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RuntimeFileReads } from '../../runtime/files/file-reads'
+import {
+  daemonRuntimeOwner,
+  fenceDaemonRuntimeOwner,
+  installDaemonRuntimeOwnerVerification,
+  verifyDaemonRuntimeOwner
+} from '../../daemon/transport/client/daemon-client-socket-connect'
 import { acquireRuntimeOwnerLock, RUNTIME_OWNER_LOCK_FILE } from '../main-process-ready'
 
 vi.mock('../main-process-state', () => ({ mainProcessState: {} }))
@@ -24,12 +30,17 @@ vi.mock('node:fs', async (importOriginal) => {
   const original = await importOriginal<typeof fs>()
   return { ...original, watch: vi.fn(original.watch) }
 })
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs/promises')>()
+  return { ...original, lstat: vi.fn(original.lstat) }
+})
 
 let profile: string
 beforeEach(async () => {
   profile = await mkdtemp(join(tmpdir(), 'orca-owner-'))
 })
 afterEach(async () => {
+  vi.mocked(lstat).mockReset()
   await rm(profile, { recursive: true, force: true })
 })
 
@@ -77,6 +88,32 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
+  'retains ownership after transient stat failures',
+  async () => {
+    const lock = await acquireRuntimeOwnerLock(profile, fenceDaemonRuntimeOwner, 0)
+    installDaemonRuntimeOwnerVerification(lock.verify)
+    try {
+      const failure = Object.assign(new Error('temporary stat failure'), { code: 'EIO' })
+      vi.mocked(lstat).mockRejectedValueOnce(failure)
+      await expect(verifyDaemonRuntimeOwner()).resolves.toBeUndefined()
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        vi.mocked(lstat).mockRejectedValueOnce(failure)
+      }
+      await expect(verifyDaemonRuntimeOwner()).rejects.toBe(failure)
+      expect(daemonRuntimeOwner.aborted).toBe(false)
+      await expect(acquireRuntimeOwnerLock(profile, () => {}, 0)).rejects.toThrow(
+        'owns this profile'
+      )
+      await expect(verifyDaemonRuntimeOwner()).resolves.toBeUndefined()
+    } finally {
+      installDaemonRuntimeOwnerVerification(async () => {})
+      await lock.release()
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
   'can verify loss when a file watcher has not delivered it',
   async () => {
     const path = join(profile, RUNTIME_OWNER_LOCK_FILE)
@@ -87,6 +124,7 @@ it.skipIf(process.platform === 'win32')(
     const lock = await acquireRuntimeOwnerLock(profile, onLoss, 0)
     try {
       await rename(path, join(profile, 'displaced'))
+      await expect(lock.verify()).rejects.toThrow('is missing')
       await writeFile(path, '')
       await expect(lock.verify()).rejects.toThrow('was replaced')
       expect(onLoss).not.toHaveBeenCalled()
