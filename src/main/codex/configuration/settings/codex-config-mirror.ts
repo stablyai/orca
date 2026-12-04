@@ -169,7 +169,7 @@ export function syncSystemConfigIntoLegacySharedCodexHome(
       homes.runtimeHomePath,
       resolveCodexConfigMirrorHomes(homes),
       daemonGuarded,
-      readLegacySharedHomeMcpOwnership(homes.runtimeHomePath)
+      () => readLegacySharedHomeMcpOwnership(homes.runtimeHomePath)
     )
   }
   const nextRuntimeConfig = applyMeasuredRuntimeOwnedConfig(

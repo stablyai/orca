@@ -119,7 +119,7 @@ export function buildFreshRuntimeConfigFromSystem(
   rawSystemConfig: string,
   runtimeHomePath: string,
   realHomes: CodexConfigMirrorHomes,
-  resourceLinkHome: string | undefined,
+  resourceLinkHome: ResolvedCodexHome | undefined,
   daemonGuarded: boolean
 ): {
   content: string
@@ -145,7 +145,7 @@ export function buildMergedRuntimeConfigFromSystem(
   rawSystemConfig: string,
   runtimeHomePath: string,
   realHomes: CodexConfigMirrorHomes,
-  resourceLinkHome: string | undefined,
+  resourceLinkHome: ResolvedCodexHome | undefined,
   daemonGuarded: boolean,
   promotionPlan: CodexSettingsPromotionPlan
 ): {
@@ -190,7 +190,10 @@ export function buildLegacySharedRuntimeConfig(
   runtimeHomePath: string,
   realHomes: CodexConfigMirrorHomes,
   daemonGuarded: boolean,
-  mcpOwnership: [mirroredMcpServerNames: ReadonlySet<string>, mirroredMcpServerRoot: boolean]
+  readMcpOwnership: () => [
+    mirroredMcpServerNames: ReadonlySet<string>,
+    mirroredMcpServerRoot: boolean
+  ]
 ): string {
   return runtimeConfigBeforeMirror !== null
     ? mergeSystemCodexConfigIntoRuntime(
@@ -201,7 +204,7 @@ export function buildLegacySharedRuntimeConfig(
           daemonGuarded
         ),
         realHomes,
-        ...mcpOwnership
+        ...readMcpOwnership()
       )
     : prepareSystemConfigForFreshRuntimeMirror(rawSystemConfig, realHomes.system, realHomes.runtime)
 }

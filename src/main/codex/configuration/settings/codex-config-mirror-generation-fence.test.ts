@@ -9,10 +9,13 @@ import {
 } from 'node:fs'
 import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { getCodexSettingsBaselinePath } from './config-settings-baseline'
-import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
+import {
+  syncSystemConfigIntoLegacySharedCodexHome,
+  syncSystemConfigIntoManagedCodexHome
+} from './codex-config-mirror'
 import { snapshotCodexRuntimeSettingsBaseline } from './config-settings-promotion'
 
 const hooks = vi.hoisted(
@@ -183,7 +186,7 @@ it('retries promotion when system config symlink retargets before atomic publish
     realFs.writeFileSync(runtimeConfig, 'model = "promoted"\n')
 
     hooks.onWrite = (path) => {
-      if (path.startsWith(join(root, '.')) && path.endsWith('.tmp')) {
+      if (dirname(path) === root && basename(path).startsWith('.') && path.endsWith('.tmp')) {
         hooks.onWrite = undefined
         unlinkSync(systemConfigLink)
         symlinkSync(targetB, systemConfigLink)
@@ -195,6 +198,32 @@ it('retries promotion when system config symlink retargets before atomic publish
     expect(readFileSync(targetA, 'utf-8')).toBe('model = "original"\n')
     expect(readFileSync(targetB, 'utf-8')).toContain('model = "promoted"')
     expect(readFileSync(targetB, 'utf-8')).toContain('review_model = "keep-b"')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('seeds a fresh legacy shared mirror without reading an unreadable baseline', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-legacy-fresh-baseline-')))
+  try {
+    const runtimeHomePath = join(root, 'legacy-managed')
+    const systemHomePath = join(root, 'system')
+    const runtimeConfig = join(runtimeHomePath, 'config.toml')
+    const systemConfig = join(systemHomePath, 'config.toml')
+    const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
+    mkdirSync(runtimeHomePath)
+    mkdirSync(systemHomePath)
+    realFs.writeFileSync(systemConfig, 'model = "fresh-legacy"\n')
+    realFs.writeFileSync(baselinePath, '{"version":1}\n')
+
+    hooks.onOpen = (path) => {
+      if (path === baselinePath) {
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+      }
+    }
+
+    syncSystemConfigIntoLegacySharedCodexHome({ runtimeHomePath, systemHomePath })
+    expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "fresh-legacy"')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
