@@ -1,7 +1,5 @@
-import type {
-  AccountSwitchSettings,
-  AutomaticAccountSwitchCut
-} from '../../../providers/accounts/automatic-account-switch'
+import type { AutomaticAccountSwitchCut } from '../../../providers/accounts/automatic-account-switch'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
@@ -176,7 +174,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
 }
 
 export function switchUsageEvidence(deps: {
-  settings: () => AccountSwitchSettings
+  settings: RuntimeStore['getSettings']
   accounts: {
     usageRateLimits: () => Pick<
       RateLimitService,

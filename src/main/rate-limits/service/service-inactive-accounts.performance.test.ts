@@ -87,7 +87,13 @@ it.each([100, 1_000])(
         getObservedAccountUsage(service.cachedAccountUsage('codex', true), slot(ids[1]))?.status
       ).toBe('ok')
       await vi.waitFor(() =>
-        expect(legacyDeltas).toHaveBeenCalledWith(expect.objectContaining({ accountId: ids[1] }))
+        expect(snapshots).toHaveBeenCalledWith(
+          expect.objectContaining({
+            rateLimits: expect.objectContaining({
+              codex: expect.objectContaining({ status: 'ok' })
+            })
+          })
+        )
       )
       snapshots.mockClear()
       await service.refreshSwitchUsage('codex', ids, current)
