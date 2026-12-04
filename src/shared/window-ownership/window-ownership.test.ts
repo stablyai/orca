@@ -689,8 +689,9 @@ describe('window-ownership pure model', () => {
       desiredOwners([{ windowKey: MAIN_WINDOW_KEY, claims: [wsClaim(a1.id)] }], rows, EMPTY_ROOTS)
         .size
     ).toBe(0)
+    // S3: a group claim never joins a project or workspace window.
     expect(
-      assignWindowClaim(movedPrimary.windows, 'win-4', {
+      assignWindowClaim(movedPrimary.windows, 'win-3', {
         kind: 'group',
         hostId: 'local',
         workspaceKey: a1.id,
@@ -699,7 +700,7 @@ describe('window-ownership pure model', () => {
     ).toBe(movedPrimary.windows)
   })
 
-  it('16. payload codec round trip is identity and malformed or group inputs are unrestorable', () => {
+  it('16. payload codec round trip is identity and malformed or mixed group inputs are unrestorable', () => {
     const projectPayload: WindowOwnershipPayload = {
       v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
       claims: [projClaim('repoA', 'ssh:build-box')],
@@ -734,7 +735,7 @@ describe('window-ownership pure model', () => {
       bad(projectPayload.claims, projectPayload.view, 2),
       bad(projectPayload.claims, projectPayload.view, '1'),
       bad([], projectPayload.view),
-      bad([groupClaim], projectPayload.view),
+      bad([groupClaim, wsClaim('repoA::/a1')], projectPayload.view),
       bad([projClaim('repoA'), projClaim('repoA')]),
       bad([{ kind: 'project', hostId: 'bogus-host', repoId: 'repoA' }]),
       bad([{ kind: 'project', hostId: 'runtime:unresolved-owner', repoId: 'repoA' }]),
