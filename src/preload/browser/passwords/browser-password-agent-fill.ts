@@ -12,6 +12,7 @@ import {
   applyBrowserPasswordFill,
   type BrowserPasswordFillContext
 } from './browser-password-field-fill'
+import { agentSubmitActionOf, isDisabledControl } from './browser-password-agent-submit'
 import {
   isRenderedElement,
   type BrowserPasswordFormScanner,
@@ -27,16 +28,8 @@ export type BrowserPasswordAgentFillContext = {
 }
 
 const AGENT_FIELD_TOKEN = 'agent-login'
-const SUBMIT_CONTROL_SELECTOR =
-  'button[type="submit"], input[type="submit"], input[type="image"], button:not([type])'
-const LOOSE_CONTROL_SELECTOR = 'button, input[type="button"], [role="button"]'
-const SUBMIT_WORDS_PATTERN = /sign.?in|log.?in|login|continue|next|submit/i
-/** A control that does something else: "Forgot password", "Create account", "Sign in with a passkey". */
-const OTHER_PURPOSE_PATTERN =
-  /\b(?:forgot|reset|create|sign.?up|register|cancel|back|show|hide)\b|passkey|security.?key/i
-const CONTROL_TEXT_LIMIT = 200
 const PAGE_TEXT_LIMIT = 5000
-const LINK_SCAN_LIMIT = 200
+const TEXT_NODE_SCAN_LIMIT = 5000
 const SHADOW_ROOT_SCAN_LIMIT = 100
 const CAPTCHA_FRAME_PATTERN =
   /recaptcha|hcaptcha|turnstile|challenges\.cloudflare\.com|arkoselabs|funcaptcha|captcha/i
@@ -76,7 +69,7 @@ function isShown(field: DomPasswordField | null): field is DomPasswordField {
 }
 
 function isEditable(input: HTMLInputElement): boolean {
-  return !input.disabled && !input.readOnly
+  return !isDisabledControl(input) && !input.readOnly
 }
 
 /** Why editable too: a read-only copy of a login form earlier in the page must not win the pick. */
@@ -136,20 +129,27 @@ function showsCaptchaFrame(frame: HTMLIFrameElement): boolean {
   )
 }
 
-/** The page's words a person reads as instructions: link names and CAPTCHA disclosures dropped. */
+/**
+ * The page's words a person reads as instructions: rendered text outside links, CAPTCHA disclosures
+ * dropped. Why without links: a "Two-factor help" link names another page, not what this page asks.
+ * Why node by node: cutting a link's words out of the page text also cut the same words where the
+ * page shows them, even when the link itself was hidden.
+ */
 function challengeTextOf(doc: Document): string {
-  const body = doc.body
-  if (!body) {
+  if (!doc.body) {
     return ''
   }
-  let text = body.innerText
-  // Why without links: a "Two-factor help" link names another page, not what this page asks.
-  for (const link of Array.from(body.querySelectorAll('a')).slice(0, LINK_SCAN_LIMIT)) {
-    const linkText = link.innerText.trim()
-    if (linkText) {
-      text = text.replace(linkText, ' ')
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+  const parts: string[] = []
+  let node = walker.nextNode()
+  for (let scanned = 0; node && scanned < TEXT_NODE_SCAN_LIMIT; scanned += 1) {
+    const parent = node.parentElement
+    if (parent && !parent.closest('a') && isRenderedElement(parent)) {
+      parts.push(node.nodeValue ?? '')
     }
+    node = walker.nextNode()
   }
+  const text = parts.join(' ').replace(/\s+/g, ' ')
   return text.replace(CAPTCHA_DISCLOSURE_PATTERN, ' ').slice(0, PAGE_TEXT_LIMIT)
 }
 
@@ -195,54 +195,6 @@ export function pageShowsLoginChallenge(
   }
   const text = challengeTextOf(doc)
   return CHALLENGE_TEXT_PATTERN.test(text) || PASSKEY_TEXT_PATTERN.test(text)
-}
-
-function controlTextOf(control: HTMLElement): string {
-  const value = control instanceof HTMLInputElement ? control.value : ''
-  return `${control.textContent ?? ''} ${value} ${control.getAttribute('aria-label') ?? ''}`.slice(
-    0,
-    CONTROL_TEXT_LIMIT
-  )
-}
-
-function submitControlOf(form: ScannedPasswordForm): HTMLElement | null {
-  const usable = (control: HTMLElement): boolean =>
-    isRenderedElement(control) && !control.hasAttribute('disabled')
-  const namesSignIn = (control: HTMLElement): boolean => {
-    const text = controlTextOf(control)
-    return SUBMIT_WORDS_PATTERN.test(text) && !OTHER_PURPOSE_PATTERN.test(text)
-  }
-  const strict = Array.from(
-    form.root.querySelectorAll<HTMLElement>(SUBMIT_CONTROL_SELECTOR)
-  ).filter(usable)
-  const loose = Array.from(form.root.querySelectorAll<HTMLElement>(LOOSE_CONTROL_SELECTOR)).filter(
-    usable
-  )
-  // Why a lone unnamed submit button still counts: many sign-in buttons are only an arrow icon.
-  const lone =
-    strict.length === 1 && !OTHER_PURPOSE_PATTERN.test(controlTextOf(strict[0])) ? strict[0] : null
-  return strict.find(namesSignIn) ?? loose.find(namesSignIn) ?? lone
-}
-
-/** How Orca submits the form, or null when there is no way to, or the page's own rules say no. */
-function submitActionOf(form: ScannedPasswordForm): (() => void) | null {
-  const control = submitControlOf(form)
-  const root = form.root
-  const nativeSubmit = control === null || control.matches(SUBMIT_CONTROL_SELECTOR)
-  // Why: a native submit of an invalid form is swallowed by the browser, so nothing was sent.
-  if (
-    root instanceof HTMLFormElement &&
-    nativeSubmit &&
-    !root.noValidate &&
-    !control?.hasAttribute('formnovalidate') &&
-    !root.checkValidity()
-  ) {
-    return null
-  }
-  if (control) {
-    return () => control.click()
-  }
-  return root instanceof HTMLFormElement ? () => root.requestSubmit() : null
 }
 
 export function applyBrowserPasswordAgentFill(
@@ -308,7 +260,7 @@ export function applyBrowserPasswordAgentFill(
     // The values are in the page already; report them as filled so main keeps the page guarded.
     return answer(outcome)
   }
-  const submit = submitActionOf(current)
+  const submit = agentSubmitActionOf(current)
   if (!submit) {
     return answer(outcome)
   }
