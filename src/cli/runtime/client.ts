@@ -167,7 +167,7 @@ export class RuntimeClient {
       if (response.ok === false) {
         throw recover(new RuntimeRpcFailureError(response), null)
       }
-      if (this.environmentSelector) {
+      if (this.environmentSelector && options?.recordUsage !== false) {
         recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
           runtimeId: response._meta.runtimeId
         })

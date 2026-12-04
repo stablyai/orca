@@ -13,7 +13,7 @@ import {
   type AgentHookQuestionChoice
 } from '../../shared/agent-hook-listener/configuration/agent-hook-question'
 
-/** Script-gateable: `orca agent hooks question --all-hosts` exits with this while a question is open. */
+/** Script-gateable: `orca agent hooks question --hosts all` exits with this while a question is open. */
 export const HOOK_QUESTION_OPEN_EXIT_CODE = 10
 
 /** One machine that may hold a hook question: this computer, or a server it is paired with. */
@@ -22,7 +22,16 @@ export type HookQuestionHost = {
   /** What selects this host on the command line; empty for this computer. */
   selector: string
   client: Pick<RuntimeClient, 'call'>
+  /** One of many hosts in a sweep: its calls do not count as a use of that server. */
+  sweep?: true
 }
+
+type HostWideChoice = (typeof AGENT_HOOK_QUESTION_CHOICES)[number]
+
+const HOST_WIDE_CHOICES = AGENT_HOOK_QUESTION_CHOICES.filter((choice) => choice.id !== 'install')
+
+const sweepOptions = (host: HookQuestionHost): { recordUsage?: false } =>
+  host.sweep ? { recordUsage: false } : {}
 
 type OpenHost = { name: string; id: string; agents: string[] }
 
@@ -33,7 +42,8 @@ export type GroupedHookQuestion = {
   unreachable: string[]
   title: string
   body: string
-  choices: typeof AGENT_HOOK_QUESTION_CHOICES
+  /** Install is left out: it names one agent, and this question is for whole hosts. */
+  choices: HostWideChoice[]
   answerCommands: Partial<Record<AgentHookQuestionChoice, string>>
 }
 
@@ -52,8 +62,9 @@ type AnswerResult = {
 
 const NO_HOST_QUESTION = 'There is no hook question to answer on this computer.'
 
+/** Always explicit, so a printed answer command cannot be redirected by an ambient ORCA_ENVIRONMENT. */
 export function hookQuestionHostSelector(environment: string | null): string {
-  return environment ? `--environment ${quoteCliCommandArgument(environment)}` : ''
+  return `--environment ${environment ? quoteCliCommandArgument(environment) : 'local'}`
 }
 
 /** An older host has no such call, and a host that was never new refuses: both mean no question. */
@@ -70,7 +81,11 @@ function meansNoQuestion(error: unknown): boolean {
  */
 async function installedAmong(host: HookQuestionHost, asked: readonly string[]): Promise<string[]> {
   try {
-    const { result } = await host.client.call<{ agents: string[] }>('preflight.installedAgents', {})
+    const { result } = await host.client.call<{ agents: string[] }>(
+      'preflight.installedAgents',
+      {},
+      sweepOptions(host)
+    )
     const installed = new Set(result.agents)
     const present = MANAGED_AGENT_HOOK_TARGETS.filter(
       (target) => asked.includes(target.agent) && installed.has(target.tuiAgent)
@@ -91,7 +106,11 @@ export async function readHookQuestions(
   await Promise.all(
     hosts.map(async (host) => {
       try {
-        const { result } = await host.client.call<AgentHookOpenQuestion>('agentHooks.openQuestion')
+        const { result } = await host.client.call<AgentHookOpenQuestion>(
+          'agentHooks.openQuestion',
+          undefined,
+          sweepOptions(host)
+        )
         if (result.open) {
           open.push({
             name: host.name,
@@ -108,16 +127,18 @@ export async function readHookQuestions(
   )
   const order = new Map(hosts.map((host, index) => [host.name, index]))
   const byHostOrder = (a: string, b: string): number => (order.get(a) ?? 0) - (order.get(b) ?? 0)
+  open.sort((a, b) => byHostOrder(a.name, b.name))
+  // Every command names the questions shown, so it can never answer for a host that was not.
+  const shown = open.map((host) => host.id).join(',')
   const command = (choice: AgentHookQuestionChoice): string =>
-    ['orca agent hooks answer', scope, `--choice ${choice}`].filter(Boolean).join(' ')
+    `orca agent hooks answer ${scope} --choice ${choice} --question ${shown}`
   return {
     open: open.length > 0,
-    hosts: open.sort((a, b) => byHostOrder(a.name, b.name)),
+    hosts: open,
     unreachable: unreachable.sort(byHostOrder),
     title: AGENT_HOOK_QUESTION_TITLE,
     body: AGENT_HOOK_QUESTION_BODY,
-    choices: AGENT_HOOK_QUESTION_CHOICES,
-    // Install alone names one agent, so it is not offered for a whole host.
+    choices: HOST_WIDE_CHOICES,
     answerCommands:
       open.length > 0
         ? {
@@ -129,20 +150,55 @@ export async function readHookQuestions(
   }
 }
 
-/** Sends one answer to every host. Safe to repeat: a host that already has an answer keeps it. */
+/** A typed number or id from the host-wide choices; anything else is Not now and never installs. */
+export function parseHostWideChoice(input: string): AgentHookQuestionChoice {
+  const answer = input.trim().toLowerCase()
+  const picked = /^[1-9]$/.test(answer)
+    ? HOST_WIDE_CHOICES[Number(answer) - 1]
+    : HOST_WIDE_CHOICES.find((choice) => choice.id === answer)
+  return picked?.id ?? 'not-now'
+}
+
+async function sendHookAnswer(
+  host: HookQuestionHost,
+  answer: { choice: AgentHookQuestionChoice; agent?: string; questionId?: string }
+): Promise<HookAnswerReport> {
+  const { result } = await host.client.call<AnswerResult>('agentHooks.answerOpenQuestion', answer, {
+    timeoutMs: 120_000,
+    ...sweepOptions(host)
+  })
+  return { host: host.name, ...result }
+}
+
+/**
+ * Sends one answer to every host. Safe to repeat: a host that already has an answer keeps it. With
+ * `questionIds`, a host is answered only for a question in that list, so a host whose question was not
+ * shown (it was offline, or was paired later) is left open.
+ */
 export async function answerHookQuestions(
   hosts: readonly HookQuestionHost[],
-  answer: { choice: AgentHookQuestionChoice; agent?: string; questionId?: string }
+  answer: { choice: AgentHookQuestionChoice; agent?: string },
+  questionIds?: readonly string[]
 ): Promise<HookAnswerReport[]> {
   return Promise.all(
     hosts.map(async (host): Promise<HookAnswerReport> => {
       try {
-        const { result } = await host.client.call<AnswerResult>(
-          'agentHooks.answerOpenQuestion',
-          answer,
-          { timeoutMs: 120_000 }
+        if (!questionIds) {
+          return await sendHookAnswer(host, answer)
+        }
+        const { result } = await host.client.call<AgentHookOpenQuestion>(
+          'agentHooks.openQuestion',
+          undefined,
+          sweepOptions(host)
         )
-        return { host: host.name, ...result }
+        if (result.open && !questionIds.includes(result.id)) {
+          return { host: host.name, outcome: 'question-changed', statuses: [] }
+        }
+        // A closed question reports what the host already holds; the host rechecks the id itself.
+        return await sendHookAnswer(
+          host,
+          result.open ? { ...answer, questionId: result.id } : answer
+        )
       } catch (error) {
         const outcome = meansNoQuestion(error) ? 'no-question' : 'unreachable'
         return { host: host.name, outcome, statuses: [] }
@@ -195,7 +251,7 @@ export function formatHookAnswerReports(reports: readonly HookAnswerReport[]): s
           return `${report.host}: already answered (${stored})`
         }
         case 'question-changed':
-          return `${report.host}: the question changed; read it again before answering`
+          return `${report.host}: not the question that was shown; read it again before answering`
         case 'no-question':
           return `${report.host}: no question open`
         case 'unreachable':

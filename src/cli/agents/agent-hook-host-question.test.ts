@@ -5,6 +5,7 @@ import {
   answerHookQuestions,
   formatGroupedHookQuestion,
   formatHookAnswerReports,
+  parseHostWideChoice,
   readHookQuestions,
   type HookQuestionHost
 } from './agent-hook-host-question'
@@ -54,7 +55,7 @@ it('groups every open host into one question and keeps an unreachable host apart
       host('build-3', () => offline),
       host('build-4', (method) => (method === 'preflight.installedAgents' ? offline : open('hq_4')))
     ],
-    '--all-hosts'
+    '--hosts all'
   )
   expect(question.open).toBe(true)
   expect(question.hosts).toEqual([
@@ -63,15 +64,32 @@ it('groups every open host into one question and keeps an unreachable host apart
   ])
   expect(question.unreachable).toEqual(['build-3'])
   expect(question.answerCommands).toEqual({
-    'install-all': 'orca agent hooks answer --all-hosts --choice install-all',
-    'not-now': 'orca agent hooks answer --all-hosts --choice not-now',
-    'dont-ask-again': 'orca agent hooks answer --all-hosts --choice dont-ask-again'
+    'install-all': 'orca agent hooks answer --hosts all --choice install-all --question hq_1,hq_4',
+    'not-now': 'orca agent hooks answer --hosts all --choice not-now --question hq_1,hq_4',
+    'dont-ask-again':
+      'orca agent hooks answer --hosts all --choice dont-ask-again --question hq_1,hq_4'
   })
   const text = formatGroupedHookQuestion(question).split('\n')
   expect(text).toContain(
     'Orca adds hooks to the agent settings on build-1 and build-4 (claude, codex, grok).'
   )
-  expect(text).toContain('  orca agent hooks answer --all-hosts --choice install-all')
+  expect(text).toContain(
+    '  orca agent hooks answer --hosts all --choice install-all --question hq_1,hq_4'
+  )
+  // Install names one agent, so a question for whole hosts never offers it.
+  expect(question.choices.map((choice) => choice.id)).toEqual([
+    'install-all',
+    'not-now',
+    'dont-ask-again'
+  ])
+  expect(['1', '2', '3', 'install', '', '9'].map(parseHostWideChoice)).toEqual([
+    'install-all',
+    'not-now',
+    'dont-ask-again',
+    'not-now',
+    'not-now',
+    'not-now'
+  ])
   expect(text).toContain('Could not reach build-3; run this again to check there.')
 })
 
@@ -98,9 +116,9 @@ it('reports each host once, so repeating an answer is safe', async () => {
       host('build-4', () => older),
       host('build-5', () => offline)
     ],
-    { choice: 'install-all', questionId: 'hq_1' }
+    { choice: 'install-all' }
   )
-  expect(sent).toEqual([{ choice: 'install-all', questionId: 'hq_1' }])
+  expect(sent).toEqual([{ choice: 'install-all' }])
   expect(reports.map((report) => report.outcome)).toEqual([
     'answered',
     'already-answered',
@@ -114,5 +132,37 @@ it('reports each host once, so repeating an answer is safe', async () => {
     'build-3: no question open',
     'build-4: no question open',
     'build-5: unreachable, still open; run again'
+  ])
+})
+
+it('answers only the questions that were shown', async () => {
+  const sent: string[] = []
+  const answering = (name: string, id: string): HookQuestionHost =>
+    host(name, (method, params) => {
+      if (method === 'agentHooks.openQuestion') {
+        return open(id)
+      }
+      sent.push(`${name}:${JSON.stringify(params)}`)
+      return { outcome: 'answered', statuses: [] }
+    })
+  const reports = await answerHookQuestions(
+    [
+      answering('shown', 'hq_shown'),
+      // Offline when the question was read, or paired afterwards: its question was never shown.
+      answering('not-shown', 'hq_other'),
+      host('closed', (method) =>
+        method === 'agentHooks.openQuestion'
+          ? { open: false }
+          : { outcome: 'already-answered', statuses: [], stored: { prompt: 'all', consent: {} } }
+      )
+    ],
+    { choice: 'install-all' },
+    ['hq_shown']
+  )
+  expect(sent).toEqual(['shown:{"choice":"install-all","questionId":"hq_shown"}'])
+  expect(reports.map((report) => report.outcome)).toEqual([
+    'answered',
+    'question-changed',
+    'already-answered'
   ])
 })

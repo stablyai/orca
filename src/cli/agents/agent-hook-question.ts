@@ -11,6 +11,7 @@ import {
   formatHookAnswerReports,
   HOOK_QUESTION_OPEN_EXIT_CODE,
   hookQuestionHostSelector,
+  parseHostWideChoice,
   readHookQuestions,
   type HookQuestionHost
 } from './agent-hook-host-question'
@@ -80,7 +81,11 @@ export function agentHookQuestionResult(
 }
 
 /** One line from the person at the terminal; end of input, Ctrl-C and silence all mean Not now. */
-function askAtTerminal(questionText: string): Promise<AgentHookQuestionChoice> {
+function askAtTerminal(
+  questionText: string,
+  parse: (line: string) => AgentHookQuestionChoice = parseAgentHookQuestionChoice,
+  choiceCount = 4
+): Promise<AgentHookQuestionChoice> {
   return new Promise((resolve) => {
     const reader = createInterface({ input: process.stdin, output: process.stderr })
     let answer: AgentHookQuestionChoice = 'not-now'
@@ -94,8 +99,9 @@ function askAtTerminal(questionText: string): Promise<AgentHookQuestionChoice> {
       clearTimeout(timer)
       resolve(answer)
     })
-    reader.question(`${questionText}\nChoose 1-4 [3]: `, (line) =>
-      finish(parseAgentHookQuestionChoice(line))
+    // Not now is always the last-but-one choice, and the default.
+    reader.question(`${questionText}\nChoose 1-${choiceCount} [${choiceCount - 1}]: `, (line) =>
+      finish(parse(line))
     )
   })
 }
@@ -141,9 +147,17 @@ function requireChoice(flags: Map<string, string | boolean>): AgentHookQuestionC
   return choice
 }
 
+const wantsAllHosts = (flags: ReadonlyMap<string, string | boolean>): boolean => {
+  const hosts = flags.get('hosts')
+  if (hosts !== undefined && hosts !== 'all') {
+    throw new RuntimeClientError('invalid_argument', '--hosts takes one value: all.')
+  }
+  return hosts === 'all'
+}
+
 /**
  * The hosts a host-wide question or answer covers: the one this command was pointed at (this computer,
- * or a paired server through --environment), or with --all-hosts this computer and every paired server.
+ * or a paired server through --environment), or with `--hosts all` this computer and every paired server.
  */
 async function hookQuestionHosts(
   client: RuntimeClient,
@@ -152,20 +166,22 @@ async function hookQuestionHosts(
   // The name as typed: the client holds the server's id, which means nothing to a person.
   const typed = flags.get('environment')
   const selected = typeof typed === 'string' ? typed : client.environmentSelector
-  if (!flags.has('all-hosts')) {
-    // A server reached by pairing code has no name to repeat; the answer command says so.
-    const selector = !client.isRemote
-      ? ''
-      : selected
-        ? hookQuestionHostSelector(selected)
-        : '--pairing-code <same code>'
-    const name = client.isRemote ? (selected ?? 'the paired server') : 'this computer'
+  if (client.isRemote && !selected) {
+    // A pairing code cannot be printed back, so no answer command could name this server.
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Save the server first with `orca environment add`, then name it with --environment.'
+    )
+  }
+  if (!wantsAllHosts(flags)) {
+    const selector = hookQuestionHostSelector(client.isRemote ? selected : null)
+    const name = client.isRemote && selected ? selected : 'this computer'
     return { hosts: [{ name, selector, client }], scope: selector }
   }
   if (client.isRemote) {
     throw new RuntimeClientError(
       'invalid_argument',
-      '--all-hosts starts from this computer; drop --environment and --pairing-code.'
+      '`--hosts all` starts from this computer; drop --environment.'
     )
   }
   const { listEnvironments } =
@@ -175,12 +191,13 @@ async function hookQuestionHosts(
     ({ name }): HookQuestionHost => ({
       name,
       selector: hookQuestionHostSelector(name),
-      client: new PairedClient(client.userDataPath, 60_000, null, name)
+      client: new PairedClient(client.userDataPath, 60_000, null, name),
+      sweep: true
     })
   )
   return {
-    hosts: [{ name: 'this computer', selector: '', client }, ...paired],
-    scope: '--all-hosts'
+    hosts: [{ name: 'this computer', selector: hookQuestionHostSelector(null), client }, ...paired],
+    scope: '--hosts all'
   }
 }
 
@@ -199,12 +216,15 @@ export const AGENT_HOOK_QUESTION_HANDLERS: Record<string, CommandHandler> = {
       const question = await readHookQuestions(hosts, scope)
       if (question.open && !json && isAtTerminal()) {
         const choice = await askAtTerminal(
-          formatGroupedHookQuestion({ ...question, answerCommands: {} })
+          formatGroupedHookQuestion({ ...question, answerCommands: {} }),
+          parseHostWideChoice,
+          question.choices.length
         )
-        // Install names one agent, so for a whole host it means the same as Install for all.
+        // Only the hosts and questions just shown.
         const reports = await answerHookQuestions(
           hosts.filter((host) => question.hosts.some((open) => open.name === host.name)),
-          { choice: choice === 'install' ? 'install-all' : choice }
+          { choice },
+          question.hosts.map((open) => open.id)
         )
         console.log(formatHookAnswerReports(reports))
         return
@@ -235,19 +255,22 @@ export const AGENT_HOOK_QUESTION_HANDLERS: Record<string, CommandHandler> = {
   },
   'agent hooks answer': async ({ client, json, flags }) => {
     // The host's own question: every agent it asks about, or one of them, on this or another host.
-    if (!flags.has('agent') || flags.has('all-hosts') || client.isRemote) {
+    if (!flags.has('agent') || flags.has('hosts') || flags.has('question') || client.isRemote) {
       const choice = requireChoice(flags)
       const agent = flags.get('agent')
-      const questionId = flags.get('question')
+      const question = flags.get('question')
       if (choice === 'install' && typeof agent !== 'string') {
         throw new RuntimeClientError('invalid_argument', '--choice install needs --agent <id>.')
       }
+      if (question !== undefined && (typeof question !== 'string' || question.length === 0)) {
+        throw new RuntimeClientError('invalid_argument', '--question needs the question id.')
+      }
       const { hosts } = await hookQuestionHosts(client, flags)
-      const reports = await answerHookQuestions(hosts, {
-        choice,
-        ...(typeof agent === 'string' ? { agent } : {}),
-        ...(typeof questionId === 'string' ? { questionId } : {})
-      })
+      const reports = await answerHookQuestions(
+        hosts,
+        { choice, ...(typeof agent === 'string' ? { agent } : {}) },
+        typeof question === 'string' ? question.split(',') : undefined
+      )
       printResult(
         { id: 'local', ok: true, result: { hosts: reports }, _meta: { runtimeId: 'local' } },
         json,

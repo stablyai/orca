@@ -39,10 +39,10 @@ const AGENT_HOOK_CONSENT_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: 'Show the hook install question Orca has to ask, for one agent or for whole hosts',
     usage:
-      'orca agent hooks question (--agent <id> | [--environment <name> | --all-hosts]) [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'all-hosts'],
+      'orca agent hooks question (--agent <id> | [--environment <name> | --hosts all]) [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'hosts'],
     notes: [
-      'Without --agent it reads the one question a host holds for all its agents: this computer, a paired server with --environment, or all of them with --all-hosts. It exits 10 while a question is open, so a script can stop and ask.',
+      'Without --agent it reads the one question a host holds for all its agents: this computer, a paired server with --environment, or all of them with `--hosts all`. It exits 10 while a question is open, so a script can stop and ask.',
       'At a terminal the question is asked there and no answer means Not now. Otherwise, and with --json, the question is printed with the command for each choice so an agent can ask its user.'
     ],
     examples: ['orca agent hooks question --agent claude --json']
@@ -52,8 +52,8 @@ const AGENT_HOOK_CONSENT_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: "Record the user's answer to the hook install question",
     usage:
-      'orca agent hooks answer --choice install|install-all|not-now|dont-ask-again [--agent <id>] [--environment <name> | --all-hosts] [--question <id>] [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'choice', 'all-hosts', 'question'],
+      'orca agent hooks answer --choice install|install-all|not-now|dont-ask-again [--agent <id>] [--environment <name> | --hosts all] [--question <id>] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'choice', 'hosts', 'question'],
     notes: [
       'Run only with the choice the user gave; never choose for them.',
       'Safe to repeat: a host that already has an answer keeps it and says so.'
