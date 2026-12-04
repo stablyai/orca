@@ -34,7 +34,7 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
-import { isAgentHookConsentProfile } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { AgentHookConsentRows, HostAgentHookConsentRows } from './behavior/AgentHookConsentRows'
 
 type AgentSettingProps = {
@@ -82,8 +82,7 @@ export function AgentsPane({
           <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
         ) : null}
       </SettingsGroup>
-      {/* Only a profile that is asked first gets the rows; every other profile keeps this pane as it was. */}
-      {isAgentHookConsentProfile(settings) &&
+      {AGENT_HOOK_CONSENT_ACTIVE &&
       hostScope.target.kind === 'environment' &&
       hostScope.available ? (
         <HostAgentHookConsentRows environmentId={hostScope.target.environmentId} />
@@ -151,7 +150,7 @@ function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps
         ariaLabel={getAgentStatusHooksTitle(t)}
       />
       {/* Install and Remove act on this computer's agent configs, which a paired browser can't reach. */}
-      {isAgentHookConsentProfile(settings) && enabled && !isPairedWebClientWindow() ? (
+      {AGENT_HOOK_CONSENT_ACTIVE && enabled && !isPairedWebClientWindow() ? (
         <AgentHookConsentRows />
       ) : null}
     </>
