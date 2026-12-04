@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
@@ -15,7 +15,7 @@ import {
 import {
   createStreamBrowserHydrationReader,
   type StreamBrowserHydrationSource
-} from './projected-layout-partition'
+} from './workspace-layout-stream-hydration'
 
 export type { WorkspaceLayoutOwnerChangeEntry } from './window-layout-editor-drafts'
 
@@ -63,7 +63,7 @@ export class WindowLayoutSubscriptionPool {
       readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
       readonly getWorkspaceEditorDrafts?: (key: string) => Record<string, EditorDraft> | undefined
       readonly browserHydrationSource?: StreamBrowserHydrationSource
-      readonly homeHostId: (key: string) => ExecutionHostId | null
+      readonly homeHostId: (key: string) => WorkspaceSessionPartitionId | null
       readonly logFailure: (what: string, error: unknown) => void
     }
   ) {}

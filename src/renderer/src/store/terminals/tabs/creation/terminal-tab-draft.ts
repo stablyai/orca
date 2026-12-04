@@ -13,9 +13,10 @@ import { newGroupSplitIn } from '@/runtime/workspace-layout/commands/layout-owne
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
 import {
-  terminalCreationFields,
+  mainFirstTerminalCreationFields,
   withMainTerminalFacts
 } from './terminal-tab-create-through-layout-owner'
+import { focusedTabSelectionKey } from '../../../slices/tabs/moved-tab-selection'
 import {
   applyTabOrderSortValues,
   dedupeTabOrder,
@@ -213,23 +214,64 @@ export function pruneOrphanTerminalGroups(
   })
 }
 
-/** The active workspace, active group, and that group's active tab: unchanged when main only adds a new split group. */
-export function focusedSelectionKey(state: AppState, worktreeId: string): string {
-  const activeGroupId = state.activeGroupIdByWorktree[worktreeId] ?? ''
-  const activeTabId =
-    state.groupsByWorktree[worktreeId]?.find((group) => group.id === activeGroupId)?.activeTabId ??
-    ''
-  return `${state.activeWorktreeId ?? ''}|${activeGroupId}|${activeTabId}`
-}
+/** The active workspace, active group, and that group's active tab: unchanged when main only adds a tab or split group. */
+export const focusedSelectionKey = focusedTabSelectionKey
 
-/** True when a split-with-new-terminal create carries no window-only startup queues and can go main-first. */
-export function canCreateSplitTabMainFirst(options: CreateTabOptions): boolean {
+/** True when a tab create carries no window-only startup queues or immediate local mutations and can go main-first. */
+export function canCreateTabMainFirst(options: CreateTabOptions): boolean {
   return (
     !options?.initialPtyId &&
     !options?.pendingStartup &&
     !options?.initialCwd &&
-    !options?.automaticResumeClaim
+    !options?.automaticResumeClaim &&
+    !options?.agentLaunchPane &&
+    !options?.pendingActivationSpawn &&
+    !options?.mirroredHostTab &&
+    !options?.drawLocally
   )
+}
+
+/** Build main's `createTerminalTab` command for an in-group create without mutating the store. */
+export function buildMainFirstTerminalTabCreateCommand(
+  state: AppState,
+  worktreeId: string,
+  targetGroupId: string | undefined,
+  draft: { tab: TerminalTab; initialLeafId: string },
+  options: CreateTabOptions
+): CommandOf<'createTerminalTab'> & { tabId: string; leafId: string } {
+  const worktreeGroups = state.groupsByWorktree[worktreeId]
+  const validTargetGroupId =
+    targetGroupId && worktreeGroups?.some((group) => group.id === targetGroupId)
+      ? targetGroupId
+      : undefined
+  const groupId =
+    validTargetGroupId ?? state.activeGroupIdByWorktree[worktreeId] ?? worktreeGroups?.[0]?.id
+  const existingUnifiedTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  const targetGroup = groupId ? worktreeGroups?.find((group) => group.id === groupId) : undefined
+  const anchor =
+    options?.afterTabId && targetGroup
+      ? existingUnifiedTabs.find(
+          (entry) =>
+            entry.groupId === targetGroup.id &&
+            entry.id !== draft.tab.id &&
+            (entry.id === options.afterTabId || entry.entityId === options.afterTabId) &&
+            targetGroup.tabOrder.includes(entry.id)
+        )
+      : undefined
+  return {
+    type: 'createTerminalTab',
+    workspace: worktreeId,
+    tabId: draft.tab.id,
+    leafId: draft.initialLeafId,
+    ...(groupId ? { groupId } : {}),
+    ...(anchor ? { afterTabId: anchor.id } : {}),
+    ...(options?.viewMode ? { viewMode: options.viewMode } : {}),
+    ...(draft.tab.quickCommandLabel?.trim()
+      ? { quickCommandLabel: draft.tab.quickCommandLabel.trim() }
+      : {}),
+    createdAt: draft.tab.createdAt,
+    creation: mainFirstTerminalCreationFields(draft.tab)
+  }
 }
 
 /** Build main's `createTerminalTab` split command without mutating the store; null if the split target is absent. */
@@ -270,6 +312,6 @@ export function buildSplitTerminalTabCreateCommand(
       ? { quickCommandLabel: draft.tab.quickCommandLabel.trim() }
       : {}),
     createdAt: draft.tab.createdAt,
-    creation: terminalCreationFields(draft.tab)
+    creation: mainFirstTerminalCreationFields(draft.tab)
   }
 }

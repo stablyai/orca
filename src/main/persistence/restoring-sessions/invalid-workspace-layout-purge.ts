@@ -39,6 +39,30 @@ type PurgeStore = {
 const ownedByPairedHost = (hostId: string | null | undefined): boolean =>
   parseExecutionHostId(hostId)?.kind === 'runtime'
 
+const persistedKeysByRepoCache = new WeakMap<WorkspaceSessionState, Map<string, string[]>>()
+
+function persistedKeysByRepoId(session: WorkspaceSessionState): Map<string, string[]> {
+  let byRepo = persistedKeysByRepoCache.get(session)
+  if (byRepo) {
+    return byRepo
+  }
+  byRepo = new Map()
+  for (const key of collectPersistedWorktreeIdsForSessionHydration(session)) {
+    if (key === FLOATING_TERMINAL_WORKTREE_ID || parseWorkspaceKey(key)?.type === 'folder') {
+      continue
+    }
+    const repoId = getRepoIdFromWorktreeId(normalizeWorkspaceSessionKeyToWorkspaceId(key))
+    const bucket = byRepo.get(repoId)
+    if (bucket) {
+      bucket.push(key)
+    } else {
+      byRepo.set(repoId, [key])
+    }
+  }
+  persistedKeysByRepoCache.set(session, byRepo)
+  return byRepo
+}
+
 /** Match hydration: floating and folder workspaces always survive, and teammates' own by its rule. */
 function invalidWorkspaceKeys(
   session: WorkspaceSessionState,
@@ -60,19 +84,24 @@ function invalidWorkspaceKeys(
 
 function dropInvalidWorkspaces(
   store: PurgeStore,
-  catalog: WorkspaceValidityCatalog,
-  inScope: (key: string) => boolean = () => true
+  keysToDrop: (session: WorkspaceSessionState) => readonly string[]
 ): void {
   for (const hostId of store.getAllWorkspaceSessionPartitionIds()) {
     // A missing paired-host catalog cannot prove its workspaces invalid.
     if (ownedByPairedHost(hostId)) {
       continue
     }
-    for (const key of invalidWorkspaceKeys(store.getWorkspaceSession(hostId), catalog, inScope)) {
+    const session = store.getWorkspaceSession(hostId)
+    const keys = keysToDrop(session)
+    if (keys.length === 0) {
+      continue
+    }
+    for (const key of keys) {
       store.removeWorkspaceSessionStateForWorktree(
         hostWorktreeTarget({ id: key, hostId: executionHostOfPartition(hostId) })
       )
     }
+    persistedKeysByRepoCache.delete(session)
   }
 }
 
@@ -96,10 +125,11 @@ export function dropInvalidWorkspaceLayoutsAtLoad(store: PurgeStore, state: Pers
       }
     }
   }
-  dropInvalidWorkspaces(store, {
+  const catalog: WorkspaceValidityCatalog = {
     repos: [...repoIds].map((id) => ({ id })),
     worktreesByRepo: {}
-  })
+  }
+  dropInvalidWorkspaces(store, (session) => invalidWorkspaceKeys(session, catalog, () => true))
 }
 
 /** Authoritative scans can invalidate absent workspaces; hidden rows must retain their tabs. */
@@ -125,18 +155,29 @@ export function dropWorkspacesTheListingInvalidates(
     return
   }
   const { path } = repo
-  dropInvalidWorkspaces(
-    store,
-    {
-      repos,
-      worktreesByRepo: { [repoId]: result.worktrees },
-      detectedWorktreesByRepo: { [repoId]: result }
-    },
-    (key) => {
-      const worktreeId = normalizeWorkspaceSessionKeyToWorkspaceId(key)
-      return getRepoKind(repo) === 'folder'
-        ? path !== undefined && repoCatalogCoversWorktree({ ...repo, path }, worktreeId)
-        : getRepoIdFromWorktreeId(worktreeId) === repoId
+  if (getRepoKind(repo) !== 'folder') {
+    // Non-authoritative scans cannot prove deletion for a registered git repo (#1158).
+    if (!result.authoritative) {
+      return
     }
+    const validIds = new Set(result.worktrees.map((worktree) => worktree.id))
+    dropInvalidWorkspaces(store, (session) => {
+      const candidates = persistedKeysByRepoId(session).get(repoId)
+      return candidates
+        ? candidates.filter((key) => !validIds.has(normalizeWorkspaceSessionKeyToWorkspaceId(key)))
+        : []
+    })
+    return
+  }
+  const catalog: WorkspaceValidityCatalog = {
+    repos,
+    worktreesByRepo: { [repoId]: result.worktrees },
+    detectedWorktreesByRepo: { [repoId]: result }
+  }
+  dropInvalidWorkspaces(store, (session) =>
+    invalidWorkspaceKeys(session, catalog, (key) => {
+      const worktreeId = normalizeWorkspaceSessionKeyToWorkspaceId(key)
+      return path !== undefined && repoCatalogCoversWorktree({ ...repo, path }, worktreeId)
+    })
   )
 }

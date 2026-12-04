@@ -7,8 +7,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
+import type { BrowserWindow } from 'electron'
 import { installMainWindowAgentStatusListeners } from '../../startup/main-window/main-window-agent-status'
 import { mainProcessState } from '../../startup/main-process-state'
+import { registerAppWindow } from '../../window/app-window-registry'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
 import { paneKeyPtyId } from '../../ipc/pty/pane/key-state'
@@ -75,13 +77,33 @@ async function openTerminal(r: Rig, deviceId: string) {
 /** The owner's window open on the host, wired as the desktop wires its agent-status relay. */
 async function besideOwnersWindow(r: Rig) {
   const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
-  const previous = mainProcessState.mainWindow
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relay reads only the window's id and isDestroyed.
-  mainProcessState.mainWindow = { id: 1, isDestroyed: () => false } as typeof previous
+  const closedListeners: (() => void)[] = []
+  let destroyed = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry and relay read only these members.
+  const ownerWindow = {
+    id: 1,
+    isDestroyed: () => destroyed,
+    isFocused: () => true,
+    on: () => {},
+    off: () => {},
+    once: (event: string, listener: () => void) => {
+      if (event === 'closed') {
+        closedListeners.push(listener)
+      }
+    },
+    webContents: {
+      id: 1,
+      isDestroyed: () => destroyed,
+      once: () => {},
+      send: (channel: string) => {
+        probe.relays.push({ via: 'desktop', name: `sendToWindow:${channel}` })
+      }
+    }
+  } as unknown as BrowserWindow
+  registerAppWindow(ownerWindow, { kind: 'main', restore: 'none' })
   const previousRuntime = mainProcessState.core.runtime
   mainProcessState.core.runtime = r.runtime
   installMainWindowAgentStatusListeners({
-    window: mainProcessState.mainWindow!,
     onRecordAgentState: () => {}
   })
   // Installing a window sends it the host's sleeping mail; the acts below start after that.
@@ -91,7 +113,10 @@ async function besideOwnersWindow(r: Rig) {
     probe,
     before: await probe.ownerState(),
     close: () => {
-      mainProcessState.mainWindow = previous
+      destroyed = true
+      for (const listener of closedListeners) {
+        listener()
+      }
       mainProcessState.core.runtime = previousRuntime
       probe.close()
     }

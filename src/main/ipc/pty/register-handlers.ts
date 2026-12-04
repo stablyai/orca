@@ -46,6 +46,7 @@ import {
   type PtyIpcSessionOptions,
   type PtyRendererDelivery
 } from './session'
+import { sendAdoptedPtySpawnedToRenderer } from './delivery/exit'
 import { wirePtyIpcSession } from './delivery/wire-session'
 import { configureLocalPtyProvider } from './provider/local-configure'
 import { bindProviderListeners } from './provider/bind-listeners'
@@ -153,7 +154,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
   const adoptStablePaneBound = (adoptArgs: Parameters<typeof adoptStablePane>[2]) =>
     adoptStablePane(runtime, store, {
       ...adoptArgs,
-      onAdopted: (result) => session.sendPtySpawnedToRenderer(result.id)
+      onAdopted: (result) => sendAdoptedPtySpawnedToRenderer(session, result)
     })
 
   // Resolve by PTY owner so CLI operations also reach remote providers.

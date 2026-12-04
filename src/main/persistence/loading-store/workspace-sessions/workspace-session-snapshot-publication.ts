@@ -33,6 +33,9 @@ import {
   type WrittenWorkspaceScope
 } from './workspace-session-write-listeners'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 export function setLocalWorkspaceSession(
   owner: SessionSnapshotOperations,
@@ -92,7 +95,13 @@ export function setLocalWorkspaceSession(
   if (remappedLeases.changed) {
     context.runtime.state.sshRemotePtyLeases = remappedLeases.leases
   }
-  session = preserveMissingWorkspaceSessionTerminalBindings(session, prior, context.bindingRecovery)
+  const afterReplay = preserveMissingWorkspaceSessionTerminalBindings(
+    session,
+    prior,
+    context.bindingRecovery
+  )
+  const bindingsReplayed = afterReplay !== session
+  session = afterReplay
   // Re-prune only when pane normalization or binding recovery actually changed a prune input.
   if (
     session.tabsByWorktree !== tabsAfterFirstPrune ||
@@ -118,6 +127,24 @@ export function setLocalWorkspaceSession(
   }
   // Apply group ordering after prior steps finish rebasing stored rows.
   session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
+  const saveScope =
+    uiRemapped || normalized.changed || remappedLeases.changed || pruned
+      ? undefined
+      : withStoreRewrites(written, rewrites, migratedTabIds)
+  if (
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    prior &&
+    !bindingsReplayed &&
+    saveScope &&
+    !hasWslMoveFrozenSessions()
+  ) {
+    noteSlicedSessionPatch(
+      prior,
+      session,
+      [...saveScope.workspaces],
+      saveScope.refs?.size ? [...saveScope.refs] : undefined
+    )
+  }
   context.runtime.state.workspaceSession = session
   if (deferSnapshotFiles) {
     enqueueTerminalScrollbackSnapshotWork(owner, prior, session)
@@ -135,9 +162,7 @@ export function setLocalWorkspaceSession(
       remappedLeases.changed ? ['workspaceSession', 'sshRemotePtyLeases'] : ['workspaceSession'],
       LOCAL_EXECUTION_HOST_ID,
       // Renormalized pane ids can belong to any workspace.
-      normalized.changed || remappedLeases.changed || pruned
-        ? undefined
-        : withStoreRewrites(written, rewrites, migratedTabIds)
+      saveScope
     )
   }
 }

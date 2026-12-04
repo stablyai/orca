@@ -31,6 +31,7 @@ import {
   readSavedPartitionLayout
 } from './saved-partition-layout-cache'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
+import * as partitionReload from './workspace-layout-partition-reload'
 import { WorkspaceLayoutProjection } from './workspace-layout-projection'
 
 const ownerSwitch = vi.hoisted(() => ({ main: true }))
@@ -313,7 +314,9 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
     // View-only change (activeGroupIdByWorktree) reloads only that workspace and keeps untouched workspaces shared.
     const viewChanged: WorkspaceSessionState = {
       ...base,
-      activeGroupIdByWorktree: { ...base.activeGroupIdByWorktree, [key(0)]: 'g0-alt' }
+      activeGroupIdByWorktree: { ...base.activeGroupIdByWorktree, [key(0)]: 'g0-alt' },
+      browserPagesByWorkspace: { [key(0)]: [] },
+      activeWorktreeIdsOnShutdown: [key(0)]
     }
     const afterView = readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, viewChanged, owner)
     const expectedView = loadWorkspaceLayout(
@@ -527,30 +530,30 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
     expect(afterPrune.layout.workspaces[key(1)]).not.toBe(afterForget.layout.workspaces[key(1)])
   })
 
-  it('verifies the cold-start unwatched shortcut against the runtime context under ORCA_LAYOUT_CACHE_ORACLE=1', async () => {
+  it('verifies unwatched WorkspaceLayoutProjection reads against the runtime context under ORCA_LAYOUT_CACHE_ORACLE=1', async () => {
     vi.resetModules()
     process.env[LAYOUT_CACHE_ORACLE_ENV] = '1'
-    const { UnwatchedPartitionCache: OracleUnwatchedCache } =
-      await import('./unwatched-partition-cache')
+    const { WorkspaceLayoutProjection: OracleProjection } =
+      await import('./workspace-layout-projection')
     const { session } = buildFleetWithChats()
-    const cache = new OracleUnwatchedCache()
-    const owner = {}
+    const store = {
+      getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
+      // Inconsistent mock: reports bindingVersion=0 while returning a non-undefined generation.
+      getPtyBindingGeneration: (_hostId: ExecutionHostId, leaf: string) =>
+        leaf === leafId(0) ? 99 : undefined,
+      getPtyBindingGenerationVersion: () => 0,
+      getHeldLayouts: () => undefined
+    }
+    const projection = new OracleProjection({
+      store: () => store,
+      homeHostId: () => LOCAL_EXECUTION_HOST_ID
+    })
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
       let caught: unknown
       try {
-        cache.read({
-          hostId: LOCAL_EXECUTION_HOST_ID,
-          session,
-          owner,
-          views: undefined,
-          bindingVersion: 0,
-          context: () => ({
-            ...nameBasedLoadContext(),
-            ptyGenerationOf: (leaf) => (leaf === leafId(0) ? 99 : undefined)
-          }),
-          loadFresh: () => null
-        })
+        projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
       } catch (error) {
         caught = error
       }
@@ -561,15 +564,16 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
     }
   })
 
-  it('shares the saved-partition cache on unwatched WorkspaceLayoutProjection reads and invalidates when binding generations or held layouts change', () => {
+  it('shares the saved-partition cache on unwatched WorkspaceLayoutProjection reads and overlays binding generations or held layouts without a second full load', () => {
     const { session } = buildFleetWithChats()
     let bindingVersion = 0
+    const generations = new Map<string, number>()
     let heldLayouts: Record<string, { views?: Record<string, never> }> | undefined
     const store = {
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
-      getPtyBindingGeneration: (_hostId: ExecutionHostId, leaf: string) =>
-        bindingVersion > 0 && leaf === leafId(0) ? bindingVersion : undefined,
+      getPtyBindingGeneration: (_hostId: ExecutionHostId, leaf: string) => generations.get(leaf),
+      getPtyBindingGenerations: () => (generations.size > 0 ? generations : undefined),
       getPtyBindingGenerationVersion: () => bindingVersion,
       getHeldLayouts: () => heldLayouts
     }
@@ -578,22 +582,214 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
       homeHostId: () => LOCAL_EXECUTION_HOST_ID
     })
 
-    // Cold start (bindingVersion === 0, no held views): shares the exact cached object with loadChatTabLayout.
-    const cold = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
-    const chatRead = loadChatTabLayout(LOCAL_EXECUTION_HOST_ID, session, key(0), store).loaded
-    expect(cold).toBe(chatRead)
+    const wholeSpy = vi.spyOn(partitionReload, 'loadWholePartition')
+    try {
+      // Cold start (bindingVersion === 0, no held views): shares the exact cached object with loadChatTabLayout.
+      const cold = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
+      const chatRead = loadChatTabLayout(LOCAL_EXECUTION_HOST_ID, session, key(0), store).loaded
+      expect(cold).toBe(chatRead)
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
 
-    // After a binding generation bump, unwatched read reflects the new generation and caches on version.
-    bindingVersion = 2
-    const afterBump = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
-    expect(afterBump).not.toBe(cold)
-    expect(afterBump?.layout.workspaces[key(0)]?.leaves?.[leafId(0)]?.ptyGeneration).toBe(2)
-    expect(projection.loaded(LOCAL_EXECUTION_HOST_ID, false)).toBe(afterBump)
+      // After a binding generation bump, unwatched read reflects the new generation via overlay with zero extra whole loads.
+      bindingVersion = 2
+      generations.set(leafId(0), 2)
+      const afterBump = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+      expect(afterBump).not.toBe(cold)
+      expect(afterBump?.layout.workspaces[key(0)]?.leaves?.[leafId(0)]?.ptyGeneration).toBe(2)
+      expect(afterBump?.layout.workspaces[key(1)]).toBe(cold?.layout.workspaces[key(1)])
+      expect(projection.loaded(LOCAL_EXECUTION_HOST_ID, false)).toBe(afterBump)
+      // Base saved-partition reader never sees runtime ptyGeneration.
+      expect(
+        loadChatTabLayout(LOCAL_EXECUTION_HOST_ID, session, key(0), store).loaded.layout.workspaces[
+          key(0)
+        ]?.leaves?.[leafId(0)]?.ptyGeneration
+      ).toBeUndefined()
 
-    // Changing heldLayouts reference invalidates the unwatched cache.
-    heldLayouts = { [key(0)]: {} }
-    const afterHeld = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
-    expect(afterHeld).not.toBe(afterBump)
+      // Changing heldLayouts reference invalidates the unwatched overlay without reloading the saved partition.
+      heldLayouts = { [key(0)]: {} }
+      const afterHeld = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+      expect(afterHeld).not.toBe(afterBump)
+    } finally {
+      wholeSpy.mockRestore()
+    }
+  })
+
+  it('uses one shared saved-partition cache across projection and chat-tab reads, including writes, shared-ref moves, and transient tabs', () => {
+    const { session } = buildFleetWithChats()
+    let currentSession = session
+    const store = {
+      getWorkspaceSession: () => currentSession,
+      getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
+      getPtyBindingGeneration: () => undefined,
+      getPtyBindingGenerations: () => undefined,
+      getPtyBindingGenerationVersion: () => 0,
+      getHeldLayouts: () => ({})
+    }
+    const projection = new WorkspaceLayoutProjection({
+      store: () => store,
+      homeHostId: () => LOCAL_EXECUTION_HOST_ID
+    })
+
+    const wholeSpy = vi.spyOn(partitionReload, 'loadWholePartition')
+    try {
+      projection.project()
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+
+      const watched = projection.loaded(LOCAL_EXECUTION_HOST_ID, true)
+      const chatRead = loadChatTabLayout(
+        LOCAL_EXECUTION_HOST_ID,
+        currentSession,
+        key(0),
+        store
+      ).loaded
+      expect(watched).toBe(chatRead)
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+
+      // First write: projection reloads first, then saved-partition-layout-cache hits the same cached entry with zero full loads.
+      const edit1 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, currentSession, {
+        type: 'openAgentSessionTab',
+        workspace: key(0),
+        sessionId: 'seeded-write-1',
+        agent: 'codex',
+        tabId: 'agent-session:seeded-write-1'
+      })
+      expect(edit1.session).not.toBeNull()
+      currentSession = edit1.session!
+      projection.invalidate(LOCAL_EXECUTION_HOST_ID, new Set(edit1.workspaces ?? [key(0)]))
+      projection.project()
+      const afterWrite1 = readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, currentSession, store)
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+      expect(afterWrite1.layout.workspaces[key(1)]).toBe(watched?.layout.workspaces[key(1)])
+      expect(afterWrite1.layout.workspaces).toEqual(
+        loadWorkspaceLayout(LOCAL_EXECUTION_HOST_ID, currentSession, nameBasedLoadContext()).layout
+          .workspaces
+      )
+
+      // Second write in reverse order: saved-partition-layout-cache reloads first, then projection hits the same entry.
+      const edit2 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, currentSession, {
+        type: 'openAgentSessionTab',
+        workspace: key(2),
+        sessionId: 'seeded-write-2',
+        agent: 'claude',
+        tabId: 'agent-session:seeded-write-2'
+      })
+      expect(edit2.session).not.toBeNull()
+      currentSession = edit2.session!
+      const afterWrite2 = readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, currentSession, store)
+      projection.invalidate(LOCAL_EXECUTION_HOST_ID, new Set(edit2.workspaces ?? [key(2)]))
+      projection.project()
+      const watchedAfterWrite2 = projection.loaded(LOCAL_EXECUTION_HOST_ID, true)
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+      const expected2 = loadWorkspaceLayout(
+        LOCAL_EXECUTION_HOST_ID,
+        currentSession,
+        nameBasedLoadContext()
+      ).layout.workspaces
+      expect(afterWrite2.layout.workspaces).toEqual(expected2)
+      expect(watchedAfterWrite2?.layout.workspaces).toEqual(expected2)
+
+      // Third write moving a terminal pane to a new tab (changes shared leaf refs): still one cache, zero extra whole loads.
+      const split = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, currentSession, {
+        type: 'splitPane',
+        workspace: key(3),
+        tabId: 't3',
+        leafId: leafId(3),
+        newLeafId: leafId(300),
+        direction: 'vertical'
+      })
+      expect(split.session).not.toBeNull()
+      currentSession = split.session!
+      projection.invalidate(LOCAL_EXECUTION_HOST_ID, new Set(split.workspaces ?? [key(3)]))
+      projection.project()
+      const moved = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, currentSession, {
+        type: 'movePaneToNewTab',
+        workspace: key(3),
+        tabId: 't3',
+        leafId: leafId(300),
+        groupId: 'g3',
+        index: 1
+      })
+      expect(moved.session).not.toBeNull()
+      currentSession = moved.session!
+      const afterMoveSaved = readSavedPartitionLayout(
+        LOCAL_EXECUTION_HOST_ID,
+        currentSession,
+        store
+      )
+      projection.invalidate(LOCAL_EXECUTION_HOST_ID, new Set(moved.workspaces ?? [key(3)]))
+      projection.project()
+      const afterMoveWatched = projection.loaded(LOCAL_EXECUTION_HOST_ID, true)
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+      const expectedMove = loadWorkspaceLayout(
+        LOCAL_EXECUTION_HOST_ID,
+        currentSession,
+        nameBasedLoadContext()
+      ).layout.workspaces
+      expect(afterMoveSaved.layout.workspaces).toEqual(expectedMove)
+      expect(afterMoveWatched?.layout.workspaces).toEqual(expectedMove)
+    } finally {
+      wholeSpy.mockRestore()
+    }
+
+    // A session holding a transient diff tab without a held view still loads the base partition ONCE;
+    // the runtime overlay prunes the transient tab for projection while name-based readers keep it.
+    const withTransient: WorkspaceSessionState = {
+      ...session,
+      unifiedTabs: {
+        ...session.unifiedTabs,
+        [key(0)]: [
+          ...(session.unifiedTabs?.[key(0)] ?? []),
+          {
+            id: 'transient-diff-tab',
+            entityId: 'diff::file.ts',
+            groupId: 'g0',
+            worktreeId: key(0),
+            contentType: 'diff',
+            label: 'file.ts',
+            customLabel: null,
+            color: null,
+            sortOrder: 99,
+            createdAt: 100
+          }
+        ]
+      }
+    }
+    const transientStore = {
+      ...store,
+      getWorkspaceSession: () => withTransient
+    }
+    const transientProjection = new WorkspaceLayoutProjection({
+      store: () => transientStore,
+      homeHostId: () => LOCAL_EXECUTION_HOST_ID
+    })
+    const transientWholeSpy = vi.spyOn(partitionReload, 'loadWholePartition')
+    try {
+      transientProjection.project()
+      const watchedTransient = transientProjection.loaded(LOCAL_EXECUTION_HOST_ID, true)
+      const chatTransient = loadChatTabLayout(
+        LOCAL_EXECUTION_HOST_ID,
+        withTransient,
+        key(0),
+        transientStore
+      ).loaded
+      expect(transientWholeSpy).toHaveBeenCalledTimes(1)
+      expect(watchedTransient).not.toBe(chatTransient)
+      expect(watchedTransient?.layout.workspaces[key(1)]).toBe(
+        chatTransient.layout.workspaces[key(1)]
+      )
+      expect(
+        watchedTransient?.layout.workspaces[key(0)]?.tabs.some(
+          (tab) => tab.id === 'transient-diff-tab'
+        )
+      ).toBe(false)
+      expect(
+        chatTransient.layout.workspaces[key(0)]?.tabs.some((tab) => tab.id === 'transient-diff-tab')
+      ).toBe(true)
+    } finally {
+      transientWholeSpy.mockRestore()
+    }
   })
 
   it('runs full-recompute oracle checks when ORCA_LAYOUT_CACHE_ORACLE=1 and throws if cached state drifts', async () => {

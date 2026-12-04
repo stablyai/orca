@@ -2,7 +2,8 @@
 
 import { ownedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
 import type { EditorDraft } from '../persistence/workspace-layout-beside'
-import { stableJson } from '../persistence/workspace-layout-load-report'
+import { sameJson } from '../persistence/workspace-layout-load-report'
+import { extractPublishedPaneBinding } from './workspace-layout-pane-records'
 import type { PublishedTab, PublishedWorkspaceLayout } from './workspace-layout-published'
 import type {
   LayoutRecordChanges,
@@ -63,29 +64,22 @@ export function splitPublishedLayout(layout: PublishedWorkspaceLayout): Publishe
       tabId: tab.id,
       root,
       ...(chatLeafId !== undefined ? { chatLeafId } : {}),
-      panes: panes.map(
-        ({ ptyId, ptyGeneration, status, statusReason, resumeOutcome, launchStatus, ...pane }) => {
-          if (
-            ptyId !== undefined ||
-            ptyGeneration !== undefined ||
-            status !== undefined ||
-            statusReason !== undefined ||
-            resumeOutcome !== undefined ||
-            launchStatus !== undefined
-          ) {
-            bindings.push({
-              leafId: pane.leafId,
-              ...(ptyId !== undefined ? { ptyId } : {}),
-              ...(ptyGeneration !== undefined ? { ptyGeneration } : {}),
-              ...(status !== undefined ? { status } : {}),
-              ...(statusReason !== undefined ? { statusReason } : {}),
-              ...(resumeOutcome !== undefined ? { resumeOutcome } : {}),
-              ...(launchStatus !== undefined ? { launchStatus } : {})
-            })
-          }
-          return pane
+      panes: panes.map((fullPane) => {
+        const binding = extractPublishedPaneBinding(fullPane)
+        if (binding) {
+          bindings.push(binding)
         }
-      )
+        const {
+          ptyId: _ptyId,
+          ptyGeneration: _ptyGeneration,
+          status: _status,
+          statusReason: _statusReason,
+          resumeOutcome: _resumeOutcome,
+          launchStatus: _launchStatus,
+          ...pane
+        } = fullPane
+        return pane
+      })
     })
   }
   return { workspace, tabs: rows, paneTrees, bindings, editorFiles, editorDrafts, browserTabs }
@@ -136,11 +130,10 @@ export function joinPublishedLayout(records: PublishedLayoutRecords): PublishedW
   }
 }
 
-type IndexedKind<T> = { order: string[]; byKey: Map<string, { record: T; json: string }> }
+type IndexedKind<T> = { order: string[]; byKey: Map<string, T> }
 
-/** Index each record’s JSON for later diffs. */
+/** Index each record by key for structural diffs without building JSON strings. */
 export type IndexedLayoutRecords = {
-  workspaceJson: string
   workspace: PublishedWorkspaceFields
 } & {
   [Kind in PublishedRecordKind]: IndexedKind<PublishedRecordKinds[Kind]>
@@ -148,16 +141,15 @@ export type IndexedLayoutRecords = {
 
 function indexKind<T>(records: T[], keyOf: (record: T) => string): IndexedKind<T> | null {
   const order: string[] = []
-  const byKey = new Map<string, { record: T; json: string }>()
+  const byKey = new Map<string, T>()
   for (const record of records) {
     const key = keyOf(record)
-    const json = stableJson(record)
     const seen = byKey.get(key)
     // A tab in multiple groups can repeat an identical row; conflicting records cannot share a key.
-    if (seen && seen.json !== json) {
+    if (seen !== undefined && !sameJson(seen, record)) {
       return null
     }
-    byKey.set(key, { record, json })
+    byKey.set(key, record)
     order.push(key)
   }
   return { order, byKey }
@@ -178,7 +170,6 @@ export function indexPublishedLayout(
     return null
   }
   return {
-    workspaceJson: stableJson(records.workspace),
     workspace: records.workspace,
     tabs,
     paneTrees,
@@ -198,9 +189,10 @@ function diffKind<T>(
   ordered: boolean
 ): LayoutRecordChanges<T> | undefined {
   const set: T[] = []
-  for (const [key, entry] of after.byKey) {
-    if (before.byKey.get(key)?.json !== entry.json) {
-      set.push(entry.record)
+  for (const [key, record] of after.byKey) {
+    const previous = before.byKey.get(key)
+    if (previous === undefined || !sameJson(previous, record)) {
+      set.push(record)
     }
   }
   const removed = [...before.byKey.keys()].filter((key) => !after.byKey.has(key))
@@ -232,7 +224,7 @@ export function diffPublishedLayouts(
   const editorDrafts = diffKind(before.editorDrafts, after.editorDrafts, false)
   const browserTabs = diffKind(before.browserTabs, after.browserTabs, true)
   const changes: WorkspaceLayoutRecordChanges = {
-    ...(before.workspaceJson !== after.workspaceJson ? { workspace: after.workspace } : {}),
+    ...(!sameJson(before.workspace, after.workspace) ? { workspace: after.workspace } : {}),
     ...(tabs ? { tabs } : {}),
     ...(paneTrees ? { paneTrees } : {}),
     ...(bindings ? { bindings } : {}),

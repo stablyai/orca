@@ -22,7 +22,7 @@ import {
   notifyLayoutStreamState,
   workspaceLayoutPartitionReadObserver
 } from './workspace-layout-frame-observer'
-import { addDirtyPartition, watchWorkspaceLayoutStore } from './projected-layout-partition'
+import { addDirtyPartition, watchWorkspaceLayoutStore } from './workspace-layout-stream-hydration'
 import {
   WorkspaceLayoutProjection,
   type DirtyPartitions,
@@ -260,7 +260,7 @@ export class WorkspaceLayoutStream {
           throw error
         }
         // A partial cache update requires reprojection of every partition on the next write.
-        this.projection.forgetPartitions()
+        this.projection.forgetPartitions(true)
         this.recheckAll = true
         this.logFailure('projection', error)
       }

@@ -7,6 +7,7 @@ import { createTerminalTabCreationActions } from './tabs/creation/terminal-tab-c
 import { createTerminalTabAgentLaunchPaneActions } from './tabs/creation/terminal-tab-agent-launch-pane'
 import { createActiveWorkspaceTerminalActions } from './tabs/creation/terminal-active-workspace-creation'
 import { createTerminalTabCloseActions } from './retirement/terminal-tab-close'
+import { closePendingCreatedTerminalTab } from './retirement/terminal-tab-close-layout-owner'
 import { createTerminalTabNavigationActions } from './tabs/terminal-tab-navigation'
 import { createTerminalTabPresentationActions } from './tabs/presentation/terminal-tab-presentation'
 import { createTerminalTabAppearanceActions } from './tabs/presentation/terminal-tab-appearance'
@@ -87,7 +88,7 @@ export const createTerminalSlice: (
   ...createTerminalTabCreationActions(set, get),
   ...createTerminalTabAgentLaunchPaneActions(set),
   ...createActiveWorkspaceTerminalActions(set, get),
-  ...createTerminalTabCloseActions(set, get),
+  ...withLayoutOwnerPendingTerminalTabClose(createTerminalTabCloseActions(set, get), get),
   ...createTerminalTabNavigationActions(set, get),
   ...withTerminalSessionNameRecording(
     withLayoutOwnerTerminalTabChanges(
@@ -120,6 +121,25 @@ function withLayoutOwnerTerminalTabChanges<
   return ORCA_LAYOUT_OWNER_IS_MAIN
     ? { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
     : actions
+}
+
+/** Switch point: closeTab on an in-flight main-first create routes to main once created. */
+function withLayoutOwnerPendingTerminalTabClose<T extends Pick<TerminalSlice, 'closeTab'>>(
+  actions: T,
+  get: TerminalStoreGet
+): T {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return actions
+  }
+  return {
+    ...actions,
+    closeTab: (tabId, opts) => {
+      if (closePendingCreatedTerminalTab(get, tabId, opts)) {
+        return
+      }
+      actions.closeTab(tabId, opts)
+    }
+  }
 }
 
 /** Every rename, routed or not, names the tab's agent session before it lands, so a close right

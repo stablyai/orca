@@ -2,6 +2,7 @@
 // and write the session.tabs rows of the workspaces main owns.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { executionHostOfPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
@@ -307,9 +308,10 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     worktreeId: string,
     hostHint?: ExecutionHostId | WorkspaceIdentityHostHint | null
   ): WorkspaceIdentity {
-    return workspaceIdentityFor(worktreeId, hostHint, () =>
-      this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
-    )
+    return workspaceIdentityFor(worktreeId, hostHint, () => {
+      const partition = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+      return partition ? executionHostOfPartition(partition) : null
+    })
   }
 
   private surfaceWorkspaceIndex(): surfaceWorkspaceLookup.RuntimeSurfaceWorkspaceIndex {

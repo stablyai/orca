@@ -42,7 +42,6 @@ export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void
 }
 
-let installed = false
 let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentState'] | null = null
 
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
@@ -142,10 +141,6 @@ export function installMainWindowAgentStatusListeners(
   options: ProcessAgentStatusListenerOptions
 ): void {
   recordAgentStateCallback = options.onRecordAgentState
-  if (installed) {
-    return
-  }
-  installed = true
   agentHookServer.setListener((row) => {
     const {
       paneKey,

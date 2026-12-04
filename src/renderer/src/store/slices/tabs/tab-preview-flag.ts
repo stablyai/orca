@@ -14,6 +14,9 @@ export function withPreviewEnded(tab: Tab): Tab {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return { ...tab, isPreview: false }
   }
+  if (!('isPreview' in tab)) {
+    return tab
+  }
   const { isPreview: _ended, ...rest } = tab
   return rest
 }

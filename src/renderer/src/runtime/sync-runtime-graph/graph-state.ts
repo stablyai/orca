@@ -57,6 +57,25 @@ function noWindowViewSources(): readonly unknown[] | null {
   return null
 }
 
+export type MainListedWorkspacesMemo = {
+  ownerSources: readonly unknown[]
+  activeWorktree: AppState['activeWorktreeId']
+  activeExecutionHost: AppState['activeWorkspaceExecutionHostId']
+  surfaceMaps: readonly [
+    AppState['tabsByWorktree'],
+    AppState['groupsByWorktree'],
+    AppState['unifiedTabsByWorktree'],
+    AppState['browserTabsByWorktree']
+  ]
+  openFilesSnapshot: AppState['openFiles']
+  /** Workspaces with a mobile surface where main does not list terminals. */
+  nonMainWorkspaces: Set<string>
+}
+
+function noMainListedWorkspacesMemo(): MainListedWorkspacesMemo | null {
+  return null
+}
+
 export const graphState = {
   syncScheduled: false,
   syncInFlight: false,
@@ -94,7 +113,9 @@ export const graphState = {
   /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
   publishedWindowViews: new Map<string, string>(),
   /** The store slices the last view report read; null forces the next one. */
-  windowViewSources: noWindowViewSources()
+  windowViewSources: noWindowViewSources(),
+  /** Incremental non-main-owned workspace set for main-owned layout builds. */
+  mainListedWorkspacesMemo: noMainListedWorkspacesMemo()
 }
 
 export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {
