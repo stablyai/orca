@@ -2256,6 +2256,10 @@
       "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
       "hostUnsupported": "Artifact publishing is unavailable on {{host}}."
     },
+    "shareSkills": {
+      "hostReadFailed": "Couldn’t load skill publishing settings from {{host}}.",
+      "hostUnsupported": "Skill publishing is unavailable on {{host}}."
+    },
     "navigation": {
       "accounts": {
         "description": "Optional account switching and usage setup for Claude, Codex, Antigravity, OpenCode Go, MiniMax, and Grok."
@@ -2733,7 +2737,9 @@
     "taskCreate": "Create workspace",
     "taskSearchLoading": "Searching tasks…",
     "taskSearchFailed": "Some task sources could not be searched",
-    "taskSearchRetry": "Retry"
+    "taskSearchRetry": "Retry",
+    "noMatches": "No matches",
+    "loadingResults": "Loading search results"
   },
   "auto": {
     "App": {
@@ -4428,9 +4434,6 @@
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Open existing workspace",
         "createMultiple": "Create more",
-        "cbb47ee0dc": "Only available for local Git projects.",
-        "d861de981b": "Sparse checkout",
-        "090cfedeb4": "Write a note",
         "f8728aa4f9": "Note",
         "0ee17638fe": "Workspace name",
         "2688050e4b": "Name",
@@ -4462,7 +4465,7 @@
         "sshReconnectionFailed": "SSH reconnection failed",
         "notConnected": "Not connected",
         "notePasteTooLarge": "Paste is too large for the note field.",
-        "waitForSetupBeforeAgent": "Wait for setup to complete before starting agent",
+        "waitForSetupBeforeAgent": "Wait before agent",
         "destroyDisabled": "destroy disabled",
         "destroyConfigured": "destroy configured",
         "noDestroyConfigured": "no destroy",
@@ -4470,8 +4473,6 @@
         "chooseRunTarget": "Choose target",
         "noRunTargets": "No run targets are ready for this project.",
         "perWorkspaceEnvHint": "Provision an on-demand environment from a recipe",
-        "branchName": "Branch name",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "Connection timed out. It may still be connecting in the background.",
         "connectingHost": "Connecting…",
         "connectHost": "Connect",
@@ -4491,7 +4492,7 @@
         "setupConfigSetupScript": "Setup script",
         "runDefaultTabCommands": "Run default tab commands",
         "runSetupAndDefaultTabCommands": "Run setup and default tab commands",
-        "runSetupCommand": "Run setup command",
+        "runSetupCommand": "Run setup",
         "askRunDefaultTabCommands": "Run default tab commands now?",
         "askRunSetupAndDefaultTabCommands": "Run setup and default tab commands now?",
         "askRunSetup": "Run setup now?",
@@ -4500,7 +4501,22 @@
         "skipForNow": "Skip for now",
         "skipCommands": "Skip commands",
         "connectProject": "Connect {{name}}",
-        "manageHosts": "Manage hosts"
+        "manageHosts": "Manage hosts",
+        "branch": "Branch",
+        "branchAuto": "Auto",
+        "addNote": "Add note",
+        "checkout": "Checkout",
+        "moreOptions": "More options",
+        "fewerOptions": "Fewer options",
+        "showDetails": "Show details",
+        "hideDetails": "Hide details",
+        "setupFailedShort": "Failed",
+        "setupExitCode": "Exit code {{code}}",
+        "localOnly": "Local only",
+        "needsGitRepo": "Needs a git repo",
+        "editingPreset": "Editing preset",
+        "unsavedChanges": "Unsaved changes",
+        "unsavedPresetCreateHint": "Unsaved preset changes. Save or cancel in Advanced to create."
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Create worktree",
@@ -5145,15 +5161,11 @@
         "52404f8096": "Current Tab",
         "739bda980c": "primary",
         "556e7232ca": "Current",
-        "684e8d7bc2": "Gathering your recent worktrees and open tabs.",
-        "ff908adfe9": "Loading jump targets",
         "4ee378034d": "Jump to...",
         "f7fda8d562": "Create a worktree or open a tab in Orca to get started.",
         "1628fd7dfa": "No active worktrees, settings, actions, or open tabs",
         "b781ae05e3": "Type to search worktrees, settings, tabs, and actions.",
         "f60f8730be": "No other worktrees to switch to",
-        "c4afa68159": "Try a worktree, project, setting, action, tab title, agent prompt, URL, PR, or port.",
-        "dbd9d87eec": "No results match your search",
         "2c38630a01": "Workspace no longer exists",
         "7726ce9970": "Mobile emulator tab no longer exists",
         "d7d496a451": "Browser page no longer exists",
@@ -5173,7 +5185,6 @@
         "repoGroupBadge": "Repo group",
         "pluginCommandFailed": "Could not run the plugin command.",
         "recentChatsTerminalsHeader": "Recent Chats & Terminals",
-        "27f10cca63": "Search chats, terminals, workspaces, tasks, settings, and actions...",
         "2770f02910": "Search chats, terminals, workspaces, tasks, settings, and actions",
         "lastActiveTime": "Last active {{value0}} ago",
         "resultsFound_one": "{{count}} result found.",
@@ -21202,9 +21213,8 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "Parent worktree",
-        "noParent": "No parent",
-        "description": "Nests this workspace under another in the sidebar. Does not change the base branch.",
+        "nestUnder": "Nest under",
+        "none": "None",
         "searchPlaceholder": "Search workspaces...",
         "noMatches": "No matches."
       },
@@ -24956,7 +24966,8 @@
       "hostScope": {
         "loadFailed": "Could not load settings for this host.",
         "updateHostToChange": "Update Orca on {{host}} to change this setting there.",
-        "updateFailed": "Couldn't update the setting on {{host}}."
+        "updateFailed": "Couldn't update the setting on {{host}}.",
+        "thisComputer": "This computer"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git username on {{host}}"
@@ -26301,6 +26312,7 @@
     "pathInstructions": "Pick folders from the repository, or type any repo-relative path.",
     "retryLoad": "Retry loading presets",
     "fullCheckout": "Full checkout",
+    "fullShort": "Full",
     "checkoutPreset": "Checkout preset",
     "search": "Find a preset…",
     "noMatches": "No matching presets.",
@@ -26618,7 +26630,6 @@
       "title": "Switch accounts automatically",
       "dialogTitle": "Switch accounts automatically?",
       "risk": "When an agent runs out of usage, Orca switches to your next saved account. Providers may restrict accounts that switch automatically.",
-      "acceptRisk": "I understand and accept this risk",
       "cancel": "Cancel",
       "confirm": "Turn on"
     }
@@ -28875,6 +28886,14 @@
       },
       "token": {
         "open": "Get config token",
+        "openIn": "Open in…",
+        "regularBrowser": "Regular browser on this computer",
+        "regularSignIn": "Slack sign-in in your regular browser.",
+        "defaultBrowser": "Default",
+        "localOrcaBrowser": "Orca browser on this computer",
+        "localOrcaSignIn": "Slack sign-in in Orca on this computer.",
+        "pairedOrcaBrowser": "Orca browser on {{host}}",
+        "pairedOrcaSignIn": "Slack sign-in in Orca for {{host}}.",
         "step1": "In Slack app settings, find “Your App Configuration Tokens” and choose Generate Token.",
         "step2": "Select the workspace for your bot.",
         "step3": "Copy the Refresh Token and paste it below.",
@@ -31229,7 +31248,6 @@
       "section": "Bots",
       "upNext_one": "{{count}} new suggestion",
       "upNext_other": "{{count}} new suggestions",
-      "placeholder": "Search bots, chats, terminals, workspaces, tasks, settings, and actions...",
       "description": "Search bots, chats, terminals, workspaces, tasks, settings, and actions",
       "scopedPlaceholder": "Search bots...",
       "scopedLabel": "Search bots",
