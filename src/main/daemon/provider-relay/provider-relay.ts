@@ -5,8 +5,7 @@ import type {
   ProviderRelayDetachPolicy,
   ProviderRelayExit,
   ProviderRelayFailure,
-  ProviderRelayInfo,
-  ProviderRelayRecord
+  ProviderRelayInfo
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayPendingRequests } from './provider-relay-pending-requests'
 import { ProviderRelayCut, type ProviderRelayAckOptions } from './provider-relay-cut'
@@ -47,7 +46,7 @@ export class ProviderRelay {
   private exitDelivered = false
   /** The attachment the exit last went to, so one client never gets it twice. */
   private exitSentTo: ProviderRelayAttachment | null = null
-  readonly closeState = new ProviderRelayCloseState()
+  readonly closeState: ProviderRelayCloseState
   readonly idleStopPolicy: ProviderRelayIdleStop
   /** What a paused relay asks its client to ack: only while streaming live, never mid-replay. */
   private readonly askedSeq = () => (this.spool.streaming ? this.spool.nextSeq - 1 : null)
@@ -55,12 +54,14 @@ export class ProviderRelay {
   constructor(private readonly options: RelayOptions) {
     this.relayId = options.relayId
     this.chatKey = options.chatKey
+    this.closeState = new ProviderRelayCloseState(options.requireTreeProof)
     this.idleStopPolicy = ProviderRelayIdleStop.forRelay(this, options, () => this.spool.unacked())
     this.input = new ProviderRelayInput(options.managed.child.stdin)
     this.pending.toAgent = (line) => this.attachment === null && this.input.writeLine(line)
     this.spool = new ProviderRelaySpool({
       path: options.spoolPath,
-      deliver: (record) => this.deliver(record),
+      deliver: (record) =>
+        this.attachment?.sendLine('relayData', this.pending.answered.replayed(record)),
       onPressureChanged: (paused) => {
         this.spoolPaused = paused
         this.attachment?.whilePaused(paused, this.askedSeq)
@@ -323,10 +324,6 @@ export class ProviderRelay {
     this.pending.answerHeld()
     // Answered held requests may free the table that paused stdout.
     this.stdoutPipe.syncReading()
-  }
-
-  private deliver(record: ProviderRelayRecord): void {
-    this.attachment?.sendLine('relayData', this.pending.answered.replayed(record))
   }
 
   private announceExitIfDone(): void {

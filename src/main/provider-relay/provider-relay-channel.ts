@@ -133,6 +133,9 @@ export class ProviderRelayChannel {
     /** The agent's tool grants, for a daemon start whose front its tools were given. */
     toolGrants?: ToolRelayFrontKept
   ): Promise<ProviderRelaySpawnResult> {
+    if (spec.spawnFence && spec.spawnFence.instance !== this.daemonInstance) {
+      return Promise.resolve({ refused: 'unavailable' })
+    }
     return this.client.request(
       'relaySpawn',
       {

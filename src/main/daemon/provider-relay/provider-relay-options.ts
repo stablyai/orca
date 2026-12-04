@@ -29,6 +29,7 @@ export type ProviderRelayOptions = {
   chatKey: string
   agent?: string | null
   managed: ManagedProviderProcess
+  requireTreeProof?: boolean
   /** Reaps the agent's descendants on close, as the app does for an agent it runs itself. */
   tree?: ProviderProcessTree
   spoolPath: string

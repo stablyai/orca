@@ -5,11 +5,24 @@ import type {
   ProviderProcessTree
 } from '../../provider-process/provider-process-close'
 
+export function countProviderRelayStates(relays: ReadonlyMap<string, ProviderRelay>) {
+  let [runningRelays, outstandingRelays] = [0, 0]
+  for (const relay of relays.values()) {
+    runningRelays += Number(relay.live)
+    outstandingRelays += Number(!relay.reclaimable)
+  }
+  return { liveRelays: relays.size, runningRelays, outstandingRelays }
+}
+
 /** Tracks in-flight closes and unproven descendant-tree teardown so a relay stays retryable. */
 export class ProviderRelayCloseState {
   private closingCount = 0
   private liveClosingCount = 0
-  private treeUnproven = false
+  private treeUnproven: boolean
+
+  constructor(private readonly requireTreeProof = false) {
+    this.treeUnproven = requireTreeProof
+  }
 
   get treeCloseUnproven(): boolean {
     return this.treeUnproven || this.closingCount > 0
@@ -22,12 +35,17 @@ export class ProviderRelayCloseState {
   canRemove(wasLive: boolean, { root, tree, selfExit }: ProviderProcessCloseResult): boolean {
     return (
       root === 'exited' &&
-      (tree === 'exited' || selfExit === true || (!wasLive && !this.treeCloseUnproven))
+      (tree === 'exited' ||
+        (!this.requireTreeProof && (selfExit === true || (!wasLive && !this.treeCloseUnproven))))
     )
   }
 
-  proveTreeExited({ root, tree, selfExit }: ProviderProcessCloseResult): boolean {
-    const proven = root === 'exited' && (tree === 'exited' || selfExit === true)
+  private treeExited({ root, tree, selfExit }: ProviderProcessCloseResult): boolean {
+    return root === 'exited' && (tree === 'exited' || (!this.requireTreeProof && selfExit === true))
+  }
+
+  proveTreeExited(result: ProviderProcessCloseResult): boolean {
+    const proven = this.treeExited(result)
     this.treeUnproven ||= !proven
     return proven
   }
@@ -44,9 +62,14 @@ export class ProviderRelayCloseState {
     }
     try {
       const result = await managed.close(tree, grace === 'brief' ? { grace } : undefined)
-      if (result.root === 'exited' && (result.tree === 'exited' || result.selfExit === true)) {
+      if (this.treeExited(result)) {
         this.treeUnproven = false
-      } else if (wasLive || this.treeUnproven || this.liveClosingCount > 0) {
+      } else if (
+        this.requireTreeProof ||
+        wasLive ||
+        this.treeUnproven ||
+        this.liveClosingCount > 0
+      ) {
         this.treeUnproven = true
       }
       return result

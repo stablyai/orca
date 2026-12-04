@@ -4,8 +4,8 @@ import {
 } from '../../claude/child-process/claude-child-exit-proof-ladder'
 
 /** Windows accepts a voluntary stdin-end exit without reaping its process tree. */
-export function providerRelayProcessOptions(platform: NodeJS.Platform) {
-  if (platform === 'win32') {
+export function providerRelayProcessOptions(platform: NodeJS.Platform, requireTreeProof = false) {
+  if (platform === 'win32' && !requireTreeProof) {
     return {
       policy: (supervised: boolean) => claudeChildClosePolicy(supervised, platform),
       acceptClose: claudeChildCloseProven

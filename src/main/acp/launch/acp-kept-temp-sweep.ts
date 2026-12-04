@@ -1,0 +1,178 @@
+import { opendir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import type {
+  ProviderRelayInfo,
+  ProviderRelayListResult
+} from '../../daemon/protocol/daemon-provider-relay-protocol'
+import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
+import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
+import {
+  ACP_KEPT_TEMP_OWNER_FILE,
+  acpKeptTempFolderActive,
+  acpSharedRelayChatKeyForAttempt,
+  listAcpSpawnFences,
+  parseAcpKeptTempOwner,
+  removeKeptAcpFolder,
+  validAcpSpawnFenceWatermark,
+  type AcpKeptTempOwner
+} from './acp-kept-temp-folders'
+
+const SWEEP_BATCH_LIMIT = 64
+const PROBE_WAIT_MS = 3_000
+
+type Evidence = {
+  listClients?: () => Promise<DaemonClient[]>
+  listInstance?: (client: DaemonClient) => Promise<ProviderRelayListResult | null>
+}
+
+function matches(client: DaemonClient, daemon: AcpKeptTempOwner['daemon']): boolean {
+  const identity = client.getDaemonIdentity()
+  return (
+    identity?.launchNonce === daemon.instance &&
+    identity.pid === daemon.pid &&
+    identity.startedAtMs === daemon.startedAtMs
+  )
+}
+
+function exitUnproven(relay: ProviderRelayInfo): boolean {
+  return relay.exit === null || relay.treeCloseUnproven === true
+}
+
+function readExitEvidence(deps: Evidence) {
+  const list = deps.listInstance ?? ((client) => listAcpSpawnFences(client, PROBE_WAIT_MS))
+  let clients: Promise<Map<string, DaemonClient>> | undefined
+  const listings = new Map<
+    string,
+    Promise<
+      | {
+          through: number
+          outstanding: Map<string, ProviderRelayInfo[]>
+        }
+      | false
+    >
+  >()
+  return async (owner: AcpKeptTempOwner): Promise<boolean> => {
+    const { daemon, spawnDeadlineAtMs } = owner
+    clients ??= withTimeout(
+      deps.listClients?.() ?? providerRelayRoute()?.all() ?? Promise.resolve([]),
+      PROBE_WAIT_MS,
+      []
+    ).then(
+      (all) =>
+        new Map(
+          all.flatMap((client) => {
+            const identity = client.getDaemonIdentity()
+            return identity ? [[identity.launchNonce, client] as const] : []
+          })
+        )
+    )
+    const client = (await clients).get(daemon.instance)
+    if (client && matches(client, daemon)) {
+      let listing = listings.get(daemon.instance)
+      if (!listing) {
+        listing = withTimeout(list(client), PROBE_WAIT_MS, null).then((info) => {
+          if (
+            info?.daemonInstance !== daemon.instance ||
+            !validAcpSpawnFenceWatermark(info.spawnFencedThroughMs) ||
+            !matches(client, daemon)
+          ) {
+            return false
+          }
+          const outstanding = new Map<string, ProviderRelayInfo[]>()
+          for (const relay of info.relays) {
+            if (!exitUnproven(relay)) {
+              continue
+            }
+            const matches = outstanding.get(relay.chatKey)
+            if (matches) {
+              matches.push(relay)
+            } else {
+              outstanding.set(relay.chatKey, [relay])
+            }
+          }
+          return { through: info.spawnFencedThroughMs, outstanding }
+        })
+        listings.set(daemon.instance, listing)
+      }
+      const inventory = await listing
+      if (inventory && matches(client, daemon)) {
+        if (spawnDeadlineAtMs === undefined || inventory.through < spawnDeadlineAtMs) {
+          return false
+        }
+        const chatKey = acpSharedRelayChatKeyForAttempt(owner.agent, owner.attemptId)
+        const relays = inventory.outstanding.get(chatKey) ?? []
+        if (relays.length === 0) {
+          return true
+        }
+        // A detached live relay can still be entering its first attach. The daemon caps that wait.
+        const relay = relays[0]
+        if (relays.length !== 1 || !relay?.exit || relay.attached) {
+          return false
+        }
+        const reply = await withTimeout(
+          providerRelayChannel(client).close(relay.relayId),
+          PROBE_WAIT_MS,
+          null
+        )
+        return matches(client, daemon) && jsonProperty(reply, 'closed') === true
+      }
+    }
+    // The stored process identifies the root. It cannot prove the descendants died with it.
+    return false
+  }
+}
+
+/** Each yield finishes a bounded batch. Resume the same pass to advance past unknown owners. */
+export async function* sweepAcpKeptTempRoot(
+  root: string,
+  deps: Evidence & { logger?: StructuredAgentSessionLogger } = {}
+): AsyncGenerator<{ scanned: number; removed: number; preserved: number }> {
+  const directory = await opendir(root).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') {
+      throw error
+    }
+    return null
+  })
+  if (!directory) {
+    return
+  }
+  const proven = readExitEvidence(deps)
+  const sweepBatch = async (paths: string[]) => {
+    let removed = 0
+    let active = 0
+    for (let i = 0; i < paths.length; i += 8) {
+      await Promise.all(
+        paths.slice(i, i + 8).map(async (path) => {
+          if (acpKeptTempFolderActive(path)) {
+            active += 1
+            return
+          }
+          const raw = await readFile(join(path, ACP_KEPT_TEMP_OWNER_FILE), 'utf8').catch(() => '')
+          const owner = parseAcpKeptTempOwner(raw)
+          if (owner && (await proven(owner)) && (await removeKeptAcpFolder(path, deps.logger))) {
+            removed += 1
+          }
+        })
+      )
+    }
+    return { scanned: paths.length, removed, preserved: paths.length - removed - active }
+  }
+
+  let paths: string[] = []
+  for await (const entry of directory) {
+    if (entry.isDirectory() && entry.name.startsWith('run-')) {
+      paths.push(join(root, entry.name))
+      if (paths.length === SWEEP_BATCH_LIMIT) {
+        yield await sweepBatch(paths)
+        paths = []
+      }
+    }
+  }
+  if (paths.length > 0) {
+    yield await sweepBatch(paths)
+  }
+}
