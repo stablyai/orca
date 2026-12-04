@@ -9,7 +9,12 @@ import { pinServeUserDataPath } from '../../profile/launch-user-data-path'
 import { foregroundServeIsolatedProfileSwitches } from '../../../../shared/app-lifecycle/launch/electron-isolated-profile-switches'
 import { headlessServeOzonePlatformSwitches } from '../../../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
 import { getMacAppBundlePath } from '../updates/mac-app-update-bundle'
-import { isWindowsServeInstall, prepareWindowsServeRestart } from '../updates/windows-serve-restart'
+import {
+  WINDOWS_SERVE_RESTART_ENV,
+  WINDOWS_SERVE_RESUME_PID_ENV,
+  isWindowsServeInstall,
+  prepareWindowsServeRestart
+} from '../updates/windows-serve-restart'
 import { readOrcaCliVersion } from '../../../cli-version'
 import {
   readServeUpdateHandoffSync,
@@ -83,11 +88,11 @@ async function spawnElectronServe(
       : null
   const childEnv = pinned.env
   delete childEnv[SERVE_UPDATE_HANDOFF_PATH_ENV]
-  delete childEnv.ORCA_WINDOWS_SERVE_RESTART
-  if (childEnv.ORCA_WINDOWS_SERVE_RESUME_PID) {
+  delete childEnv[WINDOWS_SERVE_RESTART_ENV]
+  if (childEnv[WINDOWS_SERVE_RESUME_PID_ENV]) {
     delete childEnv[SERVE_RUNTIME_ENV]
   }
-  delete childEnv.ORCA_WINDOWS_SERVE_RESUME_PID
+  delete childEnv[WINDOWS_SERVE_RESUME_PID_ENV]
   if (handoffPath) {
     childEnv[SERVE_UPDATE_HANDOFF_PATH_ENV] = handoffPath
   }
@@ -133,7 +138,7 @@ async function spawnElectronServe(
     }
     if (
       expectedHandoff &&
-      process.env.ORCA_WINDOWS_SERVE_RESUME_PID !== String(expectedHandoff.servingPid)
+      process.env[WINDOWS_SERVE_RESUME_PID_ENV] !== String(expectedHandoff.servingPid)
     ) {
       windowsRestart?.resume(expectedHandoff.servingPid)
       process.stderr.write(

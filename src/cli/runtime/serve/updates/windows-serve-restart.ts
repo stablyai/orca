@@ -7,10 +7,13 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { isSameUserDataPath } from '../../../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
 
+export const WINDOWS_SERVE_RESTART_ENV = 'ORCA_WINDOWS_SERVE_RESTART'
+export const WINDOWS_SERVE_RESUME_PID_ENV = 'ORCA_WINDOWS_SERVE_RESUME_PID'
+
 export function isWindowsServeInstall(executable: string, appRoot: string): boolean {
   return (
     process.platform === 'win32' &&
-    process.env.ORCA_WINDOWS_SERVE_RESTART === '1' &&
+    process.env[WINDOWS_SERVE_RESTART_ENV] === '1' &&
     !process.env.ORCA_APP_EXECUTABLE &&
     process.env.ELECTRON_RUN_AS_NODE === '1' &&
     basename(executable).toLowerCase() === 'orca.exe' &&

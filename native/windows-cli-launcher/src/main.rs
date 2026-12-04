@@ -86,11 +86,11 @@ fn main() {
     env::set_var("ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER", "1");
     #[cfg(windows)]
     {
-        env::remove_var("ORCA_WINDOWS_SERVE_RESTART");
+        env::remove_var(serve_restart::RESTART_ENV);
         if env::args_os().any(|arg| arg == "serve")
             && administrator_status::is_elevated() == Some(false)
         {
-            env::set_var("ORCA_WINDOWS_SERVE_RESTART", "1");
+            env::set_var(serve_restart::RESTART_ENV, "1");
         }
     }
     let requested_command = env::var("ORCA_CLI_COMMAND").unwrap_or_default();

@@ -8,6 +8,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
+pub const RESTART_ENV: &str = "ORCA_WINDOWS_SERVE_RESTART";
+const RESUME_PID_ENV: &str = "ORCA_WINDOWS_SERVE_RESUME_PID";
+const ERROR_SHARING_VIOLATION: i32 = 32;
+
 fn json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
@@ -88,7 +92,9 @@ pub fn run_if_requested() {
         .open(profile.join(format!("serve-update-{pid}.lock")))
     {
         Ok(owner) => owner,
-        Err(error) if error.raw_os_error() == Some(32) => std::process::exit(0),
+        Err(error) if error.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => {
+            std::process::exit(0)
+        }
         Err(error) => crate::fail(&format!("Could not claim the serve restart: {error}")),
     };
     let deadline = Instant::now() + Duration::from_secs(300);
@@ -105,7 +111,7 @@ pub fn run_if_requested() {
                 // This handoff came from Electron, even if the installer changes the default host.
                 .env("ORCA_SERVE_RUNTIME", "electron")
                 .env("ORCA_USER_DATA_PATH", &profile)
-                .env("ORCA_WINDOWS_SERVE_RESUME_PID", pid.to_string())
+                .env(RESUME_PID_ENV, pid.to_string())
                 .current_dir(&profile)
                 .spawn()
             {
