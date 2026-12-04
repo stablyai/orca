@@ -19,6 +19,7 @@ import type { ResolvedSourceControlAiGenerationParams } from '../../shared/sourc
 import { openCodeVariantRetryPlan } from '../../shared/text-generation/launch/opencode-generation-command'
 import { copilotUnavailableModelRetryPlan } from './failures/copilot-unavailable-model-retry'
 import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-model-retry'
+import { cursorUnknownTrustRetryPlan } from './failures/cursor-unknown-trust-retry'
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
 import { managedGenerationBinary } from './execution/managed-generation-binary'
 import { runCancelableLocalGeneration } from './execution/source-control-generation-lanes'
@@ -154,6 +155,12 @@ export async function runGenerationRequest(input: {
   }
   if (!result.success && input.params.agentId === 'copilot') {
     const retry = copilotUnavailableModelRetryPlan(plan, result.failureOutput)
+    if (retry) {
+      result = await execute(retry)
+    }
+  }
+  if (!result.success && input.params.agentId === 'cursor') {
+    const retry = cursorUnknownTrustRetryPlan(plan, result.failureOutput)
     if (retry) {
       result = await execute(retry)
     }
