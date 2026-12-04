@@ -51,7 +51,8 @@ export type CodaSessionTitleBridgeDeps = {
   logger?: CodaSessionTitleBridgeLogger
 }
 
-export type CodaSessionTitleWatcher = { stop: () => void }
+/** Uninstaller matching the core's `(() => void) | null` lifecycle-slot convention. */
+export type CodaSessionTitleWatcher = () => void
 
 function getCodaHome(): string {
   return process.env.CODA_HOME?.trim() || join(homedir(), '.coda')
@@ -208,7 +209,7 @@ export function startCodaSessionTitleWatcher(
       deps.logger?.warn('coda sessions dir unavailable; watcher not started', {
         error: String(error)
       })
-      return { stop: () => {} }
+      return () => {}
     }
   }
   const lastTitles = new Map<string, string | null>()
@@ -304,15 +305,18 @@ export function startCodaSessionTitleWatcher(
   }
   try {
     const watcher = watch(sessionsDir, { persistent: false }, (_event, filename) => {
-      const name = typeof filename === 'string' ? filename : filename?.toString()
+      // Node's fs.watch types declare filename as string-only here; guard anyway for runtime Buffers.
+      const name = typeof filename === 'string' ? filename : null
       if (!name?.endsWith('.json')) {
         return
       }
       ingestFile(join(sessionsDir, name))
     })
-    return { stop: () => watcher.close() }
+    return () => {
+      watcher.close()
+    }
   } catch (error) {
     deps.logger?.warn('coda sessions watcher failed to start', { error: String(error) })
-    return { stop: () => {} }
+    return () => {}
   }
 }

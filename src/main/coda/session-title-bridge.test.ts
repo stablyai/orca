@@ -123,7 +123,7 @@ describe('startCodaSessionTitleWatcher', () => {
       }
       expect(applied).toEqual([{ worktreeId: 'wt-9', title: 'Fresh title' }])
     } finally {
-      watcher.stop()
+      watcher()
     }
   })
 })
