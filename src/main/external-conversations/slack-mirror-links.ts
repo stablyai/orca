@@ -85,7 +85,11 @@ export class SlackMirrorLinks {
     admissions: readonly JournalReadmittedId[]
   ): void {
     const linked = this.linkOfSession(sessionId)
-    if (!linked || linked.link !== before.link) {
+    if (
+      !linked ||
+      linked.link.externalId !== before.link.externalId ||
+      linked.link.bot?.botId !== before.link.bot?.botId
+    ) {
       return
     }
     let next = linked.link
@@ -93,7 +97,12 @@ export class SlackMirrorLinks {
       const stored = agentJournalSubmissionKey(clientMessageId)
       const visible = agentJournalSubmissionKey(latestAdmittedAs)
       const post = next.mirrorPosts?.[stored]
-      if (post && (stored === visible || !next.mirrorPosts?.[visible])) {
+      if (
+        post &&
+        !post.firstAdmittedAs &&
+        !post.clientMessageId &&
+        (stored === visible || !next.mirrorPosts?.[visible])
+      ) {
         next = movedSlackMirrorPost(next, stored, visible, {
           ...post,
           firstAdmittedAs,
