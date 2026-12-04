@@ -29,6 +29,7 @@ import { checkedWorkerOrigin } from '../../bots-items-worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
+import { withBotLaunchDefaults } from './start/worker-bot-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
@@ -285,6 +286,7 @@ export async function prepareWorkerStart(
       assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }
   }
+  params = withBotLaunchDefaults(runtime, orchestrationCaller, params)
   return {
     params,
     followUp,
