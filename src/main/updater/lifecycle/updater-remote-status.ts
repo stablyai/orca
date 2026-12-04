@@ -127,6 +127,8 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       this.localBuildSelectionInProgress ||
       this.pinnedBuildSelectionInProgress ||
       this.macInstallerStagingVersion !== null ||
+      // A paired request mid-refresh could pair the old offer with the replacement's download.
+      this.pendingOfferRefresh !== null ||
       this.currentStatus.state === 'downloading' ||
       this.pendingQuitAndInstallTimer ||
       this.quitAndInstallInProgress

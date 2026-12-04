@@ -117,8 +117,8 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     variant: UpdateCheckVariant = 'default'
   ): Promise<'ready' | 'not-available'> {
     const attemptId = this.activeUpdateCheckAttemptId
-    // A routine pin replaces any paired client's exact-tag target.
-    this.exactReleaseTargetActive = false
+    // This check is routine; the committed offer keeps its provenance until a new offer replaces it.
+    this.exactReleaseTargetCheck = false
     // Pin the concrete tag because latest/download can move between check and download; stable checks exclude prereleases.
     const currentVersion = app.getVersion()
     const team = this.getTeamUpdatePolicy?.()

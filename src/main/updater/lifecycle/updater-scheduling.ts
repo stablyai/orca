@@ -64,11 +64,15 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     ) {
       return false
     }
+    if (this.pendingOfferRefresh) {
+      // electron-updater shares one in-flight check; run this one once the offer refresh settles.
+      this.deferBackgroundCheckUntilRefreshSettles(null)
+      return false
+    }
     if (
       this.localBuildSelectionInProgress ||
       this.pinnedBuildSelectionInProgress ||
       this.backgroundCheckLaunchPending ||
-      this.pendingOfferRefresh !== null ||
       this.currentStatus.state === 'checking' ||
       this.macInstallerStagingVersion !== null ||
       this.currentStatus.state === 'downloading' ||
@@ -166,6 +170,8 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
       this.scheduleAutomaticUpdateCheck(wakeMs)
     }
   }
+
+  protected abstract deferBackgroundCheckUntilRefreshSettles(nudgeId: string | null): void
 
   protected checkForUpdatesInBackground(): void {
     // This span measures launch, not check outcome; dashboards must filter updater.outcome=launched.

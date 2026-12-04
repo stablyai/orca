@@ -210,7 +210,7 @@ export abstract class UpdaterMenuChecks extends UpdaterPendingOfferProbe {
     console.info(
       `[updater] remote pinned target feed: current=${currentVersion} tag=${result.tag} → ${url}`
     )
-    this.exactReleaseTargetActive = true
+    this.exactReleaseTargetCheck = true
     this.pinTeamApprovedReleaseFeed(url, team, [result.tag])
     return 'ready'
   }

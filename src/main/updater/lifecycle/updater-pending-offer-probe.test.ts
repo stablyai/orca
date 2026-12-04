@@ -7,7 +7,8 @@ import { UpdaterSetup, type UpdaterSetupOptions } from './updater-setup'
 import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
   PENDING_OFFER_PROBE_INTERVAL_MS,
-  PENDING_OFFER_PROBE_RETRY_MS
+  PENDING_OFFER_PROBE_RETRY_MS,
+  PENDING_OFFER_REFRESH_TIMEOUT_MS
 } from './updater-state'
 import { compareVersions } from '../releases/updater-fallback'
 import {
@@ -19,6 +20,7 @@ import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
 const APP_VERSION = '1.4.285'
 
 const packaging = vi.hoisted(() => ({ packaged: true }))
+const nudgeCampaign = vi.hoisted((): { nudge: { id: string } | null } => ({ nudge: null }))
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -50,15 +52,16 @@ vi.mock('../releases/updater-pinned-remote-target', () => ({
     delayedUpdate: null
   })
 }))
-// Keep Linux CI hosts on the self-updating path regardless of their package markers.
+// Every host behaves like a self-updating install, whatever its package markers say.
 vi.mock('../linux-package/linux-update-package-type', async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  getLinuxPackageType: () => 'non-root',
   isExternallyManagedLinuxInstall: () => false
 }))
 vi.mock('../releases/updater-changelog', () => ({ fetchChangelog: async () => null }))
 vi.mock('../nudges/nudge-campaign', () => ({
-  fetchNudge: async () => null,
-  shouldApplyNudge: () => false
+  fetchNudge: async () => nudgeCampaign.nudge,
+  shouldApplyNudge: () => nudgeCampaign.nudge !== null
 }))
 
 /** Subclass seam: exposes the protected state these tests drive, without casts. */
@@ -93,6 +96,10 @@ class TestUpdater extends UpdaterSetup {
   enterLocalBuild(): void {
     this.activeUpdateSource = 'local'
   }
+  checkNudgeNow(): Promise<void> {
+    this.lastNudgeCheckAt = Number.NEGATIVE_INFINITY
+    return this.checkForUpdateNudge()
+  }
 }
 
 // ---- Release feed double (what the probe and the routine preflight read) ----
@@ -110,9 +117,14 @@ const native: {
   feedUrl: string
   cached: { version: string; feedUrl: string } | null
   downloads: string[]
-} = { feedUrl: '', cached: null, downloads: [] }
+  /** setFeedURL throws for this tag, as when the feed cannot be re-pinned. */
+  rejectFeedTag: string | null
+} = { feedUrl: '', cached: null, downloads: [], rejectFeedTag: null }
 const jsUpdater = Object.assign(new EventEmitter(), {
   setFeedURL: vi.fn((options: { url: string }) => {
+    if (native.rejectFeedTag && options.url.endsWith(`/${native.rejectFeedTag}`)) {
+      throw new Error(`cannot pin ${native.rejectFeedTag}`)
+    }
     native.feedUrl = options.url
   }),
   checkForUpdates: vi.fn(async () => {
@@ -127,6 +139,8 @@ const jsUpdater = Object.assign(new EventEmitter(), {
     }
     const updateInfo = { version: behavior.version ?? tag.replace(/^v/, '') }
     if (behavior.notAvailable || compareVersions(updateInfo.version, APP_VERSION) <= 0) {
+      // Model the worst case: a no-update answer leaves nothing downloadable cached.
+      native.cached = null
       jsUpdater.emit('update-not-available', updateInfo)
       return { isUpdateAvailable: false, updateInfo }
     }
@@ -141,6 +155,7 @@ const jsUpdater = Object.assign(new EventEmitter(), {
 })
 
 let sentStatuses: UpdateStatus[] = []
+let sentChannels: string[] = []
 let lastUpdateCheckAt: number | null = null
 
 function createUpdater(opts: UpdaterSetupOptions = {}): TestUpdater {
@@ -149,6 +164,7 @@ function createUpdater(opts: UpdaterSetupOptions = {}): TestUpdater {
     webContents: {
       isDestroyed: () => false,
       send: (channel: string, status: UpdateStatus) => {
+        sentChannels.push(channel)
         if (channel === 'updater:status') {
           sentStatuses.push(status)
         }
@@ -189,10 +205,29 @@ function feedUrlTag(): string {
   return native.feedUrl.slice(native.feedUrl.lastIndexOf('/') + 1)
 }
 
+/** Ships 287 and holds the refresh's native check of it until the returned opener runs. */
+function gate287(behavior: NativeTag = {}): () => void {
+  let open: (() => void) | undefined
+  nativeTags.set('v1.4.287', { ...behavior, gate: new Promise((resolve) => (open = resolve)) })
+  ship287()
+  return () => open?.()
+}
+
+function thrownMessage(call: () => unknown): string {
+  try {
+    call()
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+  return 'no error'
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ now: 0 })
   lastUpdateCheckAt = Date.now()
   sentStatuses = []
+  sentChannels = []
+  nudgeCampaign.nudge = null
   releaseFeed.releases = ['1.4.286']
   releaseFeed.failure = null
   releaseFeed.override = null
@@ -200,6 +235,7 @@ beforeEach(() => {
   native.feedUrl = ''
   native.cached = null
   native.downloads = []
+  native.rejectFeedTag = null
   packaging.packaged = true
   feed.mockReset()
   feed.mockImplementation(async (current, maxTags, options = {}) => {
@@ -210,7 +246,7 @@ beforeEach(() => {
       ? { releaseDelay: { heldRelease: null, isTagOldEnough: () => true } }
       : {}
     if (releaseFeed.override) {
-      return { ...releaseFeed.override, ...releaseDelay }
+      return { ...releaseDelay, ...releaseFeed.override }
     }
     const floor = options.minExclusiveVersion
     const tags = releaseFeed.releases
@@ -349,17 +385,17 @@ describe('pending release offer refresh', () => {
     expect(native.downloads).toEqual(['1.4.286'])
   })
 
-  it('keeps the offer and its download target when native reports no update', async () => {
+  it('re-confirms the offer and its download target when native reports no update', async () => {
     const updater = createUpdater()
     await offer286(updater)
     const statusBefore = updater.getUpdateStatus()
 
     ship287()
-    // e.g. a staged rollout that excludes this install.
+    // e.g. a staged rollout that excludes this install; the answer may also drop native's cache.
     nativeTags.set('v1.4.287', { notAvailable: true })
     await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
 
-    expect(jsUpdater.checkForUpdates).toHaveBeenCalledTimes(1)
+    expect(jsUpdater.checkForUpdates).toHaveBeenCalledTimes(2)
     expect(updater.getUpdateStatus()).toBe(statusBefore)
     expect(sentStatuses).toEqual([])
     expect(feedUrlTag()).toBe('v1.4.286')
@@ -388,19 +424,25 @@ describe('pending release offer refresh', () => {
     expect(native.downloads).toEqual(['1.4.286'])
   })
 
-  it('drops the offer for a fresh check when its download target cannot be restored', async () => {
-    const updater = createUpdater()
-    await offer286(updater)
+  it.each<[string, NativeTag]>([
+    ['an older release', { version: '1.4.286-rc.1' }],
+    ['no update', { notAvailable: true }]
+  ])(
+    'drops the offer for a fresh check when native reports %s and the offer cannot be re-confirmed',
+    async (_label, behavior) => {
+      const updater = createUpdater()
+      await offer286(updater)
 
-    ship287()
-    nativeTags.set('v1.4.287', { version: '1.4.286-rc.1' })
-    nativeTags.set('v1.4.286', { fail: 'net::ERR_INTERNET_DISCONNECTED' })
-    await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
+      ship287()
+      nativeTags.set('v1.4.287', behavior)
+      nativeTags.set('v1.4.286', { fail: 'net::ERR_INTERNET_DISCONNECTED' })
+      await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
 
-    expect(updater.getUpdateStatus()).toEqual({ state: 'idle' })
-    updater.downloadUpdate()
-    expect(native.downloads).toEqual([])
-  })
+      expect(updater.getUpdateStatus()).toEqual({ state: 'idle' })
+      updater.downloadUpdate()
+      expect(native.downloads).toEqual([])
+    }
+  )
 
   it('never refreshes to a ready release at or below the offer', async () => {
     const updater = createUpdater()
@@ -638,7 +680,8 @@ describe('pending release offer refresh', () => {
     openGate?.()
     await vi.advanceTimersByTimeAsync(0)
 
-    expect(jsUpdater.checkForUpdates).toHaveBeenCalledTimes(2)
+    // The refresh, its re-confirmation of the kept offer, then the queued check.
+    expect(jsUpdater.checkForUpdates).toHaveBeenCalledTimes(3)
     expect(sentStatuses[0]).toEqual({ state: 'checking', userInitiated: true })
   })
 
@@ -685,5 +728,154 @@ describe('pending release offer refresh', () => {
     updater.downloadUpdate()
     expect(updater.isProbeArmed()).toBe(false)
     expect(updater.nextProbeAt()).toBeNull()
+  })
+
+  it('withdraws the offer and runs queued work when the refresh check hangs', async () => {
+    const updater = createUpdater()
+    await offer286(updater)
+    ship287()
+    nativeTags.set('v1.4.287', { gate: new Promise<void>(() => {}) })
+    await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
+    updater.checkForUpdatesFromMenu()
+
+    // Node clamps the queued check's zero-delay timer to 1 ms.
+    await vi.advanceTimersByTimeAsync(PENDING_OFFER_REFRESH_TIMEOUT_MS + 1)
+    // The hung check may still cache a release later, so the card cannot promise its download.
+    expect(sentStatuses.slice(0, 2)).toEqual([
+      { state: 'idle' },
+      { state: 'checking', userInitiated: true }
+    ])
+  })
+
+  it('drops the offer when its feed cannot be restored after a failed refresh', async () => {
+    const updater = createUpdater()
+    await offer286(updater)
+    ship287()
+    nativeTags.set('v1.4.287', { fail: 'net::ERR_TIMED_OUT' })
+    native.rejectFeedTag = 'v1.4.286'
+    await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
+
+    expect(updater.getUpdateStatus()).toEqual({ state: 'idle' })
+    updater.downloadUpdate()
+    expect(native.downloads).toEqual([])
+  })
+
+  it('re-confirms the offer instead of publishing when the policy changes mid-refresh', async () => {
+    let delayDays = 0
+    const updater = createUpdater({ getUpdateDelayDays: () => delayDays })
+    await offer286(updater)
+    const open = gate287()
+    await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
+
+    delayDays = 3
+    open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.286' })
+    expect(sentStatuses).toEqual([])
+    expect(feedUrlTag()).toBe('v1.4.286')
+    updater.downloadUpdate()
+    expect(native.downloads).toEqual(['1.4.286'])
+  })
+
+  it('auto-downloads the replacement for an offer a manual check left behind', async () => {
+    const updater = createUpdater({ getAutomaticUpdateMode: () => 'auto' })
+    updater.checkForUpdatesFromMenu()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.286' })
+    expect(native.downloads).toEqual([])
+
+    ship287()
+    await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.4.287' })
+    expect(native.downloads).toEqual(['1.4.287'])
+  })
+
+  it('reports busy to paired update requests while a refresh runs', async () => {
+    const updater = createUpdater()
+    await offer286(updater)
+    const open = gate287()
+    await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
+
+    const busy = /remoteUpdateBusy|already updating/
+    const targetCheck = () => updater.checkForRemoteServerUpdate('rt', { targetTag: 'v1.4.286' })
+    expect(thrownMessage(targetCheck)).toMatch(busy)
+    expect(thrownMessage(() => updater.downloadRemoteServerUpdate('rt'))).toMatch(busy)
+    open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(jsUpdater.checkForUpdates).toHaveBeenCalledTimes(1)
+    expect(native.downloads).toEqual([])
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.287' })
+  })
+
+  it('replays a daily check that came due during a refresh once it settles', async () => {
+    const updater = createUpdater()
+    await offer286(updater)
+    const open = gate287({ notAvailable: true })
+    await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
+
+    lastUpdateCheckAt = Date.now() - AUTO_UPDATE_CHECK_INTERVAL_MS
+    powerMonitor.emit('resume')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(jsUpdater.checkForUpdates).toHaveBeenCalledTimes(1)
+    open()
+    await vi.advanceTimersByTimeAsync(0)
+    // The refresh, its re-confirmation of the kept offer, then the replayed daily check.
+    expect(jsUpdater.checkForUpdates).toHaveBeenCalledTimes(3)
+  })
+
+  it('commits a nudge that arrives during a refresh only once its check starts', async () => {
+    const setPendingUpdateNudgeId = vi.fn()
+    const updater = createUpdater({ setPendingUpdateNudgeId })
+    await offer286(updater)
+    const open = gate287()
+    await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
+
+    nudgeCampaign.nudge = { id: 'nudge-1' }
+    await updater.checkNudgeNow()
+    expect(setPendingUpdateNudgeId).not.toHaveBeenCalledWith('nudge-1')
+    expect(sentChannels).not.toContain('updater:clearDismissal')
+    open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(setPendingUpdateNudgeId).toHaveBeenCalledWith('nudge-1')
+    expect(sentChannels).toContain('updater:clearDismissal')
+    // The refresh, then the nudge's own check.
+    expect(jsUpdater.checkForUpdates).toHaveBeenCalledTimes(2)
+  })
+
+  it('backs off repeated refresh failures instead of retrying on every probe', async () => {
+    const updater = createUpdater()
+    await offer286(updater)
+    ship287()
+    nativeTags.set('v1.4.287', { fail: 'HttpError: 503' })
+    await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_INTERVAL_MS)
+
+    for (const factor of [1, 2, 4]) {
+      expect(updater.nextProbeAt()).toBe(Date.now() + PENDING_OFFER_PROBE_RETRY_MS * factor)
+      await vi.advanceTimersByTimeAsync(PENDING_OFFER_PROBE_RETRY_MS * factor)
+    }
+    expect(jsUpdater.checkForUpdates).toHaveBeenCalledTimes(4)
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.286' })
+  })
+
+  it('keeps an exact release target unprobed after a held routine check', async () => {
+    const updater = createUpdater({ getUpdateDelayDays: () => 3 })
+    updater.checkForUpdatesFromMenu({ targetTag: 'v1.4.286' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.286' })
+
+    // Everything newer is inside the delay, so the routine check ends without a new offer.
+    releaseFeed.override = {
+      state: 'no-newer',
+      tags: [],
+      releaseDelay: {
+        heldRelease: { tag: 'v1.4.287', version: '1.4.287', releasedAt: Date.now() },
+        isTagOldEnough: () => false
+      }
+    }
+    updater.checkForUpdates()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.286' })
+    updater.applyAutomaticUpdatesSetting()
+    expect(updater.isProbeArmed()).toBe(false)
   })
 })

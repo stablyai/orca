@@ -42,14 +42,23 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
           dismissedUpdateNudgeId
         })
       ) {
-        this.awaitingNudgeCheckOutcome = true
-        this._setPendingUpdateNudgeId?.(nudge.id)
-        this.sendToMainWindow('updater:clearDismissal')
-        this.runBackgroundUpdateCheck(nudge.id)
+        this.applyUpdateNudge(nudge.id)
       }
     } finally {
       this.nudgeCheckInFlight = false
     }
+  }
+
+  /** Commits a nudge campaign only once its check can start; a refresh replays it on settle. */
+  protected applyUpdateNudge(nudgeId: string): void {
+    if (this.pendingOfferRefresh) {
+      this.deferBackgroundCheckUntilRefreshSettles(nudgeId)
+      return
+    }
+    this.awaitingNudgeCheckOutcome = true
+    this._setPendingUpdateNudgeId?.(nudgeId)
+    this.sendToMainWindow('updater:clearDismissal')
+    this.runBackgroundUpdateCheck(nudgeId)
   }
 
   protected scheduleUpdateNudgeCheck(): void {

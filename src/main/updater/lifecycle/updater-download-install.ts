@@ -74,6 +74,8 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     if (status.state === 'available' && this.holdUpdateForTeamPolicy(status.version)) {
       return
     }
+    // Provenance belongs to the committed offer, so a held check cannot strip it.
+    this.exactReleaseTargetActive = status.state === 'available' && this.exactReleaseTargetCheck
     const required = status.state === 'available' && this.isRequiredTeamUpdate(status.version)
     if (status.state === 'available' && this.autoUpdater && this.implicitInstallOnQuit) {
       this.macTeamDownloadDeferred = this.shouldDeferTeamMacStaging()

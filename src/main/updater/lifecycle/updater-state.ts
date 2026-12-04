@@ -22,6 +22,8 @@ export const NUDGE_POLL_INTERVAL_MS = 30 * 60 * 1000
 export const PENDING_OFFER_PROBE_INTERVAL_MS = 60 * 60 * 1000
 // Failed probes (e.g. offline right after wake) retry from this delay, doubling up to the probe interval.
 export const PENDING_OFFER_PROBE_RETRY_MS = 5 * 60 * 1000
+// Bounds each native check a refresh waits on; electron-updater's own socket timeout is 60s.
+export const PENDING_OFFER_REFRESH_TIMEOUT_MS = 2 * 60 * 1000
 export const NUDGE_ACTIVATION_COOLDOWN_MS = 5 * 60 * 1000
 export const QUIT_AND_INSTALL_DELAY_MS = 100
 export const PRE_QUIT_CLEANUP_TIMEOUT_MS = 2_500
@@ -44,9 +46,16 @@ export type PreQuitCleanupFailureMode = 'continue' | 'abort'
 /** 'manual' is the local window's preload, which checkpoints the renderer before invoking; every other trigger needs main to. */
 export type UpdateInstallTrigger = 'manual' | 'remote' | 'automatic' | 'team-policy'
 
-/** A silent refresh of an unacted release offer; the offer stays authoritative until a newer one is confirmed. */
-export type PendingOfferRefresh = {
+/** The offer and the release policy a probe saw; a refresh commits only while both still hold. */
+export type PendingOfferSnapshot = {
   offeredVersion: string
+  generation: number
+  policyKey: string
+  team: TeamUpdatePolicy | undefined
+}
+
+/** A silent refresh of an unacted release offer; the offer stays authoritative until a newer one is confirmed. */
+export type PendingOfferRefresh = PendingOfferSnapshot & {
   // The feed and approval the offer was found on; restored unless the refresh replaces the offer.
   priorFeedUrl: string | null
   priorApproval: TeamUpdateApproval | null
@@ -107,8 +116,12 @@ export abstract class UpdaterState {
   protected pendingOfferRefresh: PendingOfferRefresh | null = null
   // The concrete release feed the last release pin chose (the offer's download source).
   protected releaseFeedUrl: string | null = null
-  // A paired client's exact release tag owns the offer; it must not be superseded by a newer release.
+  // The in-flight check pinned a paired client's exact release tag.
+  protected exactReleaseTargetCheck = false
+  // The committed offer is a paired client's exact release tag; it must not be superseded.
   protected exactReleaseTargetActive = false
+  // A routine check or nudge that came due during a refresh; it runs once the refresh settles.
+  protected deferredBackgroundCheck: { nudgeId: string | null } | null = null
   protected pendingQuitAndInstallTimer: ReturnType<typeof setTimeout> | null = null
   protected macInstallerStagingVersion: string | null = null
   protected macDeferredStagingTimer: ReturnType<typeof setTimeout> | null = null

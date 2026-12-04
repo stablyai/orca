@@ -5,13 +5,9 @@ import {
   fetchNewerReleaseTagsWithReadiness,
   normalizeTagToVersion
 } from '../releases/updater-prerelease-feed'
-import { releaseSelectionPolicy } from '../releases/updater-release-policy'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { PENDING_OFFER_PROBE_INTERVAL_MS, PENDING_OFFER_PROBE_RETRY_MS } from './updater-state'
 import { UpdaterPendingOfferRefresh } from './updater-pending-offer-refresh'
-
-type ProbeableOffer = Extract<UpdateStatus, { state: 'available' }>
 
 /**
  * Keeps an unacted release offer current. A daily check can leave a superseded version on the
@@ -20,18 +16,6 @@ type ProbeableOffer = Extract<UpdateStatus, { state: 'available' }>
  * a silent refresh runs only once a ready release strictly newer than the offer exists.
  */
 export abstract class UpdaterPendingOfferProbe extends UpdaterPendingOfferRefresh {
-  protected isProbeablePendingOffer(status: UpdateStatus): status is ProbeableOffer {
-    return (
-      status.state === 'available' &&
-      !status.automaticDownload &&
-      !status.externallyManaged &&
-      !status.requiredByTeam &&
-      this.activeUpdateSource === 'release' &&
-      !this.isPinnedBuildActive &&
-      !this.exactReleaseTargetActive
-    )
-  }
-
   /** Called on every status change: track a new probeable offer, or stop once the offer is gone. */
   protected syncPendingOfferProbe(): void {
     const status = this.currentStatus
@@ -110,7 +94,8 @@ export abstract class UpdaterPendingOfferProbe extends UpdaterPendingOfferRefres
       this.armPendingOfferProbe(PENDING_OFFER_PROBE_RETRY_MS)
       return
     }
-    const generation = this.pendingOfferProbeGeneration
+    // One policy snapshot judges the probe and its refresh; any change invalidates both.
+    const snapshot = this.snapshotPendingOffer(offer.version)
     this.pendingOfferProbeInFlight = true
     let newerReadyTag: string | null | undefined
     try {
@@ -121,16 +106,21 @@ export abstract class UpdaterPendingOfferProbe extends UpdaterPendingOfferRefres
       this.pendingOfferProbeInFlight = false
     }
     // A check, download or dismissal during the probe owns the status now.
-    if (generation !== this.pendingOfferProbeGeneration) {
+    if (snapshot.generation !== this.pendingOfferProbeGeneration) {
+      return
+    }
+    if (!this.isPendingOfferSnapshotCurrent(snapshot)) {
+      // Settings or policy changed mid-probe; judge the offer again under the new policy.
+      this.armPendingOfferProbe(PENDING_OFFER_PROBE_RETRY_MS)
       return
     }
     if (newerReadyTag === undefined) {
       this.backOffPendingOfferProbe()
       return
     }
-    this.pendingOfferProbeFailures = 0
-    this.armPendingOfferProbe(PENDING_OFFER_PROBE_INTERVAL_MS)
     if (newerReadyTag === null) {
+      this.pendingOfferProbeFailures = 0
+      this.armPendingOfferProbe(PENDING_OFFER_PROBE_INTERVAL_MS)
       return
     }
     if (this.isUpdaterBusyForPendingOfferProbe()) {
@@ -140,10 +130,17 @@ export abstract class UpdaterPendingOfferProbe extends UpdaterPendingOfferRefres
     console.info(
       `[updater] pending offer ${offer.version} superseded by ${newerReadyTag}; refreshing offer`
     )
-    const outcome = await this.refreshPendingOffer(offer.version, newerReadyTag)
-    // A replaced offer re-arms through its status change; a failed refresh keeps the offer and retries.
-    if (outcome === 'failed' && generation === this.pendingOfferProbeGeneration) {
+    // Armed before launch so a refresh that settles without a status change still probes later.
+    this.armPendingOfferProbe(PENDING_OFFER_PROBE_INTERVAL_MS)
+    const outcome = await this.refreshPendingOffer(snapshot, newerReadyTag)
+    if (snapshot.generation !== this.pendingOfferProbeGeneration) {
+      // A replaced or withdrawn offer re-armed (or disarmed) through its own status change.
+      return
+    }
+    if (outcome === 'failed') {
       this.backOffPendingOfferProbe()
+    } else {
+      this.pendingOfferProbeFailures = 0
     }
   }
 
@@ -163,16 +160,8 @@ export abstract class UpdaterPendingOfferProbe extends UpdaterPendingOfferRefres
    */
   private async findNewerReadyReleaseTag(offeredVersion: string): Promise<string | null> {
     const currentVersion = app.getVersion()
-    const { isPerfCheck, includePrerelease, delayDays, minimumVersion } = releaseSelectionPolicy({
-      team: this.getTeamUpdatePolicy?.(),
-      variant: 'default',
-      version: currentVersion,
-      includePrerelease: this.includePrereleaseActive,
-      memberChannel: this.getReleaseChannelOverride?.() ?? null,
-      // Only an explicit user check may bypass the delay, and the probe never consumes that bypass.
-      ignoreDelay: false,
-      getUpdateDelayDays: this.getUpdateDelayDays
-    })
+    const { isPerfCheck, includePrerelease, delayDays, minimumVersion } =
+      this.getPendingOfferSelectionPolicy()
     const result = await fetchNewerReleaseTagsWithReadiness(currentVersion, 1, {
       includePrerelease,
       ...(isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
