@@ -1,5 +1,5 @@
 import { constants as fsConstants } from 'node:fs'
-import { access, open, readdir, rm, stat, statfs } from 'node:fs/promises'
+import { access, readdir, rm, stat, statfs } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -35,29 +35,8 @@ export function isProcessDead(pid: number): boolean {
   }
 }
 
-export async function removeDatabaseWithSidecars(path: string): Promise<void> {
-  for (const suffix of ['', '-wal', '-shm', '-journal'] as const) {
-    await rm(`${path}${suffix}`, { force: true })
-  }
-}
-
 function isErrorCode(error: unknown, code: string): boolean {
   return error instanceof Error && 'code' in error && error.code === code
-}
-
-export async function fsyncDirectory(
-  directory: string,
-  platform = process.platform
-): Promise<void> {
-  if (platform === 'win32') {
-    return
-  }
-  const handle = await open(directory, 'r')
-  try {
-    await handle.sync()
-  } finally {
-    await handle.close()
-  }
 }
 
 async function resolveSqliteTempDirectory(platform = process.platform): Promise<string> {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { removeAbandonedCompactionFiles } from './journal-domain-vacuum-files'
-import { readPendingSwapManifest, writePendingSwapManifest } from './journal-domain-vacuum-manifest'
+import { readPendingSwapManifest } from './journal-domain-vacuum-manifest'
 import {
   JOURNAL_PENDING_COMPACT_FILE,
   JOURNAL_PENDING_MANIFEST_FILE,
@@ -11,7 +11,7 @@ import {
   type JournalPendingVacuumSwapManifest
 } from './journal-domain-vacuum-paths'
 
-it('leaves only the previous entry when manifest publication fails', async () => {
+it('reads a complete pending manifest and rejects nonfiles, truncation and oversize', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'orca-journal-vacuum-manifest-'))
   try {
     const dbPath = join(directory, 'agent-session-domain.db')
@@ -38,15 +38,19 @@ it('leaves only the previous entry when manifest publication fails', async () =>
         maxMetaRowId: 5
       }
     }
+    await expect(readPendingSwapManifest(dbPath)).resolves.toBeNull()
     mkdirSync(manifestPath)
-    await expect(writePendingSwapManifest(dbPath, manifest)).rejects.toThrow()
-    expect(readdirSync(directory)).toEqual([JOURNAL_PENDING_MANIFEST_FILE])
-
+    await expect(readPendingSwapManifest(dbPath)).resolves.toBeNull()
     rmSync(manifestPath, { recursive: true })
-    await writePendingSwapManifest(dbPath, manifest)
+
+    const contents = JSON.stringify(manifest)
+    writeFileSync(manifestPath, contents)
     await expect(readPendingSwapManifest(dbPath)).resolves.toEqual(manifest)
 
-    writeFileSync(manifestPath, ' '.repeat(8192) + JSON.stringify(manifest))
+    writeFileSync(manifestPath, contents.slice(0, -1))
+    await expect(readPendingSwapManifest(dbPath)).resolves.toBeNull()
+
+    writeFileSync(manifestPath, ' '.repeat(8192) + contents)
     await expect(readPendingSwapManifest(dbPath)).resolves.toBeNull()
   } finally {
     rmSync(directory, { recursive: true, force: true })
