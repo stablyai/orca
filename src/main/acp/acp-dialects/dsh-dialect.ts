@@ -1,3 +1,4 @@
+import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
 
@@ -28,23 +29,64 @@ function parseDshModelTuple(wireId: string): readonly [string, string] | null {
   return null
 }
 
+function resolveDshModelWireId(
+  value: string,
+  listed: readonly (string | { readonly id: string })[]
+): string | null {
+  if (parseDshModelTuple(value) !== null) {
+    return null
+  }
+  const slash = value.indexOf('/')
+  const qualifiedWireId =
+    slash > 0 && slash < value.length - 1
+      ? JSON.stringify([value.slice(0, slash), value.slice(slash + 1)])
+      : null
+  let bareMatch: string | null = null
+  let bareAmbiguous = false
+  for (const item of listed) {
+    const entry = typeof item === 'string' ? item : item.id
+    if (entry === value) {
+      return null
+    }
+    if (qualifiedWireId !== null && entry === qualifiedWireId) {
+      return entry
+    }
+    if (
+      !bareAmbiguous &&
+      (entry.includes(value) || entry.includes('\\')) &&
+      parseDshModelTuple(entry)?.[1] === value
+    ) {
+      if (bareMatch !== null) {
+        bareAmbiguous = true
+        bareMatch = null
+        if (qualifiedWireId === null) {
+          break
+        }
+      } else {
+        bareMatch = entry
+      }
+    }
+  }
+  return bareMatch
+}
+
 /** Resolves CLI-style `provider/model` or an unambiguous bare model id to DSH's JSON tuple id. */
 export function resolveDshUnlistedChatModel(
   value: string,
   listed: readonly string[]
 ): AcpListedChatModel | null {
-  const slash = value.indexOf('/')
-  if (slash > 0 && slash < value.length - 1) {
-    const wireId = JSON.stringify([value.slice(0, slash), value.slice(slash + 1)])
-    if (listed.includes(wireId)) {
-      return { model: wireId, fastMode: 'false', thinking: 'false' }
-    }
+  const wireId = resolveDshModelWireId(value, listed)
+  return wireId ? { model: wireId, fastMode: 'false', thinking: 'false' } : null
+}
+
+/** Resolves a seeded `provider/model` or unique bare model id to the listed JSON tuple for pickers. */
+export const dshListedModelSelection: StructuredAgentListedSelection = (options, listed) => {
+  const model = options.model
+  if (!model || listed.length === 0) {
+    return null
   }
-  const bareMatches = listed.filter((entry) => parseDshModelTuple(entry)?.[1] === value)
-  if (bareMatches.length === 1) {
-    return { model: bareMatches[0], fastMode: 'false', thinking: 'false' }
-  }
-  return null
+  const wireId = resolveDshModelWireId(model, listed)
+  return wireId ? { ...options, model: wireId } : null
 }
 
 function dshErrorMessage(error: AcpAgentError): string {
@@ -61,6 +103,7 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   // DSH ACP renders resource links directly as [resource_link name=... uri=...] references.
   linksFileMentions: true,
   unlistedChatModel: resolveDshUnlistedChatModel,
+  listedSelection: dshListedModelSelection,
   sessionInOtherFolder: (error) => /session cwd does not match/i.test(dshErrorMessage(error)),
   reopenRefusedKeepSession: (error) => /session is already active/i.test(dshErrorMessage(error)),
   sessionLost: (error) => /unknown session:/i.test(dshErrorMessage(error)),

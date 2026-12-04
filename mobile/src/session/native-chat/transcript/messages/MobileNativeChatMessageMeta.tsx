@@ -4,10 +4,12 @@ import { nativeChatMessageCopyText } from '../../../../../../src/shared/native-c
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { MobileNativeChatRewindButton } from '../message-actions/MobileNativeChatRewindButton'
 import { MobileNativeChatResponseActions } from '../message-actions/MobileNativeChatResponseActions'
+import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
-/** A reply's copy and ⋯ (its time, fork and the rest); your own message shows only Rewind, while the chat can. */
+/** A reply's copy and ⋯ (its time, fork and the rest); your own message shows Rewind while the chat can, then Copy. */
 export function MobileNativeChatMessageMeta({
   message,
   rewindable
@@ -16,11 +18,23 @@ export function MobileNativeChatMessageMeta({
   rewindable?: true
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   if (message.role === 'user') {
-    return rewindable ? (
+    // Desktop's copy beside Rewind, with the same words; an image-only message has none to copy.
+    const copyText = nativeChatMessageCopyText(message)
+    return rewindable || copyText.length > 0 ? (
       <View style={styles.meta}>
         <View style={styles.metaActions}>
-          <MobileNativeChatRewindButton itemId={message.id} />
+          {rewindable ? <MobileNativeChatRewindButton itemId={message.id} /> : null}
+          {/* Last, on the bubble's edge, so Rewind coming or going never moves it. */}
+          {copyText.length > 0 ? (
+            <MobileSourceCopyButton
+              key={message.id}
+              text={copyText}
+              padded
+              accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
+            />
+          ) : null}
         </View>
       </View>
     ) : null

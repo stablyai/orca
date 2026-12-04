@@ -283,7 +283,6 @@ export function useMarkdownPreviewComponents({
         const docLinkTarget = parseMarkdownDocLinkHref(href)
         if (docLinkTarget !== null) {
           const resolution = resolveMarkdownDocLink(docLinkTarget, markdownDocumentIndex)
-          const resolvedDocument = resolution.status === 'resolved' ? resolution.document : null
           const title =
             resolution.status === 'ambiguous'
               ? t(
@@ -294,9 +293,9 @@ export function useMarkdownPreviewComponents({
 
           const handleDocLinkClick = (event: React.MouseEvent<HTMLAnchorElement>): void => {
             event.preventDefault()
-            if (resolvedDocument && onOpenDocument) {
-              void onOpenDocument(resolvedDocument, {
-                anchor: getMarkdownDocLinkAnchor(docLinkTarget)
+            if (resolution.status === 'resolved' && onOpenDocument) {
+              void onOpenDocument(resolution.document, {
+                anchor: getMarkdownDocLinkAnchor(resolution.heading)
               })
             }
           }
@@ -306,9 +305,9 @@ export function useMarkdownPreviewComponents({
               {...props}
               href={href}
               className={`${className ?? ''} ${
-                resolvedDocument ? 'markdown-doc-link' : 'markdown-doc-link-broken'
+                resolution.status === 'resolved' ? 'markdown-doc-link' : 'markdown-doc-link-broken'
               }`.trim()}
-              title={resolvedDocument ? undefined : title}
+              title={resolution.status === 'resolved' ? undefined : title}
               onClick={handleDocLinkClick}
             >
               {children}

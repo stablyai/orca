@@ -2,6 +2,7 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
+import { botHomeFolder } from '../../bots/bot-home'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
 import {
   assertWslMoveProjectWritable,
@@ -58,8 +59,16 @@ export async function deleteFolderWorkspaceRow(
   if (options.requireUniqueId && !workspace) {
     return { deleted: false }
   }
+  const local = workspace && isLocalWslMoveRow(workspace)
   if (workspace && !options.allowBotHome) {
-    if (store.getBots?.().some((bot) => bot.folderWorkspaceId === folderWorkspaceId)) {
+    const bots = store.getBotsIncludingPending?.() ?? store.getBots?.()
+    if (
+      bots?.some(
+        (bot) =>
+          bot.folderWorkspaceId === folderWorkspaceId ||
+          (local && bot.folderWorkspaceId === bot.id && botHomeFolder(bot) === workspace.folderPath)
+      )
+    ) {
       throw new Error('Cannot delete a bot home folder workspace directly. Delete the bot instead.')
     }
     if (await deps.isBotGroupHome?.(folderWorkspaceId)) {
@@ -68,7 +77,7 @@ export async function deleteFolderWorkspaceRow(
       )
     }
   }
-  if (workspace && isLocalWslMoveRow(workspace)) {
+  if (local) {
     assertWslMoveProjectWritable(store, { folderWorkspaceId })
   }
   // The purge drops the session's unsaved editor text, which lives nowhere else; desktop blocks first.

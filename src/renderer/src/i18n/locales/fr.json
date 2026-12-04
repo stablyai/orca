@@ -1767,6 +1767,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en ligne",
+      "diffFileEncoding": "Encodage des fichiers",
+      "diffFileEncodingDescription": "Choisissez comment afficher dans les diffs Git les fichiers enregistrés dans un ancien encodage, comme GBK.",
+      "diffGuessFileEncoding": "Détecter l’encodage des fichiers",
+      "diffGuessFileEncodingDescription": "Tenter de détecter l’encodage des fichiers qui n’utilisent pas UTF-8 à l’ouverture des diffs Git.",
+      "diffEncodingKeywordDiff": "différences",
+      "diffEncodingKeywordEncoding": "encodage",
+      "diffEncodingKeywordCharset": "jeu de caractères",
+      "searchFileEncodings": "Rechercher un encodage",
       "inlineBlameDescription": "Afficher en fin de ligne qui a modifié en dernier la ligne du curseur, et quand.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -3803,9 +3811,6 @@
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Ouvrir l’espace de travail existant",
         "createMultiple": "Créer plus",
-        "cbb47ee0dc": "Disponible uniquement pour les projets Git locaux.",
-        "d861de981b": "Sparse checkout",
-        "090cfedeb4": "Écrire une note",
         "f8728aa4f9": "Note",
         "0ee17638fe": "Nom de l'espace de travail",
         "2688050e4b": "Nom",
@@ -3844,8 +3849,6 @@
         "chooseRunTarget": "Choisir la cible",
         "noRunTargets": "Aucune cible d'exécution n'est prête pour ce projet.",
         "perWorkspaceEnvHint": "Provisionner un environnement à la demande depuis une recette",
-        "branchName": "Nom de branche",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "La connexion a expiré. Elle se poursuit peut-être en arrière-plan.",
         "connectingHost": "Connexion…",
         "connectHost": "Se connecter",
@@ -4492,15 +4495,11 @@
         "52404f8096": "Onglet actuel",
         "739bda980c": "principal",
         "556e7232ca": "Actuel",
-        "684e8d7bc2": "Collecte de vos worktrees récents et de vos onglets ouverts.",
-        "ff908adfe9": "Chargement des cibles de navigation",
         "4ee378034d": "Aller à...",
         "f7fda8d562": "Créez un worktree ou ouvrez un onglet dans Orca pour commencer.",
         "1628fd7dfa": "Aucun worktree actif, paramètre, action ni onglet ouvert",
         "b781ae05e3": "Saisissez pour rechercher parmi les worktrees, paramètres, onglets et actions.",
         "f60f8730be": "Aucun autre worktree vers lequel basculer",
-        "c4afa68159": "Essayez un worktree, un projet, un paramètre, une action, un titre d'onglet, un prompt d'agent, une URL, une PR ou un port.",
-        "dbd9d87eec": "Aucun résultat ne correspond à votre recherche",
         "2c38630a01": "L'espace de travail n'existe plus",
         "7726ce9970": "L'onglet émulateur mobile n'existe plus",
         "d7d496a451": "La page du navigateur n'existe plus",
@@ -4520,7 +4519,6 @@
         "repoGroupBadge": "Groupe de dépôts",
         "pluginCommandFailed": "Impossible d'exécuter la commande du plugin.",
         "recentChatsTerminalsHeader": "Chats et terminaux récents",
-        "27f10cca63": "Rechercher chats, terminaux, espaces de travail, tâches, paramètres et actions...",
         "2770f02910": "Rechercher chats, terminaux, espaces de travail, tâches, paramètres et actions",
         "lastActiveTime": "Dernière activité il y a {{value0}}",
         "resultsFound_one": "{{count}} résultat trouvé.",
@@ -4967,7 +4965,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Relancez la création du worktree pour envoyer",
-            "sendBlockedHeld": "Sera envoyé quand le worktree sera prêt",
             "openingChat": "Ouverture du chat…"
           },
           "WorktreeSetupSteps": {
@@ -8475,30 +8472,21 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git a conservé {{count}} branche locale car elle peut contenir des commits non fusionnés. Les branches conservées ne gardent pas les dossiers des espaces de travail ; leurs commits restent dans le dépôt. Orca peut continuer à libérer de l'espace disque en arrière-plan.",
-                "a3cdd9d9e6_other": "Git a conservé {{count}} branches locales car elles peuvent contenir des commits non fusionnés. Les branches conservées ne gardent pas les dossiers des espaces de travail ; leurs commits restent dans le dépôt. Orca peut continuer à libérer de l'espace disque en arrière-plan.",
-                "a3cdd9d9e6_many": "Git a conservé {{count}} branches locales car elles peuvent contenir des commits non fusionnés. Les branches conservées ne gardent pas les dossiers des espaces de travail ; leurs commits restent dans le dépôt. Orca peut continuer à libérer de l'espace disque en arrière-plan.",
-                "6310412304_one": "Examiner {{count}} branche",
-                "6310412304_other": "Examiner {{count}} branches",
-                "6310412304_many": "Examiner {{count}} branches",
                 "cea24c2b7d_one": "{{count}} espace de travail supprimé",
                 "cea24c2b7d_other": "{{count}} espaces de travail supprimés",
                 "cea24c2b7d_many": "{{count}} espaces de travail supprimés",
-                "0e0379f24a_one": "{{count}} branche conservée",
-                "0e0379f24a_other": "{{count}} branches conservées",
-                "0e0379f24a_many": "{{count}} branches conservées",
-                "4cf75caab7": "{{value0}}, {{value1}}",
                 "e61d78054f": "Suppression des branches locales : {{value0}}",
                 "1e1a5f6763": "Branches locales supprimées : {{value0}}",
                 "43d9395605": "{{value0}} supprimées, {{value1}} non supprimées",
                 "d42f1f14e0_one": "Réessayer {{count}} branche",
                 "d42f1f14e0_other": "Réessayer {{count}} branches",
                 "d42f1f14e0_many": "Réessayer {{count}} branches",
-                "0e0379f24a": "{{count}} branches conservées",
-                "6310412304": "Examiner {{count}} branches",
-                "a3cdd9d9e6": "Git a conservé {{count}} branches locales car elles peuvent contenir des commits non fusionnés. Les branches conservées ne gardent pas les dossiers des espaces de travail ; leurs commits restent dans le dépôt. Orca peut continuer à libérer de l'espace disque en arrière-plan.",
                 "cea24c2b7d": "{{count}} espaces de travail supprimés",
-                "d42f1f14e0": "Réessayer {{count}} branches"
+                "d42f1f14e0": "Réessayer {{count}} branches",
+                "0e0379f24a_one": "{{count}} branche conservée",
+                "0e0379f24a_other": "{{count}} branches conservées",
+                "0e0379f24a_many": "{{count}} branches conservées",
+                "0e0379f24a": "{{count}} branches conservées"
               }
             }
           }
@@ -9409,8 +9397,6 @@
           },
           "worktreeCardStyle": {
             "title": "Style des cartes",
-            "copy": "Choisissez l'apparence des cartes d'espace de travail dans la barre latérale.",
-            "ariaLabel": "Style des cartes",
             "classic": "Classique"
           },
           "appRail": {
@@ -12887,9 +12873,6 @@
                   "793a06e899": "Revérifier",
                   "1a9475dace": "En savoir plus",
                   "19fb419c12": "Les identifiants Gitea sont configurés mais l'authentification a échoué. Vérifiez le token, l'URL de base de l'API et les permissions du dépôt, puis redémarrez Orca si les variables d'environnement ont changé.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Les dépôts publics sont détectés via leur remote git. Définissez",
                   "0613928cb3": "Le statut de Gitea n'est pas encore disponible dans ce runtime.",
                   "05863d2599": "Pull requests et statuts de commits via l'API REST Gitea.",
                   "52f75876be": "Pull requests et statuts de commits pour les dépôts détectés",
@@ -15141,8 +15124,7 @@
             "741ff8a0d2": "Pusher & créer {{value0}}"
           },
           "FileExplorer": {
-            "79b1537dd3": "Sélectionnez un espace de travail pour parcourir les fichiers",
-            "2f4483d6c4": "Aucun fichier ne correspond à ce filtre"
+            "79b1537dd3": "Sélectionnez un espace de travail pour parcourir les fichiers"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "Nouveau dossier",
@@ -15185,7 +15167,6 @@
             "31b4c3195d": "Plus d'actions de l'explorateur",
             "d95e30fe28": "Actualiser l'explorateur",
             "6026b16950": "Tout réduire",
-            "c1f3f3ec70": "Rechercher dans le contenu des fichiers",
             "openInApp": "Ouvrir dans {{app}}"
           },
           "FileExplorerTreeStatus": {
@@ -15298,19 +15279,6 @@
             "localPortInUse": "Le port {{port}} est déjà utilisé. Choisissez un autre port local.",
             "localPortRequiresPrivileges": "Le port {{port}} nécessite des privilèges élevés. Utilisez un port local ≥ 1024."
           },
-          "Search": {
-            "1abfb25a66": "Saisissez pour rechercher dans les fichiers",
-            "d56d140747": "Appuyez sur Entrée pour rechercher",
-            "98c8435e36": "Sélectionnez un espace de travail pour rechercher",
-            "dcc294f28d": "(résultats tronqués)",
-            "resultsInFiles": "{{results}} dans {{files}}",
-            "resultCount_one": "{{count}} résultat",
-            "resultCount_other": "{{count}} résultats",
-            "resultCount_many": "{{count}} résultats",
-            "fileCount_one": "{{count}} fichier",
-            "fileCount_other": "{{count}} fichiers",
-            "fileCount_many": "{{count}} fichiers"
-          },
           "SearchFilters": {
             "01e4671ccf": "fichiers à exclure (ex. *.min.js, dist/**)",
             "0a6412a895": "Fichiers à exclure",
@@ -15318,10 +15286,10 @@
             "a69ee1bd0e": "Fichiers à inclure"
           },
           "SearchHeader": {
+            "693cbeadd0": "Recherche",
             "6234a5ef85": "Utiliser une expression régulière",
             "4567e6e0b6": "Mot entier uniquement",
-            "464ae3974f": "Respecter la casse",
-            "693cbeadd0": "Recherche"
+            "464ae3974f": "Respecter la casse"
           },
           "SearchQueryRow": {
             "queryLabel": "Rechercher dans les fichiers",
@@ -16501,16 +16469,6 @@
             "description": "« {{value0}} » sera supprimée. Une fois supprimée, elle ne pourra plus être reprise depuis la ligne de commande de {{value1}} non plus.",
             "remoteDescription": "« {{value0}} » sera supprimée de {{value2}}. Une fois supprimée, elle ne pourra plus être reprise depuis la ligne de commande de {{value1}} non plus.",
             "confirm": "Supprimer"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "Rechercher des fichiers",
-            "4d5a6b2a49": "Effacer le filtre de fichiers",
-            "7a9fb1e6aa": "Contenu"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "Noms",
-            "b3c8f1a902": "Filtrer les fichiers par nom",
-            "f8a2c4d1e0": "Mode de recherche de l'explorateur"
           },
           "GitHistoryCommitFiles": {
             "b2c3d4e5f6": "Aucune modification de fichier dans ce commit"
@@ -18800,7 +18758,8 @@
           "dispatchedAgents_other": "{{agentType}} - {{count}} agents envoyés",
           "dispatchedAgents_many": "{{agentType}} - {{count}} agents envoyés",
           "startedAgo": "démarré {{time}}",
-          "doneAgo": "terminé {{time}}"
+          "doneAgo": "terminé {{time}}",
+          "noUpdateIn": "Aucune mise à jour depuis {{duration}}"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "interrompu",
@@ -20599,9 +20558,6 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "Arbre de travail parent",
-        "noParent": "Aucun parent",
-        "description": "Imbrique cet espace de travail sous un autre dans la barre latérale. Ne change pas la branche de base.",
         "searchPlaceholder": "Rechercher des espaces de travail...",
         "noMatches": "Aucun match."
       },
@@ -22099,7 +22055,6 @@
       "editDeliveryNotice": "Modifier",
       "addSelectionToChat": "Ajouter au chat",
       "messageNotSent": "Message non envoyé",
-      "messageSending": "Envoi…",
       "userMessage": {
         "showFull": "Afficher le message complet",
         "showLess": "Afficher moins"
@@ -22147,7 +22102,9 @@
         "couldNotSend": "Envoi impossible",
         "retry": "Réessayer",
         "showLessRows": "Afficher moins",
-        "moreRows": "+{{value0}} de plus"
+        "moreRows": "+{{value0}} de plus",
+        "tooLongToSave": "Trop long pour être enregistré. Raccourcissez-le.",
+        "tooLongToSaveQuoted": "Trop long pour être enregistré. Raccourcissez-le ou retirez la citation."
       },
       "thought": "A réfléchi",
       "thoughtForDuration": "A réfléchi pendant {{duration}}",
@@ -23088,6 +23045,20 @@
           "session": "Session"
         },
         "stillFailing": "Échoue toujours après la reconnexion."
+      },
+      "reply": {
+        "action": "Répondre",
+        "showOriginal": "Afficher le message d’origine",
+        "originalUnavailable": "Message indisponible",
+        "cancel": "Annuler la réponse",
+        "replyingToLabel": "Réponse à {{name}}",
+        "replyingToName": "Réponse à <name>{{name}}</name>",
+        "repliedTo": "Réponse à {{name}}",
+        "repliedToYou": "Réponse à votre message",
+        "agentFallback": "Agent",
+        "cancelled": "Réponse annulée",
+        "replyingToYouLabel": "Réponse à votre message",
+        "replyingToYouName": "Réponse à <name>votre message</name>"
       }
     },
     "tab": {
@@ -25020,20 +24991,10 @@
       "expand": "Développer {{title}}"
     },
     "worktreeCardsIntroNotice": {
-      "title": "Nouveau style de carte disponible",
       "dismiss": "Pas maintenant",
-      "body": "Aperçu en direct dans votre barre latérale.",
       "switchLabel": "Style des cartes",
-      "classic": "Classique",
-      "current": "Actuel",
-      "new": "Nouveau",
-      "keep": "Garder le nouveau",
-      "keepCurrent": "Garder l’actuel",
-      "useClassic": "Utiliser le classique",
-      "laterToast": "Essayez les nouvelles cartes à tout moment depuis Options des espaces de travail › Style des cartes",
-      "saveFailedToast": "Impossible d'enregistrer le style des cartes. Réessayez.",
-      "keptTitle": "Les nouvelles cartes sont activées",
-      "keptBody": "Modifiez-le ici, sous Style des cartes."
+      "laterToast": "Essayez les cartes Minimal à tout moment depuis Options des espaces de travail › Style des cartes",
+      "saveFailedToast": "Impossible d'enregistrer le style des cartes. Réessayez."
     },
     "revealFiltered": {
       "title": "Révéler l'espace de travail caché ?",
@@ -25829,20 +25790,49 @@
       "label": "Racine de l’explorateur",
       "full": "Racine du dépôt",
       "back": "Revenir à {{path}}",
-      "searchScope": "Portée : fichiers de l’espace de travail",
       "retry": "Réessayer",
       "sparseStatus": "Extraction partielle",
       "scopeDetails": "À propos de la portée de l’extraction partielle",
       "scopeExplanation": "Le sélecteur de dossiers change l’affichage, pas les fichiers extraits. La racine du dépôt inclut les fichiers extraits à la racine et dans les dossiers parents.",
-      "searchExplanation": "Noms filtre le dossier affiché. Contenu recherche dans tout l’espace de travail. Les fichiers exclus de l’extraction partielle ne sont pas recherchés.",
-      "findInFolder": "Rechercher dans {{path}}",
       "folderLoadError": "Impossible de charger ce dossier :",
-      "emptyFolder": "Aucun fichier dans ce dossier"
+      "emptyFolder": "Aucun fichier dans ce dossier",
+      "combinedSearchExplanation": "La recherche porte sur les fichiers présents sur le disque."
     },
     "trashFailed": {
       "titleRecycleBin": "Impossible de déplacer « {{name}} » vers la Corbeille. Le supprimer définitivement ?",
       "titleTrash": "Impossible de déplacer « {{name}} » vers la Corbeille. Le supprimer définitivement ?",
       "description": "Cette action est irréversible."
+    },
+    "combinedSearch": {
+      "files": "Fichiers",
+      "filesIn": "Fichiers dans {{path}}",
+      "text": "Texte",
+      "textInWorkspace": "Texte dans l’espace de travail",
+      "showAll": "Afficher les {{count}}",
+      "noResults": "Aucun résultat",
+      "refine": "Trop de correspondances",
+      "searching": "Recherche…",
+      "noFiles": "Aucun fichier",
+      "noMatches": "Aucune correspondance",
+      "textMatchCountTruncated": "{{count}}+ correspondances de texte",
+      "textMatchCount_one": "{{count}} correspondance de texte",
+      "textMatchCount_many": "{{count}} correspondances de texte",
+      "textMatchCount_other": "{{count}} correspondances de texte",
+      "searchTextFor": "Rechercher « {{query}} » dans le texte",
+      "searchFailed": "Échec de la recherche",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} correspondance, réduit",
+      "fileOptionCollapsed_many": "{{name}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} correspondance, réduit",
+      "fileOptionCollapsedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, réduit",
+      "fileOptionExpanded_one": "{{name}}, {{count}} correspondance, développé",
+      "fileOptionExpanded_many": "{{name}}, {{count}} correspondances, développé",
+      "fileOptionExpanded_other": "{{name}}, {{count}} correspondances, développé",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} correspondance, développé",
+      "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondances, développé",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, développé",
+      "matchOption": "Ligne {{line}} : {{preview}}"
     }
   },
   "sparsePreset": {
@@ -26309,7 +26299,11 @@
       "includeSummary": "Inclure : {{patterns}}",
       "excludeSummary": "Exclure : {{patterns}}"
     },
-    "noResults": "Aucun résultat. Essayez une autre recherche ou ajustez vos filtres."
+    "includePatternTooLong": "Le motif d’inclusion est trop long",
+    "excludePatternTooLong": "Le motif d’exclusion est trop long",
+    "textTooLong": "Le texte recherché est trop long",
+    "unavailable": "Indisponible ici",
+    "textTimedOut": "Délai de recherche dépassé"
   },
   "resourceManager": {
     "pty": {
@@ -26473,7 +26467,6 @@
         "localOnlyOnly": "Les fichiers locaux uniquement seront supprimés",
         "uncommittedShort": "{{count}} non validés",
         "uncountedShort": "Non validés",
-        "unsavedShort": "{{count}} non enregistrés",
         "uncommittedPlusShort_one": "{{count}}+ non validés",
         "uncommittedPlusShort_other": "{{count}}+ non validés",
         "uncommittedPlusShort_many": "{{count}}+ non validés"
@@ -28657,7 +28650,6 @@
       "menu": "Transmettre à un bot…"
     },
     "palette": {
-      "placeholder": "Rechercher bots, chats, terminaux, espaces de travail, tâches, paramètres et actions...",
       "description": "Rechercher bots, chats, terminaux, espaces de travail, tâches, paramètres et actions",
       "scopedPlaceholder": "Rechercher des bots...",
       "scopedLabel": "Rechercher des bots",

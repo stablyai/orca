@@ -14,7 +14,7 @@ import { TerminalIncarnationBindings } from './terminal-incarnation-bindings'
 import { TerminalPaneCandidates } from './terminal-pane-candidates'
 import { TerminalHandleTouches } from './terminal-handle-touches'
 import { retireReplacedLaunch } from '../launch/launch-evidence'
-import { buildReplacedSyncedTabs } from './synced-tab-equality'
+import { buildReplacedLeaves, buildReplacedSyncedTabs } from './synced-tab-equality'
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 /** Canonical terminal facts; semantic operations retain selection, callbacks and failure policy. */
@@ -33,6 +33,7 @@ export class TerminalIdentitySource {
   private readonly ownedPtys = new WeakMap<object, Mutable<RuntimePtyWorktreeRecord>>()
   private readonly ownedLeaves = new WeakMap<RuntimeLeafRecord, Mutable<RuntimeLeafRecord>>()
   /** A graph's tab object → this source's copy: main republishes unchanged workspaces' tabs as the same objects. */
+  private readonly copiedTabs = new WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>()
   private sequence = 0
   private epoch = 0
   private _revision = 0
@@ -170,21 +171,18 @@ export class TerminalIdentitySource {
   }
 
   replaceLeaves(inputs: ReadonlyMap<string, RuntimeLeafRecord>): void {
-    if (inputs === this.leafRecords) {
+    const replaced = buildReplacedLeaves(
+      inputs,
+      this.leafRecords,
+      this.ownedLeaves,
+      this.handleTouches.listening,
+      this.paneCandidates.leaves
+    )
+    if (!replaced) {
       return
     }
-    const next = new Map<string, Mutable<RuntimeLeafRecord>>()
-    this.paneCandidates.leaves.clear()
-    let kept = 0
-    for (const [key, input] of inputs) {
-      kept += this.handleTouches.listening && this.leafRecords.has(key) ? 1 : 0
-      const owned = this.ownedLeaves.get(input) ?? { ...input }
-      this.ownedLeaves.set(owned, owned)
-      next.set(key, owned)
-      this.paneCandidates.leaves.set(key, owned.leafId)
-    }
-    this.handleTouches.leavesReplaced(this.leafRecords, kept, inputs, this.leafBindings)
-    this.leafRecords = next
+    this.handleTouches.leavesReplaced(this.leafRecords, replaced.kept, inputs, this.leafBindings)
+    this.leafRecords = replaced.next
     this.changed(false)
   }
 
@@ -208,7 +206,7 @@ export class TerminalIdentitySource {
   }
 
   replaceTabs(inputs: readonly RuntimeSyncedTab[]): void {
-    const next = buildReplacedSyncedTabs(this.tabRecords, inputs)
+    const next = buildReplacedSyncedTabs(this.tabRecords, inputs, this.copiedTabs)
     if (!next) {
       return
     }

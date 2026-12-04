@@ -18,8 +18,13 @@ import {
   createJournalTablesSql,
   createAgentSessionRecordTablesSql
 } from './journal-database-schema'
-import { openJournalDatabase } from './journal-database'
+import { openJournalDatabase, runJournalTransaction } from './journal-database'
+import { openJournalLegacySource } from './journal-legacy-source'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
+import { insertJournalRow, publishJournalSessionEpoch } from '../durable-rows/journal-row-table'
+import { journalSqlRetryRows } from '../journal-sql-retry-rows.test-fixture'
+import { prepareJournalDomainImport } from '../journal-domain-import'
+import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
 import {
   initializeJournalDomainDatabase,
   openJournalDomainDatabase
@@ -300,6 +305,57 @@ it.each([1, 100])(
     expect(hash(filename)).toBe(before)
   }
 )
+
+it('upgrades a minimal populated version-3 source read-only and converts its transcript', async () => {
+  const root = directory()
+  const sourceFilename = journalDatabasePath(root)
+  const seed = new Database(sourceFilename)
+  seed.exec(createJournalTablesSql())
+  seed.pragma('user_version=3')
+  runJournalTransaction(seed, () => {
+    publishJournalSessionEpoch(seed, { sessionId: 'chat', workspaceId: 'workspace' }, 'epoch')
+    for (const row of journalSqlRetryRows(false)) {
+      insertJournalRow(seed, 'chat', row)
+    }
+  })
+  seed.close()
+  const before = hash(sourceFilename)
+  const destination = open(await initializeJournalDomainDatabase(root))
+  expect(
+    destination.prepare('SELECT session_id,workspace_id,epoch FROM journal_chat_state').all()
+  ).toEqual([{ session_id: 'chat', workspace_id: 'workspace', epoch: null }])
+  expect(destination.prepare('SELECT session_id FROM agent_session_records').all()).toEqual([])
+  const legacySource = openJournalLegacySource(sourceFilename)
+  cleanup.push(() => legacySource.close())
+  const prepared = prepareJournalDomainImport(legacySource, 'chat')
+  expect(prepared).not.toBeNull()
+  const { pages, ...header } = prepared!
+  runJournalTransaction(destination, () => {
+    for (const page of pages) {
+      applyJournalSqlMaintenance(destination, { kind: 'import-page', target: header, page })
+    }
+    applyJournalSqlMaintenance(destination, { kind: 'import-finish', header })
+  })
+  expect(
+    destination.prepare('SELECT item_id,kind,revision FROM journal_items ORDER BY ordinal').all()
+  ).toEqual([
+    { item_id: 'orca:command-turn%3Acompact', kind: 'turn', revision: 2 },
+    { item_id: 'orca:first', kind: 'message', revision: 0 },
+    { item_id: 'orca:retry', kind: 'message', revision: 0 },
+    { item_id: 'orca:send', kind: 'message', revision: 1 }
+  ])
+  expect(hash(sourceFilename)).toBe(before)
+})
+
+it('refuses a version-4 source missing required agent_session_records without publishing', async () => {
+  const root = directory()
+  const source = legacy(root)
+  source.exec('DROP TABLE agent_session_records')
+  await expect(initializeJournalDomainDatabase(root)).rejects.toThrow(
+    /no such table: agent_session_records/
+  )
+  expect(existsSync(journalDomainDatabasePath(root))).toBe(false)
+})
 
 it('opens a newer store read-only before changing persistent pragmas or its only version ledger', () => {
   const filename = join(directory(), 'newer.db')
