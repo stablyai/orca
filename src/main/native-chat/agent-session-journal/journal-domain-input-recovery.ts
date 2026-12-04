@@ -42,12 +42,15 @@ export type JournalDomainInputRecoveryFacts = {
 
 type Recoverable = { submission: AgentJournalSubmission; attemptSequence: number }
 
-/** Pages only actual current recovery obligations, never settled attempts or chat history. */
+/** Pages only actual current recovery obligations, stopping at the opening boundary when scoped. */
 function recoverableSubmissions(
   db: Database.Database,
-  target: JournalDomainSubmissionTarget
+  target: JournalDomainSubmissionTarget,
+  options?: { maxAttemptSequence?: number; excluded?: ReadonlySet<string> | null }
 ): Recoverable[] {
   const selected: Recoverable[] = []
+  const maxAttemptSequence = options?.maxAttemptSequence
+  const excluded = options?.excluded
   let after: { ordinal: number; messageId: string } | undefined
   for (;;) {
     const page = db
@@ -59,11 +62,19 @@ function recoverableSubmissions(
         ORDER BY ordinal,message_id LIMIT 64`)
       .all(target.sessionId, target.epoch, ...(after ? [after.ordinal, after.messageId] : []))
     for (const row of page) {
+      const attemptSequence = Number(row.attempt_sequence)
+      if (maxAttemptSequence !== undefined && attemptSequence > maxAttemptSequence) {
+        return selected
+      }
+      const messageId = String(row.message_id)
+      after = { ordinal: Number(row.ordinal), messageId }
+      if (excluded?.has(messageId)) {
+        continue
+      }
       selected.push({
         submission: JSON.parse(String(row.payload_json)),
-        attemptSequence: Number(row.attempt_sequence)
+        attemptSequence
       })
-      after = { ordinal: Number(row.ordinal), messageId: String(row.message_id) }
     }
     if (page.length < 64) {
       return selected
@@ -93,7 +104,26 @@ export function applyJournalDomainInputRecovery(
     cursor,
     operation.kind === 'hold-unsent' ? null : []
   )
-  const selected = recoverableSubmissions(db, target)
+  if (operation.kind === 'pending-unknown' && operation.beforeOpen) {
+    if (!facts.openedThrough) {
+      throw new Error('journal restart recovery requires its captured opening boundary')
+    }
+    if (facts.openedThrough.epoch !== target.epoch) {
+      return result
+    }
+  }
+  const excluded =
+    operation.kind === 'pending-unknown' && operation.except?.length
+      ? new Set(operation.except)
+      : null
+  const scope =
+    operation.kind === 'pending-unknown'
+      ? {
+          maxAttemptSequence: operation.beforeOpen ? facts.openedThrough!.sequence : undefined,
+          excluded
+        }
+      : undefined
+  const selected = recoverableSubmissions(db, target, scope)
   if (operation.kind === 'hold-unsent') {
     return holdUnsent(db, target, operation, facts, savedAt, selected, result)
   }

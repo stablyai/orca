@@ -11,6 +11,7 @@ import { openClaudeSession, readClaudeStartupFacts } from './claude-structured-s
 import { catchUpClaudeTranscript } from '../../transcripts/claude-transcript-catch-up'
 import { readyClaudePromptSuggestionPause } from '../claude-prompt-suggestion-pause'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
+import { rearmKeptClaudeSubmissions } from '../../relay/claude-kept-submissions'
 import { applyKeptClaudeModeOwed, noteKeptClaudeReattach } from '../../relay/claude-kept-permission'
 import { restateKeptClaudeBackgroundTasks } from '../../relay/claude-kept-background-tasks'
 import {
@@ -150,6 +151,16 @@ async function openStartingClaudeSession(
       void applyKeptClaudeModeOwed(session, undefined).catch(() => {})
     }
     input.publishChildWork?.(request.sessionId, session)
+    await rearmKeptClaudeSubmissions(
+      request.sessionId,
+      session,
+      events?.journalHistory?.()?.reads,
+      {
+        signal: request.signal,
+        isCurrent: () => sessions.get(request.sessionId) === session && !session.connection.closed
+      }
+    )
+    current()
   }
   // With no turn end saved (the first turn never finished here), what came after its prompt.
   const fromFirstPrompt = !leafUuid && origin?.kind !== 'native_copy'

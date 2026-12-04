@@ -297,6 +297,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   }): (() => boolean) | undefined
   /** Undefined without a live child; then the host conservatively treats unanswered sends as held. */
   heldSends?(sessionId: string): ReadonlySet<string> | undefined
+  /** Wait (bounded) for a reattached kept agent's spooled replay to settle into the journal. */
+  awaitKeptReplaySettled?(sessionId: string, signal?: AbortSignal): Promise<void>
   /** Prove this acquisition’s root alive for lease renewal; absent/false falls back to PID probing. */
   holdsLiveProviderProcess?(sessionId: string, acquisitionGeneration: string): boolean
   /** This acquisition reattached a kept agent that had already ended; it only replays its output. */
@@ -376,19 +378,17 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Prepare an open provider session for chat deletion before closing it (e.g. interrupt/unsubscribe subtree). */
   prepareChatDelete?(sessionId: string, rootThreadIds?: readonly string[]): Promise<void>
   /** True proves child exit; root/processless verdicts throw only after finalization (stopAgentSessionProviderRoot). */
-  closeSession?(
-    sessionId: string,
-    observeClose?: AgentSessionCloseObserver,
-    options?: ProviderProcessCloseOptions
-  ): Promise<boolean>
+  closeSession?: SessionClose
   /** Sink-failure shutdown leaves exit recovery unexpected. */
   forceCloseSession?(sessionId: string): Promise<boolean>
   /** Teardown without requiring a future-resume cursor. */
-  disposeSession?(
-    sessionId: string,
-    observeClose?: AgentSessionCloseObserver,
-    options?: ProviderProcessCloseOptions
-  ): Promise<boolean>
+  disposeSession?: SessionClose
   /** Acknowledge only after dead-child, lease and journal ownership release. */
   acknowledgeSessionRelease?(sessionId: string, acquisition?: AcquisitionReceipt): void
 }
+
+type SessionClose = (
+  sessionId: string,
+  observeClose?: AgentSessionCloseObserver,
+  options?: ProviderProcessCloseOptions
+) => Promise<boolean>

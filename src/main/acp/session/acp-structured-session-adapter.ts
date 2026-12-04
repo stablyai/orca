@@ -33,11 +33,7 @@ import {
   closeAcpChildSessions,
   stopAcpChildren
 } from '../turns/acp-structured-child-stop'
-import {
-  acpChildKeptLaunchOutgrown,
-  acpChildRelayOpenWork,
-  acpChildConfirmIdle
-} from './acp-child-relay-open-work'
+import * as relayWork from './acp-child-relay-open-work'
 import * as childState from './children/acp-structured-child'
 import { AcpStructuredChildren } from './children/acp-structured-child-lifecycle'
 import { AcpConversationCopies } from '../conversation-copy/acp-conversation-copies'
@@ -303,12 +299,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       : 'queue'
   }
 
-  confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) =>
-    acpChildConfirmIdle(this.children.sessions.get(sessionId))
+  confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (id) =>
+    relayWork.acpChildConfirmIdle(this.children.sessions.get(id))
 
-  relayOpenWork = (id: string) => acpChildRelayOpenWork(this.children.sessions.get(id))
+  relayOpenWork = (id: string) => relayWork.acpChildRelayOpenWork(this.children.sessions.get(id))
   keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
-    acpChildKeptLaunchOutgrown(this.children.sessions.get(id), toolsOutdated, owesWork)
+    relayWork.acpChildKeptLaunchOutgrown(this.children.sessions.get(id), toolsOutdated, owesWork)
 
   endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
     this.children.endedBeforeAcquire.get(sessionId) === generation
@@ -325,8 +321,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   }
 
   // Until startup opens the session, the host retains responsibility for held sends.
-  heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
-    this.children.sessions.get(sessionId)?.turns?.heldSends
+  heldSends = (id: string): ReadonlySet<string> | undefined =>
+    this.children.sessions.get(id)?.turns?.heldSends
+  awaitKeptReplaySettled = async (id: string, signal?: AbortSignal): Promise<void> => {
+    const child = this.children.sessions.get(id)
+    await (child && !child.ended ? child.connection.kept?.replaySettled(signal) : undefined)
+  }
 
   stopBackgroundTasks: NonNullable<SessionAdapter['stopBackgroundTasks']> = (input) =>
     stopAcpChildren(this.live(input.sessionId), input.fence, input.taskIds, input.acknowledge)

@@ -1,7 +1,7 @@
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
 
-const MAX_RETIRED_DISPATCH_WAITERS = 64
+export const MAX_RETIRED_DISPATCH_WAITERS = 64
 
 export function forgetRetiredWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaiter): void {
   const index = session.retiredDispatchWaiters.indexOf(waiter)
@@ -44,15 +44,16 @@ export function forgetWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaite
 
 export function retireWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaiter): void {
   forgetWaiter(session, waiter)
+  delete waiter.commandLifecycle
   if (!waiter.retired) {
     waiter.retired = true
     session.retiredDispatchWaiters.push(waiter)
-    if (session.retiredDispatchWaiters.length > MAX_RETIRED_DISPATCH_WAITERS) {
+    while (session.retiredDispatchWaiters.length > MAX_RETIRED_DISPATCH_WAITERS) {
       session.replayContentFallbackBlocked = true
-      session.retiredDispatchWaiters.splice(
-        0,
-        session.retiredDispatchWaiters.length - MAX_RETIRED_DISPATCH_WAITERS
+      const unheldIndex = session.retiredDispatchWaiters.findIndex(
+        (candidate) => candidate.commandLifecycle === undefined
       )
+      session.retiredDispatchWaiters.splice(unheldIndex === -1 ? 0 : unheldIndex, 1)
     }
   }
 }

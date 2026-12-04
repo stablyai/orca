@@ -100,6 +100,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
       recorded,
       requestedAt: session.journal.cursor()
     }
+    context.runtimeState.keptReplayReconciles.cancel(sessionId)
   } else if (child.close.cause === cause) {
     // Repeated same-cause closes include newer queued work and rebind what shutdown cuts.
     child.close.requestedAt = session.journal.cursor()

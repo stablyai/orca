@@ -29,6 +29,9 @@ import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-do
 import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { ResolveDispatchInput } from './journal-store-contracts'
+import { readJournalSqlInput } from './journal-sql-input-reads'
+import { JournalSqlScope } from './journal-sql-scope'
+import { journalSqlReads } from './journal-sql-reads'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 const now = 1_800_000_000_000
@@ -476,4 +479,187 @@ it('makes an uncertain command turn unverifiable without manufacturing a failure
   expect(result.value).toEqual({ value: undefined })
   expect(f.item('orca:command-turn%3Acommand')?.body).toMatchObject({ state: 'unverifiable' })
   expect(f.item('orca:command-result%3Acommand')).toBeUndefined()
+})
+
+it('scopes beforeOpen pending-unknown to pre-open handed-over sends, honors except, is idempotent, and allows late acceptance', () => {
+  const f = fixture()
+  f.admit('pre-settled')
+  f.dispatch({
+    clientMessageId: 'pre-settled',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  f.admit('pre-held')
+  f.dispatch({
+    clientMessageId: 'pre-held',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  f.admit('pre-unhanded')
+  const openedThrough = f.head()
+  f.admit('post-open')
+  f.dispatch({
+    clientMessageId: 'post-open',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+
+  expect(() => f.recover({ kind: 'pending-unknown', fence: 1, beforeOpen: true })).toThrow(
+    'journal restart recovery requires its captured opening boundary'
+  )
+
+  const settled = f.recover(
+    { kind: 'pending-unknown', fence: 1, beforeOpen: true, except: ['pre-held'] },
+    openedThrough
+  )
+  expect(settled.value).toEqual({ value: ['pre-settled'] })
+  expect(f.attempt('pre-settled')?.submission).toMatchObject({
+    dispatchState: 'unknown',
+    recovered: true,
+    reason: 'host_restarted_before_acknowledgement'
+  })
+  expect(f.attempt('pre-held')?.submission.dispatchState).toBe('pending')
+  expect(f.attempt('pre-unhanded')?.submission.dispatchState).toBe('pending')
+  expect(f.attempt('post-open')?.submission.dispatchState).toBe('pending')
+
+  expect(
+    f.recover(
+      { kind: 'pending-unknown', fence: 1, beforeOpen: true, except: ['pre-held'] },
+      openedThrough
+    ).value
+  ).toEqual({ value: [] })
+
+  f.transaction(() =>
+    applyJournalDomainDispatch(
+      f.db,
+      target,
+      {
+        kind: 'late-dispatch',
+        input: {
+          clientMessageId: 'pre-settled',
+          state: 'accepted',
+          providerIdentity: { provider: 'codex', threadId: 'thread', turnId: 'turn-1', ordinal: 0 },
+          fence: 1
+        }
+      },
+      now + 40
+    )
+  )
+  expect(f.attempt('pre-settled')?.submission.dispatchState).toBe('accepted')
+  expect(f.attempt('pre-settled')?.submission.providerItemId).toBe('codex:thread:turn-1:0')
+})
+
+it('bounds recoverable-submissions SQL reads to limit and forwards AbortSignal through journalSqlReads', async () => {
+  const f = fixture()
+  for (let i = 0; i < 1_000; i++) {
+    const id = `unk-${String(i).padStart(4, '0')}`
+    f.admit(id)
+    f.dispatch({
+      clientMessageId: id,
+      state: 'unknown',
+      reason: 'dispatch_timeout',
+      fence: 1
+    })
+  }
+  for (const id of ['live-1', 'live-2']) {
+    f.admit(id)
+    f.dispatch({ clientMessageId: id, state: 'pending', turnScope: { kind: 'thread' }, fence: 1 })
+  }
+
+  const scope = new JournalSqlScope(f.db, target.sessionId, target.epoch)
+  const bounded = readJournalSqlInput(scope, { kind: 'recoverable-submissions', limit: 64 })
+  expect(bounded.kind).toBe('recoverable-submissions')
+  if (bounded.kind === 'recoverable-submissions') {
+    expect(bounded.submissions).toHaveLength(64)
+    expect(bounded.submissions[0]?.clientMessageId).toBe('unk-0938')
+    expect(bounded.submissions.slice(-2).map((entry) => entry.clientMessageId)).toEqual([
+      'live-1',
+      'live-2'
+    ])
+  }
+  expect(scope.work.rows).toBe(64)
+
+  // Interleaving: 1,000 older unrecovered unknowns + 2 recent handed-over pending rows + 64 newly admitted queued sends.
+  for (let i = 0; i < 64; i++) {
+    f.admit(`startup-queued-${String(i).padStart(2, '0')}`)
+  }
+  const interleavedScope = new JournalSqlScope(f.db, target.sessionId, target.epoch)
+  const interleaved = readJournalSqlInput(interleavedScope, {
+    kind: 'recoverable-submissions',
+    limit: 64
+  })
+  expect(interleaved.kind).toBe('recoverable-submissions')
+  if (interleaved.kind === 'recoverable-submissions') {
+    expect(interleaved.submissions).toHaveLength(64)
+    expect(interleaved.submissions[0]?.clientMessageId).toBe('unk-0938')
+    expect(interleaved.submissions.slice(-2).map((entry) => entry.clientMessageId)).toEqual([
+      'live-1',
+      'live-2'
+    ])
+  }
+  expect(interleavedScope.work.rows).toBe(64)
+  const plan = f.db
+    .prepare(`EXPLAIN QUERY PLAN SELECT payload_json FROM journal_submission_attempts
+      INDEXED BY journal_submission_recovery
+      WHERE session_id=? AND epoch=? AND current=1
+        AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
+        AND queued=0
+      ORDER BY ordinal DESC,message_id DESC LIMIT ?`)
+    .all(target.sessionId, target.epoch, 64)
+    .map((row) => String(row.detail))
+  expect(plan.join(' ')).toContain('USING INDEX journal_submission_recovery')
+  expect(plan.join(' ')).not.toContain('TEMP B-TREE')
+
+  // A pre-open handed send behind 200 newer queued=1 rows remains visible in a single bounded query.
+  const qf = fixture()
+  qf.admit('handed-pre')
+  qf.dispatch({
+    clientMessageId: 'handed-pre',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  for (let i = 0; i < 200; i++) {
+    qf.admit(`queued-${String(i).padStart(3, '0')}`)
+  }
+  const qScope = new JournalSqlScope(qf.db, target.sessionId, target.epoch)
+  const qBounded = readJournalSqlInput(qScope, { kind: 'recoverable-submissions', limit: 64 })
+  expect(qBounded.kind).toBe('recoverable-submissions')
+  if (qBounded.kind === 'recoverable-submissions') {
+    expect(qBounded.submissions.map((entry) => entry.clientMessageId)).toEqual(['handed-pre'])
+  }
+  expect(qScope.work.rows).toBe(1)
+
+  const seenSignals: (AbortSignal | undefined)[] = []
+  const reads = journalSqlReads(
+    {
+      point: async (request, options) => {
+        seenSignals.push(options?.signal)
+        if (request.operation.kind === 'input-read') {
+          return {
+            kind: 'input-read',
+            result: { kind: 'recoverable-submissions', submissions: [] }
+          }
+        }
+        return { kind: 'submission-body', body: null }
+      }
+    },
+    target.sessionId
+  )
+  const controller = new AbortController()
+  await reads.input({ kind: 'recoverable-submissions', limit: 64 }, { signal: controller.signal })
+  await reads.submissionBody('live-1', { signal: controller.signal })
+  expect(seenSignals).toEqual([controller.signal, controller.signal])
+
+  controller.abort(new Error('cancelled'))
+  await expect(
+    reads.input({ kind: 'recoverable-submissions', limit: 64 }, { signal: controller.signal })
+  ).rejects.toThrow('cancelled')
+  await expect(reads.submissionBody('live-1', { signal: controller.signal })).rejects.toThrow(
+    'cancelled'
+  )
+  expect(seenSignals).toHaveLength(2)
 })

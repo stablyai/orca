@@ -68,7 +68,13 @@ function readInput(
     case 'unsettled-submissions':
       return { kind: operation.kind, submissions: [...journalDomainUnsettledInputs(scope)] }
     case 'recoverable-submissions':
-      return { kind: operation.kind, submissions: [...journalDomainRecoverableSubmissions(scope)] }
+      return {
+        kind: operation.kind,
+        submissions:
+          operation.limit !== undefined
+            ? boundedRecoverableSubmissions(scope, operation.limit)
+            : [...journalDomainRecoverableSubmissions(scope)]
+      }
     case 'recovered-unknown-ids':
       return {
         kind: operation.kind,
@@ -199,6 +205,32 @@ function* inputKeys(scope: JournalSqlScope) {
     }
     after = String(last.message_id)
   }
+}
+
+function boundedRecoverableSubmissions(
+  scope: JournalSqlScope,
+  rawLimit: number
+): AgentJournalSubmission[] {
+  const limit = Math.max(0, Math.floor(rawLimit))
+  if (limit === 0) {
+    return []
+  }
+  const rows = scope.db
+    .prepare(`SELECT payload_json FROM journal_submission_attempts
+      INDEXED BY journal_submission_recovery
+      WHERE session_id=? AND epoch=? AND current=1
+        AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
+        AND queued=0
+      ORDER BY ordinal DESC,message_id DESC LIMIT ?`)
+    .all(...scope.prefix, limit)
+  const selected: AgentJournalSubmission[] = []
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const submission = scope.decode<AgentJournalSubmission>(scope.examined(rows[i]!).payload_json)
+    if (submission) {
+      selected.push(submission)
+    }
+  }
+  return selected
 }
 
 function latestReceiptSequence(scope: JournalSqlScope): number {
