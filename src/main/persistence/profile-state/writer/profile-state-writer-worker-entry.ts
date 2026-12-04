@@ -176,6 +176,9 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
     case 'assert-revision':
       authority.assertCurrentRevision()
       break
+    case 'write-slack-mirror':
+      authority.writeSlackMirror(request.write)
+      break
     case 'export-json':
       authority.assertCurrentRevision()
       exportedRevision = authority.writeJsonExport(request.targetPath)

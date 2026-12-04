@@ -58,6 +58,7 @@ export type JournalAutomaticSubmissionResult =
       messageId: string
       clientMessageId: string
       body: AgentJournalMessageItem
+      firstAdmittedAs?: string
       /** Handed into the running turn rather than opening one. */
       steer: boolean
       /** The agent picked for this card; the host switches to it before handing the send over. */

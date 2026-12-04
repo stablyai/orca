@@ -21,6 +21,7 @@ import { clearProfileStateDocumentParts } from '../document-parts/profile-state-
 
 import { readProfileStateRevision } from '../database/profile-state-revision'
 import { readProfileStateJsonAcceptance } from '../legacy-json/profile-state-json-acceptance'
+import { clearProfileSlackMirrorWrites } from './profile-state-slack-mirror'
 
 export type ImportProfileStateOptions = {
   now?: () => number
@@ -85,6 +86,7 @@ export function importProfileStateJson(
     clearProfileStateAutomationRuns(db)
     // Imported rows are authoritative; the next write of a split domain re-splits it.
     clearProfileStateDocumentParts(db)
+    clearProfileSlackMirrorWrites(db)
     db.exec('DELETE FROM profile_state_documents')
     const automationRuns = entries.find((entry) => entry.domain === 'automationRuns')
     const normalizedRuns =

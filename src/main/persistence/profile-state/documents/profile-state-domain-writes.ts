@@ -34,6 +34,7 @@ import type {
   ProfileStateDomainPatching
 } from './profile-state-split-domain-writes'
 import { isProfileStateSplitDomain } from '../document-parts/profile-state-document-parts'
+import { clearProfileSlackMirrorWrites } from './profile-state-slack-mirror'
 import {
   prepareProfileStateDomainPatches,
   type ProfileStateDomainPatch
@@ -223,6 +224,7 @@ export function writeProfileStateDomains(
       updates
     )
 
+    clearProfileSlackMirrorWrites(db, prepared)
     if (updates.length === 0 && partsUpdates.length === 0) {
       return { changed: false, revision: actualRevision, changedDomains: [] }
     }

@@ -1,5 +1,6 @@
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { suspendGithubCachePersistence } from '../github-cache/github-cache-persistence'
+import { isDurableFolderWorkspace } from '../../restoring-sessions/folder-workspace-index'
 
 export type PrimaryStateWriteOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -36,6 +37,22 @@ export function markPrimaryStateWriteDurable(
   generation: number
 ): void {
   runtime.lastDurableWriteGeneration = Math.max(runtime.lastDurableWriteGeneration, generation)
+}
+
+export function slackMirrorWriteAuthority(
+  runtime: PrimaryStateWriteOperationsRuntime,
+  folderId: string
+) {
+  if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
+    throw new Error('Cannot persist a Slack mirror in the current profile')
+  }
+  return isDurableFolderWorkspace(
+    runtime.state.folderWorkspaces ?? [],
+    folderId,
+    runtime.lastDurableWriteGeneration
+  )
+    ? runtime.profileStateAuthority
+    : undefined
 }
 
 export function canReuseDurableProfileState(

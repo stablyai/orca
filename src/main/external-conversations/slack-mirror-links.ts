@@ -31,6 +31,7 @@ export type SlackMirrorLinkDeps = {
   /** Link facts changed, so clients reread the workspace. */
   onLinked?: () => void
   readmittedIds?: (sessionId: string, ids: readonly string[]) => Promise<JournalReadmittedId[]>
+  flush?: (linked: LinkedConversation, previousCloudId: string, cloudId: string) => Promise<unknown>
 }
 
 export class SlackMirrorLinks {
@@ -209,6 +210,18 @@ export class SlackMirrorLinks {
   protected isPostingToThread(sessionId: string): boolean {
     const linked = this.linkOfSession(sessionId)
     return linked !== null && slackMirrorPosts(linked.link)
+  }
+
+  protected async flushMirror(
+    sessionId: string,
+    previousCloudId: string,
+    cloudId = previousCloudId
+  ): Promise<void> {
+    const linked = this.linkOfSession(sessionId)
+    if (!linked) {
+      throw new Error('Slack thread changed before saving its mirror')
+    }
+    await this.deps.flush?.(linked, previousCloudId, cloudId)
   }
 
   /** The chat's own Slack thread link; a bot's Chat (which answers DMs) has none. */

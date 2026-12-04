@@ -58,6 +58,7 @@ export function installExternalConversations(
     | (ExternalConversationLinkStore & {
         getBots?: () => readonly Bot[]
         flushPendingOrThrowAsync?: RuntimeStore['flushPendingOrThrowAsync']
+        writeSlackMirror?: RuntimeStore['writeSlackMirror']
       })
     | null,
   runtime: {

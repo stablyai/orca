@@ -34,7 +34,7 @@ function thread(failedFirst = false) {
     mirrorChosen: true
   }
   let record: {
-    externalConversations?: unknown
+    externalConversations: ExternalConversationLink[]
     hostId: typeof LOCAL_EXECUTION_HOST_ID
   } = { externalConversations: [link], hostId: LOCAL_EXECUTION_HOST_ID }
   const store: ExternalConversationLinkStore = {
@@ -145,7 +145,7 @@ function thread(failedFirst = false) {
     },
     posts: () => readLinks(store, workspace)[0]?.mirrorPosts,
     simulateStableLinkRewrite: () => {
-      const [stable] = record.externalConversations as ExternalConversationLink[]
+      const [stable] = record.externalConversations
       const mirrorPosts = Object.fromEntries(
         Object.entries(stable!.mirrorPosts ?? {}).map(([key, { state, at, error }]) => [
           key,

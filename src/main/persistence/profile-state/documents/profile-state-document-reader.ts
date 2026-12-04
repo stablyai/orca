@@ -10,11 +10,16 @@ import {
   readProfileStateDocumentRow
 } from '../document-parts/profile-state-document-parts-reader'
 import {
+  hashProfileStatePayload,
   ProfileStateDocumentCorruptionError,
   type ProfileStateDocument,
   type ProfileStateParsedDocument,
   type ProfileStateValidatedDocument
 } from './profile-state-document-validation'
+import {
+  readProfileSlackMirrorWrites,
+  recoverProfileSlackMirrors
+} from './profile-state-slack-mirror'
 
 export type ReadProfileStateDocumentsOptions = {
   /** Reuse the surrounding snapshot's revision. */
@@ -59,7 +64,15 @@ export function readProfileStateDocuments(
     | ProfileStateValidatedDocument
   )[] = []
   for (const row of rows) {
-    const document = readProfileStateDocumentRow(db, row, options.representation === 'parsed')
+    const mirrorWrites =
+      options.representation !== 'validated' && isRecord(row) && row.domain === 'folderWorkspaces'
+        ? readProfileSlackMirrorWrites(db, row.revision)
+        : []
+    const document = readProfileStateDocumentRow(
+      db,
+      row,
+      options.representation === 'parsed' || mirrorWrites.length > 0
+    )
     assertProfileStateDocumentRevision(document.revision, profileRevision, document.domain)
     if (
       normalized !== undefined &&
@@ -74,10 +87,15 @@ export function readProfileStateDocuments(
     if (options.representation === 'validated') {
       continue
     }
+    const restored = recoverProfileSlackMirrors(mirrorWrites, document.value)
     if (options.representation === 'parsed') {
       const { payload: _payload, ...parsedDocument } = document
       documents.push({ ...parsedDocument, value: document.value })
     } else {
+      if (restored) {
+        document.payload = JSON.stringify(document.value)
+        document.contentHash = hashProfileStatePayload(document.payload)
+      }
       documents.push(document)
     }
   }

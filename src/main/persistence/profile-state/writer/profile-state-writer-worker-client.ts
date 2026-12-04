@@ -2,6 +2,7 @@ import type { ProfileStateDomainReplacement } from '../../loading-store/profile-
 import type { AutomationRunsPatchInput } from '../automation-runs/profile-state-automation-runs-model'
 import { serializeAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import type { ProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
+import type { ProfileSlackMirrorWrite } from '../documents/profile-state-slack-mirror'
 import { ProfileStateWriterConnection } from './profile-state-writer-connection'
 import './profile-state-writer-worker-path'
 import './profile-state-writer-errors'
@@ -93,6 +94,10 @@ export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection 
 
   assertCurrentRevision(): Promise<number> {
     return this.dispatch({ command: 'assert-revision' }).then((response) => response.revision)
+  }
+
+  writeSlackMirror(write: ProfileSlackMirrorWrite): Promise<void> {
+    return this.dispatch({ command: 'write-slack-mirror', write }).then(() => {})
   }
 
   writeJsonExport(targetPath: string): Promise<number> {

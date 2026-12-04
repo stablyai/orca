@@ -90,14 +90,15 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     if (this.stopping) {
       await this.stopping
     }
-    if (this.writer) {
-      return this.writer.abort()
-    }
+    await this.writer?.abort()
   }
 
   assertCurrentRevision(): Promise<void> {
     return this.run((writer) => writer.assertCurrentRevision()).then(() => {})
   }
+
+  writeSlackMirror: NonNullable<AsyncProfileStateAuthority['writeSlackMirror']> = (write) =>
+    this.run((writer) => writer.writeSlackMirror(write))
 
   writeSerializedDomains(
     ...args: Parameters<AsyncProfileStateAuthority['writeSerializedDomains']>

@@ -3,6 +3,7 @@ import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile
 import { isProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import { isRecord } from '../documents/profile-state-document-validation'
 import type { ProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
+import type { ProfileSlackMirrorWrite } from '../documents/profile-state-slack-mirror'
 
 export type ProfileStateWriterInitialization = {
   databasePath: string
@@ -35,6 +36,7 @@ export type ProfileStateWriterCommand =
       patches?: readonly ProfileStateDomainPatch[]
     }
   | { command: 'assert-revision' }
+  | { command: 'write-slack-mirror'; write: ProfileSlackMirrorWrite }
   /** Only a graceful shutdown refreshes the downgrade copy; maintenance and quarantine must not write. */
   | { command: 'close'; refreshLegacyDocuments?: boolean }
   | { command: 'export-json' | 'export-latest'; targetPath: string }
@@ -90,6 +92,19 @@ export function isProfileStateWriterRequest(value: unknown): value is ProfileSta
       return value.payload instanceof Uint8Array
     case 'assert-revision':
       return true
+    case 'write-slack-mirror':
+      return (
+        isRecord(value.write) &&
+        [
+          'folderId',
+          'externalId',
+          'sessionId',
+          'botId',
+          'firstKey',
+          'previousKey',
+          'payload'
+        ].every((key) => isRecord(value.write) && typeof value.write[key] === 'string')
+      )
     case 'close':
       return (
         value.refreshLegacyDocuments === undefined ||

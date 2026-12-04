@@ -16,6 +16,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
 import { ProjectGroupPersistenceOperations } from '../../tracking-repos/project-group-operations'
 import { FolderWorkspacePersistenceOperations } from '../../restoring-sessions/folder-workspace-operations'
+import { folderCreationGenerations } from '../../restoring-sessions/folder-workspace-index'
 import { ProjectHostPersistenceOperations } from '../../tracking-repos/project-host-operations'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
@@ -48,6 +49,7 @@ type ProjectCollectionOperationsRuntime = Pick<
   | 'projectHostOperations'
   | 'state'
   | 'stateWriteListeners'
+  | 'writeGeneration'
   | 'orcadTerminalRestoreHints'
 >
 
@@ -175,7 +177,12 @@ export class ProjectCollectionOperations {
   createFolderWorkspace(
     input: Parameters<FolderWorkspacePersistenceOperations['createFolderWorkspace']>[0]
   ): FolderWorkspace {
-    return getFolderWorkspaceOperations(this).createFolderWorkspace(input)
+    const folder = getFolderWorkspaceOperations(this).createFolderWorkspace(input)
+    folderCreationGenerations.set(
+      folder,
+      this[projectCollectionOperationsContext].runtime.writeGeneration
+    )
+    return folder
   }
 
   updateFolderWorkspace(

@@ -36,6 +36,10 @@ import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotati
 import { ensureProfileStateAuthorityMarker } from './database/profile-state-authority-marker'
 import type { ProfileStateWriterInitialization } from './writer/profile-state-writer-protocol'
 import { ProfileStateLegacyDocumentRefresh } from './document-parts/profile-state-legacy-document-refresh'
+import {
+  writeProfileSlackMirror,
+  type ProfileSlackMirrorWrite
+} from './documents/profile-state-slack-mirror'
 
 /** Reuse one writable handle; fenced domain commits preserve unchanged normalized rows. */
 export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
@@ -162,6 +166,10 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     if (this.observedRevision === undefined || actualRevision !== this.observedRevision) {
       throw new ProfileStateRevisionConflictError(this.observedRevision ?? 0, actualRevision)
     }
+  }
+
+  writeSlackMirror(write: ProfileSlackMirrorWrite): void {
+    writeProfileSlackMirror(this.openWritableDatabase().db, this.revision, write)
   }
 
   writeSerializedAutomationRuns(

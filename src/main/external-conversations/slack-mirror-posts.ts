@@ -40,7 +40,6 @@ export type SlackMirrorDeps = SlackMirrorLinkDeps & {
     sessionId: string,
     clientMessageId: string
   ) => Promise<AgentJournalMessageItem | null>
-  flush?: () => Promise<unknown>
   signal: AbortSignal
   random?: () => number
 }
@@ -244,7 +243,7 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
       return
     }
     try {
-      await this.deps.flush?.()
+      await this.flushMirror(sessionId, cloudId)
     } catch {
       return this.convergeSettled(sessionId, itemId, cloudId, UNREADABLE)
     }
@@ -263,7 +262,7 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
     let liveId = cloudId
     try {
       // A lost delete reply must retry the delete, then post under the visible message's ID.
-      await this.deps.flush?.()
+      await this.flushMirror(sessionId, cloudId)
       const removed = await slackMirrorCall(call, 'delete', body)
       if (!slackMirrorGone(removed)) {
         this.convergeSettled(sessionId, itemId, cloudId, removed)
@@ -292,7 +291,7 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
       const { clientMessageId: _old, replacePending: _replacing, edited: _edited, ...fresh } = post
       if (this.record(current, key, { ...fresh, state: 'posting', at: Date.now() })) {
         liveId = freshId
-        await this.deps.flush?.()
+        await this.flushMirror(sessionId, cloudId, freshId)
         await this.post(sessionId, key, freshId, words)
       }
     } catch {
