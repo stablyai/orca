@@ -11,11 +11,14 @@ vi.mock('sonner', () => ({ toast }))
 
 const initialState = useAppStore.getState()
 
-function setup(agentCopies: GlobalSettings['agentCopies']) {
+function setup(agentCopies: GlobalSettings['agentCopies'], saveFails = false) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the copy writes read only agentCopies and the base agent's slots.
   let settings = { agentCopies, agentCmdOverrides: { claude: 'claude-base' } } as GlobalSettings
   useAppStore.setState({ settings })
   const updateSettings = vi.fn(async (updates: Partial<GlobalSettings>) => {
+    if (saveFails) {
+      throw new Error('disk full')
+    }
     settings = { ...settings, ...updates }
     useAppStore.setState({ settings })
   })
@@ -139,5 +142,24 @@ describe('agent copy writes', () => {
       { id: 'claude.b', name: 'Edited', agent: 'claude' },
       expect.objectContaining({ id: 'claude.claude-copy', name: 'Claude copy' })
     ])
+  })
+
+  it('reports a Duplicate whose save fails once, without an unhandled rejection', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      const { result } = setup([], true)
+      await act(async () => {
+        result.current.duplicate({ id: 'claude', label: 'Claude' })
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
   })
 })

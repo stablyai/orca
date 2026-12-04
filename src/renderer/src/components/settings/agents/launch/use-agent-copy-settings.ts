@@ -164,17 +164,20 @@ export function useAgentCopySettings(local: LocalSettings | undefined) {
       // Set before the save lands, so the new card arrives open.
       setCreated(made.id)
       return [...copies, made]
-    }).then(() => {
-      const copy: AgentCopy | null = made
-      if (copy) {
-        toast.success(
-          t('settings.agents.copyCreated', 'Saved {{name}} as {{id}}.', {
-            name: copy.name,
-            id: copy.id
-          })
-        )
-      }
     })
+      .then(() => {
+        const copy: AgentCopy | null = made
+        if (copy) {
+          toast.success(
+            t('settings.agents.copyCreated', 'Saved {{name}} as {{id}}.', {
+              name: copy.name,
+              id: copy.id
+            })
+          )
+        }
+      })
+      // write already showed the save error; nothing awaits a Duplicate.
+      .catch(() => {})
   }
 
   return {
