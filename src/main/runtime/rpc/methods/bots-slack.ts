@@ -24,6 +24,7 @@ import {
   type BotSlackApp,
   type BotSlackLink
 } from '../../../../shared/bot-types'
+import { UNREADABLE_ANSWER } from '../../../connector-cloud/connector-cloud-request'
 import { CONNECT_ACCOUNT_CHANGED } from '../../../../shared/connectors/connector-cloud-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
@@ -104,7 +105,8 @@ async function setUpSlackApp(
   const { runtime } = context
   const cloud = runtime.getConnectorCloud()
   const accountChanged = { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
-  if (expectedAccountId !== undefined && cloud?.signedInAccount() !== expectedAccountId) {
+  const rejected = { ...UNREADABLE_ANSWER, ...accountChanged }
+  if (expectedAccountId !== undefined && cloud?.knownAccount() !== expectedAccountId) {
     return accountChanged
   }
   const setUp = async () => {
@@ -114,7 +116,13 @@ async function setUpSlackApp(
       return accountChanged
     }
     const result = await withHostCloudClient(context, (client) =>
-      client.setUpSlackApp(botId, teamId)
+      client.setUpSlackApp(
+        botId,
+        teamId,
+        expectedAccountId === undefined
+          ? undefined
+          : () => (cloud?.signedInAccount() === expectedAccountId ? undefined : rejected)
+      )
     )
     if (result.ok && (cloud?.signedInAccount() ?? null) !== account) {
       return accountChanged
@@ -125,7 +133,9 @@ async function setUpSlackApp(
     return result
   }
   // A bot with no connector yet is known to the cloud only once this host says hello.
-  return cloud ? cloud.withConnection(setUp) : setUp()
+  return cloud
+    ? cloud.withConnection(setUp, { temporary: expectedAccountId !== undefined })
+    : setUp()
 }
 
 // `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts).

@@ -99,3 +99,37 @@ it('offers all desktop workspaces using an account read sent after Slack setup s
     await initialSlackSetupStep(bot, { state: 'not_created' }, undefined, undefined, undefined)
   ).toMatchObject({ kind: 'token' })
 })
+
+it.each(['local auth', 'pending host read'] as const)(
+  'starts no account read after setup closes during %s',
+  async (closeDuring) => {
+    publishBots([{ ...localBot, slack: { appId: 'A1', teamId: 'T1' } }])
+    useAppStore.setState({ orcaProfileAuthStatus: desktopAuth })
+    const own = Promise.withResolvers<OrcaProfileAuthStatus>()
+    const old = Promise.withResolvers<OrcaAccountServerStatus>()
+    const rpc = vi.mocked(callRuntimeRpc).mockReturnValue(old.promise)
+    vi.stubGlobal('api', { orcaProfiles: { authStatus: () => own.promise } })
+    const earlier =
+      closeDuring === 'pending host read' ? refreshBotHostOrcaAccount(bot.hostId) : null
+    const setup = new AbortController()
+    const step = initialSlackSetupStep(
+      bot,
+      { state: 'not_created' },
+      undefined,
+      undefined,
+      undefined,
+      setup.signal
+    )
+    if (earlier) {
+      own.resolve(desktopAuth)
+      await own.promise
+    }
+    setup.abort()
+    own.resolve(desktopAuth)
+    old.resolve(signedIn)
+    await earlier
+
+    expect(await step).toMatchObject({ kind: 'token' })
+    expect(rpc).toHaveBeenCalledTimes(earlier ? 1 : 0)
+  }
+)

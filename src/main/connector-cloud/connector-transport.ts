@@ -1,6 +1,8 @@
 import type { z } from 'zod'
 import {
   requestConnector,
+  UNREADABLE_ANSWER,
+  type ConnectorFailure,
   type ConnectorRequest,
   type ConnectorResult
 } from './connector-cloud-request'
@@ -37,6 +39,8 @@ export type ConnectorCallObserver = {
 
 export type ConnectorCallOptions = Pick<ConnectorRequest, 'method' | 'timeoutMs' | 'signal'> & {
   requests?: ConnectorCallObserver | undefined
+  /** The caller's authority to send, checked again after each token wait. */
+  beforeSend?: () => ConnectorFailure | undefined
 }
 
 /** Calls to the connector with a connector token, the way the relay is reached with relay tokens. */
@@ -64,6 +68,9 @@ export class ConnectorAccountTransport {
     requests?.callStarted()
     try {
       const sent = this.outbound ? await this.outbound(path, body) : body
+      if (options.signal?.aborted) {
+        return UNREADABLE_ANSWER
+      }
       const token = await this.ensure()
       if (!token.ok) {
         requests?.noRequest('token')
@@ -72,6 +79,10 @@ export class ConnectorAccountTransport {
       const result = await this.send(token.value, path, sent, schema, options, false)
       if (result.ok || result.status !== 401) {
         return result
+      }
+      const revoked = options.signal?.aborted ? UNREADABLE_ANSWER : options.beforeSend?.()
+      if (revoked) {
+        return revoked
       }
       // Drop only the refused token; a concurrent call may already hold its replacement.
       if (this.token === token.value) {
@@ -93,9 +104,13 @@ export class ConnectorAccountTransport {
     path: string,
     body: unknown,
     schema: TSchema,
-    { requests, ...options }: ConnectorCallOptions,
+    { requests, beforeSend, ...options }: ConnectorCallOptions,
     renewal: boolean
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
+    const revoked = options.signal?.aborted ? UNREADABLE_ANSWER : beforeSend?.()
+    if (revoked) {
+      return revoked
+    }
     const url = `${this.origin}${path}`
     // Counted here: requestConnector makes exactly one fetch.
     requests?.requestStarted(renewal)

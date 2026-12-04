@@ -164,16 +164,7 @@ export async function registerCoreHandlers(
     registerRuntimeHandlers(runtime)
     const hostsReady = registerRuntimeHostHandlers(
       store,
-      () => {
-        const knownAccount = runtime.getConnectorCloud()?.knownAccount()
-        if (!knownAccount) {
-          return null
-        }
-        const auth = orcaAccount.getAuthStatus()
-        return auth.state === 'connected' && auth.cloud?.userId === knownAccount
-          ? knownAccount
-          : null
-      },
+      () => runtime.getConnectorCloud()?.knownAccount() ?? null,
       lifecycleOptions.hostInitialization
     )
     if (process.platform === 'win32' || canCreateWslHostService()) {

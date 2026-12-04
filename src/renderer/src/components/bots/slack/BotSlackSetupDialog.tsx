@@ -71,7 +71,7 @@ function BotSlackSetupFlow({
   const t = useTranslate()
   const hostName = useBotHostLabel(bot.hostId)
   const setup = useBotSlackSetup(bot, teamId, aside.stepAside)
-  const { step, view, retry, setUp, handOff, submitToken, pasteToken } = setup
+  const { step, view, retry, setUp, handOff, submitToken, pasteToken, desktopTeamNames } = setup
   const { approve, openNewLink, copyLink } = setup
   const offer = useSlackHandOffOffer(bot, step)
   const outage = useResumeWhenHostReturns(step, useBotHostOutage(bot.hostId), retry)
@@ -176,11 +176,10 @@ function BotSlackSetupFlow({
             workspaces={step.teamIds.map((pickTeamId) => ({
               key: pickTeamId,
               icon: <SlackIcon />,
-              label: (
-                <SlackTeamName
-                  hostId={step.sharedAccountId ? LOCAL_EXECUTION_HOST_ID : bot.hostId}
-                  teamId={pickTeamId}
-                />
+              label: step.sharedAccountId ? (
+                (desktopTeamNames.get(pickTeamId) ?? pickTeamId)
+              ) : (
+                <SlackTeamName hostId={bot.hostId} teamId={pickTeamId} />
               ),
               onPick: () => void setUp(pickTeamId, step.sharedAccountId)
             }))}

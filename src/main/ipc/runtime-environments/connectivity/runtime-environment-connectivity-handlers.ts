@@ -59,7 +59,6 @@ import {
   isHostSpawnFencedForWslMoveUndo,
   wslMoveUndoSpawnFencedResponse
 } from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-spawn-fence'
-import { registerPassiveRuntimeEnvironmentStatusHandler } from './runtime-environment-passive-status-handler'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
 export function registerRuntimeEnvironmentConnectivityHandlers({
@@ -151,7 +150,6 @@ export function registerRuntimeEnvironmentPassiveHandlers(
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
   settingsReader?: RemoteServerPolicySettingsReader
 ): void {
-  registerPassiveRuntimeEnvironmentStatusHandler(getUserDataPath)
   registerPassiveCallHandler(
     getUserDataPath,
     readDesktopConnectorAccount,

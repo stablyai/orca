@@ -4,11 +4,12 @@ import { readHostBots } from '@/lib/bot-catalog'
 import { otherSlackTeams } from '../../../../../shared/bots/bot-slack-setup-teams'
 import {
   slackTeamState,
+  type BotSlackResult,
   type ConnectorBotSlackStateResponse
 } from '../../../../../shared/connector-bot-slack-contract'
 import type { SlackInstallLink } from './slack-install-link'
 import { openedKey, openedSlackPages } from './slack-opened-pages'
-import { setupTeams } from './slack-setup-teams'
+import { setupTeams, slackAppMadeIn } from './slack-setup-teams'
 
 export type BotSlackSetupStep =
   | { kind: 'checking' }
@@ -69,7 +70,8 @@ export async function initialSlackSetupStep(
   state: ConnectorBotSlackStateResponse,
   teamId: string | undefined,
   resume: string | undefined,
-  handOff: boolean | undefined
+  handOff: boolean | undefined,
+  signal?: AbortSignal
 ): Promise<BotSlackSetupStep> {
   // Add a connector on a bot already in Slack means another workspace.
   if (resume === undefined && teamId === undefined && botSlackApps(bot).length > 0) {
@@ -102,7 +104,7 @@ export async function initialSlackSetupStep(
     case 'grant_expired':
       return { kind: 'token', reconnect: true, error: null, teamId: slack.teamId }
     case 'not_created': {
-      const { teamIds, sharedAccountId } = await setupTeams(bot, target)
+      const { teamIds, sharedAccountId } = await setupTeams(bot, target, signal)
       if (teamIds.length > 1) {
         return { kind: 'pick', teamIds, sharedAccountId }
       }
@@ -111,4 +113,24 @@ export async function initialSlackSetupStep(
         : { kind: 'token', reconnect: false, error: null }
     }
   }
+}
+
+export function refusedSlackSetupStep(
+  bot: Bot,
+  teamId: string,
+  sharedAccountId: string | undefined,
+  result: Extract<BotSlackResult<unknown>, { ok: false }>
+): BotSlackSetupStep {
+  if (result.error !== 'grant_expired') {
+    return {
+      kind: 'failed',
+      code: result.error,
+      // Rediscover a desktop workspace after a failure so it cannot become an unguarded retry.
+      teamId: sharedAccountId ? undefined : teamId,
+      detail: result.detail
+    }
+  }
+  // Other bots' workspaces may have no token saved under this account.
+  const unsure = slackAppMadeIn(bot, teamId) ? {} : { unsure: true as const }
+  return { kind: 'token', reconnect: true, error: null, teamId, ...unsure }
 }

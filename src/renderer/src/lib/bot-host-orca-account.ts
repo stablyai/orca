@@ -33,7 +33,7 @@ type HostEntry = {
   status: OrcaAccountServerStatus | null
   // A read has finished, so a null status means unknown rather than not read yet.
   settled: boolean
-  reading: Promise<void> | null
+  reading: Promise<boolean> | null
   signIn: BotHostSignInView
   // The flow this window started; a newer start or a cancel replaces it.
   flowId: string | null
@@ -71,29 +71,43 @@ function subscribe(listener: () => void): () => void {
 /** Reads the host's sign-in again; an older Orca without `orcaAccount.status` reads as unknown. */
 export function refreshBotHostOrcaAccount(
   hostId: ExecutionHostId,
-  { fresh = false }: { fresh?: boolean } = {}
+  { fresh = false, signal }: { fresh?: boolean; signal?: AbortSignal } = {}
 ): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.resolve()
+  }
   const entry = entryOf(hostId)
   if (entry.reading) {
-    return fresh ? entry.reading.then(() => refreshBotHostOrcaAccount(hostId)) : entry.reading
+    return entry.reading.then((completed) =>
+      fresh || !completed ? refreshBotHostOrcaAccount(hostId, { signal }) : undefined
+    )
   }
   // A read sent before the host came back answers for a host that may have changed: dropped.
   const generation = botHostGeneration(hostId)
   const current = (): boolean => botHostGeneration(hostId) === generation
-  const reading: Promise<void> = callRuntimeRpc<OrcaAccountServerStatus>(
+  const reading = callRuntimeRpc<OrcaAccountServerStatus>(
     botHostTarget(hostId),
-    'orcaAccount.status'
+    'orcaAccount.status',
+    undefined,
+    { admissionSignal: signal }
   )
     .then(
       (status) => {
         if (current()) {
           entry.status = status
+          entry.settled = true
         }
+        return true
       },
       () => {
+        if (signal?.aborted) {
+          return false
+        }
         if (current()) {
           entry.status = null
+          entry.settled = true
         }
+        return true
       }
     )
     .finally(() => {
@@ -101,13 +115,12 @@ export function refreshBotHostOrcaAccount(
         return
       }
       entry.reading = null
-      entry.settled = true
       notify()
     })
   entry.reading = reading
   // A view that must not act on the last read waits for this one.
   notify()
-  return entry.reading
+  return reading.then(() => undefined)
 }
 
 // Back from away: its last read is unproven until one sent since lands, and one still out is dropped.
@@ -155,8 +168,11 @@ function isSameAccount(account: OrcaAccountServerStatus | null, ownEmail: string
 }
 
 /** The account both computers just reported. Older hosts do not report a user ID. */
-export async function readSharedBotHostAccount(hostId: ExecutionHostId): Promise<string | null> {
-  if (hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()) {
+export async function readSharedBotHostAccount(
+  hostId: ExecutionHostId,
+  signal?: AbortSignal
+): Promise<string | null> {
+  if (signal?.aborted || hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()) {
     return null
   }
   const generation = botHostGeneration(hostId)
@@ -166,10 +182,11 @@ export async function readSharedBotHostAccount(hostId: ExecutionHostId): Promise
     return null
   }
   const userId = own.cloud.userId
-  await refreshBotHostOrcaAccount(hostId, { fresh: true })
+  await refreshBotHostOrcaAccount(hostId, { fresh: true, signal })
   const after = useAppStore.getState().orcaProfileAuthStatus
   const host = hosts.get(hostId)?.status
-  return generation === botHostGeneration(hostId) &&
+  return !signal?.aborted &&
+    generation === botHostGeneration(hostId) &&
     host?.state === 'signed-in' &&
     host.userId === userId &&
     (before === after ||
