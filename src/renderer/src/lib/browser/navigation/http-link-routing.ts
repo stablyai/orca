@@ -270,12 +270,7 @@ function executeHttpLink(
           linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
           ...(background ? { focusOnCreate: false, selectWorktree: false } : {})
         })
-        settleHttpLinkBrowserOpen(
-          opening,
-          reveal,
-          onBrowserOpenComplete ? background : false,
-          onBrowserOpenComplete
-        )
+        settleHttpLinkBrowserOpen(opening, reveal, background, onBrowserOpenComplete)
         return
       }
       const activate = !background && reveal.canReveal()
