@@ -69,6 +69,7 @@ export type BotItemWaitingQuestion = BotItemWaitingLine & { asker: string }
 export function MobileBotItemCommentBox({
   client,
   hostId,
+  hostKey,
   bot,
   item,
   online,
@@ -82,6 +83,7 @@ export function MobileBotItemCommentBox({
 }: {
   client: RpcClient | null
   hostId: string
+  hostKey: string
   /** The item's bot: its folder's files list at `@` and its skills at `/`, as in its chat. */
   bot: { folderWorkspaceId: string; agent: string }
   item: BotItem
@@ -109,12 +111,11 @@ export function MobileBotItemCommentBox({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
-  const key = botItemCommentDraftKey(hostId, item.uid)
+  const key = botItemCommentDraftKey(hostKey, item.uid)
   const [text, setTextState] = useState(() => drafts.get(key) ?? '')
   const quote = question && !replyMark.hidden ? question : null
   const [error, setError] = useState<string | null>(null)
   const cancelRef = useRef<HostInstance>(null)
-  const { uid } = item
   const [compactMeasure, setCompactMeasure] = useState(ZERO_COMPACT_TEXT_MEASUREMENT)
   const setText = useCallback(
     (next: string) => {
@@ -175,7 +176,7 @@ export function MobileBotItemCommentBox({
     focusField: () => input.current?.focus()
   })
   const placeCaret = menu.placeCaret
-  const scope = `bot-item-comment:${uid}`
+  const scope = `bot-item-comment:${item.uid}`
   const { fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
@@ -185,7 +186,7 @@ export function MobileBotItemCommentBox({
   })
   const photos = useBotDraftImages({
     client,
-    draftKey: uid,
+    draftKey: key,
     sessionId: attachTo,
     editText: (change) => (shownDrafts.get(key) ?? setText)(change(drafts.get(key) ?? '')),
     showToast
