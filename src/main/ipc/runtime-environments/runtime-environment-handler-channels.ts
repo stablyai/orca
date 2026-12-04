@@ -22,6 +22,7 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:call',
   'runtimeEnvironments:subscribe',
   'runtimeEnvironments:unsubscribe',
+  'runtimeEnvironments:sendSubscriptionBinary',
   'runtimeEnvironments:linkSshAccess',
   'runtimeEnvironments:unlinkSshAccess',
   'runtimeEnvironments:deployOrcad',

@@ -42,6 +42,7 @@ type AutomationCatalog = ReturnType<typeof useAutomationCatalog>
 
 /** One desktop's automations and recent runs; managing them happens on the Automations page. */
 export function MobileHomeAutomationsTab(props: {
+  active?: boolean
   hosts: readonly HostProfile[]
   connectedHosts: readonly HostProfile[]
   hostStates: Record<string, ConnectionState>
@@ -86,6 +87,7 @@ export function MobileHomeAutomationsTab(props: {
           {host ? (
             <HostAutomations
               key={host.id}
+              active={props.active !== false}
               host={host}
               state={props.hostStates[host.id]}
               onOpen={() => props.onOpenAutomations(host.id)}
@@ -107,6 +109,7 @@ export function MobileHomeAutomationsTab(props: {
 }
 
 function HostAutomations(props: {
+  active: boolean
   host: HostProfile
   state: ConnectionState | undefined
   onOpen: () => void
@@ -116,11 +119,16 @@ function HostAutomations(props: {
   const desktop = useHostDisplay(props.host).title
   const { client } = useHostClient(props.host.id)
   const catalog = useAutomationCatalog(props.host.id, client)
-  const history = useAutomationRuns(client, null, catalog.revision, catalog.connected)
+  const history = useAutomationRuns(
+    client,
+    null,
+    catalog.revision,
+    catalog.connected && props.active
+  )
   const enabled = useOptimisticEnabled(catalog)
   const reducedMotion = useReduceMotion()
-  const now = useNow(60_000)
-  const projectName = useAutomationProjectNames(props.host.id, client, true)
+  const now = useNow(60_000, props.active)
+  const projectName = useAutomationProjectNames(props.host.id, client, true, props.active)
   const emptyTitle = t('home.automationsTab.emptyTitle', 'Schedule agent work')
 
   if (!catalog.loaded) {

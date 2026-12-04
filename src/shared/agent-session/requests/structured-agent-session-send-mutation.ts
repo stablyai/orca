@@ -9,6 +9,7 @@ import {
   MAX_SKILL_REFS,
   type SendBody
 } from '../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import type { StructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentSessionPayloadFingerprint } from '../lifecycle/operations/structured-agent-session-mutation'
 
 /** Control fields affect the operation fingerprint, never the body hash used for provider echoes. */
@@ -16,7 +17,18 @@ export type StructuredAgentSessionSendControl = {
   delivery?: 'queue-if-active'
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
+  /** Harness the client's options/selection were composed for; mismatch drops stale options after a switch. */
+  optionsAgent?: StructuredAgentId
+  /** A cross-agent composer choice belongs to this send, not the chat's live selection. */
+  targetSelection?: StructuredAgentSessionTargetSelection
   usageLimitContinuationOfTurnItemId?: string
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
+}
+
+export type StructuredAgentSessionTargetSelection = {
+  agent: StructuredAgentId
+  options?: Readonly<Record<string, string>>
+  permissionMode?: string
 }
 
 export type StructuredAgentSessionSendMutation = StructuredAgentSessionSendControl & {
@@ -31,9 +43,12 @@ export function agentSessionSendControlFields(
     ...(send.delivery ? { delivery: send.delivery } : {}),
     ...(send.options ? { options: send.options } : {}),
     ...(send.selection !== undefined ? { selection: send.selection } : {}),
+    ...(send.optionsAgent ? { optionsAgent: send.optionsAgent } : {}),
+    ...(send.targetSelection ? { targetSelection: send.targetSelection } : {}),
     ...(send.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: send.usageLimitContinuationOfTurnItemId }
-      : {})
+      : {}),
+    ...(send.usageLimitContinuation ? { usageLimitContinuation: send.usageLimitContinuation } : {})
   }
 }
 
@@ -112,6 +127,12 @@ export type StructuredAgentSessionAttachment = {
 
 export class SkillRefLimitError extends Error {}
 
+/** The words a send stores: its text without trailing whitespace. Reading the message back (Rewind,
+ *  a queued edit) gives exactly this. */
+export function structuredAgentSessionStoredText(text: string): string {
+  return text.trimEnd()
+}
+
 /** Text then images, retaining only picked skills still mentioned by $name. */
 export function structuredAgentSessionSendBody(
   text: string,
@@ -126,7 +147,9 @@ export function structuredAgentSessionSendBody(
     kind: 'message',
     role: 'user',
     blocks: [
-      ...(text.trim().length > 0 ? [{ type: 'text' as const, text: text.trimEnd() }] : []),
+      ...(text.trim().length > 0
+        ? [{ type: 'text' as const, text: structuredAgentSessionStoredText(text) }]
+        : []),
       ...attachments.map((attachment) => ({ type: 'image-ref' as const, path: attachment.path }))
     ],
     ...(picked.length > 0 ? { skills: picked } : {})

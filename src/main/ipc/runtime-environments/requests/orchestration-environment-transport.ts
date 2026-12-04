@@ -8,6 +8,7 @@ import {
   pairedOrchestrationPeers,
   type OrchestrationEnvironmentTransport
 } from '../../../runtime/orchestration/federation/environment-transport'
+import { onRuntimeEnvironmentRemoved } from '../catalog/runtime-environment-removal-hooks'
 
 /** Dials this host's paired servers for cross-server orchestration; host-free, so desktop and orcad share it. */
 export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironmentTransport {
@@ -33,6 +34,7 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
       (await listEnvironments(registryRoot())).some(
         (environment) => environment.id === environmentId
       ),
+    onEnvironmentRemoved: onRuntimeEnvironmentRemoved,
     // Loaded on first dial: the routing graph is large and most hosts never place remote workers.
     call: async (selector, method, params, timeoutMs, envelope, expectedPairingRevision, send) => {
       if (send?.readyOnly) {
@@ -65,6 +67,8 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
           ...(send.expectedRuntimeId === undefined
             ? {}
             : { expectedEnvironmentRuntimeId: send.expectedRuntimeId }),
+          ...(send.observeOnly ? { observeOnly: true } : {}),
+          ...(send.signal ? { signal: send.signal } : {}),
           ...(send.readyOnly
             ? { background: true, preparation: { wslStart: 'never' as const, background: true } }
             : {})

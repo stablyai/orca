@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "在 {{device}} 上開啟",
-      "openOn": "在其他電腦上開啟",
+      "openOnNamed": "正在 {{device}} 上顯示",
+      "openOn": "正在另一台電腦上顯示",
       "offlineNamed": "{{device}} 已離線",
       "offline": "顯示此頁面的電腦已離線"
     },
@@ -333,26 +333,26 @@
       "ask": {
         "camera": "使用相機",
         "microphone": "使用麥克風",
-        "location": "取得位置資訊",
+        "location": "取得電腦的位置資訊",
         "notifications": "顯示通知",
         "clipboard": "查看複製到剪貼簿的文字和圖片",
-        "midi": "使用 MIDI 裝置",
-        "windowManagement": "管理所有顯示器上的視窗",
-        "idleDetection": "得知你何時正在使用此裝置",
-        "localNetwork": "存取此裝置上的應用程式及區域網路上的裝置"
+        "midi": "使用已連接的 MIDI 裝置",
+        "windowManagement": "管理所有已連接顯示器上的視窗",
+        "idleDetection": "偵測何時有人正在使用電腦",
+        "localNetwork": "存取電腦上的應用程式及其區域網路上的裝置"
       },
-      "fileTitle": "此檔案要求執行以下操作",
-      "permissionTitle": "{{site}} 要求執行以下操作",
+      "fileTitle": "下列權限在執行頁面的電腦上生效，適用於此瀏覽器中的所有本機檔案",
+      "permissionTitle": "{{site}} 要求在執行此頁面的電腦上進行下列操作",
       "block": "封鎖",
       "allow": "允許",
       "signInTitle": "登入",
       "signInDescription": "{{origin}} 要求輸入使用者名稱和密碼。",
-      "signInInsecure": "與此網站的連線並非私人連線。",
+      "signInInsecure": "執行此頁面的電腦與此網站之間的連線未加密。",
       "signInRetry": "使用者名稱或密碼不正確。",
       "signIn": "登入",
-      "openLinkTitle": "要開啟此 {{scheme}} 連結嗎？",
-      "openLinkDescription": "{{origin}} 要求開啟另一個應用程式。",
-      "openLinkAnonymous": "瀏覽器中的網頁要求開啟另一個應用程式。",
+      "openLinkTitle": "要在此裝置上開啟這個 {{scheme}} 連結嗎？",
+      "openLinkDescription": "{{origin}} 想在此裝置上開啟另一個應用程式。",
+      "openLinkAnonymous": "瀏覽器中的網頁想在此裝置上開啟另一個應用程式。",
       "openLink": "開啟連結",
       "username": "使用者名稱",
       "password": "密碼"
@@ -572,9 +572,7 @@
       "pausedState": "已暫停",
       "queuedState": "已排隊",
       "resume": "繼續",
-      "resumeSending": "繼續傳送排隊的訊息",
-      "foldedNextFrom": "{{summary}}，下一則來自 {{sender}}：{{message}}",
-      "foldedNext": "{{summary}}，下一則：{{message}}"
+      "resumeSending": "繼續傳送排隊的訊息"
     },
     "offlineQueue": {
       "failed": "無法傳送 — 點按「傳送」重試",
@@ -2425,7 +2423,17 @@
       "openFailed": "無法開啟此 PDF",
       "opening": "正在開啟 PDF…",
       "updateRequired": "請更新 Orca Mobile 以開啟 PDF",
-      "needsNewerOrca": "開啟 PDF 需要更新的版本。"
+      "needsNewerOrca": "開啟 PDF 需要更新的版本。",
+      "noViewer": "此手機上沒有可開啟 PDF 的 App"
+    },
+    "documentPreview": {
+      "openFailed": "無法開啟此文件",
+      "updateRequired": "請更新 Orca Mobile 以開啟 Office 文件",
+      "opening": "正在開啟文件…",
+      "open": "開啟文件",
+      "needsNewerOrca": "開啟 Office 文件需要更新的版本。",
+      "noViewer": "此手機上沒有可開啟此文件的 App",
+      "tooLarge": "大於 256 MB 的檔案無法在手機上開啟"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的編輯後，已在電腦上變更",
@@ -2613,6 +2621,7 @@
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
       "upToDate": "已是最新",
+      "alreadyCurrent": "Orca 已是最新版本",
       "updateComputerFirst": "請先更新 {{computer}}"
     },
     "updateNotice": {
@@ -3293,8 +3302,7 @@
       "workflow": "背景工作流程"
     },
     "browserTabActionSheet": {
-      "hardReload": "強制重新載入",
-      "title": "瀏覽器"
+      "hardReload": "強制重新載入"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "關閉其他分頁"
@@ -3520,8 +3528,7 @@
       "sourceControl": "原始碼控制",
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
-      "items": "項目",
-      "textSize": "文字大小"
+      "items": "項目"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史紀錄",
@@ -3602,6 +3609,8 @@
       "you": "你",
       "sendAgainHint": "再次傳送此訊息",
       "steerHint": "提交且不中斷模型",
+      "interrupt": "中斷並傳送",
+      "interruptHint": "停止代理程式目前的回合，並立即傳送這則訊息",
       "sendNow": "立即傳送"
     },
     "queuedMessageComposer": {
@@ -3687,8 +3696,6 @@
       "discard": "放棄",
       "discardChanges": "放棄變更",
       "discardMessage": "要以電腦上的最新檔案取代手機草稿嗎？",
-      "file": "檔案",
-      "markdown": "Markdown",
       "markdownNote": "Markdown 筆記",
       "newTab": "新分頁",
       "notesCopied": "已複製備註",
@@ -3709,7 +3716,10 @@
       "terminalName": "終端機名稱",
       "allowAutoClose": "允許自動關閉",
       "agents": "代理程式",
-      "renameTerminalFailed": "無法重新命名終端機。{{reason}}"
+      "renameTerminalFailed": "無法重新命名終端機。{{reason}}",
+      "renameChat": "重新命名聊天",
+      "chatName": "聊天名稱",
+      "renameChatFailed": "無法重新命名聊天。{{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "此工作區主機上未偵測到已啟用的 AI 代理程式。",
@@ -3762,7 +3772,8 @@
     },
     "useCloseActions": {
       "closeFailed": "無法關閉分頁。請再試一次。",
-      "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。"
+      "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。",
+      "chatNameEmpty": "聊天名稱不可空白"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "瀏覽器命令執行失敗",
@@ -3800,6 +3811,7 @@
       "openFailed": "無法在工作階段中開啟"
     },
     "useDiffReviewSendActions": {
+      "sending": "正在傳送…",
       "copyFailed": "無法複製審查備註",
       "inputLocked": "終端機輸入已鎖定",
       "loadSessionsFailed": "無法載入代理程式工作階段",
@@ -3818,7 +3830,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "無法複製",
-      "copyPathFailed": "無法複製路徑",
       "markdownTitle": "Markdown",
       "pathCopied": "已複製路徑",
       "saveFailed": "儲存失敗",
@@ -4107,11 +4118,6 @@
       "closeTab": "關閉分頁"
     },
     "tabRows": {
-      "browser": "瀏覽器",
-      "markdown": "Markdown 筆記",
-      "file": "檔案",
-      "chat": "聊天",
-      "terminal": "終端機",
       "asks": "提問",
       "allowTool": "要允許 {{tool}} 嗎？"
     },
@@ -4132,14 +4138,6 @@
       "actionsHint": "顯示此分頁的操作",
       "hint": "顯示所有分頁",
       "needYou_other": "{{count}} 個需要你"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字設定",
-      "terminalTitle": "終端機文字",
-      "pointsAndColumns": "{{points}} · {{count}} 欄",
-      "moreTerminal": "更多終端機設定"
     },
     "terminalChatContinuation": {
       "busy": "另一個聊天或終端機正在開啟。請稍候再試。",
@@ -5847,7 +5845,8 @@
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理未在 {{seconds}} 秒內啟動。",
       "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒內接收此執行。",
-      "terminalDidNotStart": "代理的終端機未在 {{seconds}} 秒內啟動。"
+      "terminalDidNotStart": "代理的終端機未在 {{seconds}} 秒內啟動。",
+      "runCancelled": "在 Orca 確認其完成之前已取消。"
     },
     "botTarget": {
       "fieldLabel": "機器人或專案",
@@ -6049,7 +6048,9 @@
           "kimiCredentialsMissingToken": "Kimi 憑證檔案缺少存取權杖",
           "kimiQuotaWindowsMissing": "Kimi 用量回應未包含配額週期",
           "wslKimiHomeUnavailable": "無法取得 {{distro}} 的 WSL Kimi 主目錄",
-          "kimiSessionExpired": "Kimi 工作階段已過期。請執行 kimi（執行位置：{{where}}），然後重新讀取用量。",
+          "kimiSessionExpiredLocal": "Kimi 工作階段已過期。請在執行 Orca 的電腦上執行 kimi，然後重新讀取用量。",
+          "kimiSessionExpiredWsl": "Kimi 工作階段已過期。請在 WSL（{{distro}}）中執行 kimi，然後重新讀取用量。",
+          "kimiSessionExpiredWslDefault": "Kimi 工作階段已過期。請在預設 WSL 發行版中執行 kimi，然後重新讀取用量。",
           "kimiUsageUnauthorizedHttp": "Kimi 用量請求未獲授權（HTTP {{status}}）",
           "kimiUsageFailedHttp": "Kimi 用量請求失敗（HTTP {{status}}）",
           "grokNotSignedIn": "尚未登入 Grok：請執行 grok login",
@@ -6085,6 +6086,7 @@
           "kimiCredentialsUnreadable": "無法讀取 Kimi 憑證",
           "kimiUsageRequestFailed": "Kimi 用量請求失敗",
           "grokUsageRequestFailed": "Grok 用量請求失敗",
+          "grokBuild2UsageUnsupported": "使用 Grok Build 2.0 登入時，目前尚無法查看 Grok 用量",
           "rpcTimeout": "RPC 逾時",
           "rpcFailed": "RPC 失敗",
           "signInWithChatgpt": "使用 ChatGPT 登入",
@@ -6485,11 +6487,11 @@
       "never": "尚未",
       "tidying": "整理中…",
       "now": "立即整理",
-      "merged": "已合併 {{count}} 行重複內容",
+      "merged_other": "已合併 {{count}} 行重複內容",
       "replaced": "已標記為被取代：{{fact}}",
-      "filed": "已將 {{count}} 行歸入 memory/{{topic}}.md",
-      "moved": "已將 {{count}} 行舊內容移至封存",
-      "readChats": "讀取了 {{count}} 則聊天",
+      "filed_other": "已將 {{count}} 行歸入 memory/{{topic}}.md",
+      "moved_other": "已將 {{count}} 行舊內容移至封存",
+      "readChats_other": "讀取了 {{count}} 則聊天",
       "took": "耗時 {{value}} 分鐘",
       "learned": "從聊天中學到的",
       "tidied": "已整理",
@@ -6671,7 +6673,8 @@
         "showMore": "顯示更多",
         "placeOf": "第 {{index}} 個，共 {{total}} 個",
         "previous": "上一個項目",
-        "next": "下一個項目"
+        "next": "下一個項目",
+        "numberLabel": "項目 {{number}}"
       },
       "readFailedShort": "無法載入項目。",
       "lastRead": "目前顯示上次讀取的項目。",
@@ -6774,7 +6777,11 @@
       "connectorFix": "登入或修正",
       "questions": "{{count}} 個問題",
       "signInApps": "登入 {{count}} 個應用程式",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "已傳送「{{answer}}」",
+      "answer": "回答…",
+      "changed": "你的回答送出前內容已變更。請再確認一次。",
+      "alreadySent": "已經送出了。"
     },
     "chat": {
       "nothingToReport": "沒有需要回報的內容",
@@ -8296,6 +8303,7 @@
     "headerValue": "值",
     "removeHeader": "移除標頭",
     "headers": "標頭",
+    "reenterHeader": "重新輸入標頭",
     "headerEmpty": "空白",
     "addHeader": "新增標頭",
     "addButton": "新增",
@@ -8314,6 +8322,7 @@
     "fromPlugins": "來自外掛",
     "inYourAgents": "在你的代理程式中",
     "needsSignIn": "需要登入",
+    "unreadableHttp": "無法讀取已儲存的登入資料或金鑰。請重新登入，或在下方重新輸入標頭。",
     "signIn": "登入",
     "projectsOnly": "僅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
@@ -8386,6 +8395,8 @@
     "cloningName": "正在複製 {{name}}",
     "cloneRepository": "複製儲存庫",
     "clone": "複製",
+    "cancelClone": "取消複製",
+    "cancelCloneUnconfirmed": "無法確認是否已取消。複製可能仍在進行。",
     "cloningElapsed": "正在複製… {{elapsed}}",
     "repositoryUrl": "儲存庫 URL",
     "name": "名稱",

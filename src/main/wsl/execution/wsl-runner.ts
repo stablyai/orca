@@ -137,6 +137,29 @@ function buildGuestArgv(
   return withGuestCwd(spec.cwd, argv)
 }
 
+async function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | null> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return null
+  }
+  let onAbort: (() => void) | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<null>((resolve) => {
+        onAbort = () => resolve(null)
+        signal.addEventListener('abort', onAbort, { once: true })
+      })
+    ])
+  } finally {
+    if (onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
+  }
+}
+
 /** Missing preferred login PATH is nonfatal: use distro defaults and return environmentResolved=false. */
 export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (spec.program !== undefined) {
@@ -145,9 +168,19 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (spec.cwd) {
     assertGuestPath(spec.cwd)
   }
+  const wantsEnvironment = spec.loginPath === 'preferred'
+  if (spec.signal?.aborted) {
+    return {
+      environmentResolved: !wantsEnvironment,
+      code: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      outputTruncated: false
+    }
+  }
   const deadline = Date.now() + (spec.timeoutMs ?? DEFAULT_WSL_TIMEOUT_MS)
 
-  const wantsEnvironment = spec.loginPath === 'preferred'
   if (wantsEnvironment) {
     await spec.beforeSpawn?.()
   }
@@ -155,8 +188,18 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   const remainingForProbe = deadline - Date.now()
   const probeBudgetMs = Math.max(1, Math.min(4_000, Math.floor(remainingForProbe / 2)))
   const environment = wantsEnvironment
-    ? await getWslGuestEnvironment(spec.distro, probeBudgetMs)
+    ? await raceWithAbort(getWslGuestEnvironment(spec.distro, probeBudgetMs), spec.signal)
     : null
+  if (spec.signal?.aborted) {
+    return {
+      environmentResolved: !wantsEnvironment || environment !== null,
+      code: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      outputTruncated: false
+    }
+  }
 
   // Never fall back to a blocking login shell after probe failure (#14288); use default PATH. Measure the complete argv including env before choosing transport.
   const argvForm = buildGuestArgv(environment, spec, 'argv')

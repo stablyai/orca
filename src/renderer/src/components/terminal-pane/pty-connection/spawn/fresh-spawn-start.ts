@@ -7,10 +7,7 @@ import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/wo
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 
-import {
-  releaseDeferredCwdFence,
-  settleSpawnThatLeftPaneUnbound
-} from './unbound-pane-spawn-recovery'
+import { settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
 import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
@@ -25,6 +22,10 @@ import {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
+import { releaseDeferredCwdFence } from './deferred-spawn-release'
+import { mainRunsPaneStart } from './main-starts-pane'
+import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   const startFreshSpawn = (
@@ -32,6 +33,11 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     options: FreshSpawnOptions = {}
   ): Promise<string | null> => {
     const effectiveStartup = startupOverride === undefined ? session.paneStartup : startupOverride
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainRunsPaneStart(session.cacheKey)) {
+      // Unreachable: a pane main starts only attaches. A start here would run its startup twice.
+      console.error('[terminal] refused a window start of a pane main starts', session.cacheKey)
+      return Promise.resolve(null)
+    }
     if (
       effectiveStartup?.resumeSource?.cancelled ||
       hasWorktreeTeardownStarted(
@@ -73,8 +79,13 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     session.pendingSpawnDeferral = null
     const visibleAtSpawn = session.deps.isVisibleRef.current === true
     let ownerRefused = false
+    let paneClosed = false
     const outputCallbacks = session.captureTransportOutputCallbacks(
       (message: string) => {
+        if (ORCA_LAYOUT_OWNER_IS_MAIN && isClosedPaneRefusal(message)) {
+          paneClosed = true
+          return
+        }
         ownerRefused ||= isPaneOwnerRefusal(message)
         session.reportError(message)
       },
@@ -264,7 +275,9 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       })
       .catch(async (error: unknown) => {
         const message = error instanceof Error ? error.message : String(error)
-        if (!ownerRefused && isPaneOwnerRefusal(message)) {
+        const refused =
+          isPaneOwnerRefusal(message) || (ORCA_LAYOUT_OWNER_IS_MAIN && isClosedPaneRefusal(message))
+        if (!ownerRefused && refused) {
           outputCallbacks.callbacks.onError(message)
         }
         releaseDeferredCwdFence(session)
@@ -299,17 +312,10 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         ) {
           return
         }
-        if (ownerRefused) {
+        settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed }, () => {
           const retry = () => session.startFreshSpawn(startupOverride, options)
           armPaneOwnerRetry(session, outputCallbacks.generation, retry, startupOverride)
-          session.settlePaneAttachAttempt?.('failed')
-          return
-        }
-        if (session.deferredSpawn) {
-          // Why no remount: the host would defer the remount's restore again, in a loop.
-          return
-        }
-        settleSpawnThatLeftPaneUnbound(session)
+        })
       })
     })
     // Key concurrent spawns by tab and pane so a remount cannot adopt its sibling’s PTY.

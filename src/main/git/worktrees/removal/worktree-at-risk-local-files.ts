@@ -9,6 +9,8 @@ import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { createAbortError } from '../../command-runner/process-capture/abort-error'
 import { openDirectory } from '../../../../shared/open-directory'
+import { withRepositoryGitCause } from '../../repository-git-cause'
+import { isRegenerableEntry, isRegenerablePath } from './regenerable-local-paths'
 
 // --directory collapses wholly ignored directories (node_modules/) into one row.
 const LIST_IGNORED_ARGS = [
@@ -27,52 +29,6 @@ const MAX_COMPARED_BYTES = 32 * 1024 * 1024
 const MAX_COMPARED_FILE_BYTES = 4 * 1024 * 1024
 const SAMPLE_PATH_LIMIT = 3
 const MAX_RETURNED_PATHS = 200
-
-// Dependency, build and cache output that a fresh checkout regenerates.
-const REGENERABLE_DIRECTORY_NAMES: ReadonlySet<string> = new Set([
-  'node_modules',
-  'bower_components',
-  '.pnpm-store',
-  '.yarn',
-  'dist',
-  'build',
-  'out',
-  '.next',
-  '.nuxt',
-  '.svelte-kit',
-  '.angular',
-  '.expo',
-  '.output',
-  '.vite',
-  '.turbo',
-  '.parcel-cache',
-  '.cache',
-  'target',
-  '.gradle',
-  '.dart_tool',
-  'Pods',
-  'vendor',
-  '_build',
-  '.terraform',
-  'DerivedData',
-  '.build',
-  '.venv',
-  'venv',
-  '__pycache__',
-  '.pytest_cache',
-  '.mypy_cache',
-  '.ruff_cache',
-  '.tox',
-  'coverage',
-  '.nyc_output'
-])
-const DISPOSABLE_FILE_NAMES: ReadonlySet<string> = new Set([
-  '.DS_Store',
-  'Thumbs.db',
-  'desktop.ini',
-  '.eslintcache'
-])
-const DISPOSABLE_FILE_SUFFIXES = ['.pyc', '.pyo', '.tsbuildinfo', '.log']
 
 /** saved: a copy survives removal; unsaved: removal loses it; unknown: a budget or deadline cut the check. */
 type EntryVerdict = 'saved' | 'unsaved' | 'unknown'
@@ -100,7 +56,12 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   }
   const deadlineMs = args.deadlineMs ?? DEFAULT_DEADLINE_MS
   // Git's own timer starts after admission, so queueing behind other git work cannot cut the listing short.
-  const listing = await listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs)
+  const listing = await withRepositoryGitCause(
+    args.worktreePath,
+    args.gitOptions ?? {},
+    { family: 'status', reason: 'at-risk-files', cache: 'uncached' },
+    () => listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs)
+  )
   if (args.mainCheckoutPath === null) {
     return summarizeAtRiskPaths(listing.paths, listing.complete)
   }
@@ -188,27 +149,6 @@ async function listIgnoredPaths(
     // A deadline, byte cap or git failure leaves the unlisted rest unknown, never safe.
     return { paths, complete: false }
   }
-}
-
-function isRegenerablePath(relativePath: string): boolean {
-  const isDirectory = relativePath.endsWith('/')
-  const segments = relativePath.split('/').filter((segment) => segment.length > 0)
-  const name = segments.pop() ?? ''
-  return (
-    segments.some((segment) => REGENERABLE_DIRECTORY_NAMES.has(segment)) ||
-    isRegenerableEntry(name, isDirectory)
-  )
-}
-
-function isRegenerableEntry(name: string, isDirectory: boolean): boolean {
-  return isDirectory ? REGENERABLE_DIRECTORY_NAMES.has(name) : isDisposableFileName(name)
-}
-
-function isDisposableFileName(name: string): boolean {
-  return (
-    DISPOSABLE_FILE_NAMES.has(name) ||
-    DISPOSABLE_FILE_SUFFIXES.some((suffix) => name.endsWith(suffix))
-  )
 }
 
 async function readEntryVerdict(

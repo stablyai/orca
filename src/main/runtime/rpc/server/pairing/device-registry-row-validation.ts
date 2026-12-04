@@ -7,6 +7,7 @@ import { isExchangeDeviceToken } from '../../../../../shared/remote-runtime/pair
 import { RUNTIME_DEVICE_GRANTS, type RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { NETWORK_SOURCE_CLASSES } from '../../transports/websocket/source-admission/network-source-class'
+import { isPairingTokenHash } from './device-token-hash'
 
 const GRANTABLE: ReadonlySet<string> = new Set(RUNTIME_DEVICE_GRANTS)
 
@@ -82,6 +83,7 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     name: typeof device.name === 'string' ? device.name : '',
     // Why: a non-string bearer can never match, so the row stays listed but inert.
     token: typeof device.token === 'string' ? device.token : undefined,
+    tokenHash: isPairingTokenHash(device.tokenHash) ? device.tokenHash : undefined,
     pairedAt: device.pairedAt,
     lastSeenAt: device.lastSeenAt,
     lastSourceClass: NETWORK_SOURCE_CLASSES.find((value) => value === device.lastSourceClass),
@@ -112,6 +114,9 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     offerExpiresAt: isTimestamp(device.offerExpiresAt) ? device.offerExpiresAt : undefined,
     ticket: device.ticket === true ? true : undefined,
     exchangeToken: isExchangeDeviceToken(device.exchangeToken) ? device.exchangeToken : undefined,
+    exchangeTokenHash: isPairingTokenHash(device.exchangeTokenHash)
+      ? device.exchangeTokenHash
+      : undefined,
     ticketFirstSeenAt: isTimestamp(device.ticketFirstSeenAt) ? device.ticketFirstSeenAt : undefined,
     servesSessionBrowsers: device.servesSessionBrowsers === true ? true : undefined,
     createdByDeviceId:

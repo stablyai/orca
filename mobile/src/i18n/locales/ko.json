@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "{{device}}에서 열려 있습니다",
-      "openOn": "다른 컴퓨터에서 열려 있습니다",
+      "openOnNamed": "{{device}}에서 표시 중",
+      "openOn": "다른 컴퓨터에서 표시 중",
       "offlineNamed": "{{device}}이(가) 오프라인입니다",
       "offline": "이 페이지를 표시하는 컴퓨터가 오프라인입니다"
     },
@@ -333,26 +333,26 @@
       "ask": {
         "camera": "카메라 사용",
         "microphone": "마이크 사용",
-        "location": "위치 정보 확인",
+        "location": "컴퓨터의 위치 정보 확인",
         "notifications": "알림 표시",
         "clipboard": "클립보드에 복사된 텍스트 및 이미지 보기",
-        "midi": "MIDI 기기 사용",
-        "windowManagement": "모든 디스플레이의 창 관리",
-        "idleDetection": "이 기기의 사용 여부 감지",
-        "localNetwork": "이 기기의 앱과 로컬 네트워크의 기기에 액세스"
+        "midi": "연결된 MIDI 장치 사용",
+        "windowManagement": "연결된 모든 디스플레이의 창 관리",
+        "idleDetection": "누군가 컴퓨터를 직접 사용 중인지 감지",
+        "localNetwork": "컴퓨터의 앱과 해당 로컬 네트워크의 장치에 액세스"
       },
-      "fileTitle": "이 파일에서 다음 권한을 요청합니다",
-      "permissionTitle": "{{site}}에서 다음 권한을 요청합니다",
+      "fileTitle": "호스트 컴퓨터에서 이 권한은 이 브라우저의 모든 로컬 파일에 적용됩니다",
+      "permissionTitle": "이 페이지를 실행하는 컴퓨터에서 {{site}} 사이트가 다음 권한을 요청합니다",
       "block": "차단",
       "allow": "허용",
       "signInTitle": "로그인",
       "signInDescription": "{{origin}}이(가) 사용자 이름과 비밀번호를 요청하고 있습니다.",
-      "signInInsecure": "이 사이트와의 연결은 안전하지 않습니다.",
+      "signInInsecure": "이 페이지를 실행하는 컴퓨터와 이 사이트 간의 연결은 암호화되지 않았습니다.",
       "signInRetry": "사용자 이름 또는 비밀번호가 올바르지 않습니다.",
       "signIn": "로그인",
-      "openLinkTitle": "이 {{scheme}} 링크를 여시겠습니까?",
-      "openLinkDescription": "{{origin}}이(가) 다른 애플리케이션을 열려고 합니다.",
-      "openLinkAnonymous": "브라우저의 페이지에서 다른 애플리케이션을 열려고 합니다.",
+      "openLinkTitle": "이 {{scheme}} 링크를 이 기기에서 열까요?",
+      "openLinkDescription": "{{origin}}이(가) 이 기기에서 다른 앱을 열려고 합니다.",
+      "openLinkAnonymous": "브라우저 페이지가 이 기기에서 다른 앱을 열려고 합니다.",
       "openLink": "링크 열기",
       "username": "사용자 이름",
       "password": "비밀번호"
@@ -898,9 +898,7 @@
       "pausedState": "일시 중지됨",
       "queuedState": "대기 중",
       "resume": "재개",
-      "resumeSending": "대기 중인 메시지 전송 재개",
-      "foldedNextFrom": "{{summary}}, 다음 보낸 사람 {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, 다음: {{message}}"
+      "resumeSending": "대기 중인 메시지 전송 재개"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -2430,7 +2428,17 @@
       "openFailed": "이 PDF를 열 수 없습니다.",
       "opening": "PDF 여는 중…",
       "updateRequired": "PDF를 열려면 Orca 모바일을 업데이트하세요.",
-      "needsNewerOrca": "PDF를 열려면 더 최신 버전이 필요합니다."
+      "needsNewerOrca": "PDF를 열려면 더 최신 버전이 필요합니다.",
+      "noViewer": "이 휴대폰에 PDF를 열 수 있는 앱이 없습니다."
+    },
+    "documentPreview": {
+      "openFailed": "이 문서를 열 수 없습니다.",
+      "updateRequired": "Office 문서를 열려면 Orca 모바일을 업데이트하세요.",
+      "opening": "문서 여는 중…",
+      "open": "문서 열기",
+      "needsNewerOrca": "Office 문서를 열려면 더 최신 버전이 필요합니다.",
+      "noViewer": "이 휴대폰에 이 문서를 열 수 있는 앱이 없습니다.",
+      "tooLarge": "256MB보다 큰 파일은 휴대폰에서 열 수 없습니다"
     },
     "unsavedEditsOffer": {
       "changedSince": "{{time}} 편집 이후 데스크톱에서 변경됨",
@@ -3315,8 +3323,7 @@
       "workflow": "백그라운드 워크플로"
     },
     "browserTabActionSheet": {
-      "hardReload": "강제 새로고침",
-      "title": "브라우저"
+      "hardReload": "강제 새로고침"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "다른 탭 닫기"
@@ -3544,8 +3551,7 @@
       "sourceControl": "소스 제어",
       "itemsNeedYou": "항목, {{count}}개 확인 필요",
       "quickCommands": "빠른 명령어",
-      "items": "항목",
-      "textSize": "텍스트 크기"
+      "items": "항목"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
@@ -3626,6 +3632,8 @@
       "you": "나",
       "sendAgainHint": "이 메시지 다시 보내기",
       "steerHint": "모델을 중단하지 않고 보냅니다",
+      "interrupt": "중단하고 보내기",
+      "interruptHint": "에이전트의 현재 턴을 중지하고 이 메시지를 지금 보냅니다",
       "sendNow": "지금 보내기"
     },
     "queuedMessageComposer": {
@@ -3712,8 +3720,6 @@
       "discard": "버리기",
       "discardChanges": "변경사항 취소",
       "discardMessage": "휴대폰의 초안을 데스크톱의 최신 파일로 바꾸시겠습니까?",
-      "file": "파일",
-      "markdown": "Markdown",
       "markdownNote": "Markdown 노트",
       "newTab": "새 탭",
       "notesCopied": "메모를 복사했습니다.",
@@ -3733,7 +3739,10 @@
       "terminalName": "터미널 이름",
       "allowAutoClose": "자동 닫기 허용",
       "agents": "에이전트",
-      "renameTerminalFailed": "터미널 이름을 변경하지 못했습니다. {{reason}}"
+      "renameTerminalFailed": "터미널 이름을 변경하지 못했습니다. {{reason}}",
+      "renameChat": "채팅 이름 바꾸기",
+      "chatName": "채팅 이름",
+      "renameChatFailed": "채팅 이름을 변경하지 못했습니다. {{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "이 워크스페이스 호스트에서는 활성화된 AI 에이전트가 감지되지 않았습니다.",
@@ -3786,7 +3795,8 @@
     },
     "useCloseActions": {
       "closeFailed": "탭을 닫지 못했습니다. 다시 시도하세요.",
-      "closeFailedDesktopNotReady": "탭을 닫지 못했습니다. 컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요."
+      "closeFailedDesktopNotReady": "탭을 닫지 못했습니다. 컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
+      "chatNameEmpty": "채팅 이름은 비워 둘 수 없습니다"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "브라우저 명령 실행에 실패했습니다.",
@@ -3824,6 +3834,7 @@
       "openFailed": "세션에서 열 수 없습니다."
     },
     "useDiffReviewSendActions": {
+      "sending": "전송 중…",
       "copyFailed": "리뷰 메모를 복사할 수 없습니다.",
       "inputLocked": "터미널 입력이 잠겨 있습니다.",
       "loadSessionsFailed": "에이전트 세션을 로드할 수 없습니다.",
@@ -3842,7 +3853,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "복사하지 못함",
-      "copyPathFailed": "경로를 복사하지 못했습니다.",
       "markdownTitle": "Markdown",
       "pathCopied": "경로 복사됨",
       "saveFailed": "저장 실패",
@@ -4129,11 +4139,6 @@
       "closeTab": "탭 닫기"
     },
     "tabRows": {
-      "browser": "브라우저",
-      "markdown": "Markdown 노트",
-      "file": "파일",
-      "chat": "채팅",
-      "terminal": "터미널",
       "asks": "질문",
       "allowTool": "{{tool}}을(를) 허용할까요?"
     },
@@ -4161,14 +4166,6 @@
       "hint": "모든 탭 표시",
       "needYou_one": "확인 필요 {{count}}개",
       "needYou_other": "확인 필요 {{count}}개"
-    },
-    "textSizeSheet": {
-      "chatTitle": "채팅 텍스트",
-      "size": "크기",
-      "moreChat": "텍스트 설정 더 보기",
-      "terminalTitle": "터미널 텍스트",
-      "pointsAndColumns": "{{points}} · {{count}}열",
-      "moreTerminal": "터미널 설정 더 보기"
     },
     "terminalChatContinuation": {
       "busy": "다른 채팅이나 터미널을 여는 중입니다. 잠시 후 다시 시도하세요.",
@@ -5880,7 +5877,8 @@
       "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
       "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
       "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
-      "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다."
+      "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다.",
+      "runCancelled": "Orca가 완료를 확인하기 전에 취소되었습니다."
     },
     "botTarget": {
       "fieldLabel": "봇 또는 프로젝트",
@@ -6082,7 +6080,9 @@
           "kimiCredentialsMissingToken": "Kimi 자격 증명 파일에 액세스 토큰이 없습니다",
           "kimiQuotaWindowsMissing": "Kimi 사용량 응답에 할당량 구간이 없습니다",
           "wslKimiHomeUnavailable": "{{distro}}의 WSL Kimi 홈을 사용할 수 없습니다",
-          "kimiSessionExpired": "Kimi 세션이 만료되었습니다. kimi를 실행한 뒤 사용량을 다시 확인하세요. 실행 위치: {{where}}",
+          "kimiSessionExpiredLocal": "Kimi 세션이 만료되었습니다. Orca가 실행 중인 컴퓨터에서 kimi를 실행한 뒤 사용량을 다시 확인하세요.",
+          "kimiSessionExpiredWsl": "Kimi 세션이 만료되었습니다. WSL({{distro}})에서 kimi를 실행한 뒤 사용량을 다시 확인하세요.",
+          "kimiSessionExpiredWslDefault": "Kimi 세션이 만료되었습니다. 기본 WSL 배포판에서 kimi를 실행한 뒤 사용량을 다시 확인하세요.",
           "kimiUsageUnauthorizedHttp": "Kimi 사용량 요청이 승인되지 않았습니다 (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi 사용량 요청에 실패했습니다 (HTTP {{status}})",
           "grokNotSignedIn": "Grok에 로그인하지 않았습니다. grok login을 실행하세요",
@@ -6118,6 +6118,7 @@
           "kimiCredentialsUnreadable": "Kimi 자격 증명을 읽을 수 없습니다",
           "kimiUsageRequestFailed": "Kimi 사용량 요청에 실패했습니다",
           "grokUsageRequestFailed": "Grok 사용량 요청에 실패했습니다",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0으로 로그인한 경우 아직 Grok 사용량을 확인할 수 없습니다",
           "rpcTimeout": "RPC 시간 초과",
           "rpcFailed": "RPC 실패",
           "signInWithChatgpt": "ChatGPT로 로그인",
@@ -7382,11 +7383,11 @@
       "never": "아직 없음",
       "tidying": "정리 중…",
       "now": "지금 정리",
-      "merged": "반복된 {{count}}줄 병합",
+      "merged_other": "반복된 {{count}}줄 병합",
       "replaced": "대체됨으로 표시: {{fact}}",
-      "filed": "{{count}}줄을 memory/{{topic}}.md에 정리",
-      "moved": "오래된 {{count}}줄을 보관 파일로 이동",
-      "readChats": "채팅 {{count}}개 읽음",
+      "filed_other": "{{count}}줄을 memory/{{topic}}.md에 정리",
+      "moved_other": "오래된 {{count}}줄을 보관 파일로 이동",
+      "readChats_other": "채팅 {{count}}개 읽음",
       "took": "{{value}}분 소요",
       "learned": "채팅에서 배운 것",
       "tidied": "정리한 내용",
@@ -7554,7 +7555,8 @@
         "showMore": "더 보기",
         "placeOf": "{{total}}개 중 {{index}}번째",
         "previous": "이전 항목",
-        "next": "다음 항목"
+        "next": "다음 항목",
+        "numberLabel": "항목 {{number}}"
       },
       "readFailedShort": "항목을 불러오지 못했습니다.",
       "lastRead": "마지막으로 불러온 항목을 표시합니다.",
@@ -7660,7 +7662,11 @@
       "connectorFix": "로그인하거나 문제를 해결하세요",
       "questions": "질문 {{count}}개",
       "signInApps": "앱 {{count}}개에 로그인",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "“{{answer}}” 보냄",
+      "answer": "답하기…",
+      "changed": "답변이 전송되기 전에 바뀌었습니다. 다시 확인하세요.",
+      "alreadySent": "이미 보냈습니다."
     },
     "access": {
       "titleOne": "{{person}}님에게 {{name}}에 대한 접근 권한을 줄까요?",
@@ -8761,6 +8767,7 @@
     "headerValue": "값",
     "removeHeader": "헤더 제거",
     "headers": "헤더",
+    "reenterHeader": "헤더 다시 입력",
     "headerEmpty": "비어 있음",
     "addHeader": "헤더 추가",
     "addButton": "추가",
@@ -8779,6 +8786,7 @@
     "fromPlugins": "플러그인 제공",
     "inYourAgents": "내 에이전트에 있는 서버",
     "needsSignIn": "로그인 필요",
+    "unreadableHttp": "저장된 로그인 정보나 키를 열 수 없습니다. 다시 로그인하거나 아래에 헤더를 다시 입력하세요.",
     "signIn": "로그인",
     "projectsOnly": "{{projects}}에서만",
     "moreFor": "{{name}} 작업 더 보기",
@@ -8851,6 +8859,8 @@
     "cloningName": "{{name}} 복제 중",
     "cloneRepository": "저장소 복제",
     "clone": "복제",
+    "cancelClone": "복제 취소",
+    "cancelCloneUnconfirmed": "취소를 확인하지 못했습니다. 복제가 계속 진행 중일 수 있습니다.",
     "cloningElapsed": "복제 중… {{elapsed}}",
     "repositoryUrl": "저장소 URL",
     "name": "이름",

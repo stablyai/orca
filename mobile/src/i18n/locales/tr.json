@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "{{device}} üzerinde aç",
-      "openOn": "Başka bir bilgisayarda aç",
+      "openOnNamed": "{{device}} üzerinde görüntüleniyor",
+      "openOn": "Başka bir bilgisayarda görüntüleniyor",
       "offlineNamed": "{{device}} çevrimdışı",
       "offline": "Bu sayfayı gösteren bilgisayar çevrimdışı"
     },
@@ -323,28 +323,28 @@
       "openFailed": "Bu {{scheme}} bağlantısı için bir uygulama açılamadı.",
       "localFiles": "Yerel dosyalar",
       "ask": {
-        "camera": "Kameranızı kullanmak",
-        "microphone": "Mikrofonunuzu kullanmak",
-        "location": "Konumunuzu öğrenmek",
+        "camera": "Kamerayı kullanmak",
+        "microphone": "Mikrofonu kullanmak",
+        "location": "Bilgisayarın konumunu öğrenmek",
         "notifications": "Bildirim göstermek",
         "clipboard": "Panoya kopyalanan metin ve görselleri görmek",
-        "midi": "MIDI cihazlarınızı kullanmak",
-        "windowManagement": "Tüm ekranlarınızdaki pencereleri yönetmek",
-        "idleDetection": "Bu cihazı ne zaman etkin olarak kullandığınızı bilmek",
-        "localNetwork": "Bu cihazdaki uygulamalara ve yerel ağınızdaki cihazlara erişmek"
+        "midi": "Bağlı MIDI cihazlarını kullanmak",
+        "windowManagement": "Bağlı tüm ekranlardaki pencereleri yönetmek",
+        "idleDetection": "Bilgisayarın ne zaman aktif olarak kullanıldığını öğrenmek",
+        "localNetwork": "Bilgisayardaki uygulamalara ve yerel ağındaki cihazlara erişmek"
       },
-      "fileTitle": "Bu dosyanın istediği izin:",
-      "permissionTitle": "{{site}} şu izni istiyor:",
+      "fileTitle": "Ana bilgisayarda bu izinler, bu tarayıcıdaki tüm yerel dosyalar için geçerlidir",
+      "permissionTitle": "Bu sayfanın çalıştığı bilgisayarda {{site}} şunları yapmak istiyor:",
       "block": "Engelle",
       "allow": "İzin ver",
       "signInTitle": "Oturum aç",
       "signInDescription": "{{origin}} bir kullanıcı adı ve parola istiyor.",
-      "signInInsecure": "Bu siteyle bağlantınız gizli değil.",
+      "signInInsecure": "Bu sayfanın çalıştığı bilgisayarın bu siteyle bağlantısı şifrelenmemiş.",
       "signInRetry": "Bu kullanıcı adı veya parola işe yaramadı.",
       "signIn": "Oturum aç",
-      "openLinkTitle": "Bu {{scheme}} bağlantısı açılsın mı?",
-      "openLinkDescription": "{{origin}} başka bir uygulama açmak istiyor.",
-      "openLinkAnonymous": "Tarayıcıdaki bir sayfa başka bir uygulama açmak istiyor.",
+      "openLinkTitle": "Bu {{scheme}} bağlantısı bu cihazda açılsın mı?",
+      "openLinkDescription": "{{origin}} bu cihazda başka bir uygulama açmak istiyor.",
+      "openLinkAnonymous": "Tarayıcıdaki bir sayfa bu cihazda başka bir uygulama açmak istiyor.",
       "openLink": "Bağlantıyı aç",
       "username": "Kullanıcı adı",
       "password": "Parola"
@@ -566,9 +566,7 @@
       "pausedState": "Duraklatıldı",
       "queuedState": "Sıraya alındı",
       "resume": "Devam ettir",
-      "resumeSending": "Kuyruktaki mesajları göndermeye devam et",
-      "foldedNextFrom": "{{summary}}, sıradaki {{sender}} tarafından: {{message}}",
-      "foldedNext": "{{summary}}, sıradaki: {{message}}"
+      "resumeSending": "Kuyruktaki mesajları göndermeye devam et"
     },
     "offlineQueue": {
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
@@ -2430,7 +2428,17 @@
       "openFailed": "Bu PDF açılamadı",
       "opening": "PDF açılıyor…",
       "updateRequired": "PDF'leri açmak için Orca Mobile'ı güncelleyin",
-      "needsNewerOrca": "PDF açmak daha yeni bir sürüm gerektirir."
+      "needsNewerOrca": "PDF açmak daha yeni bir sürüm gerektirir.",
+      "noViewer": "Bu telefonda PDF açabilen bir uygulama yok"
+    },
+    "documentPreview": {
+      "openFailed": "Bu belge açılamadı",
+      "updateRequired": "Office belgelerini açmak için Orca Mobile'ı güncelleyin",
+      "opening": "Belge açılıyor…",
+      "open": "Belgeyi aç",
+      "needsNewerOrca": "Office belgelerini açmak daha yeni bir sürüm gerektirir.",
+      "noViewer": "Bu telefonda bu belgeyi açabilen bir uygulama yok",
+      "tooLarge": "256 MB’tan büyük dosyalar telefonda açılamaz"
     },
     "unsavedEditsOffer": {
       "changedSince": "Düzenlemelerinizden ({{time}}) sonra masaüstünde değişti",
@@ -2623,6 +2631,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminal",
       "upToDate": "Güncel",
+      "alreadyCurrent": "Orca güncel",
       "updateComputerFirst": "Önce {{computer}} bilgisayarını güncelleyin"
     },
     "updateNotice": {
@@ -3211,7 +3220,9 @@
       "pasteFromClipboard": "Panodan yapıştır",
       "control": "Control",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Yalnızca sonraki tuş için",
+      "latchLocked": "Kilitli"
     },
     "activeContent": {
       "creatingTab": "Oluşturuluyor…",
@@ -3303,8 +3314,7 @@
       "workflow": "Arka plan iş akışı"
     },
     "browserTabActionSheet": {
-      "hardReload": "Önbelleği atlayarak yenile",
-      "title": "Tarayıcı"
+      "hardReload": "Önbelleği atlayarak yenile"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "Diğer Sekmeleri Kapat"
@@ -3526,8 +3536,7 @@
       "sourceControl": "Kaynak kontrolü",
       "quickCommands": "Hızlı komutlar",
       "items": "Öğeler",
-      "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
-      "textSize": "Metin boyutu"
+      "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",
@@ -3608,6 +3617,8 @@
       "you": "Siz",
       "sendAgainHint": "Bu mesajı yeniden gönder",
       "steerHint": "Modeli kesintiye uğratmadan gönder",
+      "interrupt": "Kes ve gönder",
+      "interruptHint": "Ajanın mevcut turunu durdur ve bu mesajı şimdi gönder",
       "sendNow": "Şimdi gönder"
     },
     "queuedMessageComposer": {
@@ -3686,8 +3697,6 @@
       "discard": "At",
       "discardChanges": "Değişiklikleri At",
       "discardMessage": "Telefondaki taslak, masaüstündeki dosyanın en güncel sürümüyle değiştirilsin mi?",
-      "file": "Dosya",
-      "markdown": "Markdown",
       "markdownNote": "Markdown Notu",
       "newTab": "Yeni Sekme",
       "notesCopied": "Notlar kopyalandı",
@@ -3709,6 +3718,9 @@
       "linkCopied": "Bağlantı kopyalandı",
       "copyLinkFailed": "Bağlantı kopyalanamadı",
       "renameTerminalFailed": "Terminal yeniden adlandırılamadı. {{reason}}",
+      "renameChat": "Sohbeti Yeniden Adlandır",
+      "chatName": "Sohbet adı",
+      "renameChatFailed": "Sohbet yeniden adlandırılamadı. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Yalnızca CLI",
       "saveChangesTo": "{{name}} üzerindeki değişiklikler kaydedilsin mi?",
@@ -3774,7 +3786,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Sekme kapatılamadı. Tekrar deneyin.",
-      "closeFailedDesktopNotReady": "Sekme kapatılamadı. Orca bilgisayarınızda hâlâ yükleniyor. Birazdan tekrar deneyin."
+      "closeFailedDesktopNotReady": "Sekme kapatılamadı. Orca bilgisayarınızda hâlâ yükleniyor. Birazdan tekrar deneyin.",
+      "chatNameEmpty": "Sohbet adı boş olamaz"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Tarayıcı komutu çalıştırılamadı",
@@ -3812,6 +3825,7 @@
       "openFailed": "Oturumda açılamadı"
     },
     "useDiffReviewSendActions": {
+      "sending": "Gönderiliyor…",
       "copyFailed": "İnceleme notları kopyalanamadı",
       "inputLocked": "Terminal girişi kilitli",
       "loadSessionsFailed": "Ajan oturumları yüklenemedi",
@@ -3830,7 +3844,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "Kopyalanamadı",
-      "copyPathFailed": "Yol kopyalanamadı",
       "markdownTitle": "Markdown",
       "pathCopied": "Yol kopyalandı",
       "saveFailed": "Kaydedilemedi",
@@ -4072,21 +4085,8 @@
       "closeTab": "Sekmeyi Kapat"
     },
     "tabRows": {
-      "browser": "Tarayıcı",
-      "markdown": "Markdown notu",
-      "file": "Dosya",
-      "chat": "Sohbet",
-      "terminal": "Terminal",
       "asks": "Sorular",
       "allowTool": "{{tool}} aracına izin verilsin mi?"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Sohbet metni",
-      "size": "Boyut",
-      "moreChat": "Diğer metin ayarları",
-      "terminalTitle": "Terminal metni",
-      "pointsAndColumns": "{{points}} · {{count}} sütun",
-      "moreTerminal": "Diğer terminal ayarları"
     },
     "orcaCommands": {
       "desktopOnly": "Masaüstü uygulamasında kullanılabilir"
@@ -5858,6 +5858,7 @@
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Orca bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
+      "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
@@ -6066,7 +6067,9 @@
           "kimiCredentialsMissingToken": "Kimi kimlik bilgileri dosyasında erişim belirteci yok",
           "kimiQuotaWindowsMissing": "Kimi kullanım yanıtında kota dönemleri belirtilmedi",
           "wslKimiHomeUnavailable": "{{distro}} dağıtımında Kimi ana dizinine erişilemiyor",
-          "kimiSessionExpired": "Kimi oturumunun süresi doldu. kimi komutunu {{where}} çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
+          "kimiSessionExpiredLocal": "Kimi oturumunun süresi doldu. kimi komutunu Orca’nın çalıştığı bilgisayarda çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
+          "kimiSessionExpiredWsl": "Kimi oturumunun süresi doldu. kimi komutunu WSL ({{distro}}) içinde çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
+          "kimiSessionExpiredWslDefault": "Kimi oturumunun süresi doldu. kimi komutunu varsayılan WSL dağıtımında çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
           "kimiUsageUnauthorizedHttp": "Kimi kullanım isteği için yetki yok (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi kullanım isteği başarısız oldu (HTTP {{status}})",
           "grokNotSignedIn": "Grok’ta oturum açılmamış. grok login komutunu çalıştırın.",
@@ -6102,6 +6105,7 @@
           "kimiCredentialsUnreadable": "Kimi kimlik bilgileri okunamadı",
           "kimiUsageRequestFailed": "Kimi kullanım isteği başarısız oldu",
           "grokUsageRequestFailed": "Grok kullanım isteği başarısız oldu",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0 ile açılan oturumlarda Grok kullanım bilgisi henüz gösterilemiyor",
           "rpcTimeout": "RPC zaman aşımına uğradı",
           "rpcFailed": "RPC işlemi başarısız oldu",
           "signInWithChatgpt": "ChatGPT ile oturum aç",
@@ -7394,11 +7398,15 @@
       "lastTidied": "Son temizlik",
       "tidying": "Hafıza düzenleniyor…",
       "now": "Şimdi temizle",
-      "merged": "Tekrarlanan {{count}} satır birleştirildi",
+      "merged_one": "Tekrarlanan {{count}} satır birleştirildi",
+      "merged_other": "Tekrarlanan {{count}} satır birleştirildi",
       "replaced": "Değiştirildi olarak işaretlendi: {{fact}}",
-      "filed": "{{count}} satır memory/{{topic}}.md dosyasına kaydedildi",
-      "moved": "{{count}} eski satır arşive taşındı",
-      "readChats": "{{count}} sohbet okundu",
+      "filed_one": "{{count}} satır memory/{{topic}}.md dosyasına kaydedildi",
+      "filed_other": "{{count}} satır memory/{{topic}}.md dosyasına kaydedildi",
+      "moved_one": "{{count}} eski satır arşive taşındı",
+      "moved_other": "{{count}} eski satır arşive taşındı",
+      "readChats_one": "{{count}} sohbet okundu",
+      "readChats_other": "{{count}} sohbet okundu",
       "took": "{{value}} dk sürdü",
       "learned": "Sohbetlerden öğrenilenler",
       "tidied": "Düzenlendi",
@@ -7468,6 +7476,7 @@
         "placeOf": "{{index}} / {{total}}",
         "previous": "Önceki öğe",
         "next": "Sonraki öğe",
+        "numberLabel": "Öğe {{number}}",
         "canceledNote": "İptal edildi:",
         "doneNote": "Tamamlandı:",
         "links": "Bağlantılar",
@@ -7674,7 +7683,11 @@
       "connectorFix": "Oturum açın veya sorunu düzeltin",
       "questions": "{{count}} soru",
       "signInApps": "{{count}} uygulamada oturum açın",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "“{{answer}}” gönderildi",
+      "answer": "Yanıtla…",
+      "changed": "Yanıtınız gönderilmeden önce değişti. Yeniden kontrol edin.",
+      "alreadySent": "Zaten gönderildi."
     },
     "waits": {
       "cancel": "İptal",
@@ -8752,6 +8765,7 @@
     "headerValue": "Değer",
     "removeHeader": "Üstbilgiyi kaldır",
     "headers": "Üstbilgiler",
+    "reenterHeader": "Üstbilgileri yeniden gir",
     "headerEmpty": "Boş",
     "addHeader": "Üstbilgi ekle",
     "addButton": "Ekle",
@@ -8770,6 +8784,7 @@
     "fromPlugins": "Eklentilerden",
     "inYourAgents": "Ajanlarınızda",
     "needsSignIn": "Oturum açılmalı",
+    "unreadableHttp": "Kayıtlı oturum bilgileri veya anahtar açılamıyor. Yeniden oturum açın veya üstbilgileri aşağıda yeniden girin.",
     "signIn": "Oturum aç",
     "projectsOnly": "Yalnızca {{projects}}",
     "moreFor": "{{name}} için diğer işlemler",
@@ -8842,6 +8857,8 @@
     "cloningName": "{{name}} klonlanıyor",
     "cloneRepository": "Depoyu klonla",
     "clone": "Klonla",
+    "cancelClone": "Klonlamayı iptal et",
+    "cancelCloneUnconfirmed": "İptal doğrulanamadı. Klonlama hâlâ devam ediyor olabilir.",
     "cloningElapsed": "Klonlanıyor… {{elapsed}}",
     "repositoryUrl": "Depo URL'si",
     "name": "Ad",

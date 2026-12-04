@@ -121,6 +121,10 @@ export const settingsChangedSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const codexServerLaunchedSchema = lazyZodSchema(() =>
+  z.object({ mode: z.enum(['shared', 'dedicated', 'fallback']) }).strict()
+)
+
 // Verify profile authority/migration rollout with enums only; never send paths, profile IDs or serialized state.
 export const profileStateAuthoritySelectedSchema = lazyZodSchema(() =>
   z
@@ -170,6 +174,7 @@ export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
         'disabled_env',
         'binary_missing',
         'windows_relocation_failed',
+        'relocation_failed',
         'spawn_error',
         'startup_timeout',
         'handover_failed',

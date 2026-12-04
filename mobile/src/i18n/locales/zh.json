@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "已在 {{device}} 上打开",
-      "openOn": "已在另一台电脑上打开",
+      "openOnNamed": "正在 {{device}} 上显示",
+      "openOn": "正在另一台电脑上显示",
       "offlineNamed": "{{device}} 已离线",
       "offline": "显示此页面的电脑已离线"
     },
@@ -333,26 +333,26 @@
       "ask": {
         "camera": "使用摄像头",
         "microphone": "使用麦克风",
-        "location": "获取位置信息",
+        "location": "获取电脑的位置信息",
         "notifications": "显示通知",
         "clipboard": "查看复制到剪贴板的文本和图像",
-        "midi": "使用 MIDI 设备",
-        "windowManagement": "管理所有显示器上的窗口",
-        "idleDetection": "检测你是否正在使用此设备",
-        "localNetwork": "访问此设备上的应用和本地网络中的设备"
+        "midi": "使用已连接的 MIDI 设备",
+        "windowManagement": "管理所有已连接显示器上的窗口",
+        "idleDetection": "检测何时有人正在使用电脑",
+        "localNetwork": "访问电脑上的应用及其本地网络中的设备"
       },
-      "fileTitle": "此文件请求执行以下操作",
-      "permissionTitle": "{{site}} 请求执行以下操作",
+      "fileTitle": "下列权限在运行页面的电脑上生效，适用于此浏览器中的所有本地文件",
+      "permissionTitle": "{{site}} 请求在运行此页面的电脑上执行以下操作",
       "block": "阻止",
       "allow": "允许",
       "signInTitle": "登录",
       "signInDescription": "{{origin}} 要求输入用户名和密码",
-      "signInInsecure": "你与此网站的连接不是私密连接",
+      "signInInsecure": "运行此页面的电脑与此网站之间的连接未加密",
       "signInRetry": "用户名或密码不正确",
       "signIn": "登录",
-      "openLinkTitle": "打开此 {{scheme}} 链接？",
-      "openLinkDescription": "{{origin}} 想要打开另一个应用程序",
-      "openLinkAnonymous": "浏览器中的某个页面想要打开另一个应用程序",
+      "openLinkTitle": "在此设备上打开此 {{scheme}} 链接？",
+      "openLinkDescription": "{{origin}} 想在此设备上打开另一个应用",
+      "openLinkAnonymous": "浏览器中的网页想在此设备上打开另一个应用",
       "openLink": "打开链接",
       "username": "用户名",
       "password": "密码"
@@ -572,9 +572,7 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息",
-      "foldedNextFrom": "{{summary}}，下一条来自 {{sender}}：{{message}}",
-      "foldedNext": "{{summary}}，下一条：{{message}}"
+      "resumeSending": "继续发送排队的消息"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -2426,7 +2424,17 @@
       "openFailed": "无法打开此 PDF",
       "opening": "正在打开 PDF…",
       "updateRequired": "更新 Orca Mobile 才能打开 PDF",
-      "needsNewerOrca": "打开 PDF 需要更新的版本。"
+      "needsNewerOrca": "打开 PDF 需要更新的版本。",
+      "noViewer": "此手机上没有能打开 PDF 的应用"
+    },
+    "documentPreview": {
+      "openFailed": "无法打开此文档",
+      "updateRequired": "更新 Orca Mobile 才能打开 Office 文档",
+      "opening": "正在打开文档…",
+      "open": "打开文档",
+      "needsNewerOrca": "打开 Office 文档需要更新的版本。",
+      "noViewer": "此手机上没有能打开此文档的应用",
+      "tooLarge": "大于 256 MB 的文件无法在手机上打开"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的编辑后，桌面上的文件已更改",
@@ -3296,8 +3304,7 @@
       "workflow": "后台工作流程"
     },
     "browserTabActionSheet": {
-      "hardReload": "硬刷新",
-      "title": "浏览器"
+      "hardReload": "硬刷新"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "关闭其他标签页"
@@ -3525,8 +3532,7 @@
       "sourceControl": "源代码管理",
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
-      "items": "事项",
-      "textSize": "文字大小"
+      "items": "事项"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
@@ -3607,6 +3613,8 @@
       "you": "你",
       "sendAgainHint": "再次发送此消息",
       "steerHint": "提交且不中断模型",
+      "interrupt": "中断并发送",
+      "interruptHint": "停止智能体当前这一轮，并立即发送这条消息",
       "sendNow": "立即发送"
     },
     "queuedMessageComposer": {
@@ -3692,8 +3700,6 @@
       "discard": "放弃",
       "discardChanges": "放弃更改",
       "discardMessage": "是否用桌面上的最新文件替换手机草稿？",
-      "file": "文件",
-      "markdown": "Markdown",
       "markdownNote": "Markdown 笔记",
       "newTab": "新标签页",
       "notesCopied": "注释已复制",
@@ -3714,7 +3720,10 @@
       "terminalName": "终端名称",
       "allowAutoClose": "允许自动关闭",
       "agents": "智能体",
-      "renameTerminalFailed": "无法重命名终端。{{reason}}"
+      "renameTerminalFailed": "无法重命名终端。{{reason}}",
+      "renameChat": "重命名聊天",
+      "chatName": "聊天名称",
+      "renameChatFailed": "无法重命名聊天。{{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "此工作区主机上未检测到已启用的 AI 智能体",
@@ -3767,7 +3776,8 @@
     },
     "useCloseActions": {
       "closeFailed": "无法关闭标签页。请重试",
-      "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试"
+      "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试",
+      "chatNameEmpty": "聊天名称不能为空"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "浏览器命令执行失败",
@@ -3805,6 +3815,7 @@
       "openFailed": "无法在会话中打开"
     },
     "useDiffReviewSendActions": {
+      "sending": "正在发送…",
       "copyFailed": "无法复制评审笔记",
       "inputLocked": "终端输入已锁定",
       "loadSessionsFailed": "无法加载智能体会话",
@@ -3823,7 +3834,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "无法复制",
-      "copyPathFailed": "无法复制路径",
       "markdownTitle": "Markdown",
       "pathCopied": "路径已复制",
       "saveFailed": "保存失败",
@@ -4108,11 +4118,6 @@
       "closeTab": "关闭标签页"
     },
     "tabRows": {
-      "browser": "浏览器",
-      "markdown": "Markdown 笔记",
-      "file": "文件",
-      "chat": "聊天",
-      "terminal": "终端",
       "asks": "提问",
       "allowTool": "允许 {{tool}}？"
     },
@@ -4123,14 +4128,6 @@
       "hint": "显示所有标签页",
       "needYou_one": "{{count}} 个需要你",
       "needYou_other": "{{count}} 个需要你"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字设置",
-      "terminalTitle": "终端文字",
-      "pointsAndColumns": "{{points}} · {{count}} 列",
-      "moreTerminal": "更多终端设置"
     },
     "browserProfile": {
       "title": "配置文件",
@@ -5857,7 +5854,8 @@
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其代理未在 {{seconds}} 秒内启动。",
       "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒内接收此运行。",
-      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。"
+      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。",
+      "runCancelled": "在 Orca 确认其完成之前已取消。"
     },
     "botTarget": {
       "fieldLabel": "Bot 或项目",
@@ -6058,7 +6056,9 @@
           "kimiCredentialsMissingToken": "Kimi 凭据文件缺少访问令牌",
           "kimiQuotaWindowsMissing": "Kimi 用量响应未包含配额窗口",
           "wslKimiHomeUnavailable": "WSL Kimi 主目录不可用({{distro}})",
-          "kimiSessionExpired": "Kimi 会话已过期 — 请在 {{where}} 运行 kimi，然后重试用量",
+          "kimiSessionExpiredLocal": "Kimi 会话已过期 — 请在运行 Orca 的电脑上运行 kimi，然后再次查询用量",
+          "kimiSessionExpiredWsl": "Kimi 会话已过期 — 请在 WSL（{{distro}}）中运行 kimi，然后再次查询用量",
+          "kimiSessionExpiredWslDefault": "Kimi 会话已过期 — 请在默认 WSL 发行版中运行 kimi，然后再次查询用量",
           "kimiUsageUnauthorizedHttp": "Kimi 用量请求未授权 (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi 用量请求失败 (HTTP {{status}})",
           "grokNotSignedIn": "未登录 Grok — 请运行 grok login",
@@ -6094,6 +6094,7 @@
           "kimiCredentialsUnreadable": "无法读取 Kimi 凭据",
           "kimiUsageRequestFailed": "Kimi 用量请求失败",
           "grokUsageRequestFailed": "Grok 用量请求失败",
+          "grokBuild2UsageUnsupported": "使用 Grok Build 2.0 登录时暂时无法查看 Grok 用量",
           "rpcTimeout": "RPC 超时",
           "rpcFailed": "RPC 失败",
           "signInWithChatgpt": "请使用 ChatGPT 登录",
@@ -6850,11 +6851,11 @@
       "never": "尚未整理",
       "tidying": "正在整理…",
       "now": "立即整理",
-      "merged": "合并了 {{count}} 行重复内容",
+      "merged_other": "合并了 {{count}} 行重复内容",
       "replaced": "标记为已替换：{{fact}}",
-      "filed": "将 {{count}} 行归入 memory/{{topic}}.md",
-      "moved": "已将 {{count}} 行旧内容移至归档",
-      "readChats": "读取了 {{count}} 个聊天",
+      "filed_other": "已将 {{count}} 行归入 memory/{{topic}}.md",
+      "moved_other": "已将 {{count}} 行旧内容移至归档",
+      "readChats_other": "读取了 {{count}} 个聊天",
       "took": "用时 {{value}} 分钟",
       "learned": "从聊天中学到的",
       "tidied": "已整理",
@@ -7039,7 +7040,8 @@
         "showMore": "展开",
         "placeOf": "第 {{index}} 项，共 {{total}} 项",
         "previous": "上一个事项",
-        "next": "下一个事项"
+        "next": "下一个事项",
+        "numberLabel": "事项 {{number}}"
       },
       "readFailedShort": "无法加载事项",
       "lastRead": "显示的是上次读取的事项",
@@ -7145,7 +7147,11 @@
       "connectorFix": "登录或修复",
       "questions": "{{count}} 个问题",
       "signInApps": "登录 {{count}} 个应用",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "已发送“{{answer}}”",
+      "answer": "回答…",
+      "changed": "你的回答发送前内容已变更。请再确认一次。",
+      "alreadySent": "已经发送了。"
     },
     "chat": {
       "nothingToReport": "没有需要汇报的内容",
@@ -8734,6 +8740,7 @@
     "headerValue": "值",
     "removeHeader": "移除请求头",
     "headers": "请求头",
+    "reenterHeader": "重新输入请求头",
     "headerEmpty": "空",
     "addHeader": "添加请求头",
     "addButton": "添加",
@@ -8752,6 +8759,7 @@
     "fromPlugins": "来自插件",
     "inYourAgents": "来自你的智能体",
     "needsSignIn": "需要登录",
+    "unreadableHttp": "无法读取已保存的登录信息或密钥。请重新登录，或在下方重新输入请求头。",
     "signIn": "登录",
     "projectsOnly": "仅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
@@ -8835,6 +8843,8 @@
     "cloningName": "正在克隆 {{name}}",
     "cloneRepository": "克隆仓库",
     "clone": "克隆",
+    "cancelClone": "取消克隆",
+    "cancelCloneUnconfirmed": "无法确认是否已取消。克隆可能仍在继续。",
     "cloningElapsed": "正在克隆… {{elapsed}}",
     "repositoryUrl": "仓库 URL",
     "name": "名称",

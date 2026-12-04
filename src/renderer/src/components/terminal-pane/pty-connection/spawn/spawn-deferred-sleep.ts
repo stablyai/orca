@@ -1,5 +1,5 @@
 import { isColdRestoreStartup, paneResumeRecord } from '../startup/pane-resume-record'
-import { releaseDeferredCwdFence } from './unbound-pane-spawn-recovery'
+import { releaseDeferredCwdFence } from './deferred-spawn-release'
 import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
 import { isMainResumedSleepPaneCurrent, mainResumedSleepPane } from './main-resumed-sleep-pane'
 import { useAppStore } from '@/store/index'
@@ -26,7 +26,8 @@ type DeferredSpawn = {
   reason: SpawnDeferralReason
   startupOverride: PendingStartupCommand | null | undefined
   options: FreshSpawnOptions
-  retryReattach?: () => Promise<string | null>
+  /** Preserves dead-session reattach identity and WSL restore args across deferral retries. */
+  retry?: () => Promise<string | null>
 }
 
 /** Adds "Resume automatic restores" once the pane's host proves it can clear the pause. */
@@ -76,12 +77,12 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
     reason: SpawnDeferralReason,
     startupOverride: PendingStartupCommand | null | undefined,
     options: FreshSpawnOptions,
-    visibleAtSpawn: boolean,
-    retryReattach?: () => Promise<string | null>
+    requestedUserResume: boolean,
+    retry?: () => Promise<string | null>
   ): void => {
     releaseDeferredCwdFence(session)
     session.keepUnrunResumeHandle(startupOverride)
-    session.deferredSpawn = { reason, startupOverride, options, retryReattach }
+    session.deferredSpawn = { reason, startupOverride, options, ...(retry ? { retry } : {}) }
     const deferral = { reason, resume: () => void session.resumeDeferredSpawn() }
     setPaneSpawnDeferral(session.cacheKey, deferral)
     if (reason === 'paused') {
@@ -95,8 +96,8 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
       )
     }
     session.settlePaneAttachAttempt?.('failed')
-    if (!visibleAtSpawn && reason !== 'user_resume_required') {
-      // Why: a pane opened while its hidden restore was in flight resumes as the user's own.
+    if (!requestedUserResume && reason !== 'user_resume_required') {
+      // Why: a pane opened (on desktop or mobile) while its automatic restore was in flight retries as user-resume.
       queueMicrotask(() => session.resumeDeferredSpawnOnReveal())
     }
   }
@@ -120,7 +121,12 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
         clearPaneSpawnDeferral(session.cacheKey)
       }
     }
-    const startup = deferred.startupOverride
+    // Rebuild fresh-spawn cold-restore startup so a newer mail-wake launchToken replaces any pre-deferral token; deferred.retry rebuilds its own plan.
+    const startup = deferred.retry
+      ? deferred.startupOverride
+      : isColdRestoreStartup(deferred.startupOverride)
+        ? (session.buildColdRestoreAgentResumeStartup() ?? deferred.startupOverride)
+        : deferred.startupOverride
     const mainStartup =
       isColdRestoreStartup(startup) && mainResumedSleepPane(session, startup) ? startup : null
     const generation = session.transportStreamGeneration
@@ -129,13 +135,14 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
       deferred.reason === 'user_resume_required'
         ? { ...deferred.options, explicitWslHistoryResume: true }
         : deferred.options
+    const retry = !mainStartup || options.explicitWslHistoryResume ? deferred.retry : undefined
     const spawned =
-      deferred.retryReattach?.() ??
+      retry?.() ??
       (mainStartup
         ? session.spawnColdRestoreAgentResume(
             mainStartup,
             options,
-            deferred.reason !== 'user_resume_required' && !visibleAtDispatch
+            !options.explicitWslHistoryResume && !visibleAtDispatch
           )
         : startPaneThroughMainThenAttach(session, () => session.startFreshSpawn(startup, options)))
     return spawned.then(
