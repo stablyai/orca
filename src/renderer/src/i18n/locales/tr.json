@@ -24286,7 +24286,8 @@
       },
       "hostScope": {
         "updateHostToChange": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
-        "updateFailed": "{{host}} üzerindeki ayar güncellenemedi."
+        "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
+        "loadFailed": "Bu ana bilgisayarın ayarları yüklenemedi."
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} üzerindeki Git kullanıcı adı"

@@ -23799,7 +23799,8 @@
       },
       "hostScope": {
         "updateHostToChange": "Actualiza Orca en {{host}} para cambiar este ajuste allí.",
-        "updateFailed": "No se pudo actualizar el ajuste en {{host}}."
+        "updateFailed": "No se pudo actualizar el ajuste en {{host}}.",
+        "loadFailed": "No se pudo cargar la configuración de este host."
       },
       "git": {
         "branchPrefixHostGitUsername": "Nombre de usuario de Git en {{host}}"

@@ -24308,7 +24308,8 @@
       },
       "hostScope": {
         "updateHostToChange": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre.",
-        "updateFailed": "Impossible de mettre à jour le paramètre sur {{host}}."
+        "updateFailed": "Impossible de mettre à jour le paramètre sur {{host}}.",
+        "loadFailed": "Impossible de charger les paramètres de cet hôte."
       },
       "git": {
         "branchPrefixHostGitUsername": "Nom d'utilisateur Git sur {{host}}"

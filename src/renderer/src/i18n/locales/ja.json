@@ -23031,7 +23031,8 @@
       },
       "hostScope": {
         "updateHostToChange": "この設定を変更するには、{{host}} の Orca を更新してください。",
-        "updateFailed": "{{host}} の設定を更新できませんでした。"
+        "updateFailed": "{{host}} の設定を更新できませんでした。",
+        "loadFailed": "このホストの設定を読み込めませんでした。"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} の Git ユーザー名"
