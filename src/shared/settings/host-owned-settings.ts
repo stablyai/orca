@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
 import type { AccountOrderAdvance } from '../agent-accounts/next-account-in-order'
 import {
@@ -129,7 +130,7 @@ export type WithholdableHostOwnedSettingKey = 'artifactSharingEnabled' | 'agentS
 /** What a host reports: every key it has, each one it also accepts listed in `hostSettingWrites`. */
 export type ReportedHostOwnedSettings = Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey> &
   Partial<Pick<HostOwnedSettings, WithholdableHostOwnedSettingKey>> & {
-    hostSettingWrites: HostOwnedSettingKey[]
+    hostSettingWrites: (HostOwnedSettingKey | HostOwnedIntegration)[]
   }
 
 /** These limit what agents and the CLI may do, so only a person at a paired Orca desktop app may change them. */
@@ -219,6 +220,6 @@ export function projectHostOwnedSettings(
     ...(Object.fromEntries(
       reported.map((key) => [key, resolveHostOwnedSetting(settings, key)])
     ) as Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey>),
-    hostSettingWrites: reported
+    hostSettingWrites: [...reported, ...HOST_OWNED_INTEGRATIONS]
   }
 }
