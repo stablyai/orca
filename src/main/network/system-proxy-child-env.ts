@@ -12,8 +12,8 @@ import { defaultProxySession, type ProxySession } from './electron-default-proxy
 import { onProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import { getProxySessionApplicationReadiness, isProxySessionPinnedOverride } from './proxy-settings'
 import {
-  allTargetsBypassedByNoProxy,
   buildSettingsGoBypassRules,
+  excludeTargetsBypassedByNoProxy,
   MAX_PARSED_SYSTEM_PROXIES,
   parseProxyBypassTarget,
   parseSystemProxyRule,
@@ -174,11 +174,14 @@ export async function resolveConfiguredOrSystemProxyEnv(
   if (hasInheritedGoProxyForUrls(baseEnv, options.targetUrls, platform)) {
     return { env, fallbackEnvs: [], source: 'inherited' }
   }
-  if (
-    allTargetsBypassedByNoProxy(readInheritedBypassRules(baseEnv, platform), options.targetUrls)
-  ) {
+  const unbypassed = excludeTargetsBypassedByNoProxy(
+    readInheritedBypassRules(baseEnv, platform),
+    options.targetUrls
+  )
+  if (unbypassed.allBypassed) {
     return { env, fallbackEnvs: [], source: 'none' }
   }
+  const activeTargetUrls = unbypassed.targetUrls
   const settings = options.settings ?? readNetworkProxySettings()
   if (settings?.httpProxyUrl?.trim()) {
     const configured = normalizeProxyUrl(settings.httpProxyUrl)
@@ -189,7 +192,7 @@ export async function resolveConfiguredOrSystemProxyEnv(
     ) {
       return { env, fallbackEnvs: [], source: 'none' }
     }
-    const bypass = buildSettingsGoBypassRules(settings.httpProxyBypassRules, options.targetUrls)
+    const bypass = buildSettingsGoBypassRules(settings.httpProxyBypassRules, activeTargetUrls)
     if (bypass.allBypassed) {
       return { env, fallbackEnvs: [], source: 'none' }
     }
@@ -235,7 +238,7 @@ export async function resolveConfiguredOrSystemProxyEnv(
   }
 
   const lookups = await Promise.all(
-    options.targetUrls.map(async (targetUrl) => {
+    activeTargetUrls.map(async (targetUrl) => {
       const resolved = await awaitBounded(
         coalescedResolveProxy(proxySession, targetUrl),
         deadline - Date.now(),
@@ -260,7 +263,7 @@ export async function resolveConfiguredOrSystemProxyEnv(
       allLookupsSucceeded = false
       continue
     }
-    if (parsed.directFirst) {
+    if (parsed.directFirst || (parsed.proxies.length === 0 && parsed.hasDirectFallback)) {
       const host = parseProxyBypassTarget(targetUrl)?.host
       if (host) {
         directHosts.push(host)

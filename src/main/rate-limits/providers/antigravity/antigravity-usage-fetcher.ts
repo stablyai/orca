@@ -81,6 +81,7 @@ type AgyResult = Pick<ProcessResult, 'code' | 'stdout' | 'stderr' | 'timedOut'> 
   signal?: ProcessResult['signal']
   environmentResolved?: boolean
   proxyError?: string
+  sawModelTurn?: boolean
 }
 type AgyRun = (args: readonly string[], timeoutMs: number) => Promise<AgyResult>
 
@@ -244,7 +245,7 @@ async function readAntigravityUsage(
   const includeEvidence = ownsQuotaCredential && options.accountSwitchingEnabled?.() === true
   const reading = parseAntigravityUsageStdout(result.stdout, includeEvidence)
   // Check valid reading before model-turn evidence (even on timeout/abort) so a billed turn latches unsupported immediately.
-  if (!reading && stdoutShowsModelTurn(result.stdout)) {
+  if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
     unsupportedUsageRuntimes.add(runtimeKey)
     return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
   }

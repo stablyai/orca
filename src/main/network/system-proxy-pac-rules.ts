@@ -132,22 +132,35 @@ function filterRulesForScheme(rules: readonly string[], scheme: string): string 
     .join(';')
 }
 
-/** True when inherited Go NO_PROXY rules already bypass every target URL. */
-export function allTargetsBypassedByNoProxy(
+/** Exclude target URLs already bypassed by inherited Go NO_PROXY rules. */
+export function excludeTargetsBypassedByNoProxy(
   inheritedRules: readonly string[],
   targetUrls: readonly string[]
-): boolean {
-  if (inheritedRules.length === 0) {
-    return false
-  }
-  const targets = targetUrls
-    .map(parseProxyBypassTarget)
-    .filter((target): target is SchemeAwareProxyBypassTarget => target !== null)
-  if (targets.length === 0) {
-    return false
+): { allBypassed: boolean; targetUrls: string[] } {
+  if (inheritedRules.length === 0 || targetUrls.length === 0) {
+    return { allBypassed: false, targetUrls: [...targetUrls] }
   }
   const joined = inheritedRules.join(';')
-  return targets.every((target) => matchesProxyBypassRules(target, joined, 'no-proxy'))
+  const remaining: string[] = []
+  let parseableCount = 0
+  let bypassedCount = 0
+  for (const rawUrl of targetUrls) {
+    const target = parseProxyBypassTarget(rawUrl)
+    if (!target) {
+      remaining.push(rawUrl)
+      continue
+    }
+    parseableCount += 1
+    if (matchesProxyBypassRules(target, joined, 'no-proxy')) {
+      bypassedCount += 1
+    } else {
+      remaining.push(rawUrl)
+    }
+  }
+  return {
+    allBypassed: parseableCount > 0 && bypassedCount === parseableCount,
+    targetUrls: remaining
+  }
 }
 
 /** Evaluate Chromium-syntax Settings bypass rules against targets so Go's NO_PROXY never widens exact host rules. */

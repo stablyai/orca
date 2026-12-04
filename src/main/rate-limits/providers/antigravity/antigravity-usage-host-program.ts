@@ -157,6 +157,7 @@ export type AntigravityVersionProbeResult = {
   stderr: string
   timedOut: boolean
   proxyError?: string
+  sawModelTurn?: boolean
 }
 
 function emptyProbeResult(
@@ -275,26 +276,30 @@ export async function prepareHostAntigravityRunner(
     }
     const attempts = [resolved.env ?? env, ...resolved.fallbackEnvs]
     let result = emptyProbeResult({ timedOut: true })
+    let sawModelTurn = false
     for (let i = 0; i < attempts.length; i += 1) {
       const remainingMs = deadline - now()
       if (i === 0 ? remainingMs <= 0 : remainingMs < MIN_PROXY_FAILOVER_REMAINING_MS) {
         break
       }
       result = await runWithEnv(args, remainingMs, attempts[i]!)
+      if (stdoutShowsModelTurn(result.stdout)) {
+        sawModelTurn = true
+      }
       if (
         i + 1 === attempts.length ||
         options.signal?.aborted ||
         result.timedOut ||
         result.code === 0 ||
         parseAntigravityUsageStdout(result.stdout) !== null ||
-        stdoutShowsModelTurn(result.stdout) ||
+        sawModelTurn ||
         stderrShowsInteractiveSignIn(result.stderr) ||
         !shouldRetrySystemProxyConnectionFailure(`${result.stdout}\n${result.stderr}`)
       ) {
         break
       }
     }
-    return result
+    return sawModelTurn ? { ...result, sawModelTurn: true } : result
   }
   return {
     homePath: resolveAntigravityHostHome(env, platform),

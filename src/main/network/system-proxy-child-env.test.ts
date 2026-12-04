@@ -247,6 +247,44 @@ describe('resolveConfiguredOrSystemProxyEnv', () => {
     )
     expect(disjoint.source).toBe('conflicting-system-proxy')
 
+    // Inherited NO_PROXY excludes bypassed origins from PAC intersection so quota can still use its proxy.
+    const bypassedResolveProxy = vi.fn(async (url: string) =>
+      url === QUOTA_URL ? 'PROXY quota:8080' : 'PROXY oauth:8080'
+    )
+    const bypassedOauth = await resolveConfiguredOrSystemProxyEnv(
+      { PATH: '/usr/bin', NO_PROXY: 'oauth2.googleapis.com' },
+      {
+        settings: {},
+        targetUrls: TARGET_URLS,
+        proxySession: createProxySession(bypassedResolveProxy),
+        platform: 'darwin'
+      }
+    )
+    expect(bypassedOauth.source).toBe('system')
+    expect(bypassedOauth.env?.HTTPS_PROXY).toBe('http://quota:8080')
+    expect(bypassedOauth.env?.NO_PROXY).toBe('oauth2.googleapis.com,localhost,127.0.0.1,::1')
+    expect(bypassedResolveProxy).toHaveBeenCalledTimes(1)
+    expect(bypassedResolveProxy).toHaveBeenCalledWith(QUOTA_URL)
+
+    // Unsupported proxy followed by DIRECT adds that origin to direct bypass instead of sharing another origin's proxy.
+    const socksDirectSession = createProxySession(async (url) =>
+      url === QUOTA_URL ? 'SOCKS legacy:1080; DIRECT' : 'PROXY corp:8080'
+    )
+    const socksDirectSplit = await resolveConfiguredOrSystemProxyEnv(
+      { PATH: '/usr/bin' },
+      {
+        settings: {},
+        targetUrls: TARGET_URLS,
+        proxySession: socksDirectSession,
+        platform: 'darwin'
+      }
+    )
+    expect(socksDirectSplit.source).toBe('system')
+    expect(socksDirectSplit.env?.HTTPS_PROXY).toBe('http://corp:8080')
+    expect(socksDirectSplit.env?.NO_PROXY).toBe(
+      'localhost,127.0.0.1,::1,daily-cloudcode-pa.googleapis.com'
+    )
+
     // A failed lookup for one origin prevents attaching a quota-only DIRECT fallback.
     const partialFailSession = createProxySession(async (url) => {
       if (url === OAUTH_URL) {

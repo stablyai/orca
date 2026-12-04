@@ -509,6 +509,60 @@ it('does not retry proxy failover when the first attempt already spent a model t
   expect(usageSpawns).toBe(1)
   expect(signInResult.status).toBe('unavailable')
   expect(signInResult.usageMetadata?.retryAtMs).toBe(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS)
+
+  // Isolate the process-lifetime host latch in a fresh module graph so other host tests stay unaffected.
+  vi.resetModules()
+  const freshProxySession = await import('../../../network/electron-default-proxy-session')
+  const freshFetcher = await import('./antigravity-usage-fetcher')
+  freshProxySession.setDefaultProxySessionResolver(() => ({
+    resolveProxy: async () => 'PROXY 127.0.0.1:7890; DIRECT',
+    setProxy: async () => {}
+  }))
+  try {
+    let modelTurnSpawns = 0
+    const runCommand: typeof runProcess = async (spec) => {
+      if (spec.args?.[0] === '--version') {
+        return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
+      }
+      modelTurnSpawns += 1
+      return modelTurnSpawns === 1
+        ? {
+            code: 1,
+            signal: null,
+            stdout: `${JSON.stringify({ status: 'SUCCESS', num_turns: 1 })}\n`,
+            stderr: 'proxyconnect tcp: dial tcp 127.0.0.1:7890: connect: connection refused',
+            timedOut: false
+          }
+        : {
+            code: 1,
+            signal: null,
+            stdout: '',
+            stderr: 'fallback without model turn',
+            timedOut: false
+          }
+    }
+
+    const first = await freshFetcher.fetchAntigravityRateLimits({
+      ...hostProbe,
+      networkProxySettings: { httpProxyUrl: '', httpProxyBypassRules: '' },
+      resolveCommand: async () => '/usr/local/bin/agy',
+      runCommand
+    })
+    expect(modelTurnSpawns).toBe(1)
+    expect(first.status).toBe('unavailable')
+    expect(first.error).toContain('answers `/usage` as a prompt')
+
+    const second = await freshFetcher.fetchAntigravityRateLimits({
+      ...hostProbe,
+      networkProxySettings: { httpProxyUrl: '', httpProxyBypassRules: '' },
+      resolveCommand: async () => '/usr/local/bin/agy',
+      runCommand
+    })
+    expect(modelTurnSpawns).toBe(1)
+    expect(second.status).toBe('unavailable')
+  } finally {
+    freshProxySession.setDefaultProxySessionResolver(null)
+  }
 })
 
 it('surfaces HTTP 407 proxy auth errors without bypassing proxy or blaming Google sign-in, and fails closed on strict SOCKS4', async () => {
