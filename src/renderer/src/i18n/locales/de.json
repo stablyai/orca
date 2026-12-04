@@ -4108,9 +4108,6 @@
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Bestehenden Arbeitsbereich öffnen",
         "createMultiple": "Weitere erstellen",
-        "cbb47ee0dc": "Nur für lokale Git-Projekte verfügbar.",
-        "d861de981b": "Partieller Checkout",
-        "090cfedeb4": "Notiz schreiben",
         "f8728aa4f9": "Notiz",
         "0ee17638fe": "Name des Arbeitsbereichs",
         "2688050e4b": "Name",
@@ -4150,8 +4147,6 @@
         "chooseRunTarget": "Ziel auswählen",
         "noRunTargets": "Für dieses Projekt sind keine Ausführungsziele bereit.",
         "perWorkspaceEnvHint": "Bei Bedarf eine Umgebung anhand eines Rezepts bereitstellen",
-        "branchName": "Branch-Name",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "Zeitüberschreitung beim Verbindungsaufbau. Die Verbindung wird möglicherweise noch im Hintergrund hergestellt.",
         "connectingHost": "Verbindung wird hergestellt…",
         "connectHost": "Verbinden",
@@ -20655,9 +20650,6 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "Übergeordneter Worktree",
-        "noParent": "Kein übergeordneter Worktree",
-        "description": "Ordnet diesen Arbeitsbereich in der Seitenleiste einem anderen unter. Der Basis-Branch wird dadurch nicht geändert.",
         "searchPlaceholder": "Arbeitsbereiche suchen…",
         "noMatches": "Keine Treffer."
       },

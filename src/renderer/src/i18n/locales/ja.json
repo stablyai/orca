@@ -3350,9 +3350,6 @@
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "既存のワークスペースを開く",
-        "cbb47ee0dc": "ローカル Git プロジェクトでのみ使用できます。",
-        "d861de981b": "まばらなチェックアウト",
-        "090cfedeb4": "メモを書く",
         "f8728aa4f9": "注記",
         "0ee17638fe": "ワークスペース名",
         "2688050e4b": "名前",
@@ -3392,8 +3389,6 @@
         "chooseRunTarget": "ターゲットを選択",
         "noRunTargets": "このプロジェクトには実行ターゲットが準備されていません。",
         "perWorkspaceEnvHint": "レシピからオンデマンド環境をプロビジョニングする",
-        "branchName": "ブランチ名",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "接続がタイムアウトしました。バックグラウンドで接続が続いている可能性があります。",
         "connectingHost": "接続中…",
         "connectHost": "接続",
@@ -19653,9 +19648,6 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "親ワークツリー",
-        "noParent": "親なし",
-        "description": "このワークスペースをサイドバー内の別のワークスペースの配下にネストします。ベースブランチは変更されません。",
         "searchPlaceholder": "ワークスペースを検索...",
         "noMatches": "一致する項目がありません。"
       },
