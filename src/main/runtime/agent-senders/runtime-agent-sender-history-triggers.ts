@@ -186,8 +186,8 @@ export function readAgentSenderGenerationSnapshot(
   }
 }
 
-/** Install the triggers once per connection, then read the generations they keep. data_version
- *  moves only for other connections' commits, which the triggers can't see. */
+/** Install the triggers once per connection, then read the generations they keep. External
+ *  revisions move only for other connections' commits to watched tables. */
 export function readAgentSenderGeneration(
   db: OrchestrationDb,
   install: boolean

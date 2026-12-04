@@ -181,36 +181,46 @@ const PERSISTENT_TRIGGERS: readonly TriggerSpec[] = [
   },
   ...tableTriggers('runs', ['projection_facts']),
   ...tableTriggers('coordinator_runs', ['projection_facts']),
-  ...tableTriggers('attempt_observation_facts', ['projection_facts']),
+  ...tableTriggers('attempt_observation_facts', ['projection_facts', 'linked_worker_states']),
   ...tableTriggers('question_threads', ['projection_facts']),
   ...tableTriggers('decision_gates', ['projection_facts']),
   {
     name: `${CACHE_REVISION_TRIGGER_PREFIX}messages_insert`,
     event: 'INSERT',
     table: 'messages',
-    when: `NEW.type <> 'heartbeat' AND substr(NEW.to_handle, 1, 9) = 'dispatch:'`,
+    when: `substr(NEW.to_handle, 1, 9) = 'dispatch:' AND (NEW.type <> 'heartbeat' OR NEW.delivery_contract = 'current_delivery')`,
     body: bumpSql(['projection_facts = projection_facts + 1'])
   },
   {
     name: `${CACHE_REVISION_TRIGGER_PREFIX}messages_update`,
     event: 'UPDATE OF run_id, to_handle, read, delivery_contract, type',
     table: 'messages',
-    when: `(NEW.type <> 'heartbeat' AND substr(NEW.to_handle, 1, 9) = 'dispatch:')
-      OR (OLD.type <> 'heartbeat' AND substr(OLD.to_handle, 1, 9) = 'dispatch:')`,
+    when: `(substr(NEW.to_handle, 1, 9) = 'dispatch:' AND (NEW.type <> 'heartbeat' OR NEW.delivery_contract = 'current_delivery'))
+      OR (substr(OLD.to_handle, 1, 9) = 'dispatch:' AND (OLD.type <> 'heartbeat' OR OLD.delivery_contract = 'current_delivery'))`,
     body: bumpSql(['projection_facts = projection_facts + 1'])
   },
   {
     name: `${CACHE_REVISION_TRIGGER_PREFIX}messages_delete`,
     event: 'DELETE',
     table: 'messages',
-    when: `OLD.type <> 'heartbeat' AND substr(OLD.to_handle, 1, 9) = 'dispatch:'`,
+    when: `substr(OLD.to_handle, 1, 9) = 'dispatch:' AND (OLD.type <> 'heartbeat' OR OLD.delivery_contract = 'current_delivery')`,
     body: bumpSql(['projection_facts = projection_facts + 1'])
   }
 ]
 
-export const EXPECTED_CACHE_REVISION_TRIGGER_COUNT = PERSISTENT_TRIGGERS.length
+export function normalizeTriggerSql(sql: string): string {
+  return sql.replace(/\s+/g, ' ').trim()
+}
 
-export const CACHE_REVISIONS_INSTALL_SQL = `
+function createTriggerSql(t: TriggerSpec): string {
+  return `CREATE TRIGGER ${t.name} AFTER ${t.event} ON ${t.table}${t.when ? ` WHEN ${t.when}` : ''} BEGIN ${t.body} END`
+}
+
+export const EXPECTED_CACHE_REVISION_TRIGGERS: ReadonlyMap<string, string> = new Map(
+  PERSISTENT_TRIGGERS.map((t) => [t.name, normalizeTriggerSql(createTriggerSql(t))])
+)
+
+export const CACHE_REVISIONS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS orchestration_cache_revisions (
   id INTEGER PRIMARY KEY CHECK(id = 1),
   projection_facts INTEGER NOT NULL DEFAULT 0,
@@ -219,11 +229,15 @@ CREATE TABLE IF NOT EXISTS orchestration_cache_revisions (
   linked_worker_states INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 INSERT OR IGNORE INTO orchestration_cache_revisions (id) VALUES (1);
-${PERSISTENT_TRIGGERS.map(
-  (t) =>
-    `CREATE TRIGGER IF NOT EXISTS ${t.name} AFTER ${t.event} ON ${t.table}${t.when ? ` WHEN ${t.when}` : ''} BEGIN ${t.body} END;`
-).join('\n')}
 `
+
+export const DROP_CACHE_REVISION_TRIGGERS_SQL = PERSISTENT_TRIGGERS.map(
+  (t) => `DROP TRIGGER IF EXISTS ${t.name};`
+).join('\n')
+
+export const RECREATE_CACHE_REVISION_TRIGGERS_SQL = PERSISTENT_TRIGGERS.map(
+  (t) => `DROP TRIGGER IF EXISTS ${t.name};\n${createTriggerSql(t)};`
+).join('\n')
 
 export const TEMP_OWN_REVISIONS_SQL = `
 CREATE TEMP TABLE IF NOT EXISTS orchestration_cache_own_revisions (

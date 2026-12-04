@@ -73,12 +73,50 @@ it('ignores unrelated external commits and same-connection writes, invalidates o
     expect(readOrchestrationCacheExternalVersion(mainDb.db, 'agent_sender_history')).toBe(vHist0)
     expect(readOrchestrationCacheExternalVersion(mainDb.db, 'agent_sender_principals')).toBe(vPrin0)
 
-    // 4. Failure proof — revision row behind after crash/downgrade: forces a version change.
+    // 3b. External attempt_observation_facts insert invalidates both projection_facts and linked_worker_states.
+    external
+      .prepare(
+        `INSERT INTO attempt_observation_facts (id, dispatch_id, task_id, sequence, authority_id, authority_clock, facet, payload_json, home_received_at)
+         VALUES ('obs-1', 'ctx_obs', ?, 1, 'home', 'home', 'outcome', '{}', 1000)`
+      )
+      .run(taskId)
+    const vProjObs = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
+    const vLinkObs = readOrchestrationCacheExternalVersion(mainDb.db, 'linked_worker_states')
+    expect(vProjObs).not.toBe(vProj1)
+    expect(vLinkObs).not.toBe(vLink1)
+
+    // 3c. External current_delivery heartbeat message to dispatch:* invalidates projection_facts,
+    //     while a legacy non-current_delivery heartbeat does not.
+    external
+      .prepare(
+        `INSERT INTO messages (id, run_id, delivery_contract, from_handle, to_handle, type, subject, body, read, created_at)
+         VALUES ('msg-hb-skip', ?, 'legacy', 'term_coord', 'dispatch:ctx_obs', 'heartbeat', 'hb', '', 0, '2026-12-04T00:00:00.000Z')`
+      )
+      .run(runId)
+    expect(readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')).toBe(vProjObs)
+
+    external
+      .prepare(
+        `INSERT INTO messages (id, run_id, delivery_contract, from_handle, to_handle, type, subject, body, read, created_at)
+         VALUES ('msg-hb-guidance', ?, 'current_delivery', 'term_coord', 'dispatch:ctx_obs', 'heartbeat', 'hb', '', 0, '2026-12-04T00:00:00.000Z')`
+      )
+      .run(runId)
+    const vProjMsg = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
+    expect(vProjMsg).not.toBe(vProjObs)
+
+    // 4. Failure proof — revision row behind after crash/downgrade: forces a version change
+    //    even inside a SAVEPOINT/transaction, settles on the second read (no infinite rebuild loop),
+    //    and does not cross-contaminate other scopes.
     external
       .prepare('UPDATE orchestration_cache_revisions SET projection_facts = 0 WHERE id = 1')
       .run()
+    mainDb.db.exec('SAVEPOINT sp_behind_read')
     const vProjBehind = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
-    expect(vProjBehind).not.toBe(vProj1)
+    const vProjBehindStable = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
+    mainDb.db.exec('RELEASE sp_behind_read')
+    expect(vProjBehind).not.toBe(vProjMsg)
+    expect(vProjBehindStable).toBe(vProjBehind)
+    expect(readOrchestrationCacheExternalVersion(mainDb.db, 'linked_worker_states')).toBe(vLinkObs)
 
     // 5. Failure proof — revision row missing: falls back to data_version and tracks further external writes.
     external.prepare('DELETE FROM orchestration_cache_revisions WHERE id = 1').run()
@@ -96,14 +134,17 @@ it('ignores unrelated external commits and same-connection writes, invalidates o
     expect(vProjMissing2.startsWith('fallback:')).toBe(true)
     expect(vProjMissing2).not.toBe(vProjMissing)
 
-    // Restore row, then verify dropped persistent trigger forces schema_version check -> fallback.
+    // Restore row, then verify dropped or spoofed persistent trigger forces fallback,
+    // and reading inside a rolled-back transaction does not poison verifiedSchemaVersion.
     external.prepare('INSERT INTO orchestration_cache_revisions (id) VALUES (1)').run()
     const vRestored = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
     expect(vRestored.startsWith('rev:')).toBe(true)
 
     external.exec('DROP TRIGGER orch_cache_rev_dispatch_contexts_update')
-    const vDroppedTrigger = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
-    expect(vDroppedTrigger.startsWith('fallback:')).toBe(true)
+    external.exec(`CREATE TRIGGER orch_cache_rev_spoof AFTER INSERT ON runs BEGIN SELECT 1; END`)
+    const vSpoofedTrigger = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
+    expect(vSpoofedTrigger.startsWith('fallback:')).toBe(true)
+    external.exec('DROP TRIGGER orch_cache_rev_spoof')
   } finally {
     external.close()
     mainDb.close()
