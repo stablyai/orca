@@ -152,7 +152,8 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
       rpcTimeoutMs: wslCodex ? WSL_RPC_TIMEOUT_MS : RPC_TIMEOUT_MS,
       fetchOptions: options,
       onSpawnError: (error) => (spawnError ??= error),
-      terminate: () => terminateCodexProbeChild(child)
+      // The worker reports this probe's exit as it ends, so its tree kill can queue there too.
+      terminate: () => terminateCodexProbeChild(child, { treeKillRoot: child })
     })
     return { result, spawnError }
   }

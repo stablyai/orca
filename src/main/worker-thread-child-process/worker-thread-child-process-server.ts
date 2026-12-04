@@ -14,6 +14,7 @@ import type {
   WorkerThreadChildEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
+import { gateQueuedLaunch, withoutLaunchGates } from './worker-thread-child-launch-gate'
 import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -58,8 +59,9 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     selection: NativeExecutableSelection | undefined
   ): void => {
     let child: ChildProcessWithoutNullStreams
+    const processSpec = withoutLaunchGates(spec)
     try {
-      child = spawnProcess({ ...spec, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
+      child = spawnProcess({ ...processSpec, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
     } catch (error) {
       port.postMessage({ type: 'spawn-error', id, error: toErrorPayload(error) })
       return
@@ -148,6 +150,21 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
   // Launches whose PATH lookup settled, in that order; a withdrawn one is skipped when reached.
   const startable: QueuedLaunch[] = []
   let launching = false
+  const withdrawQueued = (entry: QueuedLaunch, signal: NodeJS.Signals): void => {
+    const { id } = entry.request
+    queued.delete(id)
+    // A group that was never created has ended, which an owned-group stop waits to hear.
+    if (entry.request.spec.terminationBarrier) {
+      port.postMessage({ type: 'group-terminated', id })
+    }
+    port.postMessage({ type: 'exit', id, code: null, signal })
+    port.postMessage({ type: 'close', id, code: null, signal })
+  }
+  // Until this thread runs a child's exit, its handle stays open, so Windows cannot reuse its pid.
+  const childStillRunning = (id: number): boolean => {
+    const root = children.get(id)?.child
+    return root !== undefined && root.exitCode === null && root.signalCode === null
+  }
   const launchNext = (): void => {
     let entry = startable.shift()
     while (entry && queued.get(entry.request.id) !== entry) {
@@ -155,6 +172,18 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     }
     if (!entry) {
       launching = false
+      return
+    }
+    const gate = gateQueuedLaunch(entry.request.spec, childStillRunning)
+    if (gate !== 'start') {
+      if (gate === 'withdraw') {
+        withdrawQueued(entry, 'SIGTERM')
+      } else {
+        // Main can still verify the pids and run the launch itself.
+        queued.delete(entry.request.id)
+        port.postMessage({ type: 'spawn-error', id: entry.request.id, error: gate.unverifiable })
+      }
+      setImmediate(launchNext)
       return
     }
     queued.delete(entry.request.id)
@@ -208,14 +237,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
         request.type === 'kill' ||
         request.type === 'stop-owned-group')
     ) {
-      queued.delete(request.id)
-      const signal = (request.type === 'kill' && request.signal) || 'SIGTERM'
-      // A group that was never created has ended, which an owned-group stop waits to hear.
-      if (waiting.request.spec.terminationBarrier) {
-        port.postMessage({ type: 'group-terminated', id: request.id })
-      }
-      port.postMessage({ type: 'exit', id: request.id, code: null, signal })
-      port.postMessage({ type: 'close', id: request.id, code: null, signal })
+      withdrawQueued(waiting, (request.type === 'kill' && request.signal) || 'SIGTERM')
       return
     }
     if (waiting) {

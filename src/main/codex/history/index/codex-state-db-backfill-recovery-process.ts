@@ -89,5 +89,6 @@ export async function stopCodexBackfillRecoveryProcess(
     })
     return
   }
-  await terminateCodexProbeChild(child)
+  // Unsupervised, the child is the process itself (a provider launch or wsl.exe), so it can bind the tree kill.
+  await terminateCodexProbeChild(child, { treeKillRoot: child })
 }

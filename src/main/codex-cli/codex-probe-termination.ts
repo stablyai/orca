@@ -1,3 +1,4 @@
+import type { TaskkillRoot } from '../git/command-runner/process-capture/spawned-command-tree-kill'
 import {
   terminateWindowsProcessTree,
   type WindowsTreeKiller
@@ -24,6 +25,8 @@ export type TerminateCodexProbeOptions = {
   hardKillWaitMs?: number
   platform?: NodeJS.Platform
   killWindowsProcessTree?: WindowsTreeKiller
+  /** The probe's own process, reporting exit as soon as it ends; given, its tree kill leaves main. */
+  treeKillRoot?: TaskkillRoot
 }
 
 function hasExited(child: TerminatableProbeChild): boolean {
@@ -86,7 +89,8 @@ export async function terminateCodexProbeChild(
     try {
       // Kill launcher descendants too, or app-server may outlive the wrapper after its lock is released.
       await (options?.killWindowsProcessTree ?? terminateWindowsProcessTree)(child.pid, {
-        site: 'codex-rate-limit-probe'
+        site: 'codex-rate-limit-probe',
+        root: options?.treeKillRoot
       })
     } catch {
       // The direct-child fallback still applies if an injected killer rejects.

@@ -111,10 +111,16 @@ export class WorkerThreadChildProcessHost {
     return this.host.ensure() !== null
   }
 
-  spawn(spec: WorkerThreadChildSpec): WorkerThreadChildProcess {
+  /** Bound to `root`, the launch is withdrawn unless that child of this host's worker is still running when it is dequeued. */
+  spawn(spec: WorkerThreadChildSpec, root?: WorkerThreadChildProcess): WorkerThreadChildProcess {
     const id = this.nextId++
     const child = new WorkerThreadChildProcess(id, (request) => this.post(request))
-    if (this.ensureWorker()) {
+    // A root this host no longer tracks closed, or its worker was lost; nothing here can confirm its pid.
+    const rootTracked = !root || this.children.get(root.id) === root
+    if (rootTracked && this.ensureWorker()) {
+      if (root) {
+        spec = { ...spec, withdrawUnlessLive: root.id }
+      }
       this.host.clearIdleTimer()
       this.children.set(id, child)
       if (this.post({ type: 'spawn', id, spec })) {
@@ -127,7 +133,11 @@ export class WorkerThreadChildProcessHost {
       child.receive({
         type: 'spawn-error',
         id,
-        error: { message: 'Child process worker is unavailable' }
+        error: {
+          message: rootTracked
+            ? 'Child process worker is unavailable'
+            : 'The root process is no longer on this worker'
+        }
       })
     )
     return child
@@ -273,10 +283,13 @@ const shared = (): WorkerThreadChildProcessHost =>
   (sharedHost ??= new WorkerThreadChildProcessHost(defaultWorkerFactory))
 const workerDisabled = (): boolean => process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1'
 
-export function spawnProcessOnWorkerThread(spec: WorkerThreadChildSpec): WorkerThreadChildProcess {
+export function spawnProcessOnWorkerThread(
+  spec: WorkerThreadChildSpec,
+  root?: WorkerThreadChildProcess
+): WorkerThreadChildProcess {
   // The worker has its own module state, so only main knows WSL was proven absent.
   assertWslNotLatchedAbsent(spec.program)
-  return shared().spawn(spec)
+  return shared().spawn(spec, root)
 }
 
 /** Resolves true once a spawn would reach a worker that loaded its entry; false means spawn locally. */

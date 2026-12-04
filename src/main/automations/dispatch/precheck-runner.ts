@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import type { TaskkillRoot } from '../../git/command-runner/process-capture/spawned-command-tree-kill'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
@@ -10,6 +10,10 @@ import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '../../../shared/automation
 import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
+import {
+  runWindowsTaskkillTree,
+  WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS
+} from '../../pty/process-retirement/windows-process-tree-kill'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { decodeWindowsShellOutput } from '../../windows/windows-shell-output-decoding'
 
@@ -96,7 +100,9 @@ export function failedPrecheckResult(
   })
 }
 
-export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
+export function killWindowsPrecheckProcessTree(
+  child: Pick<ChildProcess, 'pid' | 'kill'> & TaskkillRoot
+): void {
   const pid = child.pid
   // An exited root's pid may be reused before close; only the handle kill is safe then.
   if (
@@ -111,17 +117,10 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
     child.kill()
     return
   }
-  try {
-    // Shell prechecks can leave descendants running after the root exits.
-    const killer = spawn(windowsSystem32Binary('taskkill.exe'), ['/pid', String(pid), '/t', '/f'], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
-    killer.on('error', () => child.kill())
-    killer.unref()
-  } catch {
-    child.kill()
-  }
+  // Shell prechecks can leave descendants running after the root exits.
+  void runWindowsTaskkillTree(pid, WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS, child).then(
+    (treeEnded) => treeEnded || child.kill()
+  )
 }
 
 function runLocalPrecheck(
@@ -184,10 +183,16 @@ function runLocalPrecheck(
         return
       }
       killWindowsPrecheckProcessTree(child)
-      // Why: on Windows an exited shell's `start /b` orphan holds the pipes and no kill reaches it.
-      if (childProcessHasExited(child)) {
+      // Why: on Windows an exited shell's `start /b` orphan holds the pipes and no kill reaches it, whether the
+      // shell exits before the timeout or after its tree kill.
+      const releasePipes = (): void => {
         child.stdout?.destroy()
         child.stderr?.destroy()
+      }
+      if (childProcessHasExited(child)) {
+        releasePipes()
+      } else {
+        child.once('exit', releasePipes)
       }
     }, timeoutMs)
 
