@@ -27,6 +27,8 @@ import {
 import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appearance/use-native-chat-store-appearance-style'
 import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
+import { PendingCreationQueuedMessages } from './PendingCreationQueuedMessages'
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useWorktreeCreationClock } from './worktree-creation-clock'
@@ -93,12 +95,7 @@ export default function PendingNativeChatCreation({
               'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedFailed',
               'Retry creating the worktree to send'
             )
-          : held
-            ? t(
-                'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedHeld',
-                'Sends when the worktree is ready'
-              )
-            : undefined
+          : undefined
     return {
       capturePresentation: () => () => true,
       // Commands go to the agent as the first message, so nothing is handled here.
@@ -106,25 +103,35 @@ export default function PendingNativeChatCreation({
       send: (text, attachments, request) => {
         const store = useAppStore.getState()
         const current = store.pendingWorktreeCreations[creationId]
-        if (
-          !current ||
-          current.status !== 'creating' ||
-          current.chatInputHandedOff ||
-          pendingCreationHeldChatMessage(current) !== null
-        ) {
+        if (!current || current.status !== 'creating' || current.chatInputHandedOff) {
           return false
         }
-        holdNativeChatStagedInput(pendingCreationChatDraftScopeKey(creationId), {
-          text,
-          attachments
-        })
+        const images = attachments.map(({ id, path, connectionId }) => ({
+          id,
+          path,
+          ...(connectionId ? { connectionId } : {})
+        }))
+        const scope = pendingCreationChatDraftScopeKey(creationId)
+        // The first message opens the chat; later ones wait behind it as the chat's queue.
+        if (pendingCreationHeldChatMessage(current) !== null) {
+          holdNativeChatStagedInput(scope, { text, attachments }, { keepEarlier: true })
+          store.updatePendingWorktreeCreation(creationId, {
+            queuedChatMessages: [
+              ...(current.queuedChatMessages ?? []),
+              {
+                id: createNonSecureContextUuid(),
+                text,
+                ...(images.length ? { attachments: images } : {}),
+                ...(request?.skills?.length ? { skills: request.skills } : {})
+              }
+            ]
+          })
+          return 'queued'
+        }
+        holdNativeChatStagedInput(scope, { text, attachments })
         store.updatePendingWorktreeCreation(creationId, {
           heldChatMessage: text,
-          heldChatAttachments: attachments.map(({ id, path, connectionId }) => ({
-            id,
-            path,
-            ...(connectionId ? { connectionId } : {})
-          })),
+          heldChatAttachments: images,
           heldChatSkills: request?.skills
         })
         return true
@@ -143,7 +150,6 @@ export default function PendingNativeChatCreation({
   }, [
     creationId,
     handedOff,
-    held,
     options.snapshot,
     options.surface,
     reportComposerError,
@@ -227,6 +233,12 @@ export default function PendingNativeChatCreation({
             <NativeChatEmptyState kind="empty" agent={agent} />
           )}
         </div>
+        <PendingCreationQueuedMessages
+          creationId={creationId}
+          messages={entry.queuedChatMessages}
+          locked={handedOff}
+          onRemoved={() => composerRef.current?.focus()}
+        />
         <NativeChatComposer
           ref={composerRef}
           terminalTabId={tabId}

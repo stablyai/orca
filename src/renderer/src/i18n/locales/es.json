@@ -4593,7 +4593,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Vuelve a intentar crear el worktree para enviar",
-            "sendBlockedHeld": "Se envía cuando el worktree esté listo",
             "openingChat": "Abriendo chat…"
           },
           "WorktreeSetupSteps": {
