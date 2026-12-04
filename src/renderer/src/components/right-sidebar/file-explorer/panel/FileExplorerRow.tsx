@@ -19,6 +19,7 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { createMultiSelectDragGhost } from '../mutations/file-explorer-multi-drag-image'
 import { FileExplorerRowContextMenu } from './file-explorer-row-context-menu'
+import type { IgnoreFileEntry } from '../mutations/file-explorer-ignore-file'
 
 export type FileExplorerRowProps = {
   node: TreeNode
@@ -54,6 +55,7 @@ export type FileExplorerRowProps = {
   onStartNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
+  onAddToIgnore: (entry: IgnoreFileEntry) => void
   onAddFolderAsProject: () => void
   canAddAsProject: boolean
   onOpenInTerminal: () => void
@@ -99,6 +101,7 @@ export function FileExplorerRow({
   onStartNew,
   onStartRename,
   onDuplicate,
+  onAddToIgnore,
   onAddFolderAsProject,
   canAddAsProject,
   onOpenInTerminal,
@@ -282,6 +285,7 @@ export function FileExplorerRow({
         onStartNew={onStartNew}
         onStartRename={onStartRename}
         onDuplicate={onDuplicate}
+        onAddToIgnore={onAddToIgnore}
         onAddFolderAsProject={onAddFolderAsProject}
         canAddAsProject={canAddAsProject}
         onOpenInTerminal={onOpenInTerminal}
