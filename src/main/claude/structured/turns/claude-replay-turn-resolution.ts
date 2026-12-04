@@ -81,7 +81,7 @@ export function resolveClaudeReplayTurn(
       continue
     }
     if (!abortedResult) {
-      settleKeptClaudeOverflow(session, member, { settledUuid: member }, onSettledLate)
+      settleKeptClaudeOverflow(session, member, member, onSettledLate)
     }
   }
   if (userMessageUuid) {
@@ -111,16 +111,14 @@ export function resolveClaudeReplayTurn(
       recoverLateIdentity(session, retired, settledUuid, explicitUserReceipt, onSettledLate)
       return null
     }
-    if (abortedResult) {
-      settleKeptClaudeOverflow(session, userMessageUuid, { cancelled: true }, onSettledLate)
-    } else if (
-      isUserReplay ||
-      (isCompletedCommand && resultUserMessageUuids.includes(userMessageUuid))
+    if (
+      !abortedResult &&
+      (isUserReplay || (isCompletedCommand && resultUserMessageUuids.includes(userMessageUuid)))
     ) {
       settleKeptClaudeOverflow(
         session,
         userMessageUuid,
-        { settledUuid: isUserReplay ? uuid : userMessageUuid },
+        isUserReplay ? uuid : userMessageUuid,
         onSettledLate
       )
     }
@@ -141,10 +139,7 @@ export function resolveClaudeReplayTurn(
     recoverLateIdentity(session, retired, uuid, isUserReplay, onSettledLate)
     return null
   }
-  if (
-    isUserReplay &&
-    settleKeptClaudeOverflow(session, uuid, { settledUuid: uuid }, onSettledLate)
-  ) {
+  if (isUserReplay && settleKeptClaudeOverflow(session, uuid, uuid, onSettledLate)) {
     return null
   }
 

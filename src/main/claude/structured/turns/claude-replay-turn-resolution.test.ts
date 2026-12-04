@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import { waitForReplay } from '../dispatch/claude-structured-dispatch-waiters'
+import { retireClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import { claudeHeldSends, claudeHoldsDispatch } from './claude-command-lifecycle'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -204,13 +205,14 @@ it('re-arms unrecovered unknown handed-over submissions and skips closed connect
   } as unknown as Parameters<typeof rearmKeptClaudeSubmissions>[2]
   await rearmKeptClaudeSubmissions(chatId, session, reads)
   // Both unrecovered and already-recovered handed-over unknowns re-arm (survives a second restart);
-  // queued unhanded sends stay excluded. Slash command with image-ref preserves acceptsResult without reading disk.
+  // queued unhanded sends stay excluded. Oldest/lower-priority sits at index 0, newest unrecovered at tail.
+  // Slash command with image-ref preserves acceptsResult without reading disk.
   expect(session.retiredDispatchWaiters.map((w) => w.clientMessageId)).toEqual([
-    unrecoveredId,
-    'already-recovered'
+    'already-recovered',
+    unrecoveredId
   ])
-  expect(session.retiredDispatchWaiters[0]?.acceptsResult).toBe(true)
-  expect(session.retiredDispatchWaiters[0]?.replayContentKey).toBe('')
+  expect(session.retiredDispatchWaiters[1]?.acceptsResult).toBe(true)
+  expect(session.retiredDispatchWaiters[1]?.replayContentKey).toBe('')
   const recoveredUuid = claudePromptUuidForSubmission(
     chatId,
     agentJournalSubmissionKey('already-recovered')
@@ -281,14 +283,58 @@ it('treats replay-confirmed queued lifecycle on a re-armed waiter as held until 
   })
   expect(claudeHeldSends(session).has(clientMessageId)).toBe(true)
   expect(claudeHoldsDispatch(session)).toBe(true)
-  resolveClaudeReplayTurn(session, {
-    type: 'command_lifecycle',
-    command_uuid: expectedUuid,
-    state: 'completed',
-    session_id: SESSION
-  })
+  const completedSettled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'command_lifecycle',
+      command_uuid: expectedUuid,
+      state: 'completed',
+      session_id: SESSION
+    },
+    (outcome) => completedSettled.push(outcome)
+  )
   expect(claudeHeldSends(session).has(clientMessageId)).toBe(false)
   expect(claudeHoldsDispatch(session)).toBe(false)
+  expect(completedSettled).toEqual([expect.objectContaining({ clientMessageId, state: 'unknown' })])
+
+  // Retired started waiter preserves hold across completed so following idle settles unknown (never stranded).
+  const startedRetiredSession = freshClaudeSession()
+  rearmKeptClaudeSubmission(
+    chatId,
+    startedRetiredSession,
+    { clientMessageId, submittedAt: 1_000 },
+    [{ type: 'text', text: 'started follow-up' }]
+  )
+  resolveClaudeReplayTurn(startedRetiredSession, {
+    type: 'command_lifecycle',
+    command_uuid: expectedUuid,
+    state: 'started',
+    session_id: SESSION
+  })
+  const startedCompletedSettled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    startedRetiredSession,
+    {
+      type: 'command_lifecycle',
+      command_uuid: expectedUuid,
+      state: 'completed',
+      session_id: SESSION
+    },
+    (outcome) => startedCompletedSettled.push(outcome)
+  )
+  expect(startedCompletedSettled).toHaveLength(0)
+  expect(claudeHeldSends(startedRetiredSession).has(clientMessageId)).toBe(true)
+  resolveClaudeReplayTurn(
+    startedRetiredSession,
+    { type: 'system', subtype: 'session_state_changed', state: 'idle', session_id: SESSION },
+    (outcome) => startedCompletedSettled.push(outcome)
+  )
+  expect(startedCompletedSettled).toEqual([
+    expect.objectContaining({ clientMessageId, state: 'unknown' })
+  ])
+  expect(claudeHeldSends(startedRetiredSession).size).toBe(0)
+  expect(claudeHoldsDispatch(startedRetiredSession)).toBe(false)
 
   // Active started waiter released at idle emits unknown exactly once and clears lifecycle hold.
   const activeSession = freshClaudeSession()
@@ -329,35 +375,108 @@ it('treats replay-confirmed queued lifecycle on a re-armed waiter as held until 
   expect(claudeHoldsDispatch(queuedSession)).toBe(false)
 })
 
-it('bounds body reads to 64 newest waiters, settles overflow UUIDs, blocks legacy fallback, and stops on cancel/closed pool', async () => {
+it('bounds body reads to 64 newest waiters, preserves holds across overflow/eviction, never rejects overflow on aborted_streaming, and forwards cancel signals', async () => {
   const session = freshClaudeSession()
   const chatId = 'chat-reattach-overflow'
-  const bodyReads = vi.fn(async () => ({
-    kind: 'message' as const,
-    role: 'user' as const,
-    blocks: [{ type: 'text' as const, text: 'hello' }]
-  }))
+  const receivedInputOps: unknown[] = []
+  const receivedSignals: (AbortSignal | undefined)[] = []
+  const bodyReads = vi.fn(async (_id: string, opts?: { signal?: AbortSignal }) => {
+    receivedSignals.push(opts?.signal)
+    return {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'hello' }]
+    }
+  })
+  // Simulate prioritized newest-first output from journal SQL: msg-69 (newest) .. msg-0 (oldest).
   const submissions = Array.from({ length: 70 }, (_, index) => ({
-    clientMessageId: `msg-${index}`,
+    clientMessageId: `msg-${69 - index}`,
     dispatchState: 'pending' as const,
     handoverRecorded: true as const,
-    handedOverAt: 1_000 + index,
-    submittedAt: 1_000 + index
+    handedOverAt: 1_069 - index,
+    submittedAt: 1_069 - index
   }))
+  const liveAbort = new AbortController()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rearmKeptClaudeSubmissions calls only reads.input and reads.submissionBody.
   const reads = {
-    input: async () => ({ submissions }),
+    input: async (op: unknown, opts?: { signal?: AbortSignal }) => {
+      receivedInputOps.push(op)
+      receivedSignals.push(opts?.signal)
+      return { submissions }
+    },
     submissionBody: bodyReads
   } as unknown as Parameters<typeof rearmKeptClaudeSubmissions>[2]
-  await rearmKeptClaudeSubmissions(chatId, session, reads)
+  await rearmKeptClaudeSubmissions(chatId, session, reads, { signal: liveAbort.signal })
+  expect(receivedInputOps).toEqual([{ kind: 'entered-submissions', prioritizedLimit: 576 }])
+  expect(receivedSignals.every((sig) => sig === liveAbort.signal)).toBe(true)
   expect(bodyReads).toHaveBeenCalledTimes(64)
   expect(session.retiredDispatchWaiters).toHaveLength(64)
-  // Newest sends receive full waiter slots; overflow sets replayContentFallbackBlocked.
-  expect(session.retiredDispatchWaiters[0]?.clientMessageId).toBe('msg-69')
+  // Oldest of the 64 sits at index 0 (evicted first), newest at index 63 (evicted last); overflow blocks legacy fallback.
+  expect(session.retiredDispatchWaiters[0]?.clientMessageId).toBe('msg-6')
+  expect(session.retiredDispatchWaiters[63]?.clientMessageId).toBe('msg-69')
   expect(session.replayContentFallbackBlocked).toBe(true)
-  const oldestUuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey('msg-0'))
+
+  // Overflow entry never falsely rejects on aborted_streaming (e.g. a successful /goal command).
+  const overflowUuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey('msg-0'))
+  const abortedSettled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      terminal_reason: 'aborted_streaming',
+      session_id: SESSION,
+      uuid: RESULT,
+      user_message_uuid: overflowUuid
+    },
+    (outcome) => abortedSettled.push(outcome)
+  )
+  expect(abortedSettled).toEqual([])
+
+  // Overflow entry tracks command_lifecycle holds, and retiring a new send preserves a held retired waiter
+  // while demoting the evicted oldest waiter into overflow so both still settle by exact UUID.
   const newestUuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey('msg-69'))
+  const oldestInRetiredUuid = claudePromptUuidForSubmission(
+    chatId,
+    agentJournalSubmissionKey('msg-6')
+  )
+  resolveClaudeReplayTurn(session, {
+    type: 'command_lifecycle',
+    command_uuid: overflowUuid,
+    state: 'queued',
+    session_id: SESSION
+  })
+  resolveClaudeReplayTurn(session, {
+    type: 'command_lifecycle',
+    command_uuid: newestUuid,
+    state: 'queued',
+    session_id: SESSION
+  })
+  expect(claudeHeldSends(session).has('msg-0')).toBe(true)
+  expect(claudeHeldSends(session).has('msg-69')).toBe(true)
+  expect(claudeHoldsDispatch(session)).toBe(true)
+
+  // Retire one new live send: must evict msg-6 (index 0, unheld) to overflow and keep msg-69 held.
+  waitForReplay(session, false, SENT, 'live', 'live-msg', null)
+  retireClaudeDispatchWaiters(session)
+  expect(session.retiredDispatchWaiters.some((w) => w.clientMessageId === 'msg-6')).toBe(false)
+  expect(session.retiredDispatchWaiters.some((w) => w.clientMessageId === 'msg-69')).toBe(true)
+  expect(claudeHeldSends(session).has('msg-69')).toBe(true)
+
+  // Evicted msg-6 (now in overflow), original overflow msg-0, and newest msg-69 all settle on exact receipts.
   const settled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'text', text: 'evicted echo' }] },
+      parent_tool_use_id: null,
+      session_id: SESSION,
+      uuid: oldestInRetiredUuid
+    },
+    (outcome) => settled.push(outcome)
+  )
   resolveClaudeReplayTurn(
     session,
     {
@@ -367,12 +486,39 @@ it('bounds body reads to 64 newest waiters, settles overflow UUIDs, blocks legac
       terminal_reason: 'completed',
       session_id: SESSION,
       uuid: RESULT,
-      user_message_uuid: oldestUuid,
-      user_message_uuids: [oldestUuid, newestUuid]
+      user_message_uuid: overflowUuid,
+      user_message_uuids: [overflowUuid, newestUuid]
     },
     (outcome) => settled.push(outcome)
   )
-  expect(settled.map((entry) => entry.clientMessageId).sort()).toEqual(['msg-0', 'msg-69'])
+  expect(settled.map((entry) => entry.clientMessageId).sort()).toEqual(['msg-0', 'msg-6', 'msg-69'])
+  expect(claudeHeldSends(session).size).toBe(0)
+  expect(claudeHoldsDispatch(session)).toBe(false)
+
+  // Overflow queued -> completed emits unknown and clears hold.
+  const overflow2Uuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey('msg-1'))
+  const overflowLifecycleSettled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(session, {
+    type: 'command_lifecycle',
+    command_uuid: overflow2Uuid,
+    state: 'queued',
+    session_id: SESSION
+  })
+  expect(claudeHeldSends(session).has('msg-1')).toBe(true)
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'command_lifecycle',
+      command_uuid: overflow2Uuid,
+      state: 'completed',
+      session_id: SESSION
+    },
+    (outcome) => overflowLifecycleSettled.push(outcome)
+  )
+  expect(overflowLifecycleSettled).toEqual([
+    expect.objectContaining({ clientMessageId: 'msg-1', state: 'unknown' })
+  ])
+  expect(claudeHeldSends(session).has('msg-1')).toBe(false)
 
   // Cancellation during the first body read admits zero further reads or waiters.
   const cancelledSession = freshClaudeSession()

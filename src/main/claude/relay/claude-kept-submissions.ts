@@ -9,18 +9,19 @@ import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/age
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 import {
   claudeDispatchContentKey,
-  claudeDispatchInvokesSlashCommand,
-  claudeDispatchRejection
+  claudeDispatchInvokesSlashCommand
 } from '../structured/dispatch/claude-structured-dispatch-content'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { ClaudeLateDispatchSettlement } from '../structured/turns/claude-replay-turn-resolution'
-import { retireWaiter } from '../structured/dispatch/claude-structured-dispatch-waiters'
+import {
+  MAX_OVERFLOW_DISPATCH_WAITERS,
+  MAX_RETIRED_DISPATCH_WAITERS,
+  forgetOverflowDispatchWaiter,
+  overflowDispatchWaiters,
+  recordOverflowDispatchWaiter,
+  retireWaiter
+} from '../structured/dispatch/claude-structured-dispatch-waiters'
 import { claudePromptUuidForSubmission } from '../structured/lifecycle/claude-structured-session-id'
 import { keptClaudeAgentRelay } from './claude-kept-agent-connection'
-
-const MAX_REARMED_RETIRED_WAITERS = 64
-const MAX_KEPT_REPLAY_UUID_OVERFLOW = 512
-const keptReplayUuids = new WeakMap<ClaudeSession, Map<string, string>>()
 
 function keptReplayContent(body: AgentJournalMessageItem | null): {
   content: readonly unknown[] | null
@@ -44,51 +45,25 @@ function keptReplayContent(body: AgentJournalMessageItem | null): {
   }
 }
 
-function recordKeptReplayUuid(
-  session: ClaudeSession,
-  sentUuid: string,
-  clientMessageId: string
-): void {
-  let map = keptReplayUuids.get(session)
-  if (!map) {
-    map = new Map()
-    keptReplayUuids.set(session, map)
-  }
-  if (!map.has(sentUuid) && map.size < MAX_KEPT_REPLAY_UUID_OVERFLOW) {
-    map.set(sentUuid, clientMessageId)
-  }
-}
-
 /** Match and settle an overflow pre-open submission by exact `sentUuid` without expanding retired waiters. */
 export function settleKeptClaudeOverflow(
   session: ClaudeSession,
   sentUuid: string,
-  outcome: { settledUuid: string } | { cancelled: true },
+  settledUuid: string,
   onSettledLate?: ClaudeLateDispatchSettlement
 ): boolean {
-  const map = keptReplayUuids.get(session)
-  const clientMessageId = map?.get(sentUuid)
-  if (clientMessageId === undefined) {
+  const entry = forgetOverflowDispatchWaiter(session, sentUuid)
+  if (!entry) {
     return false
   }
-  map?.delete(sentUuid)
-  onSettledLate?.(
-    'cancelled' in outcome
-      ? {
-          clientMessageId,
-          state: 'rejected',
-          unrun: true,
-          ...claudeDispatchRejection(agentSessionFailureFact('cancelled'))
-        }
-      : {
-          clientMessageId,
-          providerIdentity: {
-            provider: 'claude',
-            sessionId: session.providerSessionId,
-            uuid: outcome.settledUuid
-          }
-        }
-  )
+  onSettledLate?.({
+    clientMessageId: entry.clientMessageId,
+    providerIdentity: {
+      provider: 'claude',
+      sessionId: session.providerSessionId,
+      uuid: settledUuid
+    }
+  })
   return true
 }
 
@@ -107,7 +82,7 @@ export function rearmKeptClaudeSubmission(
   const armed =
     session.dispatchWaiters.some((waiter) => waiter.sentUuid === sentUuid) ||
     session.retiredDispatchWaiters.some((waiter) => waiter.sentUuid === sentUuid) ||
-    keptReplayUuids.get(session)?.has(sentUuid) === true
+    overflowDispatchWaiters(session)?.has(sentUuid) === true
   if (armed) {
     return
   }
@@ -139,17 +114,37 @@ export async function rearmKeptClaudeSubmissions(
   if (!reads || cancelled()) {
     return
   }
-  const { submissions } = await waitForPromiseWithSignal(
-    reads.input({ kind: 'entered-submissions' }),
-    signal
+  const waiterBudget = Math.max(
+    0,
+    MAX_RETIRED_DISPATCH_WAITERS - session.retiredDispatchWaiters.length
   )
+  const overflowBudget = Math.max(
+    0,
+    MAX_OVERFLOW_DISPATCH_WAITERS - (overflowDispatchWaiters(session)?.size ?? 0)
+  )
+  const totalBudget = waiterBudget + overflowBudget
+  if (totalBudget <= 0) {
+    return
+  }
+  let submissions: AgentJournalSubmission[]
+  try {
+    ;({ submissions } = await waitForPromiseWithSignal(
+      reads.input({ kind: 'entered-submissions', prioritizedLimit: totalBudget }, { signal }),
+      signal
+    ))
+  } catch (error) {
+    if (cancelled() || isClosedJournalReadError(error)) {
+      return
+    }
+    throw error
+  }
   if (cancelled()) {
     return
   }
   const armedUuids = new Set<string>([
     ...session.dispatchWaiters.map((w) => w.sentUuid),
     ...session.retiredDispatchWaiters.map((w) => w.sentUuid),
-    ...(keptReplayUuids.get(session)?.keys() ?? [])
+    ...(overflowDispatchWaiters(session)?.keys() ?? [])
   ])
   const unrecovered: { entry: AgentJournalSubmission; sentUuid: string }[] = []
   const recovered: { entry: AgentJournalSubmission; sentUuid: string }[] = []
@@ -160,6 +155,10 @@ export async function rearmKeptClaudeSubmissions(
     ) {
       continue
     }
+    const isUnrecovered = entry.dispatchState === 'pending' || entry.recovered !== true
+    if (!isUnrecovered && unrecovered.length + recovered.length >= totalBudget) {
+      continue
+    }
     const sentUuid = claudePromptUuidForSubmission(
       sessionId,
       agentJournalSubmissionKey(entry.clientMessageId)
@@ -168,25 +167,27 @@ export async function rearmKeptClaudeSubmissions(
       continue
     }
     armedUuids.add(sentUuid)
-    if (entry.dispatchState === 'pending' || entry.recovered !== true) {
+    if (isUnrecovered) {
       unrecovered.push({ entry, sentUuid })
+      if (unrecovered.length >= totalBudget) {
+        break
+      }
     } else {
       recovered.push({ entry, sentUuid })
     }
   }
-  // Newest sends first so the active kept turn keeps full waiter/lifecycle slots under high counts.
-  const ordered = [...unrecovered.toReversed(), ...recovered.toReversed()]
-  const waiterBudget = Math.max(
-    0,
-    MAX_REARMED_RETIRED_WAITERS - session.retiredDispatchWaiters.length
-  )
-  for (const { entry } of ordered.slice(0, waiterBudget)) {
+  const ordered = [...unrecovered, ...recovered].slice(0, totalBudget)
+  // Push oldest-of-64 first so newest sends sit at the tail and are evicted last by FIFO retirement.
+  for (const { entry } of ordered.slice(0, waiterBudget).toReversed()) {
     if (cancelled()) {
       return
     }
     let body: AgentJournalMessageItem | null = null
     try {
-      body = await waitForPromiseWithSignal(reads.submissionBody(entry.clientMessageId), signal)
+      body = await waitForPromiseWithSignal(
+        reads.submissionBody(entry.clientMessageId, { signal }),
+        signal
+      )
     } catch (error) {
       if (cancelled() || isClosedJournalReadError(error)) {
         return
@@ -201,12 +202,12 @@ export async function rearmKeptClaudeSubmissions(
   if (cancelled()) {
     return
   }
-  const overflow = ordered.slice(waiterBudget)
+  const overflow = ordered.slice(waiterBudget, waiterBudget + overflowBudget)
   if (overflow.length > 0) {
     // Overflow entries lack content keys outside retiredDispatchWaiters; disable legacy content/queue fallbacks.
     session.replayContentFallbackBlocked = true
-    for (const { entry, sentUuid } of overflow) {
-      recordKeptReplayUuid(session, sentUuid, entry.clientMessageId)
+    for (const { entry, sentUuid } of overflow.toReversed()) {
+      recordOverflowDispatchWaiter(session, sentUuid, entry.clientMessageId)
     }
   }
 }

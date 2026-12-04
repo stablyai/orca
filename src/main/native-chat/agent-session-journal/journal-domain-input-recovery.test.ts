@@ -29,6 +29,9 @@ import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-do
 import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { ResolveDispatchInput } from './journal-store-contracts'
+import { readJournalSqlInput } from './journal-sql-input-reads'
+import { JournalSqlScope } from './journal-sql-scope'
+import { journalSqlReads } from './journal-sql-reads'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 const now = 1_800_000_000_000
@@ -547,4 +550,60 @@ it('scopes beforeOpen pending-unknown to pre-open handed-over sends, honors exce
   )
   expect(f.attempt('pre-settled')?.submission.dispatchState).toBe('accepted')
   expect(f.attempt('pre-settled')?.submission.providerItemId).toBe('codex:thread:turn-1:0')
+})
+
+it('bounds prioritized entered-submissions SQL reads to limit and forwards AbortSignal through journalSqlReads', async () => {
+  const f = fixture()
+  for (let i = 0; i < 650; i++) {
+    const id = `rec-${String(i).padStart(4, '0')}`
+    f.admit(id)
+    f.dispatch({ clientMessageId: id, state: 'pending', turnScope: { kind: 'thread' }, fence: 1 })
+  }
+  f.recover({ kind: 'pending-unknown', fence: 1 })
+  for (const id of ['live-1', 'live-2']) {
+    f.admit(id)
+    f.dispatch({ clientMessageId: id, state: 'pending', turnScope: { kind: 'thread' }, fence: 1 })
+  }
+
+  const scope = new JournalSqlScope(f.db, target.sessionId, target.epoch)
+  const result = readJournalSqlInput(scope, {
+    kind: 'entered-submissions',
+    prioritizedLimit: 576
+  })
+  expect(result.kind).toBe('entered-submissions')
+  if (result.kind !== 'entered-submissions') {
+    return
+  }
+  expect(result.submissions).toHaveLength(576)
+  expect(result.submissions.slice(0, 2).map((entry) => entry.clientMessageId)).toEqual([
+    'live-2',
+    'live-1'
+  ])
+  expect(result.submissions[2]?.clientMessageId).toBe('rec-0649')
+  expect(result.submissions.at(-1)?.clientMessageId).toBe('rec-0076')
+  expect(scope.work.rows).toBe(576)
+
+  const seenSignals: (AbortSignal | undefined)[] = []
+  const reads = journalSqlReads(
+    {
+      point: async (request, options) => {
+        seenSignals.push(options?.signal)
+        if (request.operation.kind === 'input-read') {
+          return {
+            kind: 'input-read',
+            result: { kind: 'entered-submissions', submissions: [] }
+          }
+        }
+        return { kind: 'submission-body', body: null }
+      }
+    },
+    target.sessionId
+  )
+  const controller = new AbortController()
+  await reads.input(
+    { kind: 'entered-submissions', prioritizedLimit: 576 },
+    { signal: controller.signal }
+  )
+  await reads.submissionBody('live-1', { signal: controller.signal })
+  expect(seenSignals).toEqual([controller.signal, controller.signal])
 })

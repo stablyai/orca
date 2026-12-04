@@ -18,6 +18,47 @@ export function* journalDomainEnteredInputs(scope: JournalSqlScope) {
   }
 }
 
+/** Bounded newest-first entered unsettled inputs: unrecovered first, then recovered unknowns. */
+export function journalDomainPrioritizedEnteredInputs(
+  scope: JournalSqlScope,
+  limit: number
+): AgentJournalSubmission[] {
+  if (limit <= 0) {
+    return []
+  }
+  const selected: AgentJournalSubmission[] = []
+  const collect = (sql: string, max: number): void => {
+    const rows = scope.db.prepare(sql).all(...scope.prefix, max)
+    for (const row of rows) {
+      scope.examined(row)
+      const input = scope.decode<AgentJournalSubmission>(row.payload_json)
+      if (input && !isQueuedAgentJournalSubmission(input)) {
+        selected.push(input)
+      }
+    }
+  }
+  collect(
+    `SELECT payload_json FROM journal_submission_attempts INDEXED BY journal_submission_recovery
+    WHERE session_id=? AND epoch=? AND current=1
+      AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
+      AND queued=0
+    ORDER BY ordinal DESC,message_id DESC LIMIT ?`,
+    limit
+  )
+  const remaining = limit - selected.length
+  if (remaining > 0) {
+    collect(
+      `SELECT payload_json FROM journal_submission_attempts INDEXED BY journal_submission_unsettled
+      WHERE session_id=? AND epoch=? AND current=1
+        AND dispatch_state IN ('pending','unknown')
+        AND dispatch_state='unknown' AND recovered=1 AND queued=0
+      ORDER BY ordinal DESC,message_id DESC LIMIT ?`,
+      remaining
+    )
+  }
+  return selected
+}
+
 export function* journalDomainSendingInputs(scope: JournalSqlScope) {
   yield* journalDomainUnsettledInputs(scope, true)
 }

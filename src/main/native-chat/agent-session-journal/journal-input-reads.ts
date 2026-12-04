@@ -12,7 +12,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 export type JournalInputSingleRead =
   | { kind: 'first-queued' }
   | { kind: 'latest-submission'; fence: number }
-  | { kind: 'entered-submissions' }
+  | { kind: 'entered-submissions'; prioritizedLimit?: number }
   | { kind: 'sending-submissions' }
   | { kind: 'recoverable-submissions' }
   | { kind: 'pending-submissions' }
@@ -90,7 +90,8 @@ export type JournalInputAnswer<K extends JournalInputRead['kind']> =
     : never
 
 export type JournalInputReader = <K extends JournalInputRead['kind']>(
-  operation: Extract<JournalInputRead, { kind: K }>
+  operation: Extract<JournalInputRead, { kind: K }>,
+  options?: { signal?: AbortSignal }
 ) => Promise<JournalInputAnswer<K>>
 
 /** Detaches a value from its storage before it leaves the read; memory answers are already plain. */
@@ -138,8 +139,27 @@ function answerSingle(
       return { kind: operation.kind, submission: plain(order.latestSubmission(operation.fence)) }
     case 'first-queued':
       return { kind: operation.kind, submission: plain(order.firstQueued()) }
-    case 'entered-submissions':
-      return { kind: operation.kind, submissions: list(order.enteredSubmissions()) }
+    case 'entered-submissions': {
+      const all = list(order.enteredSubmissions())
+      if (operation.prioritizedLimit === undefined) {
+        return { kind: operation.kind, submissions: all }
+      }
+      const limit = Math.max(0, operation.prioritizedLimit)
+      const unrecovered: AgentJournalSubmission[] = []
+      const recovered: AgentJournalSubmission[] = []
+      for (let i = all.length - 1; i >= 0; i--) {
+        const entry = all[i]!
+        if (entry.dispatchState === 'pending' || entry.recovered !== true) {
+          unrecovered.push(entry)
+          if (unrecovered.length >= limit) {
+            break
+          }
+        } else if (recovered.length < limit) {
+          recovered.push(entry)
+        }
+      }
+      return { kind: operation.kind, submissions: [...unrecovered, ...recovered].slice(0, limit) }
+    }
     case 'sending-submissions':
       return { kind: operation.kind, submissions: list(order.sendingSubmissions()) }
     case 'recoverable-submissions':
