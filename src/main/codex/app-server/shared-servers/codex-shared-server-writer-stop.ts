@@ -89,6 +89,9 @@ async function discoverAndClaimSubtree(
     ...(options.spawnSources ? { spawnSources: options.spawnSources } : {}),
     ...(options.isHeldByOther ? { isHeldByOther: options.isHeldByOther } : {})
   })
+  if (lease.handedOff) {
+    return { ok: false, loadedSubtree: [] }
+  }
   for (const threadId of result.loadedSubtree) {
     if (!lease.threads.has(threadId) && !lease.abandonedThreads.has(threadId)) {
       options.claimDiscovered?.(threadId)
@@ -119,7 +122,9 @@ export async function stopCodexLeaseWriter(
     (await seedRunningCodexTurns(reads, discovered.loadedSubtree, turns, requestTimeoutMs))
   // Opens that answer from here on are abandoned (lease.ts), so none outlives the chat.
   await turns.waitUntil(
-    () => lease.pendingOpens.size === 0 && !turns.anyStartPending([...lease.threads]),
+    () =>
+      lease.handedOff ||
+      (lease.pendingOpens.size === 0 && !turns.anyStartPending([...lease.threads])),
     requestTimeoutMs
   )
   // A resume that answered during the wait may hold a turn no frame showed.
@@ -131,6 +136,9 @@ export async function stopCodexLeaseWriter(
   let recheckOk = true
   let lastDiscovery = discovered
   for (let pass = 0; pass < 2; pass += 1) {
+    if (lease.handedOff) {
+      return false
+    }
     const running = [...lease.threads, ...lease.abandonedThreads].flatMap((threadId) => {
       const turnId = turns.runningOn(threadId)
       return turnId && !interrupted.has(turnId) ? [{ threadId, turnId }] : []
@@ -143,10 +151,13 @@ export async function stopCodexLeaseWriter(
       running,
       CODEX_SHARED_METADATA_READS,
       async ({ threadId, turnId }) => {
+        if (lease.handedOff) {
+          return
+        }
         interrupted.add(turnId)
         completions.push(
           turns.waitUntil(
-            () => turns.runningOn(threadId) !== turnId,
+            () => lease.handedOff || turns.runningOn(threadId) !== turnId,
             requestTimeoutMs + TURN_STOP_PROOF_MS,
             threadId
           )
@@ -162,6 +173,9 @@ export async function stopCodexLeaseWriter(
       }
     )
     await Promise.all(completions)
+    if (lease.handedOff) {
+      return false
+    }
     // A child can appear between the first listing and turn seeding, even on an empty first pass.
     // Re-check after interrupts too, so a new turn on the final pass leaves Stop unproven.
     lastDiscovery = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
@@ -187,7 +201,7 @@ export async function stopCodexLeaseWriter(
   }
   // A read that failed may fail again: a retry waits for a change, or a slow timer.
   lease.readsFailed = !readsOk
-  return readsOk && quiet()
+  return !lease.handedOff && readsOk && quiet()
 }
 
 /** Stops a shared server lease's writer using the server's shared read limiter, spawn cache, and router. */
@@ -204,7 +218,7 @@ export function stopSharedServerLeaseWriter(
     lease,
     server.turns,
     requestTimeoutMs,
-    server.keep.limited(server.physicalConnection, { priority: -1 }),
+    server.keep.limited(server.physicalConnection, { priority: -1, live: () => !lease.handedOff }),
     {
       spawnSources: server.keep.spawnSources,
       isHeldByOther: (threadId) => server.router.heldByOther(threadId, lease),
