@@ -11609,6 +11609,9 @@
           "cancel": "Cancelar",
           "confirm": "Remover",
           "unknownHost": "Host desconhecido"
+        },
+        "DeepSeekAccountsSection": {
+          "notConfiguredOnHostHelp": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY em {{host}}."
         }
       },
       "right": {
