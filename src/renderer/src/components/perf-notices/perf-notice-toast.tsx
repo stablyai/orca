@@ -107,7 +107,7 @@ export function showPerfNotice(notice: PerfNotice, now: number): void {
     action: copy.action,
     cancel: {
       label: translate('perfNotices.dontShowAgain', "Don't show again"),
-      onClick: () => void setPerfNoticeOff(id, true)
+      onClick: () => setPerfNoticeOff(id, true)
     },
     // Why: the close button is "not now": the notice stays quiet for its snooze window.
     onDismiss: () => snoozePerfNotice(id, Date.now())

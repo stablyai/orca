@@ -11,8 +11,7 @@ import { NotificationSettingToggle } from './NotificationSettingToggle'
 /** In-app perf warnings; each one's Don't show again turns its row off here. */
 export function PerfNoticeToggles({ settings }: { settings: GlobalSettings }): React.JSX.Element {
   const t = useTranslate()
-  const toggle = (id: PerfNoticeId): void =>
-    void setPerfNoticeOff(id, !isPerfNoticeOff(settings, id))
+  const toggle = (id: PerfNoticeId): void => setPerfNoticeOff(id, !isPerfNoticeOff(settings, id))
   return (
     <>
       <NotificationSettingToggle

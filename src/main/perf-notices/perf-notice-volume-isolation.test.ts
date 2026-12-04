@@ -1,0 +1,86 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Repo } from '../../shared/repository/repo-types'
+import { composeWorktreeId } from '../../shared/worktree/id'
+
+const { statfs } = vi.hoisted(() => ({ statfs: vi.fn() }))
+vi.mock('node:fs/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs/promises')>()),
+  statfs
+}))
+vi.mock('electron', () => ({ webContents: {} }))
+vi.mock('../browser/guest-lifecycle/manager/browser-manager', () => ({ browserManager: {} }))
+
+const GB = 1024 ** 3
+const HEALTHY = { bavail: 200, bsize: GB, blocks: 500 }
+const FULL = { bavail: 1, bsize: GB, blocks: 500 }
+const fixture = join(tmpdir(), 'orca-disk-warning-fixture')
+const workspaceDir = join(fixture, 'workspaces')
+const fullWorkspace = join(workspaceDir, 'mount-at-workspace')
+const hungWorkspace = join(fixture, 'hung-volume')
+const repo: Repo = {
+  id: 'repo',
+  path: join(fixture, 'checkout'),
+  displayName: 'checkout',
+  badgeColor: '#000',
+  addedAt: 1,
+  kind: 'git'
+}
+
+function diskStore(paths: string[]) {
+  return {
+    getSettings: () => ({ workspaceDir, nestWorkspaces: false }),
+    getRepos: () => [repo],
+    getAllWorktreeMetaForHost: () =>
+      Object.fromEntries(paths.map((path) => [composeWorktreeId(repo.id, path), {}]))
+  }
+}
+
+beforeEach(() => {
+  vi.resetModules()
+  statfs.mockReset()
+})
+
+afterEach(() => vi.useRealTimers())
+
+it('finds a full disk mounted at a workspace even when another volume never replies', async () => {
+  const { readPerfNoticeSignals } = await import('./perf-notice-signals')
+  vi.useFakeTimers()
+  const hungChild = join(hungWorkspace, 'workspace')
+  statfs.mockImplementation((path: string) => {
+    if (path === hungWorkspace || path === hungChild) {
+      return new Promise(() => {})
+    }
+    return Promise.resolve(path === fullWorkspace ? FULL : HEALTHY)
+  })
+
+  const result = readPerfNoticeSignals(diskStore([hungWorkspace, hungChild, fullWorkspace]))
+  await vi.advanceTimersByTimeAsync(15_000)
+
+  expect(await result).toEqual({ disk: { freeBytes: GB, totalBytes: 500 * GB } })
+})
+
+it('discards an in-flight reading from a volume removed from the workspace catalog', async () => {
+  const { readPerfNoticeSignals } = await import('./perf-notice-signals')
+  vi.useFakeTimers()
+  const paths = [fullWorkspace]
+  const store = diskStore(paths)
+  let finishRemovedVolume!: (value: typeof FULL) => void
+  const removedVolume = new Promise<typeof FULL>((resolve) => {
+    finishRemovedVolume = resolve
+  })
+  statfs.mockImplementation((path: string) =>
+    path === fullWorkspace ? removedVolume : Promise.resolve(HEALTHY)
+  )
+
+  const oldResult = readPerfNoticeSignals(store)
+  await vi.advanceTimersByTimeAsync(0)
+  paths.pop()
+  await expect(readPerfNoticeSignals(store)).resolves.toEqual({ disk: null })
+  finishRemovedVolume(FULL)
+  await expect(oldResult).resolves.toEqual({ disk: null })
+  await expect(readPerfNoticeSignals(store)).resolves.toEqual({
+    disk: { freeBytes: 200 * GB, totalBytes: 500 * GB }
+  })
+})
