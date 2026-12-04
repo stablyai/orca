@@ -103,25 +103,29 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
 // Name-part rules only cover data files: settings may run any script, like
 // `$CLAUDE_CONFIG_DIR/old-statusline.sh`, from the account folder.
 const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)\d*([-_ ~][^.]*)?(\.[\d\-_:tz]+)*$|\.tmp$|~$/
-const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist)$/
-const SAVED_COPY_PART = /(^settings(?=\.)|(^|[.\-_ ])(bak|backup|orig|old|copy))([.\-_ \d]|$)/
+const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)$/
+const SAVED_COPY_PART = /(^|[.\-_ ])(bak|backup|orig|old|copy)([.\-_ \d]|$)/
+// `Settings.JSON` is the account's settings.json on a case-insensitive disk, a stray variant elsewhere.
+const SETTINGS_VARIANT = /^settings(\..+)?\.json[5c]?$/
 
 function isSavedCopy(lower: string): boolean {
+  if (lower === 'settings.local.json') {
+    return false
+  }
   return (
     SAVED_COPY_SUFFIX.test(lower) ||
-    (lower !== 'settings.local.json' && DATA_FILE.test(lower) && SAVED_COPY_PART.test(lower))
+    SETTINGS_VARIANT.test(lower) ||
+    (DATA_FILE.test(lower) && SAVED_COPY_PART.test(lower))
   )
 }
 
 function isSharedEntry(name: string): boolean {
-  // Lowercase: on a case-insensitive disk `Settings.JSON` is the account's settings.json.
-  const lower = name.toLowerCase()
   // Match Claude seeding exclusions for hidden state, daemon files, and per-folder memory.
   return (
-    !UNSHARED_ENTRIES.has(lower) &&
+    !UNSHARED_ENTRIES.has(name) &&
     !name.startsWith('.') &&
-    !lower.startsWith('daemon') &&
-    !lower.startsWith('agent-memory')
+    !name.startsWith('daemon') &&
+    !name.startsWith('agent-memory')
   )
 }
 

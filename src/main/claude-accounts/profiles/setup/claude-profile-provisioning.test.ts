@@ -36,7 +36,9 @@ describe('provisionClaudeProfile', () => {
       'statusline.settings.json',
       'id_ed25519-helper.sh',
       'settings-statusline.json',
-      'corp-ca.pem'
+      'corp-ca.pem',
+      'settings.conf',
+      'DAEMON-helper.sh'
     ]
     const leaked = [
       'settings.json.bak',
@@ -53,7 +55,8 @@ describe('provisionClaudeProfile', () => {
       'keybindings copy 2.json',
       'statusline.sh~',
       'credentials.json.backup',
-      'credentials copy.json'
+      'credentials copy.json',
+      'credentials copy.db'
     ]
     for (const name of [...shared, ...leaked]) {
       writeFileSync(join(defaultHome, name), '{"env":{"ANTHROPIC_API_KEY":"sk-old"}}')
@@ -61,6 +64,7 @@ describe('provisionClaudeProfile', () => {
 
     // Directories are linked whatever their name; scripts in them may be configured commands.
     mkdirSync(join(defaultHome, 'old'))
+    mkdirSync(join(defaultHome, 'Local'))
     mkdirSync(join(root, 'scripts'))
     symlinkSync(join(root, 'scripts'), join(defaultHome, 'scripts.bak'), 'junction')
 
@@ -68,6 +72,6 @@ describe('provisionClaudeProfile', () => {
 
     const copied = readdirSync(profileHome)
     expect(copied.filter((name) => leaked.includes(name))).toEqual([])
-    expect(copied).toEqual(expect.arrayContaining([...shared, 'old', 'scripts.bak']))
+    expect(copied).toEqual(expect.arrayContaining([...shared, 'old', 'Local', 'scripts.bak']))
   })
 })
