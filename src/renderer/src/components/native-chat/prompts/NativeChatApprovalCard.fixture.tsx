@@ -128,3 +128,48 @@ function inChat(): React.JSX.Element {
 export const inChatWide = defineFixture({ width: 720, render: inChat })
 
 export const inChatNarrow = defineFixture({ width: 360, render: inChat })
+
+const bashApproval = {
+  title: 'Allow Bash?',
+  toolName: 'Bash',
+  description: 'Remove notes.txt',
+  detail: '{"command":"rm notes.txt"}',
+  options: [
+    { label: 'Allow', send: 'allow' },
+    { label: 'Allow for this session', send: 'allowForSession' },
+    { label: 'Deny', send: 'deny', declines: true as const }
+  ]
+}
+
+const replyWords = (value: string) => ({
+  optionId: 'deny',
+  value,
+  disabled: false,
+  onChange: () => {},
+  onSend: () => {},
+  sendLabel: 'Deny and send',
+  placeholder: 'Or tell Claude what to do instead'
+})
+
+/** The reply field under a tool approval, empty and with words typed. */
+export const replyField = defineFixture({
+  width: 720,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={bashApproval}
+      onChoose={() => {}}
+      declineWords={replyWords('')}
+    />
+  )
+})
+
+export const replyTyped = defineFixture({
+  width: 720,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={bashApproval}
+      onChoose={() => {}}
+      declineWords={replyWords('keep the file, just print its size')}
+    />
+  )
+})
