@@ -44,7 +44,9 @@ export async function stopReachesUnrecordedWork(
 /** Include nonrefused later sends even if unknown; missing sequence is legacy data. */
 export async function sentSinceStop(
   journal: Pick<AgentSessionJournal, 'reads'>,
-  inForce: { sequence: number }
+  inForce: { sequence: number },
+  options?: { signal?: AbortSignal }
 ): Promise<boolean> {
-  return (await journal.reads.input({ kind: 'sent-after', sequence: inForce.sequence })).answer
+  return (await journal.reads.input({ kind: 'sent-after', sequence: inForce.sequence }, options))
+    .answer
 }

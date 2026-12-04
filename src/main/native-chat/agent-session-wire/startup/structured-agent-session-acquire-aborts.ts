@@ -2,11 +2,26 @@ export class StructuredAgentSessionAcquireAborts {
   constructor(private readonly workChanged?: (sessionId: string) => void) {}
 
   has(sessionId: string): boolean {
-    return (this.inFlight.get(sessionId)?.size ?? 0) > 0
+    const waits = this.inFlight.get(sessionId)
+    if (!waits) {
+      return false
+    }
+    for (const wait of waits) {
+      if (wait.trackActivity) {
+        return true
+      }
+    }
+    return false
   }
   private readonly inFlight = new Map<
     string,
-    Set<{ controller: AbortController; handover: boolean; goal: boolean; bound?: () => boolean }>
+    Set<{
+      controller: AbortController
+      handover: boolean
+      goal: boolean
+      trackActivity: boolean
+      bound?: () => boolean
+    }>
   >()
   /** Starts admitted after quit must begin aborted. */
   private quitReason: Error | null = null
@@ -16,7 +31,8 @@ export class StructuredAgentSessionAcquireAborts {
     sessionId: string,
     handover = false,
     goal = false,
-    bound?: () => boolean
+    bound?: () => boolean,
+    trackActivity = true
   ): { signal: AbortSignal; abort: () => void; end: () => void } {
     const controller = new AbortController()
     if (this.quitReason) {
@@ -28,12 +44,15 @@ export class StructuredAgentSessionAcquireAborts {
         controller: AbortController
         handover: boolean
         goal: boolean
+        trackActivity: boolean
         bound?: () => boolean
       }>()
-    const active = { controller, handover, goal, bound }
+    const active = { controller, handover, goal, trackActivity, bound }
     waits.add(active)
     this.inFlight.set(sessionId, waits)
-    this.workChanged?.(sessionId)
+    if (trackActivity) {
+      this.workChanged?.(sessionId)
+    }
     return {
       signal: controller.signal,
       abort: () => controller.abort(new Error('stopped while starting')),
@@ -42,9 +61,16 @@ export class StructuredAgentSessionAcquireAborts {
         if (waits.size === 0 && this.inFlight.get(sessionId) === waits) {
           this.inFlight.delete(sessionId)
         }
-        this.workChanged?.(sessionId)
+        if (trackActivity) {
+          this.workChanged?.(sessionId)
+        }
       }
     }
+  }
+
+  /** Passive cancelable wait: aborted by Stop/quit without toggling session activity or triggering child-work reads. */
+  beginPassive(sessionId: string): { signal: AbortSignal; abort: () => void; end: () => void } {
+    return this.begin(sessionId, false, true, undefined, false)
   }
 
   captureOperations(sessionId: string): (() => void)[] {

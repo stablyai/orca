@@ -37,9 +37,22 @@ export type StructuredSendAdmissionParams = {
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   expectedContinuationLaunch?: JournalContinuationLaunch
   expectedEpoch?: string
+  /** Opt-in host continuation tag indexed atomically on immediate admission; refuses with continuationSuperseded if queued or duplicate. */
+  submissionTag?: string
+  /** Caller already verified this failed turn is not a usage limit, avoiding legacy turn-row scans during queue checks. */
+  knownNonUsageLimitTurnItemId?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
 }
+
+export type HostSendAdmissionOverrides = Pick<
+  StructuredSendAdmissionParams,
+  | 'expectedContinuationLaunch'
+  | 'expectedEpoch'
+  | 'admitting'
+  | 'submissionTag'
+  | 'knownNonUsageLimitTurnItemId'
+>
 
 type SendContext = Pick<
   AgentSessionTurnContext,
@@ -136,7 +149,11 @@ export async function admitStructuredAgentSessionSend(
             : {}),
           ...(source ? { source } : {}),
           options: captured.options,
-          ...(targetSelection ? { targetSelection } : {})
+          ...(targetSelection ? { targetSelection } : {}),
+          ...(params.submissionTag !== undefined ? { submissionTag: params.submissionTag } : {}),
+          ...(params.knownNonUsageLimitTurnItemId !== undefined
+            ? { knownNonUsageLimitTurnItemId: params.knownNonUsageLimitTurnItemId }
+            : {})
         },
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
@@ -155,12 +172,15 @@ export async function admitStructuredAgentSessionSend(
         ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
       },
       () => {
-        try {
-          params.admitting?.()
-        } catch (error) {
-          refused = { error }
-          throw error
+        const assertAdmitting = () => {
+          try {
+            params.admitting?.()
+          } catch (error) {
+            refused = { error }
+            throw error
+          }
         }
+        assertAdmitting()
         return {
           facts: {
             send: copyJournalCurrentWorkAuthority(
@@ -171,8 +191,12 @@ export async function admitStructuredAgentSessionSend(
               )
             )
           },
-          custody: (sender) =>
-            context.deps.queuedAgentMessageOwed?.(ctx.sessionId, sender) ?? 'owed',
+          beforeWrite: assertAdmitting,
+          custody: (sender) => {
+            const answer = context.deps.queuedAgentMessageOwed?.(ctx.sessionId, sender) ?? 'owed'
+            assertAdmitting()
+            return answer
+          },
           ...(ctx.operationReceipt ? { receipt: ctx.operationReceipt } : {})
         }
       }

@@ -130,7 +130,10 @@ export function sendPlan(
     userSend?: true
     /** Host-sent personal text; userSend always implies this. */
     personsMessage?: true
-    beforeRun?: () => void | Promise<void>
+    beforeRun?: (
+      journal: AgentSessionTurnContext['journal'],
+      signal?: AbortSignal
+    ) => void | Promise<void>
   }
 ): MutationPlan<AgentSessionSendResult> {
   // Match operation ID to optimistic client message ID for durable reconciliation.

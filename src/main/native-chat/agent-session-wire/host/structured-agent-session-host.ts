@@ -318,6 +318,7 @@ export class StructuredAgentSessionHost {
   readCurrentRequests: Background['currentRequests'] = (req) => this.background.currentRequests(req)
 
   observeJournalPublications = this.clientDelivery.observeJournalPublications
+  beginCancelablePreflight = (id: string) => this.runtimeState.acquireAborts.beginPassive(id)
 
   subscribe: Background['subscribe'] = (input) => this.background.subscribe(input)
 
