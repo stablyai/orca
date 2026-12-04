@@ -158,13 +158,22 @@ export async function uploadPasteToAgentSessionAttachments(
   const stored = await uploadBufferToAgentSessionAttachments(
     {
       ...target,
-      environmentId: (await resolveEnvironment(userDataPath, runtimeEnvironmentId)).id,
+      environmentId: await resolveAttachmentEnvironmentId(userDataPath, runtimeEnvironmentId),
       userDataPath
     },
     name,
     buffer
   )
   return stored.path
+}
+
+/** The id uploads go to: a selector resolves to its server's id, which the manual-disconnect check
+ *  keys on. */
+export async function resolveAttachmentEnvironmentId(
+  userDataPath: string,
+  selector: string
+): Promise<string> {
+  return (await resolveEnvironment(userDataPath, selector)).id
 }
 
 /** Upload files in input order; folders are unsupported. */
