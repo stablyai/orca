@@ -69,7 +69,9 @@ function ComposerParentWorktreePickerImpl({
   useTranslation()
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const labelId = `${useId()}label`
+  const baseId = useId()
+  const labelId = `${baseId}label`
+  const listboxId = `${baseId}listbox`
 
   const parentName = useAppStore((s) => {
     if (!value) {
@@ -110,6 +112,7 @@ function ComposerParentWorktreePickerImpl({
             role="combobox"
             aria-haspopup="listbox"
             aria-expanded={open}
+            aria-controls={open ? listboxId : undefined}
             aria-label={nestUnderLabel}
             disabled={disabled}
             className={cn(
@@ -128,6 +131,7 @@ function ComposerParentWorktreePickerImpl({
             role="combobox"
             aria-haspopup="listbox"
             aria-expanded={open}
+            aria-controls={open ? listboxId : undefined}
             aria-labelledby={labelId}
             disabled={disabled}
             className="w-full justify-between"
@@ -163,6 +167,7 @@ function ComposerParentWorktreePickerImpl({
           projectId={projectId}
           value={value}
           activeFolderWorkspaceId={activeFolderWorkspaceId}
+          listboxId={listboxId}
           onSelect={handleSelect}
         />
       </PopoverContent>
@@ -188,8 +193,9 @@ function ParentWorktreeCandidateList({
   executionHostId,
   value,
   activeFolderWorkspaceId,
+  listboxId,
   onSelect
-}: ParentWorktreeCandidateListProps): React.JSX.Element {
+}: ParentWorktreeCandidateListProps & { listboxId: string }): React.JSX.Element {
   const t = useTranslate()
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const repoMap = useRepoMap()
@@ -334,7 +340,7 @@ function ParentWorktreeCandidateList({
           'Search workspaces...'
         )}
       />
-      <CommandList ref={listRef} className="max-h-72 min-h-0 flex-1">
+      <CommandList id={listboxId} ref={listRef} className="max-h-72 min-h-0 flex-1">
         <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
           {virtualRows.map((virtualRow) => {
             const rowIndex = virtualRow.index

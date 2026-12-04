@@ -20,6 +20,7 @@ type SparsePresetChooserProps = {
   onEdit: (preset: SparsePreset) => void
   onNew: () => void
   compact?: boolean
+  listboxId?: string
 }
 
 export function SparsePresetChooser({
@@ -29,7 +30,8 @@ export function SparsePresetChooser({
   onSelectFull,
   onEdit,
   onNew,
-  compact = false
+  compact = false,
+  listboxId
 }: SparsePresetChooserProps): React.JSX.Element {
   const t = useTranslate()
   const fullLabel = compact
@@ -44,7 +46,7 @@ export function SparsePresetChooser({
         placeholder={t('sparsePreset.search', 'Find a preset…')}
         aria-label={t('sparsePreset.search', 'Find a preset…')}
       />
-      <CommandList className="max-h-56 min-h-0 flex-1">
+      <CommandList id={listboxId} className="max-h-56 min-h-0 flex-1">
         <CommandEmpty>{t('sparsePreset.noMatches', 'No matching presets.')}</CommandEmpty>
         <CommandItem
           value="full"

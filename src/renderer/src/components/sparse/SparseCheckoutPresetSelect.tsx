@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, LoaderCircle, RefreshCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SparsePresetChooser } from './SparsePresetChooser'
@@ -44,6 +44,7 @@ export default function SparseCheckoutPresetSelect({
   const presetsLoadError = useAppStore((s) => s.sparsePresetsErrorByRepo[repoId] ?? null)
 
   const [open, setOpen] = useState(false)
+  const listboxId = `${useId()}listbox`
   const [draft, setDraft] = useState<SparsePresetDraft | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [operationError, setOperationError] = useState<string | null>(null)
@@ -253,6 +254,7 @@ export default function SparseCheckoutPresetSelect({
               aria-haspopup="listbox"
               aria-label={t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
               aria-expanded={open}
+              aria-controls={open ? listboxId : undefined}
               aria-busy={isLoadingPresets}
               aria-disabled={Boolean(draft) || undefined}
               disabled={disabled || isLoadingPresets}
@@ -276,6 +278,7 @@ export default function SparseCheckoutPresetSelect({
               aria-haspopup="listbox"
               aria-label={t('sparsePreset.checkoutPreset', 'Checkout preset')}
               aria-expanded={open}
+              aria-controls={open ? listboxId : undefined}
               aria-busy={isLoadingPresets}
               aria-disabled={Boolean(draft) || undefined}
               disabled={disabled || isLoadingPresets}
@@ -349,6 +352,7 @@ export default function SparseCheckoutPresetSelect({
               onEdit={startEditPreset}
               onNew={startNewPreset}
               compact={compact}
+              listboxId={listboxId}
             />
           )}
         </PopoverContent>
