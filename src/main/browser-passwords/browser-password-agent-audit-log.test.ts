@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { getPath: () => '/nonexistent' } }))
 
 // Lets a test act after a file is read and before the reader gets its text, like a slow disk.
-const fsHooks = vi.hoisted(() => ({
-  afterRead: null as ((path: string) => Promise<void>) | null
+const fsHooks = vi.hoisted((): { afterRead: ((path: string) => Promise<void>) | null } => ({
+  afterRead: null
 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
