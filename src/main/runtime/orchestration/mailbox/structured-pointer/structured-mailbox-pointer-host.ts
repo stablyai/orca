@@ -2,6 +2,7 @@ import { structuredAgentSessionSendBlock } from '../../../../native-chat/agent-s
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 import type {
   ChatMailAdmitFacts,
+  FailedTurnMailHold,
   UsageLimitContinueOff
 } from '../delivery-hold/mailbox-delivery-hold'
 /** Adapt host reads/sends for the pure structured-pointer policy; do not decide delivery here. */
@@ -16,7 +17,6 @@ import type {
 import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
-import { failureHoldsMail } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import type { StructuredSessionGateFacts } from './structured-session-pointer-delivery'
 import {
   sendAgentTurn,
@@ -26,6 +26,7 @@ import { subscribeForRedrive } from './structured-session-journal-redrive'
 import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isAgentSessionContextClear } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { sameJournalCursor } from '../../../../native-chat/agent-session-journal/replay/journal-cursor'
 
 /** Names the dispatch a nudge belongs to on the operation row it writes. */
 export function structuredPointerCallerKey(dispatchId: string): string {
@@ -88,20 +89,26 @@ export async function readStructuredMailAdmitFacts(
 }
 
 /** Send admission queues agent mail behind a usage-limited last turn; say whether Orca will lift it. */
-async function readFailedTurnHold(
+export async function readFailedTurnHold(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
-  sessionId: string
-): Promise<NonNullable<Extract<ChatMailAdmitFacts, { attached: true }>['failedTurn']> | null> {
+  sessionId: string,
+  source: 'journal' | 'published' = 'journal'
+): Promise<FailedTurnMailHold | null> {
   try {
     const { journal } = await host.conversation(sessionId)
-    if (!(await journal.queuedMessages.pauses()).some(failureHoldsMail)) {
+    const cursor = source === 'published' ? journal.cursor() : null
+    if (!(await journal.queuedMessages.failureHolds())) {
       return null
     }
-    const cut = await journal.reads.usageLimitCut()
-    if (!cut) {
+    const cut = cursor
+      ? sameJournalCursor(cursor, journal.cursor())
+        ? host.currentUsageLimitCut(sessionId, journal)
+        : undefined
+      : await journal.reads.usageLimitCut()
+    if (cut === null) {
       return {}
     }
-    const state = host.usageLimitContinue.readState(sessionId, cut)
+    const state = cut && host.usageLimitContinue.readState(sessionId, cut)
     if (!state) {
       return { usageLimit: { state: 'none' } }
     }

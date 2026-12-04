@@ -40,6 +40,7 @@ import {
   removeWorktreeMetaRow
 } from '../../persistence/host-qualified-worktree-meta'
 import { RuntimeAgentLaunchPreparation } from '../terminal/launch/runtime-agent-launch-preparation'
+import { hostSleepKey } from '../terminal/stop/worktree-terminal-sleep-key'
 import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-identity'
 
 export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeAgentLaunchPreparation {
@@ -196,6 +197,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     }
     // Retire only this host's panes even when a same-id owner survives.
     this.dropAgentStatusForRemovedWorktreeFn?.(worktreeId, hostId ?? persistedHostId)
+    // Unqualified folder cleanup can run before its registration is removed.
+    if (hostId) {
+      this.terminalSleepStateByHostWorktree.delete(hostSleepKey(hostId, worktreeId))
+    }
     // Why: path-derived ids are reused; a stale pretrust entry would pre-trust the next occupant.
     // Trust is keyed by this path in local files, so another host's repo copy doesn't keep it.
     const pretrustDrop =

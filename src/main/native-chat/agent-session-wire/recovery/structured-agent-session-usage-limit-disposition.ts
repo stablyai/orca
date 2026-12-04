@@ -111,7 +111,7 @@ export function resolvePublishedUsageLimitState(args: {
   isEligible: () => boolean
 }): AgentSessionStatusSummary['usageLimitContinue'] {
   const { cut, hold, cancel, attempt, isEligible } = args
-  // Keep cancellation short-circuited before isEligible() so cancelled chats never scan sleeping worktrees.
+  // Cancellation wins before checking the current eligibility.
   const state = cancelsCut(cancel, cut)
     ? 'cancelled'
     : isUsageLimitAttemptExhausted(cut, attempt)

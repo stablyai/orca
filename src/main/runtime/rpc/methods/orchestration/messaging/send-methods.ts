@@ -134,7 +134,7 @@ export const ORCHESTRATION_SEND_METHODS = [
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
       const { forItem, params: forParams } = splitForItem(to, params)
       params = forParams
-      const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
+      const botRoute = await routeBotMail(context, { params, from, to, sender, routing }, true)
       if ('receipt' in botRoute) {
         return botRoute.receipt
       }

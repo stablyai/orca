@@ -45,7 +45,9 @@ export type MailboxDeliveryHold =
   | { kind: 'refused'; reason: string }
   /** The chat's last turn failed; agent mail waits for its next turn. `usageLimit` is set when that
    *  turn stopped at a usage limit, with Orca's automatic continue as the host publishes it. */
-  | { kind: 'failed-turn'; usageLimit?: UsageLimitHold }
+  | ({ kind: 'failed-turn' } & FailedTurnMailHold)
+
+export type FailedTurnMailHold = { usageLimit?: UsageLimitHold }
 
 /** A usage-limited chat's automatic continue; `state: 'none'` when Orca has none to promise.
  *  `off` names why: the setting, a sleeping workspace (which continues once it wakes), or neither. */
@@ -68,7 +70,7 @@ export type ChatMailAdmitFacts =
       /** A turn is running, read in the same snapshot; absent where the reader doesn't say. */
       turnRunning?: boolean
       /** Agent mail is held behind the chat's failed last turn (see `failed-turn`). */
-      failedTurn?: { usageLimit?: UsageLimitHold }
+      failedTurn?: FailedTurnMailHold
     }
 
 export type MailboxDeliveryHoldReaders = {

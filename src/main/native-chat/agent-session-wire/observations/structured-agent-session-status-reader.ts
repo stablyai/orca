@@ -136,5 +136,13 @@ export function createStructuredAgentSessionStatusReader(
       : null
   }
 
-  return Object.assign(read, { work, workFrame })
+  const currentUsageLimitCut = (sessionId: string, journal: SqlAgentSessionJournal) =>
+    deps.sessions.get(sessionId)?.journal === journal
+      ? projections.currentUsageLimitCut(
+          journal,
+          deps.getConversation(sessionId)?.providerContextBoundary?.operationId ?? null
+        )
+      : undefined
+
+  return Object.assign(read, { work, workFrame, currentUsageLimitCut })
 }

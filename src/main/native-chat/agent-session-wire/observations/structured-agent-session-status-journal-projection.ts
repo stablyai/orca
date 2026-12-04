@@ -74,6 +74,14 @@ export class StructuredAgentSessionJournalProjections {
       : undefined
   }
 
+  /** Null is a completed read with no cut. Undefined means the projection is unavailable. */
+  currentUsageLimitCut(journal: SqlAgentSessionJournal, contextId: string | null) {
+    const entry = this.currentEntry(journal)
+    return entry?.kind === 'full' && entry.projection.contextId === contextId
+      ? entry.projection.usageLimitCut
+      : undefined
+  }
+
   private currentEntry(journal: SqlAgentSessionJournal): ProjectionEntry | undefined {
     const entry = this.byJournal.get(journal)
     const projection = entry?.kind === 'full' ? entry.projection : entry?.answer.cursor

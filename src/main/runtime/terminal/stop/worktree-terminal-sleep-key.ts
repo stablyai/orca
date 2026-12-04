@@ -41,16 +41,42 @@ export function resolveSleepScope(
   }
 }
 
-/** Host-blind match, for readers that only know the bare workspace id. */
-export function anySleepKeyNames(
-  keys: Iterable<HostScopedWorktreeKey>,
-  worktreeId: string
-): boolean {
-  const wanted = worktreeIdentityKey(worktreeId)
-  for (const key of keys) {
-    if (getWorktreeIdFromHostIdentity(key) === wanted) {
-      return true
-    }
+/** Keep host-scoped records and the host-blind membership used by bare workspace readers. */
+export class WorktreeTerminalSleepStates<State> extends Map<HostScopedWorktreeKey, State> {
+  private readonly workspaceCounts = new Map<string, number>()
+
+  constructor() {
+    super()
   }
-  return false
+
+  hasWorkspace(worktreeId: string): boolean {
+    return this.workspaceCounts.has(worktreeIdentityKey(worktreeId))
+  }
+
+  override set(key: HostScopedWorktreeKey, state: State): this {
+    if (!this.has(key)) {
+      const id = getWorktreeIdFromHostIdentity(key)
+      this.workspaceCounts.set(id, (this.workspaceCounts.get(id) ?? 0) + 1)
+    }
+    return super.set(key, state)
+  }
+
+  override delete(key: HostScopedWorktreeKey): boolean {
+    if (!super.delete(key)) {
+      return false
+    }
+    const id = getWorktreeIdFromHostIdentity(key)
+    const count = this.workspaceCounts.get(id)!
+    if (count === 1) {
+      this.workspaceCounts.delete(id)
+    } else {
+      this.workspaceCounts.set(id, count - 1)
+    }
+    return true
+  }
+
+  override clear(): void {
+    super.clear()
+    this.workspaceCounts.clear()
+  }
 }

@@ -58,21 +58,13 @@ type SendParamsInput = Pick<
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
   context: RpcContext,
-  mail: ActingMail & {
-    params: SendParamsInput
-    from: string
-    to: string
+  mail: BotRequestMail & {
     routing: { run: RunRow | undefined }
     /** `--chat new`: the request opens a new chat on the receiving bot. */
     newChat?: boolean
-    /** Chosen by the sender (an item made for another bot), so it can find the mail it sent. */
-    messageId?: string
     /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
     holdNudge?: boolean
-  } & Pick<
-      SendBotRequestArgs,
-      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked'
-    >
+  }
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
@@ -111,17 +103,11 @@ export async function sendToBot(
   return { receipt, nudge: () => held.splice(0).forEach((nudge) => nudge()) }
 }
 
-type SendBotRequestArgs = ActingMail & {
-  runtime: OrcaRuntimeService
-  db: OrchestrationDb
+type BotRequestMail = ActingMail & {
   params: SendParamsInput
   from: string
   to: string
-  receiving: ReceivingBot
-  acting: ActingSender
-  senderRunId: string | undefined
-  senderPaneKey: string | undefined
-  recordMutationReceipt: ((receipt: unknown) => void) | undefined
+  /** Chosen by the sender when it needs to find the stored mail by ID. */
   messageId?: string
   /** Who sent it as the card shows them, for a sender this Orca has no record of (another computer's). */
   senderSnapshot?: string
@@ -129,12 +115,23 @@ type SendBotRequestArgs = ActingMail & {
   pairedSender?: PairedSender
   /** Store images claimed for the receiving chat (`send --item --file`). */
   images?: readonly string[]
-  /** Nudges the sender runs later instead of now. */
-  held?: (() => void)[]
   /** Commits with the request's admission, before anyone is woken for it. */
   onAdmitted?: () => void
   /** Orca picked the addressed chat (`--item`'s, a maker comment's); the sender didn't name it. */
   chatPicked?: boolean
+  /** The caller presents the receipt guidance to the sender. */
+  includeDeliveryGuidance?: true
+}
+
+type SendBotRequestArgs = BotRequestMail & {
+  runtime: OrcaRuntimeService
+  db: OrchestrationDb
+  receiving: ReceivingBot
+  acting: ActingSender
+  senderRunId: string | undefined
+  senderPaneKey: string | undefined
+  recordMutationReceipt: ((receipt: unknown) => void) | undefined
+  held?: (() => void)[]
 }
 
 /** Every refusal, from the first check to a blocked admission, leaves the owner's card. */
@@ -320,14 +317,15 @@ async function admitBotRequestMail(
   if (receiving.newChat) {
     return inNewChat()
   }
-  // A chat whose last turn failed queues it like its owner's own follow-ups; the sender is told.
+  const readHold = args.includeDeliveryGuidance ? failureHeldChat : undefined
   if (receiving.via === 'address') {
     const home = receiving.chat !== null && receiving.chat === target.chatSessionId
-    return admit(args.to, false, await failureHeldChat(runtime, receiving.chat, home)).receipt
+    const held = readHold ? await readHold(runtime, receiving.chat, home) : undefined
+    return admit(args.to, false, held).receipt
   }
   // Held through the store, so a new Chat can't retire this one between choosing it and mailing it.
   return runtimeBotChats(runtime).withChat(target.id, async (sessionId) => {
-    const held = await failureHeldChat(runtime, sessionId, true)
+    const held = readHold ? await readHold(runtime, sessionId, true) : undefined
     return admit(sessionAddress(sessionId), false, held).receipt
   })
 }
