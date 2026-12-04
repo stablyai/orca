@@ -1,6 +1,10 @@
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../../../lib/worktree-background-fs-semaphore'
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
+import { gitCommonFileSignature } from './worktree-git-common-entry-snapshot'
 import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
 
 export type PrimaryMetadataSnapshot = {
@@ -21,17 +25,16 @@ export async function snapshotPrimaryCheckoutMetadata(
       : []),
     ...statusRefPaths
   ]
-  await Promise.all(
-    paths.map(async (filePath) => {
-      try {
-        const value = await stat(filePath)
-        if (value.isFile()) {
-          signatures.set(filePath, `${value.mtimeMs}:${value.ctimeMs}:${value.ino}:${value.size}`)
+  await withBackgroundWorktreeFsSlot(
+    async () => {
+      for (const filePath of paths) {
+        const signature = await gitCommonFileSignature(filePath)
+        if (signature !== null) {
+          signatures.set(filePath, signature)
         }
-      } catch {
-        // Missing dynamic leaves remain selected so later creation is visible.
       }
-    })
+    },
+    { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath }
   )
   return { signatures, statusRefPaths }
 }

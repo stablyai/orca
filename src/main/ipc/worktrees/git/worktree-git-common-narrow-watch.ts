@@ -31,6 +31,7 @@ export async function startGitCommonNarrowWatch(
   const worktreesDir = join(target.path, 'worktrees')
   const watcherOptions = platform === 'win32' ? { backend: 'windows' as const } : {}
   let disposed = false
+  const stop = new AbortController()
   let subscription: WorktreeBaseSubscription | null = null
   let existenceTimer: ReturnType<typeof setInterval> | null = null
   const pollingFallback = createSingleFlight()
@@ -182,7 +183,7 @@ export async function startGitCommonNarrowWatch(
 
   const trySubscribe = async (): Promise<boolean> => {
     try {
-      const result = await readWorktreeStats({ type: 'directory', path: worktreesDir })
+      const result = await readWorktreeStats({ type: 'directory', path: worktreesDir }, stop.signal)
       if (disposed || result.type !== 'directory' || !result.exists) {
         return false
       }
@@ -307,6 +308,7 @@ export async function startGitCommonNarrowWatch(
     syncRepos: () => reconciliation.syncRepoIds(),
     unsubscribe: async () => {
       disposed = true
+      stop.abort()
       stopExistencePoll()
       upgradePoll.stop()
       unsubscribeVisibility()

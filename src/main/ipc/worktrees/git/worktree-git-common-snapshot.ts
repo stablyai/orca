@@ -1,7 +1,11 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
+import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../../../lib/worktree-background-fs-semaphore'
 import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
 import {
   gitCommonDirectoryIdentity,
@@ -31,12 +35,12 @@ async function snapshotStatusRefSignatures(
   paths: ReadonlySet<string>
 ): Promise<Map<string, string>> {
   const signatures = new Map<string, string>()
-  await forEachWithConcurrency([...paths], GIT_COMMON_SNAPSHOT_CONCURRENCY, async (path) => {
+  for (const path of paths) {
     const signature = await gitCommonFileSignature(path)
     if (signature !== null) {
       signatures.set(path, signature)
     }
-  })
+  }
   return signatures
 }
 
@@ -44,14 +48,12 @@ async function snapshotPrimaryCheckoutSignatures(
   commonDirPath: string
 ): Promise<Map<string, string>> {
   const signatures = new Map<string, string>()
-  await Promise.all(
-    PRIMARY_CHECKOUT_METADATA_FILES.map(async (name) => {
-      const signature = await gitCommonFileSignature(join(commonDirPath, name))
-      if (signature !== null) {
-        signatures.set(name, signature)
-      }
-    })
-  )
+  for (const name of PRIMARY_CHECKOUT_METADATA_FILES) {
+    const signature = await gitCommonFileSignature(join(commonDirPath, name))
+    if (signature !== null) {
+      signatures.set(name, signature)
+    }
+  }
   return signatures
 }
 
@@ -67,26 +69,35 @@ export async function snapshotGitCommon(
   pokeSlice?: RotatingPokeSlice
 ): Promise<GitCommonSnapshot> {
   const worktreesDir = join(commonDirPath, 'worktrees')
-  const [worktreesDirSignature, primarySignatures, statusRefSignatures] = await Promise.all([
-    gitCommonDirectorySignature(worktreesDir, previous?.worktreesDirSignature, onRootMissing),
-    includePrimary ? snapshotPrimaryCheckoutSignatures(commonDirPath) : new Map<string, string>(),
-    snapshotStatusRefSignatures(statusRefPaths)
-  ])
-  // List every tick: coarse directory signatures can miss add/remove changes before the slow backstop.
-  let entryPaths: string[]
-  try {
-    const entries = await readdir(worktreesDir, { withFileTypes: true })
-    entryPaths = entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => join(worktreesDir, entry.name))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      entryPaths = []
-    } else {
-      // Transient readdir failures are not deletion proof; retain entries and let their own stats detect removals.
-      entryPaths = previous ? [...previous.entries.keys()] : []
-    }
-  }
+  const { worktreesDirSignature, primarySignatures, statusRefSignatures, entryPaths } =
+    await withBackgroundWorktreeFsSlot(
+      async () => {
+        const worktreesDirSignature = await gitCommonDirectorySignature(
+          worktreesDir,
+          previous?.worktreesDirSignature,
+          onRootMissing
+        )
+        const primarySignatures = includePrimary
+          ? await snapshotPrimaryCheckoutSignatures(commonDirPath)
+          : new Map<string, string>()
+        const statusRefSignatures = await snapshotStatusRefSignatures(statusRefPaths)
+        // List every tick: coarse directory signatures can miss add/remove changes before the backstop.
+        let entryPaths: string[]
+        try {
+          const entries = await readdir(worktreesDir, { withFileTypes: true })
+          entryPaths = entries
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => join(worktreesDir, entry.name))
+        } catch (error) {
+          entryPaths =
+            (error as NodeJS.ErrnoException).code === 'ENOENT' || !previous
+              ? []
+              : [...previous.entries.keys()]
+        }
+        return { worktreesDirSignature, primarySignatures, statusRefSignatures, entryPaths }
+      },
+      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath }
+    )
 
   const entries = new Map<string, GitCommonEntrySnapshot>()
   let pathsToStat = entryPaths

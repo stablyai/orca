@@ -81,8 +81,16 @@ export function installElectronJournalReaderHost(): void {
 }
 
 export function installElectronWorktreeStatHost(): void {
-  const host = new UtilityWorkerHost('Orca worktree stat worker', hostEntry, ({ filename, name }) =>
-    spawnWorkerThread(filename, { name })
+  const host = new UtilityWorkerHost(
+    'Orca worktree stat worker',
+    hostEntry,
+    () => {
+      throw new Error('Worktree stats require an isolated filesystem pool')
+    },
+    undefined,
+    undefined,
+    undefined,
+    { sampleHeaps: false }
   )
   installWorktreeStatWorker(() =>
     host.spawn({

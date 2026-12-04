@@ -1,59 +1,82 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { inProcessWorker } from '../../../worker-threads/in-process-worker.test-fixture'
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
 import { startGitCommonPolling } from '../git/worktree-git-common-polling'
-import { installWorktreeStatWorker } from './worktree-stat-client'
-import type { WorktreeStatRequest, WorktreeStatResponse } from './worktree-stat-protocol'
-import { runWorktreeStatQuery } from './worktree-stat-queries'
+import { installWorktreeStatWorker, readWorktreeStats } from './worktree-stat-client'
+import { createWorktreeStatDispatcher } from './worktree-stat-dispatcher'
+import type { WorktreeStatMessage } from './worktree-stat-protocol'
+
+const delayedStats = vi.hoisted(() => new Map<string, () => Promise<Stats>>())
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...actual,
+    stat: (path: string) => delayedStats.get(path)?.() ?? actual.stat(path)
+  }
+})
 
 it.each(['exit', 'lost reply'])(
-  'preserves the pre-failure Git baseline after worker %s',
+  'invalidates the old Git baseline after worker %s',
   async (failure) => {
     const commonDirPath = await mkdtemp(join(tmpdir(), 'orca-worktree-stat-'))
     const head = join(commonDirPath, 'worktrees', 'linked', 'HEAD')
     await mkdir(join(commonDirPath, 'worktrees', 'linked'), { recursive: true })
     await writeFile(head, 'ref: refs/heads/before\n')
-    const worker = inProcessWorker(
-      async (request: WorktreeStatRequest): Promise<WorktreeStatResponse> => ({
-        id: request.id,
-        ok: true,
-        result: await runWorktreeStatQuery(request)
-      })
-    )
-    installWorktreeStatWorker(worker.factory)
+    let dispatch = createWorktreeStatDispatcher()
+    let loseReply = false
+    const missedReply = Promise.withResolvers<void>()
+    const worker = inProcessWorker(async (message: WorktreeStatMessage) => {
+      const reply = await dispatch(message)
+      if (loseReply && message.type === 'git-common') {
+        loseReply = false
+        missedReply.resolve()
+        return new Promise(() => {})
+      }
+      return reply ?? new Promise(() => {})
+    })
+    installWorktreeStatWorker(() => {
+      dispatch = createWorktreeStatDispatcher()
+      return worker.factory()
+    })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const changes = Promise.withResolvers<WorktreeBasePollEvent[]>()
-    const polling = await startGitCommonPolling(commonDirPath, changes.resolve, 2_000, {
-      isWindowVisible: () => true,
-      onWindowBecameVisible: () => () => {}
-    })
+    const polling = await startGitCommonPolling(
+      commonDirPath,
+      changes.resolve,
+      2_000,
+      {
+        isWindowVisible: () => true,
+        onWindowBecameVisible: () => () => {}
+      },
+      undefined,
+      false
+    )
     try {
       await writeFile(head, 'ref: refs/heads/after-worker-failure\n')
       await writeFile(join(commonDirPath, 'worktrees', 'linked', 'locked'), 'test\n')
-      let failed = false
-      const failOnce = () => {
-        if (failed) {
-          return false
-        }
-        failed = true
-        return true
-      }
       if (failure === 'exit') {
-        worker.controls.crashesOn = failOnce
+        worker.controls.crashesOn = (message) => {
+          if (message.type !== 'git-common') {
+            return false
+          }
+          worker.controls.crashesOn = () => false
+          return true
+        }
       } else {
-        worker.controls.hangsOn = failOnce
+        loseReply = true
       }
       await vi.advanceTimersByTimeAsync(2_000)
       if (failure === 'lost reply') {
+        await missedReply.promise
         await vi.advanceTimersByTimeAsync(30_000)
       }
       await vi.advanceTimersByTimeAsync(2_000)
       expect(await changes.promise).toEqual([
-        { type: 'update', path: head },
-        { type: 'create', path: join(commonDirPath, 'worktrees', 'linked', 'locked') }
+        { type: 'update', path: join(commonDirPath, 'worktrees') }
       ])
       expect(worker.controls.spawned).toBe(failure === 'exit' ? 2 : 1)
     } finally {
@@ -63,3 +86,64 @@ it.each(['exit', 'lost reply'])(
     }
   }
 )
+
+it('returns healthy folder markers while a different mount stalls', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'orca-folder-stat-'))
+  const available = join(fixture, 'available')
+  const stalled = join(fixture, 'stalled')
+  const stalledMarker = join(stalled, '.git')
+  await mkdir(join(available, '.git'), { recursive: true })
+  const healthyMarker = await stat(join(available, '.git'))
+  const blocked = Promise.withResolvers<Stats>()
+  const entered = Promise.withResolvers<void>()
+  delayedStats.set(stalledMarker, () => {
+    entered.resolve()
+    return blocked.promise
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const dispatch = createWorktreeStatDispatcher()
+    const reply = dispatch({ type: 'folder-markers', id: 1, paths: [stalled, available] })
+    await entered.promise
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await reply).toEqual({
+      id: 1,
+      ok: true,
+      result: {
+        type: 'folder-markers',
+        signatures: [[1, `${healthyMarker.mtimeMs}:${healthyMarker.ctimeMs}:${healthyMarker.ino}`]]
+      }
+    })
+  } finally {
+    blocked.resolve(healthyMarker)
+    delayedStats.delete(stalledMarker)
+    vi.useRealTimers()
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
+
+it('keeps a slow read that the worker confirms is still active', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'orca-slow-stat-'))
+  const directory = await stat(fixture)
+  const entered = Promise.withResolvers<void>()
+  const blocked = Promise.withResolvers<Stats>()
+  delayedStats.set(fixture, () => {
+    entered.resolve()
+    return blocked.promise
+  })
+  const worker = inProcessWorker(createWorktreeStatDispatcher())
+  installWorktreeStatWorker(worker.factory)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const result = readWorktreeStats({ type: 'directory', path: fixture })
+    await entered.promise
+    await vi.advanceTimersByTimeAsync(35_000)
+    blocked.resolve(directory)
+    expect(await result).toEqual({ type: 'directory', exists: true })
+  } finally {
+    blocked.resolve(directory)
+    delayedStats.delete(fixture)
+    vi.useRealTimers()
+    await rm(fixture, { recursive: true, force: true })
+  }
+})

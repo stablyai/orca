@@ -1,44 +1,49 @@
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
 
+type GitStatQuery = {
+  owner: number
+  commonDirPath: string
+  previous?: number
+  includePrimary: boolean
+  statusRefPaths: readonly string[]
+}
+
 export type WorktreeStatQuery =
-  | {
+  | (GitStatQuery & {
       type: 'git-common'
-      commonDirPath: string
-      // Main holds the last accepted snapshot as bytes, including across worker restarts.
-      previous?: Uint8Array
-      includePrimary: boolean
       forceFullScan: boolean
-      statusRefPaths: readonly string[]
       reconcile: boolean
       pokeCursor?: number
-    }
-  | {
-      type: 'git-primary'
-      commonDirPath: string
-      previous?: Uint8Array
-      includePrimary: boolean
-      statusRefPaths: readonly string[]
-    }
+    })
+  | (GitStatQuery & { type: 'git-primary' })
   | { type: 'directory'; path: string }
   | { type: 'folder-markers'; paths: string[] }
 
 export type WorktreeStatResult =
   | {
       type: 'git-common'
-      snapshot: Uint8Array
+      revision: number
+      reset: boolean
       events: WorktreeBasePollEvent[]
       didFullScan: boolean
       dirGateMissed: boolean
       rootMissing: boolean
       rootStatMissing: boolean
+      rootIdentity: string | null
       pokeCursor?: number
     }
-  | { type: 'git-primary'; snapshot: Uint8Array; events: WorktreeBasePollEvent[] }
+  | { type: 'git-primary'; revision: number; reset: boolean; events: WorktreeBasePollEvent[] }
   | { type: 'directory'; exists: boolean }
   | { type: 'folder-markers'; signatures: [index: number, signature: string][] }
 
 export type WorktreeStatRequest = WorktreeStatQuery & { id: number }
+export type WorktreeStatMessage =
+  | WorktreeStatRequest
+  | { id: number; type: 'read-active' }
+  | { id: number; type: 'cancel' }
+  | { owner: number; type: 'forget' }
 export type WorktreeStatResponse = { id: number } & (
   | { ok: true; result: WorktreeStatResult }
   | { ok: false; error: string }
 )
+export type WorktreeStatReply = WorktreeStatResponse | { id: number; active: boolean }

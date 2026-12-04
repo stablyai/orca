@@ -5,6 +5,7 @@ import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
 import { startGitCommonPolling } from './worktree-git-common-polling'
 import { notifyWorktreeActivity, onRepoActivity } from './worktree-activity-signal'
+import { createWorktreeStatDispatcher } from '../stat-worker/worktree-stat-dispatcher'
 
 // Perf contract (#48030): the watcher backstop stat'ed every worktree's git metadata every 30 s while the window was
 // visible (~200 stats/s at 1,900 worktrees) even though the native watcher already reports changes.
@@ -167,6 +168,38 @@ afterEach(async () => {
   await Promise.all(started.splice(0).map((reconciliation) => reconciliation.unsubscribe()))
   vi.useRealTimers()
 })
+
+it.each([190, FLEET])(
+  'sends only the revision and changes for %s worktree entries',
+  async (size) => {
+    for (let index = size; index < FLEET; index++) {
+      removeWorktreeEntry(join(WORKTREES, `w${index}`))
+    }
+    const dispatch = createWorktreeStatDispatcher()
+    const query = {
+      type: 'git-common' as const,
+      owner: 1,
+      commonDirPath: COMMON,
+      includePrimary: false,
+      forceFullScan: true,
+      reconcile: true,
+      statusRefPaths: []
+    }
+    await dispatch({ ...query, id: 1 })
+    const response = (await dispatch({ ...query, id: 2, previous: 1 }))!
+    expect(response).toMatchObject({ ok: true, result: { revision: 2, reset: false, events: [] } })
+    expect(Buffer.byteLength(JSON.stringify(response))).toBeLessThan(300)
+
+    const head = join(WORKTREES, 'w0', 'HEAD')
+    put(head, false)
+    const changed = await dispatch({ ...query, id: 3, previous: 2 })
+    expect(changed).toMatchObject({
+      ok: true,
+      result: { events: [{ type: 'update', path: head }] }
+    })
+    expect(Buffer.byteLength(JSON.stringify(changed))).toBeLessThan(400)
+  }
+)
 
 it('leaves the fleet alone between five-minute sweeps while the watcher is primary', async () => {
   const { unsubscribe: stop } = await startReconciliation()

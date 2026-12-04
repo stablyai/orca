@@ -1,7 +1,11 @@
 import { join } from 'node:path'
 import { createOnDemandScanGate } from './worktree-git-common-on-demand-scan-gate'
 import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
-import { readWorktreeStats, WORKTREE_STAT_RETRY_MS } from '../stat-worker/worktree-stat-client'
+import {
+  createWorktreeStatOwner,
+  readWorktreeStats,
+  WORKTREE_STAT_RETRY_MS
+} from '../stat-worker/worktree-stat-client'
 import type {
   WorktreeBasePollEvent,
   WorktreeBaseSubscription,
@@ -50,15 +54,18 @@ export async function startGitCommonPolling(
   const onDemand = createOnDemandScanGate(options.minOnDemandScanIntervalMs, visibility)
   let pokeAfterScan = false
   let timerDueAt = 0
-  let snapshot: Uint8Array | undefined
+  let revision: number | undefined
+  let rootIdentity: string | null = null
   let rootWasMissing = false
   const stop = new AbortController()
+  const { owner, forget } = createWorktreeStatOwner()
   const read = async (forceFullScan: boolean, reconcile: boolean, cursor?: number) => {
     const result = await readWorktreeStats(
       {
         type: 'git-common',
+        owner,
         commonDirPath,
-        previous: snapshot,
+        previous: revision,
         includePrimary,
         forceFullScan,
         statusRefPaths: getStatusRefPaths(),
@@ -74,7 +81,8 @@ export async function startGitCommonPolling(
   }
   const initial = await read(false, false).catch(() => undefined)
   if (initial) {
-    snapshot = initial.snapshot
+    revision = initial.revision
+    rootIdentity = initial.rootIdentity
     rootWasMissing = initial.rootMissing
     if (initial.rootStatMissing) {
       options.onRootMissing?.(true)
@@ -128,13 +136,15 @@ export async function startGitCommonPolling(
       if (disposed) {
         return
       }
-      const recoveringBaseline = snapshot === undefined
+      const recoveringBaseline = revision === undefined || next.reset
+      const rootChanged = next.reset && rootIdentity !== null && rootIdentity !== next.rootIdentity
       // A present-to-missing edge already retires through the normal diff.
       if (next.rootStatMissing && (recoveringBaseline || rootWasMissing)) {
         options.onRootMissing?.(recoveringBaseline)
       }
       rootWasMissing = next.rootMissing
-      snapshot = next.snapshot
+      revision = next.revision
+      rootIdentity = next.rootIdentity
       pokeSliceCursor = next.pokeCursor ?? pokeSliceCursor
       if (next.dirGateMissed && ++dirGateMissTicks >= DIR_GATE_MISS_TICKS_TO_DISTRUST) {
         entryDirGateTrusted = false
@@ -144,18 +154,23 @@ export async function startGitCommonPolling(
       }
       const events = recoveringBaseline
         ? [
-            join(commonDirPath, 'worktrees'),
             ...(includePrimary
               ? PRIMARY_CHECKOUT_METADATA_FILES.map((name) => join(commonDirPath, name))
               : []),
             ...getStatusRefPaths()
-          ].map((path) => ({ type: 'update' as const, path }))
+          ].map((path): WorktreeBasePollEvent => ({ type: 'update', path }))
         : next.events
+      if (recoveringBaseline) {
+        events.unshift({
+          type: rootChanged ? 'delete' : 'update',
+          path: join(commonDirPath, 'worktrees')
+        })
+      }
       if (events.length > 0) {
         onEvents(events)
       }
     } catch {
-      // Keep the last accepted snapshot and retry after a read or helper failure.
+      // Keep the last accepted revision and retry after a read or helper failure.
       failed = true
     } finally {
       ticking = false
@@ -218,7 +233,7 @@ export async function startGitCommonPolling(
     void tick(true)
   })
 
-  const initialDelay = snapshot ? pollIntervalMs : Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
+  const initialDelay = revision ? pollIntervalMs : Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
   timerDueAt = performance.now() + initialDelay
   timer = setTimeout(() => void tick(), initialDelay)
   timer.unref?.()
@@ -257,6 +272,7 @@ export async function startGitCommonPolling(
     unsubscribe: async () => {
       disposed = true
       stop.abort()
+      forget()
       if (timer) {
         clearTimeout(timer)
       }

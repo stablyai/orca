@@ -5,7 +5,11 @@ import type {
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
 import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
-import { readWorktreeStats, WORKTREE_STAT_RETRY_MS } from '../stat-worker/worktree-stat-client'
+import {
+  createWorktreeStatOwner,
+  readWorktreeStats,
+  WORKTREE_STAT_RETRY_MS
+} from '../stat-worker/worktree-stat-client'
 
 export async function startGitCommonPrimaryPolling(
   commonDirPath: string,
@@ -19,14 +23,16 @@ export async function startGitCommonPrimaryPolling(
 ): Promise<WorktreeBaseSubscription> {
   let disposed = false
   let ticking = false
-  let snapshot: Uint8Array | undefined
+  let revision: number | undefined
   const stop = new AbortController()
+  const { owner, forget } = createWorktreeStatOwner()
   const read = async () => {
     const result = await readWorktreeStats(
       {
         type: 'git-primary',
+        owner,
         commonDirPath,
-        previous: snapshot,
+        previous: revision,
         statusRefPaths: getStatusRefPaths(),
         includePrimary
       },
@@ -37,7 +43,7 @@ export async function startGitCommonPrimaryPolling(
     }
     return result
   }
-  snapshot = (await read().catch(() => undefined))?.snapshot
+  revision = (await read().catch(() => undefined))?.revision
   let timer: ReturnType<typeof setTimeout> | null = null
   let parkedWhileHidden = false
 
@@ -64,15 +70,16 @@ export async function startGitCommonPrimaryPolling(
       if (disposed) {
         return
       }
-      const events = snapshot
-        ? next.events
-        : [
-            ...(includePrimary
-              ? PRIMARY_CHECKOUT_METADATA_FILES.map((name) => join(commonDirPath, name))
-              : []),
-            ...getStatusRefPaths()
-          ].map((path) => ({ type: 'update' as const, path }))
-      snapshot = next.snapshot
+      const events =
+        revision !== undefined && !next.reset
+          ? next.events
+          : [
+              ...(includePrimary
+                ? PRIMARY_CHECKOUT_METADATA_FILES.map((name) => join(commonDirPath, name))
+                : []),
+              ...getStatusRefPaths()
+            ].map((path) => ({ type: 'update' as const, path }))
+      revision = next.revision
       if (events.length > 0) {
         onEvents(events)
       }
@@ -82,8 +89,9 @@ export async function startGitCommonPrimaryPolling(
       ticking = false
     }
     if (!disposed) {
-      const interval = failed ? Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS) : pollIntervalMs
-      const nextDelay = Math.max(0, Math.min(interval, interval - (Date.now() - startedAt)))
+      const nextDelay = failed
+        ? Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
+        : Math.max(0, Math.min(pollIntervalMs, pollIntervalMs - (Date.now() - startedAt)))
       timer = setTimeout(() => void tick(), nextDelay)
       timer.unref?.()
     }
@@ -98,7 +106,7 @@ export async function startGitCommonPrimaryPolling(
   })
   timer = setTimeout(
     () => void tick(),
-    snapshot ? pollIntervalMs : Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
+    revision ? pollIntervalMs : Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
   )
   timer.unref?.()
 
@@ -106,6 +114,7 @@ export async function startGitCommonPrimaryPolling(
     unsubscribe: async () => {
       disposed = true
       stop.abort()
+      forget()
       if (timer) {
         clearTimeout(timer)
       }
