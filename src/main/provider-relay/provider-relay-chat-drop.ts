@@ -39,12 +39,12 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
     closeFailed = true
   }
   if (!closeFailed) {
-    // Require explicit affirmative tree-close proof; older daemons returning `{}` fail closed.
+    // Reject explicit `{ closed: false }` and malformed replies; a legacy `{}` reply falls through to `relayList`.
     if (
       typeof closeResult !== 'object' ||
       closeResult === null ||
-      !('closed' in closeResult) ||
-      closeResult.closed !== true
+      Array.isArray(closeResult) ||
+      ('closed' in closeResult && closeResult.closed !== true)
     ) {
       return false
     }

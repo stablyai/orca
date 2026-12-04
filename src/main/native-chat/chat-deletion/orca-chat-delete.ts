@@ -3,6 +3,7 @@
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseIsReleased } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import type { OrcaChatDeleteResult } from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
@@ -141,6 +142,51 @@ function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promis
   })
 }
 
+/** Releases a kept lease once its unopened dedicated relay is proven stopped, preserving live/TUI claims. */
+function releaseStoppedUnopenedLease(
+  host: ChatHost,
+  sessionId: string,
+  expectedFence: number
+): Promise<boolean> {
+  return host.serialize(sessionId, async () => {
+    if (host.hasSession(sessionId)) {
+      return true
+    }
+    let current = host.deps.store.getRecord(sessionId)
+    if (!current || agentSessionLeaseIsReleased(current.lease)) {
+      return true
+    }
+    if (current.lease.unreconciled) {
+      await host.reconcileRestartLeases()
+      if (host.hasSession(sessionId)) {
+        return true
+      }
+      current = host.deps.store.getRecord(sessionId)
+      if (!current || agentSessionLeaseIsReleased(current.lease)) {
+        return true
+      }
+    }
+    if (
+      current.lease.unreconciled ||
+      current.lease.claimStatus === 'conflicted' ||
+      current.lease.runtimeFence !== expectedFence
+    ) {
+      return false
+    }
+    try {
+      await host.deps.store.evictProvenDeadOwner({
+        sessionId,
+        expectedFence,
+        probe: { outcome: 'exit-observed' },
+        now: (host.deps.now ?? Date.now)()
+      })
+      return true
+    } catch {
+      return false
+    }
+  })
+}
+
 /** Stops each session of the chat, dropping queued follow-ups first and covering unopened kept Codex runs. */
 async function stopChat(
   runtime: OrcaRuntimeService,
@@ -181,9 +227,14 @@ async function stopChat(
           return false
         }
       } else if (providerRelayPlacedRun(current) || keptProviderRelay(sessionId)) {
+        const expectedFence = current.lease.runtimeFence
         const stopped = await stopListedDedicatedProviderRelay(sessionId)
         if (!stopped) {
           console.warn('[chat-delete] could not stop kept dedicated Codex chat', sessionId)
+          return false
+        }
+        if (!(await releaseStoppedUnopenedLease(host, sessionId, expectedFence))) {
+          console.warn('[chat-delete] could not release kept dedicated Codex lease', sessionId)
           return false
         }
       }

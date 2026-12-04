@@ -74,6 +74,7 @@ afterEach(() => {
   forgetListedProviderRelayChat('chat-unproven-stop')
   forgetListedProviderRelayChat('chat-unproven-tree')
   forgetListedProviderRelayChat('chat-older-daemon')
+  forgetListedProviderRelayChat('chat-older-daemon-still-live')
   forgetListedProviderRelayChat('chat-stale-missing')
   forgetListedProviderRelayChat('chat-stale-unreachable')
 })
@@ -126,14 +127,26 @@ describe('stopListedDedicatedProviderRelay', () => {
     expect(keptProviderRelay(chatKey)?.info.relayId).toBe('relay-tree-live')
   })
 
-  it('fails closed when an older daemon returns {} without explicit closed proof', async () => {
+  it('accepts a legacy {} close reply once relayList confirms the relay is gone', async () => {
     const chatKey = 'chat-older-daemon'
     const info = liveRelayInfo(chatKey, 'relay-old-daemon')
     const { client, relays } = fakeDaemonClient({ closeResult: {} })
     relays.set(info.relayId, info)
     rememberKeptProviderRelay(chatKey, { channel: providerRelayChannel(client), info })
 
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(true)
+    expect(keptProviderRelay(chatKey)).toBeUndefined()
+  })
+
+  it('fails closed when a legacy {} close reply leaves the relay listed', async () => {
+    const chatKey = 'chat-older-daemon-still-live'
+    const info = liveRelayInfo(chatKey, 'relay-old-daemon-live')
+    const { client, relays } = fakeDaemonClient({ closeResult: {}, closeLeavesLive: true })
+    relays.set(info.relayId, info)
+    rememberKeptProviderRelay(chatKey, { channel: providerRelayChannel(client), info })
+
     expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
+    expect(keptProviderRelay(chatKey)?.info.relayId).toBe('relay-old-daemon-live')
   })
 
   it('recovers from a stale live snapshot when relayClose throws and relayList proves the relay gone', async () => {
