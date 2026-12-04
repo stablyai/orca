@@ -495,3 +495,25 @@ it('withholds an unstamped cached WSL reading', () => {
   )
   expect(row.limits.session).toBeNull()
 })
+
+it('treats selection as unknown when the reading belongs to another runtime', () => {
+  const now = 1_800_000_000_000
+  const limits = {
+    ...reading('claude', 'a'),
+    updatedAt: now,
+    session: { usedPercent: 45, windowMinutes: 300, resetsAt: now + 60_000, resetDescription: null }
+  }
+  const [row] = hostUsageRows(
+    [limits],
+    {
+      claude: { roster, inactiveAccounts: [], usageTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' } }
+    },
+    now
+  )
+  expect([row.selectionUnknown, row.inactive, row.accountLabel, row.limits.session]).toEqual([
+    true,
+    true,
+    null,
+    null
+  ])
+})

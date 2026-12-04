@@ -223,7 +223,7 @@ export function hostUsageRows(
             )
           : null,
       selectionUnknown: Boolean(
-        own && (!reading || own.rosterKnown === false || own.activeId === undefined)
+        own && (!reading || mismatched || own.rosterKnown === false || own.activeId === undefined)
       ),
       inactive: Boolean(
         own &&
