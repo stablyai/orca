@@ -18,6 +18,8 @@ export type LinearCardConnection = {
   /** Why access cannot be added or removed here; the account is still shown. */
   writeBlockedNote: string | null
   recheck: () => void
+  /** A re-check is already out. */
+  rechecking?: boolean
   test: (workspaceId: string) => Promise<Pick<LinearConnectResult, 'ok'> & { error?: string }>
   disconnect: (workspaceId: string) => Promise<void>
   /** Set when the key goes to an explicitly picked host rather than the default one. */

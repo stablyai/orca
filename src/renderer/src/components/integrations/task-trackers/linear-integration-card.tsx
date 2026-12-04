@@ -70,6 +70,7 @@ function usePickedHostLinearConnection(hostScope: SettingsHostScope): LinearCard
     unreachableNote: host.unreachableNote,
     writeBlockedNote: host.writeBlockedNote,
     recheck: host.recheck,
+    rechecking: host.rechecking,
     test: host.test,
     disconnect: host.disconnect,
     dialogHost: { label: host.hostLabel, remote: host.remote, connect: host.connect }
@@ -352,7 +353,12 @@ function LinearIntegrationCardView({
                 )}
               </p>
             )}
-            <Button variant="ghost" size="sm" onClick={connection.recheck}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={connection.rechecking}
+              onClick={connection.recheck}
+            >
               {t('auto.components.settings.task.tracker.integration.cards.c90f2ef419', 'Re-check')}
             </Button>
           </>

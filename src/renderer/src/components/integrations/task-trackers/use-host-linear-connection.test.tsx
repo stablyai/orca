@@ -203,23 +203,24 @@ it('reads the host once after a change it made, and never for a host the card ha
 })
 
 it('shows only the latest-issued read of a host', async () => {
+  const card = await renderCard('host-a')
   const answers: ((value: unknown) => void)[] = []
   hostCall.mockImplementation(({ method }: HostCall) =>
     method === 'linear.status'
       ? new Promise((resolve) => answers.push(resolve))
-      : Promise.resolve({ ok: true, result: { settings: { hostSettingWrites: ['linear'] } } })
+      : Promise.resolve({ ok: true, result: { ok: true, viewer: workspace, workspace } })
   )
-  const card = await renderCard('host-a')
-  act(() => card.result.current.recheck())
-  await flush()
+  // Two changes in a row leave two follow-up reads out at once.
+  await act(async () => {
+    await card.result.current.connect('lin_api_test')
+    await card.result.current.test('ws-1')
+  })
   expect(answers).toHaveLength(2)
 
-  const reply = (result: unknown) => ({ ok: true, result, _meta: { runtimeId: 'rt-host-a' } })
-  answers[1](reply({ connected: false, viewer: null }))
+  answers[1]({ ok: true, result: { connected: false, viewer: null } })
   await flush()
-  answers[0](reply(connected))
+  answers[0]({ ok: true, result: connected })
   await flush()
-  expect(card.result.current.checking).toBe(false)
   expect(card.result.current.status.connected).toBe(false)
 })
 
@@ -258,6 +259,31 @@ it('sends one opening read when the host is first seen ready while that read is 
 
   answers[0]({ ok: true, result: connected })
   await flush()
+  expect(card.result.current.status.connected).toBe(true)
+})
+
+it('sends one read however often Re-check is pressed while it is out', async () => {
+  const answers: ((value: unknown) => void)[] = []
+  hostCall.mockImplementation(({ method }: HostCall) =>
+    method === 'linear.status'
+      ? new Promise((resolve) => answers.push(resolve))
+      : Promise.resolve({ ok: true, result: { settings: { hostSettingWrites: ['linear'] } } })
+  )
+  const card = await renderCard('host-a')
+  answers[0]({ ok: false, error: { code: 'failed', message: 'down' } })
+  await flush()
+  expect(card.result.current.rechecking).toBe(false)
+
+  for (let press = 0; press < 5; press += 1) {
+    act(() => card.result.current.recheck())
+    await flush()
+  }
+  expect(answers).toHaveLength(2)
+  expect(card.result.current.rechecking).toBe(true)
+
+  answers[1]({ ok: true, result: connected })
+  await flush()
+  expect(card.result.current.rechecking).toBe(false)
   expect(card.result.current.status.connected).toBe(true)
 })
 

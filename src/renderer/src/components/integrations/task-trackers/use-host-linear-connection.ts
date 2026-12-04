@@ -90,6 +90,8 @@ export type HostLinearConnection = {
   /** Why Linear access cannot be changed or tested on this host from here, or null when it can. */
   writeBlockedNote: string | null
   recheck: () => void
+  /** A read of this host is out; Re-check is off until it answers. */
+  rechecking: boolean
   connect: (apiKey: string) => Promise<LinearConnectResult>
   test: (workspaceId: string) => Promise<LinearConnectResult>
   disconnect: (workspaceId: string) => Promise<void>
@@ -222,8 +224,10 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
         : null,
     writeBlockedNote:
       gated && writes.setting.state === 'ready' && !writes.setting.value ? unsupportedNote : null,
+    rechecking: available && shown.state === 'loading',
     recheck: () => {
-      if (!available) {
+      // One read at a time: more clicks on a slow host would only queue more of the same read.
+      if (!available || pending.current.count > 0) {
         return
       }
       writes.retry()
