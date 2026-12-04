@@ -18,7 +18,7 @@ The Node daemon is the session owner: pty IDs, VT state, scrollback, attach/repl
 - **No domain concepts.** No worktrees, tabs, agents, or launch notes.
 - **No sockets, authentication, or live handover.** The bridge is a direct child process; when the daemon exits, its PTYs exit with it.
 
-`src/main/daemon/protocol/daemon-protocol-bump.test.ts` enforces the no-domain-logic / no-VT-emulator rule in CI.
+`src/main/daemon/protocol/daemon-protocol-bump.test.ts` guards this in CI with a fixed list of forbidden domain tokens and an `alacritty_terminal` dependency check.
 
 ## Wire Protocol (`pty-bridge-v1`)
 
@@ -36,7 +36,7 @@ Commands: `ping`, `spawn`, `resize`, `pause`, `resume`, `clear`, `signal`, `kill
 
 Events: `exit` (`ptyId`, `exitCode`, `signal`) and `inputClosed` (`ptyId`, `reason`).
 
-The exact payload shapes live in `src/wire.rs` and `src/main/pty/rust-pty-host/rust-pty-wire.ts`; treat those as the source of truth rather than this table.
+The framing lives in `src/wire.rs` and `src/main/pty/rust-pty-host/rust-pty-wire.ts`; command and event payloads are declared in `src/main.rs` (`CommandOp`) and `src/pty_session.rs` (`SpawnRequest`, `HostEvent`). Treat those as the source of truth rather than this table.
 
 ## Platform Behavior
 
@@ -47,7 +47,7 @@ The exact payload shapes live in `src/wire.rs` and `src/main/pty/rust-pty-host/r
 
 - Desktop and Node-based servers use `node-pty` by default. Set `ORCA_USE_RUST_PTY_HOST=1` to opt in.
 - Standalone Bun `orcad` always uses this bridge because it ships without `node-pty`; a missing or failed binary is a hard error there.
-- Binary discovery checks `ORCA_TERMINAL_HOST_BIN`, packaged resource paths, and the dev build under `native/orca-terminal-host/.build/<platform>-<arch>/`.
+- Binary discovery checks `ORCA_TERMINAL_HOST_BIN` (absolute paths only), packaged resource paths, and the dev build under `native/orca-terminal-host/.build/<platform>-<arch>/`.
 - If the host cannot start, the daemon falls back to `node-pty` (except under standalone Bun).
 
 ## Build & Test
