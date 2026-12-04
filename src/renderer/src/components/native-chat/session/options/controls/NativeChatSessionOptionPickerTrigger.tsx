@@ -53,7 +53,11 @@ export function NativeChatSessionOptionPickerTrigger({
           >
             <span data-composer-label className="flex min-w-0 items-center gap-1">
               {props.agentIcon && isTuiAgent(props.agentIcon) ? (
-                <span className="inline-flex shrink-0">
+                <span
+                  data-agent-icon={props.agentIcon}
+                  aria-hidden
+                  className="inline-flex shrink-0"
+                >
                   <AgentVariantIcon agent={props.agentIcon} size={14} />
                 </span>
               ) : null}
