@@ -83,7 +83,7 @@ export function NativeChatCardButton({
       title={failed[0]}
       aria-label={label && label !== text ? label : undefined}
       onClick={(event) => render.act?.(component, scope, text || label, event)}
-      className="max-w-full whitespace-normal [overflow-wrap:anywhere]"
+      className="max-w-full self-start whitespace-normal [overflow-wrap:anywhere]"
     >
       {text || label}
     </Button>

@@ -34,7 +34,7 @@ export function NativeChatCardChart({
       ) : null}
       <svg
         viewBox={`0 0 ${geometry.width} ${geometry.height}`}
-        className="h-auto w-full max-w-120"
+        className="h-auto w-full max-w-96"
         aria-hidden
         role="presentation"
       >

@@ -13,8 +13,7 @@ import { useMobileNativeChatFiles } from './links/use-mobile-native-chat-files'
 import type { MobileNativeChatStructuredComposer } from './composer/commands/mobile-native-chat-structured-composer'
 import { useMobileNativeChatComposerTray } from './composer/menus/use-mobile-native-chat-composer-tray'
 import { MobileAgentMessageContext } from './transcript/agent-messages/mobile-agent-message-context'
-import { useMobileNativeChatVisualRenderer } from './visual/MobileNativeChatVisual'
-import { MobileNativeChatVisualContext } from './visual/mobile-native-chat-visual-context'
+import { MobileNativeChatMedia } from './cards/mobile-native-chat-cards-context'
 import {
   MobileNativeChatFollowUpSendContext,
   useMobileNativeChatFollowUpSend
@@ -165,7 +164,7 @@ export function MobileNativeChatOverlayContent({
     workerDock: controller.nativeChatWorkerDock,
     workerApprovals: controller.nativeChatWorkerApprovals.open
   })
-  const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
+  const visualSource = controller.nativeChatVisualSource
   const followUp = useMobileNativeChatFollowUpSend(controller.nativeChatSendWithOutcome, sessionId)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
@@ -277,7 +276,7 @@ export function MobileNativeChatOverlayContent({
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
           <View style={styles.overlay}>
-            <MobileNativeChatVisualContext.Provider value={visuals}>
+            <MobileNativeChatMedia source={visualSource} messages={session.messages}>
               <MobileNativeChatFollowUpSendContext value={followUp}>
                 <MobileNativeChatRootItemSourceContext.Provider value={detailSource}>
                   <MobileNativeChatReplyRevealsContext.Provider value={replyReveals}>
@@ -393,7 +392,7 @@ export function MobileNativeChatOverlayContent({
                   </MobileNativeChatReplyRevealsContext.Provider>
                 </MobileNativeChatRootItemSourceContext.Provider>
               </MobileNativeChatFollowUpSendContext>
-            </MobileNativeChatVisualContext.Provider>
+            </MobileNativeChatMedia>
           </View>
         </MobileQueuedMessageComposerContext.Provider>
       </MobileMarkdownLinksContext.Provider>

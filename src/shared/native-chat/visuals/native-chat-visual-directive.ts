@@ -254,7 +254,7 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
       continue
     }
     skipBlank = false
-    const inCard = cardFence || (fence === null && CARD_FENCE_INFO.test(bare))
+    const inCard: boolean = cardFence || (fence === null && CARD_FENCE_INFO.test(bare))
     const step = fenceStep(fence, bare)
     fence = step.fence
     cardFence = inCard && fence !== null
