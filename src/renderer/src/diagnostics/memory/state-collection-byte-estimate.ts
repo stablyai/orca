@@ -1,28 +1,24 @@
-/** Estimate sampled collection bytes alongside counts: OOM 97b9e86d grew ~700MB with only four new entries. Heuristics extrapolate samples/count shared references per slice; __budgetHitSlices marks scan saturation. */
+/** Estimate sampled collection bytes alongside counts: OOM 97b9e86d grew ~700MB with only four new entries. Each slice is walked alone, so strings two slices share are reported by both; __budgetHitSlices marks scan saturation. */
+import { holdsCensusBorrowedValues, type CensusCollection } from './census-borrowed-values'
+import { BYTES_HASH_ENTRY, BYTES_OBJECT_BASE, BYTES_SLOT, shallowBytes } from './heap-value-costs'
+import {
+  estimateChildrenBytes,
+  SAMPLE_TARGET,
+  type ChildReader,
+  type SampleBudget
+} from './weighted-child-byte-sample'
 
-// Under >=60% heap pressure, cap work with a first-window sample; avoid stringify or allocations beyond that window.
-const SAMPLE_TARGET = 16
-const SAMPLE_WINDOW = 1024
 const NODE_BUDGET_PER_SLICE = 4096
 const ENTRY_SCAN_BUDGET_PER_SLICE = 4096
 const ENTRY_DESCENT_RESERVE = 1024
+const OBJECT_PROBE_BUDGET_PER_SLICE = 8192
 const MAX_DEPTH = 12
-
-// Rough V8 object costs; absolute accuracy doesn't matter, stable ranking does.
-const BYTES_STRING_BASE = 16
-const BYTES_PER_CHAR = 2
-const BYTES_NUMBER = 16
-const BYTES_PRIMITIVE = 8
-const BYTES_FUNCTION = 64
-const BYTES_OBJECT_BASE = 32
-const BYTES_ENTRY_OVERHEAD = 16
-const BYTES_ARRAY_SLOT = 8
+// Rows of one shape share their key strings; a record wider than this is keyed by ids it alone holds.
+const SHARED_SHAPE_MAX_KEYS = 64
 const BYTES_PER_KILOBYTE = 1024
 
-type EstimateContext = {
-  nodesLeft: number
+type EstimateContext = SampleBudget & {
   entriesLeft: number
-  budgetHit: boolean
   seen: WeakSet<object>
 }
 
@@ -71,6 +67,7 @@ export function estimateStateCollectionKB(state: unknown, limit: number): Record
       const ctx: EstimateContext = {
         nodesLeft: NODE_BUDGET_PER_SLICE,
         entriesLeft: ENTRY_SCAN_BUDGET_PER_SLICE + ENTRY_DESCENT_RESERVE,
+        probesLeft: OBJECT_PROBE_BUDGET_PER_SLICE,
         budgetHit: false,
         seen
       }
@@ -115,23 +112,9 @@ function estimateValueBytes(value: unknown, depth: number, ctx: EstimateContext)
     return 0
   }
   ctx.nodesLeft -= 1
-  switch (typeof value) {
-    case 'string':
-      return BYTES_STRING_BASE + value.length * BYTES_PER_CHAR
-    case 'number':
-      return BYTES_NUMBER
-    case 'function':
-      return BYTES_FUNCTION
-    case 'object':
-      break
-    case 'bigint':
-    case 'boolean':
-    case 'symbol':
-    case 'undefined':
-      return BYTES_PRIMITIVE
-  }
-  if (value === null) {
-    return BYTES_PRIMITIVE
+  const shallow = shallowBytes(value)
+  if (typeof value !== 'object' || value === null) {
+    return shallow ?? 0
   }
   // Count cycles/shared references once per slice; retained-size analysis is outside this heuristic.
   if (ctx.seen.has(value)) {
@@ -143,82 +126,84 @@ function estimateValueBytes(value: unknown, depth: number, ctx: EstimateContext)
     return BYTES_OBJECT_BASE
   }
   if (Array.isArray(value)) {
-    return (
-      BYTES_OBJECT_BASE + value.length * BYTES_ARRAY_SLOT + estimateArrayElements(value, depth, ctx)
-    )
+    return (shallow ?? 0) + estimateChildren(value.length, arrayReader(value), value, depth, ctx)
   }
   if (value instanceof Map) {
     return (
-      BYTES_OBJECT_BASE + estimateIterableEntries(value.size, value.entries(), depth, ctx, true)
+      (shallow ?? 0) +
+      estimateKeyBytes(value.size, value.keys()) +
+      estimateChildren(value.size, hashReader(value.values(), ctx), value, depth, ctx)
     )
   }
   if (value instanceof Set) {
-    return (
-      BYTES_OBJECT_BASE + estimateIterableEntries(value.size, value.values(), depth, ctx, false)
-    )
+    return (shallow ?? 0) + estimateChildren(value.size, hashReader(value, ctx), value, depth, ctx)
   }
-  if (ArrayBuffer.isView(value)) {
-    return BYTES_OBJECT_BASE + value.byteLength
+  if (shallow !== null) {
+    return shallow
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the typeof switch and null check above leave only a non-null, non-collection object here.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guards above leave only a non-null, non-collection object here.
   const plainObject = value as Record<string, unknown>
   return BYTES_OBJECT_BASE + estimatePlainObjectEntries(plainObject, depth, ctx)
 }
 
-function estimateArrayElements(value: unknown[], depth: number, ctx: EstimateContext): number {
-  const windowLength = Math.min(value.length, SAMPLE_WINDOW)
-  if (windowLength === 0) {
+function estimateChildren(
+  count: number,
+  readChildren: ChildReader,
+  owner: CensusCollection,
+  depth: number,
+  ctx: EstimateContext
+): number {
+  if (holdsCensusBorrowedValues(owner)) {
     return 0
   }
-  const stride = Math.max(1, Math.floor(windowLength / SAMPLE_TARGET))
-  let sampledBytes = 0
-  let sampledCount = 0
-  for (let index = 0; index < windowLength; index += stride) {
-    sampledBytes += estimateValueBytes(value[index], depth + 1, ctx)
-    sampledCount += 1
-  }
-  return sampledCount === 0 ? 0 : Math.round((sampledBytes / sampledCount) * value.length)
+  return estimateChildrenBytes(
+    count,
+    readChildren,
+    (child) => estimateValueBytes(child, depth + 1, ctx),
+    ctx
+  )
 }
 
-function estimateIterableEntries(
-  size: number,
-  entries: IterableIterator<unknown>,
-  depth: number,
-  ctx: EstimateContext,
-  isKeyValuePair: boolean
-): number {
-  if (size === 0) {
-    return 0
-  }
-  const windowLength = Math.min(size, SAMPLE_WINDOW)
-  const stride = Math.max(1, Math.floor(windowLength / SAMPLE_TARGET))
-  let sampledBytes = 0
-  let sampledCount = 0
-  let index = 0
-  for (const entry of entries) {
-    if (index >= windowLength) {
-      break
-    }
-    if (ctx.entriesLeft <= 0) {
-      ctx.budgetHit = true
-      break
-    }
-    ctx.entriesLeft -= 1
-    if (index % stride === 0) {
-      if (isKeyValuePair) {
-        const [entryKey, entryValue] = entry as [unknown, unknown]
-        sampledBytes += estimateValueBytes(entryKey, depth + 1, ctx)
-        sampledBytes += estimateValueBytes(entryValue, depth + 1, ctx)
-      } else {
-        sampledBytes += estimateValueBytes(entry, depth + 1, ctx)
+function arrayReader(value: readonly unknown[]): ChildReader {
+  return (visit) => {
+    for (let index = 0; index < value.length; index += 1) {
+      if (!visit(value[index])) {
+        return
       }
-      sampledCount += 1
     }
-    index += 1
   }
-  return sampledCount === 0
-    ? 0
-    : Math.round((sampledBytes / sampledCount + BYTES_ENTRY_OVERHEAD) * size)
+}
+
+function hashReader(values: Iterable<unknown>, ctx: EstimateContext): ChildReader {
+  return (visit, weighing) => {
+    for (const value of values) {
+      // Why once: the second pass revisits only entries the first was charged for.
+      if (weighing) {
+        if (ctx.entriesLeft <= 0) {
+          ctx.budgetHit = true
+          return
+        }
+        ctx.entriesLeft -= 1
+      }
+      if (!visit(value)) {
+        return
+      }
+    }
+  }
+}
+
+/** Keys are short ids of one format, so the first few stand for the rest. */
+function estimateKeyBytes(count: number, keys: Iterable<unknown>): number {
+  let sampledBytes = 0
+  let sampled = 0
+  for (const key of keys) {
+    if (sampled >= SAMPLE_TARGET) {
+      break
+    }
+    sampledBytes += shallowBytes(key) ?? BYTES_OBJECT_BASE
+    sampled += 1
+  }
+  return sampled === 0 ? 0 : Math.round((sampledBytes / sampled) * count)
 }
 
 function estimatePlainObjectEntries(
@@ -243,15 +228,24 @@ function estimatePlainObjectEntries(
       }
     }
   }
-  if (ownCount === 0) {
-    return 0
+  const readOwnValues: ChildReader = (visit) => {
+    let remaining = ownCount
+    for (const key in value) {
+      if (remaining <= 0) {
+        return
+      }
+      if (Object.hasOwn(value, key)) {
+        remaining -= 1
+        if (!visit(value[key])) {
+          return
+        }
+      }
+    }
   }
-  let sampledBytes = 0
-  for (const key of sampledKeys) {
-    sampledBytes += BYTES_STRING_BASE + key.length * BYTES_PER_CHAR
-    sampledBytes += estimateValueBytes(value[key], depth + 1, ctx)
-  }
-  return sampledKeys.length === 0
-    ? 0
-    : Math.round((sampledBytes / sampledKeys.length + BYTES_ENTRY_OVERHEAD) * ownCount)
+  return (
+    estimateChildren(ownCount, readOwnValues, value, depth, ctx) +
+    (ownCount > SHARED_SHAPE_MAX_KEYS
+      ? ownCount * BYTES_HASH_ENTRY + estimateKeyBytes(ownCount, sampledKeys)
+      : ownCount * BYTES_SLOT)
+  )
 }
