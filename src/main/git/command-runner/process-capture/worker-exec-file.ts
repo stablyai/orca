@@ -1,6 +1,7 @@
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
-import type { ChildProcess } from 'node:child_process'
+import { execFile, type ChildProcess, type ExecFileOptions } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { boundChildOutputAfterExit } from '../../../../shared/process-streams/bounded-child-output-drain'
 import { hasLocalCommandSelection } from '../../../ipc/command-path/command-path-resolver'
 import {
   isWorkerChildStdinWriteError,
@@ -10,7 +11,9 @@ import {
   WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 
-type CaptureOptions = {
+export type ExitDrainOptions = { boundOutputAfterExit?: boolean }
+
+type CaptureOptions = ExitDrainOptions & {
   cwd?: string | URL
   env?: NodeJS.ProcessEnv
   encoding?: string | null
@@ -26,6 +29,19 @@ type CaptureCallback = (
   stdout: string | Buffer,
   stderr: string | Buffer
 ) => void
+
+export function execFileWithExitDrain(
+  command: string,
+  args: string[],
+  options: ExecFileOptions & ExitDrainOptions,
+  callback: CaptureCallback
+): ChildProcess {
+  const child = execFile(command, args, options, callback)
+  if (process.platform === 'win32' && options.boundOutputAfterExit) {
+    boundChildOutputAfterExit(child)
+  }
+  return child
+}
 
 /** Process creation blocks its calling loop (fork/exec; CreateProcessW for seconds under endpoint security, #11161, #27362).
  * On POSIX, main keeps what only its launch does: canStart rechecked at creation, and a probed CLI selection run under its own name. */
@@ -46,8 +62,11 @@ export async function capturesOnWorker(
 /** A second, passive stderr listener: execFile still captures every byte. */
 export function observeCapturedStderr(
   child: ChildProcess | WorkerThreadChildProcess,
-  observer: (chunk: string) => void
+  observer?: (chunk: string) => void
 ): void {
+  if (!observer) {
+    return
+  }
   const onData = (chunk: string | Buffer): void => {
     try {
       observer(typeof chunk === 'string' ? chunk : chunk.toString('utf8'))
@@ -74,6 +93,9 @@ export function workerExecFile(
       cwd: options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd,
       // The worker's env is a copy from its start; send main's current one (PATH refreshes after launch).
       env: options.env ?? process.env,
+      ...(process.platform === 'win32' && options.boundOutputAfterExit
+        ? { boundOutputAfterExit: true as const }
+        : {}),
       ...(options.ownedPosixGroup ? { terminationBarrier: true as const } : {})
     })
   )

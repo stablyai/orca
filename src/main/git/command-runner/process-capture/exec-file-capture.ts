@@ -1,4 +1,4 @@
-import { execFile, type ChildProcess, type ExecFileOptions } from 'node:child_process'
+import type { ChildProcess, ExecFileOptions } from 'node:child_process'
 import { recordSubprocessSpawn } from '../../../diagnostics/main-thread-churn-probe'
 import { endSubprocessStdin } from '../../../../shared/process-streams/subprocess-stdin-write'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
@@ -12,9 +12,11 @@ import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-co
 
 import {
   capturesOnWorker,
+  execFileWithExitDrain,
   observeCapturedStderr,
   spawnedExecFile,
-  workerExecFile
+  workerExecFile,
+  type ExitDrainOptions
 } from './worker-exec-file'
 import { emptyExecFileOutput, isExecFileResultObject } from './exec-file-result-shape'
 import {
@@ -23,28 +25,29 @@ import {
   type WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 
-export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> & {
-  timeout?: number
-  stdin?: string
-  terminationBarrier?: boolean | 'wait-for-posix-group'
-  /** Normal close or proven termination; mutation fences wait for this. */
-  onChildTerminated?: () => void
-  /** The child's worker died before its end was proven: capacity such as Git admission may return, fences may not. */
-  onWorkerLost?: () => void
-  /** The caller holds no mutation fence, so a lost worker ends the child's lifetime without proof (implied without onChildTerminated). */
-  workerLossEndsLifetime?: boolean
-  admissionTier?: GitAdmissionTier
-  createTimeoutError?: () => Error
-  /** Called once when the deadline — not an abort — is what ended the process. */
-  onDeadlineKill?: () => void
-  onStderr?: (chunk: string) => void
-  /** False keeps a Windows launch on main; true waits for a cold worker instead of spawning on main meanwhile. */
-  spawnOnWorkerThread?: boolean
-  /** Native Git only: launch an owned group and retain it after abnormal stop until proof. */
-  ownedPosixGroup?: boolean
-  /** Rechecked synchronously at the spawn call, after any async executable resolution (so it keeps POSIX launches on main). */
-  canStart?: () => boolean
-}
+export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> &
+  ExitDrainOptions & {
+    timeout?: number
+    stdin?: string
+    terminationBarrier?: boolean | 'wait-for-posix-group'
+    /** Normal close or proven termination; mutation fences wait for this. */
+    onChildTerminated?: () => void
+    /** The child's worker died before its end was proven: capacity such as Git admission may return, fences may not. */
+    onWorkerLost?: () => void
+    /** The caller holds no mutation fence, so a lost worker ends the child's lifetime without proof (implied without onChildTerminated). */
+    workerLossEndsLifetime?: boolean
+    admissionTier?: GitAdmissionTier
+    createTimeoutError?: () => Error
+    /** Called once when the deadline — not an abort — is what ended the process. */
+    onDeadlineKill?: () => void
+    onStderr?: (chunk: string) => void
+    /** False keeps a Windows launch on main; true waits for a cold worker instead of spawning on main meanwhile. */
+    spawnOnWorkerThread?: boolean
+    /** Native Git only: launch an owned group and retain it after abnormal stop until proof. */
+    ownedPosixGroup?: boolean
+    /** Rechecked synchronously at the spawn call, after any async executable resolution (so it keeps POSIX launches on main). */
+    canStart?: () => boolean
+  }
 
 export { execFileCaptureToTermination } from './exec-file-capture-to-termination'
 
@@ -174,6 +177,7 @@ export function execFileCapture(
           encoding: options.encoding,
           maxBuffer: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
           env: options.env,
+          boundOutputAfterExit: options.boundOutputAfterExit,
           ...(ownedPosixGroup
             ? {
                 detached: true,
@@ -255,7 +259,7 @@ export function execFileCapture(
                     recordSubprocessSpawn
                   )
                 )
-              : execFile(command, args, captureOptions, complete)
+              : execFileWithExitDrain(command, args, captureOptions, complete)
           if (useWorker || !ownedPosixGroup) {
             recordSubprocessSpawn(command, args, performance.now() - spawnStartedAt)
           }
@@ -300,9 +304,7 @@ export function execFileCapture(
       } else {
         child.once('close', reportChildTerminated)
       }
-      if (options.onStderr) {
-        observeCapturedStderr(child, options.onStderr)
-      }
+      observeCapturedStderr(child, options.onStderr)
 
       // Non-interactive signers must see EOF instead of waiting on an open pipe.
       if ('id' in child) {
