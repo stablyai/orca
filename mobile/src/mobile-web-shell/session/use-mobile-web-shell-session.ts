@@ -10,7 +10,7 @@ import {
 import type { GenerationStore } from '../generations/generation-store'
 import type { GenerationHold } from '../generations/generation-deferred-commits'
 import { deriveHostCacheKey } from '../generations/host-cache-key'
-import { runShellEffect, type FlowManifest } from './mobile-web-shell-session-effects'
+import type { FlowManifest } from './mobile-web-shell-session-effects'
 import { documentMayTalk } from '../host-gates/mobile-web-shell-gates'
 import { readMobileWebShellReachability } from '../host-gates/mobile-web-shell-reachability'
 import { createMobileWebShellRuntime, type MobileWebShellRuntime } from './mobile-web-shell-runtime'
@@ -28,6 +28,7 @@ import {
 } from '../diagnostics/shell-lifecycle-log'
 import { shellPageFrame, type ShellPageFrame } from '../page-document/shell-page-frame'
 import { createShellPageDeadline } from './shell-page-deadline'
+import { useShellUpdateCheck, type UpdateNoticeEpisode } from './use-shell-update-check'
 import {
   createMobileWebShellSession,
   reduceMobileWebShellSession
@@ -36,8 +37,7 @@ import type {
   MobileWebShellReportedFailure,
   MobileWebShellSessionEffect,
   MobileWebShellSessionEvent,
-  MobileWebShellSessionState,
-  MobileWebShellUpdateNotice
+  MobileWebShellSessionState
 } from './mobile-web-shell-session-contract'
 
 export type MobileWebShellSessionView = {
@@ -51,7 +51,7 @@ export type MobileWebShellSessionView = {
   // Null until this connection's status opened the shown document's window; the bridge holds desktop-bound frames until then.
   readonly hostStatus: ReturnType<typeof useMobileWebShellGates>
   // Explain fallback beside the running page without replacing it.
-  readonly updateNotice: MobileWebShellUpdateNotice | null
+  readonly updateNotice: UpdateNoticeEpisode | null
   readonly retry: () => void
   readonly reportShellFailure: (
     reason: MobileWebShellReportedFailure,
@@ -98,6 +98,7 @@ export function useMobileWebShellSession(args: {
   const [pageFrame, setPageFrame] = useState(() => shellPageFrame(sessionRef.current))
   const [backClaimed, setBackClaimed] = useState(() => shellPageBackClaimed(sessionRef.current))
   const [downloadProgress] = useState(createDownloadProgressFeed)
+  const [updateNotice, updateCheck] = useShellUpdateCheck()
   const hostKey = useMemo(() => deriveHostCacheKey(hostId), [hostId])
   const startedAtRef = useRef(runtime.now())
   const epochRef = useRef(0)
@@ -164,12 +165,13 @@ export function useMobileWebShellSession(args: {
       setPageReady(stepped.session.pageReady)
       setPageFrame(shellPageFrame(stepped.session))
       setBackClaimed(shellPageBackClaimed(stepped.session))
+      updateCheck.follow(stepped.session.updateNotice)
       for (const effect of stepped.effects) {
         // Echo the resulting flow so reducer restarts can reject superseded completions.
         runEffectRef.current?.(epoch, stepped.session.flow, effect)
       }
     },
-    [cancelPending, downloadProgress, releaseHold]
+    [cancelPending, downloadProgress, releaseHold, updateCheck]
   )
 
   const invalidate = useCallback((): void => {
@@ -184,7 +186,7 @@ export function useMobileWebShellSession(args: {
     async (epoch: number, flow: number, effect: MobileWebShellSessionEffect): Promise<void> => {
       const store = storeRef.current
       if (store !== null) {
-        await runShellEffect(effect, {
+        await updateCheck.run(effect, {
           store,
           client,
           hostId,
@@ -199,7 +201,7 @@ export function useMobileWebShellSession(args: {
         })
       }
     },
-    [client, deadline, dispatch, hostId, hostKey, runtime]
+    [client, deadline, dispatch, hostId, hostKey, runtime, updateCheck]
   )
   // Install the runner after commit, before dispatching effects, so discarded renders cannot execute work.
   useEffect(() => {
@@ -217,8 +219,9 @@ export function useMobileWebShellSession(args: {
     setState(sessionRef.current.state)
     setPageReady(sessionRef.current.pageReady)
     setPageFrame(shellPageFrame(sessionRef.current))
+    updateCheck.reset()
     return invalidate
-  }, [appNamesRoute, hostId, invalidate, routePathname, runtime])
+  }, [appNamesRoute, hostId, invalidate, routePathname, runtime, updateCheck])
 
   // Log once per parked state identity; shared CHECKING keeps its first timer through checking-to-checking steps.
   useEffect(() => {
@@ -322,7 +325,7 @@ export function useMobileWebShellSession(args: {
     routeGrants: sessionRef.current.routeGrants,
     ownsHostArea: sessionRef.current.ownsHostArea,
     hostStatus,
-    updateNotice: sessionRef.current.updateNotice,
+    updateNotice,
     retry,
     reportShellFailure,
     ...viewReporters,

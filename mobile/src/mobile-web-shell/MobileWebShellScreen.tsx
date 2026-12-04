@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Alert, Linking, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
@@ -34,6 +34,7 @@ import { useShellStackPop } from './routing/use-shell-stack-pop'
 import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
 import { usePageOpenTarget } from './routing/page-open-target'
 import { useMobileWebShellSession } from './session/use-mobile-web-shell-session'
+import { useShellBanner } from './session/use-shell-update-check'
 import { useShellPageStorageRefresh } from './page-storage/use-shell-page-storage-refresh'
 import { usePageHostSnapshot } from './host-gates/use-page-host-snapshot'
 import { useReportedHostAreaServing } from './host-gates/host-area-serving'
@@ -140,16 +141,15 @@ export function MobileWebShellScreen({
   })
   // Full screen from the download on, as on a phone; while checking, nobody knows the page owns it.
   useReportedHostAreaServing(ownsHostArea && state.kind !== 'checking')
-  // Key dismissal by session id so a new generation’s refusal still appears.
-  const [noticeDismissedFor, setNoticeDismissedFor] = useState<string | null>(null)
-  const banner =
-    updateNotice !== null
-      ? { message: UPDATE_NOTICE_MESSAGE[updateNotice], tone: 'failure' as const }
-      : notice
-        ? { message: notice, tone: 'notice' as const }
-        : null
-  const noticeShown =
-    banner !== null && state.kind === 'ready' && noticeDismissedFor !== state.sessionId
+  const readySessionId = state.kind === 'ready' ? state.sessionId : null
+  // One slot for the failed-update and route notices; the banner and the page's top inset read the same value.
+  const [banner, dismissBanner] = useShellBanner({
+    sessionId: readySessionId,
+    update: updateNotice,
+    updateMessages: UPDATE_NOTICE_MESSAGE,
+    routeNotice: notice
+  })
+  const noticeShown = banner !== null
   // Edge-to-edge disables adjustResize and zeroes WebView IME insets, so visualViewport never shrinks; publish native keyboard height to the page.
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
   const pageFold = usePageFoldDivision()
@@ -157,7 +157,6 @@ export function MobileWebShellScreen({
     insets: pageFold.safeAreaInsets,
     topCovered: noticeShown
   })
-  const readySessionId = state.kind === 'ready' ? state.sessionId : null
   const keyRail = useShellKeyRail({ sessionId: readySessionId, overlay, routeGrants })
   const {
     snapshot,
@@ -391,13 +390,7 @@ export function MobileWebShellScreen({
       testID="mobile-web-shell-ready"
     >
       {/* Keep the notice above the working page so dismissal leaves its document intact. */}
-      {banner !== null && noticeShown && (
-        <HostRouteNoticeBanner
-          message={banner.message}
-          tone={banner.tone}
-          onDismiss={() => setNoticeDismissedFor(state.sessionId)}
-        />
-      )}
+      {banner && <HostRouteNoticeBanner {...banner} onDismiss={dismissBanner} />}
       <OrcaMobileWebShellView
         key={state.sessionId}
         ref={bridge.viewRef}

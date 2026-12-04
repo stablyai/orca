@@ -9,6 +9,7 @@ import {
   MobileWebBundleFetchError
 } from '../../transport/web-bundle/mobile-web-bundle-fetch-refusal'
 import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
+import { isHostNotConnectedError } from '../../query/host-query-errors'
 
 // Record closed codes only; error text can contain asset paths, hashes or transport endpoints.
 export const MOBILE_WEB_SHELL_UPDATE_FAILURE_REASONS = [
@@ -53,6 +54,11 @@ export function updateFailureCauseOf(error: unknown): MobileWebShellUpdateFailur
   }
   if (error instanceof RpcIncompatibleReplyError) {
     return { reason: 'reply-unreadable', hostCode: null }
+  }
+  // Suspension (the app left the foreground) refused or retired the request before it was sent, so no
+  // bundle was judged. Other unmarked link errors (connect timeout, interrupted, closed, relay) stay visible.
+  if (isHostNotConnectedError(error)) {
+    return { reason: 'no-connection', hostCode: null }
   }
   return { reason: 'unrecognised-error', hostCode: null }
 }
