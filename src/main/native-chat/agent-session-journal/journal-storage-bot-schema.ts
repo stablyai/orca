@@ -273,6 +273,7 @@ export const storedBotStatusNotes = {
   botContext: lazyZodSchema(() => storedBotContextNote.optional()),
   botMemoryUpdated: lazyZodSchema(() => BotMemoryUpdatedNoteSchema.optional()),
   tidyUp: lazyZodSchema(() => z.object({ botId: z.string(), changes: z.number() }).optional()),
+  lookAroundOff: lazyZodSchema(() => z.object({ botId: z.string(), count: z.number() }).optional()),
   connectorOffer: lazyZodSchema(() => storedConnectorOffer.optional()),
   handoffOffer: lazyZodSchema(() => legacyHandoffOffer.optional()),
   botCreateOffer: lazyZodSchema(() => storedBotCreateOffer.optional()),

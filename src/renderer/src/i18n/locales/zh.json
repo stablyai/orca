@@ -18112,7 +18112,8 @@
           "timeAgo": "{{duration}} 前",
           "dispatchedAgents_other": "{{agentType}} - 已分派 {{count}} 个智能体",
           "startedAgo": "开始于 {{time}}",
-          "doneAgo": "完成于 {{time}}"
+          "doneAgo": "完成于 {{time}}",
+          "noUpdateIn": "已 {{duration}} 未更新"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "被打断",
@@ -21232,7 +21233,6 @@
       "dismissDeliveryNotice": "关闭",
       "addSelectionToChat": "添加到聊天",
       "messageNotSent": "消息未发送",
-      "messageSending": "正在发送…",
       "userMessage": {
         "showFull": "显示完整消息",
         "showLess": "收起"

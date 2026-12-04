@@ -2,7 +2,7 @@ import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
 } from '../../antigravity/antigravity-chat-auth-environment'
-import { checkAcpLaunchVersion } from './acp-launch-version'
+import { resolveAcpVersionedSpec } from './acp-launch-version'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
@@ -26,7 +26,6 @@ import { agentSessionProviderHandleChainHead } from '../../../shared/agent-sessi
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
-import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -219,18 +218,13 @@ export function acpStructuredLaunchPart(
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
     const roots = [...(visuals ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
     // PATH may have changed since chat creation; a kept-only reattach never runs the program.
-    const launchVersion =
-      invocation.kept === 'only'
-        ? { status: 'unknown' as const, version: null }
-        : await checkAcpLaunchVersion(
-            spec,
-            { command, prefixArgs, cwd, env, chat: identity.sessionId },
-            roots.length > 0,
-            deps.probeVersion
-          )
-    if (launchVersion.status === 'tooOld') {
-      throw AgentCliInstallationError.tooOld(spec.agent, launchVersion)
-    }
+    const versioned = await resolveAcpVersionedSpec(
+      invocation,
+      basis,
+      { cwd, chat: identity.sessionId, wantVersion: roots.length > 0 },
+      deps.probeVersion
+    )
+    const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned
     const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
       invocation,
       basis,
@@ -242,7 +236,7 @@ export function acpStructuredLaunchPart(
       sessionId: identity.sessionId,
       roots,
       visualsRoot: visuals?.skill ?? null,
-      version: launchVersion.version,
+      version: probedVersion,
       env,
       envToDelete,
       inherited
@@ -250,8 +244,6 @@ export function acpStructuredLaunchPart(
     const loaded = skill?.loaded ?? []
     const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
     const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
-    // A managed release's receipt names its version; other programs answer the check.
-    const launchedVersion = version ?? launchVersion.version
     // The agent's own servers, which a same-named server from the host's list leaves running. Like
     // its other tools, a read-only session gets none.
     const ownServers = basis.readOnly
@@ -277,7 +269,7 @@ export function acpStructuredLaunchPart(
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
         env: childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
-        version: launchVersion.version
+        version: probedVersion
       },
       visuals && !skillLoaded ? visuals : null
     )
@@ -287,7 +279,10 @@ export function acpStructuredLaunchPart(
     // The host list's never shares a name with the agent's own (above).
     // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
     const ownRead = !spec.ownMcpServers || (launchedVersion ?? null) !== null
-    const { mcpServers, toolsKey } = await acpLaunchServers(tools, ownServers, toolsOff, ownRead)
+    const { mcpServers, toolsKey } = await acpLaunchServers(tools, ownServers, toolsOff, ownRead, {
+      agent: spec.agent,
+      dataDirectory: deps.dataDirectory
+    })
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
@@ -300,7 +295,7 @@ export function acpStructuredLaunchPart(
     ]
     return {
       launch: {
-        spec,
+        spec: effectiveSpec,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
         command,
         prefixArgs,

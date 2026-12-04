@@ -5,11 +5,7 @@ import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/p
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
-import {
-  hasDeviceTokenCredential,
-  matchesDeviceToken,
-  matchesExchangeToken
-} from './device-token-hash'
+import { createPairingTokenMatcher, hasDeviceTokenCredential } from './device-token-hash'
 
 export type DeviceOrcaAccount = { id: string; name: string; computer?: string }
 
@@ -145,15 +141,16 @@ export function isStillAuthenticated(
   device: DeviceEntry,
   principal: AuthenticatedPrincipalBinding
 ): boolean {
-  return (
-    (device.credentialRevision ?? 0) === principal.credentialRevision &&
-    (principal.deviceToken === undefined ||
-      matchesDeviceToken(device, principal.deviceToken) ||
-      // Signed in with the replacement while retiring the pairing token failed to persist.
-      matchesExchangeToken(device, principal.deviceToken)) &&
+  if ((device.credentialRevision ?? 0) !== principal.credentialRevision) {
+    return false
+  }
+  if (principal.deviceToken === undefined) {
     // A keyed socket cannot survive replacement by a bearer row.
-    (principal.deviceToken !== undefined || device.credentialKind === 'device-key')
-  )
+    return device.credentialKind === 'device-key'
+  }
+  const matcher = createPairingTokenMatcher(principal.deviceToken)
+  // Signed in with the replacement while retiring the pairing token failed to persist.
+  return matcher.matchesDevice(device) || matcher.matchesExchange(device)
 }
 
 // Forks and delegated phones lose authority with any ancestor pairing.
@@ -184,13 +181,14 @@ export function findTokenDevice(
   seen: ReadonlySet<string> = new Set(),
   now = Date.now()
 ): DeviceEntry | null {
-  const device =
-    token &&
-    devices.find(
-      (d) =>
-        d.credentialKind === undefined &&
-        (matchesDeviceToken(d, token) || matchesExchangeToken(d, token))
-    )
+  if (!token) {
+    return null
+  }
+  const matcher = createPairingTokenMatcher(token)
+  const device = devices.find(
+    (d) =>
+      d.credentialKind === undefined && (matcher.matchesDevice(d) || matcher.matchesExchange(d))
+  )
   if (!device || (isExpiredPairingOffer(device, now) && !seen.has(device.deviceId))) {
     return null
   }
