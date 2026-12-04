@@ -110,7 +110,7 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
   promptStore.set(null)
   dismissHostAskToast(HELD_TOAST_ID)
   dropRestartsOnSelectedAccount(change)
-  const policy = readAntigravityRunningSessionsPolicy(madeElsewhere)
+  const policy = change.keepRunning ? 'keep' : readAntigravityRunningSessionsPolicy(madeElsewhere)
   if (policy === 'keep') {
     return 'show-confirmation'
   }

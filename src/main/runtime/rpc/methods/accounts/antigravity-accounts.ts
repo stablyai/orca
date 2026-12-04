@@ -14,7 +14,6 @@ import {
 } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { AntigravityChatAuthConfigSchema } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
-import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   readAgySignInInBackground,
   restartIdleAgyChats,
@@ -42,6 +41,7 @@ import {
   syncAntigravityUsageAfterAccountMutation
 } from './agy-login-change'
 import { selectAntigravityAccount } from './antigravity-account-select'
+import { antigravityAccountReorderMethod } from './antigravity-account-reorder'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
 import {
@@ -200,8 +200,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravitySelect',
     permission: 'accounts-admin',
     params: AntigravityAccountSelectParams,
-    handler: (params, ctx): Promise<AntigravityAccountSelectResult> =>
-      selectAntigravityAccount(params, ctx.runtime)
+    handler: (params, ctx) => selectAntigravityAccount(params, ctx.runtime)
   }),
   defineMethod({
     // The window that switched shows no pane for these: the host moves them by its rule.
@@ -217,6 +216,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     handler: ({ target, accountId }, ctx) =>
       accountsAnswer((service) => service.removeAccount(accountId), true)(target, ctx)
   }),
+  antigravityAccountReorderMethod,
   defineMethod({
     name: 'accounts.antigravityChatSignInStart',
     permission: 'accounts-admin',
