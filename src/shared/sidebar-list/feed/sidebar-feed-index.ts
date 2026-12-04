@@ -16,7 +16,7 @@ import {
 import type { Worktree } from '../../worktree/types'
 import type { HostSectionOption } from '../hosts/host-section-rows'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
-import type { SidebarFeedView } from './sidebar-feed-rows'
+import type { SidebarFeedView } from './sidebar-feed-view'
 import {
   readFeedPairedServerRow,
   readFeedWorkspaceRow,

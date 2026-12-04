@@ -2819,7 +2819,11 @@
       "status": "Статус",
       "handOff": "Передать",
       "handOffToAgent": "Агенту",
-      "handOffToBot": "Боту"
+      "handOffToBot": "Боту",
+      "pinToSidebar": "Закрепить в боковой панели",
+      "unpinFromSidebar": "Открепить от боковой панели",
+      "pinToProject": "Закрепить в проекте",
+      "unpinFromProject": "Открепить от проекта"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Проверки: не пройдены",
@@ -2900,7 +2904,8 @@
       "reset": "Сбросить",
       "computers": "Компьютеры",
       "saving": "Сохранение…",
-      "stillSaving": "Всё ещё сохраняется…"
+      "stillSaving": "Всё ещё сохраняется…",
+      "pinDefaultBranchToProject": "Закрепить ветку по умолчанию в проекте"
     },
     "workspaceRenameSheet": {
       "title": "Переименовать рабочее пространство",

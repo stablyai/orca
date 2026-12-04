@@ -26,9 +26,17 @@ import { getWorkspaceStatus } from '../../../../src/shared/workspace/status/work
 import { translateWorkspaceStatusLabel } from '../../worktree/workspace-list/workspace-status-label'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { useWorkspaceNotificationMutes } from './use-workspace-notification-mutes'
+import { toggleWorktreeProjectPin } from './worktree-project-pin'
+import { REFUSED_NOTE } from '../view-settings/use-host-view-settings'
 
 // worktree.set resolves git worktrees only, so these refuse a folder workspace's id.
-const GIT_WORKTREE_ONLY_ACTIONS = new Set(['rename', 'toggleRead', 'togglePin', 'moveToStatus'])
+const GIT_WORKTREE_ONLY_ACTIONS = new Set([
+  'rename',
+  'toggleRead',
+  'togglePin',
+  'togglePinToProject',
+  'moveToStatus'
+])
 
 /** The workspace's long-press sheet: go somewhere, quick toggles, changes, then endings. Actions
  *  that can't run here are left out rather than greyed. */
@@ -58,6 +66,9 @@ export function useWorkspaceRowMenuActions(args: {
   }
   const close = () => state.setActionTarget(null)
   const pinned = isWorktreePinned(row, state.pinnedIds)
+  // The setting already pins every default branch, so a per-row toggle would do nothing.
+  const defaultBranchPinnedBySetting =
+    state.view.pinDefaultBranchToProject && row.isMainWorktree === true
   const muted = mutes?.[row.worktreeId] === true
   // A server row's writes go through the desktop; with that server unreachable they cannot land.
   const serverUnreachable =
@@ -151,14 +162,33 @@ export function useWorkspaceRowMenuActions(args: {
       id: 'togglePin',
       group: 'toggles',
       label: pinned
-        ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
-        : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
+        ? t('hostScreen.hostScreenOverlays.unpinFromSidebar', 'Unpin from sidebar')
+        : t('hostScreen.hostScreenOverlays.pinToSidebar', 'Pin to sidebar'),
       icon: pinned ? PinOff : Pin,
       onPress: () => {
         actions.togglePin(row)
         close()
       }
     },
+    // Offered only in Project grouping, and not while a sidebar pin takes precedence.
+    ...(state.view.groupBy !== 'repo' || pinned || defaultBranchPinnedBySetting
+      ? []
+      : [
+          {
+            id: 'togglePinToProject',
+            group: 'toggles',
+            label: row.isPinnedInProject
+              ? t('hostScreen.hostScreenOverlays.unpinFromProject', 'Unpin from project')
+              : t('hostScreen.hostScreenOverlays.pinToProject', 'Pin to project'),
+            icon: row.isPinnedInProject ? PinOff : Pin,
+            onPress: () => {
+              void toggleWorktreeProjectPin(client, hostCapabilities, row).then(
+                (accepted) => accepted || state.setActionError(REFUSED_NOTE)
+              )
+              close()
+            }
+          }
+        ]),
     // Desktop's own mute list; a desktop too old to keep one offers none.
     ...(mutes
       ? [

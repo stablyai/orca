@@ -12,8 +12,33 @@ const WORKSPACE_VIEW_SETTINGS: readonly (keyof GlobalSettings)[] = [
   'experimentalNewWorktreeCardStyle',
   'experimentalWorktreeCardV2',
   'worktreeCardDetailsRow',
-  'showPinnedWorktreesInGroups'
+  'showPinnedWorktreesInGroups',
+  'pinDefaultBranchToProject'
 ]
+
+/** The workspace-list settings a paired client reads with settings.get. */
+export function projectWorkspaceViewSettings(
+  settings: Partial<
+    Pick<
+      GlobalSettings,
+      | 'experimentalNewWorktreeCardStyle'
+      | 'experimentalWorktreeCardV2'
+      | 'worktreeCardStyleInSettings'
+      | 'worktreeCardDetailsRow'
+      | 'compactWorktreeCards'
+      | 'pinDefaultBranchToProject'
+    >
+  >
+) {
+  return {
+    experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
+    experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
+    worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
+    worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
+    compactWorktreeCards: settings.compactWorktreeCards === true,
+    pinDefaultBranchToProject: settings.pinDefaultBranchToProject === true
+  }
+}
 
 function workspaceViewUiValues(ui: PersistedUIState): unknown[] {
   return ALL_WORKSPACE_VIEW_UI_FIELDS.map((key) => ui[key])

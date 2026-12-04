@@ -27,9 +27,9 @@ import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution
 import { EMPTY_SIDEBAR_FEED_DOMAINS } from '../../../../../../shared/sidebar-feed-client/sidebar-feed-snapshot'
 import {
   planSidebarFeedRows,
-  renderSidebarFeedRows,
-  type SidebarFeedView
+  renderSidebarFeedRows
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
+import type { SidebarFeedView } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-view'
 import {
   indexSidebarFeed,
   rankSidebarFeedWorktrees
@@ -116,6 +116,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       visibleWorkspaceHostIds: filterState.visibleWorkspaceHostIds,
       workspaceStatuses: args.workspaceStatuses,
       pinnedDisplayPolicy: args.pinnedDisplayPolicy,
+      pinDefaultBranchToProject: settings?.pinDefaultBranchToProject === true,
       defaultHostId,
       hostLabelOverrides: getHostDisplayLabelOverrides(settings),
       localHostLabel: getLocalExecutionHostLabel(),
