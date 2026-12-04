@@ -12,6 +12,12 @@ import { stylesSheet } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import { MobileSessionCommandDock } from './MobileSessionCommandDock'
+import {
+  SessionRowReservesSideStrip,
+  sideStripMargin,
+  sideStripPadding,
+  useSessionSideStripInset
+} from './session-side-strip-inset'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -41,6 +47,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
     cancelDictation,
     handleSessionContentRowLayout
   } = controller
+  const strip = useSessionSideStripInset(canDockPanel && activePanel !== null)
   const dictationLive = useMobileDictationLive(dictation, cancelDictation, hostId)
   // The phone dock's open keys cover the terminal's bottom; its output lifts by that much.
   const [dockOverlap, setDockOverlap] = useState(0)
@@ -54,10 +61,13 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
       controller.activeSessionTab?.type === 'terminal'
   )
   return (
-    <View style={styles.sessionContentRow} onLayout={handleSessionContentRowLayout}>
+    <View
+      style={[styles.sessionContentRow, sideStripPadding(strip.row)]}
+      onLayout={handleSessionContentRowLayout}
+    >
       <View ref={swipeOpensSidebar} style={styles.sessionContentMain}>
         {createWarning.setupUpdate ? (
-          <View style={styles.createWarningNotice}>
+          <View style={[styles.createWarningNotice, sideStripMargin(strip.main)]}>
             <View style={styles.createWarningNoticeRow}>
               <HostUpdateNotice
                 variant="row"
@@ -78,7 +88,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
           </View>
         ) : null}
         {createWarning.text ? (
-          <View style={styles.createWarningBanner}>
+          <View style={[styles.createWarningBanner, sideStripMargin(strip.main)]}>
             <AlertTriangle size={16} color={colors.statusAmber} strokeWidth={2.2} />
             <Text style={styles.createWarningText}>{createWarning.text}</Text>
             <CreateWarningDismiss
@@ -96,17 +106,21 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
         ) : null}
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-            <MobileSessionActiveContent
-              controller={controller}
-              onTerminalHeightChange={setTerminalHeight}
-            />
+            <SessionRowReservesSideStrip.Provider value={strip.row !== null}>
+              <MobileSessionActiveContent
+                controller={controller}
+                onTerminalHeightChange={setTerminalHeight}
+              />
+            </SessionRowReservesSideStrip.Provider>
           </MobileSessionDockOverlapContext.Provider>
           {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-          <MobileSessionCommandDock
-            controller={controller}
-            terminalHeight={terminalHeight}
-            onOverlapChange={setDockOverlap}
-          />
+          <View style={sideStripMargin(strip.main)}>
+            <MobileSessionCommandDock
+              controller={controller}
+              terminalHeight={terminalHeight}
+              onOverlapChange={setDockOverlap}
+            />
+          </View>
         </MobileDictationLiveContext.Provider>
       </View>
       {canDockPanel && activePanel !== null && (
