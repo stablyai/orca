@@ -151,12 +151,7 @@ function SessionOptionPopover(props: {
     targetSelection?.options?.model ??
     (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
-  const optionsLabel = harnessSwitchOptionsLabel(
-    targetSelection,
-    pendingSwitch,
-    liveOptionsLabel,
-    say
-  )
+  const optionsLabel = harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
   const baseTooltipLabel = pendingSwitch
     ? [modelLabel, shownAgentLabel !== modelLabel ? shownAgentLabel : null, optionsLabel || null]
         .filter(Boolean)
