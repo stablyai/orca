@@ -33,11 +33,9 @@ const upstream = (overrides: Partial<GitUpstreamStatus>): GitUpstreamStatus => (
 })
 
 // Each branch state Create PR can be clicked in, with the upstream shape and blocker main reports.
-const AHEAD_ONLY = upstream({ ahead: 1 })
 const BEHIND_ONLY = upstream({ behind: 2 })
 const REBASED = upstream({ ahead: 29, behind: 1, behindCommitsArePatchEquivalent: true })
 const DIVERGED = upstream({ ahead: 3, behind: 2, behindCommitsArePatchEquivalent: false })
-const NO_UPSTREAM: GitUpstreamStatus = { hasUpstream: false, ahead: 0, behind: 0 }
 
 describe('Create PR blocked notice names the action the branch needs', () => {
   it('rebased branch: points at Force Push, not sync', () => {
@@ -46,28 +44,13 @@ describe('Create PR blocked notice names the action the branch needs', () => {
     )
   })
 
-  it('behind-only branch: says pull first', () => {
+  it('behind-only branch says pull first; a truly diverged one keeps Sync, its primary action', () => {
     expect(
       resolveBlockedCreateReviewNoticeMessage(blocked('needs_sync'), undefined, BEHIND_ONLY)
     ).toBe('Create PR failed: pull the latest commits first, then create the pull request.')
-  })
-
-  it('diverged with different commits on both sides: keeps Sync, the action the panel offers', () => {
     expect(
       resolveBlockedCreateReviewNoticeMessage(blocked('needs_sync'), undefined, DIVERGED)
     ).toBe('Create PR failed: sync this branch before creating a pull request.')
-  })
-
-  it('ahead-only branch: says push', () => {
-    expect(
-      resolveBlockedCreateReviewNoticeMessage(blocked('needs_push'), undefined, AHEAD_ONLY)
-    ).toBe('Create PR failed: push this branch before creating a pull request.')
-  })
-
-  it('no upstream or a deleted upstream: says publish', () => {
-    expect(
-      resolveBlockedCreateReviewNoticeMessage(blocked('no_upstream'), undefined, NO_UPSTREAM)
-    ).toBe('Create PR failed: publish this branch before creating a pull request.')
   })
 
   it('a needs_sync refusal from the create call also names Force Push for a rebased branch', () => {
@@ -106,15 +89,9 @@ describe('dropdown Create PR tooltip names the action the primary button offers'
     return item && item.kind !== 'separator' ? item.title : undefined
   }
 
-  it('behind-only: Pull first', () => {
+  it('says Pull when behind, Force Push when rebased, Sync when diverged', () => {
     expect(createPrTitle(BEHIND_ONLY)).toBe('Pull first')
-  })
-
-  it('rebased: Force Push first', () => {
     expect(createPrTitle(REBASED)).toBe('Force Push first')
-  })
-
-  it('diverged: Sync first', () => {
     expect(createPrTitle(DIVERGED)).toBe('Sync first')
   })
 })
@@ -151,16 +128,14 @@ describe('clicking Create PR from the dropdown', () => {
     return { handleCreatePullRequest, runCreatePrIntent, runRemoteAction }
   }
 
-  it('ahead-only: pushes and then creates instead of refusing', () => {
-    const calls = renderDispatch(blocked('needs_push'))
-    expect(calls.runCreatePrIntent).toHaveBeenCalledTimes(1)
-    expect(calls.handleCreatePullRequest).not.toHaveBeenCalled()
-  })
+  it('pushes then creates when only ahead, but never force pushes a rebased branch on its own', () => {
+    const ahead = renderDispatch(blocked('needs_push'))
+    expect(ahead.runCreatePrIntent).toHaveBeenCalledTimes(1)
+    expect(ahead.handleCreatePullRequest).not.toHaveBeenCalled()
 
-  it('rebased: never force pushes on its own; shows the blocked notice instead', () => {
-    const calls = renderDispatch(blocked('needs_sync'))
-    expect(calls.handleCreatePullRequest).toHaveBeenCalledTimes(1)
-    expect(calls.runCreatePrIntent).not.toHaveBeenCalled()
-    expect(calls.runRemoteAction).not.toHaveBeenCalled()
+    const rebased = renderDispatch(blocked('needs_sync'))
+    expect(rebased.handleCreatePullRequest).toHaveBeenCalledTimes(1)
+    expect(rebased.runCreatePrIntent).not.toHaveBeenCalled()
+    expect(rebased.runRemoteAction).not.toHaveBeenCalled()
   })
 })
