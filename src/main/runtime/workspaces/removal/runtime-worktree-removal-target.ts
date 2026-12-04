@@ -196,6 +196,18 @@ function removalTargetMeta(store: RuntimeStore, id: string, hostId?: ExecutionHo
     : store.getWorktreeMeta(id)
 }
 
+export function assertRuntimeWorktreeRemovalRepoUnchanged(
+  store: RuntimeStore,
+  { repo, hostId }: ResolvedRuntimeWorktreeRemovalTarget
+): void {
+  if (repo && hostId && store.getRepoForHost) {
+    const current = store.getRepoForHost(repo.id, hostId)
+    if (!current || repo.path !== current.path || repo.kind !== current.kind) {
+      throw new Error('Project registration changed during worktree deletion. Retry deletion.')
+    }
+  }
+}
+
 export function assertRuntimeWorktreeRemovalInstanceUnchanged(
   store: RuntimeStore,
   target: ResolvedRuntimeWorktreeRemovalTarget

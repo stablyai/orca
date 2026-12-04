@@ -98,7 +98,7 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
         return { ok: true, worktrees: gitRows }
       }
     }
-    const target = await new RemovalRuntime(store).resolveWorktreeRemovalTarget('id:' + nfdId)
+    const target = await new RemovalRuntime(store).resolveWorktreeRemovalTarget(`id:${nfdId}`)
     expect(target).toMatchObject({ id: nfcId, instanceId: saved.instanceId })
     expect(store.getWorktreeMetaForHost(nfcId, 'local')?.preserveBranchOnDelete).toBe(true)
     expect(store.getWorktreeMetaForHost(nfdId, 'local')).toBeUndefined()
