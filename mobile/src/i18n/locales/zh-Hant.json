@@ -37,7 +37,12 @@
       "usageSignInLabel": "已登出"
     },
     "usage": {
-      "percentLeft": "剩餘 {{value}}%"
+      "percentLeft": "剩餘 {{value}}%",
+      "noBalanceReported": "未回報餘額",
+      "insufficientBalance": "餘額不足，無法呼叫 API",
+      "currencyBalance": "餘額（{{currency}}）",
+      "balance": "餘額",
+      "balanceBreakdown": "儲值 {{toppedUp}} · 發放 {{granted}}"
     },
     "hostSignIn": {
       "errors": {

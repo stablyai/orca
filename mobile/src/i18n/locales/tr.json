@@ -37,7 +37,12 @@
       "usageSignInLabel": "Oturum kapalı"
     },
     "usage": {
-      "percentLeft": "%{{value}} kaldı"
+      "percentLeft": "%{{value}} kaldı",
+      "noBalanceReported": "Bakiye bildirilmedi",
+      "insufficientBalance": "API çağrıları için bakiye yetersiz",
+      "currencyBalance": "Bakiye ({{currency}})",
+      "balance": "Bakiye",
+      "balanceBreakdown": "Yüklenen: {{toppedUp}} · Verilen: {{granted}}"
     },
     "hostSignIn": {
       "errors": {

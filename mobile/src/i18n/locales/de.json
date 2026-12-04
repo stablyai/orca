@@ -37,7 +37,12 @@
       "usageSignInLabel": "Abgemeldet"
     },
     "usage": {
-      "percentLeft": "{{value}} % übrig"
+      "percentLeft": "{{value}} % übrig",
+      "noBalanceReported": "Kein Guthaben gemeldet",
+      "insufficientBalance": "Nicht genügend Guthaben für API-Aufrufe",
+      "currencyBalance": "Guthaben ({{currency}})",
+      "balance": "Guthaben",
+      "balanceBreakdown": "Aufgeladen: {{toppedUp}} · Gewährt: {{granted}}"
     },
     "hostSignIn": {
       "errors": {

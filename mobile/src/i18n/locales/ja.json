@@ -37,7 +37,12 @@
       "usageSignInLabel": "サインアウト済み"
     },
     "usage": {
-      "percentLeft": "残り {{value}}%"
+      "percentLeft": "残り {{value}}%",
+      "noBalanceReported": "残高が報告されていません",
+      "insufficientBalance": "API 呼び出しに必要な残高が不足しています",
+      "currencyBalance": "残高（{{currency}}）",
+      "balance": "残高",
+      "balanceBreakdown": "チャージ分 {{toppedUp}} · 付与分 {{granted}}"
     },
     "hostSignIn": {
       "errors": {

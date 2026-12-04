@@ -37,7 +37,12 @@
       "usageSignInLabel": "Sesión cerrada"
     },
     "usage": {
-      "percentLeft": "{{value}} % restante"
+      "percentLeft": "{{value}} % restante",
+      "noBalanceReported": "No se ha informado del saldo",
+      "insufficientBalance": "Saldo insuficiente para llamadas a la API",
+      "currencyBalance": "Saldo ({{currency}})",
+      "balance": "Saldo",
+      "balanceBreakdown": "Recargado: {{toppedUp}} · Concedido: {{granted}}"
     },
     "hostSignIn": {
       "errors": {

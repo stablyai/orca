@@ -34,7 +34,12 @@
       "usageSignInMessage": "Для этой учётной записи нужен повторный вход."
     },
     "usage": {
-      "percentLeft": "Осталось {{value}}%"
+      "percentLeft": "Осталось {{value}}%",
+      "noBalanceReported": "Данные о балансе не предоставлены",
+      "insufficientBalance": "Недостаточно средств для вызовов API",
+      "currencyBalance": "Баланс ({{currency}})",
+      "balance": "Баланс",
+      "balanceBreakdown": "Пополнено: {{toppedUp}} · Начислено: {{granted}}"
     },
     "codex": {
       "usageSignInLabel": "Вход не выполнен"
