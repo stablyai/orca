@@ -28928,6 +28928,11 @@
         "pasteNeeded": "Paste a token to continue.",
         "continue": "Continue"
       },
+      "threadLink": {
+        "saveFailed": "Couldn’t save the Slack reply link setting.",
+        "label": "Show “Open this thread in Orca” link",
+        "description": "Include the link in new bot replies in this workspace."
+      },
       "problem": {
         "reconnecting": "Waiting for {{host}} to reconnect…",
         "reconnectingNext": "Orca will check Slack again once {{host}} is back.",
