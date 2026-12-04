@@ -142,6 +142,18 @@ export function readJournalSqlUsageLimitCut(
   return latest.kind === 'found' ? usageLimitCutForTurn(state, latest, floor).cut : null
 }
 
+/** True when `turnItemId` is the newest turn, ended in failure, and nothing was sent after it. */
+export function isJournalSqlLatestFailedTurn(
+  state: JournalSqlStatusContext,
+  turnItemId: string,
+  floor = 0
+): boolean {
+  const latest = latestCutTurn(state, floor)
+  return (
+    latest.kind === 'found' && latest.verdict === 'failure' && latest.item.itemId === turnItemId
+  )
+}
+
 /** Bounded variant for background cleanup: caps scanned rows across latest-turn and continuation-chain walks. */
 export function readJournalSqlUsageLimitCutBounded(
   state: JournalSqlStatusContext,
