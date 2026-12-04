@@ -12,6 +12,9 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { botWorkerWorkspaceStatus } from '../../../../shared/bots/bot-sidebar-workspaces'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
+import type { Worktree } from '../../../../shared/worktree/types'
+import { useBotStatusWorkers } from '@/lib/bot-own-work'
+import type { BotRef } from '@/lib/bot-hosts'
 
 /** The bot home's worker workspaces, as its sidebar lists them. */
 export function useBotWorkerWorkspaces(
@@ -22,6 +25,15 @@ export function useBotWorkerWorkspaces(
     () => getFolderWorkspaceChildWorktrees(getFolderWorkspaceHostIdentity(home), childrenByParent),
     [home, childrenByParent]
   )
+}
+
+/** The bot home's worker workspaces whose status its viewer sees: their own work alone
+ *  (`useBotStatusWorkers`); the sidebar still lists them all (`useBotWorkerWorkspaces`). */
+export function useBotStatusWorkerWorkspaces(
+  bot: BotRef,
+  home: FolderWorkspace
+): readonly Worktree[] {
+  return useBotStatusWorkers(bot, useBotWorkerWorkspaces(home).childWorktrees)
 }
 
 /** Worker workspaces' statuses as bot surfaces count them (`botWorkerWorkspaceStatus`). */
