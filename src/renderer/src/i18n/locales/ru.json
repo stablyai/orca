@@ -22298,7 +22298,7 @@
         "chooseInAgentPicker": "Выбрать в списке агентов…",
         "searchModels": "Найти модель…",
         "noModelsMatch": "Подходящих моделей нет.",
-        "noEffortLevels": "Нет доступных уровней рассуждений",
+        "noEffortLevels": "Нет доступных уровней усилия",
         "notSet": "Не задано",
         "toggleOption": "Переключить {{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
