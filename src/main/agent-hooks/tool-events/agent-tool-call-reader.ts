@@ -37,9 +37,9 @@ function isPiFamilySource(source: AgentHookSource): boolean {
   return source === 'pi' || source === 'omp' || source === 'prime-agent'
 }
 
-// Pi's end post repeats the tool name and not the arguments from start or tool_call.
-const REMEMBERED_PI_TOOL_INPUT_LIMIT = 64
-const rememberedPiToolInput = new Map<string, unknown>()
+// Pi's end post has no call id, so each pane and tool keeps inputs in start order.
+const REMEMBERED_PI_TOOL_INPUT_LIMIT = 8
+const rememberedPiToolInput = new Map<string, unknown[]>()
 
 /** The hook event status ingestion accepted; plugins see only calls from the pane's owner. */
 export type AgentToolCallOwner = Pick<
@@ -89,21 +89,25 @@ function piToolInputKey(paneKey: string, tool: string): string {
 
 function rememberPiToolInput(paneKey: string, tool: string, input: unknown): void {
   const key = piToolInputKey(paneKey, tool)
-  rememberedPiToolInput.delete(key)
-  rememberedPiToolInput.set(key, input)
-  while (rememberedPiToolInput.size > REMEMBERED_PI_TOOL_INPUT_LIMIT) {
-    const oldest = rememberedPiToolInput.keys().next().value
-    if (oldest === undefined) {
-      break
-    }
-    rememberedPiToolInput.delete(oldest)
+  const queue = rememberedPiToolInput.get(key) ?? []
+  queue.push(input)
+  if (queue.length > REMEMBERED_PI_TOOL_INPUT_LIMIT) {
+    queue.shift()
   }
+  rememberedPiToolInput.set(key, queue)
 }
 
 function takeRememberedPiToolInput(paneKey: string, tool: string): unknown {
   const key = piToolInputKey(paneKey, tool)
-  const input = rememberedPiToolInput.get(key)
-  rememberedPiToolInput.delete(key)
+  const queue = rememberedPiToolInput.get(key)
+  if (!queue || queue.length === 0) {
+    rememberedPiToolInput.delete(key)
+    return undefined
+  }
+  const input = queue.shift()
+  if (queue.length === 0) {
+    rememberedPiToolInput.delete(key)
+  }
   return input
 }
 

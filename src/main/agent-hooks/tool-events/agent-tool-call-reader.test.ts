@@ -85,6 +85,38 @@ describe('readAgentToolCall', () => {
         input: null
       }
     })
+    expect(
+      readAgentToolCall(
+        'pi',
+        { payload: { tool_name: 'edit', tool_input: { path: 'a.ts' } } },
+        owner('tool_execution_start')
+      )
+    ).toEqual({
+      phase: 'before',
+      payload: { agent: 'pi', workspaceId: 'wt-1', tool: 'edit', input: { path: 'a.ts' } }
+    })
+    expect(
+      readAgentToolCall(
+        'pi',
+        { payload: { tool_name: 'edit', tool_input: { path: 'b.ts' } } },
+        owner('tool_execution_start')
+      )
+    ).toEqual({
+      phase: 'before',
+      payload: { agent: 'pi', workspaceId: 'wt-1', tool: 'edit', input: { path: 'b.ts' } }
+    })
+    expect(
+      readAgentToolCall('pi', { payload: { tool_name: 'edit' } }, owner('tool_execution_end'))
+    ).toEqual({
+      phase: 'after',
+      payload: { agent: 'pi', workspaceId: 'wt-1', tool: 'edit', input: { path: 'a.ts' } }
+    })
+    expect(
+      readAgentToolCall('pi', { payload: { tool_name: 'edit' } }, owner('tool_execution_end'))
+    ).toEqual({
+      phase: 'after',
+      payload: { agent: 'pi', workspaceId: 'wt-1', tool: 'edit', input: { path: 'b.ts' } }
+    })
   })
 
   it('reads an Antigravity PostToolUse toolCall', () => {
