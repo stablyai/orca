@@ -1,5 +1,5 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import {
   NO_ACTIVITY_STAMPS,
@@ -23,15 +23,12 @@ import {
   botStatusNeedsAttention,
   type BotPreviewFacts
 } from '../../../../shared/bots/bot-collapsed-preview'
-import {
-  arrangeBotSidebarEntries,
-  withoutSharedBots
-} from '../../../../shared/bots/bot-sidebar-view'
+import { arrangeBotSidebarEntries } from '../../../../shared/bots/bot-sidebar-view'
 import {
   buildBotSidebarSquadRows,
   type BotSidebarSquadDisplayRow
 } from '../../../../shared/bots/bot-squad-layout'
-import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
+import { filterBotSidebarEntriesForHostsAndSharing } from '../../../../shared/bots/bot-sidebar-host-filter'
 import {
   isSharedBotHost,
   useSharedBotHosts
@@ -116,6 +113,17 @@ export function useBotAsleepIds(
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 
+/** The Hosts filter picks among this account's own computers; a shared agent's host is exempt. */
+function useSharedBotHostCheck() {
+  // Read so a share coming or going re-arranges the list.
+  const anyShared = useSharedBotHosts().length > 0
+  const isShared = useCallback(
+    (hostId: ExecutionHostId) => anyShared && isSharedBotHost(hostId),
+    [anyShared]
+  )
+  return { anyShared, isShared }
+}
+
 /** The Bots section's entries as Bot options list them, held still while the pointer is on the list. */
 export function useBotSidebarArrangement(
   entries: readonly Entry[],
@@ -123,11 +131,8 @@ export function useBotSidebarArrangement(
   asleepIds: ReadonlySet<string>
 ): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
-  // Read so a share coming or going re-arranges the list.
-  const anyShared = useSharedBotHosts().length > 0
+  const { isShared } = useSharedBotHostCheck()
   const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
-  // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
-  const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
   // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
   const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
   const worktreeActivityStamps = useAppStore((s) =>
@@ -138,14 +143,11 @@ export function useBotSidebarArrangement(
   )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
-    withoutSharedBots(
-      filterBotSidebarEntriesByHost(
-        entries.map((entry, index) => ({ ...entry, index })),
-        visibleHostIds,
-        isShared
-      ),
+    filterBotSidebarEntriesForHostsAndSharing(
+      entries.map((entry, index) => ({ ...entry, index })),
+      visibleHostIds,
       view,
-      (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
+      isShared
     ),
     view,
     ({ index, ...entry }) => {
@@ -187,6 +189,7 @@ export function useBotSidebarSquadRows(
   asleepIds: ReadonlySet<string>
 ): DesktopBotSidebarDisplayRow[] {
   const view = useAppStore((s) => s.botSidebarView)
+  const { anyShared, isShared } = useSharedBotHostCheck()
   const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
   const squads = useAppStore((s) => s.botSquads)
   const squadFolds = useAppStore((s) => s.botSquadFolds)
@@ -203,7 +206,12 @@ export function useBotSidebarSquadRows(
   )
   const rankedRows = useMemo(() => {
     const activityStamps = { worktreeActivityStamps, folderActivityStamps }
-    const hostEntries = filterBotSidebarEntriesByHost(entries, visibleHostIds)
+    const hostEntries = filterBotSidebarEntriesForHostsAndSharing(
+      entries,
+      visibleHostIds,
+      view,
+      isShared
+    )
     return buildBotSidebarSquadRows({
       entries: hostEntries,
       squads,
@@ -236,11 +244,15 @@ export function useBotSidebarSquadRows(
       },
       factsOf: (entry) => (entry.kind === 'bot' ? (factsByBotKey.get(entry.id) ?? null) : null),
       isFolded: (squadId) => squadFolds[squadId] === 'folded',
-      hideEmptySquads: visibleHostIds !== null || view.hideSleepingBots
+      // A filter that can empty a Squad hides its header; with no such filter an empty Squad stays.
+      hideEmptySquads:
+        visibleHostIds !== null || view.hideSleepingBots || (anyShared && view.hideSharedBots)
     })
   }, [
     entries,
     visibleHostIds,
+    anyShared,
+    isShared,
     squads,
     squadFolds,
     view,
