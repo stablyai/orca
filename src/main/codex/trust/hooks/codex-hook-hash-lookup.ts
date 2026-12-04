@@ -173,11 +173,27 @@ export async function resolveCodexHookAnswer(
   )
 }
 
-function resolveCodexCommandForHookLookup(): Promise<string> {
+export function resolveCodexCommandForHookLookup(): Promise<string> {
   // Keep orcad's cached Windows-copy verdict when native WSL discovery misses.
   return process.env[ORCAD_WSL_HOST_ENV] === '1'
     ? Promise.resolve(resolveCodexCommand())
     : resolveCodexCommandAsync({ skipWindowsAppExecutionAliases: true })
+}
+
+/** Pure in-memory lookup for a snapshotted binary; null means no non-pending in-memory answer exists. */
+export function readRememberedCodexHookAnswer(
+  codexPath: string,
+  fingerprint: string | null
+): CodexHookAnswer | null {
+  if (fingerprint === null) {
+    return codexNotFound(codexPath)
+  }
+  const current = readCurrentAnswer(
+    codexPath,
+    getManagedCommand(getManagedScriptPath()),
+    fingerprint
+  )
+  return current && current.kind !== 'pending' ? current : null
 }
 
 /** Same-turn status read for launch validation and synchronous status callers. */

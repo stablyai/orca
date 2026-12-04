@@ -614,24 +614,24 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     await prep.installForLaunchPrep(runtimeHome, false, () => true, first.prep)
     expect(await readFile(join(runtimeHome, 'config.toml'), 'utf-8')).toContain('model = "v1"')
 
-    // Pause during the second launch's context read (memoPath), then edit system config.toml to "v2".
-    const memoPath = getCodexHookTrustMemoPath()
-    const contextPaused = Promise.withResolvers<void>()
-    const allowContext = Promise.withResolvers<void>()
-    hooks.onRead = async (path) => {
-      if (path !== memoPath) {
+    // Pause the second launch before system config.toml is snapshotted, then save "v2".
+    const runtimeHooksPath = join(runtimeHome, 'hooks.json')
+    const snapshotPaused = Promise.withResolvers<void>()
+    const allowSnapshot = Promise.withResolvers<void>()
+    hooks.onLstat = async (path) => {
+      if (path !== runtimeHooksPath) {
         return
       }
-      hooks.onRead = undefined
-      contextPaused.resolve()
-      await allowContext.promise
+      hooks.onLstat = undefined
+      snapshotPaused.resolve()
+      await allowSnapshot.promise
     }
 
     const second = makeConfigPrep()
     const secondRun = prep.installForLaunchPrep(runtimeHome, false, () => true, second.prep)
-    await contextPaused.promise
+    await snapshotPaused.promise
     await writeFile(systemConfigPath, 'model = "v2"\n')
-    allowContext.resolve()
+    allowSnapshot.resolve()
     await secondRun
 
     expect(second.didRun()).toBe(true)
@@ -712,31 +712,22 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     )
 
     let reads = 0
-    const readPaused = Promise.withResolvers<void>()
-    const allowRead = Promise.withResolvers<void>()
     hooks.onRead = async (path) => {
       if (path !== ledgerPath) {
         return
       }
       reads += 1
-      if (reads === 1) {
-        readPaused.resolve()
-        await allowRead.promise
-      }
+      // Overlap all 3 retry attempts with same-process writes; must return latest persisted ledger, never empty.
+      writeCodexTrustGrantLedgerHome(
+        homeB,
+        { binary: null, entries: { k2: { signature: 's2', trustedHash: `h2-${reads}` } } },
+        ledgerPath
+      )
     }
 
-    const pendingRead = readCodexTrustGrantLedgerHomeAsync(homeB, ledgerPath)
-    await readPaused.promise
-    // Same-process ledger write overlaps the in-flight async read; seqlock forces a fresh reread.
-    writeCodexTrustGrantLedgerHome(
-      homeB,
-      { binary: null, entries: { k2: { signature: 's2', trustedHash: 'h2' } } },
-      ledgerPath
-    )
-    allowRead.resolve()
-
-    expect((await pendingRead)?.entries.k2?.trustedHash).toBe('h2')
-    expect(reads).toBe(2)
+    const result = await readCodexTrustGrantLedgerHomeAsync(homeB, ledgerPath)
+    expect(result?.entries.k2?.trustedHash).toBe('h2-3')
+    expect(reads).toBe(3)
     if (linked) {
       expect((await lstat(ledgerLink)).isSymbolicLink()).toBe(true)
       expect(

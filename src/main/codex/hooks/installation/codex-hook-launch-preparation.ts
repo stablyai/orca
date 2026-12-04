@@ -15,6 +15,7 @@ import {
   readEveryKnownCodexHookHashesAsync,
   CODEX_HOOK_LAUNCH_WAIT_MS,
   readKnownCodexHookAnswerAsync,
+  readRememberedCodexHookAnswer,
   resolveCodexHookAnswerForLaunch
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
@@ -22,11 +23,23 @@ import { withFileContentObservation } from '../../../filesystem/file-content-obs
 import {
   launchPrepKey,
   readCodexLaunchPreparationInputs,
-  type CodexLaunchConfigPreparation
+  type CodexLaunchConfigPreparation,
+  type CodexLaunchPreparationInputs
 } from './codex-launch-preparation-inputs'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
 
 export type { CodexLaunchConfigPreparation }
+
+function isAnswerUnchanged(
+  inputs: CodexLaunchPreparationInputs | null,
+  expected: CodexHookAnswer
+): boolean {
+  if (!inputs) {
+    return false
+  }
+  const remembered = readRememberedCodexHookAnswer(inputs.codex.path, inputs.codex.fingerprint)
+  return remembered === null || JSON.stringify(remembered) === JSON.stringify(expected)
+}
 
 export class CodexHookLaunchPreparation {
   private readonly launchPrepInFlight = new Map<string, Promise<AgentHookInstallStatus>>()
@@ -160,7 +173,7 @@ export class CodexHookLaunchPreparation {
           enabled = isHooksEnabled()
           return answer.kind === 'hashes' ? JSON.stringify([enabled, answer]) : null
         },
-        () => isHooksEnabled() === enabled,
+        (inputs) => isHooksEnabled() === enabled && isAnswerUnchanged(inputs, answer),
         run
       )
     })
@@ -233,7 +246,7 @@ export class CodexHookLaunchPreparation {
           JSON.stringify(answer),
           async () =>
             isHooksEnabled?.() ? null : JSON.stringify(await readKnownCodexHookAnswerAsync()),
-          () => !isHooksEnabled?.(),
+          (inputs) => !isHooksEnabled?.() && isAnswerUnchanged(inputs, answer),
           refresh
         )
       })
@@ -257,26 +270,18 @@ export class CodexHookLaunchPreparation {
     homePath: string,
     context: string,
     readContext: () => Promise<string | null>,
-    isSyncContextCurrent: () => boolean,
+    isSyncContextCurrent: (inputs: CodexLaunchPreparationInputs | null) => boolean,
     run: (onComplete?: () => void) => Promise<AgentHookInstallStatus>
   ): Promise<AgentHookInstallStatus> {
     const before = await readCodexLaunchPreparationInputs(homePath)
-    if ((await readContext()) !== context) {
-      this.completedLaunchPrep.delete(key)
-      return run()
-    }
     const digest = before ? `${context}\0${before.digest}` : null
     const cached = digest !== null ? this.completedLaunchPrep.get(key) : undefined
-    if (cached && cached.digest === digest) {
-      // Revalidate both file inputs and executable/answer context so neither external edits nor PATH swaps hit stale cache.
-      const rechecked = await readCodexLaunchPreparationInputs(homePath)
-      const contextMatches = (await readContext()) === context
-      if (rechecked?.digest === before?.digest && contextMatches && isSyncContextCurrent()) {
-        return { ...cached.status }
-      }
+    // No await separates the unified file+binary+memo snapshot from this cache decision.
+    if (cached && cached.digest === digest && isSyncContextCurrent(before)) {
+      return { ...cached.status }
     }
     this.completedLaunchPrep.delete(key)
-    if (!before) {
+    if ((await readContext()) !== context || !before) {
       return run()
     }
     let complete = false
@@ -288,14 +293,13 @@ export class CodexHookLaunchPreparation {
       before.paths,
       async (isStillValid) => {
         const status = await run(onComplete)
-        // Re-verify both published file inputs and Codex answer context before caching.
+        // Re-verify files, Codex binary, memo, and in-memory answer/enabled state before caching.
+        const after = await readCodexLaunchPreparationInputs(homePath, isStillValid)
         const stable =
           complete &&
           isStillValid() &&
-          (await readCodexLaunchPreparationInputs(homePath, isStillValid))?.digest ===
-            before.digest &&
-          (await readContext()) === context &&
-          isSyncContextCurrent()
+          after?.digest === before.digest &&
+          isSyncContextCurrent(after)
         return { status, stable }
       }
     )

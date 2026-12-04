@@ -7,8 +7,19 @@ import '../toml/config-toml-trust'
 import { normalizeCodexTrustProjectPath as getCodexTrustGrantHomeKey } from '../identity/codex-trust-identity'
 
 // Cache verified grants per home to avoid repeating launch-blocking RPCs.
-// Monotonic counter bumped on same-process writes so overlapping async reads retry instead of using torn bytes.
-let ledgerWriteEpoch = 0
+// Per-path write epochs and last persisted snapshots keep overlapping async reads from returning false empty ledgers.
+const ledgerWriteEpochByPath = new Map<string, number>()
+const lastPersistedLedgerByPath = new Map<string, CodexTrustGrantLedgerFile>()
+const MAX_CACHED_LEDGER_PATHS = 8
+
+function recordPersistedLedger(ledgerPath: string, file: CodexTrustGrantLedgerFile): void {
+  const key = getCodexTrustGrantHomeKey(ledgerPath)
+  lastPersistedLedgerByPath.delete(key)
+  lastPersistedLedgerByPath.set(key, { version: 1, homes: { ...file.homes } })
+  if (lastPersistedLedgerByPath.size > MAX_CACHED_LEDGER_PATHS) {
+    lastPersistedLedgerByPath.delete(lastPersistedLedgerByPath.keys().next().value!)
+  }
+}
 
 export type CodexTrustGrantBinaryStamp =
   | { kind: 'native'; path: string; size: number; mtimeMs: number }
@@ -72,18 +83,22 @@ function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | n
 }
 
 async function readLedgerFileAsync(ledgerPath: string): Promise<CodexTrustGrantLedgerFile> {
+  const key = getCodexTrustGrantHomeKey(ledgerPath)
+  let sawSameProcessWrite = false
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const epochBefore = ledgerWriteEpoch
+    const epochBefore = ledgerWriteEpochByPath.get(key) ?? 0
     let raw: string
     try {
       raw = await readFile(ledgerPath, 'utf-8')
     } catch {
-      if (ledgerWriteEpoch !== epochBefore) {
+      if ((ledgerWriteEpochByPath.get(key) ?? 0) !== epochBefore) {
+        sawSameProcessWrite = true
         continue
       }
       return { version: 1, homes: {} }
     }
-    if (ledgerWriteEpoch !== epochBefore) {
+    if ((ledgerWriteEpochByPath.get(key) ?? 0) !== epochBefore) {
+      sawSameProcessWrite = true
       continue
     }
     const parsed = parseLedgerFileOrNull(raw)
@@ -92,6 +107,12 @@ async function readLedgerFileAsync(ledgerPath: string): Promise<CodexTrustGrantL
     }
     if (attempt < 2) {
       await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+  }
+  if (sawSameProcessWrite) {
+    const latest = lastPersistedLedgerByPath.get(key)
+    if (latest) {
+      return { version: 1, homes: { ...latest.homes } }
     }
   }
   return { version: 1, homes: {} }
@@ -103,11 +124,16 @@ function readLedgerFile(ledgerPath: string): CodexTrustGrantLedgerFile {
 
 function persistLedgerFile(ledgerPath: string, file: CodexTrustGrantLedgerFile): void {
   mkdirSync(dirname(ledgerPath), { recursive: true, mode: 0o700 })
-  ledgerWriteEpoch += 1
+  const key = getCodexTrustGrantHomeKey(ledgerPath)
+  ledgerWriteEpochByPath.set(key, (ledgerWriteEpochByPath.get(key) ?? 0) + 1)
+  if (ledgerWriteEpochByPath.size > MAX_CACHED_LEDGER_PATHS) {
+    ledgerWriteEpochByPath.delete(ledgerWriteEpochByPath.keys().next().value!)
+  }
   writeFileSync(ledgerPath, `${JSON.stringify(file, null, 2)}\n`, {
     encoding: 'utf-8',
     mode: 0o600
   })
+  recordPersistedLedger(ledgerPath, file)
 }
 
 function extractLedgerHome(
