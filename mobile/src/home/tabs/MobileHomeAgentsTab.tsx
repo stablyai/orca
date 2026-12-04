@@ -145,8 +145,8 @@ export function MobileHomeAgentsTab(props: {
   }
   const listWindow = useMemo(
     () =>
-      // Reads the disclosure cache: a toggle here replaces `paging`; one on Feed shows on return.
-      recomputeOn([props.active], () =>
+      // Keyed on `paging`, which a toggle replaces with equal fields, and on return from Feed.
+      recomputeOn([paging, props.active], () =>
         buildAgentListWindow(list.sections, {
           groupBy: view.groupBy,
           searching,
