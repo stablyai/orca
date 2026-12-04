@@ -299,6 +299,7 @@ export class StructuredAgentSessionHost {
   /** A conversation's bounded journal reads, opened at rest. */
   journalReads = async (id: string) => (await this.conversation(id)).journal.reads
   historyItem = (id: string, itemId: string) => this.background.historyItem(id, itemId)
+  subagentAssignment = this.reads.subagentAssignment
   conversationOutline = (sessionId: string) => this.background.conversationOutline(sessionId)
   namingPrompt = this.reads.namingPrompt
   approvalPrompt = this.reads.approvalPrompt

@@ -27,7 +27,15 @@ type OpenCodeGoCredentialRequest = {
   dbPath: string
 }
 
+type CodexRolloutPathRequest = {
+  id: number
+  kind: 'codexRolloutPath'
+  codexHome: string
+  threadId: string
+}
+
 export type ForeignSqliteReaderRequest =
+  | CodexRolloutPathRequest
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest

@@ -32,6 +32,8 @@ import {
 } from '../termination/structured-agent-session-quit-keeps-agent'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import type { RemoteServerUpdateStoppedChat } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
+import { readStructuredSubagentAssignment } from './structured-agent-session-subagent-assignment'
+import type { AgentSessionSubagentAssignmentRead } from '../../../../shared/agent-session/subagents/agent-session-subagent-assignment'
 
 type ReadContext = {
   deps: StructuredAgentSessionHostDeps
@@ -77,6 +79,10 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
   }))
   const journalOf = async (id: string) => (await context().conversation(id)).journal
   return {
+    subagentAssignment: (request: AgentSessionSubagentAssignmentRead, signal: AbortSignal) => {
+      const { deps, conversation, serialize } = context()
+      return readStructuredSubagentAssignment({ deps, conversation, serialize }, request, signal)
+    },
     currentWorkAtRest: async (sessionId: string) => {
       await context().conversation(sessionId)
       const { deps, sessions } = context()
