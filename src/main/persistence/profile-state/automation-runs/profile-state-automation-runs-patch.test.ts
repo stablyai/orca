@@ -745,7 +745,7 @@ describe('automation runs keyed row patches', () => {
     const [automation] = store.listAutomations()
     expect(automation).toBeDefined()
     store.updateAutomation(automation!.id, {
-      rrule: 'FREQ=MINUTELY;INTERVAL=1',
+      rrule: '* * * * *',
       dtstart: 1_700_000_040_000,
       timezone: 'UTC',
       timezoneExplicit: true
