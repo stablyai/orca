@@ -92,7 +92,8 @@ async function open(purpose: 'question' | 'handoff' | 'status', chatId: string |
   return { shown: one('data-shown'), copied: one('data-copied'), said }
 }
 
-const NOTE = "Orca's notes to the agent are hidden. Copying the message includes them."
+const NOTE = "Copy includes hidden notes."
+const HANDOFF = "Handoff: this chat's agent now owns the job."
 
 it("shows a question and a handoff this chat's host holds without Orca's notes; Copy keeps them", async () => {
   for (const purpose of ['question', 'handoff'] as const) {
@@ -102,6 +103,7 @@ it("shows a question and a handoff this chat's host holds without Orca's notes; 
     )
     expect(row.copied).toContain('"botRequest"')
     expect(row.said(NOTE)).toBe(true)
+    expect(row.said(HANDOFF)).toBe(purpose === 'handoff')
     act(() => tree?.unmount())
   }
 })
@@ -116,6 +118,7 @@ it('shows the whole mail as today for an FYI, another chat or an older host', as
     expect(row.shown).toContain('"botRequest"')
     expect(row.shown).toBe(row.copied)
     expect(row.said(NOTE)).toBe(false)
+    expect(row.said(HANDOFF)).toBe(false)
     act(() => tree?.unmount())
   }
 })

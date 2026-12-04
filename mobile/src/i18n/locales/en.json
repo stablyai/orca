@@ -4125,7 +4125,8 @@
           "question": "Question from",
           "handoff": "Handoff from"
         },
-        "notesHidden": "Orca's notes to the agent are hidden. Copying the message includes them."
+        "notesHidden": "Copy includes hidden notes.",
+        "handoffMeaning": "Handoff: this chat's agent now owns the job."
       },
       "foldedCount": "{{count}} messages",
       "foldedSinglePreview": "{{subject}}, and {{more}} more",

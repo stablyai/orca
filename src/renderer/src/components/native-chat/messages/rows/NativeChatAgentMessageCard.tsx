@@ -59,12 +59,8 @@ import {
   agentMessageRowRecipientName
 } from './agent-message-row-lead'
 import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaitingAgentMailActions'
-import {
-  botRequestKindWord,
-  botRequestLead,
-  botRequestNotesHidden,
-  useBotRequestMail
-} from './use-bot-request-mail'
+import { botRequestKindWord, botRequestLead, useBotRequestMail } from './use-bot-request-mail'
+import { NativeChatBotRequestNotesHidden } from './NativeChatBotRequestNotesHidden'
 
 type AgentMessageCardProps = {
   message: NativeChatMessage
@@ -280,6 +276,7 @@ function SingleAgentMessageCard({
           requestAnimationFrame(onRefolded)
         }
       }}
+      detailsFooter={request ? <NativeChatBotRequestNotesHidden purpose={request.purpose} /> : null}
       details={
         expandable ? (
           <>
@@ -303,9 +300,6 @@ function SingleAgentMessageCard({
                 />
               )}
             />
-            {request ? (
-              <p className="text-xs text-chat-foreground-faint">{botRequestNotesHidden(t)}</p>
-            ) : null}
             {merged.map((earlier) => (
               <MergedAgentMessage key={earlier.id} message={earlier} newerLead={words} />
             ))}

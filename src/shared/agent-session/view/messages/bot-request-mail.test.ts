@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { botRequestMailFixture } from '../../bot-request-mail.test-fixture'
 import { agentMessageTranscriptText } from './agent-message-display-text'
 import { BOT_REQUEST_MAIL_KINDS, botRequestMail } from './bot-request-mail'
+import { AGENT_STATUS_RULE } from '../../../orchestration/mailbox/agent-status-rule'
 
 type Mail = ReturnType<typeof botRequestMailFixture>
 
@@ -45,6 +46,32 @@ describe('botRequestMail', () => {
         messageId: 'msg_bot_request',
         text: 'Is the 2.14 install page ready to publish?\n\nCheck the Linux tarball steps against the new layout.'
       })
+    }
+  })
+
+  it('reads the mail with each note Orca adds as it delivers it', () => {
+    for (const delivered of ['rule', 'answers-there', 'rule-and-stays'] as const) {
+      expect(read(botRequestMailFixture({ delivered }))?.purpose).toBe('question')
+    }
+  })
+
+  it('leaves mail followed by anything other than those notes', () => {
+    const rule = `[Agent mail. ${AGENT_STATUS_RULE}]`
+    const placed = botRequestMailFixture({ delivered: 'answers-there' })
+    const first = placed.blocks[0]
+    const withPlace = first?.type === 'text' ? first.text : ''
+    const plain = botRequestMailFixture()
+    const plainFirst = plain.blocks[0]
+    const full = plainFirst?.type === 'text' ? plainFirst.text : ''
+    for (const text of [
+      `${full}\n\n[Orca: answer in the thread.]`,
+      `${full}\n\n${rule}\nMore`,
+      `${full}\n\n${rule}\n${rule}`,
+      `${withPlace}\n${rule}`,
+      `${withPlace}\n`,
+      `${full}\n${rule}`
+    ]) {
+      expect(botRequestMail([{ type: 'text', text }], plain.from)).toBeNull()
     }
   })
 

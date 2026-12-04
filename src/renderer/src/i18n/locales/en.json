@@ -22879,7 +22879,8 @@
             "question": "Question from",
             "handoff": "Handoff from"
           },
-          "notesHidden": "Orca's notes to the agent are hidden. Copying the message includes them."
+          "notesHidden": "Copy includes hidden notes.",
+          "handoffMeaning": "Handoff: this chat's agent now owns the job."
         },
         "senderReplaced": "{{name}} is no longer running in its terminal; another agent is running there now. Open that terminal from the sidebar if you need it.",
         "senderAmbiguous": "Orca can't tell which terminal {{name}} is running in. Open it from the sidebar.",
