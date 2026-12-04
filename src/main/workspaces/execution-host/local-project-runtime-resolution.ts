@@ -6,6 +6,7 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
 import {
   findLocalFolderWorkspaceRuntimeRepo,
+  resolveFolderWorkspaceHost,
   resolveQualifiedFolderWorkspace
 } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -111,16 +112,18 @@ export function resolveLocalProjectRuntimeForRepo(
 /** Match renderer precedence: project preference, WSL-share distro, then global default. */
 export function resolveLocalWorkspaceRuntime(
   store: ProjectRuntimeResolutionStore,
-  repo: Repo,
+  repo: Repo | undefined,
   workspacePath: string | null | undefined
 ): ProjectExecutionRuntimeResolution | undefined {
   if (
-    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+    (repo && getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) ||
     !canResolveProjectRuntimeForRepo(store)
   ) {
     return undefined
   }
-  const project = store.getProjects().find((entry) => projectMatchesRepo(entry, repo.id))
+  const project = repo
+    ? store.getProjects().find((entry) => projectMatchesRepo(entry, repo.id))
+    : undefined
   const preference = getWorkspaceRuntimePreference(
     project?.localWindowsRuntimePreference,
     workspacePath
@@ -128,7 +131,7 @@ export function resolveLocalWorkspaceRuntime(
   // WSL-share paths supply their distro; ignore potentially stale discovery caches for inferred preferences.
   return resolveLocalProjectRuntime(
     store,
-    { id: project?.id ?? repo.id, localWindowsRuntimePreference: preference },
+    { id: project?.id ?? repo?.id ?? 'local-project', localWindowsRuntimePreference: preference },
     undefined,
     Boolean(project?.localWindowsRuntimePreference) || preference.kind !== 'wsl'
   )
@@ -221,21 +224,31 @@ export function resolveLocalLaunchScopeRuntime(
   if (scope.connectionId) {
     return undefined
   }
+  const folderState = scope.folderWorkspace
+    ? {
+        folderWorkspaces: store.getFolderWorkspaces?.() ?? [scope.folderWorkspace],
+        projectGroups: store.getProjectGroups?.() ?? [],
+        repos: store.getRepos?.() ?? []
+      }
+    : undefined
   const repo =
     scope.repo ??
-    (scope.folderWorkspace
+    (scope.folderWorkspace && folderState
       ? findLocalFolderWorkspaceRuntimeRepo(
-          {
-            folderWorkspaces: store.getFolderWorkspaces?.() ?? [],
-            projectGroups: store.getProjectGroups?.() ?? [],
-            repos: store.getRepos?.() ?? []
-          },
+          folderState,
           scope.folderWorkspace.id,
           scope.folderWorkspace
         )
       : undefined)
-  // A repo-less folder has no runtime: its path alone places it, and its cwd picks its shell.
-  return repo ? resolveLocalWorkspaceRuntime(store, repo, scope.path) : undefined
+  if (repo) {
+    return resolveLocalWorkspaceRuntime(store, repo, scope.path)
+  }
+  if (!scope.folderWorkspace || !folderState) {
+    return undefined
+  }
+  return resolveFolderWorkspaceHost(folderState, scope.folderWorkspace.id).kind === 'local'
+    ? resolveLocalWorkspaceRuntime(store, undefined, scope.path)
+    : undefined
 }
 
 export function resolveLocalProjectRuntimesForRepos(
