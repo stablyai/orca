@@ -1,6 +1,8 @@
 // A bot link's answers from one paired computer: its own bots, and each server it relays.
 import {
   applyRelayInventory,
+  captureHostBotsLifetime,
+  isHostBotsLifetimeCurrent,
   mintRelayInventorySeq,
   removeRelayedHostBots,
   takeRelayInventory
@@ -85,8 +87,12 @@ export async function readBotComputerAnswers(
   /** Absent, each list read joins one already out for the same computer. */
   options?: SendRequestOptions
 ): Promise<BotComputerAnswer[]> {
-  // Before the status read: an older inventory landing after a newer one changes nothing.
+  // Before the first await: an inventory read through a connection since removed or replaced changes nothing,
+  // nor does an older one landing after a newer one.
+  const life = captureHostBotsLifetime(hostBotsKey(pairedHostId), client)
   const inventorySeq = mintRelayInventorySeq(pairedHostId)
+  const mayApplyInventory = (): boolean =>
+    isHostBotsLifetimeCurrent(life, client) && applyRelayInventory(pairedHostId, inventorySeq)
   const status = await readHostStatusReply(client, options)
     .then((reply) => readProbedHostStatus(reply)?.status ?? null)
     .catch(() => null)
@@ -104,7 +110,7 @@ export async function readBotComputerAnswers(
   }
   if (status !== null && !relaysToServers(client, status.capabilities ?? [])) {
     // It no longer relays: its servers' bots go, and their answers still out publish nothing.
-    if (applyRelayInventory(pairedHostId, inventorySeq)) {
+    if (mayApplyInventory()) {
       removeRelayedHostBots(pairedHostId)
     }
     return [own]
@@ -131,7 +137,7 @@ export async function readBotComputerAnswers(
       }
     ]
   }
-  if (applyRelayInventory(pairedHostId, inventorySeq)) {
+  if (mayApplyInventory()) {
     takeRelayInventory(
       pairedHostId,
       servers.map((server) => ({ hostId: server.hostId, ready: server.relay === 'ready' }))

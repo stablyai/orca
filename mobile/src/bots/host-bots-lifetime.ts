@@ -167,6 +167,7 @@ export function registerHostBotsClient(pairedHostId: string, client: RpcClient):
   const replaced = owners.has(pairedHostId)
   owners.set(pairedHostId, client)
   if (replaced) {
+    invalidateRelayInventories(pairedHostId)
     keysOfPairedHost(pairedHostId).forEach(drop)
   }
 }
@@ -174,6 +175,7 @@ export function registerHostBotsClient(pairedHostId: string, client: RpcClient):
 /** The connection owner forgot the paired host's client: every read through it ends. */
 export function releaseHostBotsClient(pairedHostId: string): void {
   if (owners.delete(pairedHostId)) {
+    invalidateRelayInventories(pairedHostId)
     keysOfPairedHost(pairedHostId).forEach(drop)
   }
 }
@@ -192,6 +194,7 @@ export function removeHostBots(key: string): void {
 export function removePairedHostBots(pairedHostId: string): void {
   tombstone(pairedTombstone(pairedHostId))
   owners.delete(pairedHostId)
+  invalidateRelayInventories(pairedHostId)
   keysOfPairedHost(pairedHostId).forEach(drop)
 }
 
@@ -225,6 +228,15 @@ export function mintRelayInventorySeq(pairedHostId: string): number {
   entry.minted += 1
   inventories.set(pairedHostId, entry)
   return entry.minted
+}
+
+/** Every inventory read of the paired host started so far is spent: its connection was removed or replaced. Seqs
+ *  keep counting up, so one never comes round again for a read from before. */
+function invalidateRelayInventories(pairedHostId: string): void {
+  const entry = inventories.get(pairedHostId)
+  if (entry) {
+    entry.applied = entry.minted
+  }
 }
 
 /** Whether an inventory read may change which servers the phone keeps: no newer one was applied. */
