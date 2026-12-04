@@ -8589,7 +8589,7 @@
     "workspacesAllBut": "Todos, exceto {{names}}",
     "workspacesNone": "Nenhum",
     "appliesToNew": "Vale para novas sessões",
-    "restartSessions": "Reiniciar sessões ({{count}})",
+    "restartAction": "Reiniciar",
     "restarted": "Sessões reiniciadas: {{count}}",
     "agentFileTitle": "Ativar {{server}} para {{agent}}?",
     "agentFileMessage": "O Orca vai manter seus servidores MCP no arquivo de configurações do {{agent}} ({{file}}). Suas próprias entradas continuam como estão.",

@@ -66,3 +66,21 @@ describe('strips a trailing :line when the fragment carries a line', () => {
     expect(resolveMarkdownLinkTarget(href, source, root)).toEqual(expected)
   })
 })
+
+it('reads a bare % in a link path as a literal', () => {
+  expect(resolveMarkdownLinkTarget('100%.md', '/repo/README.md', '/repo')).toEqual({
+    kind: 'markdown',
+    absolutePath: '/repo/100%.md',
+    relativePath: '100%.md',
+    line: undefined,
+    column: undefined
+  })
+  expect(resolveMarkdownLinkTarget('growth-50%.png', '/repo/README.md', '/repo')).toEqual({
+    kind: 'file',
+    uri: 'file:///repo/growth-50%25.png',
+    absolutePath: '/repo/growth-50%.png',
+    relativePath: 'growth-50%.png',
+    line: undefined,
+    column: undefined
+  })
+})

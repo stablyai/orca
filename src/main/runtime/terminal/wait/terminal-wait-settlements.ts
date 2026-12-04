@@ -171,25 +171,6 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     }
   }
 
-  /** Edge-driven delivery needs a one-shot recheck when quiet evidence may later settle; otherwise hookless agents can strand queued mail without another title/graph/message edge. */
-  protected checkDeliverySettledAndArmRecheck(
-    ptyId: string,
-    reserved?: Reserved,
-    deliveryTakesOver = false
-  ): boolean | 'stopping' {
-    const refusal = this.deliveryRefusal(ptyId, deliveryTakesOver)
-    if (refusal === null) {
-      this.clearDeliveryRecheck(ptyId)
-      return true
-    }
-    // A Stop's hold redelivers when it ends; a recheck meanwhile would only refuse again.
-    if (refusal === 'no-terminal' || refusal.kind !== 'stopping') {
-      this.armDeliveryRecheck(ptyId, reserved)
-      return false
-    }
-    return 'stopping'
-  }
-
   protected clearDeliveryRecheck(ptyId: string): void {
     const timer = this.deliveryRecheckTimersByPtyId.get(ptyId)
     if (timer) {
@@ -303,11 +284,15 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   }
 
   private deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
-    const readTail = () => readTerminalWaitText(pty)
-    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, readTail)
-    // Why no blocked reader: a refusal here re-arms a recheck that a lingering tail prompt
-    // would spin, so delivery keeps its own, blocked-blind, reading of the same ranking.
-    const verdict = evaluateTuiIdle({ ...evidence, readTailBlockedReason: () => null })
+    const readWait = () => readTerminalWaitText(pty)
+    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, readWait)
+    // Why no blocked reader or cursor-draft veto: a lingering tail prompt would spin rechecks, and
+    // delivery runs `ptyDeliveryHold` first so its capped draft hold owns ready-lane draft checks.
+    const verdict = evaluateTuiIdle({
+      ...evidence,
+      readTailBlockedReason: () => null,
+      readComposerHoldsDraft: undefined
+    })
     return { verdict, readScreenInputVeto: evidence.readScreenInputVeto }
   }
 

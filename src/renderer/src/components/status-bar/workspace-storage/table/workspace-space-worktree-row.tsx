@@ -67,7 +67,9 @@ export function WorkspaceSpaceWorktreeRow({
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
   const isDeleting = deleteState?.isDeleting ?? false
-  const deleteError = deleteState?.error ? describeWorktreeDeleteError(deleteState.error, t) : null
+  const deleteError = deleteState?.error
+    ? describeWorktreeDeleteError(deleteState.error, t, deleteState.forceDeleteReason)
+    : null
   const canForceDelete = deleteState?.canForceDelete ?? false
   const canSelect = isWorkspaceSpaceRowReadyToDelete(worktree, decisionDetails) && !isDeleting
   const canDelete =

@@ -7731,8 +7731,6 @@
               "lockedReason": "Este espacio de trabajo está bloqueado por Git. Git reportó: {{value0}}. Ejecute git worktree unlock <worktree-path> desde su repositorio, luego intente la eliminación de nuevo.",
               "unstoppedPty": "Orca no pudo confirmar que todos los terminales de este espacio de trabajo hayan salido, por lo que se detuvo antes de eliminar cualquier archivo. Utilice Forzar eliminación para eliminarlo de todos modos.",
               "unstoppedPtyLive": "Este espacio de trabajo todavía tiene terminales en ejecución, por lo que Orca se detuvo antes de eliminar cualquier archivo. Forzar eliminación los matará y descartará cualquier trabajo no comprometido que tengan.",
-              "runningAgentSession": "Orca no pudo confirmar que todas las sesiones del agente en este espacio de trabajo se hayan cerrado, por lo que se detuvo antes de eliminar ningún archivo. Utilice Forzar eliminación para eliminarlo de todos modos.",
-              "runningAgentSessionLive": "Este espacio de trabajo todavía tiene sesiones de agente en ejecución que Orca no pudo cerrar, por lo que se detuvo antes de eliminar cualquier archivo. Forzar eliminación descartará cualquier trabajo que tenga.",
               "submodules": "Este espacio de trabajo contiene submódulos, por lo que Git solo lo elimina con Forzar eliminación. Esta opción también elimina de forma permanente todo lo que nunca se haya subido en esos submódulos: commits, ramas locales y stashes."
             },
             "failure": {
@@ -13844,7 +13842,7 @@
           },
           "loadFailed": "Orca no pudo cargar los hosts SSH ni los movimientos sin terminar. Vuelve a abrir Ajustes e inténtalo de nuevo.",
           "outcome": {
-            "live": "No se hizo: los terminales de este servidor siguen en ejecución. Ciérralos e inténtalo de nuevo.",
+            "live": "No se hizo: en este servidor siguen activos terminales o chats que se mantienen abiertos. Ciérralos e inténtalo de nuevo.",
             "unverifiable": "No se hizo: Orca no pudo confirmar qué se ejecuta en este servidor. Inténtalo de nuevo cuando el host esté disponible.",
             "migration": "No se hizo: un movimiento a este servidor quedó sin terminar. Reanúdalo primero.",
             "deferred": "Aún no se hizo: el servidor no está listo para esto. Inténtalo más tarde.",
@@ -26399,6 +26397,11 @@
     },
     "browserProcesses": "Pestañas del navegador",
     "sharedAgentProcesses": "Procesos de agentes compartidos",
+    "memoryUnavailable": "Memoria no disponible",
+    "terminalsNotMeasured_one": "{{count}} terminal sin medir",
+    "terminalsNotMeasured_many": "{{count}} terminales sin medir",
+    "terminalsNotMeasured_other": "{{count}} terminales sin medir",
+    "unmeasuredTerminals": "Terminales sin medir",
     "sharedWithTeammates": "Compartido con compañeros",
     "teammateTerminal": "Terminal",
     "killTeammateTerminal": "Fuerza el cierre del terminal de {{name}}. Cualquier trabajo sin guardar en el panel se perderá. Esto no se puede deshacer."

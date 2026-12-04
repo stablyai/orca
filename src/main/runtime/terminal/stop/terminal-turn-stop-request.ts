@@ -20,6 +20,7 @@ import { writeOrchestrationPointerWithSettlement } from '../../orchestration/mai
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
 import { ptyTuiIdleEvidence } from '../wait/tui-idle-evidence-source'
+import type { DeferredReservedTypesByMailbox } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 
 /** The interrupted send: the Dispatch the sender named, and the mailbox routing stored the mail in. */
 type TurnStopRoute = { addressed: string; mailbox: string }
@@ -40,6 +41,25 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     return [...(this.messageWaiters.get(mailbox) ?? [])].some(
       (waiter) => !waiter.typeFilter || waiter.typeFilter.includes(messageType)
     )
+  }
+
+  /** Edge-driven delivery rechecks once when quiet evidence may settle without another PTY edge. */
+  protected checkDeliverySettledAndArmRecheck(
+    ptyId: string,
+    reserved?: DeferredReservedTypesByMailbox,
+    deliveryTakesOver = false
+  ): boolean | 'stopping' {
+    const refusal = this.deliveryRefusal(ptyId, deliveryTakesOver)
+    if (refusal === null) {
+      this.clearDeliveryRecheck(ptyId)
+      return true
+    }
+    // A Stop's hold redelivers when it ends; a recheck meanwhile would only refuse again.
+    if (refusal === 'no-terminal' || refusal.kind !== 'stopping') {
+      this.armDeliveryRecheck(ptyId, reserved)
+      return false
+    }
+    return 'stopping'
   }
 
   protected override deliveryRefusal(ptyId: string, deliveryTakesOver = false): DeliveryRefusal {

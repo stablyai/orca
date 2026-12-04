@@ -8826,7 +8826,7 @@
     "workspacesAllBut": "{{names}} hariç tümü",
     "workspacesNone": "Yok",
     "appliesToNew": "Yeni oturumlarda geçerli olur",
-    "restartSessions": "{{count}} oturumu yeniden başlat",
+    "restartAction": "Yeniden başlat",
     "restarted": "{{count}} oturum yeniden başlatıldı",
     "agentFileTitle": "{{server}}, {{agent}} için açılsın mı?",
     "agentFileMessage": "Orca, MCP sunucularınızı {{agent}} ajanının ayar dosyasında ({{file}}) tutacak. Kendi girdileriniz olduğu gibi kalır.",
