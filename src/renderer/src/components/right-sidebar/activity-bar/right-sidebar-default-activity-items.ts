@@ -4,6 +4,7 @@ import {
   GitBranch,
   House,
   ListChecks,
+  PackageOpen,
   MessagesSquare,
   Plug,
   Workflow
@@ -60,6 +61,13 @@ export function getDefaultRightSidebarActivityItems({
             })
           }
         : {})
+    },
+    {
+      id: 'bot-outputs',
+      icon: PackageOpen,
+      title: t('bots.groups.outputs.tab', 'Outputs'),
+      shortcut: '',
+      labeledTab: true
     },
     {
       id: 'bot-connectors',

@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react'
+import { useCallback, useEffect, useReducer } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -65,12 +65,12 @@ export function useBotGroupTranscript(
       stopListening()
     }
   }, [apply, groupId, hostId, threadId, isVisible, setError])
-  const loadEarlier = () => {
+  const loadEarlier = useCallback(() => {
     if (data?.hasEarlier) {
       void readPage(data.group, threadId, data.messages[0]?.sequence)
         .then((page) => apply({ kind: 'earlier', page }))
         .catch((error: unknown) => setError(String(error)))
     }
-  }
+  }, [data, threadId, apply, setError])
   return { data, apply, loadEarlier }
 }

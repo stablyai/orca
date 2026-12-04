@@ -138,6 +138,27 @@ describe('activity bar arrangement', () => {
       ]).map((item) => item.id)
     ).toEqual(['explorer', 'plugin:test/panel', 'vault', 'pr-checks', 'source-control', 'checks'])
   })
+  it('adds Outputs beside Home for bot groups', () => {
+    const defaults = getDefaultRightSidebarActivityItems({
+      t: translate,
+      explorerShortcut: '',
+      sourceControlShortcut: '',
+      checksShortcut: '',
+      portsShortcut: '',
+      showsHomeTab: true
+    })
+    const groupItems = getVisibleRightSidebarActivityItems(defaults, {
+      isFolder: true,
+      isFolderWorkspace: true,
+      hasRemoteHost: false,
+      isBot: false,
+      isGroupHome: true
+    })
+    expect(groupItems.map((item) => [item.id, item.labeledTab])).toEqual([
+      ['bot-activity', true],
+      ['bot-outputs', true]
+    ])
+  })
   it('keeps bot-page tabs in their page order and lets a saved order move them', () => {
     const defaults = getDefaultRightSidebarActivityItems({
       t: translate,
