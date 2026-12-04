@@ -24,6 +24,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
 })
 
+// #56815: Removing the seed invalidation cap leaves the read running beyond its limit.
 it.each([256, 2560])('bounds seed invalidations across %s intervening rows', async (count) => {
   const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
   onTestFinished(async () => {
@@ -84,7 +85,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// A tool streaming output can commit on every chunk. Dispatch reads belong to the deadline.
+// #56815: Restoring Dispatch lookups on streaming tool commits adds a read on every chunk.
 it('does not look up Dispatch ownership for each streaming tool commit', async () => {
   const db = new OrchestrationDb(':memory:')
   const run = db.createRun({
@@ -141,6 +142,7 @@ it('does not look up Dispatch ownership for each streaming tool commit', async (
   db.close()
 })
 
+// #56815: Reverting stop suppression leaves a quiet tool polling its stopping owner.
 it.each(['stopping', 'stop_unknown'])('parks a quiet tool while its owner is %s', async (state) => {
   const db = new OrchestrationDb(':memory:')
   const run = db.createRun({
