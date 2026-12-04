@@ -15,7 +15,7 @@ import {
 } from '../../../../../shared/bots/bot-items'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
-import { BotItemBotNamesContext } from './BotItemAssigneeMenu'
+import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssigneeMenu'
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
@@ -86,12 +86,17 @@ function editedFields(data: BotItemEvent['data']): [string, unknown][] {
   return Object.entries(typeof data.fields === 'object' && data.fields !== null ? data.fields : {})
 }
 
-function assigneeLabel(v: unknown, names: ReadonlyMap<string, string>, t: Translate): string {
+function assigneeLabel(
+  v: unknown,
+  names: ReadonlyMap<string, string>,
+  t: Translate,
+  bot: Bot
+): string {
   const a = botItemEventAssignee(v)
   return !a
     ? ''
     : a.kind === 'owner'
-      ? t('bots.items.assignee.you', 'You')
+      ? botItemOwnerAssigneeLabel(bot, t)
       : (a.botId && names.get(a.botId)) ||
         a.name ||
         t('bots.items.activity.anotherAgent', 'Another agent')
@@ -211,13 +216,13 @@ function EventBody({
     case 'reassigned': {
       const from = isSameBotItemActorAssignee(event.actor, botItemEventAssignee(data.from))
         ? ''
-        : assigneeLabel(data.from, botNames, t)
+        : assigneeLabel(data.from, botNames, t, bot)
       const label = from
         ? t('bots.items.activity.reassignedFrom', 'reassigned this from {{from}} to', { from })
         : t('bots.items.activity.reassignedTo', 'reassigned this to')
       return (
         <>
-          {by} {label} <b className={BOT_ITEM_ACTOR}>{assigneeLabel(data.to, botNames, t)}</b>
+          {by} {label} <b className={BOT_ITEM_ACTOR}>{assigneeLabel(data.to, botNames, t, bot)}</b>
         </>
       )
     }

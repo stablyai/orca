@@ -180,7 +180,7 @@ export class PairedE2EEV2PhysicalChannel {
     if (this.state === 'awaiting-authenticated') {
       const reply =
         typeof plaintext === 'string' ? this.args.handshake.classifyAuthReply(plaintext) : null
-      if (reply?.kind === 'rejected' && reply.type === 'e2ee_error') {
+      if (reply?.kind === 'rejected') {
         throw new PairedE2EEAuthenticationError(
           reply.errorCode ?? undefined,
           reply.errorDeviceId ?? undefined

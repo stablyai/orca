@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
-import { migrateSqliteSchema, type SqliteMigration } from '../sqlite/sqlite-schema-write-floor'
+import {
+  migrateSqliteSchema,
+  writeFloorAfter,
+  type SqliteMigration
+} from '../sqlite/sqlite-schema-write-floor'
 import { botFailureText, readBotFailure } from '../../shared/bots/bot-failure-copy'
 import { mapRuntimeError } from '../runtime/rpc/responses/rpc-response'
 import type { BotItemBotActor } from './bot-items-input'
@@ -137,8 +141,20 @@ describe('items write floor', () => {
     const newer = memoryFileOf(BOT_ITEMS_MIGRATIONS)
     migrateSqliteSchema(newer, [...BOT_ITEMS_MIGRATIONS, NO_OP_STEP])
     expect(newer.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length + 1)
-    expect(floorOf(newer)).toBe(BOT_ITEMS_MIGRATIONS.length)
+    expect(floorOf(newer)).toBe(writeFloorAfter(BOT_ITEMS_MIGRATIONS, BOT_ITEMS_MIGRATIONS.length))
     newer.close()
+  })
+
+  it('lets a 5-step main (#56247) build keep writing a v6 file while keeping 4-step builds read-only', () => {
+    const { path } = itemsFile()
+    expect(readFile(path, floorOf)).toBe(5)
+    // A 4-step build (pre-#56247) is below floor 5 and stays read-only.
+    expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4)))).toBe(
+      'read-only'
+    )
+    // A 5-step main build (#56247) has the same reassign columns at step 5 and can keep writing.
+    const main5Steps = [...BOT_ITEMS_MIGRATIONS.slice(0, 4), BOT_ITEMS_MIGRATIONS[5]!]
+    expect(readFile(path, (db) => migrateSqliteSchema(db, main5Steps))).toBe('newer')
   })
 
   it('keeps writing a file one additive step ahead, leaves its schema alone, and its rows round-trip', () => {
@@ -227,7 +243,7 @@ describe('items write floor', () => {
 
     readFile(path, (db) => {
       expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
-      expect(floorOf(db)).toBe(BOT_ITEMS_MIGRATIONS.length)
+      expect(floorOf(db)).toBe(5)
     })
     const reopened = BotItemsStore.open(path)
     expect(reopened.get(kim)).toMatchObject({
@@ -259,7 +275,7 @@ describe('items write floor', () => {
 
     readFile(path, (db) => {
       expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
-      expect(floorOf(db)).toBe(BOT_ITEMS_MIGRATIONS.length)
+      expect(floorOf(db)).toBe(5)
     })
     const reopened = BotItemsStore.open(path)
     expect(reopened.get(uid)).toMatchObject({
@@ -359,7 +375,7 @@ describe('items write floor', () => {
         .get()
     }).toEqual({
       version: BOT_ITEMS_MIGRATIONS.length + 1,
-      floor: BOT_ITEMS_MIGRATIONS.length,
+      floor: 5,
       halfDone: undefined
     })
     db.close()

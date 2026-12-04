@@ -6,14 +6,16 @@ import type { SqliteMigration } from '../sqlite/sqlite-schema-write-floor'
 // step, so builds without write floors keep writing the file.
 const ITEMS_ACCOUNTS_COLUMN_SQL = 'ALTER TABLE items ADD COLUMN acts_for_accounts TEXT'
 
-/** Step 5 was a preview's, which only added the accounts column. It stays reserved: the next step
- *  appends this no-op first, so a version-5 file is only ever a preview's or this no-op's. */
-export const RESERVED_PREVIEW_STEP: SqliteMigration = { raisesWriteFloor: false, sql: 'SELECT 1' }
+/** Step 5 was a preview's, which only added the accounts column. It stays reserved and carries the
+ *  write floor for step 6's reassign columns, so 5-step main builds (#56247) keep writing while
+ *  4-step builds stay read-only. */
+export const RESERVED_PREVIEW_STEP: SqliteMigration = { raisesWriteFloor: true, sql: 'SELECT 1' }
 const PREVIEW_VERSION = 5
 
-/** Step 6 (moved from main's step 5): idempotent because main #56247 files already added these at v5. */
+/** Step 6 (moved from main's step 5): idempotent because main #56247 files already added these at v5.
+ *  Floor stays at 5 (on RESERVED_PREVIEW_STEP) so main #56247 builds can still write v6 files. */
 export const BOT_ITEMS_REASSIGN_STEP: SqliteMigration = {
-  raisesWriteFloor: true,
+  raisesWriteFloor: false,
   sql: 'ALTER TABLE items ADD COLUMN assignee_kind TEXT; ALTER TABLE items ADD COLUMN reassign_event INTEGER;',
   apply: (db) => {
     for (const [name, definition] of [
