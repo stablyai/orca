@@ -170,11 +170,11 @@ export function formatUnsupportedHostImageUploadPrompt(prompt: string): string {
   return `${prompt}\n\nNote: Screenshots could not be attached because this paired host does not support chat image uploads; the local image paths above are not accessible from this host.`
 }
 
-/** Rewrites uploaded screenshot paths and annotates any unattached images; refuses if zero images upload. */
+/** Rewrites uploaded screenshot paths and annotates any unattached images; falls back to text-only if none upload. */
 export function resolveCrossHostNoteImageUpload(
   prompt: string,
   uploadResult: AgentSessionAttachmentPathUploadResult
-): { ok: true; prompt: string; attachmentPaths: string[] } | { ok: false } {
+): { prompt: string; attachmentPaths: string[] } {
   const unattached = [
     ...uploadResult.failed.map((entry) => ({
       sourcePath: sanitizePathValue(entry.sourcePath),
@@ -186,25 +186,24 @@ export function resolveCrossHostNoteImageUpload(
     }))
   ]
 
-  if (uploadResult.uploaded.length === 0 && unattached.length > 0) {
-    return { ok: false }
-  }
-
   let rewrittenPrompt = prompt
   for (const entry of uploadResult.uploaded) {
     rewrittenPrompt = rewrittenPrompt.replaceAll(entry.sourcePath, entry.path)
   }
 
   if (unattached.length > 0) {
+    const lead =
+      uploadResult.uploaded.length === 0
+        ? 'Note: Screenshots could not be attached and their local paths above are not accessible from this host:'
+        : 'Note: Some screenshots could not be attached and their local paths above are not accessible from this host:'
     const noteLines = [
-      'Note: Some screenshots could not be attached and their local paths above are not accessible from this host:',
+      lead,
       ...unattached.map((entry) => `- ${entry.sourcePath} (${entry.reason})`)
     ]
     rewrittenPrompt = `${rewrittenPrompt}\n\n${noteLines.join('\n')}`
   }
 
   return {
-    ok: true,
     prompt: rewrittenPrompt,
     attachmentPaths: uploadResult.uploaded.map((entry) => entry.path)
   }

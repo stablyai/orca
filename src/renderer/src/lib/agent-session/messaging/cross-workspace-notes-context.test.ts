@@ -111,7 +111,6 @@ describe('cross-workspace-notes-context', () => {
         skipped: [{ sourcePath: '/tmp/shot-3.png', reason: 'missing' }]
       })
     ).toEqual({
-      ok: true,
       prompt: [
         'Check /remote/shot-1.png and /tmp/shot-2.png and /tmp/shot-3.png',
         '',
@@ -129,7 +128,6 @@ describe('cross-workspace-notes-context', () => {
         skipped: []
       })
     ).toEqual({
-      ok: true,
       prompt: 'Check /remote/shot-1.png and /tmp/shot-2.png and /tmp/shot-3.png',
       attachmentPaths: ['/remote/shot-1.png']
     })
@@ -140,6 +138,14 @@ describe('cross-workspace-notes-context', () => {
         failed: [{ sourcePath: '/tmp/shot-1.png', reason: 'network error' }],
         skipped: []
       })
-    ).toEqual({ ok: false })
+    ).toEqual({
+      prompt: [
+        'Check /tmp/shot-1.png and /tmp/shot-2.png and /tmp/shot-3.png',
+        '',
+        'Note: Screenshots could not be attached and their local paths above are not accessible from this host:',
+        '- /tmp/shot-1.png (network error)'
+      ].join('\n'),
+      attachmentPaths: []
+    })
   })
 })

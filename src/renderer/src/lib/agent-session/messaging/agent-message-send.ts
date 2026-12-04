@@ -2,7 +2,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../shared/agent-session/agent-session-attachments'
+import {
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
+  type AgentSessionAttachmentPathUploadResult
+} from '../../../../../shared/agent-session/agent-session-attachments'
 import type { StructuredAgentSessionAttachment } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
@@ -29,13 +32,30 @@ import { openBotChat } from '@/lib/bot-catalog'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store/index'
 
-async function prepareStructuredNoteImages(input: {
-  prompt: string
-  imagePaths: readonly string[] | undefined
-  sourceHostId: ExecutionHostId
-  sessionId: string
-  runtime: RuntimeClientTarget
-}): Promise<
+function uploadErrorReason(error: unknown): string {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.trim()
+  }
+  if (typeof error === 'string' && error.trim()) {
+    return error.trim()
+  }
+  return 'upload failed'
+}
+
+export async function prepareStructuredNoteImages(
+  input: {
+    prompt: string
+    imagePaths: readonly string[] | undefined
+    sourceHostId: ExecutionHostId
+    sessionId: string
+    runtime: RuntimeClientTarget
+  },
+  deps: {
+    resolveOwner?: typeof resolveNativeChatRuntimeSessionAttachmentOwner
+    prepareUpload?: typeof prepareNativeChatSessionAttachmentUpload
+    uploadPaths?: typeof uploadNativeChatSessionAttachmentPaths
+  } = {}
+): Promise<
   | { ok: true; prompt: string; attachments: StructuredAgentSessionAttachment[] }
   | { ok: false; result: ActiveAgentNotesSendResult }
 > {
@@ -54,26 +74,36 @@ async function prepareStructuredNoteImages(input: {
     }
   }
   if (input.sourceHostId === LOCAL_EXECUTION_HOST_ID && input.runtime.kind === 'environment') {
-    const owner = resolveNativeChatRuntimeSessionAttachmentOwner({
+    const resolveOwner = deps.resolveOwner ?? resolveNativeChatRuntimeSessionAttachmentOwner
+    const prepareUpload = deps.prepareUpload ?? prepareNativeChatSessionAttachmentUpload
+    const uploadPaths = deps.uploadPaths ?? uploadNativeChatSessionAttachmentPaths
+    const owner = resolveOwner({
       sessionId: input.sessionId,
       runtimeEnvironmentId: input.runtime.environmentId
     })
     if (owner.kind !== 'runtime-session') {
       return { ok: false, result: { status: 'not-ready', code: 'session-send-refused' } }
     }
-    const prepared = await prepareNativeChatSessionAttachmentUpload(owner)
-    if (!prepared.ok) {
-      return {
-        ok: true,
-        prompt: formatUnsupportedHostImageUploadPrompt(input.prompt),
-        attachments: []
+    let uploadResult: AgentSessionAttachmentPathUploadResult
+    try {
+      const prepared = await prepareUpload(owner)
+      if (!prepared.ok) {
+        return {
+          ok: true,
+          prompt: formatUnsupportedHostImageUploadPrompt(input.prompt),
+          attachments: []
+        }
+      }
+      uploadResult = await uploadPaths(uniquePaths, prepared.target)
+    } catch (error) {
+      const reason = uploadErrorReason(error)
+      uploadResult = {
+        uploaded: [],
+        skipped: [],
+        failed: uniquePaths.map((sourcePath) => ({ sourcePath, reason }))
       }
     }
-    const uploadResult = await uploadNativeChatSessionAttachmentPaths(uniquePaths, prepared.target)
     const resolved = resolveCrossHostNoteImageUpload(input.prompt, uploadResult)
-    if (!resolved.ok) {
-      return { ok: false, result: { status: 'not-writable', code: 'session-send-refused' } }
-    }
     return {
       ok: true,
       prompt: resolved.prompt,
