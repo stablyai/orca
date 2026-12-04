@@ -28,3 +28,6 @@ const AGENT_CONVERTIBLE_IMAGE_EXTENSIONS = new Set(['.heic', '.heif', '.tif', '.
 export function isAgentConvertibleImagePath(path: string): boolean {
   return AGENT_CONVERTIBLE_IMAGE_EXTENSIONS.has(filePreviewExtension(path))
 }
+
+/** Where a converted image lives: a local structured chat's store, a terminal draft's paste folder, or temp for an upload. */
+export type ConvertedImageDestination = 'chat-store' | 'paste-folder' | 'temp'

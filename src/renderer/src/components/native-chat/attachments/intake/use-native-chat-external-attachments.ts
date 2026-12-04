@@ -37,7 +37,7 @@ import type {
 } from './native-chat-session-attachment-drop'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { attachNativeChatLocalAttachmentPaths } from './native-chat-local-attachment-drop'
-import { convertNativeChatAgentImages } from './native-chat-image-conversion'
+import { attachConvertingImages } from './native-chat-image-conversion'
 import { useNativeChatPaneMountedRef } from '../../pane/ownership/native-chat-pane-lifetime'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import type { CapturedNativeChatDrop } from './native-chat-pane-file-drop'
@@ -171,22 +171,18 @@ export function useNativeChatExternalAttachments({
         return ownerStillCurrent() ? null : nativeChatAttachmentOwnerChangedNotice()
       }
       const claimedPaths = new Set<string>()
-      const run = async (picked: NativeChatReservedAttachment[]): Promise<void> => {
-        // A local draft keeps its JPEG to bring back; an upload's copy only has to outlive the upload.
-        const { converted, notice } = await convertNativeChatAgentImages(
-          picked,
-          owner.kind === 'local'
-        )
-        let noticed = false
-        await dispatch(converted, (next) => {
-          noticed ||= next !== null
-          setNotice(next)
+      const run = (picked: NativeChatReservedAttachment[]): Promise<void> =>
+        attachConvertingImages(picked, {
+          destination:
+            owner.kind !== 'local'
+              ? 'temp'
+              : owner.structuredSessionId
+                ? 'chat-store'
+                : 'paste-folder',
+          isAbandoned: abandoned,
+          attach: dispatch,
+          setNotice
         })
-        // Last, since attaching clears notices; an attach failure's own notice wins.
-        if (notice && !noticed) {
-          setNotice(notice)
-        }
-      }
       const dispatch = async (
         reserved: NativeChatReservedAttachment[],
         setNotice: (notice: string | null) => void

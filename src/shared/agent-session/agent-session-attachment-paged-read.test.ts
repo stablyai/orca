@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import type { AttachmentTextRequest } from '../attachment-text/attachment-text-source'
-import { readAttachmentBase64InRanges } from './agent-session-attachment-paged-read'
+import {
+  attachmentBase64Ranges,
+  readAttachmentBase64InRanges
+} from './agent-session-attachment-paged-read'
 
 // The host's readTextChunk contract: one snapshot per file version, a refusal on a stale one.
 function host(versions: Buffer[], enforceSnapshot = true) {
@@ -50,4 +53,14 @@ it('stops at the cap and refuses a file that changes mid-read', async () => {
   // A host that skips its own check still cannot splice two versions.
   const changed = host([bytes, Buffer.alloc(600_000, 2)], false)
   await expect(readAttachmentBase64InRanges(changed.read, '/p.png', 1_000_000)).rejects.toThrow()
+})
+
+it('yields ranges that each decode alone to the file, as Save writes them one at a time', async () => {
+  const bytes = Buffer.from(Array.from({ length: 700_001 }, (_, index) => (index * 13) % 256))
+  const decoded: Buffer[] = []
+  for await (const { base64 } of attachmentBase64Ranges(host([bytes]).read, '/p.pdf', 1_000_000)) {
+    decoded.push(Buffer.from(base64, 'base64'))
+  }
+  expect(decoded.length).toBeGreaterThan(1)
+  expect(Buffer.concat(decoded).equals(bytes)).toBe(true)
 })

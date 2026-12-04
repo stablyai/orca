@@ -68,8 +68,13 @@ export function chatTextAttachmentName(path: string, pastedText = 'Pasted text')
 
 /** Every file a message attaches, of any type: an `@` reference to an absolute file path, outside code. */
 export function nativeChatAttachmentPaths(text: string): string[] {
+  if (!text.includes('@')) {
+    return []
+  }
   // Code quotes `@/alias` imports; blank it so those aren't taken for files.
-  const prose = text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, (code) => ' '.repeat(code.length))
+  const prose = text.replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/g, (code) =>
+    ' '.repeat(code.length)
+  )
   return [
     ...new Set(
       nativeChatTextAttachmentParts(

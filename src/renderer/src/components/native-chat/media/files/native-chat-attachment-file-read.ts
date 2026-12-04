@@ -13,22 +13,22 @@ export function storedAttachmentRanges(
   return attachmentBase64Ranges((request) => read(request, signal), path, maxBytes)
 }
 
-/** The whole stored attachment as base64, reporting bytes read so far. */
+/** The whole stored attachment as its base64 ranges, each decodable alone; reports bytes read so far. */
 export async function readStoredAttachment(
   path: string,
   target: RuntimeClientTarget | null,
   maxBytes: number,
   signal: AbortSignal,
-  onProgress: (bytes: number, total: number) => void
-): Promise<{ base64: string; size: number }> {
-  const parts: string[] = []
+  onRange: (base64: string, offset: number, size: number) => void
+): Promise<{ ranges: string[]; size: number }> {
+  const ranges: string[] = []
   let size = 0
   for await (const range of storedAttachmentRanges(path, target, maxBytes, signal)) {
-    parts.push(range.base64)
+    ranges.push(range.base64)
     size = range.size
-    onProgress(range.offset, range.size)
+    onRange(range.base64, range.offset, range.size)
   }
-  return { base64: parts.join(''), size }
+  return { ranges, size }
 }
 
 export function base64Bytes(base64: string): Uint8Array<ArrayBuffer> {

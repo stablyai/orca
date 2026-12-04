@@ -11,7 +11,11 @@ import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   base64DecodedByteLength
 } from '../../../../src/shared/agent-session/agent-session-attachments'
-import { detectImageFileSignature } from '../../../../src/shared/file-content/image-file-signature'
+import {
+  detectImageFileExtension,
+  detectImageFileSignature
+} from '../../../../src/shared/file-content/image-file-signature'
+import { tiffFirstPage } from '../../../../src/shared/file-content/agent-image-container-structure'
 import {
   longImageTileCount,
   longImageTileIsLegible,
@@ -252,6 +256,13 @@ export async function fitMobileAgentImage(image: PickedMobileImage): Promise<Pic
 /** A HEIC/HEIF/TIFF picked from Files becomes a JPEG when this WebView decodes it; otherwise it goes as picked. */
 export async function agentReadablePickedFile(file: PickedMobileFile): Promise<PickedMobileFile> {
   if (!isAgentConvertibleImagePath(file.name)) {
+    return file
+  }
+  // One JPEG would keep only a scan's first page; such a TIFF goes whole, as picked.
+  // Its directory can sit at the end of the file, so the whole file is read.
+  const bytes = decodeBase64Bytes(file.base64)
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (detectImageFileExtension(bytes) === 'tiff' && tiffFirstPage(view)?.severalPages !== false) {
     return file
   }
   try {

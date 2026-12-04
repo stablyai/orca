@@ -25,9 +25,15 @@ import {
   attachmentBase64Ranges,
   AttachmentOverSizeLimitError
 } from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
-import { assertRasterImagePreviewWithinLimits } from '../../../../src/shared/file-preview/raster-image-preview-limits'
+import {
+  assertRasterImagePreviewWithinLimits,
+  RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
+} from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
-import { filePreviewForPath } from '../../../../src/shared/file-preview/file-preview-kind'
+import {
+  filePreviewForPath,
+  isRasterImagePath
+} from '../../../../src/shared/file-preview/file-preview-kind'
 import {
   nativeChatAttachmentPreviewKind,
   type NativeChatAttachmentPreviewKind
@@ -43,8 +49,10 @@ type State =
 
 /** A stored chat attachment opens in the viewer its type has: text pages through its own reader. */
 export function MobileChatAttachmentRoute({ params }: { params: MobileFilePreviewRouteParams }) {
-  const kind = nativeChatAttachmentPreviewKind(params.absolutePath ?? '')
-  return kind === 'text' || kind === 'csv' ? (
+  const path = params.absolutePath ?? ''
+  const kind = nativeChatAttachmentPreviewKind(path)
+  // React Native's Image draws no SVG; its markup reads as text.
+  return kind === 'text' || kind === 'csv' || (kind === 'image' && !isRasterImagePath(path)) ? (
     <MobileChatAttachmentPreview params={params} />
   ) : (
     <MobileChatAttachmentFilePreview params={params} kind={kind} />
@@ -88,7 +96,9 @@ function MobileChatAttachmentFilePreview({
     const sink = createMobileMediaSink(path, mimeType)
     setState({ status: 'loading', bytes: 0, total: 0 })
     void (async () => {
-      const images: Uint8Array[] = []
+      // An image's dimensions sit in its first bytes; only those are kept to check them.
+      const header: Uint8Array[] = []
+      let headerBytes = 0
       let size = 0
       // Each range is decoded and handed on as it arrives; no whole-file base64 is ever held.
       for await (const range of attachmentBase64Ranges(
@@ -101,45 +111,36 @@ function MobileChatAttachmentFilePreview({
           throw new Error('Unreadable attachment reply. Try again.')
         }
         sink.append(bytes)
-        if (kind === 'image') {
-          images.push(bytes)
+        if (kind === 'image' && headerBytes < RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES) {
+          header.push(bytes)
+          headerBytes += bytes.length
         }
         size = range.size
         if (!controller.signal.aborted) {
           setState({ status: 'loading', bytes: range.offset, total: range.size })
         }
       }
-      // An image's header must pass the preview pixel limit before the phone decodes it.
+      // The header must pass the preview pixel limit before the phone decodes the image.
       if (kind === 'image') {
-        const whole = new Uint8Array(size)
+        const joined = new Uint8Array(headerBytes)
         let at = 0
-        for (const bytes of images) {
-          whole.set(bytes, at)
+        for (const bytes of header) {
+          joined.set(bytes, at)
           at += bytes.length
         }
-        assertRasterImagePreviewWithinLimits(whole, mimeType)
+        assertRasterImagePreviewWithinLimits(joined, mimeType)
       }
       return size
     })().then(
       (size) =>
         !controller.signal.aborted && setState({ status: 'ready', uri: sink.finish(), size }),
-      (error: unknown) =>
-        !controller.signal.aborted &&
-        setState({
-          status: 'error',
-          error:
-            error instanceof AttachmentOverSizeLimitError
-              ? new Error(
-                  t('chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
-                )
-              : error
-        })
+      (error: unknown) => !controller.signal.aborted && setState({ status: 'error', error })
     )
     return () => {
       controller.abort()
       sink.dispose()
     }
-  }, [attempt, kind, mimeType, path, read, t, viewable])
+  }, [attempt, kind, mimeType, path, read, viewable])
 
   const size = state.status === 'ready' ? state.size : state.status === 'loading' ? state.total : 0
   const type = (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? 'file').toUpperCase()
@@ -168,7 +169,16 @@ function MobileChatAttachmentFilePreview({
           )}
         />
       ) : (
-        <MobileLoadErrorState error={state.error} onRetry={() => setAttempt(attempt + 1)} />
+        <MobileLoadErrorState
+          error={
+            state.error instanceof AttachmentOverSizeLimitError
+              ? new Error(
+                  t('chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
+                )
+              : state.error
+          }
+          onRetry={() => setAttempt(attempt + 1)}
+        />
       )
   } else if (state.status === 'ready') {
     body =

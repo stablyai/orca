@@ -31,8 +31,6 @@ import { saveNativeChatAttachment } from './native-chat-attachment-save'
 
 // The editor pages CSVs past this size; a larger one opens as paged text instead of a grid.
 const CSV_GRID_MAX_BYTES = 1024 * 1024
-// Whole base64 characters of 256 KiB, the size of one store range.
-const SAVE_CHUNK_CHARS = (256 * 1024 * 4) / 3
 
 type Props = {
   path: string
@@ -64,7 +62,16 @@ export function NativeChatAttachmentPreview({ path, text, target, onClose }: Pro
 
 type LoadState =
   | { status: 'loading'; bytes: number; total: number }
-  | { status: 'ready'; base64: string; size: number; mediaUrl: string | null; csv: string | null }
+  | {
+      status: 'ready'
+      /** The read's own ranges: each decodes alone, so Save writes them as they are. */
+      ranges: string[]
+      size: number
+      mediaUrl: string | null
+      csv: string | null
+      /** Whole base64, for the image and PDF viewers. */
+      content: string
+    }
   | { status: 'error'; message: string }
 
 function loadErrorMessage(error: unknown, t: Translate): string {
@@ -100,8 +107,8 @@ function FilePreviewDialog({
   // Closing the dialog cancels its reads, a Save's included.
   const closed = useRef(new AbortController())
   useEffect(() => () => closed.current.abort(), [])
-  const latest = useRef({ t, onTooLarge })
-  latest.current = { t, onTooLarge }
+  const latest = useRef({ t, onTooLarge, target })
+  latest.current = { t, onTooLarge, target }
   const targetKey = JSON.stringify(target)
   useEffect(() => {
     if (!viewable) {
@@ -109,25 +116,29 @@ function FilePreviewDialog({
     }
     const controller = new AbortController()
     let mediaUrl: string | null = null
+    // Players need a Blob; each range is decoded as it arrives instead of in one pass at the end.
+    const media = kind === 'audio' || kind === 'video' ? ([] as Uint8Array<ArrayBuffer>[]) : null
     setState({ status: 'loading', bytes: 0, total: 0 })
     readStoredAttachment(
       path,
-      target,
+      latest.current.target,
       kind === 'csv' ? CSV_GRID_MAX_BYTES : AGENT_SESSION_ATTACHMENT_MAX_BYTES,
       controller.signal,
-      (bytes, total) => !controller.signal.aborted && setState({ status: 'loading', bytes, total })
+      (base64, bytes, total) => {
+        media?.push(base64Bytes(base64))
+        if (!controller.signal.aborted) {
+          setState({ status: 'loading', bytes, total })
+        }
+      }
     ).then(
-      ({ base64, size }) => {
+      ({ ranges, size }) => {
         if (controller.signal.aborted) {
           return
         }
-        // Players need a URL; it lives exactly as long as this read's result.
-        mediaUrl =
-          kind === 'audio' || kind === 'video'
-            ? URL.createObjectURL(new Blob([base64Bytes(base64)], { type: mimeType }))
-            : null
-        const csv = kind === 'csv' ? new TextDecoder().decode(base64Bytes(base64)) : null
-        setState({ status: 'ready', base64, size, mediaUrl, csv })
+        mediaUrl = media ? URL.createObjectURL(new Blob(media, { type: mimeType })) : null
+        const whole = kind === 'csv' || kind === 'image' || kind === 'pdf' ? ranges.join('') : ''
+        const csv = kind === 'csv' ? new TextDecoder().decode(base64Bytes(whole)) : null
+        setState({ status: 'ready', ranges, size, mediaUrl, csv, content: whole })
       },
       (error: unknown) => {
         if (controller.signal.aborted) {
@@ -159,9 +170,7 @@ function FilePreviewDialog({
         name,
         loaded
           ? (async function* () {
-              for (let at = 0; at < loaded.base64.length; at += SAVE_CHUNK_CHARS) {
-                yield loaded.base64.slice(at, at + SAVE_CHUNK_CHARS)
-              }
+              yield* loaded.ranges
             })()
           : (async function* () {
               for await (const range of storedAttachmentRanges(
@@ -203,7 +212,13 @@ function FilePreviewDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" disabled={saving} onClick={() => void save()}>
+          <Button
+            variant="outline"
+            size="sm"
+            // A viewable file saves from its own read, once that is done.
+            disabled={saving || (viewable && !loaded)}
+            onClick={() => void save()}
+          >
             {saving ? <LoadingSpinner className="size-3.5" /> : null}
             {t('components.native-chat.textAttachmentPreview.saveFile', 'Save file')}
           </Button>
@@ -236,7 +251,7 @@ function FilePreviewDialog({
                 <MediaViewer src={loaded.mediaUrl} mimeType={mimeType} filePath={path} />
               ) : (
                 <ImageViewer
-                  content={loaded.base64}
+                  content={loaded.content}
                   byteSize={loaded.size}
                   filePath={path}
                   mimeType={mimeType}

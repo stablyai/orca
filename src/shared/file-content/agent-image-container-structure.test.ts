@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   heicImageProperties,
   isoMediaBoxesComplete,
-  tiffHasSeveralPages
+  tiffFirstPage
 } from './agent-image-container-structure'
 
 function box(type: string, payload: Uint8Array = new Uint8Array(), declared?: number): Uint8Array {
@@ -60,16 +60,18 @@ describe('agent image container structure', () => {
     expect(isoMediaBoxesComplete(view(whole.subarray(0, -20)))).toBe(false)
   })
 
-  it('tells a multi-page TIFF from a single page', () => {
-    // Big-endian header, first directory at 8 with one 12-byte entry, then the next directory's offset.
-    const tiff = (next: number) =>
-      join(
-        new TextEncoder().encode('MM'),
-        words([42, 2], [8, 4], [1, 2]),
-        new Uint8Array(12),
-        words([next, 4])
-      )
-    expect(tiffHasSeveralPages(view(tiff(0)))).toBe(false)
-    expect(tiffHasSeveralPages(view(tiff(26)))).toBe(true)
+  it('reads a TIFF first page and refuses a directory that claims more data than the file', () => {
+    // Big-endian header, first directory at 8 with one entry, then the next directory's offset.
+    const tiff = (entry: Uint8Array, next: number) =>
+      join(new TextEncoder().encode('MM'), words([42, 2], [8, 4], [1, 2]), entry, words([next, 4]))
+    const compression = words([259, 2], [3, 2], [1, 4], [5 << 16, 4])
+    expect(tiffFirstPage(view(tiff(compression, 0)))).toEqual({
+      compression: 5,
+      severalPages: false
+    })
+    expect(tiffFirstPage(view(tiff(compression, 26)))?.severalPages).toBe(true)
+    // 100 million LONG strip offsets stored at offset 8: far past the end of a 26-byte file.
+    const huge = words([273, 2], [4, 2], [100_000_000, 4], [8, 4])
+    expect(tiffFirstPage(view(tiff(huge, 0)))).toBeNull()
   })
 })

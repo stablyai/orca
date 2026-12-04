@@ -10,7 +10,7 @@ import { detectImageFileExtension } from '../../../../../../../shared/file-conte
 import {
   heicImageProperties,
   isoMediaBoxesComplete,
-  tiffHasSeveralPages
+  tiffFirstPage
 } from '../../../../../../../shared/file-content/agent-image-container-structure'
 import type {
   AgentImageConvertRequest,
@@ -19,6 +19,10 @@ import type {
 
 // A 48-megapixel phone photo decodes; past this a full-size canvas would not fit in memory.
 const DECODE_MAX_PIXELS = 64_000_000
+
+// What utif2 decodes for scans and exports: none, CCITT, LZW, JPEG, Deflate, PackBits. It writes
+// black pixels for anything else rather than failing.
+const UTIF_COMPRESSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 32773, 32946])
 
 class Refused extends Error {
   constructor(readonly reason: 'pages' | 'failed') {
@@ -68,7 +72,11 @@ async function decode(bytes: ArrayBuffer): Promise<OffscreenCanvas> {
     return canvas
   }
   if (kind === 'tiff') {
-    if (tiffHasSeveralPages(view)) {
+    const first = tiffFirstPage(view)
+    if (!first || !UTIF_COMPRESSIONS.has(first.compression)) {
+      throw new Error('TIFF is damaged or uses a compression this decoder lacks')
+    }
+    if (first.severalPages) {
       throw new Refused('pages')
     }
     const [page] = UTIF.decode(bytes)
