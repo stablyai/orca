@@ -140,6 +140,25 @@ const OWN_WRITES: OwnWrite[] = [
     name: "the owner's reassign of a stale item to the owner",
     setup: (h) => item(h, BOT_ID, WATCHED, NOW - 6 * DAY_MS),
     write: (h, uid) => h.remote.reassign(uid, { kind: 'owner' }, OWNER)
+  },
+  {
+    // A plain comment answers no question: the item stays in Needs you, back from its snooze.
+    name: "the owner's plain comment on a snoozed item its bot asks a question on",
+    setup: async (h) => {
+      const made = await item(h, BOT_ID, WATCHED)
+      const { eventId } = await h.remote.set(
+        made.uid,
+        { status: 'needs_you', comment: 'Which one?' },
+        ACTOR
+      )
+      await h.remote.ownerSnooze(
+        { items: [{ uid: made.uid, othersLastEventId: eventId! }], until: NOW + DAY_MS },
+        OWNER
+      )
+      return { uid: made.uid, ol: eventId! }
+    },
+    write: (h, uid) =>
+      h.remote.ownerComment(uid, 'A note', OWNER, [], NOW, undefined, undefined, true)
   }
 ]
 

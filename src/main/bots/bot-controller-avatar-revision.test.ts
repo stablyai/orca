@@ -34,12 +34,15 @@ vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 describe('BotController', () => {
   let store: Store
   let bots: BotController
+  /** Each notice the controller sent clients: whether the catalog changed. */
+  let notifications: boolean[]
   const botsRoot = () => botsRootFolder()
 
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-bots-profile-'))
     osHome.dir = mkdtempSync(join(tmpdir(), 'orca-bots-home-'))
     store = createStore()
+    notifications = []
     const projectGroups = new RuntimeProjectGroupController({
       getStore: () => store,
       resolveRepo: vi.fn(),
@@ -52,7 +55,9 @@ describe('BotController', () => {
     })
     bots = new BotController({
       getStore: () => store,
-      notifyBotsWritten: vi.fn(),
+      notifyBotsWritten: (catalogChanged) => {
+        notifications.push(catalogChanged)
+      },
       createFolderWorkspace: async (input) =>
         (await projectGroups.createFolderWorkspace(input)).folderWorkspace,
       deleteFolderWorkspace: vi.fn(async () => undefined),
@@ -256,7 +261,9 @@ describe('BotController', () => {
       store.saveBot(bot)
       vi.useFakeTimers({ toFake: ['Date'], now: bot.updatedAt + 60_000 })
       try {
+        notifications.length = 0
         const adopted = await bots.update(bot.id, { itemIntentFence: [['win-1', 1]] })
+        expect(notifications).toEqual([false])
         expect(adopted).toMatchObject({
           avatar: saved.avatar,
           avatarRevision: 1,
@@ -266,6 +273,7 @@ describe('BotController', () => {
         vi.setSystemTime(bot.updatedAt + 120_000)
         const fenced = await bots.update(bot.id, { itemIntentFence: [['win-1', 2]] })
         expect(fenced.updatedAt).toBe(adopted.updatedAt)
+        expect(notifications).toEqual([false])
       } finally {
         vi.useRealTimers()
       }

@@ -8,7 +8,6 @@
 export type BotItemReadReconcileOutcome = 'applied' | 'collided' | 'stopped'
 
 type Entry = {
-  token: symbol
   /** The explicit cursor the visit stops at; undefined: the watermark. */
   cap: number | undefined
   attempt: number
@@ -45,7 +44,6 @@ export class BotItemReadReconciler {
       return
     }
     const entry: Entry = {
-      token: Symbol(botId),
       cap,
       attempt: 0,
       timer: null,

@@ -52,6 +52,8 @@ describe('BotItemWriteRevisions', () => {
       ['waitEnded', [{ id: 'automation' }]],
       ['ownerComment', [undefined]],
       ['ownerSnooze', [{ items: [{}], until: null }]],
+      ['ownerStatus', [{ uids: ['theirs'] }, OWNER]],
+      ['ownerStatus', [undefined, OWNER]],
       ['reassign', ['theirs', { kind: 'bot' }, OWNER]],
       ['reassign', ['theirs', { kind: 'owner' }, undefined]]
     ] as const) {

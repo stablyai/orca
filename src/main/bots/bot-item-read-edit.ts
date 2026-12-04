@@ -43,9 +43,11 @@ export type BotItemReadEditHost = {
   ) => Promise<Bot>
 }
 
-/** The bot's update for one call, or null when it changes nothing; refuses a call its own client already
- *  followed with a newer one (or sent again once applied), so a late Mark all read or mark never undoes a later
- *  decision, such as a Read replacing an Unread. Refused, nothing applies, and the client can send it again. */
+/** The bot's update for one call, or null when it changes nothing. Any call whose `intent` is numbered at or
+ *  below its client's last applied one (a Mark all read or a mark; a plain visit sends none) is refused with
+ *  `item_changed` and nothing applied, so a late or repeated call never undoes a later decision, such as a Read
+ *  replacing an Unread. That number is then spent: the client reads the host's state again, and sends a new number
+ *  only for a user decision still to apply. */
 export function botItemReadUpdates(
   bot: Bot,
   snapshot: BotItemsNeedsYouSnapshot | null,

@@ -124,9 +124,12 @@ function reached(op: BotItemsOp, args: readonly unknown[]): Reached {
     }
     case 'ownerComment':
       return typeof first === 'string' ? { items: [first], bots: [] } : 'all'
-    case 'ownerStatus':
+    case 'ownerStatus': {
       // Any other move leaves an item out of Needs you, which a snapshot that still counts it only undercounts.
-      return field(first, 'to') === 'needs_you' ? 'all' : 'none'
+      // A destination it cannot read could be Needs you.
+      const to = field(first, 'to')
+      return typeof to !== 'string' || to === 'needs_you' ? 'all' : 'none'
+    }
     case 'reassign': {
       if (field(third, 'kind') !== 'owner') {
         return field(third, 'kind') === 'bot' ? 'none' : 'all'

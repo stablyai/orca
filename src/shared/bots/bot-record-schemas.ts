@@ -232,7 +232,8 @@ export const BotSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     /** Each owner client's newest read-state call this host applied, by client, at most 8: a Mark all read
-     *  older than one of its own client's calls is refused. Host-only; never listed to clients. */
+     *  or a mark numbered at or below its own client's is refused with `item_changed`, nothing
+     *  applied. Host-only; never listed to clients. */
     itemIntentFence: z
       .array(
         z.tuple([
@@ -243,8 +244,8 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_ITEM_INTENT_FENCE_MAX)
       .optional()
       // Only this list is read. Any other shape drops the fence on purpose, the object keyed by client that no
-      // release ever wrote included: it is never converted. A dropped fence only costs refusing one stale Mark
-      // all read, which then lands.
+      // release ever wrote included: it is never converted. A dropped fence only costs refusing one stale call,
+      // which then lands.
       .catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
