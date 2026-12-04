@@ -49,12 +49,17 @@ export function readBrowserPasswordAgentAccess(value: unknown): BrowserPasswordA
   if (
     value.mode !== 'allow' ||
     !Array.isArray(value.callers) ||
-    value.callers.length > BROWSER_PASSWORD_AGENT_ACCESS_MAX_CALLERS ||
-    !value.callers.every(isAllowedCaller)
+    value.callers.length > BROWSER_PASSWORD_AGENT_ACCESS_MAX_CALLERS
   ) {
     return null
   }
-  const ids = new Set(value.callers.map((caller) => caller.botId))
+  // Array.from reads a hole (IPC's structured clone keeps them) as undefined, which fails the check;
+  // `every` on the array itself would skip it.
+  const callers: unknown[] = Array.from(value.callers)
+  if (!callers.every(isAllowedCaller)) {
+    return null
+  }
+  const ids = new Set(callers.map((caller) => caller.botId))
   return { mode: 'allow', callers: [...ids].map((botId) => ({ kind: 'bot', botId })) }
 }
 

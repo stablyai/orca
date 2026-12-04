@@ -15,6 +15,7 @@ import {
   type BrowserPasswordMatches
 } from './browser-password-origin'
 import {
+  agentAccessChange,
   browserPasswordProtectionFailure,
   changeBrowserPasswordVaultEntry,
   type BrowserPasswordEntryChange,
@@ -237,8 +238,7 @@ export class BrowserPasswordStore {
 
   /** `ask` is stored as absent, the default every older entry already has. */
   setAgentAccess(id: string, access: BrowserPasswordAgentAccess): EntryResult {
-    const value = { agentAccess: access.mode === 'ask' ? undefined : access }
-    return this.updateEntry(id, () => ({ ok: true, value }))
+    return this.updateEntry(id, () => agentAccessChange(access))
   }
 
   markUsed(id: string): BrowserPasswordStoreResult<BrowserPasswordEntrySummary> {
