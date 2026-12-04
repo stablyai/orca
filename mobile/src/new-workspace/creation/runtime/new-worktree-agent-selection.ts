@@ -44,6 +44,16 @@ export function pickPreferredNewWorktreeAgent(
   )
 }
 
+/** The project's default agent holds while host settings load, so an early create still uses it. */
+export function withProjectDefaultAgent(
+  runtimeSettings: NewWorktreeRuntimeSettings | null,
+  projectDefaultAgent: NewWorktreeRuntimeSettings['defaultTuiAgent'] | undefined
+): NewWorktreeRuntimeSettings | null {
+  return projectDefaultAgent
+    ? { ...runtimeSettings, defaultTuiAgent: projectDefaultAgent }
+    : runtimeSettings
+}
+
 export function resolveNewWorktreeAgentSelection({
   visible,
   selectedAgent,

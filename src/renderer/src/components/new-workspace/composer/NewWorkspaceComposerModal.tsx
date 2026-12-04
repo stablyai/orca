@@ -1,4 +1,5 @@
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
+import { useLaunchProjectDefaultAgent } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -184,7 +185,7 @@ function QuickTabBody({
   const disabledTuiAgents = observation.preferences.disabledTuiAgents
   // Pending discovery preserves the existing catalog fallback; current facts settle the default.
   const preferredQuickAgent = pickQuickWorkspaceAgent(
-    settings?.defaultTuiAgent,
+    useLaunchProjectDefaultAgent(launchWorkspace) ?? settings?.defaultTuiAgent,
     cardProps.detectedAgentIds,
     observation.preferencesInherited ? settings?.disabledTuiAgents : disabledTuiAgents,
     offeredAgentIds,

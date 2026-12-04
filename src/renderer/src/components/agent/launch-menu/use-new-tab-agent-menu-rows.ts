@@ -119,7 +119,8 @@ export function useAgentMenuObservation(
     unresolvedTarget ? null : facts,
     desktopSettings,
     viewActive && (open || shown),
-    viewActive && open
+    viewActive && open,
+    workspace
   )
   const { settings, pending: preferencesPending } = hostPreferences
   useAppStateValue(
@@ -132,9 +133,7 @@ export function useAgentMenuObservation(
       state.settings?.agentPermissionDefault,
       state.settings?.agentPermissionOverrides,
       state.settings?.nativeChatSessionOptions,
-      settings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
-        ? state.settings?.agentLaunchChoices
-        : undefined,
+      hostPreferences.choicesFromDesktop ? state.settings?.agentLaunchChoices : undefined,
       state.settings?.nativeChatPermissionMode
     ])
   )
