@@ -131,6 +131,21 @@ export function structuredMailboxCustody(
     : workerMailCustody(dispatch.assignee_handle, db, dispatch.id)
 }
 
+export function structuredMailboxTarget(
+  mailboxHandle: string,
+  db: OrchestrationDb | null | undefined
+): StructuredPointerTarget | null {
+  const custody = structuredMailboxCustody(mailboxHandle, db)
+  return typeof custody === 'object' ? custody : null
+}
+
+export function isStructuredChatMailbox(
+  mailboxHandle: string,
+  db: OrchestrationDb | null | undefined
+): boolean {
+  return typeof structuredMailboxCustody(mailboxHandle, db) === 'object'
+}
+
 /** Re-derive Run, direct and active-Dispatch mail on each idle edge, including root mail for /clear successors. */
 export function structuredSessionOwnedMailboxes(sessionId: string, db: OrchestrationDb): string[] {
   const party = isOrcaSessionId(sessionId) ? addressableSessionParty(sessionId, db) : null

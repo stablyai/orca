@@ -310,6 +310,7 @@ describe('structured mail after restart', () => {
     state.childPhase = 'ready'
 
     await vi.advanceTimersByTimeAsync(12_000)
+    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
     expect(rig.db.getMessageById(message.id)?.delivered_at).toBeTruthy()
 
     await vi.advanceTimersByTimeAsync(438_000)
@@ -317,4 +318,3 @@ describe('structured mail after restart', () => {
     expect(rig.redrive.pending).toBe(0)
   })
 })
-

@@ -23,9 +23,8 @@ import {
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import {
-  structuredMailboxCustody,
-  structuredSessionIdleEdgeMailboxes,
-  type StructuredMailboxCustody
+  structuredMailboxTarget,
+  structuredSessionIdleEdgeMailboxes
 } from './structured-session-mail-target'
 import { closedChatWorkersForSession } from '../../workers/lifecycle/chat-assignee'
 import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
@@ -295,13 +294,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
 
   /** Resolve every structured-owned mailbox here; declining Run or direct mail would leave both delivery lanes refusing it. */
   protected resolveStructuredMailboxTarget(mailboxHandle: string): StructuredPointerTarget | null {
-    const custody = this.structuredMailboxCustody(mailboxHandle)
-    return typeof custody === 'object' ? custody : null
-  }
-
-  /** Who holds a mailbox, from durable facts: the chat its mail reaches, someone else, or unverifiable now. */
-  protected structuredMailboxCustody(mailboxHandle: string): StructuredMailboxCustody {
-    return structuredMailboxCustody(mailboxHandle, this._orchestrationDb)
+    return structuredMailboxTarget(mailboxHandle, this._orchestrationDb)
   }
 
   protected scheduleRestoredMessageRepoints(): void {
