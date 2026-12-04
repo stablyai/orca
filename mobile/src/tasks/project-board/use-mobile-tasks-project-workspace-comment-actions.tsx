@@ -204,6 +204,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         return
       }
       setProjectMutating(true)
+      setProjectRowDetailError('')
       try {
         const reply = await githubProjectCommentWrite.request(
           client,
