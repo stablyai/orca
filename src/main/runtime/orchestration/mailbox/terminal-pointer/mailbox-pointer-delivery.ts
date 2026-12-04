@@ -241,6 +241,38 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     return this.state.hasFlight(ptyId) && !this.state.isDeferred(ptyId)
   }
 
+  hasDeferredEnter(ptyId: string): boolean {
+    return this.state.isDeferred(ptyId)
+  }
+
+  /** Resumes a deferred Enter directly when its prompt/screen hold has lifted, preserving cold-park rules. */
+  resumeDeferredEnter(
+    terminal: OrchestrationMailboxTerminal,
+    onResumed: () => void
+  ): 'resumed' | 'held' | 'none' {
+    const { ptyId } = terminal
+    if (!this.state.isDeferred(ptyId)) {
+      return 'none'
+    }
+    const canResume = this.deps.canResumeDeferredEnter
+      ? this.deps.canResumeDeferredEnter(ptyId)
+      : !this.deps.isPtyAwaitingUserInput(ptyId)
+    if (!canResume) {
+      this.deps.armDeliveryRecheck?.(ptyId)
+      return 'held'
+    }
+    if (this.coldParkedPtys.has(ptyId) && terminal.lastAgentStatus !== 'idle') {
+      return 'none'
+    }
+    const deferredEnter = this.state.takeDeferredEnter(ptyId)
+    if (!deferredEnter) {
+      return 'none'
+    }
+    onResumed()
+    deferredEnter()
+    return 'resumed'
+  }
+
   private settle(ptyId: string, flight: OrchestrationMailboxDeliveryFlight): void {
     const parked = this.state.settleFlight(ptyId, flight)
     noteQuestionEdge({ kind: 'pane', ptyId })

@@ -1,4 +1,5 @@
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+import { hasAntigravityPermissionDialog } from './antigravity-permission-prompt'
 import type { RuledScreen } from './screen-input-veto'
 
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
@@ -244,9 +245,11 @@ export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
   return false
 }
 
-/** Screen-level input veto for Antigravity: blocks settling during sign-in or over an announcement banner. */
+/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, or permission prompts. */
 export function isAntigravityScreenInputVeto(screen: RuledScreen): boolean {
   return (
-    isAntigravitySigningInScreen(screen.lines) || hasAntigravityAnnouncementBanner(screen.lines)
+    isAntigravitySigningInScreen(screen.lines) ||
+    hasAntigravityAnnouncementBanner(screen.lines) ||
+    hasAntigravityPermissionDialog(screen.lines)
   )
 }

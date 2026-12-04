@@ -1,0 +1,478 @@
+import { rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { settledWriteStub } from '../../../../providers/testing/settled-pty-write-stub'
+import type { PtyProviderBufferSnapshot } from '../../../../providers/pty/provider-contract'
+import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { isAntigravityScreenInputVeto } from '../../../terminal/wait/antigravity-readiness-screen'
+import { terminalDeliveryRefusal } from '../../../terminal/wait/terminal-delivery-refusal'
+import { evaluateTuiIdle } from '../../../terminal/wait/tui-idle-evidence'
+import {
+  ptyTuiIdleEvidence,
+  type TuiIdleEvidenceSource
+} from '../../../terminal/wait/tui-idle-evidence-source'
+import {
+  EMPTY_TAIL_LINE_RING,
+  EMPTY_TRANSCRIPT_LINE_RING
+} from '../../../terminal/output/tail/terminal-line-ring'
+import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  createBoundRun,
+  createDatabase,
+  createRuntime,
+  insertDirectRunMessage,
+  isMailboxPointer,
+  PANE_KEY,
+  pointerCount,
+  PTY_ID,
+  temporaryDirectories,
+  TERMINAL_HANDLE
+} from './orchestration-mailbox-notification-test-harness'
+
+vi.mock('electron', () => ({
+  app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
+  BrowserWindow: { fromId: vi.fn(() => null) },
+  ipcMain: { on: vi.fn(), removeListener: vi.fn() },
+  webContents: { fromId: vi.fn(() => null) }
+}))
+
+afterEach(() => {
+  vi.clearAllTimers()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  for (const directory of temporaryDirectories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+const RULE = '─'.repeat(60)
+
+function composer(title = 'agy'): string {
+  return `\x1b[H\x1b[2J\x1b]0;${title}\x07\x1b[21;1H${RULE}\r\n>\r\n${RULE}\r\n? for shortcuts\x1b[22;2H`
+}
+
+const STANDARD_PROMPT_ROWS = [
+  'Command',
+  RULE,
+  'Requesting permission for:',
+  "   printf 'two\\n'",
+  'Run this command?',
+  '> 1. Yes, run command',
+  '  2. No, cancel',
+  '  ↑/↓ Navigate · tab Amend',
+  'esc to cancel'
+]
+
+const STANDING_ONLY_PROMPT_ROWS = [
+  'Command',
+  RULE,
+  'Run this command?',
+  "> 1. Yes, and always allow 'echo' in this conversation",
+  '  2. Yes, use Auto mode until you exit',
+  '  ↑/↓ Navigate',
+  'esc to cancel'
+]
+
+function promptFrame(rows: readonly string[] = STANDARD_PROMPT_ROWS, title = 'agy'): string {
+  return `\x1b[H\x1b[2J\x1b]0;${title}\x07\x1b[20;1H${rows.join('\r\n')}`
+}
+
+function enterCount(write: ReturnType<typeof vi.fn>): number {
+  return write.mock.calls.filter(([, payload]) => payload === '\r').length
+}
+
+describe('Antigravity mail wake permission hold (#56897)', () => {
+  it('blocks pre-write staging on standard and standing-only agy permission prompts without typing digit 1, then delivers once cleared', async () => {
+    for (const [label, rows] of [
+      ['standard', STANDARD_PROMPT_ROWS],
+      ['standing-only', STANDING_ONLY_PROMPT_ROWS]
+    ] as const) {
+      vi.useFakeTimers()
+      const db = createDatabase(`orca-agy-perm-prewrite-${label}-`)
+      const { runtime, write } = await createRuntime(db, {
+        launchAgent: 'antigravity',
+        foregroundProcess: 'agy',
+        size: { cols: 120, rows: 40 }
+      })
+      try {
+        await runtime.listTerminals()
+        runtime.onPtyData(PTY_ID, composer(), 1)
+        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await vi.advanceTimersByTimeAsync(4_000)
+
+        runtime.onPtyData(PTY_ID, promptFrame(rows), 2)
+        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await vi.advanceTimersByTimeAsync(4_000)
+
+        const run = createBoundRun(db, `Permission pre-write hold (${label})`)
+        const message = insertDirectRunMessage(db, run.id, 'Approved: ok')
+        runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+        await vi.advanceTimersByTimeAsync(10_000)
+
+        expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'prompt' })
+        expect(write).not.toHaveBeenCalled()
+        expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+
+        runtime.onPtyData(PTY_ID, composer(), 3)
+        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await vi.advanceTimersByTimeAsync(10_000)
+
+        expect(pointerCount(write)).toBe(1)
+        expect(enterCount(write)).toBe(1)
+        expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      } finally {
+        db.close()
+      }
+    }
+  })
+
+  it('catches up lagging writes before Enter, defers without pressing Enter into a prompt, and resumes via recheck on a title-silent agy pane', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-agy-perm-preenter-liveness-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'antigravity',
+      foregroundProcess: 'agy',
+      size: { cols: 120, rows: 40 }
+    })
+    try {
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, composer(), 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      const run = createBoundRun(db, 'Prompt opens after wake staged')
+      const message = insertDirectRunMessage(db, run.id, 'Approved: ok')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(100)
+
+      // Wake text was staged, Enter timer (500 ms) has not fired yet.
+      expect(write.mock.calls.filter(([, payload]) => isMailboxPointer(payload))).toHaveLength(1)
+      expect(enterCount(write)).toBe(0)
+
+      // Prompt arrives right before Enter without awaiting writeChain (tests caught-up pre-Enter check)
+      // and without changing the terminal title.
+      runtime.onPtyData(PTY_ID, promptFrame(STANDARD_PROMPT_ROWS), 2)
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      // Enter must remain withheld while the prompt stays open.
+      expect(enterCount(write)).toBe(0)
+      expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+
+      // Prompt clears back to a clean composer with NO title change (no observeAgentIdle edge):
+      // the armed delivery recheck must resume the deferred Enter without typing a duplicate wake.
+      runtime.onPtyData(PTY_ID, composer(), 3)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(1)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    } finally {
+      db.close()
+    }
+  })
+
+  it('fails closed pre-write when the agy headless screen lags behind outputSequence, then recovers once caught up', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-agy-perm-lag-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'antigravity',
+      foregroundProcess: 'agy',
+      size: { cols: 120, rows: 40 }
+    })
+    try {
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, composer(), 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      const run = createBoundRun(db, 'Lagging agy emulator')
+      const message = insertDirectRunMessage(db, run.id, 'Do not type digit 1 while lagging')
+
+      // Deliver chunk into runtime without letting headless writeChain drain yet.
+      runtime.onPtyData(PTY_ID, promptFrame(STANDARD_PROMPT_ROWS), 2)
+      // Synchronously invoke delivery while headless outputSequence lags behind ptyOutputSequence.
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+
+      expect(write).not.toHaveBeenCalled()
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'unsettled' })
+      expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+
+      // After writeChain drains, the prompt itself holds delivery as 'prompt'.
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(write).not.toHaveBeenCalled()
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'prompt' })
+
+      // Clearing the prompt lets delivery proceed cleanly.
+      runtime.onPtyData(PTY_ID, composer(), 3)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(1)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    } finally {
+      db.close()
+    }
+  })
+
+  it('fails closed pre-write and pre-Enter on a reattached primary-screen provider-preferred agy pane without a cached frame, then recovers when a provider frame lands', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-agy-provider-primary-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'antigravity',
+      foregroundProcess: 'agy',
+      size: { cols: 120, rows: 40 }
+    })
+    let providerSnapshot: PtyProviderBufferSnapshot | null = null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test write mock matches PtyController.write.
+    const rawWrite = write as unknown as (ptyId: string, data: string) => boolean
+    runtime.setPtyController({
+      write: rawWrite,
+      writeWithSettlement: settledWriteStub(rawWrite),
+      kill: vi.fn(),
+      getForegroundProcess: async () => 'agy',
+      getSize: () => ({ cols: 120, rows: 40 }),
+      requestRepaint: async () => true,
+      serializeProviderBuffer: vi.fn(async () => providerSnapshot)
+    })
+    try {
+      await runtime.listTerminals()
+      const outputSeq = runtime.onPtyData(PTY_ID, composer(), 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      // Mark pane as reattached primary-screen provider-preferred with NO cached provider frame.
+      const primaryTracker = new TerminalKittyKeyboardModeTracker()
+      primaryTracker.scan('\x1b[?1049l')
+      runtime['providerSnapshotPreferredPtys'].add(PTY_ID)
+      runtime['providerModeTrackersByPtyId'].set(PTY_ID, primaryTracker)
+      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+
+      // 1. Pre-write fail-closed: provider returns null initially, so no wake text or '1' is typed.
+      const run = createBoundRun(db, 'Reattached primary-screen agy')
+      const first = insertDirectRunMessage(db, run.id, 'Hold while provider frame unavailable')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      expect(write).not.toHaveBeenCalled()
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'restoring' })
+      expect(db.getMessageById(first.id)?.delivered_at).toBeNull()
+
+      // Provider returns a snapshot showing an open permission prompt -> still held, now as 'prompt'.
+      providerSnapshot = {
+        data: '',
+        cols: 120,
+        rows: 40,
+        seq: outputSeq,
+        source: 'headless',
+        alternateScreen: false,
+        visibleProjection: { lines: [...STANDARD_PROMPT_ROWS] }
+      }
+      runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(write).not.toHaveBeenCalled()
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'prompt' })
+
+      // Provider returns a clean composer frame -> pre-write succeeds and stages pointer text.
+      providerSnapshot = {
+        data: '',
+        cols: 120,
+        rows: 40,
+        seq: outputSeq,
+        source: 'headless',
+        alternateScreen: false,
+        visibleProjection: { lines: [RULE, '>', RULE, '? for shortcuts'] }
+      }
+      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+      runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
+      await vi.advanceTimersByTimeAsync(2_100)
+      expect(pointerCount(write)).toBe(1)
+
+      // 2. Pre-Enter fail-closed: before Enter fires, invalidate cached provider frame and make
+      // provider return null. loadVisibleTerminalState would have returned synthetic { lines: [] }.
+      providerSnapshot = null
+      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      expect(enterCount(write)).toBe(0)
+      expect(db.getMessageById(first.id)?.delivered_at).toBeNull()
+
+      // Once provider supplies a clean non-blank frame again, deferred Enter resumes via recheck.
+      providerSnapshot = {
+        data: '',
+        cols: 120,
+        rows: 40,
+        seq: outputSeq,
+        source: 'headless',
+        alternateScreen: false,
+        visibleProjection: { lines: [RULE, '>', RULE, '? for shortcuts'] }
+      }
+      runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(1)
+      expect(db.getMessageById(first.id)?.delivered_at).toEqual(expect.any(String))
+    } finally {
+      db.close()
+    }
+  })
+
+  it('blocks mail delivery in O(1) while terminalWorkerApprovals holds an open approval on the pane, then delivers once closed', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-agy-approval-hold-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'antigravity',
+      foregroundProcess: 'agy',
+      size: { cols: 120, rows: 40 }
+    })
+    try {
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, promptFrame(STANDARD_PROMPT_ROWS), 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      const run = db.createRun({
+        objective: 'Escalated agy approval hold',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null
+      })
+      const task = db.createTask({ runId: run.id, spec: 'run command' })
+      const dispatch = db.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: TERMINAL_HANDLE,
+        assigneePaneKey: PANE_KEY,
+        creator: { kind: 'system' },
+        maxDepth: Number.MAX_SAFE_INTEGER
+      })
+
+      const now = Date.now()
+      const agyHookRow: AgentStatusIpcPayload = {
+        paneKey: PANE_KEY,
+        connectionId: null,
+        agentType: 'antigravity',
+        state: 'waiting',
+        prompt: '',
+        receivedAt: now,
+        stateStartedAt: now
+      }
+      vi.spyOn(runtime.agentTransitions, 'latestRow').mockReturnValue(agyHookRow)
+
+      const openApproval = await runtime.terminalWorkerApprovals.takeOpenApproval(
+        PANE_KEY,
+        dispatch.id
+      )
+      expect(openApproval).not.toBeNull()
+      expect(runtime.terminalWorkerApprovals.hasOpenApproval(PANE_KEY)).toBe(true)
+
+      const message = db.insertMessage({
+        from: 'term_coordinator',
+        to: `dispatch:${dispatch.id}`,
+        subject: 'Approved: ok',
+        type: 'status',
+        runId: run.id,
+        deliveryContract: 'current_delivery'
+      })
+
+      // Even before the 500ms hold watcher clears, the open approval holds delivery as 'prompt'
+      // regardless of screen state.
+      runtime.onPtyData(PTY_ID, composer(), 2)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      runtime.deliverPendingMessagesForHandle(`dispatch:${dispatch.id}`)
+      expect(runtime.readTerminalMailHold(`dispatch:${dispatch.id}`)).toEqual({ kind: 'prompt' })
+      expect(write).not.toHaveBeenCalled()
+      expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+
+      // Once the approval hold closes (watcher sees clean composer), delivery completes.
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(runtime.terminalWorkerApprovals.hasOpenApproval(PANE_KEY)).toBe(false)
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(1)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    } finally {
+      db.close()
+    }
+  })
+
+  it('vetoes agy screen input during standard and standing-only permission prompts across tui-idle and working verdicts', () => {
+    expect(
+      isAntigravityScreenInputVeto({ lines: STANDARD_PROMPT_ROWS, alternateScreen: false })
+    ).toBe(true)
+    expect(
+      isAntigravityScreenInputVeto({ lines: STANDING_ONLY_PROMPT_ROWS, alternateScreen: false })
+    ).toBe(true)
+    expect(
+      isAntigravityScreenInputVeto({
+        lines: [RULE, '>', RULE, '? for shortcuts'],
+        alternateScreen: false
+      })
+    ).toBe(false)
+
+    const now = 1_700_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+    const pty: RuntimePtyWorktreeRecord = {
+      ptyId: 'pty-agy-veto',
+      incarnationId: 'inc-agy',
+      worktreeId: 'repo::/wt',
+      connectionId: null,
+      runtimeSessionOwned: false,
+      isWsl: null,
+      wslDistro: null,
+      launchConfig: null,
+      launchToken: null,
+      launchIncarnationId: null,
+      launchAgent: 'antigravity',
+      launchCommandAgent: null,
+      agentSessionOwners: [],
+      foregroundAgent: null,
+      connected: true,
+      disconnectedAt: null,
+      lastExitCode: null,
+      lastExitCause: null,
+      lastAgentStatus: 'idle',
+      lastAgentStatusObservedLive: true,
+      lastAgentStatusStartedAtEpochMs: null,
+      lastAgentStatusRichInvalidatedAtEpochMs: null,
+      lastOscTitle: 'agy',
+      lastOscTitleAt: 1,
+      lastOscTitleEpochMs: now,
+      managementTitle: null,
+      managementTitleAt: null,
+      controllerTitle: null,
+      title: null,
+      titleUpdatedAt: null,
+      lastOutputAt: now - 5_000,
+      tailBuffer: EMPTY_TAIL_LINE_RING,
+      tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
+      tailTranscriptChars: 0,
+      tailPartialLine: '',
+      tailPendingAnsi: '',
+      tailRedrawCursor: null,
+      tailTruncated: false,
+      tailLinesTotal: 0,
+      tailPreview: null,
+      waitBlockedAt: null
+    }
+    const source: TuiIdleEvidenceSource = {
+      quiescenceMs: 3_000,
+      getAdoptedPtyIdleStatus: () => null,
+      getPaneAgent: () => 'antigravity',
+      getFirstPartyAgentStatus: () => ({ state: 'done', updatedAt: now, programAtRest: true }),
+      readScreenLines: () => STANDARD_PROMPT_ROWS,
+      readRuledScreen: () => ({ lines: STANDARD_PROMPT_ROWS, alternateScreen: false }),
+      readCaughtUpRuledScreen: () => ({ lines: STANDARD_PROMPT_ROWS, alternateScreen: false })
+    }
+    const evidence = ptyTuiIdleEvidence(source, pty, () => STANDARD_PROMPT_ROWS.join('\n'))
+    expect(evaluateTuiIdle(evidence)).toEqual({ kind: 'pending', quietForeground: 'closed' })
+    expect(
+      terminalDeliveryRefusal({
+        verdict: { kind: 'working' },
+        recognizedAgent: true,
+        readScreenInputVeto: evidence.readScreenInputVeto
+      })
+    ).toEqual({ kind: 'overlay' })
+  })
+})

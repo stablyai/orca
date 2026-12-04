@@ -122,11 +122,13 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       onIdentified: (merged) => this.deliverPendingMessagesForPty(ptyId, merged)
     })
     const terminal = this.getOrchestrationMailboxTerminal(ptyId)
-    if (
-      terminal &&
-      isMailboxTerminalTakingInput(terminal) &&
-      this.checkDeliverySettledAndArmRecheck(ptyId, effectiveReserved)
-    ) {
+    if (!terminal || !isMailboxTerminalTakingInput(terminal)) {
+      return
+    }
+    const resumed = this.orchestrationMailboxPointerDelivery.resumeDeferredEnter(terminal, () =>
+      this.clearDeliveryRecheck(ptyId)
+    )
+    if (resumed === 'none' && this.checkDeliverySettledAndArmRecheck(ptyId, effectiveReserved)) {
       this.orchestrationMailboxNotifications.deliverForTerminal(terminal, effectiveReserved)
     }
   }
@@ -135,7 +137,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const terminal = this.getOrchestrationMailboxTerminal(ptyId)
     return (
       !!terminal &&
-      this.orchestrationMailboxNotifications.hasDeliverableMail(terminal, reservedByMailbox)
+      (this.orchestrationMailboxPointerDelivery.hasDeferredEnter(ptyId) ||
+        this.orchestrationMailboxNotifications.hasDeliverableMail(terminal, reservedByMailbox))
     )
   }
 
@@ -181,7 +184,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     this.antigravityDiscoveryRetries.reset(ptyId)
   }
 
-  private armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
+  protected override armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
     if (this.deliveryRecheckTimersByPtyId.has(ptyId)) {
       this.deliveryRecheckReservedByPtyId.set(
         ptyId,
@@ -202,6 +205,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     )
     // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
     this.requestReattachedRepaint(ptyId)
+    this.requestDeliveryProviderScreen(ptyId, () => this.deliverPendingMessagesForPty(ptyId))
     // Schedule just beyond the quiet window and re-arm from fresher output if still streaming.
     const outputAt = this.readOutputClockAt(ptyId)
     const quietRemainingMs =
@@ -307,7 +311,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   private ptyDeliveryHold(ptyId: string): PtyDeliveryHold {
     return evaluatePtyDeliveryHold({
       ptyId,
-      awaitingUserInput: this.isPtyAwaitingUserInput(ptyId),
+      screenHold: this.readPtyDeliveryInputHold(ptyId),
       facts: this.terminalRunFacts,
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
