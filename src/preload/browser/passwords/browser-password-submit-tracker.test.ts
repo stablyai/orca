@@ -47,10 +47,12 @@ function setup() {
   })
   const form = document.getElementById('login')
   form?.addEventListener('submit', tracker.onSubmit)
+  const userSubmit = () => form?.dispatchEvent(trustedEvent(new Event('submit')))
   return {
     sent,
-    userSubmit: () => form?.dispatchEvent(trustedEvent(new Event('submit'))),
-    agentSubmit: () => tracker.reportAgentSubmit(scanner.scan()[0])
+    userSubmit,
+    // Orca's click on the sign-in button makes the browser dispatch a trusted `submit` too.
+    agentSubmit: () => tracker.reportAgentSubmit(scanner.scan()[0], userSubmit)
   }
 }
 
@@ -76,5 +78,12 @@ describe('createBrowserPasswordSubmitTracker', () => {
     t.userSubmit()
 
     expect(t.sent).toEqual([submitted('agent'), submitted('submit')])
+  })
+
+  it('does not report the submit event an agent submit dispatches as a user submit', () => {
+    const t = setup()
+    t.agentSubmit()
+
+    expect(t.sent).toEqual([submitted('agent')])
   })
 })
