@@ -29,7 +29,7 @@ function codeBlockAt(text: string, offset: number): CodeBlock | null {
   const target = lineAt(text, offset).start
   let block: CodeBlock | null = null
   for (let line = lineAt(text, 0); ; line = lineAt(text, line.end + 1)) {
-    const fence = block ? null : openingFence(line.text)
+    const fence: Fence | null = block ? null : openingFence(line.text)
     if (fence) {
       block = { fence, open: line }
     } else if (block && closesFence(line.text, block.fence)) {

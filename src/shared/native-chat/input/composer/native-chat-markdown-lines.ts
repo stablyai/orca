@@ -69,7 +69,7 @@ export function fencedLineStarts(text: string): Set<number> {
   let open: Fence | null = null
   for (let start = 0; start <= text.length;) {
     const line = lineAt(text, start)
-    const fence = open ? null : openingFence(line.text)
+    const fence: Fence | null = open ? null : openingFence(line.text)
     if (open) {
       starts.add(line.start)
     }
