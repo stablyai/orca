@@ -21,8 +21,9 @@ import {
   WorkspaceSelection
 } from '../../../../../../shared/rpc-contract/linear/linear-params'
 
+// No Settings path: a card there changes the app's default host, which may not be this server.
 const LINEAR_ACCESS_CHANGE_REFUSAL =
-  'Change Linear access in Orca, under Settings > Integrations > Linear for this server. On the server itself, `orca linear connect` also works.'
+  "An agent's CLI cannot change this server's Linear access over a pairing. On the server itself, run the Orca CLI's `linear connect --environment local` with the API key on stdin."
 
 export const LINEAR_METHODS = [
   defineMethod({

@@ -21,11 +21,14 @@ function format(flags: [string, string][], env: NodeJS.ProcessEnv = {}): string 
 }
 
 describe('linear_not_connected recovery', () => {
-  it('names the paired server and where its Linear access is added', () => {
+  it('names the paired server and the command to run on it', () => {
     const text = format([['environment', 'build-vm']])
     expect(text).toContain('selected by --environment build-vm')
-    expect(text).toContain('Settings > Integrations > Linear')
-    expect(text).not.toContain('linear connect --environment')
+    // Settings changes the app's default host, which may not be this server.
+    expect(text).not.toContain('Settings')
+    // Run on the server: `local` overrides a pairing its shell inherits, and no binary name is assumed.
+    expect(text).toContain('`linear connect --environment local`')
+    expect(text).not.toMatch(/orca(-ide)? linear connect/)
     // The server's shell may differ from this one's, so no pipeline is printed for it.
     expect(text).not.toMatch(/printf|\$env:/)
   })

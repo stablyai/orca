@@ -26,13 +26,14 @@ const refused: Record<string, RpcDispatchStreamingOptions> = {
     callerScope: paired,
     pairedDeviceId: 'desktop-1',
     clientCapabilities: [...person, CLI_AGENT_CALLER_CLIENT_CAPABILITY]
-  },
-  'a paired client that does not say a person drives it': {
-    callerScope: paired,
-    pairedDeviceId: 'desktop-1'
   }
 }
 const allowed: Record<string, RpcDispatchStreamingOptions> = {
+  // Paired apps from before the person claim (v1.4.266) send no capabilities at all.
+  'an older paired desktop app that declares nothing': {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1'
+  },
   'a person at a paired desktop app': {
     callerScope: paired,
     pairedDeviceId: 'desktop-1',
@@ -41,7 +42,7 @@ const allowed: Record<string, RpcDispatchStreamingOptions> = {
   "this host's own orca CLI": {}
 }
 
-it('changes Linear access only for a person or the host’s own CLI', async () => {
+it('refuses Linear access changes only from a CLI calling over a pairing', async () => {
   const runtime = {
     getRuntimeId: () => 'runtime-test',
     linearConnect: vi.fn(async () => ({ ok: true })),
@@ -88,5 +89,5 @@ it('changes Linear access only for a person or the host’s own CLI', async () =
       clientKind: 'mobile'
     })
   ).resolves.toMatchObject({ ok: true })
-  expect(stored()).toBe(9)
+  expect(stored()).toBe(13)
 })

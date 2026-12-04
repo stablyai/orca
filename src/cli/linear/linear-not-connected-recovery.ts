@@ -8,10 +8,11 @@ export function linearConnectCommand(): string {
   return `${pipe} ${resolveInvokedCliCommand()} linear connect`
 }
 
-/** A paired server takes Linear access changes from a person in Orca, or from the CLI on the server itself. */
+/** A paired server refuses Linear access changes from a pairing's CLI; its own CLI makes them. */
 export function linearConnectOnServerSteps(server: RemoteServerSelection): string {
-  // No pipeline here: the server's shell may differ from this one's.
-  return `The paired Orca server selected by ${server.label} keeps its own Linear connection. Add it in Orca under Settings > Integrations > Linear for that server. Or run \`orca linear connect\` on the server itself, with the API key on stdin.`
+  // No pipeline or binary name: the server's shell and installed CLI name may differ from this one's.
+  // `--environment local` keeps a server shell that inherits a pairing selection on that server.
+  return `The paired Orca server selected by ${server.label} keeps its own Linear connection. Connect it on the server itself: run the Orca CLI's \`linear connect --environment local\` there, with the API key on stdin.`
 }
 
 /** The runtime cannot know how this shell addressed it, so only the CLI can name the server. */
