@@ -5,29 +5,13 @@ import type { Nodes } from 'mdast'
 
 const parser = unified().use(remarkParse).use(remarkGfm)
 
-// Read in the chat instead: code, tables, images and raw HTML make no sense spoken.
-const UNSPOKEN = new Set([
-  'code',
-  'html',
-  'image',
-  'imageReference',
-  'table',
-  'thematicBreak',
-  'definition',
-  'footnoteDefinition',
-  'footnoteReference',
-  'math',
-  'inlineMath'
-])
-
-// Each becomes one spoken sentence; lists and quotes are read through their paragraphs.
+// Each becomes one spoken sentence; lists and quotes are read through their paragraphs. Nothing else
+// is spoken, so code blocks, tables, HTML and math are never read.
 const SENTENCE_BLOCKS = new Set(['paragraph', 'heading'])
 const ENDS_SENTENCE = /[.!?…:;。！？]$/u
 
+// Inline images, math and footnote references have no text, so they read as nothing.
 function inlineText(node: Nodes): string {
-  if (UNSPOKEN.has(node.type)) {
-    return ''
-  }
   if (node.type === 'text' || node.type === 'inlineCode') {
     return node.value
   }
@@ -43,7 +27,8 @@ function inlineText(node: Nodes): string {
 }
 
 function collectSentences(node: Nodes, out: string[]): void {
-  if (UNSPOKEN.has(node.type)) {
+  // A footnote's paragraphs belong to the reference, which is not read.
+  if (node.type === 'footnoteDefinition') {
     return
   }
   if (SENTENCE_BLOCKS.has(node.type)) {
