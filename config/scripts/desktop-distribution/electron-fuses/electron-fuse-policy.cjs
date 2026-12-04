@@ -1,6 +1,6 @@
 // The Electron fuses Orca ships. Packaging flips them and fails when a binary does not carry them.
 const { execFileSync } = require('node:child_process')
-const { existsSync, readFileSync } = require('node:fs')
+const { existsSync, readFileSync, rmSync } = require('node:fs')
 const { createRequire } = require('node:module')
 const { join } = require('node:path')
 
@@ -226,6 +226,13 @@ async function applyElectronFuses(context) {
       ],
       { stdio: 'inherit' }
     )
+  }
+  if (context.electronPlatformName === 'win32') {
+    // Off CI with a signing certificate, builder's signing step copies a cached Orca.exe over this
+    // one when the app, icon and signing config match; that key leaves out fuses, so an entry from
+    // an earlier fuse policy would undo the flip. Drop it so signing edits the flipped binary.
+    const { Arch } = builderModule('builder-util')
+    rmSync(join(context.outDir, '.cache', Arch[context.arch]), { recursive: true, force: true })
   }
   const problems = packagedElectronFuseProblems(packagedPath)
   if (problems.length > 0) {

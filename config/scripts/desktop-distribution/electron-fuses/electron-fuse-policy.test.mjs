@@ -32,6 +32,20 @@ function binaryWith(...wires) {
   )
 }
 
+// A PE whose resources hold the fuse wire and, when given, builder's integrity resource.
+function orcaExe({ wire, integrity, resourceName = 'ELECTRONASAR' }) {
+  const executable = NtExecutable.createEmpty()
+  const resource = NtExecutableResource.from(executable)
+  const resourceEntry = (type, id, bin) => ({ type, id, lang: 1033, codepage: 1200, bin })
+  resource.entries.push(resourceEntry(10, 1, binaryWith(wire)))
+  if (integrity) {
+    const bin = Buffer.from(JSON.stringify(integrity))
+    resource.entries.push(resourceEntry('INTEGRITY', resourceName, bin))
+  }
+  resource.outputResource(executable)
+  return Buffer.from(executable.generate())
+}
+
 let directory
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'orca-electron-fuses-'))
@@ -130,19 +144,9 @@ describe('packagedElectronFuseProblems', () => {
     }
   })
 
-  // A PE whose resources hold the fuse wire and, when given, builder's integrity resource.
-  function writeOrcaExe({ integrity, resourceName = 'ELECTRONASAR' } = {}) {
-    const executable = NtExecutable.createEmpty()
-    const resource = NtExecutableResource.from(executable)
-    const resourceEntry = (type, id, bin) => ({ type, id, lang: 1033, codepage: 1200, bin })
-    resource.entries.push(resourceEntry(10, 1, binaryWith('101011011')))
-    if (integrity) {
-      const bin = Buffer.from(JSON.stringify(integrity))
-      resource.entries.push(resourceEntry('INTEGRITY', resourceName, bin))
-    }
-    resource.outputResource(executable)
+  function writeOrcaExe(options) {
     const exe = join(directory, 'Orca.exe')
-    writeFileSync(exe, Buffer.from(executable.generate()))
+    writeFileSync(exe, orcaExe({ wire: '101011011', ...options }))
     return exe
   }
 
@@ -224,5 +228,37 @@ describe('applyElectronFuses', () => {
     await expect(applyElectronFuses(linuxContext(async () => {}))).rejects.toThrow(
       'EnableNodeCliInspectArguments is Enabled, expected Disabled'
     )
+  })
+
+  it('keeps builder from restoring a cached Orca.exe that has other fuses', async () => {
+    const { BuildCacheManager } = builderRequire('./util/cacheManager')
+    const appOutDir = join(directory, 'win-unpacked')
+    const exe = join(appOutDir, 'Orca.exe')
+    mkdirSync(appOutDir)
+    const integrity = [{ file: 'resources\\app.asar', alg: 'SHA256', value: 'abc123' }]
+    const stockExe = orcaExe({ wire: STOCK_WIRE, integrity })
+    const x64 = 1
+    // Builder keys the cache on app.asar, icon and signing config, none of which the fuses change.
+    const cacheKey = 'same app, icon and signing config'
+    // An earlier build, before this fuse policy, signed and cached a stock Orca.exe.
+    writeFileSync(exe, stockExe)
+    const earlierBuild = new BuildCacheManager(directory, exe, x64)
+    await earlierBuild.copyIfValid(cacheKey)
+    await earlierBuild.save()
+
+    writeFileSync(exe, stockExe)
+    await applyElectronFuses({
+      appOutDir,
+      outDir: directory,
+      arch: x64,
+      electronPlatformName: 'win32',
+      packager: {
+        appInfo: { productFilename: 'Orca' },
+        addElectronFuses: (_context, config) => flipFuses(exe, config)
+      }
+    })
+    // Builder's signing step runs after afterPack and looks the cache up with the same key.
+    expect(await new BuildCacheManager(directory, exe, x64).copyIfValid(cacheKey)).toBe(false)
+    expect(packagedElectronFuseProblems(exe)).toEqual([])
   })
 })
