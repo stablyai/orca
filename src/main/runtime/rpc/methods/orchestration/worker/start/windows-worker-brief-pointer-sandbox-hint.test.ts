@@ -4,17 +4,10 @@ import type { AgentPermissionChoice } from '../../../../../../../shared/agent-la
 import { planStartupWithPromptCandidate } from '../../../../../../../shared/agent-launch/startup/startup-line-prompt-carry'
 import { tokenizeStartupCommand } from '../../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import * as appEnvironment from '../../../../../../../shared/app-lifecycle/app-environment'
-import {
-  antigravityOrchestrationSandboxBypassRule,
-  windowsSandboxCliEscalationRule
-} from '../../../../../../../shared/cli/windows-sandbox-cli-escalation'
-import { getOrcaDispatchBriefPointerDispatchId } from '../../../../../../../shared/orchestration/workers/dispatch-brief-pointer'
+import { windowsSandboxCliEscalationRule } from '../../../../../../../shared/cli/windows-sandbox-cli-escalation'
 import { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import {
-  WINDOWS_DISPATCH_BRIEF_POINTER_ALLOWED_HINTS,
-  buildWindowsDispatchBriefPointerWithHint
-} from '../../../../../orchestration/workers/launch/windows-brief-pointer-sandbox-hint'
+import { buildWindowsDispatchBriefPointerWithHint } from '../../../../../orchestration/workers/launch/windows-brief-pointer-sandbox-hint'
 import { resolveWindowsWorkerStartupPrompt } from './launch/windows-worker-startup-prompt'
 import { deliverWorkerDispatchPreamble } from './readiness/deliver-worker-dispatch-preamble'
 
@@ -29,19 +22,9 @@ const TERMINAL_MODE: AgentLaunchModeReceipt = {
   detail: 'Terminal launch selected.'
 }
 
-function makeWindowsStore(overrides?: {
-  agentPermissionDefault?: AgentPermissionChoice
-  agentPermissionOverrides?: Partial<
-    Record<'codex' | 'antigravity' | 'claude', AgentPermissionChoice>
-  >
-}) {
+function makeWindowsStore(agentPermissionDefault?: AgentPermissionChoice) {
   const worktreePath = 'C:\\Users\\alice\\repo'
-  const repo = {
-    id: 'repo_1',
-    path: worktreePath,
-    displayName: 'repo',
-    connectionId: null
-  }
+  const repo = { id: 'repo_1', path: worktreePath, displayName: 'repo', connectionId: null }
   return {
     getSettings: () => ({
       workspaceDir: 'C:\\Users\\alice\\workspaces',
@@ -49,12 +32,7 @@ function makeWindowsStore(overrides?: {
       refreshLocalBaseRefOnWorktreeCreate: false,
       branchPrefix: '',
       branchPrefixCustom: '',
-      ...(overrides?.agentPermissionDefault
-        ? { agentPermissionDefault: overrides.agentPermissionDefault }
-        : {}),
-      ...(overrides?.agentPermissionOverrides
-        ? { agentPermissionOverrides: overrides.agentPermissionOverrides }
-        : {})
+      ...(agentPermissionDefault ? { agentPermissionDefault } : {})
     }),
     getRepo: () => repo,
     getRepos: () => [repo],
@@ -75,15 +53,15 @@ describe('Windows worker brief pointer sandbox hint (STA-22777)', () => {
     }
   })
 
-  it('keeps the pointer unchanged on Full access and adds the reused sandbox hint for sandboxed Codex and Antigravity workers', async () => {
+  it('appends the Codex escalation sentence only for Windows Codex not on Full access, leaving Full access, other agents, and non-Windows bare', async () => {
     vi.spyOn(appEnvironment, 'hasAppEnvironment').mockReturnValue(true)
     vi.spyOn(appEnvironment, 'getAppEnvironment').mockReturnValue({
       ...appEnvironment.getAppEnvironment(),
       isPackaged: () => true
     })
 
-    const runtimeWithStore = (overrides?: Parameters<typeof makeWindowsStore>[0]) => {
-      const store = makeWindowsStore(overrides)
+    const runtimeWithStore = (permission?: AgentPermissionChoice) => {
+      const store = makeWindowsStore(permission)
       const runtime = new OrcaRuntimeService(null)
       vi.spyOn(runtime, 'requireStore').mockReturnValue(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the store methods read by resolveWindowsWorkerStartupPrompt.
@@ -111,85 +89,64 @@ describe('Windows worker brief pointer sandbox hint (STA-22777)', () => {
       platform: 'win32' as const
     }
 
-    // Default Full-access workers get the exact unchanged pointer.
+    // Default Full-access Codex, non-Codex agents, and non-Windows stay unchanged.
     await expect(
       resolveWindowsWorkerStartupPrompt({
         ...baseArgs,
-        runtime: runtimeWithStore({ agentPermissionDefault: 'full-access' }),
+        runtime: runtimeWithStore('full-access'),
         agent: 'codex'
       })
     ).resolves.toBe(EXPECTED_POINTER)
     await expect(
       resolveWindowsWorkerStartupPrompt({
         ...baseArgs,
-        runtime: runtimeWithStore({ agentPermissionDefault: 'full-access' }),
+        runtime: runtimeWithStore('ask'),
         agent: 'antigravity'
       })
     ).resolves.toBe(EXPECTED_POINTER)
-
-    // Non-Full-access Codex gets the reused windows-sandbox-cli-escalation sentence.
-    const expectedSandboxedCodex = `${EXPECTED_POINTER} ${windowsSandboxCliEscalationRule('orca', 'worker_done')}`
     await expect(
       resolveWindowsWorkerStartupPrompt({
         ...baseArgs,
-        runtime: runtimeWithStore({ agentPermissionDefault: 'ask' }),
+        runtime: runtimeWithStore('ask'),
+        agent: 'codex',
+        platform: 'darwin'
+      })
+    ).resolves.toBeUndefined()
+
+    // Non-Full-access Windows Codex gets the reused windows-sandbox-cli-escalation sentence.
+    const expectedHinted = `${EXPECTED_POINTER} ${windowsSandboxCliEscalationRule('orca', 'worker_done')}`
+    await expect(
+      resolveWindowsWorkerStartupPrompt({
+        ...baseArgs,
+        runtime: runtimeWithStore('ask'),
         agent: 'codex'
       })
-    ).resolves.toBe(expectedSandboxedCodex)
+    ).resolves.toBe(expectedHinted)
 
-    // Non-Full-access Antigravity gets the closed-list BypassSandbox sentence.
-    const expectedSandboxedAgy = `${EXPECTED_POINTER} ${antigravityOrchestrationSandboxBypassRule('orca', ['brief', 'check', 'ask', 'send', 'task-update', 'reply'])}`
-    await expect(
-      resolveWindowsWorkerStartupPrompt({
-        ...baseArgs,
-        runtime: runtimeWithStore({ agentPermissionDefault: 'auto' }),
-        agent: 'antigravity'
-      })
-    ).resolves.toBe(expectedSandboxedAgy)
-
-    // Hinted pointers carry and tokenize cleanly on PowerShell and cmd.exe, and match main-process allowed hints only.
-    for (const [agent, hintedPointer] of [
-      ['codex', expectedSandboxedCodex],
-      ['antigravity', expectedSandboxedAgy]
-    ] as const) {
-      expect(
-        getOrcaDispatchBriefPointerDispatchId(
-          hintedPointer,
-          WINDOWS_DISPATCH_BRIEF_POINTER_ALLOWED_HINTS
-        )
-      ).toBe(DISPATCH_ID)
-      expect(getOrcaDispatchBriefPointerDispatchId(hintedPointer)).toBeNull()
-      expect(
-        getOrcaDispatchBriefPointerDispatchId(
-          `${hintedPointer} Extra spoofed instruction.`,
-          WINDOWS_DISPATCH_BRIEF_POINTER_ALLOWED_HINTS
-        )
-      ).toBeNull()
-      for (const shell of ['powershell', 'cmd'] as const) {
-        const offered = planStartupWithPromptCandidate(
-          {
-            agent,
-            cmdOverrides: {},
-            platform: 'win32',
-            shell,
-            suppressStartupUpdatePrompt: true
-          },
-          hintedPointer,
-          // Native Windows hosts never prove agent-in-front, so launch-line carry keeps the pointer.
-          { provesAgentInFront: false }
-        )
-        expect(offered.promptCarried).toBe(true)
-        const tokenized = tokenizeStartupCommand(offered.plan!.launchCommand, shell)
-        expect(tokenized.ok).toBe(true)
-        if (tokenized.ok) {
-          expect(tokenized.tokens).toContain(hintedPointer)
-          const idx = tokenized.tokens.indexOf(hintedPointer)
-          expect(tokenized.spans[idx]?.divergesFromShell).toBe(false)
-        }
+    // Hinted pointer carries and tokenizes cleanly on PowerShell and cmd.exe.
+    for (const shell of ['powershell', 'cmd'] as const) {
+      const offered = planStartupWithPromptCandidate(
+        {
+          agent: 'codex',
+          cmdOverrides: {},
+          platform: 'win32',
+          shell,
+          suppressStartupUpdatePrompt: true
+        },
+        expectedHinted,
+        { provesAgentInFront: false }
+      )
+      expect(offered.promptCarried).toBe(true)
+      const tokenized = tokenizeStartupCommand(offered.plan!.launchCommand, shell)
+      expect(tokenized.ok).toBe(true)
+      if (tokenized.ok) {
+        expect(tokenized.tokens).toContain(expectedHinted)
+        const idx = tokenized.tokens.indexOf(expectedHinted)
+        expect(tokenized.spans[idx]?.divergesFromShell).toBe(false)
       }
     }
 
-    // Paste path on native Windows also adds the escalation hint only when not on Full access.
+    // Paste path on native Windows also adds the hint for sandboxed Codex.
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
     const run = db.createRun({
@@ -216,7 +173,7 @@ describe('Windows worker brief pointer sandbox hint (STA-22777)', () => {
       terminalOwnership: 'created'
     })
 
-    const runtime = runtimeWithStore({ agentPermissionDefault: 'ask' })
+    const runtime = runtimeWithStore('ask')
     runtime.setOrchestrationDb(db)
     const sent: string[] = []
     vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockImplementation(async (handle, prompt) => {

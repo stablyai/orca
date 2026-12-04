@@ -145,7 +145,12 @@ export async function dispatchTaskToWorker(params: {
       turn: usesBriefPointer
         ? {
             purpose: 'dispatch-brief-pointer',
-            body: buildWindowsDispatchBriefPointerForTarget(dispatch.id, cliTarget, devMode),
+            body: buildWindowsDispatchBriefPointerForTarget(
+              dispatch.id,
+              cliTarget,
+              devMode,
+              runtime
+            ),
             operationId: dispatch.id
           }
         : { purpose: 'dispatch-preamble', body: preamble + gateContext, operationId: dispatch.id }
