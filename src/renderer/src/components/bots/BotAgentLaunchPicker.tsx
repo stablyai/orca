@@ -87,11 +87,12 @@ function useBotAgentPickerEntries(
   choices: readonly BotAgent[],
   setup: BotAgentSetup,
   carried: AgentChatPermissionMode | undefined,
-  withPermission: boolean
+  withPermission: boolean,
+  ownStatus: string | undefined
 ) {
   const t = useTranslate()
   const projections = useMemo(() => new WeakMap<AgentPickerEntry, Projection>(), [])
-  const entries = observed
+  const projected = observed
     .filter(
       (entry) => entry.surfaces.includes('chat') && choices.some((agent) => agent === entry.agent)
     )
@@ -99,13 +100,22 @@ function useBotAgentPickerEntries(
       const own = entry.agent === setup.agent
       // Another agent opens on its own defaults, keeping the bot's permission where it offers it.
       const permissionMode = permissionOn(entry.agent, own ? setup.permissionMode : carried)
-      const signature = JSON.stringify([own && setup.launch, permissionMode, withPermission])
+      // An agent whose chat installs it first already says so; any other reason is said instead.
+      const installFirst = entry.rows.some((row) => row.kind === 'chat' && row.setup)
+      const statusLabel = own && !installFirst ? ownStatus : undefined
+      const signature = JSON.stringify([
+        own && setup.launch,
+        permissionMode,
+        withPermission,
+        statusLabel
+      ])
       const previous = projections.get(entry)
       if (previous && previous.signature === signature) {
         return previous.entry
       }
-      const projected: AgentPickerEntry = {
+      const next: AgentPickerEntry = {
         ...entry,
+        ...(statusLabel ? { statusLabel } : {}),
         catalog: keptSetupCatalog(entry.agent, entry.catalog),
         surfaces: ['chat'],
         defaultSurface: 'chat',
@@ -121,7 +131,7 @@ function useBotAgentPickerEntries(
       }
       const projection: Projection = {
         signature,
-        entry: projected,
+        entry: next,
         draft: {
           agent: entry.agent,
           surface: 'chat',
@@ -133,9 +143,16 @@ function useBotAgentPickerEntries(
         }
       }
       projections.set(entry, projection)
-      projections.set(projected, projection)
-      return projected
+      projections.set(next, projection)
+      return next
     })
+  // The bot's own agent, when it can't run here, follows the agents that can.
+  const entries = ownStatus
+    ? [
+        ...projected.filter((entry) => entry.agent !== setup.agent),
+        ...projected.filter((entry) => entry.agent === setup.agent)
+      ]
+    : projected
   const draftForEntry = useCallback(
     (entry: AgentPickerEntry) => projections.get(entry)?.draft ?? agentPickerDraft(entry, 'chat'),
     [projections]
@@ -166,6 +183,7 @@ export function BotAgentLaunchPicker({
   disabled,
   inherit,
   keptPermission,
+  ownStatus,
   onChange
 }: {
   /** The host's agent menu (`useBotAgentMenu`). */
@@ -187,6 +205,9 @@ export function BotAgentLaunchPicker({
   /** A bot from a link: the owner's permission, which another agent opens with in place of the one
    *  shown (the shown one may be this agent's fallback for it). */
   keptPermission?: BotPermissionIntent
+  /** Why the agent in `value` can't run here as it is now: it follows the agents that can, and
+   *  search says why in place of an install label. */
+  ownStatus?: string
   /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one. */
   onChange: (setup: BotAgentSetup, permissionPicked?: boolean) => void
 }): React.JSX.Element {
@@ -210,7 +231,8 @@ export function BotAgentLaunchPicker({
     choices,
     value,
     carried,
-    withPermission
+    withPermission,
+    ownStatus
   )
   const { model: hintedModel, observeModel } = defaultModelHint ?? {}
   const openEntry = menuOpen ? entries.find((entry) => entry.agent === value.agent) : undefined

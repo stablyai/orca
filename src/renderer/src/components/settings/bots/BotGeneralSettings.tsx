@@ -40,6 +40,13 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
   const confirmAgentSwitch = useConfirmBotAgentSwitch()
+  // Why the bot's agent can't run here as it is now, said under the field and where search lists it.
+  const unavailable =
+    menu.unavailable === 'off'
+      ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
+      : menu.unavailable
+        ? chatUnavailableLabel(menu.unavailable, t)
+        : undefined
   // The permission has its own subpage; the picker sets the agent and what it runs on.
   const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
     if (agent === bot.agent) {
@@ -76,15 +83,14 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
           withPermission={false}
+          ownStatus={unavailable}
           onChange={(setup) => void setAgentSetup(setup)}
         />
-        {menu.unavailable ? (
+        {unavailable ? (
           // The picker still shows the bot's agent; this says why it can't run here as it is now.
           <p className="flex items-center gap-1.5 text-xs text-status-warning-text">
             <TriangleAlert aria-hidden className="size-3 shrink-0" />
-            {menu.unavailable === 'off'
-              ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
-              : chatUnavailableLabel(menu.unavailable, t)}
+            {unavailable}
           </p>
         ) : null}
       </div>

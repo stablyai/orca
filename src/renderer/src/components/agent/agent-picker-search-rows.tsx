@@ -90,21 +90,24 @@ export function AgentPickerSearchResults({
   const details = duplicateResultDetails(results)
   return (
     <>
-      {agents.map((candidate) => (
-        <CommandItem
-          key={`agent\u0000${candidate.agent}`}
-          value={`agent\u0000${candidate.agent}`}
-          selection="palette"
-          disabled={disabled}
-          onSelect={() => onPickAgent(candidate)}
-        >
-          <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
-          {candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
-            <span className="text-xs text-muted-foreground">{entrySetupLabel(candidate)}</span>
-          ) : null}
-        </CommandItem>
-      ))}
+      {agents.map((candidate) => {
+        const status =
+          candidate.statusLabel ??
+          (candidate.defaultSurface === 'chat' ? entrySetupLabel(candidate) : undefined)
+        return (
+          <CommandItem
+            key={`agent\u0000${candidate.agent}`}
+            value={`agent\u0000${candidate.agent}`}
+            selection="palette"
+            disabled={disabled}
+            onSelect={() => onPickAgent(candidate)}
+          >
+            <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
+            {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
+          </CommandItem>
+        )
+      })}
       {results.map((setup) => {
         const checked =
           setup.entry.agent === current?.agent &&
