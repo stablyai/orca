@@ -82,9 +82,7 @@ export const DISPATCH_CONTEXT_COLUMNS = [
   'creator_turn_source',
   'origin_ref',
   'for_message_id',
-  'chat_lineage',
-  'brief_fetched_at',
-  'brief_context'
+  'chat_lineage'
 ] as const satisfies readonly (keyof DispatchContextRow)[]
 
 export const WORKER_DISPATCH_COLUMNS = [
