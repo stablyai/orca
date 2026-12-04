@@ -23500,6 +23500,7 @@
       "markdownOpenFailed": "Markdown ファイルを開けませんでした。",
       "fileDuplicateFailed": "「{{name}}」を複製できませんでした。",
       "fileCreateFailed": "「{{name}}」を作成できませんでした。",
+      "undoCreateKeptContent": "作成後に内容が追加されたため、元に戻しても「{{name}}」は削除されませんでした。",
       "fileMoveFailed": "「{{name}}」を移動できませんでした。",
       "fileRenameFailed": "「{{name}}」の名前を変更できませんでした。",
       "worktreeCreateFailed": "ワークツリーを作成できませんでした。",
@@ -26037,6 +26038,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "アップデートはまだありません"
+    },
     "installOnQuit": {
       "title": "アップデートのインストール準備完了",
       "summary": "Orca を終了し、インストール後に再度開いてください。",

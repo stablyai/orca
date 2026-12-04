@@ -24549,6 +24549,7 @@
       "markdownOpenFailed": "Markdown-Datei konnte nicht geöffnet werden.",
       "fileDuplicateFailed": "„{{name}}“ konnte nicht dupliziert werden.",
       "fileCreateFailed": "„{{name}}“ konnte nicht erstellt werden.",
+      "undoCreateKeptContent": "„{{name}}“ wurde beim Rückgängigmachen beibehalten, weil nach dem Erstellen Inhalte hinzugefügt wurden.",
       "fileMoveFailed": "„{{name}}“ konnte nicht verschoben werden.",
       "fileRenameFailed": "„{{name}}“ konnte nicht umbenannt werden.",
       "dropTooManyPaths": "Die abgelegten Elemente enthalten zu viele Pfade.",
@@ -26313,6 +26314,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Noch kein Update verfügbar"
+    },
     "installOnQuit": {
       "title": "Update bereit zur Installation",
       "summary": "Orca beenden. Nach der Installation erneut öffnen.",

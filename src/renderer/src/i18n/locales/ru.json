@@ -25350,6 +25350,7 @@
       "markdownOpenFailed": "Не удалось открыть файл Markdown.",
       "fileDuplicateFailed": "Не удалось дублировать «{{name}}».",
       "fileCreateFailed": "Не удалось создать «{{name}}».",
+      "undoCreateKeptContent": "При отмене элемент «{{name}}» сохранён: после создания в него добавили содержимое.",
       "fileMoveFailed": "Не удалось переместить «{{name}}».",
       "fileRenameFailed": "Не удалось переименовать «{{name}}».",
       "worktreeCreateFailed": "Не удалось создать рабочее дерево.",
@@ -27209,6 +27210,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Обновление пока недоступно"
+    },
     "installOnQuit": {
       "title": "Обновление готово к установке",
       "summary": "Закройте Orca и откройте её снова после установки.",

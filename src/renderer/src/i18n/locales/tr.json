@@ -24600,6 +24600,7 @@
       "markdownOpenFailed": "Markdown dosyası açılamadı.",
       "fileDuplicateFailed": "“{{name}}” çoğaltılamadı.",
       "fileCreateFailed": "“{{name}}” oluşturulamadı.",
+      "undoCreateKeptContent": "“{{name}}” oluşturulduktan sonra içerik eklendiği için geri alma sırasında silinmedi.",
       "fileMoveFailed": "“{{name}}” taşınamadı.",
       "fileRenameFailed": "“{{name}}” yeniden adlandırılamadı.",
       "worktreeCreateFailed": "Worktree oluşturulamadı.",
@@ -26315,6 +26316,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Henüz güncelleme yok"
+    },
     "installOnQuit": {
       "title": "Güncelleme yüklenmeye hazır",
       "summary": "Orca'dan çıkın. Yüklemeden sonra yeniden açın.",
