@@ -51,14 +51,26 @@ export function readCodexAccountRateLimits(payload: unknown): CodexAccountRateLi
   if (!root) {
     return null
   }
-  const byLimitId = plainRecord(root.rateLimitsByLimitId)
-  const coreByLimitId = plainRecord(byLimitId?.codex)
+  const coreByLimitId = plainRecord(plainRecord(root.rateLimitsByLimitId)?.codex)
   if (isCoreCodexRateLimitBucket(coreByLimitId)) {
     return coreByLimitId
   }
   const direct = plainRecord(root.rateLimits)
   return isCoreCodexRateLimitBucket(direct) ? direct : null
 }
+
+const accountRateLimitsRevisions = new WeakMap<(...args: never[]) => void, string>()
+
+export function tagAccountRateLimitsRevision<T extends (...args: never[]) => void>(
+  reporter: T,
+  revision: string
+): T {
+  accountRateLimitsRevisions.set(reporter, revision)
+  return reporter
+}
+
+export const accountRateLimitsRevision = (reporter: ((...args: never[]) => void) | undefined) =>
+  reporter ? accountRateLimitsRevisions.get(reporter) : undefined
 
 export function codexAccountRateLimitNotifications<
   T extends {

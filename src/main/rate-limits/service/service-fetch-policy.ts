@@ -27,6 +27,7 @@ import type {
 } from '../../providers/accounts/provider-live-usage-accounts'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import { tagAccountRateLimitsRevision } from '../providers/codex/codex-rate-limit-window-classification'
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
@@ -44,7 +45,9 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     if (!launched?.account.accountId) {
       return undefined
     }
-    return (event) => {
+    const { accountId } = launched.account
+    const rev = launched.credentialRevision
+    const reporter = (event: T) => {
       if (
         !this.accountUsageDeltasEnabled() ||
         this.publicationStopped ||
@@ -52,14 +55,12 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       ) {
         return
       }
-      const current = this.resolveLiveUsageAccount(provider, home)
-      if (
-        current?.account.accountId === launched.account.accountId &&
-        current.credentialRevision === launched.credentialRevision
-      ) {
-        receive(event, current)
+      const cur = this.resolveLiveUsageAccount(provider, home)
+      if (cur?.account.accountId === accountId && cur.credentialRevision === rev) {
+        receive(event, cur)
       }
     }
+    return rev !== undefined ? tagAccountRateLimitsRevision(reporter, String(rev)) : reporter
   }
 
   bindClaudeRateLimits(
@@ -77,6 +78,17 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     return this.bindUsage<unknown>('codex', home, (event, slot) => {
       this.acceptLiveCodexRateLimits(event, slot, home)
     })
+  }
+
+  protected resolvedProviderCheckedAt(
+    provider: ActiveRateLimitProvider,
+    limits: ProviderRateLimits
+  ) {
+    return provider === 'claude'
+      ? this.lastClaudeCheckCompletedAt
+      : provider === 'codex'
+        ? this.lastCodexCheckCompletedAt
+        : limits.updatedAt
   }
 
   protected isClaudeOAuthUsageEnabled(): boolean {
@@ -204,10 +216,14 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
   protected hasOutgoingAccountUsage(provider: LiveUsageProvider, accountId: string): boolean {
     const reading = this.state[provider]
     const source = reading?.usageMetadata?.readingAccount
+    const existing = (
+      provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
+    ).get(accountId)
     return (
       !!reading &&
       hasUsageWindows(reading) &&
-      (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
+      (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId) &&
+      (!existing || existing.status !== 'ok' || reading.updatedAt > existing.updatedAt)
     )
   }
 

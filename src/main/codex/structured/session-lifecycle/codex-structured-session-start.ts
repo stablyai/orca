@@ -14,6 +14,7 @@ import type {
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { sessionCodexRateLimits } from '../../app-server/shared-servers/codex-shared-server-start'
 import {
   CodexBackgroundTaskTracker,
   codexChildWorkSink
@@ -218,13 +219,13 @@ export async function openCodexStructuredSession(
   )
   current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
-  const reportAccountRateLimits = keptRunning || rebuilt ? undefined : start.reportAccountRateLimits
+  const report = sessionCodexRateLimits(connection, start, keptRunning || rebuilt)
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
-    ...(reportAccountRateLimits ? { reportAccountRateLimits } : {}),
+    ...(report ? { reportAccountRateLimits: report } : {}),
     connection,
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,

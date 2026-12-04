@@ -1,8 +1,35 @@
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
-import type { CodexAppServerConnectionHandlers } from '../codex-app-server-connection-types'
+import type {
+  CodexAppServerConnection,
+  CodexAppServerConnectionHandlers
+} from '../codex-app-server-connection-types'
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
 import type { KeptProviderRelay } from '../../../provider-relay/app-provider-relays'
 import type { CodexSharedServer } from './codex-shared-server'
+
+const sharedLeaseAccountRateLimits = new WeakMap<
+  CodexAppServerConnection,
+  CodexAppServerConnectionHandlers['onAccountRateLimits'] | null
+>()
+
+export function recordCodexSharedLeaseAccountRateLimits(
+  connection: CodexAppServerConnection,
+  reporter: CodexAppServerConnectionHandlers['onAccountRateLimits']
+): void {
+  sharedLeaseAccountRateLimits.set(connection, reporter ?? null)
+}
+
+export function sessionCodexRateLimits(
+  connection: CodexAppServerConnection,
+  start: { reportAccountRateLimits?: CodexAppServerConnectionHandlers['onAccountRateLimits'] },
+  unverified: boolean
+): CodexAppServerConnectionHandlers['onAccountRateLimits'] {
+  if (unverified) {
+    return undefined
+  }
+  const shared = sharedLeaseAccountRateLimits.get(connection)
+  return shared !== undefined ? (shared ?? undefined) : start.reportAccountRateLimits
+}
 import { codexFrameThreadId } from './codex-shared-server-frames'
 import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
@@ -37,11 +64,10 @@ export const REBUILT_BY_RESUME: ReadonlySet<string> = new Set([
 export async function startCodexSharedServer(
   server: CodexSharedServer,
   connect: typeof spawnCodexAppServerConnection,
-  relayed: CodexSharedServerRelayed | undefined,
-  onAccountRateLimits?: CodexAppServerConnectionHandlers['onAccountRateLimits']
+  relayed: CodexSharedServerRelayed | undefined
 ): Promise<void> {
   const connection = await connect(server.spec.launch, {
-    ...(onAccountRateLimits && !relayed?.attach ? { onAccountRateLimits } : {}),
+    ...(server.rateLimits && !relayed?.attach ? { onAccountRateLimits: server.rateLimits } : {}),
     onNotification: (method, params) => {
       server.turns.observe(method, params)
       if (method === 'thread/closed' && !replayed(server)) {

@@ -17,13 +17,27 @@ import {
   readCodexErrorInfo,
   readCodexErrorMessage
 } from '../../app-server/codex-structured-thread-facts'
+import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
 
-const CODEX_NON_SUBSCRIPTION_ENV = [
-  'CODEX_API_KEY',
-  'OPENAI_API_KEY',
-  'OPENAI_BASE_URL',
-  'CHATGPT_BASE_URL'
-] as const
+const CODEX_NON_SUB_ENV = 'CODEX_API_KEY OPENAI_API_KEY OPENAI_BASE_URL CHATGPT_BASE_URL'.split(' ')
+const CODEX_BACKEND_OVERRIDE_KEY = /^(?:chatgpt_base_url|openai_base_url|model_providers?)$/
+
+function hasCustomBackendCodexArgs(args: readonly string[] | undefined): boolean {
+  return (args ?? []).some((arg, i, list) => {
+    if (arg === '-p' || arg === '--profile' || arg.startsWith('--profile=')) {
+      return true
+    }
+    const configValue =
+      arg === '-c' || arg === '--config'
+        ? (list[i + 1] ?? '')
+        : (/^(?:--config=|-c=?)(.+)$/.exec(arg)?.[1] ?? null)
+    if (configValue === null) {
+      return false
+    }
+    const topKey = parseTomlKeyPath(configValue)?.segments[0]?.toLowerCase()
+    return !topKey || CODEX_BACKEND_OVERRIDE_KEY.test(topKey)
+  })
+}
 
 /** Bind live usage only for local, stock, subscription-backed host Codex launches. */
 export function codexLaunchAccountRateLimits<T>(
@@ -31,6 +45,7 @@ export function codexLaunchAccountRateLimits<T>(
   launch: {
     codexHome: string | null
     customCommand?: boolean
+    args?: readonly string[]
     env?: Record<string, string>
     envToDelete?: readonly string[]
   },
@@ -46,7 +61,8 @@ export function codexLaunchAccountRateLimits<T>(
     env?.CODEX_HOME !== launch.codexHome ||
     launch.envToDelete?.includes('CODEX_HOME') ||
     launch.customCommand ||
-    CODEX_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())
+    hasCustomBackendCodexArgs(launch.args) ||
+    CODEX_NON_SUB_ENV.some((name) => env[name]?.trim())
   ) {
     return undefined
   }

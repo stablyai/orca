@@ -101,7 +101,13 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     this.updateState({
       ...this.state,
       codex: shouldApplyCodex
-        ? this.resolveCodexFetchApply(codex, previousState.codex, this.state.codex, codexStartedAt)
+        ? this.resolveCodexFetchApply(
+            codex,
+            previousState.codex,
+            this.state.codex,
+            codexStartedAt,
+            true
+          )
         : this.state.codex
     })
   }

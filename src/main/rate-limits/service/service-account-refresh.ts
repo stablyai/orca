@@ -183,6 +183,14 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.updateState({ ...this.state, zcode: this.pendingOrDisabledSnapshot('zcode') })
   }
 
+  private resetCodex(nextTarget: typeof this.codexFetchTarget): void {
+    this.codexFetchTarget = nextTarget
+    this.codexFetchGeneration += 1
+    this.lastCodexCheckCompletedAt = null
+    this.activeFailureStreakByProvider.codex = 0
+    this.providerUsageGate.clearSuspendedReading('codex')
+  }
+
   async refreshForCodexAccountChange(
     outgoingAccountId?: string | null,
     target?: CodexAccountSelectionTarget
@@ -197,11 +205,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     ) {
       this.inactiveCodexCache.set(outgoingAccountId, this.state.codex)
     }
-    this.codexFetchTarget = nextTarget
-    this.codexFetchGeneration += 1
-    this.activeFailureStreakByProvider.codex = 0
+    this.resetCodex(nextTarget)
     this.usageReadingAccounts.codex = undefined
-    this.providerUsageGate.clearSuspendedReading('codex')
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
     if (!this.isProviderUsageEnabled('codex')) {
@@ -221,13 +226,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
   ): Promise<RateLimitState> {
     const nextTarget = normalizeCodexAccountSelectionTarget(target)
     const targetChanged = !this.isSameCodexTarget(this.codexFetchTarget, nextTarget)
-    this.codexFetchTarget = nextTarget
-    this.codexFetchGeneration += 1
-    this.activeFailureStreakByProvider.codex = 0
+    this.resetCodex(nextTarget)
     if (targetChanged) {
       this.usageReadingAccounts.codex = undefined
     }
-    this.providerUsageGate.clearSuspendedReading('codex')
     if (!explicit && !this.isProviderUsageEnabled('codex')) {
       this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
       return this.getState()

@@ -50,26 +50,23 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   )
   readonly ready: Promise<void>
 
+  readonly rateLimits?: (params: unknown) => void
+
   constructor(
     readonly spec: CodexSharedServerSpec,
     private readonly onEnded: (server: CodexSharedServer) => void,
     connect: typeof spawnCodexAppServerConnection = spawnCodexAppServerConnection,
     readonly sweep?: CodexSharedServerProcessSweep,
-    /** Run under the terminal daemon (a kept one's relay and chats, when it is reattached). */
     readonly relayed?: CodexSharedServerRelayed,
-    onAccountRateLimits?: Parameters<typeof startCodexSharedServer>[3]
+    onAccountRateLimits?: (params: unknown) => void
   ) {
+    this.rateLimits = relayed?.attach ? undefined : onAccountRateLimits
     const opener = relayed
       ? spawnRelayedCodexAppServerConnection(
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
       : connect
-    this.ready = startCodexSharedServer(
-      this,
-      retiringHungCodexServers(opener),
-      relayed,
-      onAccountRateLimits
-    )
+    this.ready = startCodexSharedServer(this, retiringHungCodexServers(opener), relayed)
   }
 
   /** The transport, once connected (startCodexSharedServer sets it). */
@@ -129,10 +126,13 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     )
   }
 
-  trackTurnStart = (threadId: string, request: Promise<unknown>): void =>
+  trackTurnStart(threadId: string, request: Promise<unknown>): void {
     this.turns.trackStart(threadId, request)
-  noteTurnStarted = (threadId: string, turnId: string): void =>
+  }
+
+  noteTurnStarted(threadId: string, turnId: string): void {
     this.turns.noteStarted(threadId, turnId)
+  }
 
   /** Interrupts the chat's turns and waits for each to end, then stops its commands and
    *  unsubscribes the threads no later chat claimed. A turn that won't end keeps the chat on the
@@ -273,8 +273,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     return letGo
   }
 
-  threadReleased = (threadId: string): Promise<void> =>
-    this.releasingThreads.get(threadId) ?? Promise.resolve()
+  threadReleased(threadId: string): Promise<void> {
+    return this.releasingThreads.get(threadId) ?? Promise.resolve()
+  }
 
   /** A chat's work that its own cleanup couldn't stop or prove gone: with no other chat on the
    *  server, stop the server (its exit reaps the tree); else drain it so it ends with the last. */

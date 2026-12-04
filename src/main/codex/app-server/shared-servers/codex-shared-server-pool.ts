@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   spawnCodexAppServerConnection,
   type CodexAppServerLaunch
@@ -6,9 +7,11 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
+import { accountRateLimitsRevision } from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
 import { codexSharedServerSpec } from './codex-shared-server-key'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServer } from './codex-shared-server'
+import { recordCodexSharedLeaseAccountRateLimits } from './codex-shared-server-start'
 import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
 import { CodexSharedServerMemoryCeiling } from './codex-shared-server-memory-ceiling'
 import {
@@ -97,7 +100,12 @@ export class CodexSharedServerPool {
     options: CodexSharedServerOpenOptions
   ): Promise<CodexAppServerConnection> {
     const keepable = options.keepable !== false
-    const launchSpec = await codexSharedServerSpec(launch, options.skillRoots, options.codexVersion)
+    const rawSpec = await codexSharedServerSpec(launch, options.skillRoots, options.codexVersion)
+    const accountRev = accountRateLimitsRevision(handlers.onAccountRateLimits)
+    const revSuffix = accountRev
+      ? `-acct-${createHash('sha256').update(accountRev).digest('hex').slice(0, 16)}`
+      : ''
+    const launchSpec = revSuffix ? { ...rawSpec, key: `${rawSpec.key}${revSuffix}` } : rawSpec
     // A chat whose run ends with this app (a bot's) never shares a server that outlives it.
     const spec =
       keepable || !this.relaying ? launchSpec : { ...launchSpec, key: `${launchSpec.key}:app` }
@@ -140,6 +148,7 @@ export class CodexSharedServerPool {
       kept && run ? run.workload : null,
       keepable || kept !== null
     )
+    recordCodexSharedLeaseAccountRateLimits(lease, server.rateLimits)
     server.leases.add(lease)
     server.keep.endedChats.delete(options.sessionId)
     try {

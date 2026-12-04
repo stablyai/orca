@@ -35,6 +35,7 @@ type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
   private readonly codexFieldObservedAt = new WeakMap<ProviderRateLimits, CodexFieldObservedAt>()
+  protected lastCodexCheckCompletedAt: number | null = null
   protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
 
   ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
@@ -244,16 +245,18 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       now: Date.now(),
       dedupeMs: LIVE_CLAUDE_INGEST_DEDUPE_MS
     })
-    if (!merged) {
+    if (!merged || merged.rateLimits === null) {
+      if (merged && previous) {
+        this.codexFieldObservedAt.set(previous, merged.refreshObservedAt)
+      }
       return
     }
     if (cacheId === null) {
-      this.rememberUsageReadingAccount(
-        'codex',
+      const prov = this.getCodexProvenance(
         this.codexFetchTarget,
-        home,
-        this.getCodexProvenance(this.codexFetchTarget, slot.account.accountId ? home : null)
+        slot.account.accountId ? home : null
       )
+      this.rememberUsageReadingAccount('codex', this.codexFetchTarget, home, prov)
     }
     this.codexFieldObservedAt.set(merged.rateLimits, merged.fieldObservedAt)
     this.applyLiveUsage(merged.rateLimits, 'codex', cacheId)
@@ -263,11 +266,16 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     fresh: ProviderRateLimits,
     before: ProviderRateLimits | null,
     current: ProviderRateLimits | null,
-    startedAt: number
+    startedAt: number,
+    recordActiveCheck = false
   ): ProviderRateLimits {
+    if (recordActiveCheck) {
+      this.lastCodexCheckCompletedAt = fresh.updatedAt
+    }
     const merged = mergeCodexFetchAlongsideLive({
       fresh,
       before,
+      beforeObserved: before ? this.codexFieldObservedAt.get(before) : undefined,
       current,
       currentObserved: current ? this.codexFieldObservedAt.get(current) : undefined,
       startedAt,

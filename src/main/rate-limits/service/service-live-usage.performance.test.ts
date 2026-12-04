@@ -473,3 +473,270 @@ it.each([100, 1_000])(
     }
   }
 )
+
+it.each([100, 1_000])(
+  'performs zero additional locale reset formatting across %i duplicate or stale Codex live receipts',
+  (repeats) => {
+    vi.useFakeTimers()
+    const now = Date.parse('2026-06-02T12:00:00Z')
+    vi.setSystemTime(now)
+    const resetsAt = (now + 3_600_000) / 1_000
+    const service = new RateLimitService()
+    const toTime = vi.spyOn(Date.prototype, 'toLocaleTimeString')
+    const toDate = vi.spyOn(Date.prototype, 'toLocaleDateString')
+    try {
+      const settings: GlobalSettings = {
+        ...getDefaultSettings('/tmp/orca-codex-fmt-perf'),
+        experimentalAccountSwitching: true,
+        activeCodexManagedAccountId: 'acct-a',
+        activeCodexManagedAccountIdsByRuntime: { host: 'acct-a', wsl: {} },
+        codexManagedAccounts: [
+          {
+            id: 'acct-a',
+            email: 'a@example.test',
+            managedHomePath: '/tmp/orca-codex-fmt-perf/a',
+            managedHomeRuntime: 'host',
+            createdAt: now,
+            updatedAt: now,
+            lastAuthenticatedAt: now
+          }
+        ]
+      }
+      service.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => settings))
+      service.setAccountUsageDeltasEnabled(() => true)
+      service.setProviderUsagePolicyResolver(() => 'enabled')
+      const report = service.bindCodexRateLimits('/tmp/orca-codex-fmt-perf/a')
+      const frame = {
+        limitId: 'codex',
+        primary: { usedPercent: 45, windowDurationMins: 300, resetsAt },
+        secondary: { usedPercent: 20, windowDurationMins: 10080, resetsAt: resetsAt + 86_400 }
+      }
+      report?.(codexFrame(frame, now))
+      expect(toTime.mock.calls.length + toDate.mock.calls.length).toBe(2)
+
+      toTime.mockClear()
+      toDate.mockClear()
+      for (let i = 1; i <= repeats; i += 1) {
+        vi.setSystemTime(now + i * 10)
+        report?.(codexFrame(frame, now + i * 10))
+        report?.(
+          codexFrame(
+            {
+              limitId: 'codex',
+              primary: { usedPercent: 30, windowDurationMins: 300, resetsAt }
+            },
+            now - 1_000
+          )
+        )
+      }
+      expect(toTime).not.toHaveBeenCalled()
+      expect(toDate).not.toHaveBeenCalled()
+
+      // Genuine reset change still formats a fresh resetDescription.
+      report?.(
+        codexFrame(
+          {
+            limitId: 'codex',
+            primary: { usedPercent: 50, windowDurationMins: 300, resetsAt: resetsAt + 3_600 }
+          },
+          now + repeats * 10 + 100
+        )
+      )
+      expect(toTime.mock.calls.length + toDate.mock.calls.length).toBe(1)
+    } finally {
+      service.stop()
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
+  }
+)
+
+it('preserves verified non-live source on unchanged frames, fences older fetches after deduped confirmations, and protects newer inactive live readings during account switches', async () => {
+  vi.useFakeTimers()
+  const now = Date.parse('2026-06-02T12:00:00Z')
+  vi.setSystemTime(now)
+  const resetsAt = (now + 3_600_000) / 1_000
+  const resetsMs = resetsAt * 1_000
+  const service = new RateLimitService()
+  try {
+    let settings: GlobalSettings = {
+      ...getDefaultSettings('/tmp/orca-codex-merge-edge'),
+      experimentalAccountSwitching: true,
+      activeCodexManagedAccountId: 'acct-a',
+      activeCodexManagedAccountIdsByRuntime: { host: 'acct-a', wsl: {} },
+      codexManagedAccounts: [
+        {
+          id: 'acct-a',
+          email: 'a@example.test',
+          managedHomePath: '/tmp/orca-codex-merge-edge/a',
+          managedHomeRuntime: 'host',
+          createdAt: now,
+          updatedAt: now,
+          lastAuthenticatedAt: now
+        },
+        {
+          id: 'acct-b',
+          email: 'b@example.test',
+          managedHomePath: '/tmp/orca-codex-merge-edge/b',
+          managedHomeRuntime: 'host',
+          createdAt: now,
+          updatedAt: now,
+          lastAuthenticatedAt: now
+        }
+      ]
+    }
+    service.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => settings))
+    service.setAccountUsageDeltasEnabled(() => true)
+    service.setProviderUsagePolicyResolver(() => 'enabled')
+    service.setInactiveCodexAccountsResolver(() => [
+      { id: 'acct-a', resolveHome: () => ({ kind: 'skip' as const }) },
+      { id: 'acct-b', resolveHome: () => ({ kind: 'skip' as const }) }
+    ])
+    const reportA = service.bindCodexRateLimits('/tmp/orca-codex-merge-edge/a')
+
+    // 1. Deduped live confirmation at t2 fences an overlapping fetch started at t1 < t2 returning older 80%.
+    reportA?.(
+      codexFrame(
+        { limitId: 'codex', primary: { usedPercent: 100, windowDurationMins: 300, resetsAt } },
+        now
+      )
+    )
+    const before = service.usageReading('codex')
+    expect(before?.session?.usedPercent).toBe(100)
+    const fetchStartedAt = now + 1_000
+    vi.setSystemTime(now + 2_000)
+    // Duplicate confirmation within 10s dedupe window refreshes observedAt in place.
+    reportA?.(
+      codexFrame(
+        { limitId: 'codex', primary: { usedPercent: 100, windowDurationMins: 300, resetsAt } },
+        now + 2_000
+      )
+    )
+    expect(service.usageReading('codex')).toBe(before)
+    const { mergeCodexFetchAlongsideLive } =
+      await import('../providers/codex/codex-live-usage-merge')
+    const accountA = { accountId: 'acct-a', runtime: 'host' as const, wslDistro: null }
+    const resolved = mergeCodexFetchAlongsideLive({
+      fresh: {
+        provider: 'codex',
+        session: {
+          usedPercent: 80,
+          windowMinutes: 300,
+          resetsAt: resetsMs,
+          resetDescription: null
+        },
+        weekly: null,
+        updatedAt: now + 3_000,
+        error: null,
+        status: 'ok',
+        usageMetadata: { source: 'cli', readingAccount: accountA, attemptedAccount: accountA }
+      },
+      before,
+      beforeObserved: { session: now + 2_000 },
+      current: before,
+      currentObserved: { session: now + 2_000 },
+      startedAt: fetchStartedAt,
+      now: now + 3_000,
+      applyStalePolicy: (fresh) => fresh
+    })
+    expect(resolved.rateLimits.session?.usedPercent).toBe(100)
+
+    // 2. Unchanged live frame never downgrades a verified non-live 'cli' reading to 'live-session'.
+    const { mergeCodexLiveUsage } = await import('../providers/codex/codex-live-usage-merge')
+    const cliReading = {
+      provider: 'codex' as const,
+      session: { usedPercent: 20, windowMinutes: 300, resetsAt: resetsMs, resetDescription: null },
+      weekly: null,
+      updatedAt: now,
+      error: null,
+      status: 'ok' as const,
+      usageMetadata: { source: 'cli' as const, readingAccount: accountA }
+    }
+    const unchangedOnCli = mergeCodexLiveUsage({
+      event: codexFrame(
+        { limitId: 'codex', primary: { usedPercent: 20, windowDurationMins: 300, resetsAt } },
+        now + 5_000
+      ),
+      previous: cliReading,
+      previousObserved: { session: now },
+      account: accountA,
+      now: now + 5_000,
+      dedupeMs: 10_000
+    })
+    expect(unchangedOnCli).toEqual({
+      rateLimits: null,
+      refreshObservedAt: { session: now + 5_000 }
+    })
+
+    // 3. Cold-start fetch settle stamps fieldObservedAt at startedAt, and error-preserved windows keep their old timestamp.
+    const coldSettled = mergeCodexFetchAlongsideLive({
+      fresh: { ...cliReading, updatedAt: now + 4_000 },
+      before: null,
+      beforeObserved: undefined,
+      current: {
+        provider: 'codex',
+        session: null,
+        weekly: null,
+        updatedAt: 0,
+        error: null,
+        status: 'fetching'
+      },
+      currentObserved: undefined,
+      startedAt: now + 1_000,
+      now: now + 4_000,
+      applyStalePolicy: (fresh) => fresh
+    })
+    expect(coldSettled.fieldObservedAt?.session).toBe(now + 1_000)
+
+    const errorWrapped = {
+      ...cliReading,
+      status: 'error' as const,
+      error: 'transient',
+      updatedAt: now + 1_000
+    }
+    const partialOnError = mergeCodexLiveUsage({
+      event: codexFrame(
+        {
+          limitId: 'codex',
+          secondary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: resetsAt + 86_400 }
+        },
+        now + 60_000
+      ),
+      previous: errorWrapped,
+      previousObserved: undefined,
+      account: accountA,
+      now: now + 60_000,
+      dedupeMs: 10_000
+    })
+    expect(
+      partialOnError && partialOnError.rateLimits !== null ? partialOnError.fieldObservedAt : null
+    ).toEqual({
+      session: now + 1_000,
+      weekly: now + 60_000
+    })
+
+    // 4. Switch race: newer inactive live reading for outgoing acct-a is not overwritten by older active state.codex.
+    settings = {
+      ...settings,
+      activeCodexManagedAccountId: 'acct-b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'acct-b', wsl: {} }
+    }
+    vi.setSystemTime(now + 20_000)
+    reportA?.(
+      codexFrame(
+        { limitId: 'codex', primary: { usedPercent: 98, windowDurationMins: 300, resetsAt } },
+        now + 20_000
+      )
+    )
+    service.setProviderUsagePolicyResolver(() => 'disabled')
+    await service.refreshForCodexAccountChange('acct-a', { runtime: 'host', wslDistro: null })
+    const rowA = (await service.getState()).inactiveCodexAccounts.find(
+      (r) => r.accountId === 'acct-a'
+    )
+    expect(rowA?.rateLimits?.session?.usedPercent).toBe(98)
+  } finally {
+    service.stop()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  }
+})

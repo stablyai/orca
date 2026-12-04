@@ -40,11 +40,10 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         (nativeChatPreview
           ? this.providerUsageGate.getPolicy('claude', false, true) !== 'disabled'
           : this.isProviderUsageEnabled('claude')))
-    if (
-      !isEnabled() ||
-      this.inactiveClaudeFetchInFlight ||
-      (!request && Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS)
-    ) {
+    if (!isEnabled() || this.inactiveClaudeFetchInFlight) {
+      return
+    }
+    if (!request && Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
     this.pruneInactiveClaudeState()
@@ -145,15 +144,16 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   }
 
   async fetchInactiveCodexAccountsOnOpen(request?: SwitchBackupRead): Promise<void> {
-    if (
-      this.inactiveCodexFetchInFlight ||
-      (!request &&
-        (!this.isProviderUsageEnabled('codex') ||
-          Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS))
-    ) {
+    if (!request && !this.isProviderUsageEnabled('codex')) {
+      return
+    }
+    if (!request && Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
     this.pruneInactiveCodexState()
+    if (this.inactiveCodexFetchInFlight) {
+      return
+    }
     const roster = this.inactiveCodexAccountsResolver?.() ?? []
     const accounts = request
       ? pickSwitchBackups(

@@ -10,10 +10,11 @@ import {
 } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { readCodexAccountRateLimits } from './codex-rate-limit-window-classification'
-import { mapCodexRpcRateLimits, type RpcRateLimitsResponse } from './codex-rpc-rate-limit-mapper'
+import type { RpcRateLimitResetCredits } from './codex-reset-credit-client'
 import { hasKnownProvenanceChange } from '../../service/service-result-policy'
 import {
   buildCodexLiveReading,
+  hasNewerObservedField,
   isSameWindow,
   mergeCodexFields,
   stampReadingFields,
@@ -22,9 +23,33 @@ import {
 } from './codex-live-usage-fields'
 
 export type { CodexFieldObservedAt } from './codex-live-usage-fields'
+export type CodexLiveUsageMergeResult =
+  | { rateLimits: ProviderRateLimits; fieldObservedAt: CodexFieldObservedAt }
+  | { rateLimits: null; refreshObservedAt: CodexFieldObservedAt }
+  | null
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
+const isRec = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
+const tsVal = (v: unknown) =>
+  typeof v === 'number' || typeof v === 'string' || v === null ? v : undefined
+
+function readResetCredits(v: unknown): RpcRateLimitResetCredits | undefined {
+  if (!isRec(v)) {
+    return undefined
+  }
+  const num = (x: unknown) => (typeof x === 'number' ? x : undefined)
+  const entry = (e: Record<string, unknown>) => ({
+    status: typeof e.status === 'string' ? e.status : undefined,
+    expiresAt: tsVal(e.expiresAt),
+    grantedAt: tsVal(e.grantedAt)
+  })
+  return {
+    availableCount: num(v.availableCount),
+    totalEarnedCount: num(v.totalEarnedCount),
+    nextExpiresAt: v.nextExpiresAt === null ? null : num(v.nextExpiresAt),
+    credits: Array.isArray(v.credits) ? v.credits.filter(isRec).map(entry) : undefined
+  }
+}
 
 export function mergeCodexLiveUsage(input: {
   event: unknown
@@ -33,131 +58,106 @@ export function mergeCodexLiveUsage(input: {
   account: UsageReadingAccount
   now: number
   dedupeMs: number
-}): { rateLimits: ProviderRateLimits; fieldObservedAt: CodexFieldObservedAt } | null {
-  const { previous, previousObserved, account, now, dedupeMs } = input
-  const envelope = isRecord(input.event) && 'payload' in input.event ? input.event : null
-  const rawObs = envelope?.observedAt
-  const observedAt =
-    typeof rawObs === 'number' && Number.isFinite(rawObs) && rawObs > 0
-      ? Math.min(rawObs, now)
-      : now
-  const payload = envelope ? envelope.payload : input.event
+}): CodexLiveUsageMergeResult {
+  const { previous: prev, previousObserved: prevObs, account, now, dedupeMs } = input
+  const env = isRec(input.event) && 'payload' in input.event ? input.event : null
+  const rObs = env?.observedAt
+  const obsAt =
+    typeof rObs === 'number' && Number.isFinite(rObs) && rObs > 0 ? Math.min(rObs, now) : now
+  const payload = env ? env.payload : input.event
   const raw = readCodexAccountRateLimits(payload)
   if (!raw) {
     return null
   }
-  const wrapper: RpcRateLimitsResponse = {
-    rateLimits: raw,
-    ...(isRecord(payload) && isRecord(payload.rateLimitResetCredits)
-      ? { rateLimitResetCredits: payload.rateLimitResetCredits }
-      : {})
-  }
-  const merged = mergeCodexFields(
-    previous,
-    previousObserved,
-    mapCodexRpcRateLimits(wrapper),
-    observedAt,
-    now,
-    isRecord(raw.credits),
-    false
-  )
-  if ((!merged.session && !merged.weekly && !merged.monthly) || !merged.anyAccepted) {
+  const resetCredits = isRec(payload) ? readResetCredits(payload.rateLimitResetCredits) : undefined
+  const m = mergeCodexFields(prev, prevObs, { kind: 'live', raw, resetCredits }, obsAt, now)
+  if ((!m.session && !m.weekly && !m.monthly) || !m.anyAccepted) {
     return null
   }
   const unchanged =
-    previous?.status === 'ok' &&
-    isSameWindow(previous.session, merged.session) &&
-    isSameWindow(previous.weekly, merged.weekly) &&
-    isSameWindow(previous.monthly ?? null, merged.monthly) &&
-    isDeepStrictEqual(previous.extraUsage ?? null, merged.extraUsage ?? null) &&
-    usablePlan(previous.planType) === merged.planType &&
-    isDeepStrictEqual(previous.rateLimitResetCredits, merged.rateLimitResetCredits)
-  if (
-    unchanged &&
-    (merged.anyRejected ||
-      (previous?.usageMetadata?.source === 'live-session' && now - previous.updatedAt < dedupeMs))
-  ) {
-    return null
+    prev?.status === 'ok' &&
+    isSameWindow(prev.session, m.session) &&
+    isSameWindow(prev.weekly, m.weekly) &&
+    isSameWindow(prev.monthly ?? null, m.monthly) &&
+    isDeepStrictEqual(prev.extraUsage ?? null, m.extraUsage ?? null) &&
+    usablePlan(prev.planType) === m.planType &&
+    isDeepStrictEqual(prev.rateLimitResetCredits, m.rateLimitResetCredits)
+  if (unchanged) {
+    if (m.anyRejected) {
+      return null
+    }
+    if (prev?.usageMetadata?.source !== 'live-session' || now - prev.updatedAt < dedupeMs) {
+      return { rateLimits: null, refreshObservedAt: m.fieldObservedAt }
+    }
   }
-  const retryAtMs = previous?.usageMetadata?.retryAtMs
-  const rateLimits = withUsageReadingAccount(
-    buildCodexLiveReading(
-      merged,
-      Math.min(now, Math.max(previous?.updatedAt ?? 0, observedAt)),
-      undefined,
-      retryAtMs !== undefined ? { retryAtMs } : undefined
-    ),
-    account
-  )
-  return { rateLimits, fieldObservedAt: merged.fieldObservedAt }
+  const retryAtMs = prev?.usageMetadata?.retryAtMs
+  const updatedAt = Math.min(now, Math.max(prev?.updatedAt ?? 0, obsAt))
+  const meta = retryAtMs !== undefined ? { retryAtMs } : undefined
+  const reading = buildCodexLiveReading(m, updatedAt, undefined, meta)
+  const rateLimits = withUsageReadingAccount(reading, account)
+  return { rateLimits, fieldObservedAt: m.fieldObservedAt }
 }
 
 export function mergeCodexFetchAlongsideLive(input: {
   fresh: ProviderRateLimits
   before: ProviderRateLimits | null
+  beforeObserved: CodexFieldObservedAt | undefined
   current: ProviderRateLimits | null
   currentObserved: CodexFieldObservedAt | undefined
   startedAt: number
   now: number
-  applyStalePolicy: (
-    fresh: ProviderRateLimits,
-    prev: ProviderRateLimits | null
-  ) => ProviderRateLimits
+  applyStalePolicy: (f: ProviderRateLimits, p: ProviderRateLimits | null) => ProviderRateLimits
 }): { rateLimits: ProviderRateLimits; fieldObservedAt?: CodexFieldObservedAt } {
-  const { fresh, before, current, currentObserved, startedAt, now, applyStalePolicy } = input
-  const fetchedObservedAt = Math.min(startedAt, fresh.updatedAt || startedAt, now)
-  if (!current || current === before) {
-    const settled = applyStalePolicy(fresh, before)
-    return {
-      rateLimits: settled,
-      ...(settled.status === 'ok'
-        ? { fieldObservedAt: stampReadingFields(settled, fetchedObservedAt) }
-        : {})
+  const { fresh, before, beforeObserved, current: cur, startedAt, now } = input
+  const curObs = input.currentObserved
+  const obsAt = Math.min(startedAt, fresh.updatedAt || startedAt, now)
+  const settle = (p: ProviderRateLimits | null, pObs: CodexFieldObservedAt | undefined) => {
+    const s = input.applyStalePolicy(fresh, p)
+    if (s.status === 'ok') {
+      return { rateLimits: s, fieldObservedAt: stampReadingFields(s, obsAt) }
     }
+    if (s.status === 'error' && p && (s.session || s.weekly || s.monthly)) {
+      return { rateLimits: s, fieldObservedAt: pObs ?? stampReadingFields(p, p.updatedAt) }
+    }
+    return { rateLimits: s }
   }
-  const liveAccount = current.usageMetadata?.readingAccount
-  const fetchedAccount = fresh.usageMetadata?.readingAccount
+  const newer = hasNewerObservedField(curObs, obsAt)
+  if (!cur || (cur === before && !newer)) {
+    return settle(before, beforeObserved)
+  }
+  const liveAcct = cur.usageMetadata?.readingAccount
+  const freshAcct = fresh.usageMetadata?.readingAccount
   const sameSlot =
-    !hasKnownProvenanceChange(current, fresh) &&
-    (!liveAccount || !fetchedAccount || isSameUsageSlot(liveAccount, fetchedAccount))
-  if (
-    sameSlot &&
-    (fresh.status === 'unavailable' ||
-      isCodexUsageSignInRequired(fresh) ||
-      isCodexUsageUnavailable(fresh))
-  ) {
-    return { rateLimits: applyStalePolicy(fresh, before) }
+    !hasKnownProvenanceChange(cur, fresh) &&
+    (!liveAcct || !freshAcct || isSameUsageSlot(liveAcct, freshAcct))
+  const authOrUnavail =
+    fresh.status === 'unavailable' ||
+    isCodexUsageSignInRequired(fresh) ||
+    isCodexUsageUnavailable(fresh)
+  if (sameSlot && authOrUnavail) {
+    return settle(before, beforeObserved)
   }
-  if (!sameSlot || current.status !== 'ok' || current.usageMetadata?.source !== 'live-session') {
-    return { rateLimits: sameSlot ? applyStalePolicy(fresh, current) : current }
+  const live = cur.usageMetadata?.source === 'live-session'
+  if (!sameSlot || cur.status !== 'ok' || (!live && !newer)) {
+    return sameSlot ? settle(cur, curObs) : { rateLimits: cur, fieldObservedAt: curObs }
   }
   if (fresh.status !== 'ok') {
     const retryAtMs = fresh.usageMetadata?.retryAtMs
-    return {
-      rateLimits: retryAtMs
-        ? { ...current, usageMetadata: { ...current.usageMetadata, retryAtMs } }
-        : current,
-      fieldObservedAt: currentObserved
-    }
+    const next = retryAtMs ? { ...cur, usageMetadata: { ...cur.usageMetadata, retryAtMs } } : cur
+    return { rateLimits: next, fieldObservedAt: curObs }
   }
-  const merged = mergeCodexFields(
-    current,
-    currentObserved,
-    fresh,
-    fetchedObservedAt,
-    now,
-    fresh.extraUsage !== undefined,
-    true
-  )
-  const readingAccount =
-    current.usageMetadata?.readingAccount ?? fresh.usageMetadata?.readingAccount
+  const m = mergeCodexFields(cur, curObs, { kind: 'fetch', fresh }, obsAt, now)
+  const readingAccount = liveAcct ?? freshAcct
+  const forceLive = m.keptFromBase && cur.usageMetadata?.source === 'live-session'
+  const src = m.keptFromBase ? cur.usageMetadata?.source : fresh.usageMetadata?.source
+  const meta = {
+    ...fresh.usageMetadata,
+    ...(src ? { source: src, lastSuccessfulSource: src } : {}),
+    ...(readingAccount ? { readingAccount } : {})
+  }
+  const updatedAt = Math.min(now, Math.max(cur.updatedAt, obsAt))
   return {
-    rateLimits: buildCodexLiveReading(
-      merged,
-      Math.min(now, Math.max(current.updatedAt, fetchedObservedAt)),
-      fresh,
-      { ...fresh.usageMetadata, ...(readingAccount ? { readingAccount } : {}) }
-    ),
-    fieldObservedAt: merged.fieldObservedAt
+    rateLimits: buildCodexLiveReading(m, updatedAt, fresh, meta, forceLive),
+    fieldObservedAt: m.fieldObservedAt
   }
 }

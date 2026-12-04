@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FeatureWallWorkflowId } from '../../../../../shared/feature-education/explore/feature-wall-workflows'
 import type { AgentsStepId } from '../../../../../shared/feature-education/explore/agents-orchestration-steps'
 import type { WorkbenchStepId } from '../../../../../shared/feature-education/explore/workbench-steps'
@@ -69,7 +69,8 @@ export function useFeatureWallCompletion(
           !isNamingOnlyTextAgent(resolvedCommitMessageAgent)
         : false)
 
-  const [hasUsageAccount, setHasUsageAccount] = useState(false)
+  const [counts, setCounts] = useState({ claude: 0, codex: 0 })
+  const inFlightRef = useRef<Promise<{ claude: number; codex: number }> | null>(null)
   const persistedCompletion = usePersistedFeatureWallCompletion()
   const {
     visitedWorkflows,
@@ -90,25 +91,33 @@ export function useFeatureWallCompletion(
     markReviewStepCompleted
   } = persistedCompletion
 
-  const readUsageAccountState = useCallback(async (): Promise<boolean> => {
-    const [claude, codex] = await Promise.all([
-      window.api.claudeAccounts.list().catch(() => null),
-      window.api.codexAccounts.list().catch(() => null)
-    ])
-    return hasFeatureWallUsageTracking({
-      claudeManagedAccountCount: claude?.accounts.length ?? 0,
-      codexManagedAccountCount: codex?.accounts.length ?? 0,
-      claudeRateLimits: rateLimits.claude,
-      codexRateLimits: rateLimits.codex
-    })
-  }, [rateLimits.claude, rateLimits.codex])
+  const readCounts = useCallback(() => {
+    if (inFlightRef.current == null) {
+      inFlightRef.current = Promise.all([
+        window.api.claudeAccounts.list().catch(() => null),
+        window.api.codexAccounts.list().catch(() => null)
+      ])
+        .then(([c, x]) => ({ claude: c?.accounts.length ?? 0, codex: x?.accounts.length ?? 0 }))
+        .finally(() => {
+          inFlightRef.current = null
+        })
+    }
+    return inFlightRef.current
+  }, [])
 
   const refreshUsageAccountState = useCallback(async (): Promise<void> => {
-    const nextHasUsageAccount = await readUsageAccountState()
+    const n = await readCounts()
     if (mountedRef.current) {
-      setHasUsageAccount(nextHasUsageAccount)
+      setCounts((p) => (p.claude === n.claude && p.codex === n.codex ? p : n))
     }
-  }, [mountedRef, readUsageAccountState])
+  }, [mountedRef, readCounts])
+
+  const hasUsageAccount = hasFeatureWallUsageTracking({
+    claudeManagedAccountCount: counts.claude,
+    codexManagedAccountCount: counts.codex,
+    claudeRateLimits: rateLimits.claude,
+    codexRateLimits: rateLimits.codex
+  })
 
   const sessionDepth = useFeatureWallSessionDepth({
     isOpen,
@@ -134,21 +143,20 @@ export function useFeatureWallCompletion(
       return
     }
     let stale = false
-    const refresh = async (): Promise<void> => {
-      const nextHasUsageAccount = await readUsageAccountState()
-      if (stale) {
-        return
-      }
-      setHasUsageAccount(nextHasUsageAccount)
+    const refresh = () => {
+      void readCounts().then((n) => {
+        if (!stale) {
+          setCounts((p) => (p.claude === n.claude && p.codex === n.codex ? p : n))
+        }
+      })
     }
-    void refresh()
-    const onFocus = (): void => void refresh()
-    window.addEventListener('focus', onFocus)
+    refresh()
+    window.addEventListener('focus', refresh)
     return () => {
       stale = true
-      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('focus', refresh)
     }
-  }, [isOpen, readUsageAccountState])
+  }, [isOpen, settings?.claudeManagedAccounts, settings?.codexManagedAccounts, readCounts])
 
   const currentProgress = useMemo(
     () =>

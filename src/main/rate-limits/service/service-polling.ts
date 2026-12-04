@@ -95,12 +95,12 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       }))
   }
 
-  /** When a provider's reading was last checked; Claude counts its last completed check. */
+  /** When a provider's reading was last checked; Claude/Codex count completed polls. */
   protected providerCheckedAt(
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits
   ): number | null {
-    return provider === 'claude' ? this.lastClaudeCheckCompletedAt : limits.updatedAt
+    return this.resolvedProviderCheckedAt(provider, limits)
   }
 
   /** Whether a failing provider's backoff allows another automatic read now. */

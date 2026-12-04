@@ -11,6 +11,7 @@ import {
   type CodexAccountUsageRead,
   type RpcRateLimitsResponse
 } from '../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
+import { readCodexAccountRateLimits } from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
 import {
   runCodexProviderAppServer,
   type CodexProviderInvocationDeps
@@ -31,10 +32,12 @@ async function readUsage(
     throw new CodexUsageApiKeyAuthError()
   }
   const limits = await request('account/rateLimits/read', {}, { timeoutMs: USAGE_RPC_TIMEOUT_MS })
+  const core = readCodexAccountRateLimits(limits)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the existing mapper reads Codex's optional rate-limit response fields.
+  const response = (limits ?? {}) as RpcRateLimitsResponse
   return {
     account,
-    rateLimits: mapCodexRpcRateLimits((limits ?? {}) as RpcRateLimitsResponse),
+    rateLimits: mapCodexRpcRateLimits(core ? { ...response, rateLimits: core } : response),
     rawLimits: limits
   }
 }

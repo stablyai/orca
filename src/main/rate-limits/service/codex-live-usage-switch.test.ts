@@ -15,7 +15,14 @@ import { CODEX_JOURNAL_ADMITTED } from '../../codex/structured/journal/codex-str
 import { codexLaunchAccountRateLimits } from '../../codex/structured/catalog/codex-usage-limits'
 import { readCodexSessionAccountUsage } from '../../codex/structured/session-lifecycle/codex-session-account-usage'
 import type { CodexSession } from '../../codex/structured/session-lifecycle/codex-structured-session-state'
-import { codexAccountRateLimitNotifications } from '../providers/codex/codex-rate-limit-window-classification'
+import {
+  codexAccountRateLimitNotifications,
+  tagAccountRateLimitsRevision
+} from '../providers/codex/codex-rate-limit-window-classification'
+import {
+  recordCodexSharedLeaseAccountRateLimits,
+  sessionCodexRateLimits
+} from '../../codex/app-server/shared-servers/codex-shared-server-start'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import {
   chat,
@@ -327,6 +334,25 @@ it('gates Codex live launch binding against WSL, remote hosts, custom commands, 
       )
     ).toBeUndefined()
   }
+  for (const args of [
+    ['-c', 'chatgpt_base_url="https://custom.example/backend-api"', 'app-server'],
+    ['--config=model_provider=custom', 'app-server'],
+    ['-c', 'openai_base_url="https://proxy.example"', 'app-server'],
+    ['-p', 'custom-profile', 'app-server'],
+    ['--profile=work', 'app-server']
+  ]) {
+    expect(codexLaunchAccountRateLimits(baseInput, { ...baseLaunch, args }, bind)).toBeUndefined()
+  }
+  expect(
+    codexLaunchAccountRateLimits(
+      baseInput,
+      {
+        ...baseLaunch,
+        args: ['-c', 'model="gpt-5"', '-c', 'model_reasoning_effort="high"', 'app-server']
+      },
+      bind
+    )
+  ).toBeTypeOf('function')
 })
 
 it('publishes live account/rateLimits/read queries using read start time so mid-read frames win per field', async () => {
@@ -457,4 +483,83 @@ it('merges overlapping active Codex fetch by field and routes account/rateLimits
     service.stop()
     clock.mockRestore()
   }
+})
+
+it('does not let live Codex receipts suppress verified non-live polls and isolates shared servers across reauth and reattach', async () => {
+  // 1. Live Codex frame must not suppress requestUsageReading (lastCodexCheckCompletedAt stays null until a poll finishes).
+  const service = new RateLimitService()
+  const home = '/home/a/.codex'
+  const account = { accountId: 'acct-a', runtime: 'host' as const, wslDistro: null }
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
+  try {
+    service.setAccountUsageDeltasEnabled(() => true)
+    service.setProviderUsagePolicyResolver(() => 'enabled')
+    service.setLiveUsageAccountResolver(() => ({
+      account,
+      credentialRevision: 'rev-1',
+      selectedOnHost: true
+    }))
+    service.setCodexHomePathResolver(() => ({
+      kind: 'ready',
+      codexHomePath: home,
+      readingAccount: account
+    }))
+    const report = service.bindCodexRateLimits(home)
+    report?.({
+      payload: {
+        rateLimits: {
+          limitId: 'codex',
+          primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: RESET_SECS }
+        }
+      },
+      observedAt: NOW
+    })
+    expect(service.usageReading('codex')?.usageMetadata?.source).toBe('live-session')
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce({
+      provider: 'codex',
+      session: { usedPercent: 15, windowMinutes: 300, resetsAt: RESET_MS, resetDescription: null },
+      weekly: null,
+      updatedAt: NOW + 1_000,
+      error: null,
+      status: 'ok',
+      usageMetadata: { source: 'cli', readingAccount: account, attemptedAccount: account }
+    })
+    expect(service.requestUsageReading('codex', { notWithinMs: 600_000 })).toBe(true)
+    await vi.waitFor(() => {
+      expect(service.usageReading('codex')?.usageMetadata?.source).toBe('cli')
+    })
+    expect(service.requestUsageReading('codex', { notWithinMs: 600_000 })).toBe(false)
+  } finally {
+    service.stop()
+    clock.mockRestore()
+  }
+
+  // 2. Shared servers split on credential revision so reauth restores live pushes, and reattached servers suppress read reporting.
+  const { servers, pool } = fakeCodex()
+  const rev1Events: unknown[] = []
+  const rev2Events: unknown[] = []
+  const r1 = tagAccountRateLimitsRevision((p: unknown) => rev1Events.push(p), 'rev-1')
+  const r2 = tagAccountRateLimitsRevision((p: unknown) => rev2Events.push(p), 'rev-2')
+  const conn1 = await pool.open(
+    sharedLaunch('/home/a/.codex'),
+    { ...chat().handlers, onAccountRateLimits: r1 },
+    { sessionId: 'chat-rev1', skillRoots: [], codexVersion: '0.155.0' }
+  )
+  const conn2 = await pool.open(
+    sharedLaunch('/home/a/.codex'),
+    { ...chat().handlers, onAccountRateLimits: r2 },
+    { sessionId: 'chat-rev2', skillRoots: [], codexVersion: '0.155.0' }
+  )
+  expect(servers).toHaveLength(2)
+  servers[1]!.handlers.onAccountRateLimits?.({
+    rateLimits: { limitId: 'codex', primary: { usedPercent: 12, windowDurationMins: 300 } }
+  })
+  expect(rev1Events).toHaveLength(0)
+  expect(rev2Events).toHaveLength(1)
+  expect(sessionCodexRateLimits(conn1, { reportAccountRateLimits: r2 }, false)).toBe(r1)
+  expect(sessionCodexRateLimits(conn2, { reportAccountRateLimits: r1 }, false)).toBe(r2)
+
+  // Reattached/unbound shared lease yields undefined even for a brand-new chat joining it.
+  recordCodexSharedLeaseAccountRateLimits(conn1, undefined)
+  expect(sessionCodexRateLimits(conn1, { reportAccountRateLimits: r2 }, false)).toBeUndefined()
 })
