@@ -21,18 +21,31 @@ import { snapshotCodexRuntimeSettingsBaseline } from './config-settings-promotio
 const hooks = vi.hoisted(
   (): {
     onOpen: ((path: string) => void) | undefined
+    onClosePath: ((path: string) => void) | undefined
     onWrite: ((path: string) => void) | undefined
-  } => ({ onOpen: undefined, onWrite: undefined })
+  } => ({ onOpen: undefined, onClosePath: undefined, onWrite: undefined })
 )
 
 vi.mock('electron', () => ({ app: {} }))
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
+  const openPaths = new Map<number, string>()
   return {
     ...actual,
     openSync(...args: Parameters<typeof actual.openSync>) {
-      hooks.onOpen?.(String(args[0]))
-      return actual.openSync(...args)
+      const targetPath = String(args[0])
+      hooks.onOpen?.(targetPath)
+      const fd = actual.openSync(...args)
+      openPaths.set(fd, targetPath)
+      return fd
+    },
+    closeSync(...args: Parameters<typeof actual.closeSync>) {
+      const targetPath = openPaths.get(args[0])
+      openPaths.delete(args[0])
+      actual.closeSync(...args)
+      if (targetPath !== undefined) {
+        hooks.onClosePath?.(targetPath)
+      }
     },
     writeFileSync(...args: Parameters<typeof actual.writeFileSync>) {
       hooks.onWrite?.(String(args[0]))
@@ -45,6 +58,7 @@ const realFs = await vi.importActual<typeof NodeFs>('node:fs')
 
 afterEach(() => {
   hooks.onOpen = undefined
+  hooks.onClosePath = undefined
   hooks.onWrite = undefined
 })
 
@@ -139,13 +153,19 @@ it('snapshots the published mirror bytes instead of swallowing a concurrent save
     realFs.writeFileSync(runtimeConfig, 'model = "v1"\n')
     realFs.writeFileSync(systemConfig, 'model = "v1"\n')
     expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+    // Converge runtime-owned sections (e.g. daemon socket guard on long temp paths) so the next mirror skips rewrite.
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
 
     const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
-    hooks.onWrite = (path) => {
-      if (path.startsWith(`${baselinePath}.`)) {
-        hooks.onWrite = undefined
-        // A concurrent runtime save lands after mirror finished and right before baseline write.
-        realFs.writeFileSync(runtimeConfig, 'model = "v2-after-mirror"\n')
+    let runtimeCloses = 0
+    hooks.onClosePath = (path) => {
+      if (path === runtimeConfig) {
+        runtimeCloses += 1
+        // 1st close is promotion's read; 2nd close is mirror's read, right before baseline snapshot runs.
+        if (runtimeCloses === 2) {
+          hooks.onClosePath = undefined
+          realFs.writeFileSync(runtimeConfig, 'model = "v2-after-mirror"\n')
+        }
       }
     }
 
@@ -224,6 +244,47 @@ it('seeds a fresh legacy shared mirror without reading an unreadable baseline', 
 
     syncSystemConfigIntoLegacySharedCodexHome({ runtimeHomePath, systemHomePath })
     expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "fresh-legacy"')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('retries promotion when a newer runtime edit lands before canonical publish', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-promotion-newer-runtime-')))
+  try {
+    const runtimeHomePath = join(root, 'managed')
+    const systemHomePath = join(root, 'system')
+    const runtimeConfig = join(runtimeHomePath, 'config.toml')
+    const systemConfig = join(systemHomePath, 'config.toml')
+    const homes = { runtimeHomePath, systemHomePath, guestHome: true }
+    mkdirSync(runtimeHomePath)
+    mkdirSync(systemHomePath)
+    realFs.writeFileSync(runtimeConfig, 'model = "A"\n')
+    realFs.writeFileSync(systemConfig, 'model = "A"\n')
+    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+    const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
+    realFs.writeFileSync(runtimeConfig, 'model = "B"\n')
+
+    hooks.onOpen = (path) => {
+      if (path === systemConfig) {
+        // Fires after promotion read runtime "B" and before it collects/publishes scalar changes.
+        hooks.onOpen = undefined
+        realFs.writeFileSync(runtimeConfig, 'model = "C"\n')
+      }
+    }
+
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(systemConfig, 'utf-8')).toContain('model = "C"')
+    expect(readFileSync(systemConfig, 'utf-8')).not.toContain('model = "B"')
+    expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "C"')
+    expect(JSON.parse(readFileSync(baselinePath, 'utf-8'))).toMatchObject({
+      settings: { model: '"C"' }
+    })
+
+    // A follow-up pass must keep "C" instead of overwriting it with a stranded "B".
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(systemConfig, 'utf-8')).toContain('model = "C"')
+    expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "C"')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

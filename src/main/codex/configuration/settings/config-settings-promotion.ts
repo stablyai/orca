@@ -296,14 +296,16 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     return plan
   }
   // Promotion never rotated the user's config.toml.bak; keep it that way.
-  // Defense in depth: never publish over \\wsl$, even if ~/.codex became a link into a distro
-  // after the check above; the retry then finds the link and pauses the sync.
+  // Defense in depth: abort publish if ~/.codex retargeted or runtime changed since this pass read it.
   const isWriteTargetCurrent = (): boolean => {
     const current = resolveHostSource()
-    return (
+    const sameTarget =
       !current.guest &&
       'path' in current.writeTarget &&
       current.writeTarget.path === writeTarget.path
+    const currentRuntime = sameTarget ? observeAgentStateFile(runtimeTomlPath) : null
+    return (
+      currentRuntime?.kind === 'present' && currentRuntime.value === runtimeTomlObservation.value
     )
   }
   if (
