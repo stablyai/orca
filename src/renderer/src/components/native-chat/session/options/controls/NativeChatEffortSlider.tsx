@@ -12,6 +12,8 @@ type NativeChatEffortSliderProps = {
   ariaLabel: string
   /** Shown as the level when there are no stops. */
   emptyReason?: string
+  /** The level column fits the widest of these, so the track starts at one place for every agent and level. */
+  labelSizers: readonly string[]
   /** Announced when the value is not one of the stops (unknown yet, or set elsewhere). */
   unsetLabel?: string
   disabled?: boolean
@@ -46,6 +48,7 @@ export function NativeChatEffortSlider({
   onValueChange,
   ariaLabel,
   emptyReason,
+  labelSizers,
   unsetLabel,
   disabled,
   dimmed,
@@ -102,16 +105,22 @@ export function NativeChatEffortSlider({
   }
 
   return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-2.5', className)}>
-      <span
-        aria-hidden
-        className={cn(
-          'w-12 shrink-0 truncate text-xs font-medium transition-opacity duration-180 ease-out motion-reduce:transition-none',
-          off ? 'text-muted-foreground' : 'text-foreground',
-          dimmed && !off && 'opacity-50'
-        )}
-      >
-        {current?.label ?? '—'}
+    <div className={cn('flex min-w-0 flex-1 items-center gap-1.5', className)}>
+      <span aria-hidden className="relative grid shrink-0 text-xs font-medium">
+        {labelSizers.map((label, sizer) => (
+          <span key={sizer} className="invisible col-start-1 row-start-1 whitespace-nowrap">
+            {label}
+          </span>
+        ))}
+        <span
+          className={cn(
+            'absolute inset-0 truncate transition-opacity duration-180 ease-out motion-reduce:transition-none',
+            off ? 'text-muted-foreground' : 'text-foreground',
+            dimmed && !off && 'opacity-50'
+          )}
+        >
+          {current?.label ?? '—'}
+        </span>
       </span>
       <div
         ref={track}

@@ -46,28 +46,55 @@ const SHAPES: SessionOptionDescriptor[][] = [
   []
 ]
 
-it('reserves the same Fast and Ultracode width beside the track in every footer', () => {
-  for (const options of SHAPES) {
-    const { container } = render(
-      <NativeChatSessionOptionRows
-        options={options}
-        shownReason={null}
-        pendingIds={new Set()}
-        divided={false}
-        layout="inline"
-        onSet={() => {}}
-        onAction={() => {}}
-      />
-    )
-    const chips = container.querySelector<HTMLElement>('.grid.shrink-0')!
-    // The track is the region's only neighbour, so its length depends on nothing the agent offers.
-    expect(chips.parentElement!.children).toHaveLength(2)
-    expect(chips.previousElementSibling!.contains(screen.getByRole('slider'))).toBe(true)
-    const sizer = chips.firstElementChild!
-    expect(sizer.textContent).toBe('FastUltracode')
-    expect([...sizer.children].every((child) => child.classList.contains('invisible'))).toBe(true)
-    cleanup()
+it('puts effort, Ultracode and speed on one row whose track and label column match for every agent', () => {
+  const sizers = new Set<string>()
+  for (const layout of ['inline', 'menu'] as const) {
+    for (const options of SHAPES) {
+      const { container } = render(
+        <NativeChatSessionOptionRows
+          options={options}
+          shownReason={null}
+          pendingIds={new Set()}
+          divided={false}
+          layout={layout}
+          onSet={() => {}}
+          onAction={() => {}}
+        />
+      )
+      if (layout === 'menu' && options.length === 0) {
+        cleanup()
+        continue
+      }
+      const chips = container.querySelector<HTMLElement>('[data-effort-chips]')!
+      // The track is the region's only neighbour, so its length depends on nothing the agent offers.
+      expect(chips.parentElement!.children).toHaveLength(2)
+      const slider = screen.getByRole('slider')
+      expect(chips.previousElementSibling!.contains(slider)).toBe(true)
+      const [sizer, shown] = chips.children
+      expect(sizer.textContent).toBe('FastUltracode')
+      expect([...sizer.children].every((child) => child.classList.contains('invisible'))).toBe(true)
+      // Speed is a chip after Ultracode, never a row of its own.
+      const speed = options.find((option) => option.id !== 'effort')
+      if (speed) {
+        const last = shown.lastElementChild!.querySelector('[data-option-id]')
+        expect(last?.getAttribute('data-option-id')).toBe(speed.id)
+      }
+      if (options[0] === SHAPES[0][0]) {
+        expect(shown.firstElementChild!.textContent).toBe('Ultracode')
+      }
+      const row = chips.parentElement!
+      expect(
+        [...container.querySelectorAll('[data-option-id]')].every((node) => row.contains(node))
+      ).toBe(true)
+      sizers.add(
+        [...slider.previousElementSibling!.querySelectorAll('.invisible')]
+          .map((node) => node.textContent)
+          .join('|')
+      )
+      cleanup()
+    }
   }
+  expect(sizers.size).toBe(1)
 })
 
 it("shows no chosen effort on a launch draft's Default stop, and an unreported live one as unset", () => {
