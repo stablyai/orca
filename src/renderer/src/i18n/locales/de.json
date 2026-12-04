@@ -22302,7 +22302,9 @@
         "couldNotSend": "Senden fehlgeschlagen",
         "retry": "Wiederholen",
         "showLessRows": "Weniger anzeigen",
-        "moreRows": "+{{value0}} weitere"
+        "moreRows": "+{{value0}} weitere",
+        "tooLongToSave": "Zu lang zum Speichern. Den Text kürzen.",
+        "tooLongToSaveQuoted": "Zu lang zum Speichern. Den Text kürzen oder das Zitat entfernen."
       },
       "thought": "Gedanke",
       "thoughtForDuration": "{{duration}} nachgedacht",
@@ -23220,6 +23222,20 @@
           "session": "Sitzung"
         },
         "stillFailing": "Nach dem erneuten Verbinden weiterhin fehlerhaft."
+      },
+      "reply": {
+        "action": "Antworten",
+        "showOriginal": "Ursprüngliche Nachricht anzeigen",
+        "originalUnavailable": "Nachricht nicht verfügbar",
+        "cancel": "Antwort abbrechen",
+        "replyingToLabel": "Antwort an {{name}}",
+        "replyingToName": "Antwort an <name>{{name}}</name>",
+        "repliedTo": "Antwort an {{name}}",
+        "repliedToYou": "Antwort auf deine Nachricht",
+        "agentFallback": "Agent",
+        "cancelled": "Antwort abgebrochen",
+        "replyingToYouLabel": "Antwort auf deine Nachricht",
+        "replyingToYouName": "Antwort auf <name>deine Nachricht</name>"
       }
     },
     "tab": {

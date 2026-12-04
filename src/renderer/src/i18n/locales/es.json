@@ -21519,7 +21519,9 @@
         "couldNotSend": "No se pudo enviar",
         "retry": "Reintentar",
         "showLessRows": "Mostrar menos",
-        "moreRows": "+{{value0}} más"
+        "moreRows": "+{{value0}} más",
+        "tooLongToSave": "Demasiado largo para guardar. Acórtalo.",
+        "tooLongToSaveQuoted": "Demasiado largo para guardar. Acórtalo o quita la cita."
       },
       "thought": "Pensó",
       "thoughtForDuration": "Pensó durante {{duration}}",
@@ -22714,6 +22716,20 @@
           "session": "Sesión"
         },
         "stillFailing": "Sigue fallando tras reconectar."
+      },
+      "reply": {
+        "action": "Responder",
+        "showOriginal": "Mostrar el mensaje original",
+        "originalUnavailable": "Mensaje no disponible",
+        "cancel": "Cancelar respuesta",
+        "replyingToLabel": "Respondiendo a {{name}}",
+        "replyingToName": "Respondiendo a <name>{{name}}</name>",
+        "repliedTo": "Respuesta a {{name}}",
+        "repliedToYou": "Respuesta a tu mensaje",
+        "agentFallback": "Agente",
+        "cancelled": "Respuesta cancelada",
+        "replyingToYouLabel": "Respondiendo a tu mensaje",
+        "replyingToYouName": "Respondiendo a <name>tu mensaje</name>"
       }
     },
     "tab": {
