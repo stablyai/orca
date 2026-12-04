@@ -11,7 +11,7 @@ export function createStatusBarVisibilityActions(
   'statusBarItems' | 'toggleStatusBarItem' | 'statusBarMenuOnlyUsage' | 'setStatusBarUsageDisplay'
 > {
   function setStatusBarItem(item: StatusBarItem, enabled: boolean, menuOnly?: boolean): void {
-    const { statusBarItems, statusBarMenuOnlyUsage } = get()
+    const { statusBarItems = DEFAULT_STATUS_BAR_ITEMS, statusBarMenuOnlyUsage } = get()
     const wasEnabled = statusBarItems.includes(item)
     const updates: Partial<Pick<UISlice, 'statusBarItems' | 'statusBarMenuOnlyUsage'>> = {}
     if (enabled !== wasEnabled) {
@@ -32,22 +32,27 @@ export function createStatusBarVisibilityActions(
       return
     }
     set(updates)
-    const persisted = window.api.ui.set(updates).catch(console.error)
-    if (item === 'antigravity' && enabled !== wasEnabled) {
-      // Target the hosts focused at click time; the remote sync code loads on first toggle.
-      const clicked = get()
-      void import('./remote-antigravity-usage-toggle-sync')
-        .then(({ scheduleRemoteAntigravityUsageToggleSync }) =>
-          scheduleRemoteAntigravityUsageToggleSync(get, persisted, enabled, clicked)
-        )
+    if (updates.statusBarItems !== undefined) {
+      const persisted = window.api.ui
+        .set({ statusBarItems: updates.statusBarItems })
         .catch(console.error)
+      if (item === 'antigravity') {
+        // Target the hosts focused at click time; the remote sync code loads on first toggle.
+        const clicked = get()
+        void import('./remote-antigravity-usage-toggle-sync')
+          .then(({ scheduleRemoteAntigravityUsageToggleSync }) =>
+            scheduleRemoteAntigravityUsageToggleSync(get, persisted, enabled, clicked)
+          )
+          .catch(console.error)
+      }
     }
   }
 
   return {
     statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS],
     toggleStatusBarItem: (item) => {
-      setStatusBarItem(item, !get().statusBarItems.includes(item))
+      const current = get().statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS
+      setStatusBarItem(item, !current.includes(item))
     },
     statusBarMenuOnlyUsage: [],
     setStatusBarUsageDisplay: (item, display) => {

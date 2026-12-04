@@ -7,7 +7,10 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
-import { buildUsageFormatValues, renderUsageFormatTemplate } from '../../status-bar/usage/usage-format-template'
+import {
+  buildUsageFormatValues,
+  renderUsageFormatTemplate
+} from '../../status-bar/usage/usage-format-template'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 

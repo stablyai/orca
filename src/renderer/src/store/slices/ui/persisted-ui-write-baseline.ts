@@ -14,6 +14,7 @@ export type PersistedUIWriteBaseline = {
   activityBarOrder: string[]
   activityBarBotOrder: string[]
   activityBarHidden: string[]
+  statusBarMenuOnlyUsage: NonNullable<PersistedUIState['statusBarMenuOnlyUsage']>
   activityBarPosition: ActivityBarPosition
   markdownTocPanelWidth: number
   combinedDiffFileTreeWidth: number
@@ -52,6 +53,7 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   activityBarOrder: true,
   activityBarBotOrder: true,
   activityBarHidden: true,
+  statusBarMenuOnlyUsage: true,
   markdownTocPanelWidth: true,
   combinedDiffFileTreeWidth: true,
   groupBy: true,
@@ -160,7 +162,8 @@ function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: u
     field === 'filterRepoIds' ||
     field === 'activityBarOrder' ||
     field === 'activityBarBotOrder' ||
-    field === 'activityBarHidden'
+    field === 'activityBarHidden' ||
+    field === 'statusBarMenuOnlyUsage'
   ) {
     return stringArrayEqual(a as readonly string[], b as readonly string[])
   }

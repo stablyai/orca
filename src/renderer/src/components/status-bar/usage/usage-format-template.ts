@@ -15,7 +15,7 @@ import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/d
 import { formatCompactResetDuration } from './rate-limit-window-localized-label'
 import { formatPlanLabel } from './usage-roster-formatting'
 
-type UsageFormatValues = Record<string, string>
+export type UsageFormatValues = Record<string, string>
 
 const PLACEHOLDER_RE = /\{([a-zA-Z0-9_.]+)\}/g
 // Why: one level of brackets only — nested optional groups aren't worth the parsing cost for a footer string.
@@ -30,10 +30,7 @@ function substitute(text: string, values: UsageFormatValues): string {
 
 /** Renders `{key}` placeholders; `[...]` groups vanish when any known placeholder inside is empty.
  *  Whitespace is the author's: nothing is collapsed or trimmed, so render it with `whitespace-pre`. */
-export function renderUsageFormatTemplate(
-  template: string,
-  values: UsageFormatValues
-): string {
+export function renderUsageFormatTemplate(template: string, values: UsageFormatValues): string {
   const withGroups = template.replace(OPTIONAL_GROUP_RE, (match, inner: string) => {
     const keys = [...inner.matchAll(PLACEHOLDER_RE)].map((m) => m[1])
     if (keys.length === 0) {
