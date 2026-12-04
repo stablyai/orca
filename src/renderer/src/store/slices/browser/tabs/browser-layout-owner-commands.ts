@@ -5,6 +5,7 @@ import {
   type WindowLayoutCommand
 } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { isLayoutOpenAbsenceRefusal } from '../../../../../../shared/workspace-layout/commands/workspace-layout-open-refusal'
 import type { BrowserSliceGet } from '../browser-slice-contract'
 
 type BrowserLayoutCommand = Extract<
@@ -44,10 +45,12 @@ export function sendBrowserLayoutCommand(
         settle(browserTabId)
       }
     },
-    // A failed call may hide a change main applied; only main's own refusal says it did not.
-    refused: (code) => settle(null, code === 'call_failed')
+    // A failed call may hide a change main applied, and `page_exists` says main holds the page
+    // elsewhere: only a refusal that shows no tab holds the id says none comes.
+    refused: (code) => settle(null, isLayoutOpenAbsenceRefusal(code) ? 'absent' : 'unconfirmed')
   })
   if (!sent) {
+    // Main was not asked, so this says nothing of what it holds: the caller writes it here.
     settle(null)
   }
   return sent

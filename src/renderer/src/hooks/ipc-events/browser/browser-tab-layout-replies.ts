@@ -13,7 +13,8 @@ const REFUSED_CODE = 'browser_tab_not_found'
 /**
  * Answers a browser create once main's layout holds the tab (or page) asked for, so the frame
  * main's reply names already shows it; a refused open answers an error and starts nothing. A
- * failed call to main answers a distinct error: main may still have opened the tab.
+ * failed call to main, or a refusal saying main already holds the id, answers a distinct error:
+ * main may still show a tab under it.
  */
 export function replyOnceInLayout(requestId: string, pendingId: string, browserPageId: string) {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {

@@ -44,9 +44,9 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
   const openingTabId = data.tabId
   if (openingTabId && isTabOpenPending(openingTabId)) {
     afterPendingTab(openingTabId, (outcome, unconfirmed) => {
-      // Main may hold the tab without this window seeing it: its call failed, or it took the open
-      // but its frame never came (the stream ended or main restarted). Answering "not found" here
-      // would let main forget the page's mark before the tab appears.
+      // Main may hold the tab without this window seeing it: its call failed, it refused the open
+      // as the id was taken, or it took the open but its frame never came (the stream ended or
+      // main restarted). "Not found" here would let main forget the page's mark as the tab appears.
       const unseen =
         outcome !== null && !findBrowserTabWorktreeId(useAppStore.getState(), openingTabId)
       if (unconfirmed || unseen) {
@@ -145,9 +145,10 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
       return
     }
     if (explicitTargetId) {
-      // Main's layout may hold a tab this window has not drawn (its frame never came, or the call
-      // failed), so a cancel is "not found" only once main refused the open or its workspace was
-      // deleted. Any other tab this window cannot see answers an error, and main keeps its mark.
+      // Main's layout may hold a tab this window has not drawn (its frame never came, the call
+      // failed, or the id was taken), so a cancel is "not found" only once main refused the open
+      // in a way that shows no tab holds the id, or its workspace was deleted. Any other tab this
+      // window cannot see answers an error, and main keeps its mark.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && data.cancelsOpen && !takeRefusedTabOpen(explicitTargetId)) {
         window.api.ui.replyTabClose({ requestId: data.requestId, error: CLOSE_UNCONFIRMED_ERROR })
         return
