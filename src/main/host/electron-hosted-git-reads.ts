@@ -1,4 +1,4 @@
-import { app, utilityProcess } from 'electron'
+import { utilityProcess } from 'electron'
 import { HostedCommandClient } from '../git/command-runner/process-capture/hosted-command-client'
 import { HOSTED_COMMAND_ENTRY } from '../git/command-runner/process-capture/hosted-command-protocol'
 import { setHostedGitReadClient } from '../git/command-runner/process-capture/hosted-git-read'
@@ -23,6 +23,5 @@ export function installElectronHostedGitReads(): void {
       { serviceName: 'Orca Git Read Host', stdio: ['ignore', 'ignore', 'inherit'] }
     )
   )
-  app.once('will-quit', () => client.close())
   setHostedGitReadClient(client)
 }

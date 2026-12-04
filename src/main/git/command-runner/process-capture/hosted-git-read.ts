@@ -13,6 +13,10 @@ export function setHostedGitReadClient(next: HostedCommandClient): void {
   client = next
 }
 
+export function closeHostedGitReads(): void {
+  client?.close()
+}
+
 export function captureGitCommand(
   command: string,
   args: string[],
