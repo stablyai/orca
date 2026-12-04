@@ -4,9 +4,9 @@ import {
   arePaneTitleOverlayRectsEqual,
   clearPaneTitleOverlayRects,
   computePaneTitleOverlayRect,
-  type PaneBorderInsets
+  type PaneBorderInsets,
+  type PaneTitleOverlayRect
 } from './pane-title-overlay-rects'
-import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import type { TerminalPaneMountedController } from '../mounting/use-terminal-pane-lifecycle-stage'
 
 function readPaneBorderInsets(paneContainer: HTMLElement): PaneBorderInsets {
