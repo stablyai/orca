@@ -209,9 +209,13 @@ it.each(['scopes', 'markers'])(
     const fixture = await mkdtemp(join(tmpdir(), 'orca-stat-capacity-'))
     const directory = await stat(fixture)
     const held = Promise.withResolvers<Stats>()
+    const started = Promise.withResolvers<void>()
     const paths = Array.from({ length: 17 }, (_, index) => join(fixture, String(index)))
     for (const path of paths) {
-      delayedStats.set(kind === 'scopes' ? path : join(path, '.git'), () => held.promise)
+      delayedStats.set(kind === 'scopes' ? path : join(path, '.git'), () => {
+        started.resolve()
+        return held.promise
+      })
     }
     const first = createWorktreeStatDispatcher()
     let dispatch = first
@@ -243,7 +247,8 @@ it.each(['scopes', 'markers'])(
             : { type: 'folder-markers', paths }
         )
       ).rejects.toThrow('capacity exhausted')
-      await vi.advanceTimersByTimeAsync(30_000)
+      await started.promise
+      await vi.advanceTimersByTimeAsync(80_000)
       await rejected
       expect(restarted).toBe(true)
       expect(await readWorktreeStats({ type: 'directory', path: fixture })).toEqual({
