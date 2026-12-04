@@ -4806,15 +4806,11 @@
         "52404f8096": "Geçerli Sekme",
         "739bda980c": "birincil",
         "556e7232ca": "Geçerli",
-        "684e8d7bc2": "Son worktree'leriniz ve açık sekmeleriniz toplanıyor.",
-        "ff908adfe9": "Atlama hedefleri yükleniyor",
         "4ee378034d": "Şuraya atla...",
         "f7fda8d562": "Başlamak için Orca'da bir worktree oluşturun veya bir sekme açın.",
         "1628fd7dfa": "Aktif worktree, ayar, işlem veya açık sekme yok",
         "b781ae05e3": "Worktree'lerde, ayarlarda, sekmelerde ve işlemlerde aramak için yazın.",
         "f60f8730be": "Geçilecek başka worktree yok",
-        "c4afa68159": "Bir worktree, proje, ayar, işlem, sekme başlığı, ajan istemi, URL, PR veya port deneyin.",
-        "dbd9d87eec": "Aramanızla eşleşen sonuç yok",
         "2c38630a01": "Çalışma alanı artık mevcut değil",
         "7726ce9970": "Mobil emülatör sekmesi artık mevcut değil",
         "d7d496a451": "Tarayıcı sayfası artık mevcut değil",
@@ -4834,7 +4830,6 @@
         "repoGroupBadge": "Repo grubu",
         "pluginCommandFailed": "Eklenti komutu çalıştırılamadı.",
         "recentChatsTerminalsHeader": "Son Sohbetler ve Terminaller",
-        "27f10cca63": "Sohbetlerde, terminallerde, çalışma alanlarında, görevlerde, ayarlarda ve işlemlerde ara...",
         "2770f02910": "Sohbetlerde, terminallerde, çalışma alanlarında, görevlerde, ayarlarda ve işlemlerde ara",
         "lastActiveTime": "Son aktivite: {{value0}} önce",
         "resultsFound_other": "{{count}} sonuç bulundu.",
@@ -5275,7 +5270,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Göndermek için worktree oluşturmayı yeniden deneyin",
-            "sendBlockedHeld": "Worktree hazır olduğunda gönderilir",
             "openingChat": "Sohbet açılıyor…"
           },
           "WorktreeSetupSteps": {
@@ -22298,7 +22292,9 @@
         "commandsUnsupported": "Komutlar kuyruktaki bir mesajda kaydedilemez.",
         "imageCount": "{{count}} görsel",
         "queuedCount_one": "{{count}} kuyrukta",
-        "queuedCount_other": "{{count}} kuyrukta"
+        "queuedCount_other": "{{count}} kuyrukta",
+        "tooLongToSave": "Kaydetmek için çok uzun. Kısaltın.",
+        "tooLongToSaveQuoted": "Kaydetmek için çok uzun. Kısaltın veya alıntıyı kaldırın."
       },
       "thought": "Düşündü",
       "thoughtForDuration": "{{duration}} boyunca düşündü",
@@ -23220,6 +23216,20 @@
       "explicitChatWslRunAsHost": "{{distro}} dağıtımını ana bilgisayar olarak çalıştır",
       "signIn": {
         "title": "Sohbete başlamak için {{agent}} oturumunuzu açın"
+      },
+      "reply": {
+        "action": "Yanıtla",
+        "showOriginal": "Asıl mesajı göster",
+        "originalUnavailable": "Mesaj kullanılamıyor",
+        "cancel": "Yanıtı iptal et",
+        "replyingToLabel": "Yanıtlanan: {{name}}",
+        "replyingToName": "Yanıtlanan: <name>{{name}}</name>",
+        "repliedTo": "Yanıt verilen: {{name}}",
+        "repliedToYou": "Kendi mesajınıza yanıt",
+        "agentFallback": "Ajan",
+        "cancelled": "Yanıt iptal edildi",
+        "replyingToYouLabel": "Kendi mesajınıza yanıt veriliyor",
+        "replyingToYouName": "<name>Kendi mesajınıza</name> yanıt veriliyor"
       }
     },
     "tab": {
@@ -27883,7 +27893,6 @@
       "tomorrow": "Yarın {{time}}"
     },
     "palette": {
-      "placeholder": "Bots’ta, sohbetlerde, terminallerde, çalışma alanlarında, görevlerde, ayarlarda ve işlemlerde ara...",
       "description": "Bots’ta, sohbetlerde, terminallerde, çalışma alanlarında, görevlerde, ayarlarda ve işlemlerde ara",
       "scopedPlaceholder": "Bots’ta ara...",
       "scopedLabel": "Bots’ta ara",

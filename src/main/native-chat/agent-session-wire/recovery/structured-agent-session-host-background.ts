@@ -5,6 +5,7 @@ import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-ses
 import {
   readMigratedSavedUsageLimitCut,
   readSavedUsageLimitCut,
+  usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import {
@@ -16,7 +17,7 @@ import { structuredAgentSessionChildHasOpenWork } from '../termination/structure
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
 import type { AutomaticAccountSwitchCut } from '../../../providers/accounts/automatic-account-switch'
-import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
+import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { writeStructuredAgentSessionOrcaNote } from '../structured-agent-session-orca-note'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
@@ -32,25 +33,33 @@ function beginAccountSwitch(
   const { store, usageLimitAutoContinue: auto, logger, journalDatabase } = context.deps
   const warn = (error: unknown) =>
     logger.warn('automatic account switch failed', { scope: 'usage-limit-continue', error })
-  return (running: () => boolean) => {
+  return (running: () => boolean, cancelling: (id: string, cut: HostUsageLimitCut) => boolean) => {
     const active = () => running() && auto?.isAccountSwitchingEnabled?.() === true
     if (!auto?.automaticSwitchAfter || !auto.switchAccountAfterLimit || !active()) {
       return
     }
     const after = {
       claude: auto.automaticSwitchAfter('claude'),
-      codex: auto.automaticSwitchAfter('codex')
+      codex: auto.automaticSwitchAfter('codex'),
+      antigravity: auto.automaticSwitchAfter('antigravity')
     }
-    if (!Number.isFinite(after.claude) && !Number.isFinite(after.codex)) {
+    if (!Object.values(after).some(Number.isFinite)) {
       return
     }
     const { switchAccountAfterLimit } = auto
-    const cuts: Record<OrderedAccountProvider, AutomaticAccountSwitchCut[]> = {
+    const cuts: Record<AutomaticAccountSwitchProvider, AutomaticAccountSwitchCut[]> = {
       claude: [],
-      codex: []
+      codex: [],
+      antigravity: []
     }
+    const agyQuotaLaunch = ({ id, cut }: AutomaticAccountSwitchCut) =>
+      cut.fence === undefined
+        ? undefined
+        : context.deps.adapter.agyQuotaLaunch?.(id, cut.fence, cut.turnItemId)
+    let agyCommit: AbortSignal | undefined
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) =>
       active() &&
+      (record.provider !== 'antigravity' || (!agyCommit?.aborted && !cancelling(id, cut))) &&
       store.getRecord(id) === record &&
       isUsageLimitChatOpen(store, id) &&
       !cancelsCut(record.usageLimitContinueCancel, cut) &&
@@ -64,7 +73,9 @@ function beginAccountSwitch(
           turnEndedAt === undefined ||
           cut.fence === undefined ||
           !record ||
-          (record.provider !== 'claude' && record.provider !== 'codex') ||
+          (record.provider !== 'claude' &&
+            record.provider !== 'codex' &&
+            record.provider !== 'antigravity') ||
           record.location.executionHostId !== store.hostId ||
           record.location.wslDistro !== null ||
           turnEndedAt <= after[record.provider]
@@ -77,24 +88,38 @@ function beginAccountSwitch(
         }
       },
       apply: async () => {
-        for (const provider of ['claude', 'codex'] as const) {
+        for (const provider of ['claude', 'codex', 'antigravity'] as const) {
           if (!cuts[provider].length || !active()) {
             continue
           }
           const moved = await switchAccountAfterLimit({
             provider,
+            hostId: store.hostId,
             cuts: cuts[provider],
             isCurrent,
+            agyQuotaLaunch,
             commitAtCut: (trigger, run) =>
               context.serialize(trigger.id, async () => {
-                const read = await (context.sessions.has(trigger.id)
-                  ? readLoadedCut(trigger.id)
-                  : readSavedUsageLimitCut(journalDatabase, trigger.id))
-                return read?.turnItemId === trigger.cut.turnItemId &&
-                  read.fence === trigger.cut.fence &&
-                  isCurrent(trigger)
-                  ? run()
-                  : undefined
+                const guard =
+                  provider === 'antigravity' ? context.acquireAborts.begin(trigger.id) : undefined
+                agyCommit = guard?.signal
+                try {
+                  const read = await (context.sessions.has(trigger.id)
+                    ? readLoadedCut(trigger.id)
+                    : readSavedUsageLimitCut(journalDatabase, trigger.id))
+                  if (!read || read.fence !== trigger.cut.fence || !isCurrent(trigger)) {
+                    return undefined
+                  }
+                  const currentCut = guard
+                    ? read.chain === 0 &&
+                      read.turnEndedAt === trigger.cut.turnEndedAt &&
+                      usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)
+                    : read.turnItemId === trigger.cut.turnItemId
+                  return currentCut ? await run() : undefined
+                } finally {
+                  guard?.end()
+                  agyCommit = undefined
+                }
               })
           }).catch(warn)
           if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
@@ -106,7 +131,9 @@ function beginAccountSwitch(
               `automatic-switch:${cut.turnItemId}`,
               {
                 kind: 'status',
-                text: `Switched this host to the next ${agent} account automatically.`,
+                text: moved.movedTo
+                  ? `Moved to ${moved.movedTo}.`
+                  : `Switched this host to the next ${agent} account automatically.`,
                 tone: 'notice',
                 presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
               }

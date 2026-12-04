@@ -4743,15 +4743,11 @@
         "52404f8096": "目前分頁",
         "739bda980c": "主要",
         "556e7232ca": "目前",
-        "684e8d7bc2": "收集你最近的工作樹和開啟的分頁。",
-        "ff908adfe9": "載入導覽目標",
         "4ee378034d": "跳至...",
         "f7fda8d562": "在 Orca 中建立工作樹或開啟分頁即可開始。",
         "1628fd7dfa": "沒有作用中的工作樹、設定、操作或開啟的分頁",
         "b781ae05e3": "鍵入以搜尋工作樹、設定、分頁和操作。",
         "f60f8730be": "沒有其他工作樹可供切換",
-        "c4afa68159": "可搜尋工作樹、專案、設定、操作、分頁標題、代理程式提示詞、URL、PR 或連接埠。",
-        "dbd9d87eec": "沒有結果符合你的搜尋",
         "2c38630a01": "工作區不再存在",
         "7726ce9970": "手機模擬器分頁不再存在",
         "d7d496a451": "瀏覽器頁面不再存在",
@@ -4771,7 +4767,6 @@
         "repoGroupBadge": "存放庫組",
         "pluginCommandFailed": "無法執行外掛命令。",
         "recentChatsTerminalsHeader": "最近的聊天和終端機",
-        "27f10cca63": "搜尋聊天、終端機、工作區、任務、設定和操作...",
         "2770f02910": "搜尋聊天、終端機、工作區、任務、設定和操作",
         "lastActiveTime": "上次活動時間為 {{value0}} 前",
         "resultsFound_other": "找到 {{count}} 個結果。",
@@ -5206,7 +5201,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "請先選擇「重試」，才能傳送訊息",
-            "sendBlockedHeld": "工作樹就緒後就會傳送",
             "openingChat": "正在開啟聊天…"
           },
           "WorktreeSetupSteps": {
@@ -21997,7 +21991,9 @@
         "couldNotSend": "無法傳送",
         "retry": "重試",
         "showLessRows": "收合",
-        "moreRows": "還有 {{value0}} 則"
+        "moreRows": "還有 {{value0}} 則",
+        "tooLongToSave": "內容太長，無法儲存。請縮短內容。",
+        "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -22902,6 +22898,20 @@
           "session": "工作階段"
         },
         "stillFailing": "重新連線後仍然失敗。"
+      },
+      "reply": {
+        "action": "回覆",
+        "showOriginal": "顯示原始訊息",
+        "originalUnavailable": "訊息無法使用",
+        "cancel": "取消回覆",
+        "replyingToLabel": "正在回覆 {{name}}",
+        "replyingToName": "正在回覆 <name>{{name}}</name>",
+        "repliedTo": "已回覆 {{name}}",
+        "repliedToYou": "已回覆你的訊息",
+        "agentFallback": "代理程式",
+        "cancelled": "已取消回覆",
+        "replyingToYouLabel": "正在回覆你的訊息",
+        "replyingToYouName": "正在回覆<name>你的訊息</name>"
       }
     },
     "tab": {
@@ -27935,7 +27945,6 @@
       "menu": "移交給機器人…"
     },
     "palette": {
-      "placeholder": "搜尋 bots、聊天、終端機、工作區、任務、設定和操作...",
       "description": "搜尋 bots、聊天、終端機、工作區、任務、設定和操作",
       "scopedPlaceholder": "搜尋 bots...",
       "scopedLabel": "搜尋 bots",

@@ -23,6 +23,7 @@ import {
 } from './workspace-cleanup-merge-evidence'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+  WorkspaceCleanupScanCancelledError,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
 
@@ -49,6 +50,8 @@ export type WorkspaceCleanupRepoEvidenceReuse = {
     coordinatorBranch: string | null | undefined,
     parts: WorkspaceCleanupGitEvidenceParts
   ) => Promise<WorkspaceCleanupGitEvidenceHalves | null>
+  /** The checkout's filesystem stopped answering: read the repo's remaining rows fresh. */
+  markFilesystemStalled: () => void
 }
 
 export type WorkspaceCleanupGitEvidencePass = {
@@ -136,9 +139,37 @@ function repoEvidenceReuse(args: {
       drift: JSON.stringify([baseOid, coordinatorOid, remotes.hash])
     }
   }
+  // The index read cannot cancel: after one timeout, stop queueing more on a hung mount.
+  let filesystemStalled = false
+  const readKeysWithinDeadline = async (
+    worktree: Worktree,
+    coordinatorBranch: string | null | undefined
+  ): Promise<EvidenceKeys | null> => {
+    if (filesystemStalled) {
+      return null
+    }
+    try {
+      return await withWorkspaceCleanupTimeout(
+        () => readKeys(worktree, coordinatorBranch).catch(() => null),
+        WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+        'Timed out reading the cleanup evidence fingerprint.',
+        signal
+      )
+    } catch (error) {
+      if (error instanceof WorkspaceCleanupScanCancelledError) {
+        throw error
+      }
+      filesystemStalled = true
+      console.warn('Workspace cleanup evidence fingerprint timed out', repo.id)
+      return null
+    }
+  }
   return {
+    markFilesystemStalled: () => {
+      filesystemStalled = true
+    },
     read: async (worktree, coordinatorBranch, parts) => {
-      const keys = await readKeys(worktree, coordinatorBranch).catch(() => null)
+      const keys = await readKeysWithinDeadline(worktree, coordinatorBranch)
       const entry = keys ? prior.get(worktree.id) : undefined
       const localReused = Boolean(
         keys && entry && entry.keys.local === keys.local && isFresh(entry, worktree.id, now)

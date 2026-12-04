@@ -4028,15 +4028,11 @@
         "52404f8096": "現在のタブ",
         "739bda980c": "プライマリ",
         "556e7232ca": "現在",
-        "684e8d7bc2": "最近のワークツリーと開いているタブを収集します。",
-        "ff908adfe9": "ジャンプターゲットを読み込み中",
         "4ee378034d": "移動先…",
         "f7fda8d562": "まず、ワークツリーを作成するか、Orca でタブを開きます。",
         "1628fd7dfa": "アクティブなワークツリー、設定、操作、または開いているタブがありません",
         "b781ae05e3": "入力してワークツリー、設定、タブ、操作を検索します。",
         "f60f8730be": "他に切り替えるワークツリーがない",
-        "c4afa68159": "ワークツリー、プロジェクト、設定、操作、タブタイトル、Agent プロンプト、URL、PR、またはポートを試してください。",
-        "dbd9d87eec": "検索に一致する結果はありません",
         "2c38630a01": "ワークスペースはもう存在しません",
         "7726ce9970": "「モバイルエミュレータ」タブは存在しません",
         "d7d496a451": "ブラウザページはもう存在しません",
@@ -4055,7 +4051,6 @@
         "projectBadge": "プロジェクト",
         "repoGroupBadge": "リポジトリグループ",
         "pluginCommandFailed": "プラグインのコマンドを実行できませんでした。",
-        "27f10cca63": "チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します…",
         "2770f02910": "チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します",
         "recentChatsTerminalsHeader": "最近のチャットとターミナル",
         "lastActiveTime": "最後にアクティブになったのは{{value0}}前です",
@@ -4491,7 +4486,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "送信するにはワークツリーの作成を再試行してください",
-            "sendBlockedHeld": "ワークツリーの準備ができると送信されます",
             "openingChat": "チャットを開いています…"
           },
           "WorktreeSetupSteps": {
@@ -21261,7 +21255,9 @@
         "couldNotSend": "送信できませんでした",
         "retry": "再試行",
         "showLessRows": "表示を減らす",
-        "moreRows": "+{{value0}} 件"
+        "moreRows": "+{{value0}} 件",
+        "tooLongToSave": "長すぎるため保存できません。短くしてください。",
+        "tooLongToSaveQuoted": "長すぎるため保存できません。短くするか、引用を削除してください。"
       },
       "thought": "考えました",
       "thoughtForDuration": "{{duration}} 考えました",
@@ -22190,6 +22186,20 @@
           "session": "セッション"
         },
         "stillFailing": "再接続後も失敗しています。"
+      },
+      "reply": {
+        "action": "返信",
+        "showOriginal": "元のメッセージを表示",
+        "originalUnavailable": "メッセージを表示できません",
+        "cancel": "返信をキャンセル",
+        "replyingToLabel": "{{name}} に返信中",
+        "replyingToName": "<name>{{name}}</name> に返信中",
+        "repliedTo": "{{name}} への返信",
+        "repliedToYou": "自分のメッセージへの返信",
+        "agentFallback": "Agent",
+        "cancelled": "返信をキャンセルしました",
+        "replyingToYouLabel": "自分のメッセージに返信中",
+        "replyingToYouName": "<name>自分のメッセージ</name>に返信中"
       }
     },
     "tab": {
@@ -28080,7 +28090,6 @@
       "menu": "ボットに引き渡す…"
     },
     "palette": {
-      "placeholder": "bots、チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します…",
       "description": "bots、チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します",
       "scopedPlaceholder": "bots を検索…",
       "scopedLabel": "bots を検索",

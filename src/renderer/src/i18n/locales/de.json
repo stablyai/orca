@@ -4806,15 +4806,11 @@
         "52404f8096": "Aktueller Tab",
         "739bda980c": "Primär",
         "556e7232ca": "Aktuell",
-        "684e8d7bc2": "Die zuletzt verwendeten Worktrees und offenen Tabs werden erfasst.",
-        "ff908adfe9": "Sprungziele werden geladen",
         "4ee378034d": "Springen zu…",
         "f7fda8d562": "Zum Einstieg einen Worktree erstellen oder einen Tab in Orca öffnen.",
         "1628fd7dfa": "Keine aktiven Worktrees, Einstellungen, Aktionen oder offenen Tabs",
         "b781ae05e3": "Zum Suchen nach Worktrees, Einstellungen, Tabs und Aktionen Text eingeben.",
         "f60f8730be": "Keine weiteren Worktrees zum Wechseln",
-        "c4afa68159": "Nach Worktree, Projekt, Einstellung, Aktion, Tab-Titel, Agenten-Prompt, URL, PR oder Port suchen.",
-        "dbd9d87eec": "Keine Ergebnisse für diese Suche",
         "2c38630a01": "Arbeitsbereich existiert nicht mehr",
         "7726ce9970": "Tab des Mobilgeräte-Emulators existiert nicht mehr",
         "d7d496a451": "Browser-Seite existiert nicht mehr",
@@ -4834,7 +4830,6 @@
         "repoGroupBadge": "Repo-Gruppe",
         "pluginCommandFailed": "Der Plugin-Befehl konnte nicht ausgeführt werden.",
         "recentChatsTerminalsHeader": "Zuletzt verwendete Chats & Terminals",
-        "27f10cca63": "Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen…",
         "2770f02910": "Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen",
         "lastActiveTime": "Zuletzt vor {{value0}} aktiv",
         "resultsFound_one": "{{count}} Ergebnis gefunden.",
@@ -5275,7 +5270,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Erstelle den Worktree erneut, um zu senden",
-            "sendBlockedHeld": "Wird gesendet, sobald der Worktree bereit ist",
             "openingChat": "Chat wird geöffnet…"
           },
           "WorktreeSetupSteps": {
@@ -22302,7 +22296,9 @@
         "couldNotSend": "Senden fehlgeschlagen",
         "retry": "Wiederholen",
         "showLessRows": "Weniger anzeigen",
-        "moreRows": "+{{value0}} weitere"
+        "moreRows": "+{{value0}} weitere",
+        "tooLongToSave": "Zu lang zum Speichern. Den Text kürzen.",
+        "tooLongToSaveQuoted": "Zu lang zum Speichern. Den Text kürzen oder das Zitat entfernen."
       },
       "thought": "Gedanke",
       "thoughtForDuration": "{{duration}} nachgedacht",
@@ -23220,6 +23216,20 @@
           "session": "Sitzung"
         },
         "stillFailing": "Nach dem erneuten Verbinden weiterhin fehlerhaft."
+      },
+      "reply": {
+        "action": "Antworten",
+        "showOriginal": "Ursprüngliche Nachricht anzeigen",
+        "originalUnavailable": "Nachricht nicht verfügbar",
+        "cancel": "Antwort abbrechen",
+        "replyingToLabel": "Antwort an {{name}}",
+        "replyingToName": "Antwort an <name>{{name}}</name>",
+        "repliedTo": "Antwort an {{name}}",
+        "repliedToYou": "Antwort auf deine Nachricht",
+        "agentFallback": "Agent",
+        "cancelled": "Antwort abgebrochen",
+        "replyingToYouLabel": "Antwort auf deine Nachricht",
+        "replyingToYouName": "Antwort auf <name>deine Nachricht</name>"
       }
     },
     "tab": {
@@ -28273,7 +28283,6 @@
       "menu": "An Bot übergeben…"
     },
     "palette": {
-      "placeholder": "Bots, Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen…",
       "description": "Bots, Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen",
       "scopedPlaceholder": "Bots suchen…",
       "scopedLabel": "Bots suchen",

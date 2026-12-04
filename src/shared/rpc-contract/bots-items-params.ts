@@ -180,7 +180,7 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
  *  `requestId` only to a host advertising BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY. */
 export const BotItemsOwnerComment = lazyZodSchema(() =>
   z
-    .object({
+    .strictObject({
       ...Owner,
       item: Item,
       text: z.string(),

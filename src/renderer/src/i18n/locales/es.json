@@ -4118,15 +4118,11 @@
         "52404f8096": "Pestaña actual",
         "739bda980c": "primario",
         "556e7232ca": "Actual",
-        "684e8d7bc2": "Recopilando tus worktrees recientes y pestañas abiertas.",
-        "ff908adfe9": "Cargando objetivos de salto",
         "4ee378034d": "Saltar a...",
         "f7fda8d562": "Crea un worktree o abre una pestaña en Orca para comenzar.",
         "1628fd7dfa": "No hay worktrees activos, ajustes, acciones ni pestañas abiertas",
         "b781ae05e3": "Escribe para buscar worktrees, ajustes, pestañas y acciones.",
         "f60f8730be": "No hay otros worktrees a los que cambiar",
-        "c4afa68159": "Prueba con un worktree, proyecto, ajuste, acción, título de pestaña, prompt de agente, URL, PR o puerto.",
-        "dbd9d87eec": "Ningún resultado coincide con tu búsqueda",
         "2c38630a01": "El espacio de trabajo ya no existe",
         "7726ce9970": "La pestaña del emulador móvil ya no existe",
         "d7d496a451": "La página del navegador ya no existe",
@@ -4145,7 +4141,6 @@
         "projectBadge": "Proyecto",
         "repoGroupBadge": "Grupo de repositorios",
         "pluginCommandFailed": "No se pudo ejecutar el comando del plugin.",
-        "27f10cca63": "Busca chats, terminales, espacios de trabajo, tareas, ajustes y acciones...",
         "2770f02910": "Busca chats, terminales, espacios de trabajo, tareas, ajustes y acciones",
         "recentChatsTerminalsHeader": "Chats y terminales recientes",
         "lastActiveTime": "Última actividad hace {{value0}}",
@@ -4593,7 +4588,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Vuelve a intentar crear el worktree para enviar",
-            "sendBlockedHeld": "Se envía cuando el worktree esté listo",
             "openingChat": "Abriendo chat…"
           },
           "WorktreeSetupSteps": {
@@ -21519,7 +21513,9 @@
         "couldNotSend": "No se pudo enviar",
         "retry": "Reintentar",
         "showLessRows": "Mostrar menos",
-        "moreRows": "+{{value0}} más"
+        "moreRows": "+{{value0}} más",
+        "tooLongToSave": "Demasiado largo para guardar. Acórtalo.",
+        "tooLongToSaveQuoted": "Demasiado largo para guardar. Acórtalo o quita la cita."
       },
       "thought": "Pensó",
       "thoughtForDuration": "Pensó durante {{duration}}",
@@ -22714,6 +22710,20 @@
           "session": "Sesión"
         },
         "stillFailing": "Sigue fallando tras reconectar."
+      },
+      "reply": {
+        "action": "Responder",
+        "showOriginal": "Mostrar el mensaje original",
+        "originalUnavailable": "Mensaje no disponible",
+        "cancel": "Cancelar respuesta",
+        "replyingToLabel": "Respondiendo a {{name}}",
+        "replyingToName": "Respondiendo a <name>{{name}}</name>",
+        "repliedTo": "Respuesta a {{name}}",
+        "repliedToYou": "Respuesta a tu mensaje",
+        "agentFallback": "Agente",
+        "cancelled": "Respuesta cancelada",
+        "replyingToYouLabel": "Respondiendo a tu mensaje",
+        "replyingToYouName": "Respondiendo a <name>tu mensaje</name>"
       }
     },
     "tab": {
@@ -28882,7 +28892,6 @@
       "menu": "Traspasar a un bot…"
     },
     "palette": {
-      "placeholder": "Busca bots, chats, terminales, espacios de trabajo, tareas, ajustes y acciones...",
       "description": "Busca bots, chats, terminales, espacios de trabajo, tareas, ajustes y acciones",
       "scopedPlaceholder": "Buscar bots...",
       "scopedLabel": "Buscar bots",

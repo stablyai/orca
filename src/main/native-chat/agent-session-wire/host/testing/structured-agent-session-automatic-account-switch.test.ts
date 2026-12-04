@@ -95,31 +95,39 @@ it('requires recorded acceptance and spends a settled limit event only once', as
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
         automaticSwitchAfter: (provider) => automaticAccountSwitchAfter(settings, provider),
-        switchAccountAfterLimit: (request) =>
-          switchAccountAfterLimit(request, {
-            settings: () => settings,
-            saveHistory: (automaticAccountSwitchHistory) => {
-              settings = { ...settings, automaticAccountSwitchHistory }
-            },
-            rateLimits: { usageReading: () => exhausted, cachedAccountUsage: () => observations },
-            launchEnv: () => ({}),
-            launchHome: async () => home,
-            accountUsage: async () => ({
-              scope: home.path,
-              account: { key: home.path, read: () => exhausted, refresh: () => false }
-            }),
-            transcript: async () => {
-              transcriptReads += 1
-              return transcriptPath
-            },
-            canPrepare: () => accountQueueIdle,
-            select: async (id, beforeCommit) => {
-              beforeCommit(() => true)
-              switches.push(id)
-              return { activeAccountId: id }
-            },
-            now: () => NOW + 1
-          })
+        switchAccountAfterLimit: ({ provider, ...request }) =>
+          provider === 'antigravity'
+            ? Promise.resolve(undefined)
+            : switchAccountAfterLimit(
+                { ...request, provider },
+                {
+                  settings: () => settings,
+                  saveHistory: (automaticAccountSwitchHistory) => {
+                    settings = { ...settings, automaticAccountSwitchHistory }
+                  },
+                  rateLimits: {
+                    usageReading: () => exhausted,
+                    cachedAccountUsage: () => observations
+                  },
+                  launchEnv: () => ({}),
+                  launchHome: async () => home,
+                  accountUsage: async () => ({
+                    scope: home.path,
+                    account: { key: home.path, read: () => exhausted, refresh: () => false }
+                  }),
+                  transcript: async () => {
+                    transcriptReads += 1
+                    return transcriptPath
+                  },
+                  canPrepare: () => accountQueueIdle,
+                  select: async (id, beforeCommit) => {
+                    beforeCommit(() => true)
+                    switches.push(id)
+                    return { activeAccountId: id }
+                  },
+                  now: () => NOW + 1
+                }
+              )
       }
     })
     const { host, store } = rig

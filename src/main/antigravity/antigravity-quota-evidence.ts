@@ -12,12 +12,16 @@ import {
 } from './native-account-usage-reading'
 import { antigravityOAuthGrant } from './native-account-usage-schema'
 
+export type AntigravityQuotaLaunch = { fence: number; modelId: string } & (
+  | { environment: NodeJS.ProcessEnv }
+  | { hostCredential: true }
+)
 export type AntigravityQuotaCut = {
   hostId: string
   record: Pick<AgentSessionRecord, 'provider' | 'location' | 'launchedAccount'>
   cut: HostUsageLimitCut
   /** The concrete model and effective process environment witnessed at the cut's launch fence. */
-  launch: { fence: number; modelId: string; environment: NodeJS.ProcessEnv }
+  launch: AntigravityQuotaLaunch
 }
 
 export type AntigravityQuotaEvidence = {
