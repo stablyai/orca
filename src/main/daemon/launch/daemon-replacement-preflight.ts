@@ -12,7 +12,7 @@ import {
 } from './daemon-launch-paths'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
-import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
+import { readDaemonPidRecordAsync } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
@@ -44,35 +44,10 @@ type ReplacementPreflightOptions = {
   launchNonce: string
 }
 
-async function retireStaleBundle(
+async function preserveStaleBundle(
   options: ReplacementPreflightOptions
 ): Promise<DaemonProcessHandle | null> {
-  const {
-    runtimeDir,
-    socketPath,
-    tokenPath,
-    adoptedIdentity,
-    releaseAdoptionClient,
-    preserveDaemon
-  } = options
-  const currentVersion = getAppEnvironment().getVersion()
-  const stale =
-    adoptedIdentity?.appVersion === undefined
-      ? adoptedIdentity &&
-        (await isDaemonStaleForCurrentBundle(runtimeDir, socketPath, tokenPath, currentVersion))
-      : adoptedIdentity.appVersion !== currentVersion
-  if (adoptedIdentity && stale) {
-    releaseAdoptionClient()
-    const result = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, undefined, {
-      idleOnly: true,
-      expectedIdleOwner: adoptedIdentity
-    })
-    if (result.cleaned) {
-      trackDaemonReplaced('stale_bundle', 0)
-      return null
-    }
-  }
-
+  const { runtimeDir, socketPath, preserveDaemon } = options
   try {
     return await preserveDaemon()
   } catch (error) {
@@ -93,10 +68,6 @@ async function retireStaleBundle(
 export async function prepareDaemonReplacement(
   options: ReplacementPreflightOptions
 ): Promise<DaemonProcessHandle | null> {
-  // Freshness must never enter the health-recovery path that can signal a live host.
-  if (options.attributedReason === 'stale_bundle') {
-    return retireStaleBundle(options)
-  }
   const {
     runtimeDir,
     socketPath,
@@ -104,10 +75,16 @@ export async function prepareDaemonReplacement(
     entryPath,
     recoveryDeadlineMs,
     attributedReason,
+    adoptedIdentity,
     releaseAdoptionClient,
     preserveDaemon,
     launchNonce
   } = options
+  const staleBundleOnly = attributedReason === 'stale_bundle'
+  // Freshness must never enter the health-recovery path that can signal a live host.
+  if (staleBundleOnly && !adoptedIdentity) {
+    return preserveStaleBundle(options)
+  }
   let pendingReplacement:
     | {
         reason: Parameters<typeof trackDaemonReplaced>[0]
@@ -115,21 +92,30 @@ export async function prepareDaemonReplacement(
       }
     | undefined
   let confirmedReplacement = false
-  const health = await checkDaemonHealth(socketPath, tokenPath)
+  const health = staleBundleOnly ? 'healthy' : await checkDaemonHealth(socketPath, tokenPath)
   if (health === 'healthy') {
-    const pidRecord = readDaemonPidRecord(getDaemonPidPath(runtimeDir))
-    if (pidRecord && migrateLegacyDaemonScope(pidRecord.pid, launchNonce)) {
+    const pidRecord = await readDaemonPidRecordAsync(getDaemonPidPath(runtimeDir))
+    const adoptedPidRecord =
+      pidRecord &&
+      adoptedIdentity &&
+      pidRecord.pid === adoptedIdentity.pid &&
+      pidRecord.startedAtMs === adoptedIdentity.startedAtMs &&
+      pidRecord.launchNonce === adoptedIdentity.launchNonce
+        ? pidRecord
+        : null
+    const scopeOwner = staleBundleOnly ? adoptedPidRecord : pidRecord
+    if (scopeOwner && migrateLegacyDaemonScope(scopeOwner.pid, launchNonce)) {
       console.warn(
-        `[daemon] Migrated adopted daemon PID ${pidRecord.pid} out of legacy app scope into a durable scope`
+        `[daemon] Migrated adopted daemon PID ${scopeOwner.pid} out of legacy app scope into a durable scope`
       )
     }
     // Check image loss before path mismatch can preserve it as a normal target for fresh terminals.
-    const hostImage = inspectDaemonHostImage(pidRecord)
+    const hostImage = staleBundleOnly ? null : inspectDaemonHostImage(pidRecord)
     const resolverHealth =
-      hostImage.verdict === 'severed'
+      staleBundleOnly || hostImage?.verdict === 'severed'
         ? null
         : await getMacDaemonSystemResolverHealth(socketPath, tokenPath)
-    if (hostImage.verdict === 'severed') {
+    if (hostImage?.verdict === 'severed') {
       const liveSessionCount = await getAliveDaemonSessionCount(
         socketPath,
         tokenPath,
@@ -168,15 +154,20 @@ export async function prepareDaemonReplacement(
       confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)).cleaned
     } else {
       // Protocol health does not prove the launching app bundle still exists or matches.
-      const identity = await getDaemonLaunchIdentity(runtimeDir, socketPath, tokenPath, entryPath)
-      const stalePackagedBundle =
-        getAppEnvironment().isPackaged() &&
-        (await isDaemonStaleForCurrentBundle(
-          runtimeDir,
-          socketPath,
-          tokenPath,
-          getAppEnvironment().getVersion()
-        ))
+      const environment = getAppEnvironment()
+      const identity = staleBundleOnly
+        ? 'unknown'
+        : await getDaemonLaunchIdentity(runtimeDir, socketPath, tokenPath, entryPath)
+      const adoptedAppVersion = adoptedIdentity?.appVersion ?? adoptedPidRecord?.appVersion
+      const stalePackagedBundle = staleBundleOnly
+        ? adoptedAppVersion !== undefined && adoptedAppVersion !== environment.getVersion()
+        : environment.isPackaged() &&
+          (await isDaemonStaleForCurrentBundle(
+            runtimeDir,
+            socketPath,
+            tokenPath,
+            environment.getVersion()
+          ))
       if (identity === 'mismatch' || stalePackagedBundle) {
         // Code freshness must not cost live PTYs; release our own adoption probe connection first
         // so the incumbent sees only cleanupDaemonForProtocol's client during shutdownIfIdle.
@@ -190,14 +181,14 @@ export async function prepareDaemonReplacement(
           undefined,
           {
             idleOnly: true,
-            expectedIdleOwner: options.adoptedIdentity ?? undefined
+            expectedIdleOwner: adoptedIdentity ?? undefined
           }
         )
         if (!cleaned) {
           console.warn(
             `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
           )
-          return preserveDaemon()
+          return staleBundleOnly ? preserveStaleBundle(options) : preserveDaemon()
         }
         console.warn(
           stalePackagedBundle
@@ -206,6 +197,9 @@ export async function prepareDaemonReplacement(
         )
         trackDaemonReplaced(stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
         return null
+      }
+      if (staleBundleOnly) {
+        return preserveStaleBundle(options)
       }
       const attributionHealth = await getMacDaemonTccAttributionHealth(
         runtimeDir,
