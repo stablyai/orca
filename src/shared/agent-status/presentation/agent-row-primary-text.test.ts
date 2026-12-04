@@ -62,14 +62,27 @@ describe('sidebar and tab labels for brief-pointer prompts and legacy saved prom
         })
       }
       expect(orchestrationLabelsMatchLiveDispatch(mismatched)).toBe(false)
-      expect(getAgentRowPrimaryText(mismatched)).toBe('')
-      expect(generatedTabTitleForStatus(mismatched, {})).toBeNull()
+      expect(getAgentRowPrimaryText(mismatched)).toBe('Worker task (ctx_7a1e3c9b4d2f)')
+      expect(
+        generatedTabTitleForStatus(mismatched, { generatedTitle: 'Old Completed Task' })
+      ).toEqual({
+        title: 'Worker task ctx 7a1e3c9b4d2f',
+        replaceExisting: true
+      })
 
-      // Missing orchestration context must not leak raw pointer boilerplate.
+      // Missing orchestration context renders a concise non-blank fallback instead of raw boilerplate.
       const noOrchestration = { prompt: pointer, orchestration: undefined }
       expect(orchestrationLabelsMatchLiveDispatch(noOrchestration)).toBe(false)
-      expect(getAgentRowPrimaryText(noOrchestration)).toBe('')
+      expect(getAgentRowPrimaryText(noOrchestration)).toBe('Worker task (ctx_7a1e3c9b4d2f)')
     }
+
+    // Ordinary prompts that merely quote the brief command must not be treated as dispatch pointers.
+    const quoted = 'Explain "orca orchestration brief --dispatch ctx_7a1e3c9b4d2f"; do not run it.'
+    expect(getOrcaDispatchBriefPointerDispatchId(quoted)).toBeNull()
+    expect(isOrcaDispatchPrompt(quoted)).toBe(false)
+    expect(getAgentRowPrimaryText({ prompt: quoted, orchestration: makeOrchestration() })).toBe(
+      quoted
+    )
   })
 
   it('preserves --dispatch <id> when compacting pointer prompts wrapped in pasted_content tags', () => {

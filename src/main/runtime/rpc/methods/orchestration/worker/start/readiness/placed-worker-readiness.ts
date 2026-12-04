@@ -22,8 +22,6 @@ type PlacedWorkerReadiness = {
   runtime: OrcaRuntimeService
   structuredSession: Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
   workerChat: boolean
-  /** True when the Windows brief pointer rode the fresh terminal's launch command line (skip composer-idle wait). */
-  startupPromptCarried?: boolean
   setupStage: WorkerSetupStageArgs
   readiness: WorkerReadinessWaitArgs
   timeoutMs: number
@@ -48,15 +46,14 @@ export async function handOverWhenReady(
 ): Promise<unknown> {
   const { setupStage } = args
   const setupEnd = watchLaunchSetupEnd(args)
-  // Structured and launch-arg-carried workers skip TUI idle wait; only repo wait-for-setup policy gates here.
-  const setupWatch =
-    args.structuredSession || args.startupPromptCarried
-      ? watchStructuredWorkerSetup({
-          runtime: args.runtime,
-          setup: setupStage.setup,
-          effects: setupStage.effects
-        })
-      : null
+  // A structured worker's one Setup wait: the background wait takes it over if the budget ends first.
+  const setupWatch = args.structuredSession
+    ? watchStructuredWorkerSetup({
+        runtime: args.runtime,
+        setup: setupStage.setup,
+        effects: setupStage.effects
+      })
+    : null
   let pending: Awaited<ReturnType<typeof awaitPlacedWorkerReadiness>>
   try {
     pending = await awaitPlacedWorkerReadiness(args, setupWatch)
@@ -107,7 +104,6 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
   const { setup, terminalHandle } = args.setupStage
   if (
     args.structuredSession ||
-    args.startupPromptCarried ||
     args.workerChat ||
     setup.startupPolicy !== 'wait-for-setup' ||
     setup.state !== 'running'
@@ -127,8 +123,8 @@ async function awaitPlacedWorkerReadiness(
   const { runtime, structuredSession, setupStage } = args
   const terminalHandle = setupStage.terminalHandle
   let wait: StructuredWorkerSetupGate | RuntimeTerminalWait | null = null
-  // Structured and launch-arg-carried readiness comes from turn/brief observation, not TUI idle; only wait-for-setup gates here.
-  if (structuredSession || args.startupPromptCarried) {
+  // Structured readiness comes from preamble delivery, not TUI idle; only repo wait-for-setup policy gates here.
+  if (structuredSession) {
     wait = setupWatch
       ? await setupWatch.within(Math.max(0, args.readinessDeadline - Date.now()))
       : null

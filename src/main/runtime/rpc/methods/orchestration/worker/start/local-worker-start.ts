@@ -286,7 +286,6 @@ export async function startLocalWorker(args: {
       runtime,
       structuredSession,
       workerChat: Boolean(workerChat),
-      ...(placement.startupPromptCarried ? { startupPromptCarried: true } : {}),
       setupStage,
       readiness,
       timeoutMs,

@@ -15,9 +15,13 @@ import { buildDispatchPreamble } from '../../../../../orchestration/workers/laun
 import { createWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import { resolveWindowsWorkerStartupPrompt } from './launch/windows-worker-startup-prompt'
 import { deliverWorkerDispatchPreamble } from './readiness/deliver-worker-dispatch-preamble'
+import { handOverWhenReady } from './readiness/placed-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
+import { cancelWorkerStartWait } from './readiness/worker-start-waits'
 import { EXISTING_WORKTREE_SETUP } from './placement/worker-start-agent-placement'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+
+const FIXED_TEST_TIME_MS = 1_767_225_600_000
 
 const DISPATCH_ID = 'ctx_7a1e3c9b4d2f'
 const EXPECTED_POINTER =
@@ -76,9 +80,17 @@ function makeWindowsStore(overrides?: {
 
 describe('Windows worker dispatch brief pointer launch and delivery', () => {
   const openDbs: OrchestrationDb[] = []
+  const activeWaits: string[] = []
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
+    while (activeWaits.length > 0) {
+      const dispatchId = activeWaits.pop()
+      if (dispatchId) {
+        cancelWorkerStartWait(dispatchId)
+      }
+    }
     while (openDbs.length > 0) {
       openDbs.pop()?.close()
     }
@@ -398,6 +410,8 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
   })
 
   it('skips PTY paste on fresh launch-arg delivery and observes turn start when orchestration brief is fetched', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXED_TEST_TIME_MS)
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
     const run = db.createRun({
@@ -463,7 +477,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       launchReceipt: createWorkerLaunchReceipt({ agent: 'codex' }),
       mode: TERMINAL_MODE,
       timeoutMs: 10_000,
-      readinessDeadline: Date.now() + 10_000,
+      readinessDeadline: FIXED_TEST_TIME_MS + 10_000,
       effects,
       terminalRevealWarning: undefined,
       onStage: () => undefined
@@ -478,6 +492,182 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
     expect(sendSpy).not.toHaveBeenCalled()
     expect(settled).toMatchObject({ state: 'ready', turnStart: 'observed' })
     expect(db.getDispatchContextById(dispatch.id)?.brief_fetched_at).toEqual(expect.any(String))
+  })
+
+  it('keeps agent-ready wait and awaiting_agent background path for carried launches across both non-hook and hook-observed agent classes', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXED_TEST_TIME_MS)
+
+    const runCarriedReadinessCase = async (args: {
+      agent: 'pi' | 'opencode' | 'copilot' | 'grok' | 'claude' | 'codex' | 'antigravity'
+      readyOutcome: 'timeout' | 'ready'
+      hookObservesTurn?: boolean
+    }) => {
+      const db = new OrchestrationDb(':memory:')
+      openDbs.push(db)
+      const run = db.createRun({
+        objective: `Carried readiness (${args.agent})`,
+        coordinatorHandle: 'term_coord',
+        coordinatorPaneKey: 'tab_c:leaf_c'
+      })
+      const started = db.createStartingWorkerDispatch({
+        creator: { kind: 'terminal', handle: 'term_coord', paneKey: 'tab_c:leaf_c' },
+        maxDepth: 4,
+        taskSpec: `Verify readiness for ${args.agent}`,
+        taskRunId: run.id,
+        startOptions: { agent: args.agent },
+        runtimeEpoch: 'epoch_1'
+      })
+      const { task, dispatch } = started
+      activeWaits.push(dispatch.id)
+      db.prepareStartingWorkerAuthority({
+        dispatchId: dispatch.id,
+        handle: 'term_worker',
+        paneKey: 'tab_w:leaf_w',
+        processIncarnation: 'inc_1',
+        worktreeId: 'repo_1::C:\\Users\\alice\\repo',
+        effects: [],
+        setupState: 'not_applicable',
+        terminalOwnership: 'created'
+      })
+
+      const runtime = new OrcaRuntimeService(null)
+      runtime.setOrchestrationDb(db)
+      const sendSpy = vi.spyOn(runtime, 'sendTerminalAgentPrompt')
+      const waitComposerSpy = vi
+        .spyOn(runtime, 'waitForFreshWorkerComposer')
+        .mockImplementation(() =>
+          args.readyOutcome === 'timeout'
+            ? Promise.reject(new Error('timeout'))
+            : Promise.resolve({
+                handle: 'term_worker',
+                condition: 'tui-idle',
+                satisfied: true,
+                status: 'running',
+                exitCode: null
+              })
+        )
+      const waitTerminalSpy = vi.spyOn(runtime, 'waitForTerminal').mockImplementation(() =>
+        args.readyOutcome === 'timeout'
+          ? Promise.reject(new Error('timeout'))
+          : Promise.resolve({
+              handle: 'term_worker',
+              condition: 'tui-idle',
+              satisfied: true,
+              status: 'running',
+              exitCode: null
+            })
+      )
+      vi.spyOn(runtime, 'getTerminalPromptRequestBinding').mockReturnValue({
+        ptyId: 'pty_1',
+        processIncarnation: 'inc_1',
+        generation: 1
+      })
+      vi.spyOn(runtime, 'observeTerminalAgentPrompt').mockImplementation((_handle, prompt) =>
+        Promise.resolve({
+          ...prompt,
+          stages: args.hookObservesTurn ? ['input_accepted', 'turn_started'] : ['input_accepted']
+        })
+      )
+      vi.spyOn(runtime, 'reportUnconfirmedWorkerStart').mockResolvedValue(undefined)
+
+      const effects: WorkerEffect[] = []
+      const launchReceipt = createWorkerLaunchReceipt({ agent: args.agent })
+      const outcome = await handOverWhenReady({
+        runtime,
+        structuredSession: null,
+        workerChat: false,
+        setupStage: {
+          db,
+          dispatchId: dispatch.id,
+          worktreeId: 'repo_1::C:\\Users\\alice\\repo',
+          terminalHandle: 'term_worker',
+          setup: EXISTING_WORKTREE_SETUP,
+          effects
+        },
+        readiness: {
+          agent: args.agent,
+          reusesTerminal: false
+        },
+        timeoutMs: 10_000,
+        readinessDeadline: FIXED_TEST_TIME_MS + 10_000,
+        launchedAt: FIXED_TEST_TIME_MS,
+        receipt: {
+          runId: run.id,
+          taskId: task.id,
+          launch: launchReceipt,
+          mode: TERMINAL_MODE,
+          warning: undefined
+        },
+        onSetupFailed: () => undefined,
+        handOver: (deliveryDeadline = FIXED_TEST_TIME_MS + 10_000) =>
+          deliverAndSettleWorkerStartReadiness({
+            runtime,
+            db,
+            run,
+            task,
+            dispatchId: dispatch.id,
+            dispatchDepth: dispatch.depth,
+            structuredSession: null,
+            terminalHandle: 'term_worker',
+            coordinatorHandle: 'term_coord',
+            devMode: false,
+            requestId: `req_${args.agent}`,
+            agent: args.agent,
+            launchedAgent: args.agent,
+            startupPromptCarried: true,
+            setupReceipt: EXISTING_WORKTREE_SETUP,
+            launchReceipt,
+            mode: TERMINAL_MODE,
+            timeoutMs: 10_000,
+            readinessDeadline: deliveryDeadline,
+            effects,
+            terminalRevealWarning: undefined,
+            onStage: () => undefined
+          }),
+        bindTerminal: () => undefined,
+        onHandedOver: () => undefined,
+        fail: async () => undefined
+      })
+
+      expect(waitComposerSpy.mock.calls.length + waitTerminalSpy.mock.calls.length).toBeGreaterThan(
+        0
+      )
+      expect(sendSpy).not.toHaveBeenCalled()
+      return outcome
+    }
+
+    // Class 1: non-hook agents (Pi, OpenCode, Copilot, Grok) must not skip readiness and must stay awaiting_agent when unready.
+    for (const agent of ['pi', 'opencode', 'copilot', 'grok'] as const) {
+      expect(await runCarriedReadinessCase({ agent, readyOutcome: 'timeout' })).toMatchObject({
+        state: 'starting',
+        stage: 'awaiting_agent'
+      })
+      expect(await runCarriedReadinessCase({ agent, readyOutcome: 'ready' })).toMatchObject({
+        state: 'ready',
+        turnStart: 'unsupported'
+      })
+    }
+
+    // Class 2: hook-observed agents (Claude, Codex, Antigravity) must never report ready at spawn or without observed turn start.
+    for (const agent of ['claude', 'codex', 'antigravity'] as const) {
+      expect(await runCarriedReadinessCase({ agent, readyOutcome: 'timeout' })).toMatchObject({
+        state: 'starting',
+        stage: 'awaiting_agent'
+      })
+      expect(
+        await runCarriedReadinessCase({ agent, readyOutcome: 'ready', hookObservesTurn: false })
+      ).toMatchObject({
+        state: 'outcome_unknown',
+        turnStart: 'unobserved'
+      })
+      expect(
+        await runCarriedReadinessCase({ agent, readyOutcome: 'ready', hookObservesTurn: true })
+      ).toMatchObject({
+        state: 'ready',
+        turnStart: 'observed'
+      })
+    }
   })
 
   it('builds valid launch plans without altering non-Windows empty-prompt launches', () => {

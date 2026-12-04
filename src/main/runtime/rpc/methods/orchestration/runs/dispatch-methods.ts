@@ -196,6 +196,11 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
             const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
               runsOnNativeWindows: cliTarget.runsOnNativeWindows
             })
+            if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
+              db.recordDispatchBriefContext(ctx.id, {
+                runsInAntigravity: cliTarget.runsInAntigravity
+              })
+            }
             const turn = usesBriefPointer
               ? {
                   purpose: 'dispatch-brief-pointer' as const,

@@ -1,7 +1,7 @@
 // Bounded scan prevents untrusted large prompts from scanning past the single-line pointer.
 const BRIEF_POINTER_SCAN_LIMIT = 512
 const BRIEF_POINTER_RE =
-  /`?(?:orca(?:-dev|-ide)?)\s+orchestration\s+brief\s+--dispatch\s+(ctx_[A-Za-z0-9_-]+)`?/
+  /^\s*(?:<pasted_content[^>]{0,64}>\s*)*You are a worker started by Orca, the multi-agent IDE you are running in\. Get your task from Orca by running `?(?:orca(?:-dev|-ide)?)\s+orchestration\s+brief\s+--dispatch\s+(ctx_[A-Za-z0-9_-]+)`?(?:,\s+then follow it\.?)?(?:\s*<\/pasted_content>)*\s*$/
 
 /** Single-line Windows terminal worker pointer; backticks stay intact under PowerShell single quotes and cmd double quotes. */
 export function buildWindowsDispatchBriefPointer(

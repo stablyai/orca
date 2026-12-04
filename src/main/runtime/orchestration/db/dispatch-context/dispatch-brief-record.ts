@@ -17,4 +17,6 @@ export type DispatchBriefContext = {
   gateContext?: string
   /** Preserves explicit coordinator handle for system-created dispatches whose row has no creator_handle. */
   coordinatorHandle?: string
+  /** Preserves live-observed Antigravity status for existing-terminal briefs when cached PTY fields are empty. */
+  runsInAntigravity?: boolean
 }

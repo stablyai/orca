@@ -13,16 +13,15 @@ import {
   type OrchestrationCliCommand,
   type OrchestrationCliTarget
 } from './orchestration-cli-command'
-import { buildDispatchPreamble, type PreambleParams } from './worker-dispatch-preamble'
+import { buildDispatchPreamble } from './worker-dispatch-preamble'
 
 export { buildWindowsDispatchBriefPointer }
 
 /** Native Windows terminal workers always receive the one-line brief pointer; macOS/Linux/WSL/SSH stay unchanged. */
 export function shouldUseWindowsDispatchBriefPointer(args: {
   runsOnNativeWindows: boolean | undefined
-  workerKind?: PreambleParams['workerKind']
 }): boolean {
-  return args.runsOnNativeWindows === true && args.workerKind !== 'bare-shell'
+  return args.runsOnNativeWindows === true
 }
 
 export function resolveBriefPointerCliCommand(
@@ -78,11 +77,16 @@ export function buildStoredDispatchBriefPreamble(args: {
         db
       )
   const fallbackAgent = args.fallbackAgent ?? readWorkerStartAgent(db, dispatch.id)
-  const cliTarget = resolveDispatchCliTarget(
+  const resolvedCliTarget = resolveDispatchCliTarget(
     runtime.getTerminalOrchestrationCliTarget(workerHandle),
     null,
     fallbackAgent
   )
+  const cliTarget =
+    resolvedCliTarget.runsInAntigravity === undefined &&
+    briefContext?.runsInAntigravity !== undefined
+      ? { ...resolvedCliTarget, runsInAntigravity: briefContext.runsInAntigravity }
+      : resolvedCliTarget
   const preamble = buildDispatchPreamble({
     canDispatchSubWorkers: dispatch.depth < runtime.getNestedWorkerMaxDepth(),
     taskId: task.id,
@@ -146,6 +150,12 @@ export function authorizeDispatchBriefAccess(args: {
   const evidence = ctx.orchestrationCompatibilityEvidence
   const authority = ctx.orchestrationCompatibilityCallerAuthority
   const attested = evidence ? runtime.verifyOrchestrationCompatibilityCaller?.(evidence) : null
+  if (evidence?.launchToken && !attested) {
+    throw new OrchestrationError(
+      'forbidden',
+      `Dispatch ${dispatch.id} rejected invalid launch-token attestation.`
+    )
+  }
   const callerHandle =
     attested?.terminalHandle ?? authority?.terminalHandle ?? evidence?.terminalHandle ?? null
   const callerPaneKey =

@@ -111,7 +111,8 @@ function getOrcaDispatchTaskPreview(prompt: string): string {
   // Render only bounded marker/preview windows; accept both raw multiline preambles and normalized 200-char single-line task bodies.
   const start = findOrcaDispatchPreambleStart(prompt)
   if (start === -1) {
-    return ''
+    const briefDispatchId = getOrcaDispatchBriefPointerDispatchId(prompt)
+    return briefDispatchId ? `Worker task (${briefDispatchId})` : ''
   }
   const scan = prompt.slice(
     start,
