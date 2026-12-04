@@ -6,14 +6,20 @@
  */
 import type { ApiKeyAuditRecord, ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
 import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
-import { describeAgentSecretCaller, untranslated } from '../agent-secrets/agent-secret-caller'
 import { decideBrowserPasswordAgentAccess } from '../browser-passwords/browser-password-agent-access-rule'
 import { auditApprovalOf } from '../browser-passwords/browser-password-agent-audit-record'
 import type { ApiKeyAgentCaller, ApiKeyAgentDeps } from './api-key-agent'
+import {
+  apiKeyApprovalPrompt,
+  type ApiKeyPastLimit,
+  type ApiKeyUseQuestion
+} from './api-key-approval-prompt'
 
+// What the agent is told stays English, as a saved login's refusals do; the person's prompt is
+// localized (api-key-approval-prompt.ts).
 const OFF_DETAIL = 'Agent use is off for this key (Settings > API keys).'
-const COULD_NOT_ASK =
-  'Orca could not ask the user (Touch ID is set up but cannot prompt right now).'
+// 'unavailable' covers Touch ID that cannot prompt and a dialog that failed to open alike.
+const COULD_NOT_ASK = 'Orca could not ask the user right now.'
 
 export type ApiKeyApproval =
   | { allowed: true; approval: ApiKeyAuditRecord['approval'] }
@@ -27,9 +33,6 @@ export type ApiKeyApproval =
       status: 'denied' | 'daily_limit_reached' | 'failed'
       detail: string
     }
-
-/** What a person is asked; `touchId` finishes "let <who> ...". */
-export type ApiKeyUseQuestion = { touchId: string; dialogLines: string[]; title: string }
 
 /**
  * One request with a key: the key's rule, then its daily limit, then a person. `never` refuses.
@@ -48,25 +51,23 @@ export async function approveApiKeyUse(
   if (access === 'never') {
     return { allowed: false, approval: 'denied', status: 'denied', detail: OFF_DETAIL }
   }
-  let overLimit: string | null = null
+  let pastLimit: ApiKeyPastLimit | null = null
   if (access === 'allow') {
-    const counted = await deps.store.countUse(entry.id, entry.dailyLimit)
+    const counted = await deps.store.countUse(entry.id, 'within-limit')
     if (counted.ok) {
       return { allowed: true, approval: 'allow-rule' }
     }
     // Why ask rather than refuse: the rule's limit ran out, not the person's say.
-    overLimit =
-      counted.reason === 'over-limit'
-        ? `${entry.name} was used ${counted.count} times today; its daily limit without asking is ${entry.dailyLimit}.`
-        : `Orca could not count today's uses of ${entry.name}.`
+    pastLimit =
+      counted.reason === 'over-limit' ? { uses: counted.count, limit: counted.limit } : 'uncounted'
   }
-  const approved = await askPerson(deps, caller, what, overLimit)
+  const approved = await askPerson(deps, entry, caller, what, pastLimit)
   if (!approved.allowed) {
     return approved
   }
   // A request the person allowed counts too, with no limit: today's count stays true. One that
   // can't be counted isn't sent, or later allow-rule uses could pass the limit.
-  const counted = await deps.store.countUse(entry.id, null)
+  const counted = await deps.store.countUse(entry.id, 'no-limit')
   return counted.ok
     ? approved
     : {
@@ -94,42 +95,17 @@ export async function approveApiKeyGrant(
   }
   return access === 'allow'
     ? { allowed: true, approval: 'allow-rule' }
-    : askPerson(deps, caller, what, null)
+    : askPerson(deps, entry, caller, what, null)
 }
 
 async function askPerson(
   deps: Pick<ApiKeyAgentDeps, 'decide'>,
+  entry: ApiKeyEntry,
   caller: ApiKeyAgentCaller,
   what: ApiKeyUseQuestion,
-  overLimit: string | null
+  pastLimit: ApiKeyPastLimit | null
 ): Promise<ApiKeyApproval> {
-  // English throughout until this prompt is localized, so it never mixes languages.
-  const who = describeAgentSecretCaller(
-    {
-      caller: caller.rpc,
-      agentSessionId: caller.agentSessionId,
-      botName: caller.bot.kind === 'bot' ? caller.bot.name : undefined
-    },
-    untranslated
-  )
-  const decision = await deps.decide({
-    touchIdReason: `let ${who.middle} ${what.touchId}${overLimit ? ", past the key's daily limit" : ''}`,
-    dialog: {
-      type: 'question',
-      buttons: ['Deny', 'Allow'],
-      defaultId: 0,
-      cancelId: 0,
-      title: what.title,
-      message: `${what.title}`,
-      detail: [
-        `Who: ${who.start}`,
-        ...what.dialogLines,
-        ...(overLimit ? ['', overLimit] : []),
-        '',
-        'The key goes from Orca, never to the agent.'
-      ].join('\n')
-    }
-  })
+  const decision = await deps.decide(apiKeyApprovalPrompt(entry, caller, what, pastLimit))
   const approval = auditApprovalOf(decision)
   return decision.allowed
     ? { allowed: true, approval }
@@ -137,16 +113,24 @@ async function askPerson(
         allowed: false,
         approval,
         status: 'denied',
-        detail: refusalDetail(decision.reason, overLimit)
+        detail: refusalDetail(decision.reason, entry, pastLimit)
       }
 }
 
-function refusalDetail(reason: 'declined' | 'unavailable', overLimit: string | null): string {
+function refusalDetail(
+  reason: 'declined' | 'unavailable',
+  entry: ApiKeyEntry,
+  pastLimit: ApiKeyPastLimit | null
+): string {
   const asked = reason === 'declined' ? 'The user declined.' : COULD_NOT_ASK
-  if (!overLimit) {
+  if (!pastLimit) {
     return asked
   }
-  const past = `${overLimit} Past it, each use needs the user's OK.`
+  const over =
+    pastLimit === 'uncounted'
+      ? `Orca could not count today's uses of ${entry.name}.`
+      : `${entry.name} was used ${pastLimit.uses} times today; its daily limit without asking is ${pastLimit.limit}.`
+  const past = `${over} Past it, each use needs the user's OK.`
   return reason === 'declined'
     ? `${asked} ${past}`
     : `${past} ${COULD_NOT_ASK} Try again tomorrow, or ask the user to raise the limit in Settings > API keys.`
