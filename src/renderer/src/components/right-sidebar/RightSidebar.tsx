@@ -1,4 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
+import { RightSidebarPendingBotChats } from './RightSidebarPendingBotChats'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useAppStore } from '@/store/index'
 import { useShallow } from 'zustand/react/shallow'
@@ -81,6 +83,7 @@ function RightSidebarInner(): React.JSX.Element {
   const toggleRightSidebar = useAppStore((s) => s.toggleRightSidebar)
   // Creation keeps the prior worktree active until handoff, so its panels would show that worktree.
   const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
+  const pendingBot = useSharedBotPendingBot()
   const checksStatus = useAppStore((s) =>
     s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
   )
@@ -211,7 +214,9 @@ function RightSidebarInner(): React.JSX.Element {
 
   const panelContent = rightSidebarOpen ? (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden scrollbar-sleek-parent">
-      {creatingWorktree ? (
+      {pendingBot ? (
+        <RightSidebarPendingBotChats bot={pendingBot} />
+      ) : creatingWorktree ? (
         <div className="flex flex-1 items-center justify-center px-4 text-center text-[11px] text-muted-foreground">
           {t(
             'auto.components.right.sidebar.index.creatingWorkspace',

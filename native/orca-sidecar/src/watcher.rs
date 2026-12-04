@@ -4,6 +4,8 @@ use crate::filter::paths_equal_clean;
 use crate::filter::WatchFilter;
 #[cfg(target_os = "linux")]
 use crate::linux_inotify::{start_linux_inotify, LinuxInotifyState};
+#[cfg(any(target_os = "macos", test))]
+use crate::macos_path_cache::MacosPathCache;
 use crate::protocol::{
     DeliveryHealthState, HostToWatcherMessage, NdjsonEmitter, WatcherDeliveryOptions, WatcherEvent,
     WatcherSubscribeOptions, WatcherToHostMessage,
@@ -15,8 +17,6 @@ use notify::event::{ModifyKind, RenameMode};
 #[cfg(target_os = "macos")]
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
-#[cfg(any(target_os = "macos", test))]
-use std::collections::VecDeque;
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,68 +31,11 @@ const MAX_STDIN_LINE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_OVERFLOW_DRAIN_ITEMS: usize = 8_192;
 #[cfg(target_os = "macos")]
 const MAX_TRACKED_CREATED_PATHS: usize = 16_384;
-
-/// Bounded FIFO cache for macOS sticky FSEvents `ItemCreated` suppression.
-/// Uses per-entry monotonic generations so remove+reinsert never lets a stale FIFO entry evict
-/// the newer incarnation, and supports subtree invalidation on directory deletion.
+/// Echoes follow recent writes, so a small window (~1 MB full) suffices; evicted files just deliver.
+#[cfg(target_os = "macos")]
+const MAX_TRACKED_FILE_VERSIONS: usize = 2_048;
 #[cfg(any(target_os = "macos", test))]
-struct SeenCreatedCache {
-    map: HashMap<String, u64>,
-    order: VecDeque<(String, u64)>,
-    next_gen: u64,
-    cap: usize,
-}
-
-#[cfg(any(target_os = "macos", test))]
-impl SeenCreatedCache {
-    fn new(cap: usize) -> Self {
-        Self {
-            map: HashMap::new(),
-            order: VecDeque::new(),
-            next_gen: 1,
-            cap: cap.max(1),
-        }
-    }
-
-    fn contains(&self, path: &str) -> bool {
-        self.map.contains_key(path)
-    }
-
-    fn insert(&mut self, path: String) {
-        if self.map.contains_key(&path) {
-            return;
-        }
-        while self.map.len() >= self.cap {
-            let Some((oldest, gen_id)) = self.order.pop_front() else {
-                break;
-            };
-            if self.map.get(&oldest).copied() == Some(gen_id) {
-                self.map.remove(&oldest);
-            }
-        }
-        let gen_id = self.next_gen;
-        self.next_gen = self.next_gen.wrapping_add(1);
-        self.order.push_back((path.clone(), gen_id));
-        self.map.insert(path, gen_id);
-    }
-
-    fn remove(&mut self, path: &str) {
-        self.map.remove(path);
-        // Also invalidate descendants so a deleted/moved-out directory never turns later creates into updates.
-        let prefix_slash = format!("{path}/");
-        self.map.retain(|k, _| !k.starts_with(&prefix_slash));
-        if self.order.len() > self.cap.saturating_mul(2) {
-            self.order
-                .retain(|(p, g)| self.map.get(p).copied() == Some(*g));
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn clear(&mut self) {
-        self.map.clear();
-        self.order.clear();
-    }
-}
+type SeenCreatedCache = MacosPathCache<()>;
 
 struct InFlightSetup {
     cancel: Arc<AtomicBool>,
@@ -840,10 +783,29 @@ enum PathProbe {
     NotFound,
     /// PermissionDenied or transient I/O error: never invent a false deletion event.
     Error,
+    /// Regular file whose stat matches the last one seen (an xattr echo). Whole-second mtimes
+    /// (`mtime_nsec == 0`) never match, so coarse-timestamp filesystems always deliver.
+    Unchanged,
 }
 
 #[cfg(target_os = "macos")]
-fn probe_path_fs(path: &Path, include_dir_meta: bool) -> PathProbe {
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct FileVersion {
+    identity: (u64, u64),
+    size: u64,
+    mtime: (i64, i64),
+    mode: u32,
+    owner: (u32, u32),
+}
+
+#[cfg(target_os = "macos")]
+fn probe_path_fs(
+    path: &Path,
+    include_dir_meta: bool,
+    kind: &EventKind,
+    versions: &mut MacosPathCache<FileVersion>,
+) -> PathProbe {
+    use std::os::unix::fs::MetadataExt;
     match std::fs::symlink_metadata(path) {
         Ok(lmeta) => {
             let is_real_dir = lmeta.is_dir();
@@ -852,18 +814,41 @@ fn probe_path_fs(path: &Path, include_dir_meta: bool) -> PathProbe {
             } else {
                 is_real_dir
             };
-            let identity = {
-                use std::os::unix::fs::MetadataExt;
-                Some((lmeta.dev(), lmeta.ino()))
-            };
+            let identity = (lmeta.dev(), lmeta.ino());
+            let structural = matches!(
+                kind,
+                EventKind::Modify(ModifyKind::Name(_)) | EventKind::Remove(_)
+            );
+            if lmeta.is_file() {
+                let version = FileVersion {
+                    identity,
+                    size: lmeta.len(),
+                    mtime: (lmeta.mtime(), lmeta.mtime_nsec()),
+                    mode: lmeta.mode(),
+                    owner: (lmeta.uid(), lmeta.gid()),
+                };
+                let previous = versions.insert(&path.to_string_lossy(), version);
+                // FSEvents repeats data/create flags on later xattr writes; ctime alone is not an edit.
+                if !structural && version.mtime.1 != 0 && previous == Some(version) {
+                    return PathProbe::Unchanged;
+                }
+            } else if structural {
+                versions.remove(&path.to_string_lossy());
+            }
             PathProbe::Exists {
                 is_real_dir,
                 public_is_dir,
-                identity,
+                identity: Some(identity),
             }
         }
-        Err(err) if err.kind() == io::ErrorKind::NotFound => PathProbe::NotFound,
-        Err(_) => PathProbe::Error,
+        Err(err) => {
+            versions.remove(&path.to_string_lossy());
+            if err.kind() == io::ErrorKind::NotFound {
+                PathProbe::NotFound
+            } else {
+                PathProbe::Error
+            }
+        }
     }
 }
 
@@ -938,6 +923,7 @@ fn start_subscription(
         let cb_tx = tx.clone();
         let cb_overflow = overflow_pending.clone();
         let cb_fatal = fatal_error.clone();
+        let mut versions = MacosPathCache::new(MAX_TRACKED_FILE_VERSIONS);
 
         let mut raw_watcher = RecommendedWatcher::new(
             move |res: notify::Result<Event>| {
@@ -947,6 +933,7 @@ fn start_subscription(
                 let event = match res {
                     Ok(ev) => ev,
                     Err(err) => {
+                        versions.clear();
                         match std::fs::metadata(&cb_root) {
                             Ok(m) if m.is_dir() => {
                                 if matches!(err.kind, notify::ErrorKind::MaxFilesWatch) {
@@ -982,6 +969,7 @@ fn start_subscription(
                     }
                 };
                 if event.need_rescan() {
+                    versions.clear();
                     send_bounded(&cb_tx, &cb_overflow, &cb_fatal, BatchItem::Overflow);
                     return;
                 }
@@ -995,7 +983,7 @@ fn start_subscription(
                         &cb_root,
                         &cb_root_id,
                         include_dir_meta,
-                        &mut |p| probe_path_fs(p, include_dir_meta),
+                        &mut |p| probe_path_fs(p, include_dir_meta, &event.kind, &mut versions),
                         &mut |item| send_bounded(&cb_tx, &cb_overflow, &cb_fatal, item),
                     );
                     if root_deleted {
@@ -1258,6 +1246,7 @@ where
             return false;
         };
         match probe(path) {
+            PathProbe::Unchanged => return false,
             PathProbe::NotFound => {
                 emit(BatchItem::RootDeleted);
                 return true;
@@ -1305,6 +1294,7 @@ where
     };
 
     let (is_real_dir_now, pub_is_dir_now) = match probe(path) {
+        PathProbe::Unchanged => return false,
         PathProbe::NotFound => {
             kind = "delete";
             (false, false)
@@ -1797,7 +1787,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                 // a same-window delete+recreate of a directory crawls its children and emits `create`.
                 #[cfg(target_os = "macos")]
                 if ev.kind == "delete" {
-                    seen_created.remove(&ev.path);
+                    seen_created.remove_subtree(&ev.path);
                 }
                 if flush_at.is_none() {
                     flush_at = Some(Instant::now() + window);
@@ -1854,12 +1844,12 @@ fn flush_pending_macos(
         .drain()
         .map(|(_, mut ev)| {
             if ev.kind == "delete" {
-                seen_created.remove(&ev.path);
+                seen_created.remove_subtree(&ev.path);
             } else if ev.kind == "create" {
                 if seen_created.contains(&ev.path) {
                     ev.kind = "update";
                 } else {
-                    seen_created.insert(ev.path.clone());
+                    seen_created.insert(&ev.path, ());
                 }
             }
             ev
@@ -1882,6 +1872,104 @@ mod tests {
             public_is_dir: is_dir,
             identity: Some((1, 1)),
         }
+    }
+
+    #[test]
+    fn xattr_echoes_do_not_hide_real_file_changes() {
+        use std::fs::{self, File, FileTimes, Permissions};
+        use std::os::unix::fs::PermissionsExt;
+        use std::process::Command;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let root = std::env::temp_dir().join(format!(
+            "orca-xattr-version-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("note.md");
+        let set_mtime = |path: &Path, mtime: SystemTime| {
+            File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_times(FileTimes::new().set_modified(mtime))
+                .unwrap();
+        };
+        fs::write(&path, "before").unwrap();
+        set_mtime(
+            &path,
+            UNIX_EPOCH + Duration::new(1_700_000_000, 123_456_789),
+        );
+        let mut versions = MacosPathCache::new(4);
+        let data = EventKind::Modify(ModifyKind::Data(DataChange::Content));
+        assert!(matches!(
+            probe_path_fs(&path, false, &data, &mut versions),
+            PathProbe::Exists { .. }
+        ));
+        let before = fs::metadata(&path).unwrap().modified().unwrap();
+        assert!(Command::new("/usr/bin/xattr")
+            .args(["-w", "com.orca.watcher-test", "synced"])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success());
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), before);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "before");
+        for kind in [
+            EventKind::Modify(ModifyKind::Metadata(notify::event::MetadataKind::Extended)),
+            EventKind::Modify(ModifyKind::Metadata(notify::event::MetadataKind::Any)),
+            data,
+            EventKind::Create(CreateKind::File),
+        ] {
+            assert_eq!(
+                probe_path_fs(&path, false, &kind, &mut versions),
+                PathProbe::Unchanged
+            );
+        }
+        fs::write(&path, "edited").unwrap();
+        assert!(matches!(
+            probe_path_fs(&path, false, &data, &mut versions),
+            PathProbe::Exists { .. }
+        ));
+        fs::set_permissions(&path, Permissions::from_mode(0o700)).unwrap();
+        assert!(matches!(
+            probe_path_fs(&path, false, &data, &mut versions),
+            PathProbe::Exists { .. }
+        ));
+        let rename = EventKind::Modify(ModifyKind::Name(RenameMode::Any));
+        assert!(matches!(
+            probe_path_fs(&path, false, &rename, &mut versions),
+            PathProbe::Exists { .. }
+        ));
+        let previous = fs::metadata(&path).unwrap();
+        let replacement = root.join("replacement.md");
+        fs::write(&replacement, "atomic").unwrap();
+        set_mtime(&replacement, previous.modified().unwrap());
+        fs::set_permissions(&replacement, previous.permissions()).unwrap();
+        fs::rename(&replacement, &path).unwrap();
+        assert!(matches!(
+            probe_path_fs(&path, false, &data, &mut versions),
+            PathProbe::Exists { .. }
+        ));
+        set_mtime(&path, UNIX_EPOCH + Duration::from_secs(1_700_000_000));
+        assert!(matches!(
+            probe_path_fs(&path, false, &data, &mut versions),
+            PathProbe::Exists { .. }
+        ));
+        assert!(matches!(
+            probe_path_fs(&path, false, &data, &mut versions),
+            PathProbe::Exists { .. }
+        ));
+        fs::remove_file(&path).unwrap();
+        assert_eq!(
+            probe_path_fs(&path, false, &data, &mut versions),
+            PathProbe::NotFound
+        );
+        fs::remove_dir(&root).unwrap();
     }
 
     #[test]
@@ -2059,10 +2147,10 @@ mod portable_tests {
     fn seen_created_cache_fifo_evicts_oldest_without_clearing_recent() {
         let mut cache = SeenCreatedCache::new(4);
         for i in 0..4 {
-            cache.insert(format!("/p/{i}"));
+            cache.insert(&format!("/p/{i}"), ());
         }
         // Inserting /p/4 evicts /p/0 while preserving /p/1, /p/2, /p/3 (no cliff wipe).
-        cache.insert("/p/4".into());
+        cache.insert("/p/4", ());
         assert!(!cache.contains("/p/0"));
         assert!(cache.contains("/p/1"));
         assert!(cache.contains("/p/2"));
@@ -2070,13 +2158,18 @@ mod portable_tests {
         assert!(cache.contains("/p/4"));
 
         // Removing and re-inserting uses generation tracking so stale FIFO entries never evict newer ones.
-        cache.remove("/p/2");
+        cache.remove_subtree("/p/2");
         assert!(!cache.contains("/p/2"));
-        cache.insert("/p/2".into());
-        cache.insert("/p/5".into());
+        cache.insert("/p/2", ());
+        cache.insert("/p/5", ());
         assert!(cache.contains("/p/2"));
         assert!(cache.contains("/p/5"));
-        assert_eq!(cache.map.len(), 4);
+        assert_eq!(cache.len(), 4);
+
+        cache.insert("/p/5/child", ());
+        cache.remove("/p/5");
+        assert!(!cache.contains("/p/5"));
+        assert!(cache.contains("/p/5/child"));
     }
 
     #[test]
