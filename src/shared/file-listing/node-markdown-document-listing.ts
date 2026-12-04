@@ -20,12 +20,15 @@ export const MARKDOWN_DOCUMENT_GLOB = '*.{[mM][dD],[mM][dD][xX],[mM][aA][rR][kK]
 export const MARKDOWN_DOCUMENT_LISTING_ARGS = [
   '--files',
   '--hidden',
-  '--no-ignore',
+  // Honor the workspace's ignore files without a git repo; none from directories above it.
+  '--no-require-git',
+  '--no-ignore-parent',
   '--no-config',
   '--null',
   '--path-separator',
   '/',
   // Keep case variants in --glob: --iglob is applied after exclusions and can reopen hidden folders.
+  // A matching --glob outranks ignore files, so they only prune directories.
   '--glob',
   MARKDOWN_DOCUMENT_GLOB,
   '--glob',
