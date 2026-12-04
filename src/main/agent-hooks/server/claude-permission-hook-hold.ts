@@ -1,4 +1,5 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { IncomingHttpHeaders } from 'node:http'
+import type { HookHttpResponse } from '../ingress/hook-http-request'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import { AGENT_TOOL_DECISION_HEADER } from '../tool-events/agent-tool-plugin-hooks'
 
@@ -46,8 +47,7 @@ export function claudePermissionReply(verdict: ClaudePermissionVerdict | null): 
 
 /** Holds the hook's request open; the budget, a hang-up and quit all end it with `{}`. */
 export function openClaudePermissionHookChannel(
-  req: IncomingMessage,
-  res: ServerResponse,
+  response: HookHttpResponse,
   budgetMs = CLAUDE_PERMISSION_HOLD_BUDGET_MS
 ): ClaudePermissionHookChannel & { drain: () => void } {
   let replied = false
@@ -58,26 +58,21 @@ export function openClaudePermissionHookChannel(
     }
   }
   const write = (verdict: ClaudePermissionVerdict | null): Promise<boolean> => {
-    if (replied || res.writableEnded || res.destroyed) {
+    if (replied) {
       return Promise.resolve(false)
     }
     replied = true
     clearTimeout(budget)
-    return new Promise((resolve) => {
-      res.once('finish', () => resolve(true))
-      res.once('close', () => resolve(res.writableFinished))
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(claudePermissionReply(verdict))
-    })
+    return response.end({ status: 200, json: claudePermissionReply(verdict) }, true)
   }
-  // The body is read; the budget, not the 5 s slowloris cap, bounds the rest.
-  req.setTimeout(budgetMs + 5_000, () => req.destroy())
+  // The body is read; the budget, not the slowloris cap, bounds the rest.
+  response.setTimeout(budgetMs + 5_000)
   const budget = setTimeout(() => {
     void write(null)
     end('budget')
   }, budgetMs)
   budget.unref?.()
-  res.once('close', () => {
+  response.onClose(() => {
     if (!replied) {
       replied = true
       clearTimeout(budget)
@@ -109,13 +104,17 @@ export class ClaudePermissionHookHolds {
   }
 
   /** True when the runtime kept the request; otherwise the server answers as it always has. */
-  hold(req: IncomingMessage, res: ServerResponse, event: AgentHookEventPayload): boolean {
+  hold(
+    response: HookHttpResponse,
+    headers: IncomingHttpHeaders,
+    event: AgentHookEventPayload
+  ): boolean {
     const holds = this.holds
     holds?.observe(event)
     if (
       !holds ||
       event.hookEventName !== 'PermissionRequest' ||
-      req.headers[AGENT_TOOL_DECISION_HEADER] !== CLAUDE_PERMISSION_REQUEST_DECISION
+      headers[AGENT_TOOL_DECISION_HEADER] !== CLAUDE_PERMISSION_REQUEST_DECISION
     ) {
       return false
     }
@@ -124,7 +123,7 @@ export class ClaudePermissionHookHolds {
       event,
       promptId: event.providerPromptId,
       openChannel: () => {
-        const channel = openClaudePermissionHookChannel(req, res)
+        const channel = openClaudePermissionHookChannel(response)
         opened.drain = channel.drain
         return channel
       }
@@ -132,7 +131,7 @@ export class ClaudePermissionHookHolds {
     const drain = opened.drain
     if (admitted && drain) {
       this.drains.add(drain)
-      res.once('close', () => this.drains.delete(drain))
+      response.onClose(() => this.drains.delete(drain))
     }
     return admitted
   }
