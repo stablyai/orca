@@ -9,6 +9,8 @@ export type PendingSessionSelection =
       lock: string
       surface: LaunchedSurface
       snapshotsLeft: number | null
+      onTerminalLanded?: (tabId: string) => void
+      selectOnLand?: false
     }
 
 // Match launches by reserved pane, returned handle or session id; structured chats are not listed under the reserved tab id.
@@ -24,13 +26,15 @@ export const LAUNCHED_SELECTION_SNAPSHOT_BUDGET = 5
 export function launchedSelection(
   lock: string,
   surface: Partial<LaunchedSurface>,
-  snapshotsLeft: number | null = LAUNCHED_SELECTION_SNAPSHOT_BUDGET
+  snapshotsLeft: number | null = LAUNCHED_SELECTION_SNAPSHOT_BUDGET,
+  onTerminalLanded?: (tabId: string) => void
 ): PendingSessionSelection {
   return {
     kind: 'launched',
     lock,
     surface: { pane: null, sessionId: null, handle: null, ...surface },
-    snapshotsLeft
+    snapshotsLeft,
+    onTerminalLanded
   }
 }
 
@@ -38,7 +42,8 @@ export function launchedSelection(
 export function withLaunchReply(
   selection: PendingSessionSelection | null,
   lock: string,
-  reply: { handle: string } | { sessionId: string }
+  reply: { handle: string } | { sessionId: string },
+  onTerminalLanded?: (tabId: string) => void
 ): PendingSessionSelection | null {
   if (selection?.kind !== 'launched' || selection.lock !== lock) {
     return selection
@@ -46,7 +51,8 @@ export function withLaunchReply(
   return {
     ...selection,
     surface: { ...selection.surface, ...reply },
-    snapshotsLeft: LAUNCHED_SELECTION_SNAPSHOT_BUDGET
+    snapshotsLeft: LAUNCHED_SELECTION_SNAPSHOT_BUDGET,
+    onTerminalLanded
   }
 }
 
@@ -88,31 +94,47 @@ export function withoutPendingHandle(
   return selection.tabId ? { kind: 'tab', tabId: selection.tabId } : null
 }
 
-export function resolveLaunchedSelection(
+export function resolvePendingSelection(
   selection: PendingSessionSelection | null,
-  tabs: readonly MobileSessionTab[]
-): { selection: PendingSessionSelection | null; landedTabId: string | null } {
+  tabs: readonly MobileSessionTab[],
+  followsHost: boolean
+): { selection: PendingSessionSelection | null; landedTab: MobileSessionTab | null } {
   if (selection?.kind !== 'launched') {
-    return { selection, landedTabId: null }
+    return { selection: followsHost ? withoutPendingHandle(selection) : selection, landedTab: null }
   }
   const landed = tabs.find((tab) => isLaunchedTab(tab, selection.surface))
   if (landed) {
+    if (followsHost || selection.selectOnLand === false) {
+      return { selection: null, landedTab: landed }
+    }
     return {
       selection:
         landed.type === 'terminal' && landed.terminal
           ? { kind: 'terminal', handle: landed.terminal, tabId: landed.id }
           : { kind: 'tab', tabId: landed.id },
-      landedTabId: landed.id
+      landedTab: landed
     }
   }
-  if (selection.snapshotsLeft === null) {
-    return { selection, landedTabId: null }
+  if (followsHost) {
+    if (!selection.onTerminalLanded) {
+      return { selection: null, landedTab: null }
+    }
+    // A follow overrides navigation while the CLI view still needs the launched pane's ID.
+    selection = { ...selection, selectOnLand: false }
+  }
+  if (selection.snapshotsLeft === null || selection.snapshotsLeft === 0) {
+    return { selection, landedTab: null }
   }
   const snapshotsLeft = selection.snapshotsLeft - 1
-  return {
-    selection: snapshotsLeft > 0 ? { ...selection, snapshotsLeft } : null,
-    landedTabId: null
+  if (snapshotsLeft === 0) {
+    return {
+      selection: selection.onTerminalLanded
+        ? { ...selection, snapshotsLeft, selectOnLand: false }
+        : null,
+      landedTab: null
+    }
   }
+  return { selection: { ...selection, snapshotsLeft }, landedTab: null }
 }
 
 export function isLaunchedSurfaceListed(
@@ -148,5 +170,9 @@ export function pendingSelectionWantsHandle(
   if (selection?.kind === 'terminal') {
     return selection.handle === handle
   }
-  return selection?.kind === 'launched' && selection.surface.handle === handle
+  return (
+    selection?.kind === 'launched' &&
+    selection.selectOnLand !== false &&
+    selection.surface.handle === handle
+  )
 }

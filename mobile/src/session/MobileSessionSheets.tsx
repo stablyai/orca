@@ -118,9 +118,14 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         // Why: files.createFile resolves a real worktree on the host; the floating sentinel has none.
         canCreateMarkdownNote={!isFloatingWorkspaceRoute && onPairedHost}
         onClose={() => setShowCreateTabDrawer(false)}
-        onCreateAgent={(agent, nativeChatDefault) =>
-          void handleCreateTerminal(agent, undefined, nativeChatDefault)
-        }
+        onCreateAgent={({ agent, nativeChatDefault, launchSurface }) => {
+          const terminalView = launchSurface === 'terminal'
+          void handleCreateTerminal(
+            agent,
+            terminalView ? { terminalView } : undefined,
+            nativeChatDefault
+          )
+        }}
         terminalShells={terminalShells}
         onCreateTerminal={(shell) =>
           void handleCreateTerminal(undefined, shell ? { shell } : undefined)
