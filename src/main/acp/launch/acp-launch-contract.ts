@@ -39,6 +39,10 @@ export type AcpConversationBackend = {
     launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>
   ): boolean
   movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
+  offeredResumeModel?(
+    cursor: string | undefined,
+    response: AcpSessionStarted['response']
+  ): string | undefined
 }
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
@@ -149,6 +153,9 @@ export type AcpLaunchSpec = {
   managedRuntime?: ManagedRuntime
   /** Agent-enforced modes; Orca does not answer its permission requests. */
   permissionModeConfig?: {
+    /** Oldest CLI version whose ACP session advertises this selector; older supported CLIs
+     *  fall back to Orca-answered Ask/Full access and refuse `auto` as too old. */
+    minimumVersion?: string
     values: { ask: string } & Partial<Record<AgentChatPermissionMode, string>>
     /** `args` grants full access; its session mode can equal another mode's. */
     fullAccessAtLaunch?: true

@@ -235,6 +235,20 @@ export function pairedE2EEV2TokenAuth(
   return { type: 'e2ee_auth', v: 2, transcriptHashB64, deviceToken }
 }
 
+export function pairedE2EEV2DeviceKeyAuth(
+  transcriptHashB64: string,
+  deviceId: string,
+  deviceProofB64: string
+): {
+  type: 'e2ee_auth'
+  v: 2
+  transcriptHashB64: string
+  deviceId: string
+  deviceProofB64: string
+} {
+  return { type: 'e2ee_auth', v: 2, transcriptHashB64, deviceId, deviceProofB64 }
+}
+
 export function classifyPairedE2EEV2AuthReply(
   reply: unknown,
   transcriptHashB64: string

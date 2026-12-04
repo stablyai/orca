@@ -36,7 +36,7 @@ import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
-import { bindAcpResumeCursor, buildAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
+import { bindAcpResumeCursor, completeAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
 import {
   acpDeferredPermissionHooks,
   deferAcpPermissionMode
@@ -249,23 +249,12 @@ export async function initializeAcpStructuredSession(
     agentName,
     reopen: started.kind !== 'new',
     wanted: acquire.permissionMode,
+    launchVersion: launch.version,
+    agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
-  // A load restores the conversation's own model, so only a new session runs the launch choice.
-  if (started.kind === 'new' && launch.launchModel) {
-    options.adoptLaunchModel(launch.launchModel)
-  }
-  const { link, resumeCursor } = buildAcpHandshakeLink({
-    backend,
-    kept: Boolean(connection.kept),
-    launch,
-    started,
-    options,
-    takeover,
-    fence: acquire.fence,
-    now: now(),
-    mintLinkId: deps.mintLinkId
-  })
+  const { link, resumeCursor } = await completeAcpHandshakeLink(input, started, takeover)
+  assertStarting()
   const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
     createAcpReadingControl(connection, reading, input.lanes.setReadingPaused)

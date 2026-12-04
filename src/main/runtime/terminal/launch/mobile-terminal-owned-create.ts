@@ -84,6 +84,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       this.createTerminal(`id:${worktreeId}`, {
         focus: false,
         ...(opts.presentation ? { presentation: opts.presentation } : {}),
+        ...(opts.surfaceOwner === false ? { surfaceOwner: false as const } : {}),
         ...(opts.afterDesktopTabId ? { afterTabId: opts.afterDesktopTabId } : {}),
         onPtySpawnDispatched: (launch) => {
           if (mutationHandle && launch) {
@@ -113,6 +114,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         env: opts.env,
         envToDelete: opts.envToDelete,
         ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
+        ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
         ...(opts.resumeProviderSession
           ? { resumeProviderSession: opts.resumeProviderSession }
           : {}),

@@ -26,7 +26,7 @@ export function nativeChatSlotJournalPosition(
   }
   // Item notes are as new as the newest note in them, folded ones included.
   let newest = slot.message.journalPosition
-  for (const note of slot.itemNotes ?? []) {
+  for (const note of slot.itemNotes ?? slot.updates ?? []) {
     const at = note.botItemNote?.position ?? note.journalPosition
     if (at && (!newest || compareAgentJournalPositions(at, newest) > 0)) {
       newest = at

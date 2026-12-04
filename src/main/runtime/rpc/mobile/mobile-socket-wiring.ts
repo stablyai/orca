@@ -1,6 +1,7 @@
 import type { RuntimeClientCapabilities } from '../callers/runtime-client-capabilities'
 import { randomBytes } from 'node:crypto'
 import type { WebSocket } from 'ws'
+import type { DeviceEntry } from '../server/pairing/device-entry'
 import type { DeviceRegistry } from '../server/pairing/device-registry'
 import { EPHEMERAL_DEVICE_SWEEP_INTERVAL_MS } from '../server/pairing/ephemeral-device-rows'
 import type { E2EEKeypair } from '../server/pairing/e2ee-keypair'
@@ -69,7 +70,7 @@ type MobileSocketWiringOptions = {
   ) => void
   onBinary: (socket: AuthenticatedMobileSocket, bytes: Uint8Array<ArrayBufferLike>) => void
   onClose: (socket: AuthenticatedMobileSocket | null, hasOtherConnections: boolean) => void
-  onReady?: (socket: AuthenticatedMobileSocket) => void
+  onReady?: (socket: AuthenticatedMobileSocket, firstPairedDevice?: DeviceEntry) => void
   // Why: stale keys and missing registry entries both fail before RPC can explain the re-pair action.
   onUnpairedDeviceAuthFailure?: (metadata: MobileSocketTransportMetadata) => void
 }
@@ -246,7 +247,7 @@ export class MobileSocketWiring {
         this.authenticatedSockets.set(ws, socket)
         transport.setClientId(ws, device.deviceId)
         // Do not delay e2ee_authenticated for the secure-file rewrite.
-        this.deviceRegistry.updateLastSeenDeferred(
+        const firstPairedDevice = this.deviceRegistry.updateLastSeenDeferred(
           device.deviceId,
           metadata.transport === 'direct' ? metadata.sourceClass : undefined,
           readyChannel.transcriptHashB64 ? 'v2' : 'legacy'
@@ -254,7 +255,7 @@ export class MobileSocketWiring {
         if (device.deviceToken === undefined) {
           this.deviceRegistry.retireForkedTicket(device.deviceId)
         }
-        this.onReady?.(socket)
+        this.onReady?.(socket, firstPairedDevice ?? undefined)
       },
       onError: (code, reason) => {
         const reportUnpairedDevice = code === 4001 && reason === 'Unauthorized'

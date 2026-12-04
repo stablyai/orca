@@ -1,3 +1,4 @@
+import { readdir } from 'node:fs/promises'
 import { forEachSessionFile } from '../../ai-vault/discovery/session-scanner-discovery'
 import {
   COMPRESSED_ROLLOUT_SUFFIX,
@@ -14,6 +15,7 @@ export type HostSessionLookupOptions = {
   cwd?: string
   signal?: AbortSignal
   strictErrors?: boolean
+  assertCurrent?: () => void
   includeCompressed?: boolean
 }
 
@@ -23,7 +25,7 @@ export async function findHostSessionFile(
   sessionId: string,
   options: HostSessionLookupOptions
 ): Promise<string | null> {
-  const { signal, strictErrors } = options
+  const { signal, strictErrors, assertCurrent } = options
   if (agent === 'grok-agent-host' || (agent === 'grok' && !strictErrors)) {
     // Bound main-thread work with direct-layout async lookup rather than a recursive scan.
     signal?.throwIfAborted()
@@ -63,6 +65,14 @@ export async function findHostSessionFile(
           ? (name, depth) => directoryPredicate(name, depth, wanted)
           : undefined,
         signal: signal ? AbortSignal.any([signal, found.signal]) : found.signal,
+        readDirectory:
+          assertCurrent &&
+          (async (path) => {
+            assertCurrent()
+            const entries = await readdir(path, { withFileTypes: true })
+            assertCurrent()
+            return entries
+          }),
         strictErrors
       },
       (path) => {

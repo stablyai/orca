@@ -248,6 +248,7 @@ export const storedBotItemNote = {
         fields: z.array(z.string()).optional(),
         doneMeans: z.string().nullable().optional(),
         text,
+        question: z.object({ id: z.string(), text: z.string() }).optional(),
         images: z
           .array(z.object({ path: z.string(), name: z.string(), bytes: z.number() }))
           .optional(),
@@ -273,6 +274,18 @@ export const storedBotStatusNotes = {
   botContext: lazyZodSchema(() => storedBotContextNote.optional()),
   botMemoryUpdated: lazyZodSchema(() => BotMemoryUpdatedNoteSchema.optional()),
   tidyUp: lazyZodSchema(() => z.object({ botId: z.string(), changes: z.number() }).optional()),
+  lookAroundOff: lazyZodSchema(() => z.object({ botId: z.string(), count: z.number() }).optional()),
+  tidyUpOff: lazyZodSchema(() =>
+    z
+      .object({
+        botId: z.string(),
+        count: z.number(),
+        error: z.string(),
+        // The reader validates it with readBotFailure; strict storage carries it whole.
+        failure: z.unknown().optional()
+      })
+      .optional()
+  ),
   connectorOffer: lazyZodSchema(() => storedConnectorOffer.optional()),
   handoffOffer: lazyZodSchema(() => legacyHandoffOffer.optional()),
   botCreateOffer: lazyZodSchema(() => storedBotCreateOffer.optional()),
