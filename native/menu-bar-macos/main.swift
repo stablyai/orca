@@ -50,6 +50,7 @@ private struct Command: Decodable {
 
 private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var statusItem: NSStatusItem?
+  private var shownImage: [String] = []
   private var sequence = 0
   private var pending: Command?
   private var tracking = false
@@ -86,7 +87,9 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     pending = nil
     guard snapshot.menu.count <= 16, snapshot.images.count <= 2, !snapshot.images.isEmpty else { _exit(1) }
     let image = NSImage(size: .zero)
-    for representation in snapshot.images {
+    let imageKey = snapshot.images.map(\.png) + [String(snapshot.template)]
+    let imagesChanged = imageKey != shownImage
+    for representation in snapshot.images where imagesChanged {
       guard [1.0, 2.0].contains(representation.scale),
         representation.png.utf8.count < frameLimit,
         let data = Data(base64Encoded: representation.png),
@@ -119,8 +122,13 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
       menu.addItem(item)
     }
     if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
-    statusItem?.button?.image = image
-    statusItem?.button?.toolTip = snapshot.tooltip
+    // Rewriting the button while its tooltip is visible can orphan the tooltip window on screen,
+    // so only touch what actually changed (attention updates often change the menu alone).
+    if imagesChanged {
+      statusItem?.button?.image = image
+      shownImage = imageKey
+    }
+    if statusItem?.button?.toolTip != snapshot.tooltip { statusItem?.button?.toolTip = snapshot.tooltip }
     statusItem?.menu = menu
     emit(["type": "applied", "id": id])
   }
