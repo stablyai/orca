@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -110,6 +110,7 @@ export async function allocateAcpKeptTempFolder(input: {
     (releasing ??= (async () => {
       if (proven) {
         await removeKeptAcpFolder(path, input.logger)
+        await rmdir(root).catch(() => {})
       }
       activeFolders.delete(path)
     })())
