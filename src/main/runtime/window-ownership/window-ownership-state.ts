@@ -41,12 +41,18 @@ export class WindowOwnershipState {
   claimsByWindow = new Map<string, WindowClaim[]>()
   claimByItem = new Map<ClaimItemIdentity, string>()
   applied = new Map<WorkspaceIdentity, string>()
+  /** Sparse group owners per workspace; empty while no tab window is open. */
+  appliedGroups = new Map<WorkspaceIdentity, Map<string, string>>()
   viewsByWindow = new Map<string, WindowOwnershipView>()
   windowNumberByKey = new Map<string, number>()
   parentWindowKeyByWindow = new Map<string, string>()
 
   readonly workspaceByPty = new Map<string, WorkspaceIdentity>()
   readonly ptysByWorkspace = new Map<WorkspaceIdentity, Set<string>>()
+  /** The tab a bound PTY's pane sits in, when the binder knew it. */
+  readonly tabByPty = new Map<string, string>()
+  /** Where each bound PTY's holder was last put, so a group commit moves only the ones that change. */
+  readonly holderByPty = new Map<string, string>()
   readonly transferLockCounts = new Map<WorkspaceIdentity, number>()
   readonly closingWindows = new Set<string>()
   readonly restoredRecordsByKey = new Map<string, RestoredWindowClaimRecord>()

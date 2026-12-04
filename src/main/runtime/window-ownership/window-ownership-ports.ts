@@ -15,6 +15,12 @@ import type {
   WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type {
+  LayoutApplyReply,
+  LayoutCommand,
+  LayoutCommandResult
+} from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import type {
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
@@ -23,7 +29,7 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
 export type OpenOwnedWindowRequest = {
-  readonly kind: 'project' | 'workspace'
+  readonly kind: 'project' | 'workspace' | 'tab'
   readonly windowKey: string
   readonly primaryClaim: WindowClaim
   readonly bounds?: WindowBoundsRect | null
@@ -67,6 +73,17 @@ export type WindowOwnershipPtyPort = {
 /** Layout stream port for synchronous atomic publication of ownership changes. */
 export type WindowOwnershipLayoutPort = {
   publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void
+  /** Main's current layout of one workspace; undefined when none is loaded. */
+  readWorkspace?(ws: WorkspaceIdentity): WorkspaceLayout | undefined
+  /**
+   * Apply one layout command and run `commit` synchronously inside the same write, after the model
+   * changed and before main publishes the frame, so claims, holders and layout change in one task.
+   */
+  applyInCommit?(
+    ws: WorkspaceIdentity,
+    command: LayoutCommand,
+    commit: (result: LayoutCommandResult) => void
+  ): Promise<LayoutApplyReply>
 }
 
 /** Persistence port backed by P4's AppWindowListCoordinator. */
