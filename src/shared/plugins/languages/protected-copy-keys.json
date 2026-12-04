@@ -1964,7 +1964,6 @@
     "worktree.delete.loss.uncountedChanges",
     "worktree.delete.loss.uncountedShort",
     "worktree.delete.loss.unsavedFiles",
-    "worktree.delete.loss.unsavedShort",
     "worktree.delete.loss.withLocalOnly",
     "worktree.delete.nestedChildrenCannotBeKept",
     "worktree.delete.notCheckedCount",

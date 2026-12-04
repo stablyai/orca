@@ -25986,7 +25986,6 @@
         "localOnlyOnly": "Rein lokale Dateien werden gelöscht",
         "uncommittedShort": "{{count}} nicht committet",
         "uncountedShort": "Nicht committet",
-        "unsavedShort": "{{count}} ungespeichert",
         "uncommittedPlusShort_one": "{{count}}+ nicht committet",
         "uncommittedPlusShort_other": "{{count}}+ nicht committet"
       },

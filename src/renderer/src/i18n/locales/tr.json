@@ -25981,7 +25981,6 @@
         "localOnlyOnly": "Yalnızca yerel dosyalar silinecek",
         "uncommittedShort": "{{count}} commit edilmemiş",
         "uncountedShort": "Commit edilmemiş",
-        "unsavedShort": "{{count}} kaydedilmemiş",
         "uncommittedPlusShort_one": "{{count}}+ commit edilmemiş",
         "uncommittedPlusShort_other": "{{count}}+ commit edilmemiş"
       },

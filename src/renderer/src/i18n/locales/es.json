@@ -26476,7 +26476,6 @@
         "localOnlyOnly": "Se eliminarán los archivos solo locales",
         "uncommittedShort": "{{count}} sin confirmar",
         "uncountedShort": "Sin confirmar",
-        "unsavedShort": "{{count}} sin guardar",
         "uncommittedPlusShort_one": "{{count}}+ sin confirmar",
         "uncommittedPlusShort_other": "{{count}}+ sin confirmar",
         "uncommittedPlusShort_many": "{{count}}+ sin confirmar"

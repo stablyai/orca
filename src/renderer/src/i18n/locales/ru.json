@@ -26868,7 +26868,6 @@
         "localOnlyOnly": "Локальные файлы будут удалены",
         "uncommittedShort": "{{count}} не зафиксир.",
         "uncountedShort": "Не зафиксир.",
-        "unsavedShort": "{{count}} не сохр.",
         "uncommittedPlusShort_one": "{{count}}+ не зафиксир.",
         "uncommittedPlusShort_other": "{{count}}+ не зафиксир.",
         "uncommittedPlusShort_few": "{{count}}+ не зафиксир.",

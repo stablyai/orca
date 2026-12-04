@@ -26466,7 +26466,6 @@
         "localOnlyOnly": "Les fichiers locaux uniquement seront supprimés",
         "uncommittedShort": "{{count}} non validés",
         "uncountedShort": "Non validés",
-        "unsavedShort": "{{count}} non enregistrés",
         "uncommittedPlusShort_one": "{{count}}+ non validés",
         "uncommittedPlusShort_other": "{{count}}+ non validés",
         "uncommittedPlusShort_many": "{{count}}+ non validés"

@@ -25943,7 +25943,6 @@
         "localOnlyOnly": "로컬 전용 파일이 삭제됩니다",
         "uncommittedShort": "미커밋 {{count}}",
         "uncountedShort": "미커밋",
-        "unsavedShort": "미저장 {{count}}",
         "uncommittedPlusShort_one": "미커밋 {{count}}+",
         "uncommittedPlusShort_other": "미커밋 {{count}}+"
       },

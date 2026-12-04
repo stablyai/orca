@@ -25613,7 +25613,6 @@
         "localOnlyOnly": "ローカル専用ファイルが削除されます",
         "uncommittedShort": "未コミット {{count}}",
         "uncountedShort": "未コミット",
-        "unsavedShort": "未保存 {{count}}",
         "uncommittedPlusShort_one": "未コミット {{count}}+",
         "uncommittedPlusShort_other": "未コミット {{count}}+"
       },

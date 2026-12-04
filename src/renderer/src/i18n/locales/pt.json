@@ -26427,7 +26427,6 @@
         "localOnlyOnly": "Arquivos somente locais serão excluídos",
         "uncommittedShort": "{{count}} não confirmadas",
         "uncountedShort": "Não confirmadas",
-        "unsavedShort": "{{count}} não salvos",
         "uncommittedPlusShort_one": "{{count}}+ não confirmadas",
         "uncommittedPlusShort_other": "{{count}}+ não confirmadas",
         "uncommittedPlusShort_many": "{{count}}+ não confirmadas"
