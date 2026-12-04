@@ -4,13 +4,14 @@ import { createContext, useCallback, useContext, useState, useMemo, type ReactNo
 import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
-  nativeChatTextAttachmentPaths,
+  nativeChatAttachmentPaths,
   chatTextAttachmentName
 } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { NativeChatTextAttachmentPreview } from './NativeChatTextAttachmentPreview'
+import { NativeChatAttachmentPreview } from '../files/NativeChatAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
 
-export const NativeChatTextAttachmentOpener = createContext<
+/** Opens a chat attachment's preview, any type; a live paste passes its unsaved text. */
+export const NativeChatAttachmentOpener = createContext<
   ((path: string, text?: string) => void) | null
 >(null)
 
@@ -52,17 +53,17 @@ function StructuredAttachmentScope({ children }: { children: ReactNode }) {
     [owner, visible]
   )
   return (
-    <NativeChatTextAttachmentOpener.Provider value={open}>
+    <NativeChatAttachmentOpener.Provider value={open}>
       {children}
       {selected ? (
-        <NativeChatTextAttachmentPreview
+        <NativeChatAttachmentPreview
           key={JSON.stringify([selected.path, context])}
           {...selected}
-          target={context?.target ?? null}
+          context={context}
           onClose={() => setSelection(null)}
         />
       ) : null}
-    </NativeChatTextAttachmentOpener.Provider>
+    </NativeChatAttachmentOpener.Provider>
   )
 }
 
@@ -76,7 +77,7 @@ function AttachmentButton({
   const t = useTranslate()
   useUiLanguageRevision()
   const [open, setOpen] = useState(false)
-  const opener = useContext(NativeChatTextAttachmentOpener)
+  const opener = useContext(NativeChatAttachmentOpener)
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
   const name = chatTextAttachmentName(
     path,
@@ -102,9 +103,9 @@ function AttachmentButton({
         }}
       />
       {open && visible ? (
-        <NativeChatTextAttachmentPreview
+        <NativeChatAttachmentPreview
           path={path}
-          target={runtimeContext?.target ?? null}
+          context={runtimeContext ?? null}
           onClose={() => setOpen(false)}
         />
       ) : null}
@@ -124,7 +125,7 @@ export function NativeChatTextAttachments({
   renderText: (text: string) => ReactNode
 }) {
   const paths = useMemo(
-    () => (structured ? nativeChatTextAttachmentPaths(content) : []),
+    () => (structured ? nativeChatAttachmentPaths(content) : []),
     [content, structured]
   )
   return (

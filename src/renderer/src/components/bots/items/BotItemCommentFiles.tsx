@@ -5,10 +5,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import {
   chatTextAttachmentName,
-  isCommittedChatAttachmentCandidate
+  isChatAttachmentStorePath
 } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useNativeChatLinkClick } from '../../native-chat/links/actions/native-chat-link-click-context'
-import { NativeChatTextAttachmentOpener } from '../../native-chat/media/text/NativeChatTextAttachments'
+import { NativeChatAttachmentOpener } from '../../native-chat/media/text/NativeChatTextAttachments'
 
 export function BotItemCommentFiles({
   paths
@@ -17,8 +17,8 @@ export function BotItemCommentFiles({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const onLinkClick = useNativeChatLinkClick()
-  // Where links don't open, a text file still opens chat's preview.
-  const openText = useContext(NativeChatTextAttachmentOpener)
+  // Where links don't open, a stored file still opens chat's preview.
+  const openAttachment = useContext(NativeChatAttachmentOpener)
   if (paths.length === 0) {
     return null
   }
@@ -29,7 +29,7 @@ export function BotItemCommentFiles({
           path,
           t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
         )
-        const fallback = openText && isCommittedChatAttachmentCandidate(path) ? openText : null
+        const fallback = openAttachment && isChatAttachmentStorePath(path) ? openAttachment : null
         const href = createNativeChatFileHref(path, 'literal')
         return (
           <a
