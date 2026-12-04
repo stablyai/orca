@@ -36,7 +36,8 @@ export class DegradedDaemonSubscriptions {
         },
         admissionClosed: false
       },
-      (adapter) => this.dropRetiredAdapter(adapter)
+      (adapter) => this.dropRetiredAdapter(adapter),
+      true
     )
     const subscribeBase = (provider: IPtyProvider, adapter?: DaemonPtyAdapter): (() => void)[] => [
       provider.onData((payload) => callbacks.onData(payload)),

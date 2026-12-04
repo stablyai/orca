@@ -74,9 +74,12 @@ export class DegradedDaemonOwnerRecovery {
   }> {
     const alive: string[] = []
     const killed: string[] = []
-    const aliveProviders = new Map<string, Set<DaemonPtyAdapter>>()
+    const reconciled = new Map<DaemonPtyAdapter, { alive: string[]; killed: string[] }>()
     for (const adapter of this.daemonAdapters.slice()) {
-      const result = await adapter.reconcileOnStartup(validWorktreeIds)
+      reconciled.set(adapter, await adapter.reconcileOnStartup(validWorktreeIds))
+    }
+    const aliveProviders = new Map<string, Set<DaemonPtyAdapter>>()
+    for (const [adapter, result] of reconciled) {
       if (!this.daemonAdapters.includes(adapter) || adapter.hasRetiredForIdle?.() === true) {
         continue
       }
@@ -127,13 +130,5 @@ export class DegradedDaemonOwnerRecovery {
     }
     this.attachResolver.dropProvider(adapter)
     this.livenessResolver.dropProvider(adapter)
-  }
-
-  subscribeIdentityChanges(): (() => void)[] {
-    return this.daemonAdapters.flatMap((adapter) =>
-      typeof adapter.onDaemonIdentityChanged === 'function'
-        ? [adapter.onDaemonIdentityChanged(() => this.invalidateAdapter(adapter))]
-        : []
-    )
   }
 }

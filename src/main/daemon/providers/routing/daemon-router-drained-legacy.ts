@@ -1,6 +1,8 @@
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { isDaemonEndpointGoneError } from '../../protocol/daemon-errors'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DrainedLegacyRetirementMonitor } from './daemon-legacy-idle-retirement'
+import { LegacyDaemonExitProof } from './daemon-legacy-exit-proof'
 
 export type DrainedLegacyCoordinator = {
   readonly spawnInFlight: number
@@ -21,16 +23,28 @@ export class DaemonDrainedLegacyRetirement {
     private readonly legacy: DaemonPtyAdapter[],
     private readonly sessionOwners: ReadonlyMap<string, unknown>,
     private readonly retirement: DrainedLegacyCoordinator,
-    private readonly dropAdapter: (adapter: DaemonPtyAdapter) => void
+    private readonly dropAdapter: (adapter: DaemonPtyAdapter) => void,
+    private readonly sweepMissedExits = false
   ) {
+    const exitProof = sweepMissedExits ? new LegacyDaemonExitProof() : undefined
     this.monitor = new DrainedLegacyRetirementMonitor<DaemonPtyAdapter>({
       isActive: (adapter) => adapter !== this.current && this.legacy.includes(adapter),
       hasRetiredForIdle: (adapter) => adapter.hasRetiredForIdle?.() === true,
-      canMonitorRecheck: (adapter) => !this.hasRoutedSession(adapter),
+      canMonitorRecheck: (adapter) => this.canCheck(adapter),
+      alwaysMonitorRecheck: sweepMissedExits,
       isEligible: (adapter) => this.isEligibleAdapter(adapter),
       shouldDefer: () => this.retirement.spawnInFlight > 0,
       listSessionsAndRelays: (adapter) => adapter.listSessionsAndRelays(),
       requestIdleRetirement: (adapter) => adapter.requestIdleRetirement(),
+      onProbeError: (adapter, error) => {
+        if (
+          this.legacy.includes(adapter) &&
+          isDaemonEndpointGoneError(error) &&
+          exitProof?.hasExited(adapter)
+        ) {
+          this.detachRetiredAdapter(adapter)
+        }
+      },
       onRetired: (adapter, disposed) => {
         if (disposed || this.disposed) {
           // The daemon already accepted retirement before handoff; close our client socket cleanly.
@@ -68,7 +82,7 @@ export class DaemonDrainedLegacyRetirement {
     this.dropAlreadyRetired()
     for (const adapter of this.legacy.slice()) {
       this.monitor.resetBackoff(adapter)
-      if (!this.hasRoutedSession(adapter)) {
+      if (this.canCheck(adapter)) {
         void this.monitor.check(adapter)
       }
     }
@@ -85,6 +99,11 @@ export class DaemonDrainedLegacyRetirement {
   /** Re-run retirement checks that were deferred while a router spawn was in flight. */
   noteSpawnsDrained(): void {
     this.monitor.runDeferred()
+  }
+
+  private canCheck(adapter: DaemonPtyAdapter): boolean {
+    // A missed exit can leave a stale route. Inventory and the server still guard live sessions.
+    return this.sweepMissedExits || !this.hasRoutedSession(adapter)
   }
 
   private hasRoutedSession(adapter: DaemonPtyAdapter): boolean {
@@ -105,7 +124,7 @@ export class DaemonDrainedLegacyRetirement {
       typeof adapter.listSessionsAndRelays === 'function' &&
       typeof adapter.requestIdleRetirement === 'function' &&
       !this.retirement.admissionClosed &&
-      !this.hasRoutedSession(adapter)
+      this.canCheck(adapter)
     )
   }
 

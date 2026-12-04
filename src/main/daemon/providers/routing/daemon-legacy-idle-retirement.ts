@@ -54,6 +54,7 @@ export type DrainedLegacyRetirementHooks<T> = {
   requestIdleRetirement: (
     target: T
   ) => Promise<{ state: 'retiring' | 'busy' | 'unsupported' | 'unverifiable' }>
+  onProbeError?: (target: T, error: unknown) => void
   onRetired: (target: T, disposed: boolean) => void
 }
 
@@ -167,8 +168,11 @@ export class DrainedLegacyRetirementMonitor<T> {
       retired = true
       this.forget(target)
       this.hooks.onRetired(target, this.disposed)
-    } catch {
+    } catch (error) {
       // Transient IPC/probe errors must never break routing or disconnect a potentially live daemon.
+      if (!this.disposed) {
+        this.hooks.onProbeError?.(target, error)
+      }
     } finally {
       this.inFlight.delete(target)
       if (!retired) {

@@ -282,6 +282,43 @@ describe('DegradedDaemonPtyProvider drained legacy daemon retirement', () => {
     provider.dispose()
   })
 
+  it('keeps a busy legacy daemon, then sweeps a missed PTY exit even if the first retirement reply is lost', async () => {
+    vi.useFakeTimers()
+    let loseReply = true
+    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const legacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: ['pty-old'],
+      onRequestIdleRetirement: async () => {
+        if (loseReply) {
+          loseReply = false
+          return { state: 'unverifiable' }
+        }
+        return { state: 'retiring' }
+      }
+    })
+    const provider = new DegradedDaemonPtyProvider({
+      current,
+      legacy: [legacy],
+      fallback: createFakeFallback()
+    })
+    legacy.setInventoryErrorOnce()
+    await provider.discoverDaemonSessions()
+    await flushMicrotasks()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(legacy.requestIdleRetirementMock).not.toHaveBeenCalled()
+    expect(provider.getLegacyAdapters()).toEqual([legacy])
+
+    legacy.setSessions([])
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+    expect(provider.getLegacyAdapters()).toEqual([legacy])
+    await vi.advanceTimersByTimeAsync(240_000)
+    expect(provider.getLegacyAdapters()).toEqual([])
+    provider.dispose()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('defers legacy retirement while a spawn is in flight and runs it once the spawn completes', async () => {
     const releaseSpawn = Promise.withResolvers<PtySpawnResult>()
     const current = createFakeAdapter({
