@@ -70,16 +70,14 @@ function firstSlice(
     const latched = openByDefault.has(section.key)
     return { defaultOpen: latched, first: latched ? GROUP_FIRST : AGENT_LIST_PAGE }
   }
-  switch (section.kind) {
-    case 'search':
-      return { defaultOpen: true, first: AGENT_LIST_PAGE }
-    case 'needs-you':
-      return { defaultOpen: true, first: NEEDS_YOU_FIRST }
-    case 'idle':
-      return { defaultOpen: false, first: AGENT_LIST_PAGE }
-    default:
-      return { defaultOpen: true, first: SECTION_FIRST }
-  }
+  // Failed, Working, Done and a last-seen computer start open with SECTION_FIRST rows.
+  const first =
+    section.kind === 'needs-you'
+      ? NEEDS_YOU_FIRST
+      : section.kind === 'search' || section.kind === 'idle'
+        ? AGENT_LIST_PAGE
+        : SECTION_FIRST
+  return { defaultOpen: section.kind !== 'idle', first }
 }
 
 function windowSection(
