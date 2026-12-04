@@ -51,9 +51,13 @@ export class Session extends SessionProcessInspection {
     this.wslDistro = opts.wslDistro ?? null
     this.onSessionExit = opts.onExit
     const isAlive = () => !this._disposed && this._state !== 'exited'
-    const pipeline = createSessionOutputPipeline(opts, isAlive)
+    const canSuspend = () =>
+      this._state === 'exited' ||
+      (this.shellReady !== undefined && this.shellReady.state !== 'pending')
+    const pipeline = createSessionOutputPipeline(opts, isAlive, canSuspend)
     this.output = pipeline.output
     this.recoveryBarrier = pipeline.recoveryBarrier
+    this.startupIngress = pipeline.startupIngress
     this.producerPause = new SessionProducerPause(this.subprocess)
     this.termination = new SessionTerminationController({
       sessionId: this.sessionId,
@@ -62,9 +66,10 @@ export class Session extends SessionProcessInspection {
       releaseProducerPause: (pauseOpts) => this.producerPause.release(pauseOpts)
     })
 
-    this.shellReady = createSessionShellReady(opts, this.output, this)
-    this.startupIngress = pipeline.startupIngress
+    let shellReady: SessionShellReadyBarrier | undefined
     try {
+      shellReady = createSessionShellReady(opts, this.output, this)
+      this.shellReady = shellReady
       this.subprocess.onData((data) => {
         this.noteOutput()
         if (!this._disposed) {
@@ -74,7 +79,7 @@ export class Session extends SessionProcessInspection {
       this.subprocess.onExit((code, cause) => this.handleSubprocessExit(code, cause))
     } catch (error) {
       this._disposed = true
-      this.shellReady.dispose()
+      shellReady?.dispose()
       this.recoveryBarrier.dispose()
       this.output.disposeEmulator()
       throw error
@@ -129,6 +134,7 @@ export class Session extends SessionProcessInspection {
   write(data: string): void {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
+      this.output.noteActivity()
       this.recoveryBarrier.forgetIdlePromptOnInput()
       this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)
       this.shellReady.observeTypedInput(data)
@@ -229,13 +235,8 @@ export class Session extends SessionProcessInspection {
     return this.output.getVisibleProjection()
   }
 
-  getPartialEscapeTailAnsi(): string {
-    return this.output.getPartialEscapeTailAnsi()
-  }
-
-  getAppliedSize(): { cols: number; rows: number } | null {
-    return this.output.getAppliedSize()
-  }
+  getPartialEscapeTailAnsi = (): string => this.output.getPartialEscapeTailAnsi()
+  getAppliedSize = (): { cols: number; rows: number } | null => this.output.getAppliedSize()
 
   takePendingOutput(
     includeSnapshot: boolean,
@@ -250,6 +251,7 @@ export class Session extends SessionProcessInspection {
   }
 
   getCwd = (): string | null => this.output.getCwd()
+  getEmulatorDiagnostics = () => this.output.getEmulatorDiagnostics()
 
   async settleShellOwnershipConfirmation(): Promise<void> {
     await this.recoveryBarrier.awaitProofSettled()
@@ -362,6 +364,9 @@ export class Session extends SessionProcessInspection {
 
     // Let the host release the emulator and remove the exited session from its map.
     this.onSessionExit?.(code)
+    if (!this._disposed) {
+      this.output.noteSessionExited()
+    }
   }
 
   closeStartupQueryAuthority = (): number => this.startupIngress.closeQueryAuthority()

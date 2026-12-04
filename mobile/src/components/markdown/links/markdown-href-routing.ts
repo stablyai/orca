@@ -1,4 +1,5 @@
 import { routeNativeChatHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import { splitFilePathLineSuffix } from './markdown-file-path-detection'
 
 export type MarkdownHrefRoute =
   | { kind: 'web'; url: string }
@@ -6,7 +7,11 @@ export type MarkdownHrefRoute =
   | { kind: 'none' }
 
 function withLineSuffix(pathText: string, line: number | null): string {
-  return line === null ? pathText : `${pathText}:${line}`
+  if (line === null) {
+    return pathText
+  }
+  // Why: the #L fragment sets the line, so a :line(:col) path suffix must not stay in the file name.
+  return `${splitFilePathLineSuffix(pathText).path}:${line}`
 }
 
 export function routeMarkdownHref(href: string): MarkdownHrefRoute {
