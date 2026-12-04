@@ -72,9 +72,13 @@ describe('remote server updater invariants', () => {
       'latest-linux.yml',
       'latest-linux-arm64.yml'
     ])
-    expect(getUpdateManifestNamesForPlatform('linux', 'x64')).toEqual(['latest-linux.yml'])
+    // REST delay history stays arch-agnostic on Linux so cross-arch remote checks never filter by client arch.
+    expect(getUpdateManifestNamesForPlatform('linux', 'x64')).toEqual([
+      'latest-linux.yml',
+      'latest-linux-arm64.yml'
+    ])
 
-    // Legacy Linux Electron host omitting hostArch requires both Linux legs so an arm64-only tag is not pinned onto x64.
+    // Legacy Linux Electron host omitting hostArch requires both Linux legs; explicit hostArch narrows live probes.
     netRequestMock.mockImplementation(({ url }: { url: string }) => {
       const req = Object.assign(new EventEmitter(), {
         abort: () => {},
@@ -93,6 +97,14 @@ describe('remote server updater invariants', () => {
     await expect(
       probeRemoteServerTagReadiness('v2.2.0', {
         hostPlatform: 'linux',
+        installMode: 'supervised-headless-serve',
+        desktopWindowStatus: 'openable'
+      })
+    ).resolves.toEqual({ readiness: 'not-ready', daemonProtocolVersion: null })
+    await expect(
+      probeRemoteServerTagReadiness('v2.2.0', {
+        hostPlatform: 'linux',
+        hostArch: 'x64',
         installMode: 'supervised-headless-serve',
         desktopWindowStatus: 'openable'
       })

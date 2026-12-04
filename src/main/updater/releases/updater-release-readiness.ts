@@ -207,11 +207,13 @@ export async function probeRemoteServerTagReadiness(
   const isHeadless = isLinuxHeadlessServerTarget(target)
   const assetNames = isHeadless
     ? [ORCA_SERVER_SHA256SUMS_ASSET]
-    : target.hostPlatform === 'win32' && !target.hostArch
-      ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
-      : target.hostPlatform
-        ? getUpdateManifestNamesForPlatform(target.hostPlatform, target.hostArch)
-        : []
+    : target.hostPlatform === 'linux' && target.hostArch
+      ? [target.hostArch === 'x64' ? 'latest-linux.yml' : `latest-linux-${target.hostArch}.yml`]
+      : target.hostPlatform === 'win32' && !target.hostArch
+        ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+        : target.hostPlatform
+          ? getUpdateManifestNamesForPlatform(target.hostPlatform, target.hostArch)
+          : []
   if (assetNames.length === 0) {
     return { readiness: 'ready', daemonProtocolVersion: null }
   }
