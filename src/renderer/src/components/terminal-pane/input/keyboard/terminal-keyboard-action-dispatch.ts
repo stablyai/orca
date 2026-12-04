@@ -108,6 +108,16 @@ export function dispatchTerminalShortcutAction(
     }
     return
   }
+  // Why: before the repeat gate so a held chord keeps resizing.
+  if (action.type === 'resizeActivePane') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    // An expanded pane hides its siblings, so there is no visible divider to move.
+    if (expandedPaneIdRef.current === null) {
+      manager.resizeActivePane(action.direction)
+    }
+    return
+  }
   if (event.repeat) {
     return
   }
