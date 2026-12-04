@@ -162,7 +162,11 @@ export async function runCreatePrIntentReviewStep({
     return
   }
   // Prefer actionable blocked-reason guidance over a generic stop, including unavailable lookups.
-  const blockedNotice = resolveBlockedCreateReviewNoticeMessage(eligibility)
+  const blockedNotice = resolveBlockedCreateReviewNoticeMessage(
+    eligibility,
+    undefined,
+    snapshot.upstreamStatus
+  )
   setCreatePrIntentNotice({
     tone: blockedNotice ? 'destructive' : 'muted',
     message:
