@@ -16,16 +16,13 @@ import type {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
-import {
-  appendWorkspaceCleanupRun,
-  readWorkspaceCleanupRunHistory
-} from './workspace-cleanup-run-history'
+import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 import {
   evaluateWorkspaceCleanupPass,
   isWorkspaceCleanupRulesChangeEvent,
   partitionDecidedWorkspaceCleanups,
+  persistWorkspaceCleanupRunIfNeeded,
   refreshCleanupEnabledState,
-  shouldRecordWorkspaceCleanupRun,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
 import {
@@ -72,6 +69,7 @@ export class WorkspaceCleanupRunner {
   private nextRunAt: number | null = null
   private nextTrigger: WorkspaceCleanupRunTrigger | null = null
   private enabledRules = new Set<string>()
+  private refreshGeneration = 0
   private chatHistoryParts: ReadonlySet<string> = new Set()
   private unsubscribe: (() => void) | null = null
   private readonly abort = new AbortController()
@@ -197,6 +195,7 @@ export class WorkspaceCleanupRunner {
     try {
       // A run already going may have read the rules before the change that scheduled this one.
       await this.current?.catch(() => undefined)
+      await this.refreshEnabledRules(false)
       // Off by default: with nothing due, a scheduled run costs nothing and leaves no record.
       if (
         this.unsubscribe &&
@@ -215,15 +214,18 @@ export class WorkspaceCleanupRunner {
   }
 
   private async refreshEnabledRules(scheduleIfChanged: boolean): Promise<void> {
+    const generation = ++this.refreshGeneration
     const previousChat = this.chatHistoryParts
-    this.chatHistoryParts = this.chatHistory.enabledParts()
+    const currentChat = this.chatHistory.enabledParts()
+    this.chatHistoryParts = currentChat
     const { nextRules, hasNewEntry } = await refreshCleanupEnabledState(
       this.deps.store,
       this.enabledRules,
-      this.chatHistoryParts,
-      previousChat
+      currentChat,
+      previousChat,
+      { signal: this.abort.signal }
     )
-    if (this.unsubscribe) {
+    if (this.unsubscribe && generation === this.refreshGeneration) {
       this.enabledRules = nextRules
       if (scheduleIfChanged && hasNewEntry) {
         this.schedule(SETTINGS_DEBOUNCE_MS, 'settings')
@@ -266,6 +268,7 @@ export class WorkspaceCleanupRunner {
   }
 
   private async execute(trigger: WorkspaceCleanupRunTrigger): Promise<WorkspaceCleanupRun> {
+    await this.refreshEnabledRules(false)
     const startedAt = Date.now()
     const rows: WorkspaceCleanupRunRow[] = []
     let error: string | undefined
@@ -282,17 +285,16 @@ export class WorkspaceCleanupRunner {
       pass.commit(keptIds)
       // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
-      const removalArgs = {
-        runtime: this.deps.runtime,
-        store: this.deps.store,
-        globalRules: () => this.globalRules(),
-        removals,
-        now: () => Date.now(),
-        readAutomationIndex: passAutomationIndex.read,
-        signal: this.abort.signal
-      }
       const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
-        removeWorkspacesForCleanup(removalArgs)
+        removeWorkspacesForCleanup({
+          runtime: this.deps.runtime,
+          store: this.deps.store,
+          globalRules: () => this.globalRules(),
+          removals,
+          now: () => Date.now(),
+          readAutomationIndex: passAutomationIndex.read,
+          signal: this.abort.signal
+        })
       )
       rows.push(
         ...removalResults.map(({ ref, reason, outcome }) => ({ ...ref, reason, ...outcome }))
@@ -313,14 +315,11 @@ export class WorkspaceCleanupRunner {
       ...(chatHistory ? { chatHistory } : {}),
       ...(error ? { error } : {})
     })
-    const persist = await shouldRecordWorkspaceCleanupRun(this.deps.store, run)
-    if (persist) {
-      try {
-        await appendWorkspaceCleanupRun(this.deps.historyDirectory, run)
-      } catch (error) {
-        console.error('[workspace-cleanup] Could not save the run report', error)
-      }
-    }
+    const persist = await persistWorkspaceCleanupRunIfNeeded(
+      this.deps.store,
+      this.deps.historyDirectory,
+      run
+    )
     // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
     const shouldNotify = persist || this.reportedRunning
     this.current = null

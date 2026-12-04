@@ -29,14 +29,30 @@ import {
 } from './workspace-cleanup-bot-holds'
 import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import { buildHeldFileWorktreeIds } from './workspace-cleanup-bot-review-holds'
-import { loadHooksAsync } from '../../workspace-hooks/hooks'
-import type { OrcaYamlCleanup } from '../../../shared/workspace-setup/orca-yaml-cleanup'
+import {
+  DEFAULT_ORCA_YAML_READ_TIMEOUT_MS,
+  loadHooksDetailedAsync
+} from '../../workspace-hooks/hooks'
+import {
+  UNREADABLE_ORCA_YAML_CLEANUP,
+  type WorkspaceCleanupYamlSource
+} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 
 export async function readRepoYamlCleanupsAsync(
-  repos: Iterable<Repo>
-): Promise<Map<string, OrcaYamlCleanup | undefined>> {
+  repos: Iterable<Repo>,
+  options?: { signal?: AbortSignal }
+): Promise<Map<string, WorkspaceCleanupYamlSource>> {
   const entries = await Promise.all(
-    [...repos].map(async (repo) => [repo.id, (await loadHooksAsync(repo.path))?.cleanup] as const)
+    [...repos].map(async (repo): Promise<readonly [string, WorkspaceCleanupYamlSource]> => {
+      const result = await loadHooksDetailedAsync(repo.path, {
+        signal: options?.signal,
+        timeoutMs: DEFAULT_ORCA_YAML_READ_TIMEOUT_MS
+      })
+      if (result.status === 'error') {
+        return [repo.id, UNREADABLE_ORCA_YAML_CLEANUP]
+      }
+      return [repo.id, result.status === 'ok' ? result.hooks?.cleanup : undefined]
+    })
   )
   return new Map(entries)
 }
@@ -45,12 +61,15 @@ export async function resolveWorkspaceCleanupPolicyScope(args: {
   repos: ReadonlyMap<string, Repo>
   globalRules: WorkspaceCleanupRules
   scopedWorktreeId?: string
+  signal?: AbortSignal
 }): Promise<{
   policies: Map<string, ResolvedWorkspaceCleanupPolicy>
   anyRuleEnabled: boolean
   anyGeneralRuleEnabled: boolean
 }> {
-  const yamlCleanups = await readRepoYamlCleanupsAsync(args.repos.values())
+  const yamlCleanups = await readRepoYamlCleanupsAsync(args.repos.values(), {
+    signal: args.signal
+  })
   const policies = new Map<string, ResolvedWorkspaceCleanupPolicy>()
   for (const repo of args.repos.values()) {
     policies.set(

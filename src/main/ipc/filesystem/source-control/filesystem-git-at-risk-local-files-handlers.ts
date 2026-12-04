@@ -7,7 +7,7 @@ import { requireReachableGitRoute } from '../../../providers/execution-host-prov
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
-import { loadHooksAsync } from '../../../workspace-hooks/hooks'
+import { DEFAULT_ORCA_YAML_READ_TIMEOUT_MS, loadHooksAsync } from '../../../workspace-hooks/hooks'
 
 /** Delete-preview ignored-file scans; a closed or retargeted preview cancels its queued or running scan. */
 export function registerFilesystemGitAtRiskLocalFilesHandlers(
@@ -39,7 +39,12 @@ export function registerFilesystemGitAtRiskLocalFilesHandlers(
               null
             // Read cleanup policy from the main checkout so unmerged branch edits cannot weaken protection.
             const extraRegenerablePatterns = mainCheckoutPath
-              ? (await loadHooksAsync(mainCheckoutPath))?.cleanup?.regenerable
+              ? (
+                  await loadHooksAsync(mainCheckoutPath, {
+                    ...(controller ? { signal: controller.signal } : {}),
+                    timeoutMs: DEFAULT_ORCA_YAML_READ_TIMEOUT_MS
+                  })
+                )?.cleanup?.regenerable
               : undefined
             return readWorktreeAtRiskLocalFiles({
               worktreePath,

@@ -18,6 +18,7 @@ import type {
   WorkspaceCleanupRunRow,
   WorkspaceCleanupWorkspaceRef
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { appendWorkspaceCleanupRun } from './workspace-cleanup-run-history'
 import { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
 import {
   collectWorkspaceCleanupWorkspaces,
@@ -116,10 +117,13 @@ export function isWorkspaceCleanupRulesChangeEvent(event: RuntimeClientEvent): b
 }
 
 /** One entry per rule on in a project this process cleans; a new entry means a rule was turned on or changed. */
-export async function listEnabledWorkspaceCleanupRules(store: RuntimeStore): Promise<Set<string>> {
+export async function listEnabledWorkspaceCleanupRules(
+  store: RuntimeStore,
+  options?: { signal?: AbortSignal }
+): Promise<Set<string>> {
   const settings = store.getSettings()
   const repos = [...listWorkspaceCleanupOwnedRepos(store).values()]
-  const yamlCleanups = await readRepoYamlCleanupsAsync(repos)
+  const yamlCleanups = await readRepoYamlCleanupsAsync(repos, options)
   const enabled = new Set<string>()
   for (const repo of repos) {
     const { rules } = resolveWorkspaceCleanupPolicy(settings, repo, yamlCleanups.get(repo.id))
@@ -169,6 +173,23 @@ export async function shouldRecordWorkspaceCleanupRun(
   )
 }
 
+/** Persists a run receipt when needed and returns whether the run was recorded. */
+export async function persistWorkspaceCleanupRunIfNeeded(
+  store: RuntimeStore,
+  historyDirectory: string,
+  run: WorkspaceCleanupRun
+): Promise<boolean> {
+  const persist = await shouldRecordWorkspaceCleanupRun(store, run)
+  if (persist) {
+    try {
+      await appendWorkspaceCleanupRun(historyDirectory, run)
+    } catch (error) {
+      console.error('[workspace-cleanup] Could not save the run report', error)
+    }
+  }
+  return persist
+}
+
 export async function readWorkspaceCleanupSizes(
   historyDirectory: string
 ): Promise<Map<string, number>> {
@@ -199,9 +220,10 @@ export async function refreshCleanupEnabledState(
   store: RuntimeStore,
   previousRules: ReadonlySet<string>,
   nextChatParts: ReadonlySet<string>,
-  previousChatParts: ReadonlySet<string>
+  previousChatParts: ReadonlySet<string>,
+  options?: { signal?: AbortSignal }
 ): Promise<{ nextRules: Set<string>; hasNewEntry: boolean }> {
-  const nextRules = await listEnabledWorkspaceCleanupRules(store)
+  const nextRules = await listEnabledWorkspaceCleanupRules(store, options)
   return {
     nextRules,
     hasNewEntry:

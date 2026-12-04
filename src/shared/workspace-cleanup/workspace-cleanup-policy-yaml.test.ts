@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   getDefaultWorkspaceCleanupRules,
-  resolveWorkspaceCleanupPolicy
+  resolveWorkspaceCleanupPolicy,
+  UNREADABLE_ORCA_YAML_CLEANUP
 } from './workspace-cleanup-policy'
 
 describe('resolveWorkspaceCleanupPolicy with orca.yaml cleanup config', () => {
@@ -51,5 +52,18 @@ describe('resolveWorkspaceCleanupPolicy with orca.yaml cleanup config', () => {
 
     expect(resolved.source).toBe('global')
     expect(resolved.rules).toEqual(defaults)
+  })
+
+  it('fails closed when orca.yaml is unreadable or invalid so global rules never override a project', () => {
+    const defaults = getDefaultWorkspaceCleanupRules()
+    const resolved = resolveWorkspaceCleanupPolicy(
+      { workspaceCleanupPolicy: { ...defaults, merged: { enabled: true } } },
+      undefined,
+      UNREADABLE_ORCA_YAML_CLEANUP
+    )
+
+    expect(resolved.source).toBe('project-off')
+    expect(resolved.rules.merged.enabled).toBe(false)
+    expect(resolved.rules.botWorkspaces.enabled).toBe(false)
   })
 })

@@ -243,11 +243,18 @@ function mergeYamlCleanupRules(
   }
 }
 
+export const UNREADABLE_ORCA_YAML_CLEANUP = { status: 'error' } as const
+export type WorkspaceCleanupYamlSource =
+  | OrcaYamlCleanup
+  | typeof UNREADABLE_ORCA_YAML_CLEANUP
+  | null
+  | undefined
+
 /** The one place that decides which cleanup rules apply to a project's workspaces. Inputs are store-normalized. */
 export function resolveWorkspaceCleanupPolicy(
   settings: { workspaceCleanupPolicy?: WorkspaceCleanupRules },
   repo: { workspaceCleanupPolicy?: RepoWorkspaceCleanupPolicy } | null | undefined,
-  yamlCleanup?: OrcaYamlCleanup | null
+  yamlCleanup?: WorkspaceCleanupYamlSource
 ): ResolvedWorkspaceCleanupPolicy {
   // Absent only on settings objects built before load normalization ran.
   const globalRules = settings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
@@ -258,7 +265,11 @@ export function resolveWorkspaceCleanupPolicy(
   if (override?.mode === 'off') {
     return withArchiveSupport('project-off', withEveryRuleOff(globalRules))
   }
-  if (yamlCleanup?.rules) {
+  if (yamlCleanup && 'status' in yamlCleanup && yamlCleanup.status === 'error') {
+    // Fail closed when orca.yaml cannot be read or parsed so a project-disabled rule never falls back to global removal.
+    return withArchiveSupport('project-off', withEveryRuleOff(globalRules))
+  }
+  if (yamlCleanup && !('status' in yamlCleanup) && yamlCleanup.rules) {
     return withArchiveSupport(
       'project-custom',
       mergeYamlCleanupRules(globalRules, yamlCleanup.rules)

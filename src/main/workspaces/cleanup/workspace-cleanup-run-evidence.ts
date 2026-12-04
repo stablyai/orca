@@ -142,7 +142,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       await resolveWorkspaceCleanupPolicyScope({
         repos,
         globalRules,
-        scopedWorktreeId
+        scopedWorktreeId,
+        signal
       })
     // When general rules are on, backfill before getWorktreePs so active/live blockers reflect post-backfill state.
     if (anyGeneralRuleEnabled) {
