@@ -148,6 +148,13 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
     if (context.frameDrawn) {
+      // Keep the placeholder staged through the initial load so creation owns a close during it.
+      if (placement.kind !== 'client' && navigateAfterCreate && args.initialNavigationSignal) {
+        await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
+        if (stagedClosedByUser()) {
+          throw new StagedWebRuntimeBrowserTabCancelledError()
+        }
+      }
       // Main wrote the tab before answering: once its frame lands the placeholder is that tab.
       await settleFrameDrawnBrowserCreate(context, created, placement.kind === 'client')
       if (stagedClosedByUser()) {
@@ -155,12 +162,6 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       }
     }
     if (context.frameDrawn && placement.kind !== 'client') {
-      if (navigateAfterCreate && args.initialNavigationSignal) {
-        await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
-        if (stagedClosedByUser()) {
-          throw new StagedWebRuntimeBrowserTabCancelledError()
-        }
-      }
       completeWebRuntimeBrowserCreation(context)
       pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
         navigateAfterCreate ? undefined : stagedPageId
