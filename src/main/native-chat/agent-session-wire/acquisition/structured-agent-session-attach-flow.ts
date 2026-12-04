@@ -109,6 +109,8 @@ export type AttachFlowInput = {
   onAcquisitionReleased?: (cause: unknown, verdict: { rootGone: boolean }) => void
   /** Provider words stay host-side, outside refusals. */
   onAcquisitionFailed?: (error: unknown) => void
+  /** The launch reserved at `fence` failed to start or attach, with or without a child. */
+  onLaunchFailed?: (fence: number) => void
 }
 
 export async function performAttach(
@@ -227,6 +229,10 @@ export async function performAttach(
         newSession: !params.providerHandle
       }
       const spawnToken = reservedRecord?.lease.reservedSpawnToken
+      if (reservedRecord && spawnToken) {
+        // Before settling, which can fail: what this launch was given ends with it either way.
+        input.onLaunchFailed?.(reservedRecord.lease.runtimeFence)
+      }
       if (reservedRecord && spawnToken && !unsupportedReservationSettlementAttempted) {
         try {
           await store.settleFailedAcquisition({
