@@ -72,7 +72,11 @@ export type StructuredAgentSessionChildExitContext<
   ) => Promise<void>
   /** Release sink/route now; absent defers cleanup to next attach. */
   route?: {
-    runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'eventSinkFor' | 'discardEventSink'>
+    runtimeState: Pick<
+      StructuredAgentSessionHostRuntimeState,
+      'eventSinkFor' | 'discardEventSink'
+    > &
+      Partial<Pick<StructuredAgentSessionHostRuntimeState, 'keptReplayReconciles'>>
     acknowledgeRelease: (sessionId: string) => Promise<void> | void
   }
 }
@@ -118,6 +122,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   if (!session || session.child !== child) {
     return
   }
+  context.route?.runtimeState.keptReplayReconciles?.cancel(sessionId)
   const close = child.close
   const failedClose =
     close?.failure?.kind === 'hostFault' || close?.failure?.kind === 'pluginInputRequired'

@@ -41,6 +41,7 @@ import { catchUpClaudeGoneRun } from '../transcripts/claude-gone-run-catch-up'
 import { ClaudeConversationNaming } from '../conversation-naming/claude-conversation-naming'
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import * as keptPermission from '../relay/claude-kept-permission'
+import { awaitKeptClaudeReplaySettled } from '../relay/claude-kept-submissions'
 
 export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly sessions = new Map<string, ClaudeSession>()
@@ -214,6 +215,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     const held = session && claudeHeldSends(session)
     return held ?? (this.settledExitErrors.has(sessionId) ? new Set() : undefined)
   }
+  awaitKeptReplaySettled = awaitKeptClaudeReplaySettled(this.sessions)
   holdsLiveProviderProcess = (sessionId: string, acquisitionGeneration: string): boolean => {
     const session = this.sessions.get(sessionId)
     return (

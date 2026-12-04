@@ -16,13 +16,7 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { createJournalOpenReadRefusals } from '../../agent-session-journal/replay/journal-open-failure'
 import { releaseLeaseOfEndedStructuredAgentSessionChild } from './structured-agent-session-child-close'
-import {
-  beginFinalizedStructuredAgentSessionClose,
-  holdClosedStructuredAgentSessionSends,
-  closeStructuredAgentSessionConversationUnderSerialize,
-  stopStructuredAgentSessionAgentUnderSerialize,
-  type StructuredAgentSessionCloseCause
-} from './structured-agent-session-host-lifetime'
+import * as hostLifetime from './structured-agent-session-host-lifetime'
 
 import type { StructuredAgentSessionStopEnding } from './structured-agent-session-host-stop-event'
 import type {
@@ -59,14 +53,15 @@ export function createStructuredAgentSessionConversationLifetime(
     deferredStructuredAgentSessionLogger(() => deps().logger)
   )
   const stopAgent = (sessionId: string, ending: StructuredAgentSessionStopEnding) =>
-    stopStructuredAgentSessionAgentUnderSerialize(host.context(), sessionId, ending)
+    hostLifetime.stopStructuredAgentSessionAgentUnderSerialize(host.context(), sessionId, ending)
 
   const closeConversation = async (sessionId: string, atRest = false): Promise<boolean> => {
+    host.context().runtimeState.keptReplayReconciles.cancel(sessionId)
     // Retain first-hand exit proof until durable lease release succeeds.
     if (await releaseLeaseOfEndedStructuredAgentSessionChild(host.context(), sessionId)) {
       return false
     }
-    return closeStructuredAgentSessionConversationUnderSerialize(
+    return hostLifetime.closeStructuredAgentSessionConversationUnderSerialize(
       {
         sessions,
         closeStatus: (id) => {
@@ -95,10 +90,14 @@ export function createStructuredAgentSessionConversationLifetime(
     onCloseError?: (error: unknown) => void
   ): Promise<T> => {
     const session = sessions.get(sessionId)
-    const finishClose = beginFinalizedStructuredAgentSessionClose(closeContext, sessionId, session)
+    const finishClose = hostLifetime.beginFinalizedStructuredAgentSessionClose(
+      closeContext,
+      sessionId,
+      session
+    )
     if (session) {
       // Settle and pause before Stop so closed work cannot deliver automatically even if the handle stays open.
-      await holdClosedStructuredAgentSessionSends(deps(), sessionId, session.journal, {
+      await hostLifetime.holdClosedStructuredAgentSessionSends(deps(), sessionId, session.journal, {
         mark: 'always'
       })
     }
@@ -146,6 +145,7 @@ export function createStructuredAgentSessionConversationLifetime(
       if (deps().store.getRecord(sessionId)) {
         starts.abort()
       }
+      host.context().runtimeState.keptReplayReconciles.cancel(sessionId)
       const session = sessions.get(sessionId)
       const child = session?.child
       const owned = deps().adapter.hasOwnedAcquisition?.(sessionId) === true
@@ -271,6 +271,7 @@ export function createStructuredAgentSessionConversationLifetime(
       disposed = true
       idleSweep.dispose()
       host.context().runtimeState.startupAttempts.dispose()
+      host.context().runtimeState.keptReplayReconciles.dispose()
     },
     /** Reuse open handles without waiting for startup; serialize new opens. Use before await because close may drop them. */
     conversation: async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
@@ -305,7 +306,7 @@ export function createStructuredAgentSessionConversationLifetime(
     /** Retain history and unsent text; a refused close cuts no handover or start. */
     close: (
       sessionId: string,
-      cause: StructuredAgentSessionCloseCause,
+      cause: hostLifetime.StructuredAgentSessionCloseCause,
       admit?: (work: StructuredAgentSessionCloseWork) => boolean
     ) => {
       if (!admit) {
@@ -319,6 +320,7 @@ export function createStructuredAgentSessionConversationLifetime(
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
+        host.context().runtimeState.keptReplayReconciles.cancel(sessionId)
         await holdStopClose(sessionId, () => stopClosedChat(host.context(), sessionId, cause))
       })
     }

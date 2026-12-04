@@ -166,15 +166,16 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   steeringMode = (id: string) => this.liveOwnerOrNull(id)?.steeringMode?.(id)
 
-  requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (
-    input
-  ) => this.liveOwnerOrNull(input.sessionId)?.requiresModelTransitionRestart?.(input) ?? false
+  requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (i) =>
+    this.liveOwnerOrNull(i.sessionId)?.requiresModelTransitionRestart?.(i) ?? false
 
   capturePendingOutput: Adapter['capturePendingOutput'] = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.capturePendingOutput?.(input)
 
-  heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
-    this.liveOwnerOrNull(sessionId)?.heldSends?.(sessionId)
+  heldSends = (id: string) => this.liveOwnerOrNull(id)?.heldSends?.(id)
+
+  awaitKeptReplaySettled = async (id: string, signal?: AbortSignal) =>
+    this.liveOwnerOrNull(id)?.awaitKeptReplaySettled?.(id, signal)
 
   holdsLiveProviderProcess = (sessionId: string, acquisitionGeneration: string): boolean =>
     this.liveOwnerOrNull(sessionId)?.holdsLiveProviderProcess?.(sessionId, acquisitionGeneration) ??

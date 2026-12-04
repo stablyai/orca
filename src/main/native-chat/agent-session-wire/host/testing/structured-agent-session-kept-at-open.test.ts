@@ -7,6 +7,17 @@ import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provi
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { readProcessStartTimeMs } from '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  forgetListedProviderRelayChat,
+  forgetProviderRelayRunVerdict,
+  registerReattachableProviderRelayAgent
+} from '../../../../provider-relay/provider-relay-launch-inventory'
+import { installProviderRelayRoute } from '../../../../provider-relay/provider-relay-route'
+import { noteProviderRelayRunPlacement } from '../../../../provider-relay/provider-relay-run-placements'
+import { registerPooledProviderRelayChat } from '../../../../provider-relay/provider-relay-pooled-chats'
+import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { HOST_TEST_SESSION } from './structured-agent-session-host-test-data.test-fixture'
 
 // Only a run's placement and its own daemon start decide whether its agent may still run: a held
 // approval survives any late or partial listing, and nothing but that start's word (or both its
@@ -366,4 +377,153 @@ it('a start refused beside an unreachable kept agent settles as unproven, howeve
   ]) {
     expect(failedAcquisitionSettlement(error, wording).exitProof).toBe('unproven')
   }
+})
+
+async function setupKeptReattachHost(options: {
+  awaitKeptReplaySettled: (sessionId: string, signal?: AbortSignal) => Promise<void>
+  heldSends?: (sessionId: string) => ReadonlySet<string> | undefined
+}) {
+  const sessionId = HOST_TEST_SESSION
+  const keptDaemon = daemon(INSTANCE, () => [{ ...relay('r-kept'), chatKey: sessionId }])
+  registerReattachableProviderRelayAgent('codex-test', { provider: 'codex' })
+  installProviderRelayRoute({
+    current: async () => keptDaemon,
+    all: async () => [keptDaemon],
+    appVersion: 'test',
+    idleStopMs: () => null
+  })
+  noteProviderRelayRunPlacement(sessionId, keptDaemon, 'r-kept', INSTANCE)
+  const rig = await createQueuedMessageTestRig({
+    restartable: true,
+    probeOwner: async () => ({ outcome: 'pid-absent' })
+  })
+  const preId = await rig.workingSend()
+  expect((await rig.submission(preId))?.dispatchState).toBe('pending')
+  await rig.crashRestartHostFromDisk()
+  const unregisterPooled = registerPooledProviderRelayChat(sessionId, {
+    reattached: () => true,
+    keepable: () => true,
+    detachForQuit: async () => true
+  })
+  rig.adapter.awaitKeptReplaySettled = options.awaitKeptReplaySettled
+  if (options.heldSends) {
+    rig.adapter.heldSends = options.heldSends
+  }
+  const reattach = async () => {
+    expect(await rig.host.mutations.rebindKeptAgent(sessionId)).toBe('attached')
+  }
+  const cleanup = async () => {
+    unregisterPooled()
+    forgetListedProviderRelayChat(sessionId)
+    forgetProviderRelayRunVerdict(sessionId)
+    installProviderRelayRoute(null)
+    await rig.dispose()
+  }
+  return {
+    rig,
+    sessionId,
+    preId,
+    reattach,
+    cleanup,
+    eventually
+  }
+}
+
+it('keeps a reattached kept submission accepted when replay echoes it (Case A1)', async () => {
+  const replay = Promise.withResolvers<void>()
+  const ctx = await setupKeptReattachHost({
+    awaitKeptReplaySettled: () => replay.promise
+  })
+  try {
+    await ctx.reattach()
+    await ctx.eventually(() =>
+      expect(ctx.rig.host.collaboratorsForTests().sessions.get(ctx.sessionId)?.child?.phase).toBe(
+        'ready'
+      )
+    )
+    expect((await ctx.rig.submission(ctx.preId))?.dispatchState).toBe('pending')
+    // Surviving kept relay replays a matching echo before replay settles.
+    await ctx.rig.settleAccepted(ctx.preId, 'replayed-echo')
+    replay.resolve()
+    await ctx.rig.host.collaboratorsForTests().tasks.drainAttaches()
+    const sub = await ctx.rig.submission(ctx.preId)
+    expect(sub?.dispatchState).toBe('accepted')
+    const journal = ctx.rig.host.collaboratorsForTests().sessions.get(ctx.sessionId)!.journal
+    const recoverable = await journal.reads.input({ kind: 'recoverable-submissions' })
+    expect(recoverable.submissions).toHaveLength(0)
+  } finally {
+    await ctx.cleanup()
+  }
+})
+
+it('marks unconfirmed pre-open handed-over sends unknown after kept replay drains while preserving post-open sends (Case A2)', async () => {
+  const replay = Promise.withResolvers<void>()
+  const ctx = await setupKeptReattachHost({
+    awaitKeptReplaySettled: () => replay.promise
+  })
+  try {
+    await ctx.reattach()
+    await ctx.eventually(() =>
+      expect(ctx.rig.host.collaboratorsForTests().sessions.get(ctx.sessionId)?.child?.phase).toBe(
+        'ready'
+      )
+    )
+    expect((await ctx.rig.submission(ctx.preId))?.dispatchState).toBe('pending')
+    const fence = ctx.rig.store.getRecord(ctx.sessionId)!.lease.runtimeFence
+    const post = ctx.rig.send('post-open send', undefined, { fence })
+    expect(await post.result).toMatchObject({ ok: true })
+    await ctx.eventually(async () =>
+      expect((await ctx.rig.submission(post.id))?.handedOverAt).toBeDefined()
+    )
+    expect((await ctx.rig.submission(post.id))?.dispatchState).toBe('pending')
+    replay.resolve()
+    await ctx.eventually(async () => {
+      expect(await ctx.rig.submission(ctx.preId)).toMatchObject({
+        dispatchState: 'unknown',
+        recovered: true,
+        reason: 'host_restarted_before_acknowledgement'
+      })
+    })
+    expect((await ctx.rig.submission(post.id))?.dispatchState).toBe('pending')
+  } finally {
+    await ctx.cleanup()
+  }
+})
+
+it('excludes kept submissions still held by the adapter (ACP owesPrompt guard)', async () => {
+  let heldId = ''
+  const replay = Promise.withResolvers<void>()
+  const ctx = await setupKeptReattachHost({
+    awaitKeptReplaySettled: () => replay.promise,
+    heldSends: () => (heldId ? new Set([heldId]) : new Set())
+  })
+  heldId = ctx.preId
+  try {
+    await ctx.reattach()
+    await ctx.eventually(() =>
+      expect(ctx.rig.host.collaboratorsForTests().sessions.get(ctx.sessionId)?.child?.phase).toBe(
+        'ready'
+      )
+    )
+    replay.resolve()
+    await ctx.rig.host.collaboratorsForTests().tasks.drainAttaches()
+    expect((await ctx.rig.submission(ctx.preId))?.dispatchState).toBe('pending')
+  } finally {
+    await ctx.cleanup()
+  }
+})
+
+it('cancels pending kept-replay reconciliation cleanly on teardown without racing journalDatabase.close()', async () => {
+  let replaySignal: AbortSignal | undefined
+  const ctx = await setupKeptReattachHost({
+    awaitKeptReplaySettled: (_sessionId, signal) => {
+      replaySignal = signal
+      return new Promise<void>(() => {})
+    }
+  })
+  await ctx.reattach()
+  await ctx.eventually(() => expect(replaySignal).toBeDefined())
+  // Must resolve promptly without hanging on awaitKeptReplaySettled or racing DB close.
+  await ctx.cleanup()
+  expect(replaySignal?.aborted).toBe(true)
 })

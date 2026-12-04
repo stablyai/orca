@@ -22,6 +22,7 @@ import { withObservedProviderExit } from '../../native-chat/agent-session-wire/s
 import { createClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
 import { relayedClaudeChildTree } from './claude-relayed-child-tree'
 import { claudeKeptLaunchOutgrown, feedClaudeKeptModeLines } from './claude-relay-kept-mode'
+import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
 import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
 
@@ -29,6 +30,8 @@ import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
 export type ClaudeKeptAgentRelay = {
   /** Lets the kept output through once the chat can route it. */
   releaseOutput: () => void
+  /** Acks the replay once the chat's reader took it, within a bound (see `settleRelayedReplay`). */
+  replaySettled?: (signal?: AbortSignal) => Promise<void>
   /** Background tasks open when the last app let go, and those that ended since: this app never
    *  saw them start, so each is restated and the replayed end settles one that ended. */
   taskIds: readonly string[]
@@ -289,6 +292,7 @@ export async function openKeptClaudeAgentConnection(
     ...createClaudeControlSurface(keptQuery),
     kept: {
       releaseOutput: () => child.releaseOutput(),
+      replaySettled: (signal) => settleRelayedReplay(child, signal),
       taskIds: claudeRelayAttachTaskIds(child.attachResult),
       workCarried: child.attachResult?.openWork !== undefined,
       ...mode,

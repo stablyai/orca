@@ -48,6 +48,8 @@ export type CodexAppServerConnection = {
     readonly ownServer: boolean
     /** Lets the kept output through once the chat can route it. */
     releaseOutput: () => void
+    /** Acks the replay once the chat's reader took it, within a bound (see `settleRelayedReplay`). */
+    replaySettled?: (signal?: AbortSignal) => Promise<void>
     /** Work the daemon saw end while no app was attached, keyed per marker group. */
     endedWork: () => Record<string, string[][]> | undefined
     /** Work the daemon carried open across the restart, keyed per marker group. */

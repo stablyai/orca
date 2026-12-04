@@ -60,6 +60,7 @@ export function resolveClaudeReplayTurn(
   const userMessageUuid = readClaudeFrameString(message, 'user_message_uuid')
   // Each folded send settles under its own UUID, never a shared result-frame alias.
   const resultUserMessageUuids = isCompletedCommand ? claudeResultUserMessageUuids(message) : []
+  const abortedResult = isCompletedCommand && message.terminal_reason === 'aborted_streaming'
   for (const member of resultUserMessageUuids) {
     if (member === userMessageUuid) {
       continue
@@ -71,8 +72,11 @@ export function resolveClaudeReplayTurn(
     }
     const late = session.retiredDispatchWaiters.find((candidate) => candidate.sentUuid === member)
     if (late) {
+      if (abortedResult && !late.acceptsResult) {
+        continue
+      }
       forgetRetiredWaiter(session, late)
-      recoverLateIdentity(session, late, member, false, onSettledLate)
+      recoverLateIdentity(session, late, member, true, onSettledLate)
     }
   }
   if (userMessageUuid) {
@@ -81,11 +85,7 @@ export function resolveClaudeReplayTurn(
     )
     if (exact) {
       // A Stop before Claude checked the prompt ends it unechoed; Claude lists it as dropped, never run.
-      if (
-        isCompletedCommand &&
-        message.terminal_reason === 'aborted_streaming' &&
-        !exact.acceptsResult
-      ) {
+      if (abortedResult && !exact.acceptsResult) {
         settleCancelledClaudeDispatchWaiters(session, [exact.sentUuid], onSettledLate)
         return null
       }
@@ -95,8 +95,15 @@ export function resolveClaudeReplayTurn(
       (candidate) => candidate.sentUuid === userMessageUuid
     )
     if (retired) {
+      if (abortedResult && !retired.acceptsResult) {
+        settleCancelledClaudeDispatchWaiters(session, [retired.sentUuid], onSettledLate)
+        return null
+      }
       forgetRetiredWaiter(session, retired)
-      recoverLateIdentity(session, retired, uuid, isUserReplay, onSettledLate)
+      const explicitUserReceipt =
+        isUserReplay || (isCompletedCommand && resultUserMessageUuids.includes(userMessageUuid))
+      const settledUuid = isUserReplay || retired.acceptsResult ? uuid : userMessageUuid
+      recoverLateIdentity(session, retired, settledUuid, explicitUserReceipt, onSettledLate)
       return null
     }
     return null

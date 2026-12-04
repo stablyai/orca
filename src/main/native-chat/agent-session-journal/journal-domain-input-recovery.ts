@@ -97,7 +97,24 @@ export function applyJournalDomainInputRecovery(
   if (operation.kind === 'hold-unsent') {
     return holdUnsent(db, target, operation, facts, savedAt, selected, result)
   }
-  const submissions = selected.map((entry) => entry.submission)
+  if (operation.kind === 'pending-unknown' && operation.beforeOpen && !facts.openedThrough) {
+    throw new Error('journal restart recovery requires its captured opening boundary')
+  }
+  const excluded =
+    operation.kind === 'pending-unknown' && operation.except?.length
+      ? new Set(operation.except)
+      : null
+  const scoped =
+    operation.kind === 'pending-unknown'
+      ? selected.filter(
+          ({ submission, attemptSequence }) =>
+            (!operation.beforeOpen ||
+              (facts.openedThrough!.epoch === target.epoch &&
+                attemptSequence <= facts.openedThrough!.sequence)) &&
+            !excluded?.has(submission.clientMessageId)
+        )
+      : selected
+  const submissions = scoped.map((entry) => entry.submission)
   const resolutions =
     operation.kind === 'queued-reject'
       ? submissions

@@ -18,6 +18,7 @@ import type {
   StructuredAgentSessionHostDeps
 } from './structured-agent-session-host-types'
 import { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
+import { StructuredAgentSessionKeptReplayReconciles } from '../acquisition/structured-agent-session-kept-replay-reconcile'
 import { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
 import { StructuredAgentSessionLeaseRenewer } from './structured-agent-session-lease-renewer'
 import { resolveStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-resolution'
@@ -35,6 +36,7 @@ export class StructuredAgentSessionHostRuntimeState {
   private readonly eventSinks = new Map<string, DeferredStructuredAgentSessionEventSink>()
   readonly deliveryOrder = new StructuredAgentSessionDeliveryOrder()
   readonly acquireAborts: StructuredAgentSessionAcquireAborts
+  readonly keptReplayReconciles = new StructuredAgentSessionKeptReplayReconciles()
   readonly startFlights: StructuredAgentSessionStartFlights
   readonly reconcileLeases: ReturnType<typeof createRestartReconciler>
   readonly startupAttempts: StructuredAgentSessionStartupAttempts
@@ -311,14 +313,10 @@ export class StructuredAgentSessionHostRuntimeState {
 
   probeOwner(sessionId: string): Promise<AgentSessionOwnerProbe> {
     const record = this.deps.store.getRecord(sessionId)
-    if (
-      !record ||
-      (record.lease.ownerProcess === null && record.lease.claimStatus !== 'reserved')
-    ) {
-      return Promise.resolve({ outcome: 'reservation-unused' })
-    }
+    const idle =
+      !record || (record.lease.ownerProcess === null && record.lease.claimStatus !== 'reserved')
     // Live reservations require strict processless proof before another writer can spawn.
-    return this.probeRecord(record)
+    return idle ? Promise.resolve({ outcome: 'reservation-unused' }) : this.probeRecord(record)
   }
 
   probeRecord(record: AgentSessionRecord): Promise<AgentSessionOwnerProbe> {

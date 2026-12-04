@@ -191,6 +191,15 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     return s && !s.ended ? s.connection.relay?.launchOutgrown?.(outdated, owes) : undefined
   }
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
+  awaitKeptReplaySettled: NonNullable<SessionAdapter['awaitKeptReplaySettled']> = async (
+    id,
+    signal
+  ) => {
+    const s = this.sessions.get(id)
+    if (s && !s.ended) {
+      await s.connection.relay?.replaySettled?.(signal)
+    }
+  }
 
   holdsLiveProviderProcess = codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)
 

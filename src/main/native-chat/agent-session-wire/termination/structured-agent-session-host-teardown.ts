@@ -51,6 +51,7 @@ export function structuredAgentSessionHostTeardownPhases(collaborators: {
     stopLeaseRenewal: () => Promise<void> | void
     flushAllEventSinks: () => Promise<void>
     acquireAborts: { abortAll: (reason: string) => void }
+    keptReplayReconciles?: { dispose: () => void }
   }
   tasks: { drainAttaches: () => Promise<void> }
   evictOwnedSessions: () => Promise<void>
@@ -77,7 +78,10 @@ export function structuredAgentSessionHostTeardownPhases(collaborators: {
     // Abort before drain so unanswered startup cannot block quit.
     {
       name: 'abort-acquires',
-      run: () => collaborators.runtimeState.acquireAborts.abortAll('closed by quit')
+      run: () => {
+        collaborators.runtimeState.acquireAborts.abortAll('closed by quit')
+        collaborators.runtimeState.keptReplayReconciles?.dispose()
+      }
     },
     { name: 'drain-attaches', run: () => collaborators.tasks.drainAttaches() },
     {

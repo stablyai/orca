@@ -109,8 +109,8 @@ export class AcpKeptSession {
   }
 
   /** Acks the replay once the chat's reader took it, within a bound (see `settleRelayedReplay`). */
-  replaySettled(): Promise<void> {
-    return settleRelayedReplay(this.child)
+  replaySettled(signal?: AbortSignal): Promise<void> {
+    return settleRelayedReplay(this.child, signal)
   }
 
   /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`: until the replay is acked, an owed

@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import { waitForReplay } from '../dispatch/claude-structured-dispatch-waiters'
+import { claudeHeldSends } from './claude-command-lifecycle'
+import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { rearmKeptClaudeSubmission } from '../../relay/claude-kept-submissions'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
 
@@ -63,4 +67,82 @@ it('settles a prompt Claude dropped on Stop as unrun, never under the result fra
   expect(JSON.stringify(settled)).not.toContain(RESULT)
   expect(await promise).toBeNull()
   expect(session.dispatchWaiters).toHaveLength(0)
+})
+
+function freshClaudeSession(): ClaudeSession {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replay resolution reads only these session fields.
+  return {
+    providerSessionId: SESSION,
+    dispatchSequence: 0,
+    dispatchWaiters: [],
+    retiredDispatchWaiters: []
+  } as unknown as ClaudeSession
+}
+
+it('settles a re-armed pre-open submission on replayed user echo without polluting heldSends', () => {
+  const session = freshClaudeSession()
+  const chatId = 'chat-reattach'
+  const clientMessageId = 'pre-open-msg'
+  const expectedUuid = claudePromptUuidForSubmission(
+    chatId,
+    agentJournalSubmissionKey(clientMessageId)
+  )
+  rearmKeptClaudeSubmission(chatId, session, { clientMessageId, submittedAt: 1_000 }, [
+    { type: 'text', text: 'hello after sigkill' }
+  ])
+  expect(claudeHeldSends(session).size).toBe(0)
+  const settled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'text', text: 'hello after sigkill' }] },
+      parent_tool_use_id: null,
+      session_id: SESSION,
+      uuid: expectedUuid
+    },
+    (outcome) => settled.push(outcome)
+  )
+  expect(settled).toEqual([
+    {
+      clientMessageId,
+      providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: expectedUuid }
+    }
+  ])
+  expect(session.retiredDispatchWaiters).toHaveLength(0)
+})
+
+it('settles a re-armed pre-open submission on replayed result.user_message_uuids in a fresh session', () => {
+  const session = freshClaudeSession()
+  const chatId = 'chat-reattach'
+  const clientMessageId = 'pre-open-result-msg'
+  const expectedUuid = claudePromptUuidForSubmission(
+    chatId,
+    agentJournalSubmissionKey(clientMessageId)
+  )
+  rearmKeptClaudeSubmission(chatId, session, { clientMessageId, submittedAt: 1_000 }, [
+    { type: 'text', text: 'answered via result frame' }
+  ])
+  const settled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      terminal_reason: 'completed',
+      session_id: SESSION,
+      uuid: RESULT,
+      user_message_uuid: expectedUuid,
+      user_message_uuids: [expectedUuid]
+    },
+    (outcome) => settled.push(outcome)
+  )
+  expect(settled).toEqual([
+    {
+      clientMessageId,
+      providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: expectedUuid }
+    }
+  ])
+  expect(session.retiredDispatchWaiters).toHaveLength(0)
 })

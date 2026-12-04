@@ -123,7 +123,13 @@ export type JournalWriterInputOperation =
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
   | { kind: 'queue-steer'; messageId: string }
   | { kind: 'queue-reopen-mark'; fence: number; since?: number }
-  | { kind: 'pending-unknown'; fence: number; reason?: string }
+  | {
+      kind: 'pending-unknown'
+      fence: number
+      reason?: string
+      beforeOpen?: true
+      except?: readonly string[]
+    }
   | { kind: 'pending-reject'; fence: number; rejection: AgentJournalDispatchRejection }
   | {
       kind: 'queued-reject'
