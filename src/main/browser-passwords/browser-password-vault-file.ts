@@ -40,6 +40,8 @@ export type BrowserPasswordStoreFailure =
   | { ok: false; reason: 'not-found' }
   /** An origin that is not http(s), an empty password, or a username already saved for the site. */
   | { ok: false; reason: 'invalid-origin' | 'invalid-password' | 'duplicate' }
+  /** An agent access setting that is not one (too many callers, a hole, an unknown kind). */
+  | { ok: false; reason: 'invalid-access' }
 
 export type BrowserPasswordStoreResult<T> = { ok: true; value: T } | BrowserPasswordStoreFailure
 
@@ -277,6 +279,20 @@ export type BrowserPasswordEntryChange = Partial<BrowserPasswordEntrySummary> & 
   sealedPassword?: string
   /** null removes the note. */
   sealedNote?: string | null
+}
+
+/**
+ * The change that stores an agent access setting: checked again here, not only at IPC, and copied,
+ * so the vault never keeps the caller's object. Ask is stored as absent.
+ */
+export function agentAccessChange(
+  access: unknown
+): BrowserPasswordStoreResult<BrowserPasswordEntryChange> {
+  const checked = readBrowserPasswordAgentAccess(access)
+  if (!checked) {
+    return { ok: false, reason: 'invalid-access' }
+  }
+  return { ok: true, value: { agentAccess: checked.mode === 'ask' ? undefined : checked } }
 }
 
 export function changeBrowserPasswordVaultEntry(

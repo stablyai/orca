@@ -44,7 +44,13 @@ async function decide(prompt: AgentSecretPrompt): Promise<AgentSecretDecision> {
   if (e2e) {
     return e2e
   }
-  const method = await browserPasswordReauthMethod()
+  let method: Awaited<ReturnType<typeof browserPasswordReauthMethod>>
+  try {
+    method = await browserPasswordReauthMethod()
+  } catch {
+    // Not knowing how to ask is the same as not being able to: refuse, and say so.
+    return { allowed: false, reason: 'unavailable' }
+  }
   if (method === 'touch-id') {
     try {
       await systemPreferences.promptTouchID(prompt.touchIdReason)
