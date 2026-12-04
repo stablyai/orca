@@ -32529,8 +32529,17 @@
       "title": "{{name}} created in {{window}}",
       "projectDescription": "{{project}} lives in its own window.",
       "show": "Show",
-      "agentNotStartedDescription": "The agent was not started. Start it in {{window}}.",
-      "openWindow": "Open {{window}}"
+      "openWindow": "Open {{window}}",
+      "agentLaunchFailedTitle": "Could not start agent in {{window}}",
+      "agentLaunchFailedWithReason": "{{name}} was created, but the agent did not start: {{reason}}",
+      "agentLaunchFailedDescription": "{{name}} was created, but the agent did not start. Open it to start the agent manually."
+    },
+    "launchAgent": {
+      "sessionOpenFailed": "Could not open the agent session.",
+      "terminalCreateFailed": "Could not create the agent terminal.",
+      "forkStartFailed": "Could not start the session fork agent.",
+      "workspaceMissing": "Workspace was not found in the owner window.",
+      "chatOpenFailed": "Could not open the agent chat session."
     }
   },
   "floatingTerminal": {

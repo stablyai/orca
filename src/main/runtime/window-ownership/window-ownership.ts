@@ -115,6 +115,14 @@ export class WindowOwnershipService {
     return this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
   }
 
+  isWindowClosing(windowKey: string): boolean {
+    return this.state.closingWindows.has(windowKey)
+  }
+
+  waitForOwnershipSettled(): Promise<void> {
+    return this.mutationQueue
+  }
+
   claimsSnapshot(): WindowOwnershipSnapshot {
     return this.state.claimsSnapshot()
   }

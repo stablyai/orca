@@ -1,17 +1,25 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
 import {
+  MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import type {
-  ClaimResult,
-  OwnershipReleaseRequest,
-  OwnershipReleaseResponse
+import {
+  OWNERSHIP_LAUNCH_AGENT_CHANNEL,
+  OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
+  parseOwnershipAgentLaunchAck,
+  parseOwnershipAgentLaunchRequest,
+  type ClaimResult,
+  type OwnershipAgentLaunchResult,
+  type OwnershipReleaseRequest,
+  type OwnershipReleaseResponse
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isFullTrustWindowSender } from '../app-window-registry'
-import { selectWorkspace } from './workspace-selection'
+import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
+import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
+import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
@@ -70,6 +78,40 @@ export function installDesktopWindowOwnershipIpc(deps: {
   const { runtime, onLateHeldInput } = deps
   const pendingReleases = new Map<string, PendingRelease>()
   const followUpReleases = new Map<string, FollowUpRelease>()
+  const launchRouter = createWorkspaceAgentLaunchRouter({
+    ownerOf: (ws) => runtime.windowOwnership.ownerOf?.(ws) ?? MAIN_WINDOW_KEY,
+    isWindowClosing: (windowKey) => runtime.windowOwnership.isWindowClosing?.(windowKey) ?? false,
+    waitForOwnershipSettled: () =>
+      runtime.windowOwnership.waitForOwnershipSettled?.() ?? Promise.resolve(),
+    resolveWindow: (windowKey) => {
+      const entry = appWindowByKey(windowKey)
+      if (!entry) {
+        return null
+      }
+      const win = entry.window
+      const contents = win.webContents
+      return {
+        webContentsId: entry.webContentsId,
+        isDestroyed: () => win.isDestroyed() || contents.isDestroyed(),
+        send: (channel, payload) => contents.send(channel, payload),
+        onceGone: (listener) => {
+          win.once('closed', listener)
+          contents.once('destroyed', listener)
+          contents.once('render-process-gone', listener)
+          return () => {
+            win.off('closed', listener)
+            contents.off('destroyed', listener)
+            contents.off('render-process-gone', listener)
+          }
+        }
+      }
+    },
+    openMainWindow: () => openMainWindowIfAvailable(),
+    waitUntilWindowReady: (windowKey, timeoutMs) =>
+      typeof runtime.hasLayoutSubscription === 'function'
+        ? waitUntilDesktopWindowReady(runtime, windowKey, timeoutMs)
+        : Promise.resolve(appWindowByKey(windowKey) !== null)
+  })
 
   const rememberFollowUpRelease = (
     transferId: string,
@@ -193,6 +235,31 @@ export function installDesktopWindowOwnershipIpc(deps: {
     }
   )
 
+  ipcMain.removeHandler(OWNERSHIP_LAUNCH_AGENT_CHANNEL)
+  ipcMain.handle(
+    OWNERSHIP_LAUNCH_AGENT_CHANNEL,
+    async (event, rawRequest: unknown): Promise<OwnershipAgentLaunchResult> => {
+      if (!isFullTrustWindowSender(event.sender)) {
+        throw new Error('Unauthorized ownership:launchAgent sender')
+      }
+      const parsed = parseOwnershipAgentLaunchRequest(rawRequest)
+      if (!parsed) {
+        return { ok: false, code: 'invalid_request' }
+      }
+      return launchRouter.dispatch(parsed)
+    }
+  )
+
+  const onLaunchAgentResult = (event: IpcMainEvent, raw: unknown): void => {
+    const ack = parseOwnershipAgentLaunchAck(raw)
+    if (!ack) {
+      return
+    }
+    launchRouter.handleRendererReply(event.sender.id, ack)
+  }
+  ipcMain.removeAllListeners(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL)
+  ipcMain.on(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
+
   const onReleased = (event: IpcMainEvent, raw: unknown): void => {
     const response = parseReleaseResponse(raw)
     if (!response) {
@@ -220,6 +287,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
   return {
     requestWindowRelease,
     dispose: () => {
+      launchRouter.dispose()
       for (const pending of pendingReleases.values()) {
         pending.resolve(null)
       }
@@ -231,6 +299,8 @@ export function installDesktopWindowOwnershipIpc(deps: {
       ipcMain.removeHandler('ownership:get')
       ipcMain.removeHandler('ownership:select')
       ipcMain.removeHandler('ownership:reopenLastClosed')
+      ipcMain.removeHandler(OWNERSHIP_LAUNCH_AGENT_CHANNEL)
+      ipcMain.removeListener(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
       ipcMain.removeListener('ownership:released', onReleased)
     }
   }

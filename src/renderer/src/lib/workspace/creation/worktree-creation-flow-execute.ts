@@ -29,14 +29,15 @@ import {
 } from '@/lib/workspace/creation/worktree-creation-structured-session'
 import { completeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-completion'
 import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
-import { mountCreatedWorktreeStartupTabsInBackground } from '@/lib/workspace/creation/worktree-creation-background-mount'
+import { seedBackgroundWorktreeCreationTerminals } from '@/lib/workspace/creation/worktree-creation-background-mount'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
 import {
   isCreatedWorkspaceInView,
   showWorktreeCreationError
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import { prepareCreatedWorktreeActivation } from '@/lib/workspace/creation/worktree-creation-initial-tabs'
-import { checkCreatedWorkspaceOwnedElsewhere as checkOwnedElsewhere } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
+import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
+import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
 export async function executeWorktreeCreation(
@@ -160,13 +161,30 @@ export async function executeWorktreeCreation(
   const startupOpt = windowStartup.startup
 
   const { agent, agentLaunchRoute } = preparedRequest
-  const ownedElsewhere = checkOwnedElsewhere(result, !backendSpawned && !!agent, creationHostId)
+  const otherOwner = resolveCreatedWorkspaceOtherOwner(result, creationHostId, {
+    repoId: preparedRequest.repoId,
+    hasParentWorktree: Boolean(preparedRequest.parentWorktreeId)
+  })
+  const ownedElsewhere = otherOwner !== null
   // Hand off only if this window owns the workspace and is still viewing creation/new workspace (#9944, §5.5).
   const shouldActivateOnCompletion =
     !ownedElsewhere &&
     isCreatedWorkspaceInView(useAppStore.getState(), creationId, worktree.id, originView)
   const setupIsOnlySurface = preparedRequest.setupOnly === true && result.setup !== undefined
   const defaultTabs = setupIsOnlySurface ? undefined : result.defaultTabs
+
+  if (otherOwner && !backendSpawned && !result.hostPlannedStartup) {
+    await dispatchWorktreeCreationInOwnerWindow({
+      creationId,
+      request: preparedRequest,
+      result,
+      target: otherOwner,
+      startupOpt,
+      defaultTabs,
+      structuredLaunch,
+      creationHostId
+    })
+  }
 
   let activation: ActivateAndRevealResult | false = false
   let primaryTabId: string | null = null
@@ -225,49 +243,17 @@ export async function executeWorktreeCreation(
       }
     }
   } else if (!ownedElsewhere) {
-    // Why: backgrounded creates still need explicit setup/issue terminals, but must not activate them.
-    const hasExplicitTerminalWork = Boolean(
-      startupOpt || result.setup || preparedRequest.issueCommand || defaultTabs
-    )
-    const callerProvidesSurface = preparedRequest.agent !== null || setupIsOnlySurface
-    if (preparedRequest.agent === null || hasExplicitTerminalWork) {
-      try {
-        primaryTabId = ensureWorktreeHasInitialTerminal(
-          useAppStore.getState(),
-          worktree.id,
-          startupOpt,
-          result.setup,
-          preparedRequest.issueCommand,
-          defaultTabs,
-          {
-            activateCreatedTabs: false,
-            ...onCreationHost,
-            ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
-            ...windowStartup.terminalOptions
-          }
-        )
-      } catch (error) {
-        console.error('worktree create: initial terminal seeding failed', worktree.id, error)
-      }
-      try {
-        mountCreatedWorktreeStartupTabsInBackground(worktree.id)
-      } catch (error) {
-        console.error('worktree create: background terminal mount failed', worktree.id, error)
-      }
-    }
-    if (!structuredLaunch && !backendSpawned) {
-      try {
-        ensureWebRuntimeWorktreeTerminalAfterWake(worktree.id, {
-          startup: startupOpt,
-          agent: windowStartup.agent,
-          activate: false,
-          // Why: this client just created the workspace, so it starts empty.
-          unknownHostCountIsEmpty: true
-        })
-      } catch (error) {
-        console.error('worktree create: after-wake terminal seeding failed', worktree.id, error)
-      }
-    }
+    primaryTabId = seedBackgroundWorktreeCreationTerminals({
+      worktreeId: worktree.id,
+      request: preparedRequest,
+      result,
+      windowStartup,
+      defaultTabs,
+      setupIsOnlySurface,
+      structuredLaunch,
+      backendSpawned,
+      onCreationHost
+    })
   }
 
   let structuredLaunchAccepted = structuredLaunch
@@ -316,6 +302,7 @@ export async function executeWorktreeCreation(
     startupAgent: result.worktree.createdWithAgent ?? undefined,
     backendSpawned,
     hostPlannedStartup: result.hostPlannedStartup === true,
-    focusOnCompletion: shouldActivateOnCompletion
+    focusOnCompletion: shouldActivateOnCompletion,
+    ownedElsewhere
   })
 }

@@ -12,6 +12,7 @@ import { registerWindowOwnershipMovedToast } from '@/runtime/window-ownership/wi
 import { installMainWindowViewRoutingListener } from '@/runtime/window-ownership/open-app-view-in-main-window'
 import { installProjectWindowSelectionSync } from '@/runtime/window-ownership/project-window-selection-sync'
 import { installWindowOwnershipCreatedElsewhereToast } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
+import { installWindowOwnershipAgentLaunchListener } from '@/runtime/window-ownership/window-ownership-agent-launch-listener'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -185,6 +186,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   installMainWindowViewRoutingListener(unsubs)
   installProjectWindowSelectionSync(unsubs)
   installWindowOwnershipCreatedElsewhereToast(unsubs)
+  installWindowOwnershipAgentLaunchListener(unsubs)
   unsubs.push(
     window.api.ui.onActivateWorktree(
       ({

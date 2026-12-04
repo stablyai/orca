@@ -5,7 +5,10 @@ import { newAgentPromptOutcome } from '@/lib/agent-session/launch/prompt/new-age
 import { buildAgentSessionForkPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-fork-context'
 import { readTerminalContextText } from '@/lib/agent-session/context/terminal-context-text'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import { checkCreatedWorkspaceOwnedElsewhere } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
+import {
+  dispatchCreatedWorkspaceAgentLaunch,
+  resolveCreatedWorkspaceOtherOwner
+} from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -174,6 +177,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkName = buildForkWorkspaceName(sourceWorktree.displayName || sourceBranch)
+  const creationHostId = forkCreationHostId(store, fork.worktreeId)
   let created: Awaited<ReturnType<typeof store.createWorktree>>
   try {
     created = await store.createWorktree(
@@ -203,7 +207,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       undefined,
       undefined,
       // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-      { executionHostId: forkCreationHostId(store, fork.worktreeId) }
+      { executionHostId: creationHostId }
     )
   } catch (error) {
     toast.error(
@@ -217,7 +221,34 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkWorktreeId = created.worktree.id
-  if (checkCreatedWorkspaceOwnedElsewhere(created, Boolean(fork.agent))) {
+  const otherOwner = resolveCreatedWorkspaceOtherOwner(created, creationHostId, {
+    repoId: sourceWorktree.repoId
+  })
+  if (otherOwner) {
+    if (!fork.agent) {
+      return copyAgentSessionForkContext(fork)
+    }
+    const launchPlatform = getForkAgentLaunchPlatform({
+      repo: sourceRepo,
+      worktreePath: created.worktree.path,
+      projectRuntime: sourceProjectRuntime
+    })
+    const dispatched = await dispatchCreatedWorkspaceAgentLaunch({
+      requestId: createNonSecureContextUuid(),
+      target: otherOwner,
+      payload: {
+        kind: 'session-fork',
+        repoId: sourceWorktree.repoId,
+        agent: fork.agent,
+        prompt: fork.prompt,
+        ...(launchPlatform ? { launchPlatform } : {})
+      }
+    })
+    if (!dispatched.ok) {
+      // Preserve fork context on the clipboard so failed cross-window launches never lose user context.
+      void window.api.ui.writeTerminalClipboardText(fork.prompt).catch(() => {})
+      return false
+    }
     return true
   }
 

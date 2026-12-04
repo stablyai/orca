@@ -8,6 +8,7 @@ import {
   nativeChatComposerDraftWritesSettled
 } from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
 import { useAppStore } from '@/store/index'
+import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import {
   abortOwnershipReleaseHold,
@@ -20,6 +21,17 @@ import {
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
 export const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
+
+const releasingWorkspacesByTransferId = new Map<string, Set<WorkspaceIdentity>>()
+
+export function isWorkspaceReleasingInThisWindow(workspace: WorkspaceIdentity): boolean {
+  for (const workspaces of releasingWorkspacesByTransferId.values()) {
+    if (workspaces.has(workspace)) {
+      return true
+    }
+  }
+  return false
+}
 
 function collectPtyWorkspaceMap(workspaceKeys: ReadonlySet<string>): Map<string, string> {
   const state = useAppStore.getState()
@@ -150,6 +162,7 @@ export function installWindowOwnershipReleaseListener(deps: {
   })
 
   const unsubRelease = ownership.onRelease((request) => {
+    releasingWorkspacesByTransferId.set(request.transferId, new Set(request.workspaces))
     const workspaceKeys = new Set(
       request.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
@@ -175,6 +188,7 @@ export function installWindowOwnershipReleaseListener(deps: {
   })
 
   const unsubAborted = ownership.onReleaseAborted(({ transferId }) => {
+    releasingWorkspacesByTransferId.delete(transferId)
     abortOwnershipReleaseHold(transferId, (ptyId, data) => {
       window.api.pty.write(ptyId, data, 'driving')
     })
@@ -184,6 +198,14 @@ export function installWindowOwnershipReleaseListener(deps: {
   const unsubMoved = ownership.onMoved?.((notice) => {
     if (notice.fromWindowKey === notice.toWindowKey) {
       return
+    }
+    for (const [transferId, workspaces] of releasingWorkspacesByTransferId) {
+      for (const ws of notice.workspaces) {
+        workspaces.delete(ws)
+      }
+      if (workspaces.size === 0) {
+        releasingWorkspacesByTransferId.delete(transferId)
+      }
     }
     const workspaceKeys = new Set(
       notice.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
@@ -195,6 +217,7 @@ export function installWindowOwnershipReleaseListener(deps: {
   })
 
   return () => {
+    releasingWorkspacesByTransferId.clear()
     setOwnershipReleasePostReplyDrain(null)
     unsubRelease()
     unsubAborted()

@@ -4,6 +4,11 @@ import { buildWorktreeCreationStartupOpt } from '@/lib/workspace/creation/worktr
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
+import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { WorktreeDefaultTabsLaunch } from '../../../../../shared/worktree/creation/launch-types'
+import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
+import type { windowStartupAfterCreate } from '@/lib/workspace/creation/worktree-creation-host-agent-launch'
 import { useAppStore } from '@/store/index'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
 
@@ -72,4 +77,74 @@ export function openBackgroundDeclinedTerminal(
   )
   mountCreatedWorktreeStartupTabsInBackground(args.worktreeId)
   return { opened: tabId !== null }
+}
+
+/** Seed explicit setup/issue/agent terminals for a backgrounded create without activating it. */
+export function seedBackgroundWorktreeCreationTerminals(args: {
+  readonly worktreeId: string
+  readonly request: WorktreeCreationRequest
+  readonly result: CreatedWorktreeResult
+  readonly windowStartup: ReturnType<typeof windowStartupAfterCreate>
+  readonly defaultTabs: WorktreeDefaultTabsLaunch | undefined
+  readonly setupIsOnlySurface: boolean
+  readonly structuredLaunch: boolean
+  readonly backendSpawned: boolean
+  readonly onCreationHost: { executionHostId?: ExecutionHostId }
+}): string | null {
+  const {
+    worktreeId,
+    request,
+    result,
+    windowStartup,
+    defaultTabs,
+    setupIsOnlySurface,
+    structuredLaunch,
+    backendSpawned,
+    onCreationHost
+  } = args
+  const startupOpt = windowStartup.startup
+  const hasExplicitTerminalWork = Boolean(
+    startupOpt || result.setup || request.issueCommand || defaultTabs
+  )
+  const callerProvidesSurface = request.agent !== null || setupIsOnlySurface
+  let primaryTabId: string | null = null
+  if (request.agent === null || hasExplicitTerminalWork) {
+    try {
+      primaryTabId = ensureWorktreeHasInitialTerminal(
+        useAppStore.getState(),
+        worktreeId,
+        startupOpt,
+        result.setup,
+        request.issueCommand,
+        defaultTabs,
+        {
+          activateCreatedTabs: false,
+          ...onCreationHost,
+          ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
+          ...windowStartup.terminalOptions
+        }
+      )
+    } catch (error) {
+      console.error('worktree create: initial terminal seeding failed', worktreeId, error)
+    }
+    try {
+      mountCreatedWorktreeStartupTabsInBackground(worktreeId)
+    } catch (error) {
+      console.error('worktree create: background terminal mount failed', worktreeId, error)
+    }
+  }
+  if (!structuredLaunch && !backendSpawned) {
+    try {
+      ensureWebRuntimeWorktreeTerminalAfterWake(worktreeId, {
+        startup: startupOpt,
+        agent: windowStartup.agent,
+        activate: false,
+        // Why: this client just created the workspace, so it starts empty.
+        unknownHostCountIsEmpty: true
+      })
+    } catch (error) {
+      console.error('worktree create: after-wake terminal seeding failed', worktreeId, error)
+    }
+  }
+  return primaryTabId
 }
