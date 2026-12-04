@@ -31,6 +31,7 @@ import type { ConnectorRefResolver } from '../../../connector-cloud/connector-re
 import type { Bot } from '../../../../shared/bot-types'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
 import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
+import { botAndTriggerFields } from '../../../persistence/scheduling-automations/automation-bot-trigger-fields'
 import type { BotChatLookup, RuntimeAutomationTargetResolvers } from './runtime-automation-target'
 
 export class RuntimeAutomationController {
@@ -170,9 +171,7 @@ export class RuntimeAutomationController {
           launchSetupPatch: input.launchSetupPatch,
           runContext: input.runContext,
           sourceContext: input.sourceContext,
-          ...(botTarget ? { bot: botTarget } : {}),
-          ...(on ? { on } : {}),
-          ...(input.once ? { once: input.once } : {}),
+          ...botAndTriggerFields({ ...input, bot: botTarget, on: on ?? undefined }),
           projectId: target.projectId,
           workspaceMode: target.workspaceMode,
           workspaceId: target.workspaceId,
@@ -181,7 +180,6 @@ export class RuntimeAutomationController {
           setupTrustHash: input.setupTrustHash,
           reuseSession: input.reuseSession,
           timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-          timezoneExplicit: input.timezoneExplicit,
           rrule: input.rrule,
           dtstart: input.dtstart,
           enabled: input.enabled,

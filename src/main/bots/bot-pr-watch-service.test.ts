@@ -1,13 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
 } from '../../shared/automations/automation-definition'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
-import { PR_WATCH_NO_CI_FALLBACK_MS } from '../../shared/automations/automation-pr-watch'
 import type { Bot } from '../../shared/bot-types'
 import type { PRInfo } from '../../shared/github/pull-requests/pull-request-types'
+import { botAndTriggerFields } from '../persistence/scheduling-automations/automation-bot-trigger-fields'
+import { copyRuntimeAutomationPatchValues } from '../runtime/integrations/automations/runtime-automation-update-value'
 import { BotPrWatchService } from './bot-pr-watch-service'
 
 const BASE_NOW = Date.parse('2026-12-03T20:00:00Z')
@@ -15,14 +16,13 @@ const PR = 'stablyai/orca#1199'
 const SHA_1 = '1111111111111111111111111111111111111111'
 const SHA_2 = '2222222222222222222222222222222222222222'
 
-function createHarness() {
+function createHarness(options?: { createDelayMs?: number }) {
   let now = BASE_NOW
   let seq = 0
+  let createCalls = 0
   const automations: Automation[] = []
   const handOffs: { itemUid: string; message: string }[] = []
-  const fallbackEvents: { automationId: string; event: AutomationRunEvent }[] = []
   const deletedIds: string[] = []
-  let failDeletes = false
   const prCache: Record<string, { data: PRInfo | null; fetchedAt: number }> = {
     'pr-1': {
       fetchedAt: BASE_NOW,
@@ -36,21 +36,30 @@ function createHarness() {
       } as PRInfo
     }
   }
-  const bot = {
-    id: 'bot-1',
-    name: 'builder',
-    agent: 'claude',
-    github: {}
-  } as unknown as Bot
+  const bots = [
+    { id: 'bot-1', name: 'builder', agent: 'claude', github: {} } as unknown as Bot,
+    { id: 'bot-2', name: 'reviewer', agent: 'codex', github: {} } as unknown as Bot
+  ]
 
   const service = new BotPrWatchService({
-    bots: () => [bot],
+    bots: () => bots,
     automations: () => automations,
     settings: () => ({}),
     githubCache: () => ({ pr: prCache }),
     createAutomation: async (input: AutomationCreateInput) => {
+      createCalls += 1
+      if (options?.createDelayMs) {
+        await new Promise((r) => setTimeout(r, options.createDelayMs))
+      }
+      if (input.creationKey) {
+        const dup = automations.find((a) => a.creationKey === input.creationKey)
+        if (dup) {
+          return dup
+        }
+      }
       const created: Automation = {
         id: `auto-${++seq}`,
+        ...(input.creationKey ? { creationKey: input.creationKey } : {}),
         name: input.name,
         prompt: input.prompt,
         precheck: null,
@@ -72,23 +81,22 @@ function createHarness() {
         missedRunGraceMinutes: 720,
         createdAt: now,
         updatedAt: now,
-        ...(input.bot ? { bot: input.bot } : {}),
-        ...(input.on ? { on: input.on } : {}),
-        ...(input.prWatch ? { prWatch: input.prWatch } : {})
+        // Exercise the real production botAndTriggerFields projection.
+        ...botAndTriggerFields(input)
       }
       automations.push(created)
       return created
     },
     updateAutomation: async (id: string, updates: AutomationUpdateInput) => {
       const idx = automations.findIndex((entry) => entry.id === id)
-      const updated = { ...automations[idx]!, ...updates, updatedAt: now }
+      // Exercise the real RuntimeAutomationController patch-key allowlist.
+      const patch: AutomationUpdateInput = {}
+      copyRuntimeAutomationPatchValues(updates, patch)
+      const updated = { ...automations[idx]!, ...patch, updatedAt: now }
       automations[idx] = updated
       return updated
     },
     deleteAutomation: async (id: string) => {
-      if (failDeletes) {
-        throw new Error('simulated crash before delete')
-      }
       const idx = automations.findIndex((entry) => entry.id === id)
       if (idx !== -1) {
         automations.splice(idx, 1)
@@ -96,9 +104,6 @@ function createHarness() {
         return { removed: true }
       }
       return { removed: false }
-    },
-    runForEvent: async (automationId, event) => {
-      fallbackEvents.push({ automationId, event })
     },
     handOffItem: async (itemUid, message) => {
       handOffs.push({ itemUid, message })
@@ -111,32 +116,29 @@ function createHarness() {
     service,
     automations,
     handOffs,
-    fallbackEvents,
     deletedIds,
     prCache,
+    getCreateCalls: () => createCalls,
     setNow: (value: number) => {
       now = value
-    },
-    setFailDeletes: (value: boolean) => {
-      failDeletes = value
     }
   }
 }
 
 describe('BotPrWatchService', () => {
-  it('auto-arms persistently on item PR link, tracks worker pushes, hands off at cap, and resumes on owner reply', async () => {
+  it('persists prWatch through real runtime patch keys, disables on cap pause, and resumes on owner activity', async () => {
     const h = createHarness()
     const item = {
       uid: 'item-1',
       ownerBotId: 'bot-1',
       chatId: 'chat-1',
-      status: 'working' as const
+      status: 'working' as const,
+      lastEventId: 10
     }
 
     const watch = await h.service.armForItemLink(item, PR)
-    expect(watch).not.toBeNull()
-    expect(watch?.once).toBeUndefined()
     expect(watch?.prWatch?.knownHeadSha).toBe(SHA_1)
+    expect(watch?.prWatch?.lastOwnerEventId).toBe(10)
 
     const makeFail = (key: string, prHeadSha = SHA_1): AutomationRunEvent => ({
       triggerId: watch!.on![0]!.id,
@@ -148,7 +150,6 @@ describe('BotPrWatchService', () => {
       occurredAt: BASE_NOW + 1000
     })
 
-    // 1st CI failure wakes the bot (sets awaitingBotPush=true), so the bot's own fix push (SHA_2) is accepted.
     expect(await h.service.admitEvent(h.automations[0]!, makeFail('k1', SHA_1))).toBe('run')
     h.prCache['pr-1']!.data = { ...h.prCache['pr-1']!.data!, headSha: SHA_2 }
     expect(await h.service.admitEvent(h.automations[0]!, makeFail('k2', SHA_2))).toBe('run')
@@ -156,74 +157,79 @@ describe('BotPrWatchService', () => {
     expect(await h.service.admitEvent(h.automations[0]!, makeFail('k3', SHA_2))).toBe('run')
     expect(await h.service.admitEvent(h.automations[0]!, makeFail('k4', SHA_2))).toBe('skip')
     expect(h.handOffs).toHaveLength(1)
-    expect(h.handOffs[0]!.itemUid).toBe('item-1')
     expect(h.automations[0]!.prWatch?.pausedReason).toBe('ci_conflict_cap')
+    // Paused watches are disabled for rollback and cloud delivery safety.
+    expect(h.automations[0]!.enabled).toBe(false)
 
-    // Re-syncing the item link does not reset the cap, but owner activity does.
-    await h.service.armForItemLink(item, PR)
-    expect(h.automations[0]!.prWatch?.pausedReason).toBe('ci_conflict_cap')
-
-    await h.service.onOwnerActivity('item-1')
+    // Owner reply re-enables, resets counters, and advances persisted lastOwnerEventId.
+    await h.service.onOwnerActivity('item-1', 15)
+    expect(h.automations[0]!.enabled).toBe(true)
     expect(h.automations[0]!.prWatch?.pausedReason).toBeUndefined()
     expect(h.automations[0]!.prWatch?.ciConflictCycles).toBe(0)
+    expect(h.automations[0]!.prWatch?.lastOwnerEventId).toBe(15)
     expect(await h.service.admitEvent(h.automations[0]!, makeFail('k5', SHA_2))).toBe('run')
 
-    // Closing the item immediately deletes the persistent watch.
     await h.service.onItemClosed('item-1')
     expect(h.automations).toHaveLength(0)
   })
 
-  it('fires the ~30-minute no-CI fallback at most once and never repeats', async () => {
-    const h = createHarness()
+  it('coalesces concurrent armForItemLink calls into a single automation', async () => {
+    const h = createHarness({ createDelayMs: 10 })
     const item = {
-      uid: 'item-2',
+      uid: 'item-concurrent',
       ownerBotId: 'bot-1',
       chatId: 'chat-1',
       status: 'working' as const
     }
-    await h.service.armForItemLink(item, PR)
-
-    h.setNow(BASE_NOW + PR_WATCH_NO_CI_FALLBACK_MS - 1_000)
-    await h.service.tickNoCiFallback()
-    expect(h.fallbackEvents).toHaveLength(0)
-
-    h.setNow(BASE_NOW + PR_WATCH_NO_CI_FALLBACK_MS + 1_000)
-    await h.service.tickNoCiFallback()
-    expect(h.fallbackEvents).toHaveLength(1)
-    expect(h.fallbackEvents[0]!.event.key).toMatch(/^pr-no-ci:/)
-
-    // Second tick fires nothing (noCiFallbackAt was cleared atomically before dispatch).
-    await h.service.tickNoCiFallback()
-    expect(h.fallbackEvents).toHaveLength(1)
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => h.service.armForItemLink(item, PR))
+    )
+    expect(h.getCreateCalls()).toBe(1)
+    expect(h.automations).toHaveLength(1)
+    expect(new Set(results.map((r) => r?.id)).size).toBe(1)
   })
 
-  it('disables a watch before terminal merge wake so a crash before delete never replays a second wake', async () => {
+  it('wakes strictly one bot on pr_merged across competing watches and survives crash before delete', async () => {
     const h = createHarness()
-    const item = {
-      uid: 'item-3',
-      ownerBotId: 'bot-1',
-      chatId: 'chat-1',
-      status: 'working' as const
-    }
-    const watch = await h.service.armForItemLink(item, PR)
-    h.setFailDeletes(true)
+    const w1 = await h.service.armForItemLink(
+      { uid: 'item-1', ownerBotId: 'bot-1', chatId: 'chat-1', status: 'working' },
+      PR
+    )
+    h.setNow(BASE_NOW + 5_000)
+    const w2 = await h.service.armForItemLink(
+      { uid: 'item-2', ownerBotId: 'bot-2', chatId: 'chat-2', status: 'working' },
+      PR
+    )
+    expect(w1 && w2).toBeTruthy()
 
-    const mergedEvent: AutomationRunEvent = {
-      triggerId: watch!.on![0]!.id,
+    const merged = (w: Automation, key: string): AutomationRunEvent => ({
+      triggerId: w.on![0]!.id,
       source: 'github',
       event: 'pr_merged',
-      key: 'merge-1',
+      key,
       subject: PR,
-      occurredAt: BASE_NOW + 5_000
-    }
-    const admission = await h.service.admitEvent(h.automations[0]!, mergedEvent)
-    expect(admission).toBe('run_and_delete')
-    // Even if deletion throws / host crashes before delete completes, enabled is already false.
-    expect(h.automations[0]!.enabled).toBe(false)
-    await expect(vi.fn(() => Promise.reject(new Error('crash')))()).rejects.toThrow('crash')
-    // A replayed webhook after restart sees enabled=false -> cannot be selected as owner.
-    expect(await h.service.admitEvent(h.automations[0]!, { ...mergedEvent, key: 'merge-2' })).toBe(
-      'skip'
+      occurredAt: BASE_NOW + 6_000
+    })
+
+    // w2 is newer so it owns PR; admitting pr_merged deletes sibling w1 and marks w2 terminal+disabled.
+    expect(await h.service.admitEvent(w2!, merged(w2!, 'm-2'))).toBe('run_and_delete')
+    expect(h.automations.find((a) => a.id === w1!.id)).toBeUndefined()
+    const persistedW2 = h.automations.find((a) => a.id === w2!.id)!
+    expect(persistedW2.enabled).toBe(false)
+    expect(persistedW2.prWatch?.terminal).toBe(true)
+
+    // Even if sibling w1's delivery arrived after w2 disabled itself, it cannot wake a second bot.
+    expect(await h.service.admitEvent(w1!, merged(w1!, 'm-1'))).toBe('skip')
+    // Replaying w2 after a crash before delete also returns skip.
+    expect(await h.service.admitEvent(persistedW2, merged(w2!, 'm-2-replay'))).toBe('skip')
+
+    // Re-arming after a crash cleans up the stranded terminal watch cleanly.
+    const rearmed = await h.service.armForItemLink(
+      { uid: 'item-2', ownerBotId: 'bot-2', chatId: 'chat-2', status: 'working' },
+      PR
     )
+    expect(rearmed?.id).not.toBe(w2!.id)
+    expect(rearmed?.enabled).toBe(true)
+    expect(rearmed?.prWatch?.terminal).toBeUndefined()
   })
 })

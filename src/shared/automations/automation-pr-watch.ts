@@ -4,7 +4,6 @@ import { hasAutomationSchedule } from '../automation-event-triggers'
 export const PR_WATCH_MAX_CI_CONFLICT_CYCLES = 3
 export const PR_WATCH_MAX_COMMENT_ONLY_WAKES = 10
 export const PR_WATCH_INACTIVITY_CUTOFF_MS = 3 * 24 * 60 * 60 * 1000
-export const PR_WATCH_NO_CI_FALLBACK_MS = 30 * 60 * 1000
 
 export const PERSISTENT_PR_WATCH_EVENTS = [
   'ci_failed',
@@ -26,12 +25,12 @@ export type AutomationPrWatch = {
   explicit?: true
   itemUid?: string
   knownHeadSha?: string
-  /** True after a fix/review wake so the bot's own follow-up commit is not flagged as human takeover. */
   awaitingBotPush?: true
+  lastOwnerEventId?: number
+  terminal?: true
   ciConflictCycles: number
   commentOnlyWakes: number
   lastHumanActivityAt: number
-  noCiFallbackAt?: number
   pausedReason?: PrWatchPauseReason
 }
 
@@ -43,14 +42,15 @@ export function normalizePrWatchSubject(raw: string): string | null {
   return m ? `${m[1]}/${m[2]}#${m[3]}`.toLowerCase() : null
 }
 
-/** The single GitHub PR subject a persistent PR watch listens on, or null for any other automation. */
+/** Single GitHub PR subject a bot PR watch listens on (`includeOnce` also matches explicit one-shot `watch-pr` waits). */
 export function watchedPrSubject(
-  a: Pick<Automation, 'prWatch' | 'on' | 'once' | 'dtstart'>
+  a: Pick<Automation, 'prWatch' | 'on' | 'once' | 'dtstart'>,
+  includeOnce = false
 ): string | null {
   if (a.prWatch) {
     return normalizePrWatchSubject(a.prWatch.pr)
   }
-  if (a.once || hasAutomationSchedule(a) || !a.on?.length) {
+  if ((!includeOnce && a.once) || hasAutomationSchedule(a) || !a.on?.length) {
     return null
   }
   const first = a.on[0]
@@ -66,16 +66,17 @@ export function createInitialPrWatch(input: {
   now: number
   explicit?: true
   itemUid?: string
-  knownHeadSha?: string
+  knownHeadSha?: string | null
+  lastOwnerEventId?: number
 }): AutomationPrWatch {
   return {
     pr: normalizePrWatchSubject(input.pr) ?? input.pr.trim().toLowerCase(),
     ...(input.explicit ? { explicit: true as const } : {}),
     ...(input.itemUid ? { itemUid: input.itemUid } : {}),
     ...(input.knownHeadSha ? { knownHeadSha: input.knownHeadSha } : {}),
+    ...(input.lastOwnerEventId !== undefined ? { lastOwnerEventId: input.lastOwnerEventId } : {}),
     ciConflictCycles: 0,
     commentOnlyWakes: 0,
-    lastHumanActivityAt: input.now,
-    noCiFallbackAt: input.now + PR_WATCH_NO_CI_FALLBACK_MS
+    lastHumanActivityAt: input.now
   }
 }

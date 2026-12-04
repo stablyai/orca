@@ -5,7 +5,7 @@ import type {
 
 /** The bot target, event triggers, wait, PR watch and explicit zone a new automation keeps, each only when set. */
 export function botAndTriggerFields(
-  input: AutomationCreateInput
+  input: Pick<AutomationCreateInput, 'bot' | 'on' | 'once' | 'prWatch' | 'timezoneExplicit'>
 ): Pick<Automation, 'bot' | 'on' | 'once' | 'prWatch' | 'timezoneExplicit'> {
   return {
     ...(input.bot ? { bot: input.bot } : {}),

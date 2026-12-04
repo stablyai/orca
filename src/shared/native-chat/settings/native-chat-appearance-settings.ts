@@ -1,5 +1,4 @@
 import type { NativeChatProviderChoices } from './native-chat-providers'
-import { prUpdatesShowsLines, type PrUpdatesSettings } from './pr-updates-settings'
 
 export type NativeChatAppearanceSettings = {
   /** Absent: the system UI font while the IDE font is the default, else the IDE font. */
@@ -36,8 +35,6 @@ export type NativeChatGlobalSettings = {
   nativeChatTurnDiffSummary?: boolean
   /** Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on. */
   nativeChatCiResultLines?: boolean
-  /** 3-mode PR & CI updates setting (wake/show/off), per-event switches, and prior-Hide tip state. */
-  nativeChatPrUpdates?: PrUpdatesSettings
   /** A "New" line above what arrived while the reader was away. Absent follows the default below. */
   nativeChatMarkNewMessages?: boolean
   /** The agent's suggested next prompt in an empty composer. Absent means on. */
@@ -70,14 +67,11 @@ export function nativeChatShowsTurnDiffSummary(
   return settings?.nativeChatTurnDiffSummary !== false
 }
 
-/** Explicit mode wins; otherwise only explicit legacy OFF hides CI result lines. */
+/** Only explicit OFF hides CI result lines; the host keeps recording them either way. */
 export function nativeChatShowsCiResultLines(
-  settings:
-    | { readonly nativeChatCiResultLines?: unknown; readonly nativeChatPrUpdates?: unknown }
-    | null
-    | undefined
+  settings: { readonly nativeChatCiResultLines?: unknown } | null | undefined
 ): boolean {
-  return prUpdatesShowsLines(settings)
+  return settings?.nativeChatCiResultLines !== false
 }
 
 export const DEFAULT_NATIVE_CHAT_FONT_SIZE = 13

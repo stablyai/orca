@@ -26,6 +26,7 @@ export type AutomationPrWatchEffects = {
     event: AutomationRunEvent
   ): Promise<'run' | 'run_and_delete' | 'skip'>
   remove(automationId: string): Promise<unknown>
+  dispose?: () => void
 }
 
 export type AutomationTriggerRunContext = {
@@ -238,6 +239,9 @@ async function admitEvent(
   }
   const reserved = refusal || !gate ? null : await gate.reserve(automation)
   if (reserved && !('event' in reserved)) {
+    if (prWatchAction === 'run_and_delete') {
+      await ctx.prWatch?.remove(automationId).catch(() => undefined)
+    }
     return null
   }
   const run = await ctx.runs.createRun(

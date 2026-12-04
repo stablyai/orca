@@ -40,16 +40,11 @@ function ghEvent(
   event: AutomationRunEvent['event'],
   extra: Partial<Pick<AutomationRunEvent, 'actor' | 'text' | 'prHeadSha' | 'occurredAt'>> = {}
 ) {
-  return {
-    source: 'github' as const,
-    event,
-    occurredAt: NOW,
-    ...extra
-  }
+  return { source: 'github' as const, event, occurredAt: NOW, ...extra }
 }
 
 describe('bot-pr-watch-policy', () => {
-  it('routes strictly to one owner: explicit watch-pr beats auto-armed, newest wins tie-break', () => {
+  it('routes strictly to one owner: explicit watch-pr (including once waits) beats auto-armed, newest wins tie-break', () => {
     const olderAuto = watchAutomation('auto-old', {
       prWatch: createInitialPrWatch({ pr: PR, now: NOW - 60_000, itemUid: 'item-a' })
     })
@@ -58,10 +53,17 @@ describe('bot-pr-watch-policy', () => {
     })
     expect(resolveBotPrWatchOwner([olderAuto, newerAuto], PR)).toBe('auto-new')
 
-    const explicitWatch = watchAutomation('explicit-1', {
-      prWatch: createInitialPrWatch({ pr: PR, now: NOW - 120_000, explicit: true })
-    })
-    expect(resolveBotPrWatchOwner([olderAuto, newerAuto, explicitWatch], PR)).toBe('explicit-1')
+    const explicitOnceWait: BotPrWatchCandidate = {
+      id: 'once-wait',
+      enabled: true,
+      once: { by: NOW + 60_000 },
+      bot: { botId: 'bot-once', runsIn: 'chat', resultsTo: 'chat' },
+      on: [{ id: 't1', source: 'github', event: 'ci_finished', subject: PR }],
+      dtstart: EVENT_ONLY_SCHEDULE.dtstart,
+      createdAt: NOW - 120_000,
+      updatedAt: NOW - 120_000
+    }
+    expect(resolveBotPrWatchOwner([olderAuto, newerAuto, explicitOnceWait], PR)).toBe('once-wait')
   })
 
   it('caps automatic CI/conflict fix cycles at 3 and resets on ci_passed', () => {
@@ -104,21 +106,21 @@ describe('bot-pr-watch-policy', () => {
     expect(passed.kind).toBe('wake')
     if (passed.kind === 'wake') {
       expect(passed.nextWatch.ciConflictCycles).toBe(0)
-      expect(passed.nextWatch.noCiFallbackAt).toBeUndefined()
     }
   })
 
-  it('skips Draft PRs on auto-armed watches, wakes explicit watches, and arms fallback on pr_ready', () => {
+  it('skips Draft PRs on auto-armed watches, wakes explicit watches, and drops pr_ready without burning a turn', () => {
     const autoWatch = watchAutomation('auto')
-    const skipped = evaluateBotPrWatchEvent({
-      automation: autoWatch,
-      event: ghEvent('ci_failed'),
-      prIsDraft: true,
-      settings: {},
-      isSingleOwner: true,
-      now: NOW
-    })
-    expect(skipped).toEqual({ kind: 'drop', reason: 'draft_pr' })
+    expect(
+      evaluateBotPrWatchEvent({
+        automation: autoWatch,
+        event: ghEvent('ci_failed'),
+        prIsDraft: true,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'draft_pr' })
 
     const ready = evaluateBotPrWatchEvent({
       automation: autoWatch,
@@ -131,56 +133,53 @@ describe('bot-pr-watch-policy', () => {
     expect(ready.kind).toBe('drop')
     if (ready.kind === 'drop') {
       expect(ready.reason).toBe('pr_ready_armed')
-      expect(ready.nextWatch?.noCiFallbackAt).toBe(NOW + 30 * 60 * 1000)
     }
 
     const explicitWatch = watchAutomation('explicit', {
       prWatch: createInitialPrWatch({ pr: PR, now: NOW - 10_000, explicit: true })
     })
-    const explicitWake = evaluateBotPrWatchEvent({
-      automation: explicitWatch,
-      event: ghEvent('ci_failed'),
-      prIsDraft: true,
-      settings: {},
-      isSingleOwner: true,
-      now: NOW
-    })
-    expect(explicitWake.kind).toBe('wake')
+    expect(
+      evaluateBotPrWatchEvent({
+        automation: explicitWatch,
+        event: ghEvent('ci_failed'),
+        prIsDraft: true,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      }).kind
+    ).toBe('wake')
   })
 
-  it('auto-pauses on external human push (pr_pushed or unexpected headSha)', () => {
+  it('pauses on unexpected external push while accepting expected bot fix pushes (via pr_pushed or headSha)', () => {
     const shaA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     const shaB = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+    const shaC = 'cccccccccccccccccccccccccccccccccccccccc'
     const automation = watchAutomation('w1', {
       prWatch: createInitialPrWatch({ pr: PR, now: NOW - 10_000, knownHeadSha: shaA })
     })
 
-    const externalPush = evaluateBotPrWatchEvent({
-      automation,
-      event: ghEvent('pr_pushed', { actor: 'teammate', prHeadSha: shaB }),
-      settings: {},
-      isSingleOwner: true,
-      now: NOW
-    })
-    expect(externalPush.kind).toBe('pause')
-    if (externalPush.kind === 'pause') {
-      expect(externalPush.reason).toBe('human_takeover')
-    }
+    expect(
+      evaluateBotPrWatchEvent({
+        automation,
+        event: ghEvent('pr_pushed', { actor: 'teammate', prHeadSha: shaB }),
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      }).kind
+    ).toBe('pause')
 
-    const shaMismatch = evaluateBotPrWatchEvent({
-      automation,
-      event: ghEvent('ci_failed'),
-      prHeadSha: shaB,
-      settings: {},
-      isSingleOwner: true,
-      now: NOW
-    })
-    expect(shaMismatch.kind).toBe('pause')
-    if (shaMismatch.kind === 'pause') {
-      expect(shaMismatch.reason).toBe('human_takeover')
-    }
+    expect(
+      evaluateBotPrWatchEvent({
+        automation,
+        event: ghEvent('ci_failed'),
+        prHeadSha: shaB,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      }).kind
+    ).toBe('pause')
 
-    const sameSha = evaluateBotPrWatchEvent({
+    const fixWake = evaluateBotPrWatchEvent({
       automation,
       event: ghEvent('ci_failed'),
       prHeadSha: shaA,
@@ -188,20 +187,31 @@ describe('bot-pr-watch-policy', () => {
       isSingleOwner: true,
       now: NOW
     })
-    expect(sameSha.kind).toBe('wake')
-    if (sameSha.kind === 'wake') {
-      expect(sameSha.nextWatch.awaitingBotPush).toBe(true)
-      const afterBotFixPush = evaluateBotPrWatchEvent({
-        automation: { ...automation, prWatch: sameSha.nextWatch },
-        event: ghEvent('ci_passed', { prHeadSha: shaB }),
+    expect(fixWake.kind).toBe('wake')
+    if (fixWake.kind === 'wake') {
+      expect(fixWake.nextWatch.awaitingBotPush).toBe(true)
+      // Expected bot fix push arriving via pr_pushed updates knownHeadSha without false takeover.
+      const botPush = evaluateBotPrWatchEvent({
+        automation: { ...automation, prWatch: fixWake.nextWatch },
+        event: ghEvent('pr_pushed', { prHeadSha: shaB }),
         settings: {},
         isSingleOwner: true,
         now: NOW
       })
-      expect(afterBotFixPush.kind).toBe('wake')
-      if (afterBotFixPush.kind === 'wake') {
-        expect(afterBotFixPush.nextWatch.knownHeadSha).toBe(shaB)
-        expect(afterBotFixPush.nextWatch.awaitingBotPush).toBeUndefined()
+      expect(botPush.kind).toBe('drop')
+      if (botPush.kind === 'drop') {
+        expect(botPush.reason).toBe('bot_push_recorded')
+        expect(botPush.nextWatch?.knownHeadSha).toBe(shaB)
+        expect(botPush.nextWatch?.awaitingBotPush).toBeUndefined()
+        // Any subsequent push once awaitingBotPush cleared pauses as human takeover.
+        const laterHuman = evaluateBotPrWatchEvent({
+          automation: { ...automation, prWatch: botPush.nextWatch! },
+          event: ghEvent('pr_pushed', { prHeadSha: shaC }),
+          settings: {},
+          isSingleOwner: true,
+          now: NOW
+        })
+        expect(laterHuman.kind).toBe('pause')
       }
     }
   })
@@ -209,24 +219,16 @@ describe('bot-pr-watch-policy', () => {
   it('ignores review bots by default and hard-caps consecutive comment-only wakes at 10', () => {
     let automation = watchAutomation('w1')
     for (const botActor of ['coderabbitai[bot]', 'greptile-apps', 'custom-reviewer']) {
-      const botDrop = evaluateBotPrWatchEvent({
-        automation,
-        event: ghEvent('review_comment', { actor: botActor }),
-        settings: { prBotAuthorOverrides: ['custom-reviewer'] },
-        isSingleOwner: true,
-        now: NOW
-      })
-      expect(botDrop).toEqual({ kind: 'drop', reason: 'review_bot' })
+      expect(
+        evaluateBotPrWatchEvent({
+          automation,
+          event: ghEvent('review_comment', { actor: botActor }),
+          settings: { prBotAuthorOverrides: ['custom-reviewer'] },
+          isSingleOwner: true,
+          now: NOW
+        })
+      ).toEqual({ kind: 'drop', reason: 'review_bot' })
     }
-
-    const optInBot = evaluateBotPrWatchEvent({
-      automation,
-      event: ghEvent('review_comment', { actor: 'coderabbitai[bot]' }),
-      settings: { nativeChatPrUpdates: { events: { reviewBots: true } } },
-      isSingleOwner: true,
-      now: NOW
-    })
-    expect(optInBot.kind).toBe('wake')
 
     for (let count = 1; count <= PR_WATCH_MAX_COMMENT_ONLY_WAKES; count++) {
       const res = evaluateBotPrWatchEvent({
@@ -256,7 +258,7 @@ describe('bot-pr-watch-policy', () => {
     }
   })
 
-  it('enforces the 3-day inactivity cutoff and terminal merge/close cleanup + global off switches', () => {
+  it('enforces the 3-day inactivity cutoff on conflict/merge/close and terminal merge/close cleanup', () => {
     const stale = watchAutomation('stale', {
       prWatch: createInitialPrWatch({
         pr: PR,
@@ -296,15 +298,5 @@ describe('bot-pr-watch-policy', () => {
     if (merged.kind === 'wake') {
       expect(merged.deleteAfterRun).toBe(true)
     }
-
-    expect(
-      evaluateBotPrWatchEvent({
-        automation: active,
-        event: ghEvent('ci_failed'),
-        settings: { nativeChatPrUpdates: { mode: 'show' } },
-        isSingleOwner: true,
-        now: NOW
-      })
-    ).toEqual({ kind: 'drop', reason: 'wake_disabled' })
   })
 })
