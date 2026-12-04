@@ -157,10 +157,6 @@ export async function readReplacementCatchUp(
       return null
     }
     const context = withoutLaterSends(read)
-    // Nothing kept: the receipt alone settles it, so later turns are never handed back to the agent.
-    if (context.items.length === 0) {
-      return { sessionId: input.sessionId, linkId: input.linkId, clientMessageId, text: null }
-    }
     const snapshot = await writeContinuationContext({
       context,
       journal,
