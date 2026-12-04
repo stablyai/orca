@@ -30,6 +30,7 @@ import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
 } from '../timeline/acp-session-event-routing'
+import { AcpSessionTitleTracker } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -84,6 +85,7 @@ export async function acquireAcpStructuredSession(input: {
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
+  const titleTracker = new AcpSessionTitleTracker()
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
@@ -130,6 +132,17 @@ export async function acquireAcpStructuredSession(input: {
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
             true
           slot.observeChildUpdate(event.notification.update, isReplay)
+          if (event.notification.sessionId === slot.lane.translator.providerSessionId) {
+            const live =
+              childState.isAcpReadySession(session) &&
+              !session.ended &&
+              !slot.reattaching &&
+              !isReplay
+            const changedTitle = titleTracker.observe(event.notification.update, { live })
+            if (changedTitle !== null) {
+              deps.onTitleChanged?.(sessionId, changedTitle)
+            }
+          }
         }
         if (
           event.kind === 'known' &&
@@ -235,7 +248,10 @@ export async function acquireAcpStructuredSession(input: {
         abandoned: () => signal.aborted,
         lanes: {
           create: makeLane,
-          clear: () => slot.clear(),
+          clear: () => {
+            titleTracker.reset()
+            slot.clear()
+          },
           finishLoad: () => slot.finishLoad(),
           setReadingPaused: (paused) => slot.setReadingPaused(paused)
         },

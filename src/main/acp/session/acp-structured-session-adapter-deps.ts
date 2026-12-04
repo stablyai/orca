@@ -49,6 +49,7 @@ export type AcpStructuredSessionAdapterDeps = {
   }>
   readProcessStartTime?: (pid: number) => Promise<number | null>
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
+  onTitleChanged?: (sessionId: string, name: string) => void
   /** `producer` is the reporting child's sink for durable changes. */
   onChildWorkEvidence?: (
     sessionId: string,
