@@ -166,7 +166,7 @@ export function useMobileWebShellSession(args: {
       setPageReady(stepped.session.pageReady)
       setPageFrame(shellPageFrame(stepped.session))
       setBackClaimed(shellPageBackClaimed(stepped.session))
-      updateCheck.follow(stepped.session.updateNotice)
+      updateCheck.follow(stepped.session.updateNotice, previous.updateNotice)
       for (const effect of stepped.effects) {
         // Echo the resulting flow so reducer restarts can reject superseded completions.
         runEffectRef.current?.(epoch, stepped.session.flow, effect)

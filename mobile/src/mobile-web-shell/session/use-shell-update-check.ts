@@ -24,8 +24,12 @@ export type ShellNoticeSlot = {
 }
 
 type ShellUpdateCheck = {
-  // Follow the reducer's notice after each step; a new episode starts only when none is open.
-  readonly follow: (notice: MobileWebShellUpdateNotice | null) => void
+  // Follow the reducer's notice after each step, given the notice before it. The two change together, so a
+  // new episode is made only on the step where the notice appears.
+  readonly follow: (
+    notice: MobileWebShellUpdateNotice | null,
+    before: MobileWebShellUpdateNotice | null
+  ) => void
   // A host or input replacement starts with no episode.
   readonly reset: (scope: string) => void
   // Run one effect. Overlapping manifest reads share a flow (a resume asks again without restarting
@@ -52,12 +56,15 @@ export function useShellUpdateCheck(
       return { notice, dismissed: false, dismiss }
     }
     return {
-      follow: (notice) =>
+      follow: (notice, before) => {
+        // Made outside the updater, which must stay pure because React may run it more than once.
+        const fresh = notice !== null && notice !== before ? open(notice) : null
         setHeld((now) => {
           const episode =
-            notice === null ? null : now.episode?.notice === notice ? now.episode : open(notice)
+            notice === null ? null : now.episode?.notice === notice ? now.episode : fresh
           return episode === now.episode ? now : { ...now, episode }
-        }),
+        })
+      },
       reset: (next) =>
         setHeld((now) =>
           now.scope === next && now.episode === null ? now : { scope: next, episode: null }

@@ -10,6 +10,11 @@ import type { MobileWebShellRuntime } from './mobile-web-shell-runtime'
 import type { MobileWebShellGates } from './mobile-web-shell-session-contract'
 import type { ShellEffectContext } from './mobile-web-shell-session-effects'
 import {
+  clearHostBundleRefresh,
+  isHostBundleRefreshPending,
+  requestHostBundleRefresh
+} from '../update-recovery/host-bundle-refresh'
+import {
   useMobileWebShellSession,
   type MobileWebShellSessionView
 } from './use-mobile-web-shell-session'
@@ -223,6 +228,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = undefined
+  clearHostBundleRefresh('h1')
 })
 
 describe('update notice episode (rendered session hook)', () => {
@@ -449,7 +455,8 @@ describe('overlapping manifest reads', () => {
 })
 
 describe('read freshness in the runner', () => {
-  it('lets only the newest read keep its reply or report', async () => {
+  // The runner alone, with a context whose kept reply and reports the test can read.
+  function runner() {
     let check: ReturnType<typeof useShellUpdateCheck>[1] | undefined
     function Probe() {
       check = useShellUpdateCheck('h1', { kind: 'checking' })[1]
@@ -471,8 +478,13 @@ describe('read freshness in the runner', () => {
       manifest,
       send: (event) => sent.push(event)
     }
-    const older = check?.run({ kind: 'read-manifest' }, context)
-    const newer = check?.run({ kind: 'read-manifest' }, context)
+    return { read: () => check?.run({ kind: 'read-manifest' }, context), manifest, sent }
+  }
+
+  it('lets only the newest read keep its reply or report', async () => {
+    const { read, manifest, sent } = runner()
+    const older = read()
+    const newer = read()
     succeed(reads[1], [asset('b')])
     await newer
     const kept = manifest.current
@@ -481,5 +493,32 @@ describe('read freshness in the runner', () => {
     await older
     expect(manifest.current).toBe(kept)
     expect(sent).toHaveLength(1)
+  })
+
+  it('leaves a pending Reconnect refresh to the newest read, which consumes it even for an unchanged reply', async () => {
+    const { read, manifest, sent } = runner()
+    requestHostBundleRefresh('h1')
+    const older = read()
+    const newer = read()
+    succeed(reads[0])
+    await older
+    expect(isHostBundleRefreshPending('h1')).toBe(true)
+    expect(manifest.current).toBeNull()
+    expect(sent).toHaveLength(0)
+    succeed(reads[1])
+    await newer
+    expect(isHostBundleRefreshPending('h1')).toBe(false)
+    expect(sent).toHaveLength(1)
+    // The same manifest again still consumes a new request; a failed read leaves one pending.
+    requestHostBundleRefresh('h1')
+    const same = read()
+    succeed(reads[2])
+    await same
+    expect(isHostBundleRefreshPending('h1')).toBe(false)
+    requestHostBundleRefresh('h1')
+    const refused = read()
+    fail(reads[3])
+    await refused
+    expect(isHostBundleRefreshPending('h1')).toBe(true)
   })
 })
