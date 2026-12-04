@@ -1,8 +1,8 @@
-import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
 import { fingerprintString } from '../../../../shared/text/string-fingerprint'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import {
+  buildAgentPickerInventoryEntries,
   createAgentPickerInventorySource,
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
@@ -33,42 +33,42 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { resolveWorktreeModelDiscoveryRuntime } from '../native-chat/session/options/catalog/native-chat-session-option-discovery'
-import { agentPickerListsCliModels } from './agent-launch-picker-cli-model-catalog'
 import {
   agentPickerModelCatalogReads,
   readAgentPickerLaunchSupport
 } from './agent-launch-picker-host-reads'
 import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import {
   currentAgentPickerAcquisition,
   observeAgentPickerAcquisition
 } from './agent-launch-picker-acquisition'
-import {
-  agentPickerChoiceSeeds,
-  type AgentPickerDefaultSettings
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
-import {
-  agentPickerEntriesFromRows,
-  type AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
+import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { agentMenuRowReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+
+export type AgentLaunchPickerInventoryOptions = {
+  /** Keep only harnesses enabled in settings and ready on the target host. */
+  usableOnly?: boolean
+}
 
 export { useAgentPickerInventoryEntries, type AgentPickerInventorySource }
 export function useAgentLaunchPickerInventory(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  options?: AgentLaunchPickerInventoryOptions
 ): AgentPickerEntry[] {
   return useAgentPickerInventoryEntries(
-    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected)
+    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected, options)
   )
 }
 export function useAgentLaunchPickerInventorySource(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  options?: AgentLaunchPickerInventoryOptions
 ): AgentPickerInventorySource {
   const store = useAppStateView()
   const viewActive = useAppStateViewActive()
@@ -170,13 +170,19 @@ export function useAgentLaunchPickerInventorySource(
       : discoveryWorktreeId
         ? ownerRuntime
         : { ...ownerRuntime, worktreePath: repo?.path ?? '' }
+  const usableOnly = options?.usableOnly === true
+  const disabledTuiAgents = settings?.disabledTuiAgents
   const reads = agentPickerModelCatalogReads({ target, worktree: selector, cliDiscoveryRuntime })
   const observesHostCatalog =
-    model.state === 'settled' && model.rows.some(reads.refreshOnInvalidation)
+    model.state === 'settled' &&
+    model.rows.some(
+      (row) => (!usableOnly || agentMenuRowReady(row)) && reads.refreshOnInvalidation(row)
+    )
   const key = useMemo(
     () =>
       fingerprintString(
         JSON.stringify([
+          usableOnly,
           context?.key,
           context?.workspace,
           context?.pairingRevision,
@@ -189,6 +195,7 @@ export function useAgentLaunchPickerInventorySource(
           model.state === 'settled' ? model.detection.detectedIds : [],
           model.state === 'settled' ? model.defaultTuiAgent : undefined,
           settings && {
+            disabledTuiAgents: settings.disabledTuiAgents,
             agentDefaultArgs: settings.agentDefaultArgs,
             agentLaunchChoices: settings.agentLaunchChoices,
             agentPermissionDefault: settings.agentPermissionDefault,
@@ -199,6 +206,7 @@ export function useAgentLaunchPickerInventorySource(
         ])
       ),
     [
+      usableOnly,
       context,
       worktreeId,
       selector,
@@ -211,25 +219,16 @@ export function useAgentLaunchPickerInventorySource(
     ]
   )
   const build = (defaults: AgentPickerDefaultSettings | null | undefined) =>
-    model.state === 'settled'
-      ? agentPickerEntriesFromRows(
-          model.rows,
-          model.detection.detectedIds ?? [],
-          (agent) => agentPickerChoiceSeeds(agent, defaults),
-          getAgentLabel,
-          model.defaultTuiAgent
-        ).map((entry) => ({
-          ...entry,
-          coherentCatalog,
-          ...((!target && !(cliDiscoveryRuntime && agentPickerListsCliModels(entry))) ||
-          !entry.surfaces.length ||
-          (registeredAgents &&
-            !registeredAgents.some(({ agent }) => agent === entry.agent) &&
-            !getAgentSessionOptionLaunchCatalog(entry.agent))
-            ? { catalogRead: 'unsupported' as const }
-            : {})
-        }))
-      : []
+    buildAgentPickerInventoryEntries({
+      model,
+      defaults,
+      usableOnly,
+      disabledTuiAgents,
+      coherentCatalog,
+      hasTarget: Boolean(target),
+      hasCliDiscovery: Boolean(cliDiscoveryRuntime),
+      registeredAgents
+    })
   const fallback = useMemo(
     () =>
       target?.kind === 'environment'

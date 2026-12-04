@@ -86,6 +86,7 @@ export function NewWorkspaceComposerAgentSection({
           defaultAgent={defaultTuiAgent}
           onSetDefault={handleSetDefaultAgent}
           onSelectBlankTerminal={() => onQuickAgentChange(null)}
+          onOpenAgentSettings={() => onOpenAgentSettings(null)}
           onPick={(agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry)}
         />
       </div>

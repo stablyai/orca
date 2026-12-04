@@ -12,7 +12,7 @@ import {
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, Terminal } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -31,13 +31,12 @@ import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
 import { AgentLaunchPickerTriggerLabel } from './AgentLaunchPickerTriggerLabel'
 import { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
-import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
 import {
   agentLaunchSetupSummary,
   rememberPickedAgentModel,
   usePickedAgentModel
 } from './agent-launch-setup-state'
-import { useAgentLaunchPickerInventory } from './use-agent-launch-picker-inventory'
+import { useAgentLaunchPickerEntries } from './use-agent-launch-picker-entries'
 import {
   readAgentLaunchPickerPlacement,
   type AgentLaunchPickerPlacement
@@ -87,6 +86,7 @@ export const AgentLaunchPicker = memo(
     onSetDefault,
     launchDefaults,
     launchDefaultsContainer,
+    onOpenAgentSettings,
     onPick
   }: {
     model: NewTabAgentMenuModel
@@ -129,6 +129,8 @@ export const AgentLaunchPicker = memo(
     launchDefaults?: boolean
     /** Renders those fields here instead, e.g. full width under a narrow picker column. */
     launchDefaultsContainer?: HTMLElement | null
+    /** Opens Agent settings from empty/recovery states; defaults to Settings › Agents. */
+    onOpenAgentSettings?: () => void
     onPick: (
       agent: AgentPickerEntry['agent'],
       draft?: AgentPickerDraft,
@@ -171,13 +173,21 @@ export const AgentLaunchPicker = memo(
       [inline, onOpenChange, leading]
     )
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
-    const observedEntries = useAgentLaunchPickerInventory(
-      worktreeId,
-      model,
-      (open || Boolean(launchDefaults)) && !setupDisabled && !suppliedEntries,
-      selected ?? agent ?? undefined
-    )
-    const entries = suppliedEntries ?? observedEntries
+    const close = useCallback(() => setOpen(false), [setOpen])
+    const { entries, emptyMessage, blankTerminal, closeChoice, handleOpenAgentSettings } =
+      useAgentLaunchPickerEntries({
+        worktreeId,
+        model,
+        observe: (open || Boolean(launchDefaults)) && !setupDisabled && !suppliedEntries,
+        selected: selected ?? agent ?? undefined,
+        agent,
+        suppliedEntries,
+        defaultAgent,
+        onSetDefault,
+        onSelectBlankTerminal,
+        onClose: close,
+        onOpenAgentSettings
+      })
     const ownsCatalog = suppliedEntries !== undefined
     const selectAgent = useCallback(
       (next: AgentPickerEntry['agent']) => {
@@ -239,7 +249,11 @@ export const AgentLaunchPicker = memo(
       return agentLaunchSetupSummary(entry, parsed, pickedModel, defaultModelLabel).join(' · ')
     }, [entry, summaryKey, pickedModel, defaultModelLabel])
     const surface =
-      entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
+      entry &&
+      entry.surfaces.length > 0 &&
+      !setupDisabled &&
+      !selectAgentOnTab &&
+      !entry.textGeneration
         ? cli
           ? 'terminal'
           : (draft?.surface ?? entry.defaultSurface)
@@ -256,27 +270,9 @@ export const AgentLaunchPicker = memo(
       : (emptyLabel ?? selectLabel)
     const shownLabel = triggerLabel ?? agentLabel
     const triggerName = shownLabel === selectLabel ? selectLabel : `${selectLabel}, ${shownLabel}`
-    const close = useCallback(() => setOpen(false), [setOpen])
+    const hasEntries = entries.length > 0
     const tabbed = model.state === 'settled' && !setupDisabled
-    const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
-      ? {
-          id: 'blank',
-          label: t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal'),
-          icon: <Terminal className="size-4" />,
-          matches: agentPickerBlankTerminalMatches,
-          isDefault: defaultAgent === 'blank',
-          onSetDefault: onSetDefault ? () => onSetDefault('blank') : undefined,
-          onSelect: onSelectBlankTerminal
-        }
-      : null
-    // A search result or rail tile does not close the menu as a menu item does.
-    const closing = (choice: AgentPickerChoice): AgentPickerChoice => ({
-      ...choice,
-      onSelect: () => {
-        choice.onSelect()
-        setOpen(false)
-      }
-    })
+    const showTabbedPicker = tabbed && hasEntries
     return (
       <div className={inline ? 'min-w-0 max-w-full' : 'space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!inline}>
@@ -331,17 +327,17 @@ export const AgentLaunchPicker = memo(
             align={inline ? 'end' : 'start'}
             collisionBoundary={placement?.boundary}
             sideOffset={AGENT_LAUNCH_PICKER_SIDE_OFFSET}
-            collisionPadding={tabbed ? AGENT_LAUNCH_PICKER_COLLISION_PADDING : undefined}
-            side={tabbed ? placement?.side : undefined}
+            collisionPadding={showTabbedPicker ? AGENT_LAUNCH_PICKER_COLLISION_PADDING : undefined}
+            side={showTabbedPicker ? placement?.side : undefined}
             // Why: capped to the chosen side's room, so Radix never flips on the content's height.
             style={
-              tabbed && placement
+              showTabbedPicker && placement
                 ? {
                     maxHeight: `min(${inline ? '22rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
                   }
                 : undefined
             }
-            variant={tabbed ? 'picker' : 'default'}
+            variant={showTabbedPicker ? 'picker' : 'default'}
             onOpenAutoFocus={(event) => {
               popupFocusReady.current = true
               if (searchInput.current) {
@@ -350,13 +346,13 @@ export const AgentLaunchPicker = memo(
               }
             }}
             className={
-              tabbed
+              showTabbedPicker
                 ? // Why 26rem: Codex's widest effort row plus Fast measures 404px; narrow windows cap it.
                   `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
                 : 'min-w-64'
             }
           >
-            {tabbed ? (
+            {model.state === 'settled' && (tabbed || !hasEntries) ? (
               <AgentLaunchPickerDropdown
                 entries={entries}
                 agent={agent}
@@ -372,8 +368,10 @@ export const AgentLaunchPicker = memo(
                 onPaneChange={selectAgent}
                 onPick={pick}
                 onClose={close}
-                choices={choices?.map(closing)}
-                blankTerminal={blankTerminal ? closing(blankTerminal) : undefined}
+                choices={choices?.map(closeChoice)}
+                blankTerminal={blankTerminal}
+                emptyMessage={emptyMessage}
+                onOpenAgentSettings={handleOpenAgentSettings}
               />
             ) : model.state === 'settled' ? (
               <AgentLaunchPickerMenu
@@ -399,7 +397,12 @@ export const AgentLaunchPicker = memo(
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        {launchDefaults && entry && draft && !setupDisabled && !entry.textGeneration
+        {launchDefaults &&
+        entry &&
+        entry.surfaces.length > 0 &&
+        draft &&
+        !setupDisabled &&
+        !entry.textGeneration
           ? portalOrInline(
               <AgentLaunchDefaultsFields
                 entry={entry}

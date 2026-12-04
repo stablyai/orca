@@ -20,6 +20,7 @@ import {
   type NewTabAgentMenuRow
 } from './agent-launch-picker-rows'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { isTuiAgentEnabled } from '../catalog/tui-agent-selection'
 import type { AgentChatPermissionMode } from '../permissions/agent-chat-permission-mode'
 import type { CurrentActionSelection } from '../../source-control/ai/recipes/source-control-action-selection'
 
@@ -54,6 +55,8 @@ export type AgentPickerEntry = {
   /** Chooses a setup to keep (a bot's), not a launch: these permissions in the card with
    *  the inherited one as a choice, or none where the permission is set beside the picker. */
   keptSetup?: { permissions?: readonly AgentChatPermissionMode[]; inheritLabel?: string }
+  /** Set on a pinned recovery entry kept only while an ineligible agent remains selected. */
+  recoveryReason?: 'disabled' | 'unavailable'
 }
 export type AgentPickerDraft = {
   agent: TuiAgent
@@ -222,6 +225,62 @@ export function agentPickerEntriesFromRows(
     ...entries.filter((_, index) => ready[index]),
     ...entries.filter((_, index) => !ready[index])
   ]
+}
+
+/**
+ * Keep only harnesses enabled in settings and ready on the target host, plus a single pinned
+ * recovery entry if the currently selected agent is no longer eligible.
+ */
+export function filterUsableAgentPickerEntries(
+  entries: readonly AgentPickerEntry[],
+  options: {
+    disabled?: Iterable<unknown> | null
+    selectedAgent?: TuiAgent | null
+    label: (agent: TuiAgent) => string
+    executionHostId?: ExecutionHostId
+  }
+): AgentPickerEntry[] {
+  const usable = entries.filter(
+    (entry) =>
+      isTuiAgentEnabled(entry.agent, options.disabled) &&
+      entry.surfaces.length > 0 &&
+      entry.rows.some(agentMenuRowReady)
+  )
+  const selected = options.selectedAgent
+  if (!selected || usable.some((entry) => entry.agent === selected)) {
+    return usable
+  }
+  const existing = entries.find((entry) => entry.agent === selected)
+  const disabled = !isTuiAgentEnabled(selected, options.disabled)
+  const executionHostId = existing?.rows[0]?.executionHostId ?? options.executionHostId
+  const recovery: AgentPickerEntry = existing
+    ? {
+        ...existing,
+        surfaces: [],
+        catalog: { origin: 'unknown' },
+        catalogRead: 'unsupported',
+        recoveryReason: disabled ? 'disabled' : 'unavailable'
+      }
+    : {
+        agent: selected,
+        label: options.label(selected),
+        rows: [
+          {
+            kind: 'chat-unavailable',
+            agent: selected,
+            reason: 'not-installed',
+            ...(executionHostId ? { executionHostId } : {})
+          }
+        ],
+        surfaces: [],
+        defaultSurface: 'terminal',
+        terminal: {},
+        structured: {},
+        catalog: { origin: 'unknown' },
+        catalogRead: 'unsupported',
+        recoveryReason: disabled ? 'disabled' : 'unavailable'
+      }
+  return [recovery, ...usable]
 }
 
 export { agentPickerHydrationQueue } from './agent-launch-picker-rows'

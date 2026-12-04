@@ -28212,7 +28212,8 @@
     "noChat": "No chat for {{agent}}",
     "noTerminal": "No terminal for {{agent}}",
     "openAsChat": "Open as chat",
-    "openAsTerminal": "Open as terminal"
+    "openAsTerminal": "Open as terminal",
+    "agentDisabled": "{{agent}} is disabled in Agent settings."
   },
   "automations": {
     "runFailures": {
