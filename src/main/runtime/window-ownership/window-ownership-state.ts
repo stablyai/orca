@@ -31,6 +31,12 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
 import { normalizeMembershipInput } from './window-ownership-validation'
+import {
+  closedWindowRecordOf,
+  persistedParentOf,
+  splitByWorkspaceOf,
+  type WorkspaceLayoutReader
+} from './window-group-ownership'
 
 export const EMPTY_VIEW: WindowOwnershipView = {
   activeWorkspace: null,
@@ -56,6 +62,9 @@ export class WindowOwnershipState {
   readonly transferLockCounts = new Map<WorkspaceIdentity, number>()
   readonly closingWindows = new Set<string>()
   readonly restoredRecordsByKey = new Map<string, RestoredWindowClaimRecord>()
+
+  /** Main's layout of a workspace, for resolving tabs of split workspaces; set by the service. */
+  readWorkspace: WorkspaceLayoutReader = () => undefined
 
   lastClosedWindow: ClosedWindowRecord | null = null
   frozenForQuit = false
@@ -207,7 +216,10 @@ export class WindowOwnershipState {
           ...(parentWindowKey !== undefined ? { parentWindowKey } : {})
         }
       }),
-      ownerByWorkspace: ownerByWorkspaceRecord(this.applied)
+      ownerByWorkspace: ownerByWorkspaceRecord(this.applied),
+      ...(this.appliedGroups.size > 0
+        ? { splitByWorkspace: splitByWorkspaceOf(this, this.readWorkspace) }
+        : {})
     }
   }
 
@@ -256,33 +268,21 @@ export class WindowOwnershipState {
       claims,
       view: this.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
     })
-    const parentWindowKey = parentWindowKeyOfClaim(
-      claims[0],
-      this.currentWindowClaims(),
-      roots,
-      windowKey
-    )
+    const parentWindowKey = persistedParentOf(this, claims[0], roots, windowKey)
     ports.persistence.setWindowPayload(windowKey, payload, { parentWindowKey })
   }
 
   rememberClosedWindow(
     claims: readonly WindowClaim[],
     bounds: WindowBoundsRect | null,
-    windowKey?: string
+    windowKey?: string,
+    tabIds?: readonly string[]
   ): void {
-    // W11: Reopen must not steal the floating terminal back from whichever window opened it since.
-    const persistentClaims = claims.filter((claim) => !isFloatingTerminalWindowClaim(claim))
-    const primary = persistentClaims[0]
-    if (!primary || (primary.kind !== 'project' && primary.kind !== 'workspace')) {
-      return
+    const record = closedWindowRecordOf(claims, bounds, windowKey, tabIds)
+    if (record) {
+      this.lastClosedWindow = record
+      this.notifyStateChanged()
     }
-    this.lastClosedWindow = {
-      ...(windowKey ? { windowKey } : {}),
-      kind: primary.kind,
-      claims: persistentClaims.map(cloneWindowClaim),
-      bounds
-    }
-    this.notifyStateChanged()
   }
 
   takeLastClosedWindow(expectedWindowKey?: string): ClosedWindowRecord | null {

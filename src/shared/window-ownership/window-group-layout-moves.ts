@@ -126,7 +126,7 @@ export function popOutTabs(
  * origin strip (before the tab that followed them, else at the end) if the receiver draws that strip.
  * Null means the groups simply show again where they are. */
 export function moveBackCommand(
-  model: WorkspaceLayoutModel,
+  model: Pick<WorkspaceLayoutModel, 'workspaces'>,
   claims: readonly GroupWindowClaim[],
   receiverDraws: (groupId: string) => boolean
 ): CommandOf<'moveTabs'> | null {

@@ -8,8 +8,10 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type {
   LayoutApplyOutcome,
   LayoutCommand,
+  LayoutCommandResult,
   LayoutEffects
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import {
   keepPartitionHeldLayout,
@@ -35,6 +37,8 @@ export type LayoutCommandRun = {
   /** Stop replacements before writing; false preserves existing bindings. */
   stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
   noteEffects?: (effects: LayoutEffects) => void
+  /** Runs inside the write, after the model changed and before main publishes it; must not throw. */
+  onApplied?: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => void
 }
 
 // Preserve quiesced WSL rows.
@@ -106,11 +110,13 @@ export function commitLayoutCommand(
   if (effects) {
     run.noteEffects?.(effects)
   }
-  return written(
+  const mutation = written(
     routed,
     changes.filter(({ change }) => change.value.ok),
     context
   )
+  run.onApplied?.(routed.result, changes[0]!.change.model?.workspaces[command.workspace])
+  return mutation
 }
 
 /** Any partition refusal prevents the whole write. */

@@ -1,0 +1,241 @@
+// The stage 2 entry points of the ownership service: tab windows and the commands that touch split workspaces.
+
+import {
+  isTabWindowClaims,
+  workspaceIdentityOf
+} from '../../../shared/window-ownership/window-claims'
+import type {
+  GroupWindowClaim,
+  WindowClaim,
+  WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import { movesAcrossGroupOwners } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
+import type {
+  ClaimOptions,
+  ClaimResult,
+  ClaimTarget,
+  ClosedWindowRecord,
+  TabClaimItem,
+  TabsMoveRequest,
+  TransferReason
+} from '../../../shared/window-ownership/window-ownership-contracts'
+import {
+  ownerOfGroup,
+  type WorkspaceShare
+} from '../../../shared/window-ownership/window-group-claims'
+import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import type { GroupTransferContext } from './window-group-commit'
+import {
+  ownerOfTab,
+  ownershipLevelsOf,
+  shareOf,
+  pruneMissingGroupClaims,
+  splitByWorkspaceOf
+} from './window-group-ownership'
+import { executeGroupRelease } from './window-group-release'
+import {
+  executeAnchoredSplit,
+  executeCrossOwnerLayoutCommand,
+  movedTabIdsOf,
+  splitAnchorOf
+} from './window-group-routing'
+import { executeTabsMove } from './window-group-transfer'
+import { layoutReaderOf } from './window-ownership-commit'
+import type { WindowOwnershipPorts } from './window-ownership-ports'
+import type { WindowOwnershipState } from './window-ownership-state'
+import { executeClaimMutationReconcile } from './window-ownership-transfer'
+
+export class WindowGroupOwnership {
+  /** Set by the runtime: a layout command's workspace key → its identity. */
+  resolveLayoutWorkspace: (workspaceKey: string) => WorkspaceIdentity | null = () => null
+  private lastSplitBroadcast = ''
+
+  constructor(
+    private readonly state: WindowOwnershipState,
+    private readonly deps: {
+      readonly getPorts: () => WindowOwnershipPorts
+      readonly quiesceTimeoutMs: number
+      readonly targetReadyTimeoutMs: number
+      readonly enqueueMutation: (task: () => Promise<void>) => Promise<void>
+    }
+  ) {
+    state.readWorkspace = (ws) => this.read(ws)
+  }
+
+  /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
+  shareOf(windowKey: string, ws: WorkspaceIdentity): WorkspaceShare {
+    return shareOf(this.state, (key) => this.read(key), windowKey, ws)
+  }
+
+  /** A claimed group's window, else the workspace's owner. */
+  ownerOfGroup(ws: WorkspaceIdentity, groupId: string): string {
+    return ownerOfGroup(ownershipLevelsOf(this.state), ws, groupId)
+  }
+
+  /** The window drawing a tab; reads the layout only when the workspace has a claimed group. */
+  ownerOfTab(ws: WorkspaceIdentity, tabId: string): string {
+    return ownerOfTab(this.state, layoutReaderOf(this.ports()), ws, tabId)
+  }
+
+  /** True while some group of the workspace is in a tab window. */
+  isSplitWorkspace(ws: WorkspaceIdentity): boolean {
+    return this.state.appliedGroups.has(ws)
+  }
+
+  isTabWindow(windowKey: string): boolean {
+    const claims = this.state.claimsByWindow.get(windowKey)
+    return claims !== undefined && isTabWindowClaims(claims)
+  }
+
+  /** §6.1: pop one tab out into a new tab window, or move it into a window of its workspace. */
+  claimTab(item: TabClaimItem, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> {
+    return this.moveTabs({ ...item, tabIds: [item.tabId], target }, opts)
+  }
+
+  /** §6.3: tabs of one workspace into its window or one of its tab windows (S9). */
+  moveTabs(
+    request: Omit<TabsMoveRequest, 'target'> & { readonly target: ClaimTarget },
+    opts: ClaimOptions
+  ): Promise<ClaimResult> {
+    return executeTabsMove(this.ctx(), {
+      hostId: request.hostId,
+      workspaceKey: request.workspaceKey,
+      tabIds: request.tabIds,
+      target: request.target,
+      opts
+    })
+  }
+
+  claimGroup(
+    item: GroupWindowClaim,
+    target: ClaimTarget,
+    opts: ClaimOptions
+  ): Promise<ClaimResult> {
+    const ws = workspaceIdentityOf(item.hostId, item.workspaceKey)
+    const group = this.ports()
+      .layout.readWorkspace?.(ws)
+      ?.groups.find((g) => g.id === item.groupId)
+    return this.moveTabs({ ...item, tabIds: group?.tabOrder ?? [], target }, opts)
+  }
+
+  /** Reopen Closed Window: the closed tab window's tabs that still exist pop out again as one group. */
+  reopen(record: ClosedWindowRecord): Promise<ClaimResult> {
+    const primary = record.claims[0]
+    if (record.kind !== 'tab' || primary?.kind !== 'group' || !record.tabIds?.length) {
+      return Promise.resolve({ ok: false, code: 'item_not_found' })
+    }
+    const layout = this.ports().layout.readWorkspace?.(
+      workspaceIdentityOf(primary.hostId, primary.workspaceKey)
+    )
+    const tabIds = record.tabIds.filter((id) => layout?.tabs.some((tab) => tab.id === id))
+    return this.moveTabs(
+      { ...primary, tabIds, target: 'new-window' },
+      {
+        cause: 'user',
+        bounds: record.bounds
+      }
+    )
+  }
+
+  /** §6.2: release one group or every claim of a tab window; runs inside the service's mutation queue. */
+  async releaseNow(
+    windowKey: string,
+    item: WindowClaim | undefined,
+    reason: TransferReason,
+    skipQuiesce: boolean
+  ): Promise<void> {
+    if (item && item.kind !== 'group') {
+      return
+    }
+    await executeGroupRelease(this.ctx(), { windowKey, item, reason, skipQuiesce })
+  }
+
+  /**
+   * S6/S7 for a command from a window or client: a tab moving across owners runs as a transfer, and a
+   * group split beside a claimed group joins its claim. Null when the command needs neither.
+   */
+  routeLayoutCommand(command: LayoutCommand): ReturnType<typeof executeAnchoredSplit> | null {
+    if (this.state.appliedGroups.size === 0) {
+      return null
+    }
+    const ws = this.resolveLayoutWorkspace(command.workspace)
+    const layout = ws && this.state.appliedGroups.has(ws) ? this.read(ws) : undefined
+    if (!ws || !layout) {
+      return null
+    }
+    const levels = ownershipLevelsOf(this.state)
+    const crosses = movesAcrossGroupOwners(
+      { workspaces: { [command.workspace]: layout } },
+      command,
+      (workspaceKey, groupId) =>
+        ownerOfGroup(levels, this.resolveLayoutWorkspace(workspaceKey) ?? ws, groupId)
+    )
+    if (crosses) {
+      return executeCrossOwnerLayoutCommand(this.ctx(), ws, command, movedTabIdsOf(command))
+    }
+    const anchor = splitAnchorOf(command)
+    return anchor && this.state.appliedGroups.get(ws)?.has(anchor)
+      ? executeAnchoredSplit(this.ctx(), ws, command, anchor)
+      : null
+  }
+
+  /**
+   * After a layout write: drop claims on groups that left the layout (S5; a tab window left with none
+   * closes), and tell every window when a claimed group's tabs changed (§3.4). User-rate only.
+   */
+  noteLayoutCommitted(): void {
+    if (this.state.appliedGroups.size === 0 || this.state.frozenForQuit) {
+      return
+    }
+    const layouts = this.settledLayouts()
+    if (
+      pruneMissingGroupClaims(this.state.currentWindowClaims(), layouts).affectedWindowKeys.length
+    ) {
+      void this.deps.enqueueMutation(() =>
+        executeClaimMutationReconcile({
+          state: this.state,
+          ports: this.ports(),
+          mutate: (current) => pruneMissingGroupClaims(current, this.settledLayouts()),
+          reason: 'item-gone',
+          quiesceTimeoutMs: this.deps.quiesceTimeoutMs
+        }).then(() => {})
+      )
+      return
+    }
+    const split = JSON.stringify(splitByWorkspaceOf(this.state, (ws) => this.read(ws)))
+    if (split !== this.lastSplitBroadcast) {
+      this.lastSplitBroadcast = split
+      this.ports().windows.broadcastChanged(this.state.claimsSnapshot())
+    }
+  }
+
+  /** Split workspaces' layouts, skipping any mid-transfer (its steps briefly leave groups in between). */
+  private settledLayouts(): Map<WorkspaceIdentity, WorkspaceLayout> {
+    const layouts = new Map<WorkspaceIdentity, WorkspaceLayout>()
+    for (const ws of this.state.appliedGroups.keys()) {
+      const layout = this.state.isTransferring(ws) ? undefined : this.read(ws)
+      if (layout) {
+        layouts.set(ws, layout)
+      }
+    }
+    return layouts
+  }
+
+  private read(ws: WorkspaceIdentity): WorkspaceLayout | undefined {
+    return layoutReaderOf(this.ports())(ws)
+  }
+
+  private ports(): WindowOwnershipPorts {
+    return this.deps.getPorts()
+  }
+
+  private ctx(): GroupTransferContext {
+    return {
+      state: this.state,
+      ports: this.ports(),
+      quiesceTimeoutMs: this.deps.quiesceTimeoutMs,
+      targetReadyTimeoutMs: this.deps.targetReadyTimeoutMs
+    }
+  }
+}

@@ -9,6 +9,7 @@ import {
   claimItemIdentity,
   isFloatingTerminalWindowClaim,
   isStage1WindowClaim,
+  isTabWindowClaims,
   parseWindowClaim,
   workspaceIdentityOf,
   type Stage1WindowClaim,
@@ -158,6 +159,10 @@ export function validateWindowClaimRequest(
     }
     const existingClaims = claimsByWindow.get(target.windowKey)
     const requestedItemId = claimItemIdentity(normalized)
+    // S3: a tab window holds only group claims.
+    if (existingClaims && isTabWindowClaims(existingClaims)) {
+      return { ok: false, code: 'invalid_target' }
+    }
     if (isFloatingClaim) {
       // W11: floating terminal may attach as an extra claim on any live secondary window that owns a primary item.
       if (!existingClaims || existingClaims.length === 0) {

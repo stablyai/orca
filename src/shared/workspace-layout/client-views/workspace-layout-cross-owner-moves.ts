@@ -20,7 +20,7 @@ function groupOfLeaf(workspace: WorkspaceLayout | undefined, leafId: string): st
  * inside an ownership transfer, so terminal holders move with it; an unknown source or target is left to
  * the command's own refusal. */
 export function movesAcrossGroupOwners(
-  model: WorkspaceLayoutModel,
+  model: Pick<WorkspaceLayoutModel, 'workspaces'>,
   command: LayoutCommand,
   ownerOfGroup: GroupOwnerLookup
 ): boolean {

@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import type {
   WindowClaim,
   WindowClaims,
@@ -24,6 +25,22 @@ export {
 export type ClaimCause = 'user' | 'agent'
 
 export type ClaimTarget = { readonly windowKey: string } | 'new-window'
+
+/** `window.claim`'s item for popping one tab out; never persisted (the window holds its group's claim). */
+export type TabClaimItem = {
+  readonly kind: 'tab'
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly tabId: string
+}
+
+/** Tabs of one workspace moved into an existing window of that workspace (S9). */
+export type TabsMoveRequest = {
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly tabIds: readonly string[]
+  readonly target: { readonly windowKey: string }
+}
 
 export type ClaimOptions = {
   readonly cause: ClaimCause
@@ -56,6 +73,8 @@ export type TransferReason =
 export type OwnershipReleaseRequest = {
   readonly transferId: string
   readonly workspaces: readonly WorkspaceIdentity[]
+  /** Set when only these tabs of `workspaces` move (a tab or group transfer); hold just their panes. */
+  readonly tabIds?: readonly string[]
 }
 
 export type OwnershipReleaseResponse = {
@@ -93,14 +112,16 @@ export type WindowBoundsRect = {
 
 export type ClosedWindowRecord = {
   readonly windowKey?: string
-  readonly kind: 'project' | 'workspace'
+  readonly kind: 'project' | 'workspace' | 'tab'
   readonly claims: readonly WindowClaim[]
   readonly bounds: WindowBoundsRect | null
+  /** A tab window's tabs in order; its groups may be merged away by then, so Reopen pops these out. */
+  readonly tabIds?: readonly string[]
 }
 
 export type WindowListEntry = {
   readonly windowKey: string
-  readonly kind: 'main' | 'project' | 'workspace'
+  readonly kind: 'main' | 'project' | 'workspace' | 'tab'
   readonly title: string
   readonly focused: boolean
   readonly claims: readonly WindowClaim[]

@@ -1,31 +1,66 @@
+// Main's group level beside the workspace level: who draws each tab of a split workspace, and whose PTYs follow.
+
+import {
+  filterWindowClaims,
+  type WindowClaimMutationResult
+} from '../../../shared/window-ownership/window-claim-mutations'
+import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
+import type {
+  ClosedWindowRecord,
+  WindowBoundsRect
+} from '../../../shared/window-ownership/window-ownership-contracts'
 import {
   MAIN_WINDOW_KEY,
+  cloneWindowClaim,
+  isFloatingTerminalWindowClaim,
   workspaceIdentityOf,
+  type WindowClaim,
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceWindowShare } from '../../../shared/window-ownership/window-group-share'
+import {
+  ownerOfGroup,
+  workspaceShareOf,
+  type OwnershipLevels,
+  type WorkspaceShare
+} from '../../../shared/window-ownership/window-group-claims'
+import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import type { ProjectRootLookup } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
 export type WorkspaceLayoutReader = (ws: WorkspaceIdentity) => WorkspaceLayout | undefined
 
-export function ownerOfWorkspace(state: WindowOwnershipState, ws: WorkspaceIdentity): string {
-  return state.applied.get(ws) ?? MAIN_WINDOW_KEY
-}
-
-/** A group claim wins over the workspace's owner (N4), and does not follow it (N5). */
-export function ownerOfGroup(
-  state: WindowOwnershipState,
-  ws: WorkspaceIdentity,
-  groupId: string | undefined
-): string {
-  const claimed = groupId === undefined ? undefined : state.appliedGroups.get(ws)?.get(groupId)
-  return claimed ?? ownerOfWorkspace(state, ws)
+export function ownershipLevelsOf(state: WindowOwnershipState): OwnershipLevels {
+  return { workspaces: state.applied, groups: state.appliedGroups }
 }
 
 export function groupOfTab(layout: WorkspaceLayout | undefined, tabId: string): string | undefined {
   return layout?.groups.find((group) => group.tabOrder.includes(tabId))?.id
+}
+
+/** A PTY's tab as the layout binds it now (panes move between tabs), else as it was bound. */
+export function ptyTabResolver(
+  state: WindowOwnershipState,
+  layout: WorkspaceLayout | undefined
+): (ptyId: string) => string | undefined {
+  let byPty: Map<string, string> | undefined
+  return (ptyId) => {
+    if (layout && !byPty) {
+      byPty = new Map()
+      for (const tab of layout.tabs) {
+        if (tab.kind === 'terminal') {
+          for (const leafId of leafIdsOf(tab)) {
+            const bound = layout.leaves?.[leafId]?.ptyId
+            if (bound) {
+              byPty.set(bound, tab.id)
+            }
+          }
+        }
+      }
+    }
+    return byPty?.get(ptyId) ?? state.tabByPty.get(ptyId)
+  }
 }
 
 /** Only a split workspace reads its layout; every other lookup is one Map.get. */
@@ -35,10 +70,12 @@ export function ownerOfTab(
   ws: WorkspaceIdentity,
   tabId: string | undefined
 ): string {
+  const owner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
   if (tabId === undefined || !state.appliedGroups.has(ws)) {
-    return ownerOfWorkspace(state, ws)
+    return owner
   }
-  return ownerOfGroup(state, ws, groupOfTab(read(ws), tabId))
+  const groupId = groupOfTab(read(ws), tabId)
+  return groupId === undefined ? owner : ownerOfGroup(ownershipLevelsOf(state), ws, groupId)
 }
 
 export function shareOf(
@@ -46,31 +83,21 @@ export function shareOf(
   read: WorkspaceLayoutReader,
   windowKey: string,
   ws: WorkspaceIdentity
-): WorkspaceWindowShare {
-  const claimed = state.appliedGroups.get(ws)
-  const owner = ownerOfWorkspace(state, ws)
-  if (!claimed) {
-    return owner === windowKey ? 'all' : 'none'
+): WorkspaceShare {
+  if (!state.appliedGroups.has(ws)) {
+    return (state.applied.get(ws) ?? MAIN_WINDOW_KEY) === windowKey
+      ? { kind: 'all' }
+      : { kind: 'none' }
   }
-  if (owner === windowKey) {
-    const unclaimed = new Set<string>()
-    for (const group of read(ws)?.groups ?? []) {
-      if (!claimed.has(group.id)) {
-        unclaimed.add(group.id)
-      }
-    }
-    return unclaimed
-  }
-  const held = new Set<string>()
-  for (const [groupId, holder] of claimed) {
-    if (holder === windowKey) {
-      held.add(groupId)
-    }
-  }
-  return held.size > 0 ? held : 'none'
+  const groupIds = read(ws)?.groups.map((group) => group.id) ?? []
+  return workspaceShareOf(ownershipLevelsOf(state), windowKey, ws, groupIds)
 }
 
-/** Group owners from the committed claims table: one entry per group claim (S3: tab windows only). */
+/**
+ * Group owners of the claims table. Unlike the pure desired-owner rule, an empty group stays claimed:
+ * only `createEmptyGroup` makes one (a tab window's pending drop target), and a group emptied by a move
+ * or close leaves the layout, which `pruneMissingGroupClaims` drops.
+ */
 export function groupOwnersOfClaims(
   windows: readonly WindowClaims[]
 ): Map<WorkspaceIdentity, Map<string, string>> {
@@ -95,6 +122,20 @@ export function groupOwnersOfClaims(
     }
   }
   return owners
+}
+
+/** S5: drop claims on groups a read layout no longer has; a tab window left with none closes (S4). */
+export function pruneMissingGroupClaims(
+  windows: readonly WindowClaims[],
+  layouts: ReadonlyMap<WorkspaceIdentity, WorkspaceLayout>
+): WindowClaimMutationResult {
+  return filterWindowClaims(windows, (claim) => {
+    if (claim.kind !== 'group') {
+      return false
+    }
+    const layout = layouts.get(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
+    return layout !== undefined && !layout.groups.some((group) => group.id === claim.groupId)
+  })
 }
 
 /** Workspaces whose group owners differ between two tables. */
@@ -132,14 +173,15 @@ export function ptyHolderMoves(
     if (!ptyIds) {
       continue
     }
+    const owner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
     const layout = state.appliedGroups.has(ws) ? read(ws) : undefined
+    const levels = ownershipLevelsOf(state)
+    const tabOf = ptyTabResolver(state, layout)
     for (const ptyId of ptyIds) {
-      const tabId = state.tabByPty.get(ptyId)
-      const to =
-        layout && tabId !== undefined
-          ? ownerOfGroup(state, ws, groupOfTab(layout, tabId))
-          : ownerOfWorkspace(state, ws)
-      const from = state.holderByPty.get(ptyId) ?? ownerOfWorkspace(state, ws)
+      const tabId = tabOf(ptyId)
+      const groupId = layout && tabId !== undefined ? groupOfTab(layout, tabId) : undefined
+      const to = groupId === undefined ? owner : ownerOfGroup(levels, ws, groupId)
+      const from = state.holderByPty.get(ptyId) ?? owner
       if (from !== to) {
         moves.push({ ptyId, from, to })
       }
@@ -148,18 +190,77 @@ export function ptyHolderMoves(
   return moves
 }
 
-/** True when a workspace move must leave this PTY in a tab window (N5). */
-export function isPtyInClaimedGroup(
+/** The PTYs a workspace move must leave in their tab windows (N5); empty unless the workspace is split. */
+export function ptysInClaimedGroups(
   state: WindowOwnershipState,
   read: WorkspaceLayoutReader,
-  ws: WorkspaceIdentity,
-  ptyId: string
-): boolean {
+  ws: WorkspaceIdentity
+): Set<string> {
+  const kept = new Set<string>()
   const claimed = state.appliedGroups.get(ws)
   if (!claimed) {
-    return false
+    return kept
   }
-  const tabId = state.tabByPty.get(ptyId)
-  const groupId = tabId === undefined ? undefined : groupOfTab(read(ws), tabId)
-  return groupId !== undefined && claimed.has(groupId)
+  const layout = read(ws)
+  const tabOf = ptyTabResolver(state, layout)
+  for (const ptyId of state.ptysByWorkspace.get(ws) ?? []) {
+    const tabId = tabOf(ptyId)
+    const groupId = tabId === undefined ? undefined : groupOfTab(layout, tabId)
+    if (groupId !== undefined && claimed.has(groupId)) {
+      kept.add(ptyId)
+    }
+  }
+  return kept
+}
+
+/** §3.4: each split workspace's claimed tabs per tab window, for every window's strip chip. */
+export function splitByWorkspaceOf(
+  state: WindowOwnershipState,
+  read: WorkspaceLayoutReader
+): Record<string, { windowKey: string; tabIds: string[] }[]> {
+  const split: Record<string, { windowKey: string; tabIds: string[] }[]> = {}
+  for (const [ws, groups] of state.appliedGroups) {
+    const layout = read(ws)
+    const byWindow = new Map<string, string[]>()
+    for (const [groupId, windowKey] of groups) {
+      const tabIds = layout?.groups.find((group) => group.id === groupId)?.tabOrder ?? []
+      byWindow.set(windowKey, [...(byWindow.get(windowKey) ?? []), ...tabIds])
+    }
+    split[ws] = [...byWindow].map(([windowKey, tabIds]) => ({ windowKey, tabIds }))
+  }
+  return split
+}
+
+/** P4's ordering hint: a tab window restores after the window drawing its workspace (§8 step 5). */
+export function persistedParentOf(
+  state: WindowOwnershipState,
+  primary: WindowClaim,
+  roots: ProjectRootLookup,
+  windowKey: string
+): string | undefined {
+  return primary.kind === 'group'
+    ? state.applied.get(workspaceIdentityOf(primary.hostId, primary.workspaceKey))
+    : parentWindowKeyOfClaim(primary, state.currentWindowClaims(), roots, windowKey)
+}
+
+/** Reopen Closed Window's record; a tab window's keeps its tabs in order (its groups may merge away). */
+export function closedWindowRecordOf(
+  claims: readonly WindowClaim[],
+  bounds: WindowBoundsRect | null,
+  windowKey?: string,
+  tabIds?: readonly string[]
+): ClosedWindowRecord | null {
+  // W11: Reopen must not steal the floating terminal back from whichever window opened it since.
+  const persistentClaims = claims.filter((claim) => !isFloatingTerminalWindowClaim(claim))
+  const primary = persistentClaims[0]
+  if (!primary || (primary.kind === 'group' && !tabIds?.length)) {
+    return null
+  }
+  return {
+    ...(windowKey ? { windowKey } : {}),
+    kind: primary.kind === 'group' ? 'tab' : primary.kind,
+    claims: persistentClaims.map(cloneWindowClaim),
+    bounds,
+    ...(primary.kind === 'group' && tabIds ? { tabIds: [...tabIds] } : {})
+  }
 }

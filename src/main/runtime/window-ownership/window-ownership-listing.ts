@@ -1,4 +1,8 @@
-import { MAIN_WINDOW_KEY, type WindowClaim } from '../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  type WindowClaim,
+  type WindowOwnershipView
+} from '../../../shared/window-ownership/window-claims'
 import type {
   WindowListEntry,
   WindowOwnershipListResult
@@ -120,4 +124,19 @@ export function buildWindowOwnershipList(
     })
   })
   return { windows, claims: snapshot.claims, ownerByWorkspace: snapshot.ownerByWorkspace }
+}
+
+/** A window's view; main's comes from the catalog, since main holds no claims (D3). */
+export function windowViewOf(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  windowKey: string
+): WindowOwnershipView {
+  if (windowKey === MAIN_WINDOW_KEY) {
+    return {
+      activeWorkspace: ports.catalog.getMainActiveWorkspace(),
+      activeRepoId: ports.catalog.getMainActiveRepoId()
+    }
+  }
+  return state.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
 }

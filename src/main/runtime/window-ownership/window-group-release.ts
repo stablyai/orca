@@ -1,0 +1,224 @@
+// Tabs going back to the window that draws their workspace (§6.2): Move back, release, or closing a tab window.
+
+import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
+import {
+  cloneWindowClaim,
+  workspaceIdentityOf,
+  type GroupWindowClaim,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
+import { moveBackCommand } from '../../../shared/window-ownership/window-group-layout-moves'
+import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import {
+  claimedGroupsOf,
+  finishHeld,
+  noClaimChange,
+  ownerOfWorkspace,
+  quiesceTabs,
+  runCommit,
+  moveSteps,
+  type CommitExtra,
+  type Committed,
+  type GroupTransferContext,
+  type HeldInput
+} from './window-group-commit'
+import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
+
+/**
+ * §6.2/S8: claimed tabs go back to the workspace's owner. A window's lone popped-out group returns into
+ * its origin strip; any other whole group stays where it is in the tree and only its claim drops; part of
+ * a group splits off beside it, unclaimed.
+ */
+export async function moveBack(
+  ctx: GroupTransferContext,
+  ws: WorkspaceIdentity,
+  tabIds: readonly string[],
+  held: HeldInput,
+  reason: TransferReason,
+  extra: CommitExtra = {}
+): Promise<Committed> {
+  const { state, ports } = ctx
+  const claimed = state.appliedGroups.get(ws)
+  const initial = ports.layout.readWorkspace?.(ws)
+  if (!initial || !claimed) {
+    return { ok: false, code: 'commit_failed' }
+  }
+  const byGroup = new Map<string, string[]>()
+  for (const tabId of tabIds) {
+    const groupId = groupOfTab(initial, tabId)
+    if (groupId && claimed.has(groupId)) {
+      byGroup.set(groupId, [...(byGroup.get(groupId) ?? []), tabId])
+    }
+  }
+  for (const [groupId, moving] of byGroup) {
+    const layout = ports.layout.readWorkspace?.(ws) ?? initial
+    const group = layout.groups.find((candidate) => candidate.id === groupId)
+    const holder = state.appliedGroups.get(ws)?.get(groupId)
+    const claim = holder
+      ? claimedGroupsOf(state, holder).find((candidate) => candidate.groupId === groupId)
+      : undefined
+    if (!group || !holder || !claim) {
+      continue
+    }
+    const committed = group.tabOrder.every((id) => moving.includes(id))
+      ? await moveWholeGroupBack(ctx, ws, layout, holder, claim, held, reason, extra)
+      : await splitTabsBack(ctx, ws, claim.workspaceKey, groupId, moving, held, reason)
+    if (!committed.ok) {
+      return committed
+    }
+  }
+  return { ok: true }
+}
+
+async function moveWholeGroupBack(
+  ctx: GroupTransferContext,
+  ws: WorkspaceIdentity,
+  layout: WorkspaceLayout,
+  holder: string,
+  claim: GroupWindowClaim,
+  held: HeldInput,
+  reason: TransferReason,
+  extra: CommitExtra
+): Promise<Committed> {
+  const receiver = ownerOfWorkspace(ctx.state, ws)
+  const command = moveBackCommand(
+    { workspaces: { [claim.workspaceKey]: layout } },
+    claimedGroupsOf(ctx.state, holder),
+    (groupId) => ownerOfGroup(ownershipLevelsOf(ctx.state), ws, groupId) === receiver
+  )
+  // The emptied group leaves the layout, so the commit's prune drops its claim; without a command it is released.
+  return runCommit(
+    ctx,
+    ws,
+    command,
+    (windows) => (command ? noClaimChange(windows) : releaseWindowClaims(windows, holder, claim)),
+    held,
+    reason,
+    extra
+  )
+}
+
+async function splitTabsBack(
+  ctx: GroupTransferContext,
+  ws: WorkspaceIdentity,
+  workspaceKey: string,
+  groupId: string,
+  moving: readonly string[],
+  held: HeldInput,
+  reason: TransferReason
+): Promise<Committed> {
+  let newGroupId: string | undefined
+  const split = await runCommit(
+    ctx,
+    ws,
+    {
+      type: 'splitGroup',
+      workspace: workspaceKey,
+      tabId: moving[0]!,
+      besideGroupId: groupId,
+      direction: 'right'
+    },
+    (windows, result) => {
+      newGroupId = result?.groupId
+      return noClaimChange(windows)
+    },
+    held,
+    reason
+  )
+  if (!split.ok || !newGroupId || moving.length === 1) {
+    return split
+  }
+  return runCommit(
+    ctx,
+    ws,
+    {
+      type: 'moveTabs',
+      workspace: workspaceKey,
+      toGroupId: newGroupId,
+      moves: moveSteps(moving.slice(1), moving[0])
+    },
+    noClaimChange,
+    held,
+    reason
+  )
+}
+
+/** Release one group claim, or every claim of a tab window (close, Move back): its tabs go to the owner. */
+export async function executeGroupRelease(
+  ctx: GroupTransferContext,
+  params: {
+    readonly windowKey: string
+    readonly item?: GroupWindowClaim
+    readonly reason: TransferReason
+    readonly skipQuiesce?: boolean
+  }
+): Promise<boolean> {
+  const { state, ports } = ctx
+  const claims = claimedGroupsOf(state, params.windowKey).filter(
+    (claim) => !params.item || claim.groupId === params.item.groupId
+  )
+  const first = claims[0]
+  if (!first) {
+    return false
+  }
+  const ws = workspaceIdentityOf(first.hostId, first.workspaceKey)
+  const layout = ports.layout.readWorkspace?.(ws)
+  const tabIds = claims.flatMap(
+    (claim) => layout?.groups.find((group) => group.id === claim.groupId)?.tabOrder ?? []
+  )
+  const all = state.claimsByWindow.get(params.windowKey) ?? []
+  const closesWindow = claims.length === all.length
+  const closedItem = closesWindow ? cloneWindowClaim(all[0]!) : undefined
+  const bounds = closesWindow ? ports.windows.getBounds(params.windowKey) : null
+  state.lockWorkspaces([ws])
+  try {
+    const held = params.skipQuiesce
+      ? { byPty: new Map<string, string>(), delivered: new Set<string>(), transfers: [] }
+      : await quiesceTabs(ctx, ws, tabIds, new Set())
+    // Unknown layout (a paired host offline) or empty groups: the claims drop and nothing moves.
+    const committed: Committed =
+      layout && tabIds.length > 0
+        ? await moveBack(
+            ctx,
+            ws,
+            tabIds,
+            held,
+            params.reason,
+            closedItem ? { closedItem, closingFromWindowKey: params.windowKey } : {}
+          )
+        : await runCommit(
+            ctx,
+            ws,
+            null,
+            (windows) => releaseWindowClaims(windows, params.windowKey, params.item),
+            held,
+            params.reason
+          )
+    finishHeld(ctx, held, held.transfers, committed.ok)
+    if (committed.ok) {
+      const receiver = ownerOfWorkspace(state, ws)
+      if (ports.windows.isLive(receiver)) {
+        ports.windows.sendMoved(receiver, {
+          workspaces: [ws],
+          fromWindowKey: params.windowKey,
+          toWindowKey: receiver,
+          reason: params.reason,
+          ...(closedItem ? { closedItem } : {})
+        })
+      }
+      if (closesWindow && !state.frozenForQuit) {
+        state.rememberClosedWindow(all, bounds, params.windowKey, tabIds)
+      }
+    }
+    return committed.ok
+  } finally {
+    state.unlockWorkspaces([ws])
+  }
+}
+
+/**
+ * S6: a layout command moving tabs across owners runs as a transfer: lock, quiesce the moved tabs'
+ * windows, and re-resolve holders inside the command's write.
+ */

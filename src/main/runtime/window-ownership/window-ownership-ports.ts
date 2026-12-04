@@ -82,7 +82,7 @@ export type WindowOwnershipLayoutPort = {
   applyInCommit?(
     ws: WorkspaceIdentity,
     command: LayoutCommand,
-    commit: (result: LayoutCommandResult) => void
+    commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => void
   ): Promise<LayoutApplyReply>
 }
 

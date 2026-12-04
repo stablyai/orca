@@ -22,7 +22,7 @@ import {
   applyEditorFileRenamesInPartitions,
   topologyCommitContext
 } from './terminal-topology-commit'
-import { keepFrozen } from './command-application/layout-command-commit'
+import { keepFrozen, type LayoutCommandRun } from './command-application/layout-command-commit'
 import { applyLayoutRenames } from './command-application/terminal-layout-renames-commit'
 import {
   isTerminalClose,
@@ -94,6 +94,7 @@ export class LayoutCommandPersistence {
       visibility?: LayoutClientVisibility
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
       onEffects?: (effects: LayoutEffects) => void
+      onApplied?: LayoutCommandRun['onApplied']
     } = {}
   ): Promise<LayoutApplyOutcome> {
     const context = this[layoutCommandPersistenceContext]
@@ -106,7 +107,8 @@ export class LayoutCommandPersistence {
       applyLayout(resolved, command, topologyCommitContext(context), {
         live: { ...run.live, visibility: run.visibility },
         stopBeforeWrite: run.stopBeforeWrite,
-        noteEffects: (noted) => (effects = noted)
+        noteEffects: (noted) => (effects = noted),
+        onApplied: run.onApplied
       })
     )
     const admitted = (): DurableProfileStateMutation<LayoutApplyOutcome> =>
