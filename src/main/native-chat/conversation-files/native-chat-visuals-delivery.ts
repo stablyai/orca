@@ -6,6 +6,7 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/st
 import { nativeChatScratchFolderFor } from './native-chat-scratch-folder'
 import {
   NATIVE_CHAT_VISUALS_SKILL_NAME,
+  NATIVE_CHAT_CARDS_SKILL_NAME,
   resolveNativeChatVisualsSkillLocation,
   type NativeChatVisualsSkillLocation
 } from './native-chat-visuals-skill-location'
@@ -99,10 +100,12 @@ export function nativeChatVisualsSection(
   scratchFolder?: string
 ): string {
   const file = join(skill.skillsRoot, NATIVE_CHAT_VISUALS_SKILL_NAME, 'SKILL.md')
+  const cards = join(skill.skillsRoot, NATIVE_CHAT_CARDS_SKILL_NAME, 'SKILL.md')
   return [
     '## Inline visuals',
     '',
     `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`,
+    `Orca can also draw native interactive cards (choices, short forms, tables, metrics, charts) from an \`orca-ui\` code block, and sends the user's click back to you. When the user should pick, confirm or fill in something, read ${cards} first and follow it.`,
     ...(scratchFolder ? [nativeChatVisualsScratchNote(scratchFolder)] : [])
   ].join('\n')
 }

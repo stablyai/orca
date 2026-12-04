@@ -26,14 +26,17 @@ function blockSources(text: string, readFile: OrcaUiCardSources | null): string[
   })
 }
 
-/** Problems in the turn's cards, given the replies before it so updates to old cards resolve. */
+/**
+ * Problems in the turn's cards, given the replies before it so updates to old cards resolve. With
+ * `earlierReplies` null (not read), an update naming a surface the turn didn't make isn't reported.
+ */
 export function orcaUiTurnIssues(
-  earlierReplies: readonly string[],
+  earlierReplies: readonly string[] | null,
   turnReplies: readonly string[],
   readFile: OrcaUiCardSources | null = null
 ): OrcaUiBlockIssues[] {
   const surfaces: OrcaUiSurfaces = new Map()
-  for (const text of earlierReplies) {
+  for (const text of earlierReplies ?? []) {
     for (const source of blockSources(text, readFile)) {
       applyOrcaUiMessages(surfaces, parseOrcaUiBlock(source, true).messages)
     }
@@ -44,7 +47,12 @@ export function orcaUiTurnIssues(
     for (const source of blockSources(text, readFile)) {
       block += 1
       const parsed = parseOrcaUiBlock(source, true)
-      const applied = applyOrcaUiMessages(surfaces, parsed.messages)
+      const applied = applyOrcaUiMessages(surfaces, parsed.messages).filter(
+        (issue) =>
+          earlierReplies !== null ||
+          !issue.path.endsWith('/surfaceId') ||
+          surfaces.has(issue.surfaceId)
+      )
       const touched = new Set(parsed.messages.map(orcaUiMessageSurfaceId))
       const integrity = [...touched].flatMap((surfaceId) => {
         const surface = surfaces.get(surfaceId)

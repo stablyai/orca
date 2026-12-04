@@ -1,0 +1,74 @@
+// Every card surface in a chat, built from its replies in order, so each copy of a card (the block
+// that made it and every block that later updated it) draws the same latest state.
+
+import { parseOrcaUiBlock } from './orca-ui-block'
+import { orcaUiMessageSurfaceId, type OrcaUiMessage } from './orca-ui-catalog'
+import { orcaUiBlocksOf } from './orca-ui-fence'
+import type { OrcaUiObject } from './orca-ui-data-model'
+import { applyOrcaUiMessages, type OrcaUiSavedState, type OrcaUiSurfaces } from './orca-ui-surface'
+
+export type OrcaUiChatReply = { id: string; text: string; final: boolean }
+
+/** Parsed blocks per reply, reused while a reply's text is unchanged (streaming re-reads it all). */
+export type OrcaUiChatParseCache = Map<
+  string,
+  { text: string; final: boolean; files: Map<string, string | null>; blocks: OrcaUiMessage[][] }
+>
+
+/** A card file's contents once read; undefined while unknown, null when it can't be read. */
+export type OrcaUiFileContents = (file: string) => string | null | undefined
+
+export function orcaUiChatSurfaces(
+  replies: readonly OrcaUiChatReply[],
+  saved: ReadonlyMap<string, OrcaUiSavedState>,
+  files: OrcaUiFileContents,
+  cache: OrcaUiChatParseCache
+): OrcaUiSurfaces {
+  const surfaces: OrcaUiSurfaces = new Map()
+  const seen = new Set<string>()
+  for (const reply of replies) {
+    if (!reply.text.includes('orca-ui')) {
+      continue
+    }
+    seen.add(reply.id)
+    let entry = cache.get(reply.id)
+    const sources = orcaUiBlocksOf(reply.text)
+    const fileChanged = entry?.files
+      ? [...entry.files].some(([file, contents]) => (files(file) ?? null) !== contents)
+      : false
+    if (!entry || entry.text !== reply.text || entry.final !== reply.final || fileChanged) {
+      const read = new Map<string, string | null>()
+      const blocks = sources.flatMap((block) => {
+        if (block.kind === 'inline') {
+          return [parseOrcaUiBlock(block.source, reply.final || block.closed).messages]
+        }
+        const contents = files(block.file) ?? null
+        read.set(block.file, contents)
+        return contents === null ? [] : [parseOrcaUiBlock(contents, true).messages]
+      })
+      entry = { text: reply.text, final: reply.final, files: read, blocks }
+      cache.set(reply.id, entry)
+    }
+    for (const messages of entry.blocks) {
+      applyOrcaUiMessages(surfaces, messages, saved)
+    }
+  }
+  for (const id of cache.keys()) {
+    if (!seen.has(id)) {
+      cache.delete(id)
+    }
+  }
+  return surfaces
+}
+
+/** The surfaces a block touches, in first-touched order. */
+export function orcaUiBlockSurfaceIds(messages: readonly OrcaUiMessage[]): string[] {
+  return [...new Set(messages.map(orcaUiMessageSurfaceId))]
+}
+
+/** The person's saved edits, keyed by surface, as the host returns them. */
+export function orcaUiSavedStates(
+  rows: readonly { surfaceId: string; base: number; dataModel: OrcaUiObject }[]
+): Map<string, OrcaUiSavedState> {
+  return new Map(rows.map((row) => [row.surfaceId, { base: row.base, dataModel: row.dataModel }]))
+}

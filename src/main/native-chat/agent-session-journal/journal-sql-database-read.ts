@@ -40,6 +40,7 @@ import {
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
 import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
+import { readJournalCardStates, type JournalCardStateRow } from './card-state/journal-card-state'
 import {
   prepareOversizedStoredOutputRow,
   type JournalStoredOutputPreparedRow
@@ -86,6 +87,7 @@ export type JournalSqlDatabaseRead =
       turnStartedAt: number
     }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
+  | { kind: 'card-states'; sessionId: string }
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
@@ -110,6 +112,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'deleted-chats'; chats: DeletedChat[] }
   | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }
   | { kind: 'connector-reply-unsent'; unsent: boolean }
+  | { kind: 'card-states'; rows: JournalCardStateRow[] }
   | JournalStoredOutputPreparedRow
 
 /** Profile metadata has no chat projection prerequisite; all reads still share one WAL snapshot. */
@@ -161,6 +164,8 @@ function read(
         kind: 'connector-replies',
         rows: readJournalConnectorReplies(db, operation.sessionId)
       }
+    case 'card-states':
+      return { kind: 'card-states', rows: readJournalCardStates(db, operation.sessionId) }
     case 'connector-reply-unsent':
       return {
         kind: 'connector-reply-unsent',

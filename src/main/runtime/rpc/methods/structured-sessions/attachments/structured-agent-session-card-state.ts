@@ -1,0 +1,39 @@
+import {
+  ReadCardStatesParams,
+  WriteCardStateParams,
+  type AgentSessionReadCardStatesResult
+} from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-card-state-params'
+import { defineMethod } from '../../../core'
+import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
+
+export const STRUCTURED_AGENT_SESSION_CARD_STATE_METHODS = [
+  defineMethod({
+    name: 'agentSession.readCardStates',
+    permission: 'workspace',
+    params: ReadCardStatesParams,
+    handler: async (params, ctx): Promise<AgentSessionReadCardStatesResult> => {
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId, true)
+      if (!host.deps.store.getConversation(params.sessionId)) {
+        return { ok: false, error: 'session_not_found' }
+      }
+      const rows = await host.deps.store.cardStates().read(params.sessionId)
+      return {
+        ok: true,
+        states: rows.map(({ surfaceId, base, dataModel }) => ({ surfaceId, base, dataModel }))
+      }
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.writeCardState',
+    permission: 'workspace',
+    params: WriteCardStateParams,
+    handler: async (params, ctx) => {
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      if (!host.deps.store.getConversation(params.sessionId)) {
+        return { ok: false as const, error: 'session_not_found' as const }
+      }
+      const saved = await host.deps.store.cardStates().write(params)
+      return { ok: true as const, saved }
+    }
+  })
+]
