@@ -4,10 +4,10 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useAppStore } from '@/store/index'
 import {
   getRuntimeGitBranchDiff,
-  getRuntimeGitCommitDiff,
-  getRuntimeGitDiff
+  getRuntimeGitCommitDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-client-context'
+import { getRuntimeWorktreeFileDiff } from '@/runtime/runtime-worktree-file-diff'
 import type {
   DiffContent,
   InFlightContentRead,
@@ -165,7 +165,7 @@ export function useEditorPanelDiffContentLoader({
                         },
                         readOptions
                       )
-                    : getRuntimeGitDiff(
+                    : getRuntimeWorktreeFileDiff(
                         {
                           target: fileTarget,
                           worktreeId: file.worktreeId,

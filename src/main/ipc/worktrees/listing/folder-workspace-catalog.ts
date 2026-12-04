@@ -28,6 +28,7 @@ import {
   getFolderWorkspaceRootId,
   mergeFolderWorkspace
 } from '../folder-workspace-model'
+import { isPerforceCopyRowForRepo } from '../../../../shared/worktree/perforce-copy-worktree'
 
 // During WSL moves, project repairs stay in memory to avoid mutating the source store.
 function folderMetaWriter(
@@ -57,7 +58,11 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
   const allMeta = store.getAllWorktreeMeta()
   const ids: string[] = [rootId]
   for (const worktreeId in allMeta) {
-    if (worktreeId.startsWith(instancePrefix) && Object.hasOwn(allMeta, worktreeId)) {
+    if (
+      (worktreeId.startsWith(instancePrefix) ||
+        isPerforceCopyRowForRepo(repo, worktreeId, allMeta[worktreeId])) &&
+      Object.hasOwn(allMeta, worktreeId)
+    ) {
       ids.push(worktreeId)
     }
   }

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
+import { isPerforceCopyWorktreeIdForRepo } from '../../../../shared/worktree/perforce-copy-worktree'
 import { findExtraFolderWorkspaceIds } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
@@ -52,7 +53,11 @@ const isUpgradeCandidate = isFolderRepoGitUpgradeCandidate
 
 // The repo write would refuse upgrades hiding extra folder workspaces; skip without logging an error.
 function hasExtraFolderWorkspaces(store: Store, repo: Repo): boolean {
-  return findExtraFolderWorkspaceIds(repo, store.getAllWorktreeMeta()).length > 0
+  const metaById = store.getAllWorktreeMeta()
+  return (
+    findExtraFolderWorkspaceIds(repo, metaById).length > 0 ||
+    Object.keys(metaById).some((key) => isPerforceCopyWorktreeIdForRepo(repo, key))
+  )
 }
 
 /** Identity of the `.git` entry, or null when there is none. */

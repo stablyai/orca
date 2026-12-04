@@ -216,7 +216,8 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/runtime/files/watch/windows-file-watch.win32.test.ts',
   'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
-  'src/main/external-editors/external-editor-launch.win32.test.ts'
+  'src/main/external-editors/external-editor-launch.win32.test.ts',
+  'src/shared/perforce/workspace-copy/workspace-copy-remove-lock.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [

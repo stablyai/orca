@@ -3,6 +3,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import { createSenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerPerforceHandlers } from '../perforce'
 import {
   createFilesystemHandlerContext,
   type FilesystemHandlerContext
@@ -190,6 +191,7 @@ export function registerFilesystemHandlers(
   })
 
   registerLazyFilesystemSecondaryHandlers(context)
+  registerPerforceHandlers(store, commitMessageAgentEnv)
 
   clearChannels(LOCAL_LOG_TAIL_CHANNELS)
   registerLazyIpcHandleGroup(LOCAL_LOG_TAIL_CHANNELS, async (ipc) => {

@@ -20,15 +20,22 @@ import {
   Shapes,
   Sparkles,
   SquareTerminal,
-  Wrench
+  Wrench,
+  createLucideIcon
 } from 'lucide-react-native'
 import { useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import type { MobileRenderableRepoIcon } from '../../host-screen/host-screen-reply-schema'
+import { PERFORCE_MARK_PATH } from '../../../../src/shared/repository/appearance/perforce-repo-icon'
 import { softMarkColors } from '../../../../src/shared/repository/appearance/repo-badge-color'
 import { monogramFontScale } from '../../../../src/shared/repository/appearance/repo-monogram'
 import { radii } from '../../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
+
+// Why no fill here: lucide passes `color` only as stroke, so the render gives this mark `fill={color}`.
+const PerforceMark = createLucideIcon('Perforce', [
+  ['path', { d: PERFORCE_MARK_PATH, stroke: 'none', key: 'mark' }]
+])
 
 // Match desktop repo-icon picker’s lucide glyphs so mobile project headers retain chosen icons.
 const REPO_LUCIDE_ICONS: Record<string, LucideIcon> = {
@@ -51,7 +58,8 @@ const REPO_LUCIDE_ICONS: Record<string, LucideIcon> = {
   Rocket,
   Shapes,
   Sparkles,
-  Wrench
+  Wrench,
+  Perforce: PerforceMark
 }
 
 type Props = {
@@ -110,7 +118,12 @@ export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props)
   const Icon = (repoIcon?.type === 'lucide' && REPO_LUCIDE_ICONS[repoIcon.name]) || Folder
   return (
     <View style={styles.glyph}>
-      <Icon size={size} color={color} strokeWidth={2} />
+      <Icon
+        size={size}
+        color={color}
+        strokeWidth={2}
+        {...(Icon === PerforceMark ? { fill: color } : {})}
+      />
     </View>
   )
 }

@@ -30,6 +30,7 @@ import { HOST_RUNTIME_CAPABILITIES } from './host-runtime-capabilities'
 import { MOBILE_RUNTIME_CAPABILITIES } from './mobile-runtime-capabilities'
 import { ORCAD_RUNTIME_CAPABILITIES } from './orcad-runtime-capabilities'
 import { ORCHESTRATION_RUNTIME_CAPABILITIES } from '../../orchestration/orchestration-runtime-capabilities'
+import { PERFORCE_RUNTIME_CAPABILITIES } from '../../perforce/perforce-runtime-capability'
 import { PREFLIGHT_RUNTIME_CAPABILITIES } from './preflight-runtime-capabilities'
 import {
   SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
@@ -107,6 +108,7 @@ export const RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     ...TASK_SOURCE_RUNTIME_CAPABILITIES,
     ...AI_VAULT_RUNTIME_CAPABILITIES,
     ...BOT_RUNTIME_CAPABILITIES,
+    ...PERFORCE_RUNTIME_CAPABILITIES,
     MCP_SERVERS_RUNTIME_CAPABILITY
   ] as const)()
 

@@ -38,6 +38,7 @@ async function disableActivityBarPlugin(
 export type ActivityBarPositionMenuProps = {
   currentPosition: ActivityBarPosition
   onChangePosition: (pos: ActivityBarPosition) => void
+  onDetectPerforce?: () => void
   pluginKey?: string | null
   itemId?: string | null
   items: ActivityBarItem[]
@@ -49,6 +50,7 @@ export type ActivityBarPositionMenuProps = {
 export function ActivityBarPositionMenu({
   currentPosition,
   onChangePosition,
+  onDetectPerforce,
   pluginKey,
   itemId,
   items,
@@ -182,6 +184,14 @@ export function ActivityBarPositionMenu({
           {t('auto.components.right.sidebar.index.70893f017b', 'Side')}
         </ContextMenuRadioItem>
       </ContextMenuRadioGroup>
+      {onDetectPerforce && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={onDetectPerforce}>
+            {t('auto.components.right.sidebar.index.detectPerforce', 'Detect Perforce workspace')}
+          </ContextMenuItem>
+        </>
+      )}
     </ContextMenuContent>
   )
 }
