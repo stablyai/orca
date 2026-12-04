@@ -40,7 +40,7 @@ export function rearmKeptClaudeSubmission(
   })
 }
 
-/** Re-arm pre-open handed-over pending submissions before releasing a reattached kept agent's replay. */
+/** Re-arm pre-open handed-over recoverable submissions before releasing a reattached kept agent's replay. */
 export async function rearmKeptClaudeSubmissions(
   sessionId: string,
   session: ClaudeSession,
@@ -51,7 +51,10 @@ export async function rearmKeptClaudeSubmissions(
   }
   const { submissions } = await reads.input({ kind: 'recoverable-submissions' })
   for (const entry of submissions) {
-    if (isQueuedAgentJournalSubmission(entry) || entry.dispatchState !== 'pending') {
+    const recoverable =
+      entry.dispatchState === 'pending' ||
+      (entry.dispatchState === 'unknown' && entry.recovered !== true)
+    if (isQueuedAgentJournalSubmission(entry) || !recoverable) {
       continue
     }
     const body = await reads.submissionBody(entry.clientMessageId).catch(() => null)
@@ -64,7 +67,7 @@ export const awaitKeptClaudeReplaySettled =
   (sessions: ReadonlyMap<string, ClaudeSession>) =>
   async (sessionId: string, signal?: AbortSignal): Promise<void> => {
     const session = sessions.get(sessionId)
-    if (session) {
+    if (session && !session.connection.closed) {
       await keptClaudeAgentRelay(session.connection)?.replaySettled?.(signal)
     }
   }

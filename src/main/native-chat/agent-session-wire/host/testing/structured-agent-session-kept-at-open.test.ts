@@ -15,6 +15,11 @@ import {
 import { installProviderRelayRoute } from '../../../../provider-relay/provider-relay-route'
 import { noteProviderRelayRunPlacement } from '../../../../provider-relay/provider-relay-run-placements'
 import { registerPooledProviderRelayChat } from '../../../../provider-relay/provider-relay-pooled-chats'
+import { settleRelayedReplay } from '../../../../provider-relay/relayed-provider-replay-settle'
+import {
+  reconcileKeptReplaySubmissions,
+  StructuredAgentSessionKeptReplayReconciles
+} from '../../acquisition/structured-agent-session-kept-replay-reconcile'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { HOST_TEST_SESSION } from './structured-agent-session-host-test-data.test-fixture'
@@ -526,4 +531,109 @@ it('cancels pending kept-replay reconciliation cleanly on teardown without racin
   // Must resolve promptly without hanging on awaitKeptReplaySettled or racing DB close.
   await ctx.cleanup()
   expect(replaySignal?.aborted).toBe(true)
+})
+
+it('does not write pending-unknown when a starting child lacks readiness or never reaches ready', async () => {
+  const reconciles = new StructuredAgentSessionKeptReplayReconciles()
+  const awaitKeptReplaySettled = vi.fn(async () => {})
+  const journalWrite = vi.fn(async () => ({ value: { value: [] } }))
+  const trackAttach = vi.fn(<T>(task: Promise<T>) => task)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reconcileKeptReplaySubmissions reads only phase, fence, generation, and close on child.
+  const child = {
+    phase: 'starting' as const,
+    fence: 2,
+    generation: 'gen-1',
+    close: undefined
+  } as unknown as Parameters<typeof reconcileKeptReplaySubmissions>[2]
+  const session = {
+    child,
+    journal: {
+      isClosed: false,
+      openingCursor: () => ({ epoch: 'e', sequence: 1 }),
+      write: journalWrite
+    }
+  }
+  const makeContext = (readiness: () => { wait: () => Promise<'ready' | 'ended'> } | null) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reconcileKeptReplaySubmissions reads only these context fields.
+    ({
+      sessions: new Map([[SESSION, session]]),
+      runtimeState: {
+        keptReplayReconciles: reconciles,
+        startupAttempts: { readiness }
+      },
+      deps: {
+        adapter: { awaitKeptReplaySettled, heldSends: () => new Set<string>() },
+        journalDatabase: { isClosed: false },
+        logger: { warn: vi.fn() }
+      },
+      serialize: async (_id: string, task: () => Promise<void>) => task(),
+      tasks: { trackAttach }
+    }) as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reconcileKeptReplaySubmissions calls only drained().
+  const eventSink = { drained: async () => ({ ok: true }) } as never
+
+  // Case 1: starting child whose readiness attempt already expired/cleared (readiness === null).
+  reconcileKeptReplaySubmissions(
+    makeContext(() => null),
+    SESSION,
+    child,
+    eventSink
+  )
+  expect(trackAttach).not.toHaveBeenCalled()
+  expect(awaitKeptReplaySettled).not.toHaveBeenCalled()
+  expect(journalWrite).not.toHaveBeenCalled()
+
+  // Case 2: readiness resolves ready while child.phase is still starting under serialize.
+  reconcileKeptReplaySubmissions(
+    makeContext(() => ({ wait: async () => 'ready' as const })),
+    SESSION,
+    child,
+    eventSink
+  )
+  expect(trackAttach).toHaveBeenCalledTimes(1)
+  await trackAttach.mock.results[0]!.value
+  expect(journalWrite).not.toHaveBeenCalled()
+})
+
+it('short-circuits settleRelayedReplay without spinning when the relay child exited or was handed off', async () => {
+  const exitedSettle = vi.fn(async () => {})
+  await settleRelayedReplay(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleRelayedReplay reads only exited, handedOff, replayAcked, and settle.
+    {
+      exited: { code: 0, signal: null },
+      handedOff: false,
+      replayAcked: () => false,
+      settle: exitedSettle
+    } as never
+  )
+  expect(exitedSettle).not.toHaveBeenCalled()
+
+  const handedOffSettle = vi.fn(async () => {})
+  await settleRelayedReplay(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleRelayedReplay reads only exited, handedOff, replayAcked, and settle.
+    {
+      exited: null,
+      handedOff: true,
+      replayAcked: () => false,
+      settle: handedOffSettle
+    } as never
+  )
+  expect(handedOffSettle).not.toHaveBeenCalled()
+
+  let exited: { code: number; signal: null } | null = null
+  const midLoopSettle = vi.fn(async () => {
+    exited = { code: 0, signal: null }
+  })
+  await settleRelayedReplay(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleRelayedReplay reads only exited, handedOff, replayAcked, and settle.
+    {
+      get exited() {
+        return exited
+      },
+      handedOff: false,
+      replayAcked: () => false,
+      settle: midLoopSettle
+    } as never
+  )
+  expect(midLoopSettle).toHaveBeenCalledTimes(1)
 })

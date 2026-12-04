@@ -14,23 +14,25 @@ export async function settleRelayedReplay(
   child: RelayedProviderChild,
   signal?: AbortSignal
 ): Promise<void> {
-  if (waitSpent.has(child) || signal?.aborted) {
+  const stopped = (): boolean =>
+    signal?.aborted === true || child.exited !== null || child.handedOff
+  if (waitSpent.has(child) || stopped()) {
     return
   }
   // The replay reaches the reader in slices: ack each part handed on until all of it is acked.
   const until = Date.now() + REPLAY_SETTLE_WAIT_MS
-  while (!signal?.aborted && !child.replayAcked() && Date.now() < until) {
+  while (!stopped() && !child.replayAcked() && Date.now() < until) {
     const left = until - Date.now()
     await sharedPromiseSettlementWaiters(child.settle(true, left).catch(() => undefined))
       .wait({ timeoutMs: left, ...(signal ? { signal } : {}) })
       .catch(() => undefined)
-    if (!signal?.aborted && !child.replayAcked() && Date.now() < until) {
+    if (!stopped() && !child.replayAcked() && Date.now() < until) {
       await (signal
         ? delayUnlessAborted(REPLAY_SETTLE_RETRY_MS, signal)
         : new Promise((resolve) => setTimeout(resolve, REPLAY_SETTLE_RETRY_MS)))
     }
   }
-  if (!signal?.aborted && !child.replayAcked()) {
+  if (!stopped() && !child.replayAcked()) {
     waitSpent.add(child)
   }
 }

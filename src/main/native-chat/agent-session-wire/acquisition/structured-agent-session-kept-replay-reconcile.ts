@@ -64,6 +64,10 @@ export function reconcileKeptReplaySubmissions(
     child.phase === 'starting'
       ? context.runtimeState.startupAttempts.readiness(sessionId, child)
       : null
+  if (child.phase === 'starting' && !readiness) {
+    finish()
+    return
+  }
   const task = (async () => {
     try {
       if (readiness) {
@@ -85,7 +89,13 @@ export function reconcileKeptReplaySubmissions(
           return
         }
         const session = context.sessions.get(sessionId)
-        if (!session || session.child !== child || child.close || session.journal.isClosed) {
+        if (
+          !session ||
+          session.child !== child ||
+          child.phase !== 'ready' ||
+          child.close ||
+          session.journal.isClosed
+        ) {
           return
         }
         const held = context.deps.adapter.heldSends?.(sessionId) ?? new Set<string>()

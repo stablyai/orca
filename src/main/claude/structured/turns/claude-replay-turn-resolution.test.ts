@@ -1,10 +1,14 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import { waitForReplay } from '../dispatch/claude-structured-dispatch-waiters'
 import { claudeHeldSends } from './claude-command-lifecycle'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { rearmKeptClaudeSubmission } from '../../relay/claude-kept-submissions'
+import {
+  awaitKeptClaudeReplaySettled,
+  rearmKeptClaudeSubmission,
+  rearmKeptClaudeSubmissions
+} from '../../relay/claude-kept-submissions'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
 
@@ -145,4 +149,75 @@ it('settles a re-armed pre-open submission on replayed result.user_message_uuids
     }
   ])
   expect(session.retiredDispatchWaiters).toHaveLength(0)
+})
+
+it('re-arms unrecovered unknown handed-over submissions and skips closed connections on replay settle', async () => {
+  const session = freshClaudeSession()
+  const chatId = 'chat-reattach-unknown'
+  const unrecoveredId = 'pre-open-unknown'
+  const expectedUuid = claudePromptUuidForSubmission(
+    chatId,
+    agentJournalSubmissionKey(unrecoveredId)
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rearmKeptClaudeSubmissions calls only reads.input({ kind: 'recoverable-submissions' }) and reads.submissionBody().
+  const reads = {
+    input: async () => ({
+      submissions: [
+        {
+          clientMessageId: unrecoveredId,
+          dispatchState: 'unknown',
+          handoverRecorded: true,
+          handedOverAt: 1_000,
+          submittedAt: 1_000
+        },
+        {
+          clientMessageId: 'already-recovered',
+          dispatchState: 'unknown',
+          recovered: true,
+          handoverRecorded: true,
+          handedOverAt: 1_000,
+          submittedAt: 1_000
+        },
+        {
+          clientMessageId: 'queued-unhanded',
+          dispatchState: 'pending',
+          handoverRecorded: true,
+          submittedAt: 1_000
+        }
+      ]
+    }),
+    submissionBody: async () => ({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'ambiguous stdin write' }]
+    })
+  } as unknown as Parameters<typeof rearmKeptClaudeSubmissions>[2]
+  await rearmKeptClaudeSubmissions(chatId, session, reads)
+  expect(session.retiredDispatchWaiters.map((w) => w.clientMessageId)).toEqual([unrecoveredId])
+  const settled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'text', text: 'ambiguous stdin write' }] },
+      parent_tool_use_id: null,
+      session_id: SESSION,
+      uuid: expectedUuid
+    },
+    (outcome) => settled.push(outcome)
+  )
+  expect(settled).toEqual([
+    {
+      clientMessageId: unrecoveredId,
+      providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: expectedUuid }
+    }
+  ])
+
+  const replaySettled = vi.fn(async () => {})
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: awaitKeptClaudeReplaySettled reads only connection.closed and connection.kept.replaySettled.
+  const closedSession = {
+    connection: { closed: true, kept: { replaySettled } }
+  } as unknown as ClaudeSession
+  await awaitKeptClaudeReplaySettled(new Map([[chatId, closedSession]]))(chatId)
+  expect(replaySettled).not.toHaveBeenCalled()
 })
