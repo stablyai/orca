@@ -64,7 +64,7 @@ export type CreateWebRuntimeSessionBrowserTabArgs = {
   focusOnCreate?: boolean
   /** Wait until a renderer-backed host can publish the new page in its session snapshot. */
   waitForRegistration?: boolean
-  waitForInitialNavigation?: boolean
+  initialNavigationSignal?: AbortSignal
   selectWorktree?: boolean
   stagedTitle?: string
   stagedFocusAddressBar?: boolean

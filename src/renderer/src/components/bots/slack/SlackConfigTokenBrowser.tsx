@@ -34,25 +34,31 @@ export function SlackConfigTokenBrowser({
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useBotComputerLabel(bot.hostId)
-  const launch = useRef(0)
+  const launch = useRef<AbortController | null>(null)
   useEffect(
     () => () => {
-      launch.current++
+      launch.current?.abort()
     },
     []
   )
 
   const openRegular = (): void => {
-    launch.current++
+    launch.current?.abort()
     onOpenRegular()
   }
-  const openHere = async (): Promise<void> => {
+  const beginOrcaLaunch = (): AbortSignal => {
     onOpeningInOrca()
-    const request = ++launch.current
+    launch.current?.abort()
+    const request = new AbortController()
+    launch.current = request
+    return request.signal
+  }
+  const openHere = async (): Promise<void> => {
+    const request = beginOrcaLaunch()
     try {
       // A paired-only desktop may have no local project. This workspace always uses its local profile.
       const { openWorkspaceBrowserTab } = await loadWorkspaceBrowser()
-      if (request !== launch.current) {
+      if (request.aborted) {
         return
       }
       const pageId = await openWorkspaceBrowserTab({
@@ -62,7 +68,7 @@ export function SlackConfigTokenBrowser({
       })
       const state = useAppStore.getState()
       if (
-        request === launch.current &&
+        !request.aborted &&
         pageId &&
         revealFloatingWorkspacePanel(state, {
           openForWindow: state.openFloatingWorkspaceForWindow
@@ -71,25 +77,24 @@ export function SlackConfigTokenBrowser({
         onOpenedInOrca(pageId)
       }
     } catch (error) {
-      if (request === launch.current) {
+      if (!request.aborted) {
         showBrowserOpenFailure(error)
       }
     }
   }
   const openOnHost = (): void => {
-    onOpeningInOrca()
-    const request = ++launch.current
+    const request = beginOrcaLaunch()
     openBotHostPageOrSay(bot.hostId, SLACK_APPS_URL, {
       bot,
       local: 'system',
       linkContext: {
         linkIntent: null,
-        isCurrentRequest: () => request === launch.current,
+        isCurrentRequest: () => !request.aborted,
         foreground: true,
-        waitForInitialNavigation: true
+        initialNavigationSignal: request
       },
       onBrowserOpenComplete: ({ pageId }) => {
-        if (request === launch.current && pageId) {
+        if (!request.aborted && pageId) {
           onOpenedInOrca()
         }
       }
@@ -102,14 +107,13 @@ export function SlackConfigTokenBrowser({
       label: regular,
       description: t('bots.slack.token.regularSignIn', 'Slack sign-in in your regular browser.'),
       Icon: Globe,
-      select: openRegular,
-      isDefault: true
+      destination: 'regular'
     },
     {
       label: t('bots.slack.token.localOrcaBrowser', 'Orca browser on this computer'),
       description: t('bots.slack.token.localOrcaSignIn', 'Slack sign-in in Orca on this computer.'),
       Icon: Monitor,
-      select: () => void openHere()
+      destination: 'local'
     }
   ]
   if (host) {
@@ -119,7 +123,7 @@ export function SlackConfigTokenBrowser({
         host
       }),
       Icon: Server,
-      select: openOnHost
+      destination: 'paired'
     })
   }
   return (
@@ -153,14 +157,25 @@ export function SlackConfigTokenBrowser({
         surface="security"
         className="w-[min(28.875rem,calc(100vw-5.125rem))]"
       >
-        {choices.map(({ label, description, Icon, select, isDefault }) => (
-          <DropdownMenuItem key={label} onSelect={select}>
+        {choices.map(({ label, description, Icon, destination }) => (
+          <DropdownMenuItem
+            key={destination}
+            onSelect={() => {
+              if (destination === 'regular') {
+                openRegular()
+              } else if (destination === 'local') {
+                void openHere()
+              } else {
+                openOnHost()
+              }
+            }}
+          >
             <Icon />
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               <span className="block font-medium">{label}</span>
               <span className="block text-xs text-muted-foreground">{description}</span>
             </span>
-            {isDefault && (
+            {destination === 'regular' && (
               <span className="text-2xs text-muted-foreground">
                 {t('bots.slack.token.defaultBrowser', 'Default')}
               </span>

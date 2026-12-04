@@ -22,7 +22,9 @@ import type { BrowserLinkSelectionSubscriber } from './browser-link-reveal'
 import {
   isHttpLinkBackgroundOpen,
   openLocalHttpLinkTab,
-  prepareRemoteHttpLinkTab
+  prepareRemoteHttpLinkTab,
+  resolveHttpLinkBrowserPlacement,
+  showWorkspaceTabs
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
@@ -38,14 +40,10 @@ function settleHttpLinkBrowserOpen(
   background: boolean,
   onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
 ): void {
-  if (onComplete) {
-    void opening
-      .then((pageId) => onComplete({ pageId: pageId ?? null, background }))
-      .catch(showBrowserOpenFailure)
-      .finally(reveal.dispose)
-    return
-  }
-  void opening.catch(showBrowserOpenFailure).finally(reveal.dispose)
+  void opening
+    .then((pageId) => onComplete?.({ pageId: pageId ?? null, background }))
+    .catch(showBrowserOpenFailure)
+    .finally(reveal.dispose)
 }
 
 export type HttpLinkSourceOwner =
@@ -215,8 +213,13 @@ function executeHttpLink(
       (!effectiveSourceOwner && remoteRuntimeActive))
   ) {
     if (workspaceHttpLinkBrowserOpener && state) {
-      const background = !opts.linkContext?.foreground && isHttpLinkBackgroundOpen(state)
-      const fields = prepareRemoteHttpLinkTab(state, worktreeId, background)
+      const foreground = opts.linkContext?.foreground === true
+      const fields = foreground
+        ? resolveHttpLinkBrowserPlacement(state, worktreeId)
+        : prepareRemoteHttpLinkTab(state, worktreeId)
+      if (foreground) {
+        showWorkspaceTabs(state, worktreeId)
+      }
       const reveal = captureBrowserLinkReveal(
         () => storeAccessor?.() ?? state,
         storeSubscriber,
@@ -237,7 +240,12 @@ function executeHttpLink(
             ? { expectedSshConnectionId: effectiveSourceOwner.connectionId }
             : {})
       })
-      settleHttpLinkBrowserOpen(opening, reveal, background, opts.onBrowserOpenComplete)
+      settleHttpLinkBrowserOpen(
+        opening,
+        reveal,
+        !foreground && isHttpLinkBackgroundOpen(state),
+        opts.onBrowserOpenComplete
+      )
       return 'orca-browser'
     }
     return 'none'
@@ -286,16 +294,15 @@ function executeHttpLink(
   }
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
-  if (!localhostRoute) {
+  if (localhostRoute) {
+    void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
+      if (opts.linkContext?.isCurrentRequest?.() !== false) {
+        void openSystemHttpLink(labeledUrl)
+      }
+    })
+  } else {
     openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
-    return 'system-browser'
   }
-  void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
-    if (opts.linkContext?.isCurrentRequest?.() === false) {
-      return
-    }
-    void openSystemHttpLink(labeledUrl)
-  })
   return 'system-browser'
 }
 

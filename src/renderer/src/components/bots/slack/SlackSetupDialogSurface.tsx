@@ -121,22 +121,24 @@ export function SlackSetupDialogSurface({
       botName={bot.name}
       waiting
     >
-      <OrcaCloudSignInGate
-        hostId={bot.hostId}
-        title={title}
-        reason={orcaCloudSignInReason('slack')}
-        onCancel={close}
-      >
-        <Flow
-          bot={bot}
-          teamId={teamId}
+      {tokenPageOpen ? null : (
+        <OrcaCloudSignInGate
+          hostId={bot.hostId}
           title={title}
-          onClose={close}
-          aside={aside}
-          tokenBrowser={tokenBrowser}
-          forgetTokenDraft={() => setTokenDraft(undefined)}
-        />
-      </OrcaCloudSignInGate>
+          reason={orcaCloudSignInReason('slack')}
+          onCancel={close}
+        >
+          <Flow
+            bot={bot}
+            teamId={teamId}
+            title={title}
+            onClose={close}
+            aside={aside}
+            tokenBrowser={tokenBrowser}
+            forgetTokenDraft={() => setTokenDraft(undefined)}
+          />
+        </OrcaCloudSignInGate>
+      )}
     </ConnectorSetupDialog>
   )
 }

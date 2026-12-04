@@ -9,23 +9,39 @@ import type {
 } from './web-runtime-browser-creation-context'
 
 export function assertCurrentNavigationRequest(args: CreateWebRuntimeSessionBrowserTabArgs): void {
-  if (args.waitForInitialNavigation && args.isCurrentRequest?.() === false) {
+  if (args.initialNavigationSignal?.aborted) {
     throw new StagedWebRuntimeBrowserTabCancelledError()
   }
 }
 
 export async function finishCreatedBrowserNavigation(
   args: CreateWebRuntimeSessionBrowserTabArgs,
-  navigation: ReturnType<typeof navigateCreatedWebRuntimeBrowserTab>
+  context: WebRuntimeBrowserCreationContext,
+  browserPageId: string,
+  stagedPageId: string | undefined
 ): Promise<void> {
-  const failure = await navigation
+  const signal = args.initialNavigationSignal
+  if (!signal) {
+    return
+  }
   assertCurrentNavigationRequest(args)
-  // A lost response leaves the navigation in flight on the host. The tab is still usable.
-  if (
-    failure &&
-    !(failure.error instanceof RuntimeRpcCallError && failure.error.code === 'runtime_timeout')
-  ) {
-    throw failure.error
+  const navigation = navigateCreatedWebRuntimeBrowserTab(context, args, browserPageId, stagedPageId)
+  let onAbort: () => void = () => {}
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(new StagedWebRuntimeBrowserTabCancelledError())
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    await Promise.race([navigation, cancelled])
+    assertCurrentNavigationRequest(args)
+  } catch (error) {
+    assertCurrentNavigationRequest(args)
+    // A lost response can leave a usable tab. A reported navigation failure can be cleaned up.
+    if (!(error instanceof RuntimeRpcCallError && error.code === 'runtime_timeout')) {
+      throw error
+    }
+  } finally {
+    signal.removeEventListener('abort', onAbort)
   }
 }
 
@@ -35,7 +51,7 @@ export function navigateCreatedWebRuntimeBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs,
   browserPageId: string,
   stagedPageId: string | undefined
-): Promise<{ error: unknown } | undefined> | undefined {
+): Promise<unknown> {
   const goto = context
     .callEnvironment({
       method: 'browser.goto',
@@ -45,20 +61,17 @@ export function navigateCreatedWebRuntimeBrowserTab(
         url: args.url
       },
       // Allow the host's 30-second navigation deadline plus time for the reply.
-      timeoutMs: args.waitForInitialNavigation ? 45_000 : 15_000
+      timeoutMs: args.initialNavigationSignal ? 45_000 : 15_000
     })
     .then((response) => unwrapRuntimeRpcResult(response))
   const initialOpen = pendingInitialOpen.followRemoteBrowserInitialOpenGoto(stagedPageId, goto)
-  if (args.waitForInitialNavigation) {
-    return initialOpen.then(
-      () => undefined,
-      (error: unknown) => ({ error })
-    )
+  if (!args.initialNavigationSignal) {
+    void initialOpen.catch((error) => {
+      console.warn(
+        '[web-runtime-session] created browser tab navigation failed:',
+        browserCreateErrorForLog(args.failureLogMode, error)
+      )
+    })
   }
-  void initialOpen.catch((error) => {
-    console.warn(
-      '[web-runtime-session] created browser tab navigation failed:',
-      browserCreateErrorForLog(args.failureLogMode, error)
-    )
-  })
+  return initialOpen
 }

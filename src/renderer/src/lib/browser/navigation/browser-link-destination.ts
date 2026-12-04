@@ -54,8 +54,8 @@ export type BrowserLinkOpenContext = {
   canReveal?: () => boolean
   /** An explicit browser choice presents the tab even when ordinary links open in background. */
   foreground?: boolean
-  /** The source stays available until a newly created remote tab accepts its initial navigation. */
-  waitForInitialNavigation?: boolean
+  /** Wait for the initial remote navigation while the caller still owns the open. */
+  initialNavigationSignal?: AbortSignal
 }
 
 /** Credential-bearing requests cannot use their redacted stored URL as an identity. */

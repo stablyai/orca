@@ -136,9 +136,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     )
     context.createdPageId = created.browserPageId
     assertCurrentNavigationRequest(args)
-    const navigation = navigateAfterCreate
-      ? navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
-      : undefined
+    if (navigateAfterCreate && !args.initialNavigationSignal) {
+      void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
+    }
     await pauseAfterE2eWebRuntimeBrowserCreate(created.browserPageId)
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
     // Accepted cancellation bound: until create answers, the unnamed host page can survive up to the RPC timeout, as in unreconciled cleanup.
@@ -155,8 +155,8 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       }
     }
     if (context.frameDrawn && placement.kind !== 'client') {
-      if (args.waitForInitialNavigation) {
-        await finishCreatedBrowserNavigation(args, navigation)
+      if (navigateAfterCreate && args.initialNavigationSignal) {
+        await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
       }
       completeWebRuntimeBrowserCreation(context)
       pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
@@ -227,8 +227,8 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (!materialized) {
       throw new Error('The created browser tab did not materialize in the client.')
     }
-    if (args.waitForInitialNavigation) {
-      await finishCreatedBrowserNavigation(args, navigation)
+    if (navigateAfterCreate && args.initialNavigationSignal) {
+      await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
     }
     // Materialization can see a host-owned row after staged X; recheck staged liveness after the wait or success skips required host cleanup.
     if (stagedClosedByUser()) {
