@@ -9,13 +9,15 @@ import {
 import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
+const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
   '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
-  () => ({ isAgentSessionProviderSwitchReleased: () => true })
+  () => ({ isAgentSessionProviderSwitchReleased: () => gate.released })
 )
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  gate.released = true
   await rig?.dispose()
   rig = undefined
 })
@@ -28,7 +30,7 @@ async function queueCodexPick(
   const current = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
-    hostDeps: { isProviderSwitchReleased: () => true, resolveSwitchAccountHome }
+    hostDeps: { isProviderSwitchReleased: () => gate.released, resolveSwitchAccountHome }
   })
   rig = current
   const running = await current.workingSend()
@@ -122,4 +124,23 @@ it('keeps a card picked for another agent out of Send all', () => {
   expect(queueBatchCompatibility([row(), row({ agent: 'codex' })], undefined, undefined)).toEqual({
     options: null
   })
+})
+
+it('sends a saved picked card now with its own options once switching is off, as before picks', async () => {
+  const { current, running, messageId } = await queueCodexPick(async () => {
+    throw new Error('not signed in')
+  })
+  await current.settleAccepted(running, 'running')
+  await eventually(async () =>
+    expect(await card(current, messageId)).toMatchObject({
+      holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+    })
+  )
+  const before = current.dispatch.mock.calls.length
+
+  gate.released = false
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('claude-opus-4-8')
+  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
 })

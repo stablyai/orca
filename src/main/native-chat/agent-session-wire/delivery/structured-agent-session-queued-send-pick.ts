@@ -111,13 +111,6 @@ export function queuedSendOptions(
       row.targetSelection.options
     )
   }
-  // Unreleased, a saved pick is ignored, and so are the options chosen for it.
-  if (
-    row.targetSelection &&
-    !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
-  ) {
-    return undefined
-  }
   return row.options &&
     !queuedCardOptionsSupersededByProviderSwitch(row.queuedAt, record?.providerSwitchedAt)
     ? row.options
