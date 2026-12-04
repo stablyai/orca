@@ -15,8 +15,8 @@ import { dispatchDictationControl } from '../../dictation/dictation-control-even
 import { subscribeDictationMeter } from '../../dictation/dictation-meter-store'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
 import {
-  pickSpeechVoice,
   speakText,
+  useReplySpeechVoice,
   useSpeechVoices,
   type SpeechPlayback
 } from './voice-call-speech-playback'
@@ -79,8 +79,9 @@ export function useBotVoiceCall({
 }): BotVoiceCall {
   const [phase, setPhase] = useState<BotVoiceCallPhase>('off')
   const [muted, setMuted] = useState(false)
-  const voiceSettings = useAppStore((store) => store.settings?.voice)
   const voices = useSpeechVoices()
+  // The same voice and speed as each reply's Read aloud.
+  const replyVoice = useReplySpeechVoice()
   const playbackRef = useRef<SpeechPlayback | null>(null)
   // The last user message before this turn's send; a newer one means the send landed.
   const sentAfterRef = useRef<string | null>(null)
@@ -180,12 +181,7 @@ export function useBotVoiceCall({
 
   const speak = useEffectEvent((reply: { key: string; text: string }) => {
     setPhase('speaking')
-    const playback = speakText(
-      reply.key,
-      reply.text,
-      pickSpeechVoice(voices, voiceSettings?.callReplyVoice, voiceSettings?.dictationLanguage),
-      voiceSettings?.callReplyRate ?? 1
-    )
+    const playback = speakText(reply.key, reply.text, replyVoice.voice, replyVoice.rate)
     playbackRef.current = playback
     void playback.done.then(() => {
       if (playbackRef.current === playback) {

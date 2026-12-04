@@ -24707,7 +24707,11 @@
           "automaticNamed": "Automatic ({{name}})",
           "automatic": "Automatic",
           "rate": "Speaking speed",
-          "rateShort": "How fast replies are read."
+          "rateShort": "How fast replies are read.",
+          "preview": "Preview voice",
+          "stopPreview": "Stop preview",
+          "previewText": "Hi! This is how I will read my replies to you.",
+          "getBetterVoices": "For a more natural voice, download a Premium or Enhanced one in System Settings > Accessibility > Spoken Content > System Voice > Manage Voices."
         }
       },
       "advanced": {
