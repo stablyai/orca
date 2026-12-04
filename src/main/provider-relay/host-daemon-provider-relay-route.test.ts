@@ -427,7 +427,8 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
 
     // Quit begins, then the daemon stream drops involuntarily before chat eviction runs.
     beginProviderRelayQuit()
-    const controlSocket = Reflect.get(client, 'controlSocket') as { destroy(): void } | null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test reads DaemonClient's private controlSocket to simulate an involuntary transport drop.
+    const { controlSocket } = client as unknown as { controlSocket: { destroy(): void } | null }
     expect(controlSocket).not.toBeNull()
     controlSocket!.destroy()
 
