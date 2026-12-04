@@ -2256,6 +2256,10 @@
       "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
       "hostUnsupported": "Artifact publishing is unavailable on {{host}}."
     },
+    "shareSkills": {
+      "hostReadFailed": "Couldn’t load skill publishing settings from {{host}}.",
+      "hostUnsupported": "Skill publishing is unavailable on {{host}}."
+    },
     "navigation": {
       "accounts": {
         "description": "Optional account switching and usage setup for Claude, Codex, Antigravity, OpenCode Go, MiniMax, and Grok."
@@ -24962,7 +24966,8 @@
       "hostScope": {
         "loadFailed": "Could not load settings for this host.",
         "updateHostToChange": "Update Orca on {{host}} to change this setting there.",
-        "updateFailed": "Couldn't update the setting on {{host}}."
+        "updateFailed": "Couldn't update the setting on {{host}}.",
+        "thisComputer": "This computer"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git username on {{host}}"
