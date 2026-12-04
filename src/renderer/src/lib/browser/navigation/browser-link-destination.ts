@@ -52,6 +52,8 @@ export type BrowserLinkOpenContext = {
   linkIntent: LinkOpenIntent | null
   isCurrentRequest?: () => boolean
   canReveal?: () => boolean
+  /** An explicit browser choice presents the tab even when ordinary links open in background. */
+  foreground?: boolean
   /** The source stays available until a newly created remote tab accepts its initial navigation. */
   waitForInitialNavigation?: boolean
 }

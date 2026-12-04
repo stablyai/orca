@@ -1,4 +1,4 @@
-import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
+import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 import { browserCreateErrorForLog } from './web-runtime-browser-create-failure-code'
@@ -20,7 +20,11 @@ export async function finishCreatedBrowserNavigation(
 ): Promise<void> {
   const failure = await navigation
   assertCurrentNavigationRequest(args)
-  if (failure) {
+  // A lost response leaves the navigation in flight on the host. The tab is still usable.
+  if (
+    failure &&
+    !(failure.error instanceof RuntimeRpcCallError && failure.error.code === 'runtime_timeout')
+  ) {
     throw failure.error
   }
 }
@@ -40,7 +44,8 @@ export function navigateCreatedWebRuntimeBrowserTab(
         page: browserPageId,
         url: args.url
       },
-      timeoutMs: 15_000
+      // Allow the host's 30-second navigation deadline plus time for the reply.
+      timeoutMs: args.waitForInitialNavigation ? 45_000 : 15_000
     })
     .then((response) => unwrapRuntimeRpcResult(response))
   const initialOpen = pendingInitialOpen.followRemoteBrowserInitialOpenGoto(stagedPageId, goto)

@@ -52,7 +52,7 @@ export function SlackConfigTokenForm({
     bot: BotRef
     draft?: string
     clearSavedDraft: () => void
-    stepAside: (token: string) => void
+    stepAside: (token: string, localPageId?: string) => void
   }
 }): React.JSX.Element {
   const t = useTranslate()
@@ -68,13 +68,12 @@ export function SlackConfigTokenForm({
   const [accessPasted, setAccessPasted] = useState(false)
   const trimmed = token.trim()
   // Set once Slack's page is opened from here: the token copied there fills the field on the way back.
-  const awaitingCopy = useRef(false)
-  const regularBrowserOpen = useRef(0)
+  const awaitingCopy = useRef<Promise<boolean> | null>(null)
   // Counts clipboard reads, so one still pending when a later one starts, a token is sent, or the
   // form closes, is dropped.
   const reads = useRef(0)
   const cancelClipboardRead = (): void => {
-    awaitingCopy.current = false
+    awaitingCopy.current = null
     reads.current++
   }
   const send = (value: string): void => {
@@ -102,30 +101,23 @@ export function SlackConfigTokenForm({
   }
 
   const openSlack = (): void => {
-    awaitingCopy.current =
+    awaitingCopy.current = Promise.resolve(
       openBotHostPageOrSay(hostId, SLACK_APPS_URL, { local: 'system' }) !== 'unrouted'
+    )
   }
   const openRegularBrowser = (): void => {
-    awaitingCopy.current = true
     reads.current++
-    const request = ++regularBrowserOpen.current
-    void openSystemHttpLinkReportingOutcome(SLACK_APPS_URL).then((opened) => {
-      if (!opened && request === regularBrowserOpen.current) {
-        awaitingCopy.current = false
-        reads.current++
-      }
-    })
+    awaitingCopy.current = openSystemHttpLinkReportingOutcome(SLACK_APPS_URL)
   }
   const browserButton = browser && !compact && !isPairedWebClientWindow() && (
     <SlackConfigTokenBrowser
       bot={browser.bot}
       onOpenRegular={openRegularBrowser}
       onOpeningInOrca={() => {
-        awaitingCopy.current = false
-        regularBrowserOpen.current++
+        awaitingCopy.current = null
         reads.current++
       }}
-      onOpenedInOrca={() => browser.stepAside(currentToken.current)}
+      onOpenedInOrca={(localPageId) => browser.stepAside(currentToken.current, localPageId)}
     />
   )
 
@@ -137,16 +129,19 @@ export function SlackConfigTokenForm({
   )
   useEffect(() => {
     const onFocus = (): void => {
-      if (!awaitingCopy.current) {
+      const opening = awaitingCopy.current
+      if (!opening) {
         return
       }
       // One read per opening of Slack's page, whatever it finds.
-      awaitingCopy.current = false
+      awaitingCopy.current = null
       const read = ++reads.current
-      void window.api.ui
-        .readClipboardText()
+      void opening
+        .then((opened) =>
+          opened && read === reads.current ? window.api.ui.readClipboardText() : null
+        )
         .then((text) => {
-          if (read === reads.current) {
+          if (text !== null && read === reads.current) {
             take(text, false)
           }
         })

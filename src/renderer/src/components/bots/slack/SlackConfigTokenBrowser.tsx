@@ -30,7 +30,7 @@ export function SlackConfigTokenBrowser({
   bot: BotRef
   onOpenRegular: () => void
   onOpeningInOrca: () => void
-  onOpenedInOrca: () => void
+  onOpenedInOrca: (localPageId?: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useBotComputerLabel(bot.hostId)
@@ -68,7 +68,7 @@ export function SlackConfigTokenBrowser({
           openForWindow: state.openFloatingWorkspaceForWindow
         })
       ) {
-        onOpenedInOrca()
+        onOpenedInOrca(pageId)
       }
     } catch (error) {
       if (request === launch.current) {
@@ -85,6 +85,7 @@ export function SlackConfigTokenBrowser({
       linkContext: {
         linkIntent: null,
         isCurrentRequest: () => request === launch.current,
+        foreground: true,
         waitForInitialNavigation: true
       },
       onBrowserOpenComplete: ({ pageId }) => {

@@ -215,7 +215,8 @@ function executeHttpLink(
       (!effectiveSourceOwner && remoteRuntimeActive))
   ) {
     if (workspaceHttpLinkBrowserOpener && state) {
-      const fields = prepareRemoteHttpLinkTab(state, worktreeId)
+      const background = !opts.linkContext?.foreground && isHttpLinkBackgroundOpen(state)
+      const fields = prepareRemoteHttpLinkTab(state, worktreeId, background)
       const reveal = captureBrowserLinkReveal(
         () => storeAccessor?.() ?? state,
         storeSubscriber,
@@ -236,12 +237,7 @@ function executeHttpLink(
             ? { expectedSshConnectionId: effectiveSourceOwner.connectionId }
             : {})
       })
-      settleHttpLinkBrowserOpen(
-        opening,
-        reveal,
-        opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
-        opts.onBrowserOpenComplete
-      )
+      settleHttpLinkBrowserOpen(opening, reveal, background, opts.onBrowserOpenComplete)
       return 'orca-browser'
     }
     return 'none'

@@ -219,7 +219,7 @@ export function useBotSlackSetup(
 
   // `resume`: after an outage, that workspace's state is read again, never a fresh pick or a stale link.
   const start = useCallback(
-    async (resume?: string, viaHandOff?: boolean, restoreTokenForm = false) => {
+    async (resume?: string, viaHandOff?: boolean) => {
       const mount = mounted.current
       setStep({ kind: 'checking' })
       const view = await refreshBotSlack(bot)
@@ -240,13 +240,13 @@ export function useBotSlackSetup(
       )
       if (mounted.current === mount) {
         setStep(
-          restoreTokenForm && (next.kind === 'pick' || next.kind === 'prepare')
+          returningToTokenForm && (next.kind === 'pick' || next.kind === 'prepare')
             ? { kind: 'token', reconnect: false, error: null }
             : next
         )
       }
     },
-    [bot, teamId]
+    [bot, teamId, returningToTokenForm]
   )
 
   const submitToken = useCallback(
@@ -318,9 +318,9 @@ export function useBotSlackSetup(
     const mount = mounted.current
     if (mount && !mount.started) {
       mount.started = true
-      void start(undefined, undefined, returningToTokenForm)
+      void start()
     }
-  }, [start, returningToTokenForm])
+  }, [start])
 
   const pasteToken = useCallback(
     (lapsed?: string, mine?: boolean) =>

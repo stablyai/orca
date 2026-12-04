@@ -2,6 +2,8 @@
 import { useEffect, useState, type ComponentType, type ComponentProps } from 'react'
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../orca-cloud-sign-in'
@@ -37,11 +39,28 @@ export function SlackSetupDialogSurface({
   onOpenChange
 }: SlackSetupDialogProps & { Flow: ComponentType<SlackSetupFlowProps> }): React.JSX.Element {
   const t = useTranslate()
-  const [tokenPageOpen, setTokenPageOpen] = useState(false)
+  const [tokenPage, setTokenPage] = useState<{
+    local?: { workspaceId: string; pageId: string }
+  } | null>(null)
   const [tokenDraft, setTokenDraft] = useState<string>()
+  const local = tokenPage?.local
+  const localPageFailed = useAppStore((state) =>
+    local
+      ? !state.browserPagesByWorkspace[local.workspaceId]?.some(
+          (page) => page.id === local.pageId && !page.loadError
+        )
+      : false
+  )
+  // A local tab is visible before it can report a network error. Return to the form if it fails.
+  useEffect(() => {
+    if (localPageFailed) {
+      setTokenPage(null)
+    }
+  }, [localPageFailed])
+  const tokenPageOpen = tokenPage !== null && !localPageFailed
   const changeOpen = (next: boolean): void => {
     if (!next) {
-      setTokenPageOpen(false)
+      setTokenPage(null)
       setTokenDraft(undefined)
     }
     onOpenChange(next)
@@ -68,9 +87,19 @@ export function SlackSetupDialogSurface({
         setTokenDraft('')
       }
     },
-    stepAside: (token: string) => {
+    stepAside: (token: string, localPageId?: string) => {
       setTokenDraft(token)
-      setTokenPageOpen(true)
+      const workspace = localPageId
+        ? useAppStore
+            .getState()
+            .browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.find(
+              (tab) => tab.activePageId === localPageId
+            )
+        : undefined
+      setTokenPage({
+        local:
+          workspace && localPageId ? { workspaceId: workspace.id, pageId: localPageId } : undefined
+      })
     }
   }
   return (
@@ -82,7 +111,7 @@ export function SlackSetupDialogSurface({
           ? {
               ...aside,
               away: true,
-              comeBack: () => setTokenPageOpen(false)
+              comeBack: () => setTokenPage(null)
             }
           : aside
       }
