@@ -3,8 +3,10 @@ import {
   notifyScope,
   records,
   reconcileRestoredImageChecks,
+  releaseNativeChatComposerSubmission,
   retireNativeChatComposerSubmissionsWhere,
-  scopeListeners
+  scopeListeners,
+  submissions
 } from './native-chat-composer-draft-memory'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
 import { deleteLoadingNativeChatComposerDraftsWhere } from './native-chat-composer-draft-load'
@@ -20,16 +22,20 @@ export function deleteNativeChatComposerDraftsWhere(
   deleteLoadingNativeChatComposerDraftsWhere(matches)
   retireNativeChatComposerSubmissionsWhere(matches)
   for (const scope of new Set([...records.keys(), ...scopeListeners.keys()])) {
-    const draft = records.get(scope)
-    if (matches(scope, draft)) {
-      releaseNativeChatStagedFiles(scope)
-      installNativeChatDraftRecord(scope)
-      reconcileRestoredImageChecks(scope, [])
-      notifyScope(scope)
-      if (draft) {
-        persistNativeChatComposerDraft(scope, 'immediate')
-      }
+    if (matches(scope, records.get(scope))) {
+      removeDraftScope(scope)
     }
+  }
+}
+
+function removeDraftScope(scope: string): void {
+  const draft = records.get(scope)
+  releaseNativeChatStagedFiles(scope)
+  installNativeChatDraftRecord(scope)
+  reconcileRestoredImageChecks(scope, [])
+  notifyScope(scope)
+  if (draft) {
+    persistNativeChatComposerDraft(scope, 'immediate')
   }
 }
 
@@ -39,9 +45,16 @@ import {
   nativeChatDraftScopeTabId
 } from './native-chat-draft-scope'
 
+/** Touches only this scope, so deleting one chat never walks every loaded draft. */
 export function deleteNativeChatComposerDraft(scopeKey: string): void {
-  scopeKey = currentDraftScope(scopeKey)
-  deleteNativeChatComposerDraftsWhere((key) => key === scopeKey)
+  const scope = currentDraftScope(scopeKey)
+  deleteLoadingNativeChatComposerDraftsWhere((key) => key === scope)
+  for (const submission of submissions.get(scope) ?? []) {
+    releaseNativeChatComposerSubmission(scope, submission)
+  }
+  if (records.has(scope) || scopeListeners.has(scope)) {
+    removeDraftScope(scope)
+  }
 }
 
 /** Delete closed-tab pane drafts; conversation-scoped drafts outlive their tabs. */

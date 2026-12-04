@@ -22,6 +22,8 @@ import {
   hydrateNativeChatComposerDrafts,
   resetNativeChatComposerDraftLoadForTests
 } from '../../../drafts/native-chat-composer-draft-load'
+import { resetNativeChatComposerDraftChannelForTests } from '../../../drafts/native-chat-composer-draft-broadcast'
+import { deleteNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-removal'
 
 const { released } = vi.hoisted(() => ({ released: vi.fn(() => true) }))
 
@@ -56,8 +58,16 @@ afterEach(() => {
   released.mockReturnValue(true)
   clearDraftMemoryForTests()
   resetNativeChatComposerDraftPersistenceForTests()
+  resetNativeChatComposerDraftChannelForTests()
+  localStorage.clear()
   setNativeChatComposerDraftStorageForTests(null)
 })
+
+/** A fresh window whose saved drafts have not loaded yet. */
+function beforeLoad(): void {
+  clearDraftMemoryForTests()
+  resetNativeChatComposerDraftLoadForTests()
+}
 
 async function pickCodex() {
   const hook = renderHook(() => useNativeChatHarnessSwitch(args))
@@ -275,4 +285,70 @@ it('drops a pick for the running agent even while a launch holds sends', async (
     expect(await hook.result.current?.switchTo('claude')).toBe(true)
   })
   expect(readNativeChatComposerDraft(scope).targetSelection).toEqual({ agent: 'claude' })
+})
+
+it("keeps this window's newer unsaved pick over an older pick another window saved", async () => {
+  installNativeChatComposerDraftBroadcast()
+  disk.refuseWrites = true
+  ;(await pickCodex()).unmount()
+  disk.refuseWrites = false
+  const later = structuredAgentSessionDraftScopeKey('later')
+  await disk.write(later, { text: 'Later chat', images: [], savedAt: Date.now() })
+  const other = new BroadcastChannel('orca-native-chat-composer-drafts')
+  other.postMessage({ scopeKey: scope, pick: { agent: 'grok' } })
+  // Delivered in order: once the later chat's save lands, the older pick was already handled.
+  other.postMessage({ scopeKey: later })
+  other.close()
+  await vi.waitFor(() => expect(readNativeChatComposerDraft(later).text).toBe('Later chat'))
+  expect(readNativeChatComposerDraft(scope).targetSelection).toMatchObject(CODEX)
+})
+
+it('keeps the saved pick when an early write is replayed from the unload journal', async () => {
+  const savedAt = Date.now()
+  await disk.write(scope, { text: '', images: [], savedAt, targetSelection: CODEX })
+  localStorage.setItem(
+    'orca:nativeChatComposerDraftJournal:v1',
+    JSON.stringify([
+      {
+        scopeKey: scope,
+        draft: { text: 'Typed early', images: [], savedAt: savedAt + 10 },
+        at: savedAt + 10,
+        run: 'an-earlier-run',
+        keepsSavedPick: true
+      }
+    ])
+  )
+  beforeLoad()
+  await hydrateNativeChatComposerDrafts()
+  expect(readNativeChatComposerDraft(scope)).toMatchObject({
+    text: 'Typed early',
+    targetSelection: CODEX
+  })
+})
+
+it('keeps a chat deleted while saved drafts load deleted', async () => {
+  await disk.write(scope, {
+    text: 'Saved',
+    images: [],
+    savedAt: Date.now(),
+    targetSelection: CODEX
+  })
+  beforeLoad()
+  let release = () => {}
+  const loaded = new Promise<void>((resolve) => (release = resolve))
+  setNativeChatComposerDraftStorageForTests({
+    ...disk,
+    loadAll: () => {
+      const snapshot = new Map(disk.drafts)
+      return loaded.then(() => snapshot)
+    }
+  })
+  const hydrating = hydrateNativeChatComposerDrafts()
+  updateNativeChatComposerDraft(scope, { text: 'Typed early' }, 'immediate')
+  deleteNativeChatComposerDraft(scope)
+  release()
+  await hydrating
+  await nativeChatComposerDraftWritesSettled()
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+  expect(disk.drafts.has(scope)).toBe(false)
 })

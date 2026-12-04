@@ -1,4 +1,5 @@
 import type { NativeChatComposerTargetSelection } from './native-chat-composer-draft-storage'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   installNativeChatDraftRecord,
   notifyScope,
@@ -35,4 +36,21 @@ export function adoptSavedNativeChatComposerPick(
   installNativeChatDraftRecord(scopeKey, { ...rest, ...(pick ? { targetSelection: pick } : {}) })
   notifyScope(scopeKey)
   return true
+}
+
+/** The pick each scope last held in storage, so a newer local pick is never replaced by an older one. */
+export const savedPicks = new Map<string, NativeChatComposerTargetSelection>()
+
+export function rememberSavedPick(
+  scopeKey: string,
+  pick: NativeChatComposerTargetSelection | undefined
+): void {
+  if (!isAgentSessionProviderSwitchReleased()) {
+    return
+  }
+  if (pick) {
+    savedPicks.set(scopeKey, pick)
+  } else {
+    savedPicks.delete(scopeKey)
+  }
 }
