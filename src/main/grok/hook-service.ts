@@ -141,7 +141,6 @@ export class GrokHookService {
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        failureKind: snapshot.failureKind,
         detail: 'Could not parse Grok hook config'
       }
     }
@@ -169,10 +168,7 @@ export class GrokHookService {
     writeManagedScript(scriptPath, getGrokManagedScript())
     mkdirSync(dirname(configPath), { recursive: true })
     if (readGrokHookConfigRawSync(configPath) !== snapshot.raw) {
-      return {
-        ...notInstalledStatus(configPath, 'Grok hook config changed during installation'),
-        failureKind: 'race'
-      }
+      return notInstalledStatus(configPath, 'Grok hook config changed during installation')
     }
     const ownsWindowsHook = process.platform === 'win32'
     try {

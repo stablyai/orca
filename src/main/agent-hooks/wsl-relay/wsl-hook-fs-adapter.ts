@@ -12,7 +12,6 @@ import {
   WSL_HOOK_FS_METHODS,
   type WslFsResult
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { isAgentHookConsentGranted } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 import { trackWslGuestHookWriter } from './wsl-guest-hook-writers'
@@ -23,7 +22,6 @@ export async function installWslGuestHooks(options: {
   codexHomePath: string | null
   distro: string
   installHooks: typeof installRemoteManagedAgentHooks
-  /** Read live: a decline can land while guest detection runs. */
   settings: () => ManagedHookDetectionSettings
   warn: (message: string) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
@@ -39,9 +37,8 @@ export async function installWslGuestHooks(options: {
         commands: buildManagedHookDetectionCommands(settings(), 'linux')
       })
     )
-    // Only agents the user agreed to; the guest's configs are theirs too.
     const current = settings()
-    agents = detected.agents.filter((agent) => isAgentHookConsentGranted(current, agent))
+    agents = detected.agents.filter((agent) => isAgentStatusHooksEnabledForAgent(current, agent))
     claudeVersion = detected.claudeVersion
   } catch (error) {
     warn(
@@ -73,7 +70,6 @@ export async function installWslGuestHooks(options: {
     }
   }
   // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.
-  // Re-read: a decline can land while the Codex install above runs.
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,

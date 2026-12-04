@@ -213,6 +213,11 @@ function baseWriteNoticeSentences(
       t('session.writeNotice.optionRejected', "The agent didn't accept this setting."),
     goalsUnsupported: () =>
       t('session.writeNotice.goalsUnsupported', "This agent doesn't support goals."),
+    goalsDisabled: () =>
+      t(
+        'session.writeNotice.goalsDisabled',
+        "Goals are turned off in this agent's config, so the goal wasn't changed."
+      ),
     agentRefused: () => t('session.writeNotice.agentRefused', 'The agent turned this down.'),
     ownerUnproven: () =>
       t(

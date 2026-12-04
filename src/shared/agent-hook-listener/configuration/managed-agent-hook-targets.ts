@@ -1,4 +1,4 @@
-import { AGENT_HOOK_TARGETS, type AgentHookTarget } from './agent-hook-types'
+import { AGENT_HOOK_TARGETS, isAgentHookTarget, type AgentHookTarget } from './agent-hook-types'
 import {
   getTuiAgentDetectCommands,
   TUI_AGENT_CONFIG
@@ -28,8 +28,4 @@ export function getManagedAgentHookTarget(
   return MANAGED_AGENT_HOOK_TARGETS.find((entry) => entry.agent === agent)
 }
 
-export function isManagedAgentHookTarget(value: unknown): value is AgentHookTarget {
-  return (
-    typeof value === 'string' && MANAGED_AGENT_HOOK_TARGETS.some((entry) => entry.agent === value)
-  )
-}
+export { isAgentHookTarget as isManagedAgentHookTarget }

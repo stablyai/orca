@@ -10,9 +10,8 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { createAgentHookConsentService } from './agent-hook-consent-service'
+import { applyAgentStatusHooksEnabled } from './managed-agent-hook-controls'
 import { getPosixManagedCommand } from '../../cursor/hook-script'
 import { removeWslGuestAgentHooks } from '../../../wsl-guest/commands/agent-hook-removal'
 import { buildCodexHookCommand } from '../../codex/hooks/definitions/codex-hook-command-form'
@@ -113,21 +112,12 @@ describe('removing Orca hooks', () => {
       updatedAt: 0,
       lastAuthenticatedAt: 0
     })
-    let settings: Partial<GlobalSettings> = {
-      agentHookConsent: { codex: 'granted' },
+    const settings = {
       codexManagedAccounts: [makeAccount('saved', savedHome), makeAccount('unowned', unownedHome)]
     }
-    const service = createAgentHookConsentService(
-      {
-        getSettings: () => settings,
-        updateSettings: (patch) => {
-          settings = { ...settings, ...patch }
-        }
-      },
-      { shouldHydrateShellPath: false }
-    )
-
-    await service.decide(['codex'], 'declined')
+    await applyAgentStatusHooksEnabled(false, settings, { keepSharedEntries: true })
+    expect(readFileSync(savedHooksPath, 'utf8')).toBe(original)
+    await applyAgentStatusHooksEnabled(false, settings)
 
     expect(JSON.parse(readFileSync(savedHooksPath, 'utf8'))).toEqual({
       hooks: { Stop: [userHook] }

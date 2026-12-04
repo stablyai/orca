@@ -133,14 +133,14 @@ export function MobileAgentListRows(props: {
             style={({ pressed }) => [styles.foldRow, pressed && homeListStyles.rowPressed]}
             onPress={() => toggle(idleKey)}
           >
+            <Text style={styles.foldLabel}>
+              {t('agents.list.idleCount', '{{count}} idle', { count: idleRows.length })}
+            </Text>
             {idleOpen ? (
               <ChevronDown size={15} color={colors.textMuted} />
             ) : (
               <ChevronRight size={15} color={colors.textMuted} />
             )}
-            <Text style={styles.foldLabel}>
-              {t('agents.list.idleCount', '{{count}} idle', { count: idleRows.length })}
-            </Text>
           </Pressable>
           {idleOpen ? renderRows(withWorkers(idleRows, 'idle>'), true) : null}
         </>
@@ -347,12 +347,12 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                       guardPress(() => props.onToggleWorkers(workersKey(row)))()
                     }}
                   >
+                    <Text style={styles.workersLabel}>{workersLabel}</Text>
                     {props.workersOpen ? (
                       <ChevronDown size={13} color={colors.textSecondary} />
                     ) : (
                       <ChevronRight size={13} color={colors.textSecondary} />
                     )}
-                    <Text style={styles.workersLabel}>{workersLabel}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -385,7 +385,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     minHeight: 44,
-    paddingLeft: HOME_ROW_TEXT_INSET - 4,
+    paddingLeft: HOME_ROW_TEXT_INSET,
     paddingRight: spacing.lg
   },
   foldLabel: { fontSize: 14, color: colors.textSecondary }

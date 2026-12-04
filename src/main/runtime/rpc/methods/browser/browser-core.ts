@@ -1,5 +1,6 @@
 import { BROWSER_EXTENSION_METHODS } from './browser-extension-rpc-methods'
 import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   BrowserTarget,
   ExpectUrlBrowserTarget
@@ -22,7 +23,6 @@ import {
   Select,
   SelectorPath,
   TabCurrent,
-  TabClose,
   TabList,
   TabShow,
   TabSwitch,
@@ -30,16 +30,13 @@ import {
   Wait
 } from '../../../../../shared/rpc-contract/browser/browser-params'
 import * as browserObservationParams from '../../../../../shared/rpc-contract/browser/browser-observation-params'
-import {
-  BrowserOpenUrlParams,
-  BrowserTabCreateParams
-} from '../../../../../shared/rpc-contract/browser/browser-tab-create-params'
 import { BROWSER_TEXT_METHODS } from './browser-text-rpc-methods'
 import { BROWSER_PAGE_LOAD_METHODS } from './browser-page-load-rpc-methods'
 import { BROWSER_PAGE_FIND_METHODS } from './browser-page-find-rpc-methods'
 import { BROWSER_PAGE_MENU_METHODS } from './browser-page-menu-rpc-methods'
 import { BROWSER_PROFILE_METHODS } from './browser-profile-rpc-methods'
 import { CertificateProceed } from '../../../../../shared/rpc-contract/browser/browser-core-params'
+import { BROWSER_TAB_LIFECYCLE_METHODS } from './browser-tab-lifecycle-rpc-methods'
 
 export const BROWSER_CORE_METHODS = [
   defineMethod({
@@ -58,7 +55,7 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.goto',
     permission: 'workspace',
     params: Goto,
-    handler: async (params, { runtime }) => runtime.browserGoto(params)
+    handler: async (params, ctx) => ctx.runtime.browserGoto(params, ctx)
   }),
   defineMethod({
     name: 'browser.certificate.proceed',
@@ -124,34 +121,13 @@ export const BROWSER_CORE_METHODS = [
     params: BrowserTarget,
     handler: async (params, { runtime }) => runtime.browserTabAnnotations(params)
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'browser.tabSwitch',
     permission: 'workspace',
     params: TabSwitch,
     handler: async (params, { runtime }) => runtime.browserTabSwitch(params)
   }),
-  defineMethod({
-    name: 'browser.tabCreate',
-    permission: 'workspace',
-    params: BrowserTabCreateParams,
-    handler: async (params, { runtime, pairedDeviceId, clientKind, signal }) =>
-      pairedDeviceId
-        ? runtime.browserTabCreate(params, { pairedDeviceId, clientKind, signal })
-        : runtime.browserTabCreate(params, { clientKind, signal })
-  }),
-  defineMethod({
-    name: 'browser.openUrl',
-    permission: 'workspace',
-    params: BrowserOpenUrlParams,
-    handler: async (params, { runtime, signal }) =>
-      runtime.browserOpenUrlOnClient(params, { signal })
-  }),
-  defineMethod({
-    name: 'browser.tabClose',
-    permission: 'workspace',
-    params: TabClose,
-    handler: async (params, { runtime }) => runtime.browserTabClose(params)
-  }),
+  ...BROWSER_TAB_LIFECYCLE_METHODS,
   ...BROWSER_PROFILE_METHODS,
   ...BROWSER_EXTENSION_METHODS,
   defineMethod({

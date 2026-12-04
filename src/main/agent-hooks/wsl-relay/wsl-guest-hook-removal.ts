@@ -1,6 +1,8 @@
 import { win32 } from 'node:path'
-import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { isAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  isAgentHookTarget,
+  type AgentHookTarget
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { WSL_AGENT_HOOK_REMOVAL_HELPER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'

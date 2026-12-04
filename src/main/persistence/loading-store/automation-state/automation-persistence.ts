@@ -56,7 +56,8 @@ import {
   advanceAutomationNextRun as advanceAutomationNextRunOperation,
   advanceAutomationNextRuns as advanceAutomationNextRunsOperation,
   disableAutomations as disableAutomationsOperation,
-  getLatestAutomationOccurrence as getLatestAutomationOccurrenceOperation
+  getLatestAutomationOccurrence as getLatestAutomationOccurrenceOperation,
+  getAutomationScheduleSpreadMs as getAutomationScheduleSpreadMsOperation
 } from '../../scheduling-automations/automation-schedule-operations'
 import {
   assertAutomationOwnerFence as assertAutomationOwnerFenceOperation,
@@ -229,7 +230,7 @@ export class AutomationPersistence {
       this[automationPersistenceContext].runtime.state,
       () => {
         markAutomationDefinitionDomain(this)
-        this[automationPersistenceContext].flushBarriers.flush()
+        this[automationPersistenceContext].flushBarriers.flushTracked()
       },
       id,
       this[automationPersistenceContext].runtime.storageAuthority,
@@ -242,7 +243,7 @@ export class AutomationPersistence {
       this[automationPersistenceContext].runtime.state,
       () => {
         markAutomationDefinitionDomain(this)
-        this[automationPersistenceContext].flushBarriers.flush()
+        this[automationPersistenceContext].flushBarriers.flushTracked()
       },
       ids,
       this[automationPersistenceContext].runtime.storageAuthority,
@@ -255,18 +256,20 @@ export class AutomationPersistence {
       this[automationPersistenceContext].runtime.state,
       () => {
         markAutomationDefinitionDomain(this)
-        this[automationPersistenceContext].flushBarriers.flush()
+        this[automationPersistenceContext].flushBarriers.flushTracked()
       },
       ids
     )
   }
 
   getLatestAutomationOccurrence(automation: Automation, now = Date.now()): number | null {
-    return getLatestAutomationOccurrenceOperation(
-      automation,
-      this[automationPersistenceContext].runtime.storageAuthority,
-      now
-    )
+    const { storageAuthority } = this[automationPersistenceContext].runtime
+    return getLatestAutomationOccurrenceOperation(automation, storageAuthority, now)
+  }
+
+  getAutomationScheduleSpreadMs(automation: Automation, occurrence: number): number {
+    const { storageAuthority } = this[automationPersistenceContext].runtime
+    return getAutomationScheduleSpreadMsOperation(automation, storageAuthority, occurrence)
   }
 }
 
@@ -279,7 +282,7 @@ export function getAutomationDefinitionOperations(
     storageAuthority: runtime.storageAuthority,
     flush: () => {
       markAutomationDefinitionDomain(owner)
-      flushBarriers.flush()
+      flushBarriers.flushTracked()
     },
     recordCreated: () => preferences.recordFeatureInteraction('automation-created'),
     recordAutomationRunsDelta: (delta, prev, next) =>
@@ -298,7 +301,7 @@ export function getAutomationRunOperations(owner: AutomationPersistence): Automa
     state: runtime.state,
     flush: () => {
       markAutomationDomains(owner)
-      flushBarriers.flush()
+      flushBarriers.flushTracked()
     },
     recordAutomationRunsDelta: (delta, prev, next) =>
       runtime.automationRunsChanges.recordDeltaOrReplace(delta, prev, next),

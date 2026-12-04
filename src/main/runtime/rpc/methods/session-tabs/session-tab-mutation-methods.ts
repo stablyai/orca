@@ -4,13 +4,13 @@ import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-sessi
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { MovedPanePlacement } from '../../../session-tabs/layout/headless-pane-move-to-new-tab'
-import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   assertProjectedSessionTabVisible,
   translateProjectedSessionTabMove
 } from './session-tab-browser-placement-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
-import { budgetMobileSessionTabsReply } from './session-tabs-mobile-sender-budget'
+import { stripAgentSenderAssociations } from './session-tabs-mobile-sender-budget'
 import {
   BotLinkActivateTab,
   MovePaneToNewTab,
@@ -20,14 +20,11 @@ import {
 } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 
 export const SESSION_TAB_MUTATION_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.activate',
     permission: 'workspace',
     params: BotLinkActivateTab,
-    handler: async (
-      params,
-      { runtime, requestId, clientKind, pairedDeviceId, clientCapabilities }
-    ) => {
+    handler: async (params, { runtime, clientKind, pairedDeviceId, clientCapabilities }) => {
       const botLinkTarget = params.botLinkTarget
       const inventory = await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
         includeAgentSenders: false
@@ -43,6 +40,8 @@ export const SESSION_TAB_MUTATION_METHODS = [
         assertProjectedSessionTabVisible(visible, tabId)
       }
       const result = await runtime.activateMobileSessionTab(params.worktree, tabId, params.leafId, {
+        // Mobile tab switching never consumes sender metadata; list and subscribe own sender sync.
+        ...(clientKind === 'mobile' ? { includeAgentSenders: false } : {}),
         ...(botLinkTarget
           ? {
               beforeActivate: (target: { sessionId?: string; worktreeId: string }) => {
@@ -75,10 +74,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
       const reply = result.startupCwdFallback
         ? { ...projected, startupCwdFallback: result.startupCwdFallback }
         : projected
-      return budgetMobileSessionTabsReply(reply, clientKind, requestId, clientCapabilities)
+      return clientKind === 'mobile' ? stripAgentSenderAssociations(reply) : reply
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.move',
     permission: 'workspace',
     params: MoveTab,
@@ -113,7 +112,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
       })
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.updatePaneLayout',
     permission: 'workspace',
     params: UpdatePaneLayout,
@@ -136,7 +135,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
       })
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.movePaneToNewTab',
     permission: 'workspace',
     params: MovePaneToNewTab,
@@ -167,7 +166,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
       )
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.setTabProps',
     permission: 'workspace',
     params: SetTabProps,

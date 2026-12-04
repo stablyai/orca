@@ -5,7 +5,7 @@ import { ensureWslPinnedRuntime } from './wsl-pinned-runtime'
 import { relayBundleCandidates } from './relay-bundle-paths'
 import { describeWslProcessFailure } from './wsl-process-failure'
 import { runWslProcess, type WslSpec } from './wsl-runner'
-import { buildWslExistingNodeSearch } from './wsl-existing-node-search'
+import { buildWslExistingRuntimeLaunch } from './wsl-existing-runtime-launch'
 
 async function runGuest(
   distro: string,
@@ -75,10 +75,9 @@ export async function runWslGuestNodeHelper(args: {
       {
         script: [
           'unset NODE_OPTIONS',
-          ...buildWslExistingNodeSearch(),
           'helper=$(wslpath -a -u "$1") || exit',
           'shift',
-          'exec "$n" "$helper" "$@"'
+          ...buildWslExistingRuntimeLaunch('"$helper" "$@"')
         ].join('\n'),
         args: [helper, ...args.helperArgs],
         loginPath: 'none'

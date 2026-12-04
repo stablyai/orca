@@ -9,6 +9,7 @@ import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { WSL_AGENT_HOOK_REMOVAL_HELPER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
 import type { WslSpec } from '../../wsl/execution/wsl-runner'
+import { applyAgentStatusHooksEnabled } from '../installation/managed-agent-hook-controls'
 import { removeRunningWslGuestHooks } from './wsl-guest-hook-removal'
 import { trackWslGuestHookWriter } from './wsl-guest-hook-writers'
 
@@ -31,6 +32,14 @@ vi.mock('../../wsl/execution/relay-bundle-paths', () => ({
 }))
 vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
   runCodexHookRemovalOnTrustWorker: boundary.remove
+}))
+vi.mock('../../codex/hooks/installation/codex-saved-account-hook-removal', () => ({
+  removeSavedHostCodexAccountHooks: async () => []
+}))
+vi.mock('../installation/managed-agent-hook-registry', () => ({
+  MANAGED_AGENT_HOOK_INSTALLERS: [],
+  MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: [],
+  MANAGED_AGENT_HOOK_REMOVERS: []
 }))
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')
@@ -100,7 +109,11 @@ describe('WSL Remove operation counts', () => {
       }
     })
 
-    expect(await removeRunningWslGuestHooks(['codex'], accounts)).toEqual(new Set(['codex']))
+    await applyAgentStatusHooksEnabled(
+      true,
+      { codexManagedAccounts: accounts, disabledTuiAgents: ['codex'] },
+      { agents: ['codex'], shouldHydrateShellPath: false }
+    )
     expect(classifications).toBe(size + 2)
     expect(boundary.wsl.mock.calls.map(([spec]) => spec.distro)).toEqual(running)
     expect(boundary.remove).toHaveBeenCalledTimes(size + 2 * count)
@@ -128,8 +141,16 @@ describe('WSL Remove operation counts', () => {
   it('finishes Remove while an unrelated writer stays suspended, and waits on that writer for its agent', async () => {
     const held = Promise.withResolvers<void>()
     const writer = trackWslGuestHookWriter('claude', () => held.promise)
-    const unrelated = removeRunningWslGuestHooks(['cursor'], [])
-    const conflicting = removeRunningWslGuestHooks(['claude'], [])
+    const unrelated = applyAgentStatusHooksEnabled(
+      true,
+      { disabledTuiAgents: ['cursor'] },
+      { agents: ['cursor'], shouldHydrateShellPath: false }
+    )
+    const conflicting = applyAgentStatusHooksEnabled(
+      true,
+      { disabledTuiAgents: ['claude'] },
+      { agents: ['claude'], shouldHydrateShellPath: false }
+    )
     const completed = vi.fn()
     void unrelated.then(completed)
     try {

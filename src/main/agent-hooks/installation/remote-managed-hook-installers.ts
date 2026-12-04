@@ -36,7 +36,7 @@ export type RemoteManagedHookInstallOptions = {
   claudeVersion?: string
   /** Cancellation stops the next installer; individual mutations remain atomic. */
   signal?: AbortSignal
-  /** Live per-agent check before each installer, so a decline mid-batch skips the rest. */
+  /** Live per-agent check before each installer, so a disable mid-batch skips the rest. */
   shouldContinue?: (agent: AgentHookTarget) => boolean
   trackWriter?: (
     agent: AgentHookTarget,

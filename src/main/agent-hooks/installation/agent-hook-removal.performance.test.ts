@@ -3,8 +3,7 @@ import { tmpdir } from 'node:os'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { createAgentHookConsentService } from './agent-hook-consent-service'
+import { applyAgentStatusHooksEnabled } from './managed-agent-hook-controls'
 import {
   getCodexTrustGrantLedgerPath,
   readCodexTrustGrantLedgerHome,
@@ -106,19 +105,6 @@ describe('Codex Remove ledger cost', () => {
         )
       })
     )
-    let settings: Partial<GlobalSettings> = {
-      codexManagedAccounts: savedAccounts,
-      agentHookConsent: { codex: 'granted' }
-    }
-    const service = createAgentHookConsentService(
-      {
-        getSettings: () => settings,
-        updateSettings: (updates) => {
-          settings = { ...settings, ...updates }
-        }
-      },
-      { shouldHydrateShellPath: false }
-    )
     const regrantedHome = savedAccounts[0].managedHomePath
     if (concurrentGrant === 'same home') {
       // Seed a current-format row before measuring an identical re-grant.
@@ -134,7 +120,11 @@ describe('Codex Remove ledger cost', () => {
         }
       }
     }
-    const result = await service.decide(['codex'], 'declined')
+    const result = await applyAgentStatusHooksEnabled(
+      true,
+      { codexManagedAccounts: savedAccounts, disabledTuiAgents: ['codex'] },
+      { agents: ['codex'], shouldHydrateShellPath: false }
+    )
     const parsedLedgers = parse.mock.calls.filter(
       ([raw]) => typeof raw === 'string' && raw.includes('ledger-count-fixture')
     )

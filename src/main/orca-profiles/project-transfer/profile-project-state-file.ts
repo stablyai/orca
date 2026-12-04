@@ -135,6 +135,8 @@ export function normalizeProfileProjectState(parsed: Partial<PersistedState>): P
     floatingTerminalEnabled: _floatingTerminalEnabled,
     // Same for the Mobile item: the loader keeps it shown for an existing profile without a choice.
     showMobileButton: _showMobileButton,
+    // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
+    experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
     ...settingsDefaults
   } = defaults.settings
   // Whole-root provenance: only a never-loaded secondary profile is new.

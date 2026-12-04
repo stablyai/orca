@@ -14,6 +14,7 @@ export const MAX_TOTAL_MAIN_CHUNKS = 32
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
 export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'daemon-entry',
+  'daemon-relay-entry',
   'session-scanner-service-entry',
   'wsl-transcript-fs-process-entry',
   'foreign-sqlite-reader-entry',

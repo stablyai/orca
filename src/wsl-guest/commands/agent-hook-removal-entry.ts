@@ -1,4 +1,4 @@
-import { isAgentHookTarget } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentHookTarget } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { removeWslGuestAgentHooks } from './agent-hook-removal'
 
 async function main(): Promise<void> {
