@@ -79,6 +79,7 @@ async function commandServer({ flags, client, cwd }: HandlerContext): Promise<Co
     id,
     agent,
     workspaceId,
+    cwd,
     ...(botToken ? { botToken } : {}),
     ...(callerSessionId ? { callerSessionId } : {})
   })
