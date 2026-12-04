@@ -14,13 +14,23 @@ import type {
   AgentSessionModPaneOperation,
   AgentSessionModPaneResult
 } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import type { ModPaneNode } from './mod-pane-tree-model'
+import type { ModPaneNode, ModPanePress } from './mod-pane-tree-model'
 
 export type ModPaneAct = (
   operation: AgentSessionModPaneOperation
 ) => Promise<AgentSessionModPaneResult>
 
 const FIELD_CHANGE_DELAY_MS = 300
+
+function sendModPaneInput(
+  field: { press: ModPanePress | null; paneId: string; act: ModPaneAct },
+  kind: 'change' | 'submit',
+  value: string
+): void {
+  if (field.press) {
+    void field.act({ action: 'input', ...field.press, paneId: field.paneId, kind, value })
+  }
+}
 
 export function ModPaneField({
   node,
@@ -34,7 +44,12 @@ export function ModPaneField({
   const t = useTranslate()
   const [draft, setDraft] = useState(node.value)
   const drawnValue = useRef(node.value)
-  const pendingChange = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Handles change with every draw: a change sent late goes with the newest one.
+  const latest = useRef({ press: node.press, paneId, act })
+  const pending = useRef<{ timer: ReturnType<typeof setTimeout>; value: string } | null>(null)
+  useEffect(() => {
+    latest.current = { press: node.press, paneId, act }
+  })
   // The person's typing stands until the agent draws another value.
   useEffect(() => {
     if (node.value !== drawnValue.current) {
@@ -42,34 +57,37 @@ export function ModPaneField({
       setDraft(node.value)
     }
   }, [node.value])
+  // A change still waiting when the field goes (another tab, the panel hidden) is sent, not lost.
   useEffect(
     () => () => {
-      if (pendingChange.current) {
-        clearTimeout(pendingChange.current)
+      const waiting = pending.current
+      pending.current = null
+      if (waiting) {
+        clearTimeout(waiting.timer)
+        sendModPaneInput(latest.current, 'change', waiting.value)
       }
     },
     []
   )
-  const press = node.press
-  const send = (kind: 'change' | 'submit', value: string): void => {
-    if (press) {
-      void act({ action: 'input', ...press, paneId, kind, value })
-    }
-  }
   const change = (value: string): void => {
     setDraft(value)
-    if (pendingChange.current) {
-      clearTimeout(pendingChange.current)
+    if (pending.current) {
+      clearTimeout(pending.current.timer)
     }
-    pendingChange.current = setTimeout(() => send('change', value), FIELD_CHANGE_DELAY_MS)
+    const timer = setTimeout(() => {
+      pending.current = null
+      sendModPaneInput(latest.current, 'change', value)
+    }, FIELD_CHANGE_DELAY_MS)
+    pending.current = { timer, value }
   }
   const submit = (): void => {
-    if (pendingChange.current) {
-      clearTimeout(pendingChange.current)
-      pendingChange.current = null
+    if (pending.current) {
+      clearTimeout(pending.current.timer)
+      pending.current = null
     }
-    send('submit', draft)
+    sendModPaneInput(latest.current, 'submit', draft)
   }
+  const press = node.press
   const onKeyDown = (event: React.KeyboardEvent): void => {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()

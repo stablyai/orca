@@ -9,7 +9,11 @@ import {
   isClaudeQueryClosed,
   type ClaudeControlSurface
 } from '../sdk-transport/claude-agent-sdk-control-requests'
-import type { ClaudeRawControlRequest } from '../sdk-transport/claude-ui-control-request'
+import type {
+  ClaudeRawControlRequest,
+  ClaudeUiRequest
+} from '../sdk-transport/claude-ui-control-request'
+import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import { isProviderRecord } from '../../provider-process/provider-json-record'
 import {
   CLAUDE_UI_SURFACE_CAPABILITY,
@@ -25,6 +29,8 @@ const ATTACH_VIEWPORT = { columns: 60, rows: 40, isFullscreen: true }
 // The elements the panel draws; the CLI sends an empty Box in place of one a surface leaves out.
 const DRAWS = ['Input', 'Select', 'Progress']
 const REQUEST_TIMEOUT_MS = 15_000
+const ROSTER_READ_ATTEMPTS = 3
+const ROSTER_READ_RETRY_MS = 1_000
 
 export type ClaudeModPaneConnection = Pick<ClaudeControlSurface, 'uiRequest'> & {
   readonly closed: boolean
@@ -84,6 +90,7 @@ function paneRequest(operation: AgentSessionModPaneOperation): ClaudeRawControlR
 /** One agent process's mod panes, drawn by Orca as Claude Code's desktop surface. */
 export class ClaudeModPaneSurface {
   private live = true
+  private readonly ending = new AbortController()
   private current: AgentSessionModPaneRoster = EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
 
   constructor(
@@ -108,31 +115,52 @@ export class ClaudeModPaneSurface {
       return
     }
     void this.connection.exited?.then(() => this.end())
-    const options = { timeoutMs: REQUEST_TIMEOUT_MS }
-    void send(
-      {
-        subtype: 'ui_attach',
-        surface: SURFACE,
-        client_id: CLIENT_ID,
-        viewport: ATTACH_VIEWPORT,
-        draws: DRAWS
-      },
-      options
-    )
-      // A pane opened before this attach pushes nothing.
-      .then(() => send({ subtype: 'ui_panes', client_id: CLIENT_ID }, options))
-      .then((answer) => {
-        const roster = readClaudeModPaneRoster(answer)
-        if (roster && this.live) {
-          this.publish(roster)
-        }
-      })
-      .catch((error: unknown) => {
+    const attach = {
+      subtype: 'ui_attach',
+      surface: SURFACE,
+      client_id: CLIENT_ID,
+      viewport: ATTACH_VIEWPORT,
+      draws: DRAWS
+    }
+    void send(attach, { timeoutMs: REQUEST_TIMEOUT_MS }).then(
+      () => this.readRoster(send),
+      (error: unknown) => {
         if (this.live) {
           console.warn('[claude-mod-panes] attach failed', agentSessionMcpFailureMessage(error))
           this.end()
         }
-      })
+      }
+    )
+  }
+
+  // A pane opened before the attach pushes nothing. A failed read leaves the surface attached, with
+  // the pushes it already took.
+  private async readRoster(send: ClaudeUiRequest): Promise<void> {
+    for (let attempt = 1; attempt <= ROSTER_READ_ATTEMPTS; attempt += 1) {
+      if (!this.live || this.connection.closed) {
+        return
+      }
+      try {
+        const answer = await send(
+          { subtype: 'ui_panes', client_id: CLIENT_ID },
+          { timeoutMs: REQUEST_TIMEOUT_MS }
+        )
+        const roster = readClaudeModPaneRoster(answer)
+        if (roster && this.live) {
+          this.publish(roster)
+        }
+        return
+      } catch (error) {
+        if (attempt === ROSTER_READ_ATTEMPTS) {
+          console.warn(
+            '[claude-mod-panes] roster read failed',
+            agentSessionMcpFailureMessage(error)
+          )
+          return
+        }
+        await delayUnlessAborted(ROSTER_READ_RETRY_MS * attempt, this.ending.signal)
+      }
+    }
   }
 
   /** True for a roster push this surface took, which no other reader should act on. */
@@ -180,6 +208,7 @@ export class ClaudeModPaneSurface {
       return
     }
     this.live = false
+    this.ending.abort()
     this.current = EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
     this.hub.ended(this)
   }

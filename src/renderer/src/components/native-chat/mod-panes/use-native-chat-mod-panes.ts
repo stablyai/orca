@@ -10,7 +10,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
+import { openNativeChatModPaneStream } from './native-chat-mod-pane-stream'
 
 export type NativeChatModPanes = {
   roster: AgentSessionModPaneRoster
@@ -24,15 +24,6 @@ export type NativeChatModPanes = {
   focusRequest: string | null
   /** The chat is on screen in the focused group, where a pane may take the keyboard. */
   active: boolean
-}
-
-function isModPaneEvent(value: unknown): value is AgentSessionModPaneEvent {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'type' in value &&
-    (value.type === 'roster' || value.type === 'invalidate')
-  )
 }
 
 /** The chat agent's mod panes (Claude Code's `$.ui.open`), read while the chat is on screen; a
@@ -82,12 +73,9 @@ export function useNativeChatModPanes({
     if (!reads || scope === null || sessionId === null) {
       return
     }
-    let stopped = false
-    let unsubscribe = (): void => {}
-    const onEvent = (event: unknown): void => {
-      if (stopped || !isModPaneEvent(event)) {
-        return
-      }
+    // The first roster of each stream redraws the panes already held: the host replays no redraws.
+    const onOpened = (): void => setRevisions((current) => ({ ...current, all: current.all + 1 }))
+    const onEvent = (event: AgentSessionModPaneEvent): void => {
       if (event.type === 'invalidate') {
         const paneIds = event.paneIds
         setRevisions((current) =>
@@ -111,29 +99,7 @@ export function useNativeChatModPanes({
       }
       setRead({ scope, roster: next })
     }
-    void subscribeRuntimeRpc(
-      host,
-      'agentSession.subscribeModPanes',
-      { sessionId },
-      {
-        onEvent,
-        onError: (error) => console.warn('[mod-panes] subscription failed', error),
-        onClose: () => {}
-      }
-    ).then(
-      (subscription) => {
-        if (stopped) {
-          subscription.unsubscribe()
-        } else {
-          unsubscribe = subscription.unsubscribe
-        }
-      },
-      (error: unknown) => console.warn('[mod-panes] subscription failed', error)
-    )
-    return () => {
-      stopped = true
-      unsubscribe()
-    }
+    return openNativeChatModPaneStream(host, sessionId, { onEvent, onOpened })
   }, [host, reads, scope, sessionId])
 
   const act = useCallback(

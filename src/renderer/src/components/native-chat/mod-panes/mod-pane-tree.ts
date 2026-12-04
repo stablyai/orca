@@ -57,6 +57,12 @@ export function modPaneLinkHref(value: unknown): string | null {
   return protocol === 'https:' || protocol === 'http:' ? value : null
 }
 
+/** What a pane's Markdown keeps of an address: an http(s) link, and no file, relative or image
+ *  address the chat's own replies may use. */
+export function modPaneMarkdownUrlTransform(value: string, key: string): string {
+  return key === 'href' ? (modPaneLinkHref(value) ?? '') : ''
+}
+
 function base64(bytes: Uint8Array): string {
   let binary = ''
   for (let start = 0; start < bytes.length; start += 0x8000) {
@@ -133,13 +139,14 @@ function readChildren(
 ): ModPaneNode[] {
   const keyed = new Set<string>()
   return children.flatMap((child, index) => {
-    const node = readNode(child, depth, budget, `${parentId}.${index}`)
-    const id = node?.key == null ? null : `${parentId}/${node.key}`
-    if (!node || id === null || keyed.has(id)) {
-      return node ? [node] : []
+    // Decided before the children are read, so a keyed row's own fields keep theirs when it moves.
+    const key = text(readWireNode(child)?.props.key)
+    const keyedId = key === null ? null : `${parentId}/${key}`
+    const id = keyedId === null || keyed.has(keyedId) ? `${parentId}.${index}` : keyedId
+    if (keyedId !== null) {
+      keyed.add(keyedId)
     }
-    keyed.add(id)
-    return [{ ...node, id }]
+    return readNode(child, depth, budget, id) ?? []
   })
 }
 
@@ -292,7 +299,9 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
   }
 }
 
-/** What the panel draws for a pane's wire tree; null when nothing in it can be drawn. */
+/** What the panel draws for a pane's wire tree; null when nothing in it can be drawn. A keyed
+ *  root takes its key, so another field drawn at the root starts afresh. */
 export function readModPaneTree(tree: unknown): ModPaneNode | null {
-  return readNode(tree, 0, { nodes: MAX_NODES }, '0')
+  const key = text(readWireNode(tree)?.props.key)
+  return readNode(tree, 0, { nodes: MAX_NODES }, key === null ? '0' : `0/${key}`)
 }

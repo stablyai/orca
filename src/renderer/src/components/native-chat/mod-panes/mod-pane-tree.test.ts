@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readModPaneTree } from './mod-pane-tree'
+import { modPaneMarkdownUrlTransform, readModPaneTree } from './mod-pane-tree'
 
 describe('readModPaneTree', () => {
   it('keeps only what the panel can draw safely from a plugin-authored tree', () => {
@@ -62,5 +62,13 @@ describe('readModPaneTree', () => {
         { id: '0.6', kind: 'markdown', key: null, text: '<b>hi</b>', dim: false }
       ]
     })
+    // A pane's Markdown keeps only http(s) links: no file, relative, script or image address.
+    expect(modPaneMarkdownUrlTransform('https://example.com/a', 'href')).toBe(
+      'https://example.com/a'
+    )
+    expect(modPaneMarkdownUrlTransform('file:///tmp/pane-note.txt', 'href')).toBe('')
+    expect(modPaneMarkdownUrlTransform('notes/pane-note.md', 'href')).toBe('')
+    expect(modPaneMarkdownUrlTransform('javascript:alert(1)', 'href')).toBe('')
+    expect(modPaneMarkdownUrlTransform('https://example.com/pixel.png', 'src')).toBe('')
   })
 })

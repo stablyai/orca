@@ -2,11 +2,11 @@ import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import type { ModPaneInline, ModPaneNode } from './mod-pane-tree-model'
+import { modPaneMarkdownUrlTransform } from './mod-pane-tree'
 import {
   BORDER_TONES,
   SURFACE_TONES,
@@ -33,11 +33,8 @@ function ModPaneLink({
       className="text-(--chat-link) underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={(event) => {
         event.preventDefault()
-        if (onLinkClick) {
-          onLinkClick(event, href)
-        } else {
-          openHttpLink(href)
-        }
+        // The chat's own link handler: Orca's browser or the system one, as the person chose.
+        onLinkClick?.(event, href)
       }}
     >
       {children}
@@ -148,6 +145,8 @@ function ModPaneNodeView({
           content={node.text}
           variant="document"
           renderImages={false}
+          // Plugin text: http(s) links only, never a file the chat's own replies may open.
+          urlTransform={modPaneMarkdownUrlTransform}
           renderCodeBlock={NativeChatCodeBlock}
           className={cn('min-w-0 text-sm', node.dim && 'text-chat-foreground-faint')}
         />
@@ -222,5 +221,5 @@ export function NativeChatModPaneTree({
   paneId: string
   act: ModPaneAct
 }): React.JSX.Element {
-  return <ModPaneNodeView node={tree} paneId={paneId} act={act} />
+  return <ModPaneNodeView key={tree.id} node={tree} paneId={paneId} act={act} />
 }

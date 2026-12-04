@@ -83,7 +83,13 @@ function NativeChatModPaneBody({
   const columns = cells?.columns
   // Height alone redraws nothing, as on Claude Code's own surfaces; each draw still sends it.
   const rows = useRef(1)
-  rows.current = cells?.rows ?? rows.current
+  const measuredRows = cells?.rows
+  // Before the draw below, which reads it in the same commit.
+  useEffect(() => {
+    if (measuredRows !== undefined) {
+      rows.current = measuredRows
+    }
+  }, [measuredRows])
   useEffect(() => {
     if (columns === undefined) {
       return
