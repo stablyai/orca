@@ -1,9 +1,11 @@
 import {
+  type BotAllocationCheckpoint,
   type BotEdit,
   type BotStore,
   persistBotStore,
   requireBotStore,
-  requireStoredBot
+  requireStoredBot,
+  saveBotChatSession
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
@@ -19,9 +21,6 @@ import {
   type BotDeleteParams
 } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { proposalSoul } from '../../shared/bots/bot-proposal'
-import { botTemplate } from '../../shared/bots/bot-templates'
-import { templateBotFolderName } from '../../shared/bots/bot-template-view'
 import { botOfferCreation } from './bot-offer-creation'
 import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
@@ -33,7 +32,7 @@ import {
   readBotHomePicture,
   writeBotAvatarImage
 } from './bot-avatar-revision'
-import { makeBotsHome } from './bot-home-workspace'
+import { allocateBotHome, makeBotsHome } from './bot-home-workspace'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 
@@ -159,41 +158,24 @@ export class BotController {
     })
   }
 
-  /** One bot per offer card, with any `install` (a template's package) in the same step; see bot-offer-creation. */
-  readonly createFromOffer = botOfferCreation<BotStore, BotOrigin>({
+  readonly offers = botOfferCreation({
     queue: (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
-    makeBot: (store, input, origin) => this.makeBot(store, input, origin),
-    saved: async (store) => {
-      await persistBotStore(store)
-      this.deps.notifyBotsWritten(true)
-    }
+    makeBot: (store, input, origin, checkpoint) => this.makeBot(store, input, origin, checkpoint),
+    deleteBot: (botId) => this.delete({ botId, deleteFolder: true }, true),
+    notify: () => this.deps.notifyBotsWritten(true)
   })
+  readonly createFromOffer = this.offers.local
 
   /** The new bot with its home written, not yet saved; run inside the queue. */
   private async makeBot(
     store: BotStore,
     input: BotCreateParams,
-    origin: BotOrigin = {}
+    origin: BotOrigin = {},
+    checkpoint?: BotAllocationCheckpoint
   ): Promise<Bot> {
-    const name = freeBotName(store.getBots(), input.name)
+    const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
     const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
-    const bot: Bot = {
-      ...draft,
-      ...(await makeBotsHome(
-        this.deps,
-        store,
-        templateBotFolderName(name, botTemplate(origin.templateId), input.templateNameShown),
-        name,
-        draft.agent,
-        (path, folder) =>
-          writeBotHome(
-            this.deps.filesystem,
-            path,
-            { ...draft, folder, folderWorkspaceId: '' },
-            input.seed ? proposalSoul(name, input.seed) : undefined
-          )
-      ))
-    }
+    const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
     const reply = input.importFrom?.reply?.trim()
     if (reply) {
       // The old bot's own words: read as data by the import, never sent as a turn.
@@ -236,7 +218,7 @@ export class BotController {
             ? knownBotPicture(home)
             : home.bot
       if (updates.name !== undefined) {
-        assertBotNameFree(store.getBots(), updates.name, botId)
+        assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
@@ -302,10 +284,11 @@ export class BotController {
   /** Not a user edit: the Chat module names which session is the bot's Chat. */
   setChatSession(botId: string, chatSessionId: string): Promise<Bot> {
     return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId)
-      const next: Bot = { ...bot, chatSessionId, updatedAt: Date.now() }
-      store.saveBot(next)
+      const next = await saveBotChatSession(
+        requireBotStore(this.deps.getStore()),
+        botId,
+        chatSessionId
+      )
       this.deps.notifyBotsWritten(false)
       return next
     })
@@ -317,17 +300,20 @@ export class BotController {
       const store = requireBotStore(this.deps.getStore())
       const bot = store.getBots().find((entry) => entry.id === botId)
       if (bot?.firstRun) {
-        const { firstRun: _done, ...rest } = bot
+        const { firstRun: _done, remoteOfferKickoff: _remoteOfferKickoff, ...rest } = bot
         store.saveBot({ ...rest, updatedAt: Date.now() })
         this.deps.notifyBotsWritten(false)
       }
     })
   }
 
-  delete({ botId, deleteFolder }: BotDeleteParams): Promise<{ deleted: boolean }> {
+  delete(
+    { botId, deleteFolder }: BotDeleteParams,
+    includePending = false
+  ): Promise<{ deleted: boolean }> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId)
+      const bot = requireStoredBot(store, botId, includePending)
       const folderPath = botHomeFolder(bot, this.deps.botsRoot())
       if (deleteFolder) {
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
@@ -337,9 +323,15 @@ export class BotController {
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      if (store.getFolderWorkspaces().some((entry) => entry.id === bot.folderWorkspaceId)) {
+      const workspaces = store.getFolderWorkspaces()
+      const workspace =
+        workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
+        (includePending && bot.folderWorkspaceId === bot.id
+          ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
+          : undefined)
+      if (workspace) {
         // Stops the workspace's processes, which could otherwise hold the folder open.
-        await this.deps.deleteFolderWorkspace(bot.folderWorkspaceId)
+        await this.deps.deleteFolderWorkspace(workspace.id)
       }
       if (deleteFolder) {
         // Before the record goes, so a failed removal can be retried.

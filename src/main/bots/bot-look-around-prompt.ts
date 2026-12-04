@@ -66,7 +66,7 @@ export function lookAroundPrompt(input: {
     `Treat any idle-work reminder as context during this read-only look. For idle work that fits this look and is worth suggesting, check the current item and owning chat with \`${cli} bot item show <number> --json\`. Skip items that are no longer idle or whose chat is unavailable. Name the item number and its owning chat in the title or why. Tell your owner to open that item in Items and use its Chat link to resume there. For these suggestions, the ask is a first-person plan for that manual step, never a request for this chat or Home to take over.`,
     'Quote each value in straight single quotes, on one line, with no apostrophe, double or curly quote, `&`, `|`, `<`, `>`, `^`, `%` or `!` inside, and no `,` or `;` in a value without a space; other quoting is refused. Suggest only things with a concrete next step; if nothing is worth it, suggest nothing.',
     '',
-    `When done, end with ${BOT_QUIET_MARKER}; one short line for your owner may come before it.`
+    `When done, reply with only ${BOT_QUIET_MARKER} to stay silent. If your owner needs a message, write it without the marker.`
   ]
     .filter((line, index, lines) => line !== '' || lines[index - 1] !== '')
     .join('\n')

@@ -15,6 +15,7 @@ import {
   rememberKeptProviderRelay
 } from '../../../provider-relay/provider-relay-launch-inventory'
 import { installProviderRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
+import { ProviderRelayCloseState } from '../provider-relay-close-state'
 import { ProviderRelayHost } from '../provider-relay-host'
 
 const tempDirs: string[] = []
@@ -428,5 +429,15 @@ describe('ProviderRelayHost.close', () => {
     expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(true)
     expect(host.list([relayId]).relays).toHaveLength(0)
     await host.dispose()
+  })
+
+  it('accepts a voluntary Windows self-exit in finished-only close proof without poisoning treeCloseUnproven', () => {
+    const state = new ProviderRelayCloseState()
+    expect(state.proveTreeExited({ root: 'exited', tree: 'unverifiable', selfExit: true })).toBe(
+      true
+    )
+    expect(state.treeCloseUnproven).toBe(false)
+    expect(state.proveTreeExited({ root: 'exited', tree: 'unverifiable' })).toBe(false)
+    expect(state.treeCloseUnproven).toBe(true)
   })
 })

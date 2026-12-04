@@ -137,7 +137,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     }
     const started = await this.materializePendingMobileSessionTerminal(target.worktreeId, tab, {
       ...startTrigger,
-      sessionId: plan.sessionId
+      sessionId: plan.sessionId,
+      // Main's frames draw its pane; a reveal could reach the window after the user closed the tab.
+      ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { presentation: 'background' as const } : {})
     })
     // Use the registered start id; its durable bind may still be in flight, but delivery must already resolve its handle.
     if (!started.tab.ptyId || !this.ptysById.has(started.tab.ptyId)) {
@@ -217,8 +219,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       targetGroupId,
       sessionId,
       wslUserAct,
-      launchToken
-    }: RestoredPaneTrigger & { sessionId?: string }
+      launchToken,
+      presentation
+    }: RestoredPaneTrigger & { sessionId?: string; presentation?: 'background' }
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     // Recover undelivered startup commands (#7587) or recorded agent sessions (#27147, #27777); live-session attach skips startup commands, preventing double launches.
     const resumeStartup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab)
@@ -271,6 +274,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           startupCommandDelivery: agentStartup.startupCommandDelivery,
           launchConfig: agentStartup.launchConfig,
           ...(launchToken ? { launchToken } : {}),
+          ...(presentation ? { presentation } : {}),
           launchAgent: agentStartup.launchAgent ?? tab.launchAgent,
           // Restore admission must authorize resumes too.
           ...('resumeProviderSession' in agentStartup
@@ -311,6 +315,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
               }
             : {}),
           ...(automatic ? { refuseSleptWorktree: true } : {}),
+          ...(!targetsHost ? { surfaceOwner: false as const } : {}),
           reopensPane: true,
           // Only resumes from this pane's record show the window banner.
           ...(resumedRecord ? { resumesSleepingRecord: true as const } : {})

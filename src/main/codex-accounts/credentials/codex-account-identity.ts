@@ -45,6 +45,10 @@ function hasChatGptTokenIdentity(mode: string | null): boolean {
   return mode === 'chatgpt' || mode === 'chatgptAuthTokens'
 }
 
+export function isCodexSubscriptionAuth(auth: unknown): boolean {
+  return hasChatGptTokenIdentity(resolveStoredAuthMode(auth))
+}
+
 export class CodexAccountIdentity {
   constructor(
     private readonly assertManagedHomePath: (

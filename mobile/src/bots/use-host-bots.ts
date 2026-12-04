@@ -9,7 +9,12 @@ import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-fe
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { newBotRefusal, shownHostBotListings, type HostBotListing } from './host-bot-listing'
+import {
+  mergeHostBotListing,
+  newBotRefusal,
+  shownHostBotListings,
+  type HostBotListing
+} from './host-bot-listing'
 import {
   botHomeLinksRead,
   botOwnChatsRead,
@@ -140,23 +145,7 @@ function startBotListingReads(args: {
         previous.some((entry) => entry.hostId === hostId) ? previous : [...previous, listing]
       )
     } else if (listing) {
-      setListings((previous) => {
-        const last = previous.find((entry) => entry.hostId === hostId)
-        const kept = listing.kind === 'listed' && last && last.kind === 'listed' ? last : null
-        const groups =
-          kept && listing.kind === 'listed' && !listing.groups ? kept.groups : undefined
-        const threadFacts =
-          kept && !threads
-            ? {
-                ...(kept.links ? { links: kept.links } : {}),
-                ...(kept.ownChats ? { ownChats: kept.ownChats } : {})
-              }
-            : {}
-        return [
-          ...previous.filter((entry) => entry.hostId !== hostId),
-          { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }
-        ]
-      })
+      setListings((previous) => mergeHostBotListing(previous, hostId, listing, threads))
     }
     if (listing?.kind === 'listed' && !listing.groups) {
       groupsUnread.add(hostId)

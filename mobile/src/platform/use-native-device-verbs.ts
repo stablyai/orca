@@ -1,5 +1,8 @@
 import { useEffect, useMemo } from 'react'
-import type { BridgeNativeVerb } from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import type {
+  BridgeHostFileVerb,
+  BridgeNativeVerb
+} from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import type { BRIDGE_STORE_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-store-verb'
 import { useMediaHandleRegistry } from '../mobile-web-shell/native-capabilities/use-media-handle-registry'
 import { createNativeAudioCapture } from './audio-capture/native-audio'
@@ -20,11 +23,7 @@ import { directPairingInstallationIds } from '../host-descriptors/direct-pairing
 
 export type NativeDeviceVerb = Exclude<
   BridgeNativeVerb,
-  | 'native.storage.read'
-  | 'native.pdf.view'
-  | 'native.file.share'
-  | 'native.image.act'
-  | typeof BRIDGE_STORE_VERB
+  'native.storage.read' | BridgeHostFileVerb | 'native.image.act' | typeof BRIDGE_STORE_VERB
 >
 
 // Tie stateful audio/media handlers to the page session so replacement documents cannot inherit abandoned microphones or staged handles.
