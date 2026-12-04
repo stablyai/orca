@@ -5,6 +5,16 @@ type Scroll = () => void
 type Handoff = { source: EventTarget | null; top: number; left: number; id: number }
 const owners = new WeakMap<HTMLElement, RichMarkdownViewport>()
 const views = new WeakMap<EditorView, RichMarkdownViewport>()
+const navigationMarks = new WeakMap<HTMLElement, number>()
+
+/** Marks a scroll Orca made itself, so scroll restore stops instead of fighting it. */
+export function markRichMarkdownNavigation(container: HTMLElement): void {
+  navigationMarks.set(container, (navigationMarks.get(container) ?? 0) + 1)
+}
+
+export function richMarkdownNavigationMark(container: HTMLElement): number {
+  return navigationMarks.get(container) ?? 0
+}
 
 export function richMarkdownViewport(container: HTMLElement) {
   const owner = owners.get(container)
@@ -62,6 +72,7 @@ export function scrollRichMarkdownElementToContainerTop(
       offset
   )
   richMarkdownViewport(container).scroll(() => {
+    markRichMarkdownNavigation(container)
     container.scrollTo({ top })
   })
 }
