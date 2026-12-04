@@ -2899,7 +2899,8 @@ jobs:
       - orca-server-artifact
     if: ${{ !cancelled() && needs.cut.result == 'success' && needs.create-release.result == 'success' && needs.orca-server-artifact.result == 'success' && needs.orca-server-artifact.outputs.packed == 'true' && needs.cut.outputs.tag != '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Covers 3×4m tarball upload + 3×2m checksum upload + retry waits and artifact download.
+    timeout-minutes: 25
     permissions:
       contents: write
     steps:
@@ -2914,13 +2915,25 @@ jobs:
           set -euo pipefail
           cat orca-server-linux-x64.tar.gz.sha256 orca-server-linux-arm64.tar.gz.sha256 > orca-server-sha256sums.txt
           sha256sum -c orca-server-sha256sums.txt
-      - name: Upload server artifacts to draft release
+      # Upload tarballs before the checksum manifest so orca-server-sha256sums.txt (the client
+      # readiness sentinel) never lands on a draft without both tarballs already uploaded.
+      - name: Upload server tarballs to draft release
         uses: nick-fields/retry@v4
         with:
-          timeout_minutes: 10
+          timeout_minutes: 4
           max_attempts: 3
           retry_wait_seconds: 30
-          command: gh release upload "$TAG" orca-server/orca-server-linux-x64.tar.gz orca-server/orca-server-linux-arm64.tar.gz orca-server/orca-server-sha256sums.txt --clobber --repo "$GITHUB_REPOSITORY"
+          command: gh release upload "$TAG" orca-server/orca-server-linux-x64.tar.gz orca-server/orca-server-linux-arm64.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+      - name: Upload server checksums manifest to draft release
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 2
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: gh release upload "$TAG" orca-server/orca-server-sha256sums.txt --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.cut.outputs.tag }}
