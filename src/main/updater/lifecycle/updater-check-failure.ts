@@ -80,12 +80,19 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
         this.clearAvailableUpdateContext()
         this.scheduleAutomaticUpdateCheck(this.getAutomaticRetryInterval())
         if (userInitiated) {
+          const isPreflightNotReady = this.isStableReleaseNotReadyFailure(sourceError)
+          if (
+            !isPreflightNotReady &&
+            this.pendingUserInitiatedCheckAfterInFlight?.onlyOnReleaseNotReady
+          ) {
+            // Post-preflight provider errors must publish directly rather than triggering a local fallback.
+            this.pendingUserInitiatedCheckAfterInFlight = null
+          }
           // User clicks need visible feedback distinguishing incomplete releases from transport failure.
           this.sendSettledCheckStatus({
             state: 'error',
             ...updaterCodedMessage(
-              this.isStableReleaseNotReadyFailure(sourceError) ||
-                (wasRemoteCheck && isMissingUpdateManifestFailure(message))
+              isPreflightNotReady || (wasRemoteCheck && isMissingUpdateManifestFailure(message))
                 ? 'releaseNotReady'
                 : 'updateServerUnreachable'
             ),

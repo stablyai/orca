@@ -170,8 +170,8 @@ export function getReleaseNotesUrlForVersion(version: string | null): string {
 /** Require each platform’s updater manifest: missing/in-progress platform legs must not offer picker entries whose downloads 404. */
 const PLATFORM_UPDATE_MANIFESTS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
   darwin: ['latest-mac.yml'],
-  win32: ['latest.yml'],
-  // Both, because one release carries x64 and arm64 and either makes it installable.
+  // Both, when arch is omitted (e.g. older remote hosts), because x64 and arm64 ship separate manifests.
+  win32: ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`],
   linux: ['latest-linux.yml', 'latest-linux-arm64.yml']
 }
 
@@ -179,8 +179,10 @@ export function getUpdateManifestNamesForPlatform(
   platform: NodeJS.Platform,
   arch?: string
 ): readonly string[] {
-  if (isWindowsArm64Build(platform, arch)) {
-    return [`${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+  if (platform === 'win32' && arch) {
+    return [
+      isWindowsArm64Build(platform, arch) ? `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml` : 'latest.yml'
+    ]
   }
   if (platform === 'linux' && arch) {
     return [arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${arch}.yml`]
