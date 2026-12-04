@@ -1,25 +1,83 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  applyBrowserPasswordAgentFill,
   isBrowserPasswordAgentFillRequest,
-  pageShowsLoginChallenge
+  pageShowsLoginChallenge,
+  pickAgentLoginForm
 } from './browser-password-agent-fill'
+import { createBrowserPasswordFormScanner } from './browser-password-form-scan'
+
+const LOGIN_FORM =
+  '<form><input name="user"><input type="password" name="pass"><button>Sign in</button></form>'
+const RECAPTCHA_V3_BADGE =
+  '<div class="grecaptcha-badge" data-style="bottomright"><div class="grecaptcha-logo">' +
+  '<iframe title="reCAPTCHA" src="https://www.google.com/recaptcha/api2/anchor?ar=1&k=test-site-key&hl=en&v=test&size=invisible&cb=test"></iframe>' +
+  '</div><div class="grecaptcha-error"></div>' +
+  '<textarea id="g-recaptcha-response" name="g-recaptcha-response" class="g-recaptcha-response"></textarea></div>'
+const RECAPTCHA_DISCLOSURE =
+  '<p>This site is protected by reCAPTCHA and the Google <a href="https://policies.google.com/privacy">Privacy Policy</a> and <a href="https://policies.google.com/terms">Terms of Service</a> apply.</p>'
+const TWO_FACTOR_HELP_LINK =
+  '<a href="https://example.test/help/two-factor">Having trouble with two-factor authentication?</a>'
+
+/** happy-dom lays nothing out: give each element its own row, and hit-test by row. */
+function layOutRows(): void {
+  const rows = (): Element[] => Array.from(document.querySelectorAll('*'))
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return new DOMRect(0, rows().indexOf(this) * 30, 100, 20)
+  })
+  vi.spyOn(document, 'elementFromPoint').mockImplementation(
+    (_x, y) => rows()[Math.floor(y / 30)] ?? null
+  )
+}
+
+function agentFill(submit: boolean) {
+  const scanner = createBrowserPasswordFormScanner((input) => input.value)
+  scanner.notePasswordInputs(document.querySelectorAll('input'))
+  const reportSubmitted = vi.fn()
+  const clicked: string[] = []
+  const { signal } = listeners
+  document.addEventListener(
+    'click',
+    (event) => clicked.push(event.target instanceof HTMLElement ? event.target.id : ''),
+    { signal }
+  )
+  document.addEventListener('submit', (event) => event.preventDefault(), { signal })
+  return {
+    scanner,
+    reportSubmitted,
+    clicked,
+    run: () =>
+      applyBrowserPasswordAgentFill(
+        { requestId: 'r1', username: 'ada@example.test', password: 'made-up-pass', submit },
+        { scanner, recordFilledValue: () => {}, reportSubmitted }
+      )
+  }
+}
+
+let listeners = new AbortController()
+
+afterEach(() => {
+  listeners.abort()
+  listeners = new AbortController()
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
+})
 
 describe('pageShowsLoginChallenge', () => {
   beforeEach(() => {
+    // happy-dom never loads a frame's page and logs each one it skips; the frames' src is all we read.
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     // happy-dom lays nothing out; give every element a box so it counts as rendered.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(0, 0, 100, 20)
     )
   })
-  afterEach(() => {
-    vi.restoreAllMocks()
-    document.body.innerHTML = ''
-  })
 
   it('is false on a plain sign-in form', () => {
-    document.body.innerHTML =
-      '<form><input name="user"><input type="password" name="pass"><button>Sign in</button></form>'
+    document.body.innerHTML = LOGIN_FORM
     expect(pageShowsLoginChallenge(document)).toBe(false)
   })
 
@@ -30,7 +88,26 @@ describe('pageShowsLoginChallenge', () => {
     ],
     [
       'a password form beside a passkey option',
-      '<form><input name="user"><input type="password" name="pass"><button>Sign in</button></form><button>Sign in with a passkey</button>'
+      `${LOGIN_FORM}<button>Sign in with a passkey</button>`
+    ],
+    ['a sign-in form with the reCAPTCHA v3 badge', `${LOGIN_FORM}${RECAPTCHA_V3_BADGE}`],
+    [
+      'a sign-in form whose button runs an invisible reCAPTCHA',
+      '<form><input name="user"><input type="password" name="pass"><button class="g-recaptcha" data-sitekey="test-site-key" data-callback="onSubmit" data-action="submit">Sign in</button></form>'
+    ],
+    [
+      'an invisible reCAPTCHA widget',
+      `${LOGIN_FORM}<div class="g-recaptcha" data-sitekey="test-site-key" data-size="invisible"></div>`
+    ],
+    ['a sign-in form with the reCAPTCHA disclosure', `${LOGIN_FORM}${RECAPTCHA_DISCLOSURE}`],
+    ['a sign-in form with a two-factor help link', `${LOGIN_FORM}${TWO_FACTOR_HELP_LINK}`],
+    [
+      'a username step with the disclosure and a two-factor help link',
+      `<form><input name="email" autocomplete="username"><button>Next</button></form>${RECAPTCHA_DISCLOSURE}${TWO_FACTOR_HELP_LINK}`
+    ],
+    [
+      'Google asking for the password again',
+      `<h1>Verify it's you</h1><p>To continue, first verify it's you</p>${LOGIN_FORM}`
     ]
   ])('is false for %s', (_label, html) => {
     document.body.innerHTML = html
@@ -42,12 +119,127 @@ describe('pageShowsLoginChallenge', () => {
     ['one-time-code password field', '<input type="password" autocomplete="one-time-code">'],
     ['otp field', '<input name="otp">'],
     ['captcha widget', '<div class="cf-turnstile"></div>'],
+    [
+      'reCAPTCHA checkbox',
+      '<div class="g-recaptcha" data-sitekey="test-site-key"><iframe title="reCAPTCHA" src="https://www.google.com/recaptcha/api2/anchor?ar=1&k=test-site-key&hl=en&v=test&size=normal&cb=test"></iframe></div>'
+    ],
+    [
+      'reCAPTCHA checkbox frame beside a sign-in form',
+      `${LOGIN_FORM}<iframe title="reCAPTCHA" src="https://www.google.com/recaptcha/api2/anchor?ar=1&k=test-site-key&size=normal"></iframe>`
+    ],
+    [
+      'image CAPTCHA field in a sign-in form',
+      '<form><input name="user"><input type="password" name="pass"><img alt="code"><input name="captcha_answer"><button>Sign in</button></form>'
+    ],
     ['passkey text', '<p>Use your passkey to continue</p>'],
     ['new device text', '<p>We noticed a sign-in from a new device</p>'],
-    ['sms code text', '<p>We sent you a code. Enter the code below.</p>']
+    ['sms code text', '<p>We sent you a code. Enter the code below.</p>'],
+    [
+      'two-factor page',
+      '<h1>Two-factor authentication</h1><form><input name="code" inputmode="numeric"><button>Verify</button></form>'
+    ],
+    ['CAPTCHA request', '<p>Please complete the CAPTCHA to continue.</p>']
   ])('is true for a %s', (_label, html) => {
     document.body.innerHTML = html
     expect(pageShowsLoginChallenge(document)).toBe(true)
+  })
+
+  it('sees a code field or CAPTCHA frame inside an open shadow root', () => {
+    document.body.innerHTML = '<verify-box></verify-box>'
+    const box = document.querySelector('verify-box')
+    box
+      ?.attachShadow({ mode: 'open' })
+      .append(Object.assign(document.createElement('input'), { name: 'otp' }))
+    expect(pageShowsLoginChallenge(document)).toBe(true)
+
+    document.body.innerHTML = `${LOGIN_FORM}<captcha-box></captcha-box>`
+    const frame = document.createElement('iframe')
+    frame.src = 'https://newassets.hcaptcha.com/captcha/v1/test/static/hcaptcha.html#frame=checkbox'
+    document.querySelector('captcha-box')?.attachShadow({ mode: 'open' }).append(frame)
+    expect(pageShowsLoginChallenge(document)).toBe(true)
+  })
+
+  it('keeps a password field shown as plain text a password, not a code field', () => {
+    document.body.innerHTML =
+      '<form><input name="user"><input type="text" name="passcode" id="pass"></form>'
+    const pass = document.querySelector<HTMLInputElement>('#pass')
+    expect(pageShowsLoginChallenge(document, new Set(pass ? [pass] : []))).toBe(false)
+    document.body.innerHTML =
+      '<form><input name="user"><input type="text" name="passcode" autocomplete="current-password"></form>'
+    expect(pageShowsLoginChallenge(document)).toBe(false)
+  })
+})
+
+describe('pickAgentLoginForm', () => {
+  it('skips a read-only or disabled sign-in form for the one the user can type in', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 100, 20)
+    )
+    document.body.innerHTML =
+      '<form id="copy"><input name="user" value="ada"><input type="password" name="pass" readonly></form>' +
+      '<form id="real"><input name="user"><input type="password" name="pass"></form>'
+    const scanner = createBrowserPasswordFormScanner((input) => input.value)
+    const picked = pickAgentLoginForm(scanner.scan())
+    expect(picked?.root).toBe(document.getElementById('real'))
+  })
+})
+
+describe('applyBrowserPasswordAgentFill', () => {
+  beforeEach(layOutRows)
+
+  it('fills a password field the agent showed as plain text', () => {
+    document.body.innerHTML =
+      '<form><input name="user"><input type="password" name="passcode" id="pass"><button id="go">Sign in</button></form>'
+    const fill = agentFill(false)
+    const pass = document.getElementById('pass')
+    if (pass instanceof HTMLInputElement) {
+      pass.type = 'text'
+    }
+    expect(fill.run().outcome).toBe('filled')
+  })
+
+  it('clicks the sign-in button, not a forgot-password or show button before it', () => {
+    document.body.innerHTML =
+      '<form><input name="user"><input type="password" name="pass">' +
+      '<button id="show">Show</button>' +
+      '<button type="submit" id="forgot" formaction="/forgot">Forgot password?</button>' +
+      '<button type="submit" id="go">Sign in</button></form>'
+    const fill = agentFill(true)
+    expect(fill.run()).toMatchObject({ outcome: 'filled', submitted: true })
+    expect(fill.clicked).toEqual(['go'])
+    expect(fill.reportSubmitted).toHaveBeenCalledTimes(1)
+  })
+
+  it('clicks a lone arrow submit button that has no words', () => {
+    document.body.innerHTML =
+      '<form><input name="user"><input type="password" name="pass"><button type="submit" id="go" aria-label="→"></button></form>'
+    const fill = agentFill(true)
+    expect(fill.run()).toMatchObject({ outcome: 'filled', submitted: true })
+    expect(fill.clicked).toEqual(['go'])
+  })
+
+  it('reports no submit when the page has no way to submit', () => {
+    document.body.innerHTML = '<div><input name="user"><input type="password" name="pass"></div>'
+    const fill = agentFill(true)
+    expect(fill.run()).toMatchObject({ outcome: 'filled', submitted: false })
+    expect(fill.reportSubmitted).not.toHaveBeenCalled()
+  })
+
+  it('does not submit, or report a submit, while a required field is empty', () => {
+    document.body.innerHTML =
+      '<form><input name="user"><input type="password" name="pass">' +
+      '<label><input type="checkbox" name="terms" required> I agree</label>' +
+      '<button type="submit" id="go">Sign in</button></form>'
+    const fill = agentFill(true)
+    expect(fill.run()).toMatchObject({ outcome: 'filled', submitted: false })
+    expect(fill.clicked).toEqual([])
+    expect(fill.reportSubmitted).not.toHaveBeenCalled()
+
+    document.body.innerHTML =
+      '<form novalidate><input name="user"><input type="password" name="pass">' +
+      '<input type="checkbox" name="terms" required><button type="submit" id="go">Sign in</button></form>'
+    const unchecked = agentFill(true)
+    expect(unchecked.run()).toMatchObject({ outcome: 'filled', submitted: true })
   })
 })
 
