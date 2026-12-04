@@ -1,6 +1,6 @@
 import type {
   ArchiveHookApproval,
-  ArchiveHookApprovalRequest
+  ArchiveHookApprovalRelayRequest
 } from '../../../shared/worktree/removal/archive-hook-decision'
 import { OrcaRuntimeWithStateFields } from '../construction/runtime-construction'
 import {
@@ -259,7 +259,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
 
   /** Only the desktop window holds hook approvals and the full repo catalog; a headless host can't answer. */
   async requestArchiveHookApproval(
-    request: ArchiveHookApprovalRequest,
+    request: ArchiveHookApprovalRelayRequest,
     signal?: AbortSignal
   ): Promise<ArchiveHookApproval> {
     if (!this.notifier?.requestArchiveHookApproval) {

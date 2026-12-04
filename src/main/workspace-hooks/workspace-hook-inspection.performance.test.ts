@@ -29,8 +29,10 @@ vi.mock('../../shared/file-content/node-bounded-file-reader', async (importOrigi
 
 import {
   beginHookInspectionScope,
+  getApprovalHookReadStats,
   getHookInspectionQueueStats,
   inspectWorkspaceHooks,
+  readApprovalWorkspaceHookText,
   resolveHookInspectionSignal
 } from './workspace-hook-inspection'
 import { archiveTrustHash, loadArchiveHooksForRemoval } from './archive-hook-trust-content'
@@ -136,13 +138,15 @@ it('does not let two stalled active inspections block unrelated local removal ho
   }
   const approvedArchiveHash = archiveTrustHash(owner, parseOrcaYaml(yaml))
 
-  // Removal hook loading (both pinned-run and skip modes) must finish while both blockers stay stalled.
-  const [pinned, skipped] = await Promise.all([
+  // Approval pre-read and removal hook loading on an unrelated local repo both progress while Settings slots are stalled.
+  const [approvalText, pinned, skipped] = await Promise.all([
+    readApprovalWorkspaceHookText(unrelatedRepo),
     loadArchiveHooksForRemoval(owner, { runHooks: true, approvedArchiveHash }),
     loadArchiveHooksForRemoval(owner, { runHooks: false })
   ])
 
   expect(blockers).toHaveLength(2)
+  expect(approvalText).toBe(yaml)
   expect(pinned.hooks?.scripts.archive).toBe('echo cleanup')
   expect(pinned.sharedDirectories).toEqual(['.cache'])
   expect(skipped.sharedDirectories).toEqual(['.cache'])
@@ -153,4 +157,72 @@ it('does not let two stalled active inspections block unrelated local removal ho
   }
   await Promise.all([holdA, holdB])
   expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
+  expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0 })
 })
+
+it.each([12, 120])(
+  'bounds native approval reads for N=%i expired requests alongside two stalled inspections while letting unrelated local removal progress',
+  async (expiredCount) => {
+    const blockerA = join(dir, 'blocker-held-a')
+    const blockerB = join(dir, 'blocker-held-b')
+    const stalledApproval = join(dir, 'blocker-approval-0')
+    const unrelatedRepo = join(dir, 'unrelated-after-burst')
+    await Promise.all([blockerA, blockerB, stalledApproval, unrelatedRepo].map((p) => mkdir(p)))
+    const yaml = 'scripts:\n  archive: echo done\n'
+    await writeFile(join(unrelatedRepo, 'orca.yaml'), yaml)
+
+    const holdA = inspectWorkspaceHooks({ path: blockerA, kind: 'git' })
+    const holdB = inspectWorkspaceHooks({ path: blockerB, kind: 'git' })
+    await vi.waitFor(() => expect(blockers).toHaveLength(2))
+
+    // N expired approvals targeting an already-stalled inspection path coalesce with 0 extra native reads.
+    const samePathControllers = Array.from({ length: expiredCount }, () => new AbortController())
+    const samePathReads = samePathControllers.map((c) =>
+      readApprovalWorkspaceHookText(blockerA, c.signal)
+    )
+    expect(readCalls.filter((p) => p.includes('blocker-held-a'))).toHaveLength(1)
+    for (const c of samePathControllers) {
+      c.abort()
+    }
+    const samePathSettled = await Promise.allSettled(samePathReads)
+    expect(samePathSettled.every((r) => r.status === 'rejected')).toBe(true)
+
+    // N expired approvals across distinct stalled paths admit at most 1 active approval read (2 + 1 = 3 total).
+    const distinctControllers = Array.from({ length: expiredCount }, () => new AbortController())
+    const distinctReads = distinctControllers.map((c, index) =>
+      readApprovalWorkspaceHookText(join(dir, `blocker-approval-${index}`), c.signal)
+    )
+    await vi.waitFor(() => expect(blockers).toHaveLength(3))
+    expect(getApprovalHookReadStats().pending).toBe(expiredCount - 1)
+    for (const c of distinctControllers) {
+      c.abort()
+    }
+    const distinctSettled = await Promise.allSettled(distinctReads)
+    expect(distinctSettled.every((r) => r.status === 'rejected')).toBe(true)
+    expect(readCalls.filter((p) => p.includes('blocker-approval-'))).toHaveLength(1)
+    expect(getApprovalHookReadStats().pending).toBe(0)
+
+    // Unrelated local removal still progresses while all 3 stalled native reads remain held.
+    const owner = {
+      id: 'repo-unrelated-burst',
+      path: unrelatedRepo,
+      displayName: 'unrelated-burst',
+      kind: 'git' as const
+    }
+    const loaded = await loadArchiveHooksForRemoval(owner, {
+      runHooks: true,
+      approvedArchiveHash: archiveTrustHash(owner, parseOrcaYaml(yaml))
+    })
+    expect(blockers).toHaveLength(3)
+    expect(loaded.hooks?.scripts.archive).toBe('echo done')
+
+    while (blockers.length > 0) {
+      blockers.shift()?.()
+    }
+    await Promise.all([holdA, holdB])
+    await vi.waitFor(() =>
+      expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0 })
+    )
+    expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
+  }
+)

@@ -1,6 +1,6 @@
 import type {
   ArchiveHookApproval,
-  ArchiveHookApprovalRequest
+  ArchiveHookApprovalRelayRequest
 } from '../../../../shared/worktree/removal/archive-hook-decision'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
@@ -202,7 +202,7 @@ export type RuntimeNotifier = {
   applyAgentPaneActivity?(change: AgentPaneActivityChange): Promise<AgentListPublication>
   /** What the window's Delete would do with a workspace's archive hook, without prompting. */
   requestArchiveHookApproval?(
-    request: ArchiveHookApprovalRequest,
+    request: ArchiveHookApprovalRelayRequest,
     signal?: AbortSignal
   ): Promise<ArchiveHookApproval>
   terminalFitOverrideChanged(

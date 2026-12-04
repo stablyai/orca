@@ -19,7 +19,7 @@ import { findHookRepo } from './hook-owner-resolution'
 export async function answerArchiveHookApproval(
   state: AppState,
   request: ArchiveHookApprovalRequest,
-  options: { signal?: AbortSignal; inspectionToken?: string } = {}
+  options: { signal?: AbortSignal; inspectionToken?: string; prefetchedArchiveScript?: string } = {}
 ): Promise<ArchiveHookApproval> {
   if (options.signal?.aborted) {
     return { decision: 'undecided' }
@@ -47,30 +47,40 @@ export async function answerArchiveHookApproval(
       return { decision: 'undecided' }
     }
   }
-  const subject = await readHookTrustSubject(
-    state,
-    trustKey,
-    'archive',
-    hostId,
-    undefined,
-    undefined,
-    'workspace',
-    options
-  )
-  if (options.signal?.aborted || subject.kind === 'unreadable') {
-    return { decision: 'undecided' }
-  }
-  if (subject.kind === 'run') {
-    // Trust covers any script; otherwise pin "nothing needed approval" so the host refuses a script added since.
-    return isDesktopHookRepoTrusted(state, trustKey, 'workspace', 'archive', hostId)
-      ? { decision: 'run' }
-      : { decision: 'run', approvedArchiveHash: await hashOrcaHookScript('') }
+  let scriptContent: string
+  if (options.prefetchedArchiveScript !== undefined) {
+    // Local main pre-read already confirmed a shared script; check renderer trust in memory without another hook scan.
+    if (isDesktopHookRepoTrusted(state, trustKey, 'workspace', 'archive', hostId)) {
+      return { decision: 'run' }
+    }
+    scriptContent = options.prefetchedArchiveScript
+  } else {
+    const subject = await readHookTrustSubject(
+      state,
+      trustKey,
+      'archive',
+      hostId,
+      undefined,
+      undefined,
+      'workspace',
+      options
+    )
+    if (options.signal?.aborted || subject.kind === 'unreadable') {
+      return { decision: 'undecided' }
+    }
+    if (subject.kind === 'run') {
+      // Trust covers any script; otherwise pin "nothing needed approval" so the host refuses a script added since.
+      return isDesktopHookRepoTrusted(state, trustKey, 'workspace', 'archive', hostId)
+        ? { decision: 'run' }
+        : { decision: 'run', approvedArchiveHash: await hashOrcaHookScript('') }
+    }
+    scriptContent = subject.scriptContent
   }
   const { approval } = await approvalWithoutPrompt(
     state,
     trustKey,
     'archive',
-    subject.scriptContent,
+    scriptContent,
     hostId
   )
   if (options.signal?.aborted) {

@@ -1,6 +1,7 @@
 import { WorktreeRemove } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { splitWorktreeId } from '../../../../../shared/worktree/id'
 import {
+  ARCHIVE_HOOK_APPROVAL_TIMEOUT_MS,
   ArchiveHookApprovalParams,
   type ArchiveHookApproval,
   type ArchiveHookApprovalRequest
@@ -18,7 +19,7 @@ import { resolveWorktreeRemovalRepoOwner } from '../../../../workspaces/removal/
 import {
   archiveTrust,
   archiveUsesLocalSettings,
-  readOrcaYamlHooks
+  readApprovalOrcaYamlHooks
 } from '../../../../workspace-hooks/archive-hook-trust-content'
 import { hashOrcaHookTrustContent } from '../../../../workspace-hooks/created-worktree-setup-trust'
 import { getExplicitWorktreeIdSelector } from '../../../workspaces/catalog/runtime-worktree-selection'
@@ -121,36 +122,37 @@ async function requestArchiveApproval(
   resolveOwner: () => WorkspaceHookOwner | undefined,
   signal?: AbortSignal
 ): Promise<ArchiveHookApproval> {
-  const answer = await runtime.requestArchiveHookApproval(request, signal)
-  signal?.throwIfAborted()
-  return answer.decision === 'undecided' ? approvalWithoutDesktop(resolveOwner, signal) : answer
+  const owner = resolveOwner()
+  if (owner && !getRepoDialableSshTargetId(owner) && isRepoOnCatalogHost(owner)) {
+    // Resolve local-only and hook-free repos via bounded pre-check before touching the renderer so stalled Settings scans cannot delay them.
+    if (archiveUsesLocalSettings(owner)) {
+      return approveNoSharedArchive()
+    }
+    const readSignal = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(ARCHIVE_HOOK_APPROVAL_TIMEOUT_MS)])
+      : AbortSignal.timeout(ARCHIVE_HOOK_APPROVAL_TIMEOUT_MS)
+    let shared: ReturnType<typeof scopeHooksToRepoKind>
+    try {
+      shared = scopeHooksToRepoKind(owner, await readApprovalOrcaYamlHooks(owner.path, readSignal))
+    } catch {
+      signal?.throwIfAborted()
+      return { decision: 'undecided' }
+    }
+    const trust = archiveTrust(owner, shared)
+    if (trust === null) {
+      // Pin "nothing needed approval" so a script added before the delete is refused, not run.
+      return approveNoSharedArchive()
+    }
+    return runtime.requestArchiveHookApproval(
+      { ...request, prefetchedArchiveScript: trust.scriptContent },
+      signal
+    )
+  }
+  return runtime.requestArchiveHookApproval(request, signal)
 }
 
 function approveNoSharedArchive(): ArchiveHookApproval {
   return { decision: 'run', approvedArchiveHash: hashOrcaHookTrustContent('') }
-}
-
-/** Without the window's approvals, only a hook that needs none can be decided: absent, or local-only. */
-async function approvalWithoutDesktop(
-  resolveOwner: () => WorkspaceHookOwner | undefined,
-  signal?: AbortSignal
-): Promise<ArchiveHookApproval> {
-  try {
-    const owner = resolveOwner()
-    if (!owner || getRepoDialableSshTargetId(owner) || !isRepoOnCatalogHost(owner)) {
-      return { decision: 'undecided' }
-    }
-    const shared = archiveUsesLocalSettings(owner)
-      ? null
-      : scopeHooksToRepoKind(owner, await readOrcaYamlHooks(owner.path, signal))
-    // Pin "nothing needed approval" so a script added before the delete is refused, not run.
-    return archiveTrust(owner, shared) === null
-      ? approveNoSharedArchive()
-      : { decision: 'undecided' }
-  } catch {
-    signal?.throwIfAborted()
-    return { decision: 'undecided' }
-  }
 }
 
 function resolveWorktreeHookOwner(

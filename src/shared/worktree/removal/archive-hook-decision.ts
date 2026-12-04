@@ -10,6 +10,11 @@ export type ArchiveHookApprovalRequest =
   | { worktreeId: string; hostId: string }
   | { folderWorkspaceId: string; hostId: string }
 
+/** Internal main-to-renderer relay payload; carries a local pre-read script to avoid a second hook read. */
+export type ArchiveHookApprovalRelayRequest = ArchiveHookApprovalRequest & {
+  prefetchedArchiveScript?: string
+}
+
 /**
  * What the desktop's Delete would do without prompting. `approvedArchiveHash` pins what was decided
  * (the approved version, or the empty hash when nothing needed approval); repo-wide trust pins none.

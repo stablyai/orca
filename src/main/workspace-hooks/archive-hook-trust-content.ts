@@ -12,7 +12,7 @@ import { ARCHIVE_HOOK_CHANGED_CODE } from '../../shared/worktree/removal/archive
 import { hashOrcaHookTrustContent } from './created-worktree-setup-trust'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
-import { readWorkspaceHookText } from './workspace-hook-inspection'
+import { readApprovalWorkspaceHookText, readWorkspaceHookText } from './workspace-hook-inspection'
 
 export function archiveUsesLocalSettings(repo: WorkspaceHookOwner): boolean {
   const localArchive = repo.hookSettings?.scripts.archive?.trim()
@@ -56,6 +56,21 @@ export async function readOrcaYamlHooks(
 ): Promise<OrcaHooks | null> {
   try {
     return parseOrcaYaml(await readWorkspaceHookText(repoPath, signal))
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
+/** Bounded, identity-coalesced version of readOrcaYamlHooks for archive-hook approval pre-checks. */
+export async function readApprovalOrcaYamlHooks(
+  repoPath: string,
+  signal?: AbortSignal
+): Promise<OrcaHooks | null> {
+  try {
+    return parseOrcaYaml(await readApprovalWorkspaceHookText(repoPath, signal))
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return null

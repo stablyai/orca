@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ARCHIVE_HOOK_APPROVAL_TIMEOUT_MS } from '../../../../shared/worktree/removal/archive-hook-decision'
 import type {
   ArchiveHookApproval,
+  ArchiveHookApprovalRelayRequest,
   ArchiveHookApprovalRequest
 } from '../../../../shared/worktree/removal/archive-hook-decision'
 
@@ -30,7 +31,9 @@ vi.mock('./archive-hook-approval-answer', () => ({
 import { registerArchiveHookApprovalIpcBridge } from './archive-hook-approval-ipc-bridge'
 
 let requestHandler:
-  | ((data: ArchiveHookApprovalRequest & { requestId: string; inspectionToken?: string }) => void)
+  | ((
+      data: ArchiveHookApprovalRelayRequest & { requestId: string; inspectionToken?: string }
+    ) => void)
   | undefined
 let replySpy: ReturnType<typeof vi.fn>
 let stopSpy: ReturnType<typeof vi.fn>

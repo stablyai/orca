@@ -1,5 +1,4 @@
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { resolveQualifiedFolderWorkspaceResult } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -51,7 +50,31 @@ export function refuseUnsavedFolderDrafts(
   }
 }
 
-const folderWorkspaceRemovals = new Map<string, Promise<void>>()
+type FolderWorkspaceRemovalResult = {
+  deleted: boolean
+  archiveHookRan?: boolean | null
+  archiveHookOverride?: ArchiveHookOverride
+}
+
+const inFlightFolderWorkspaceRemovals = new Map<
+  string,
+  { optionsKey: string; promise: Promise<FolderWorkspaceRemovalResult> }
+>()
+
+function folderWorkspaceDeletionOptionsKey(options: FolderWorkspaceDeleteOptions): string {
+  return JSON.stringify([
+    options.requireUniqueId === true,
+    options.runHooks === true ? 'run' : options.runHooks === false ? 'skip' : 'unset',
+    options.approvedArchiveHash ?? '',
+    options.allowFailedArchiveHook === true,
+    options.discardUnsavedDrafts === true,
+    options.allowBotHome === true
+  ])
+}
+
+export function getInFlightFolderWorkspaceRemovalCount(): number {
+  return inFlightFolderWorkspaceRemovals.size
+}
 
 export function resolveFolderArchiveTarget(
   deps: RuntimeProjectGroupDependencies,
@@ -87,11 +110,27 @@ export function deleteFolderWorkspaceRow(
   deps: RuntimeProjectGroupDependencies,
   folderWorkspaceId: string,
   options: FolderWorkspaceDeleteOptions
-): ReturnType<typeof removeFolderWorkspaceRow> {
-  return runKeyedSerializedOperation(folderWorkspaceRemovals, folderWorkspaceId, () => {
-    const remove = () => removeFolderWorkspaceRow(deps, folderWorkspaceId, options)
-    return options.runHooks === true ? worktreeRemovalLifetime.withPreparation(remove) : remove()
+): Promise<FolderWorkspaceRemovalResult> {
+  const optionsKey = folderWorkspaceDeletionOptionsKey(options)
+  const existing = inFlightFolderWorkspaceRemovals.get(folderWorkspaceId)
+  if (existing) {
+    if (existing.optionsKey === optionsKey) {
+      return existing.promise
+    }
+    return Promise.reject(
+      new Error(`Folder workspace deletion already in progress: ${folderWorkspaceId}`)
+    )
+  }
+  const remove = () => removeFolderWorkspaceRow(deps, folderWorkspaceId, options)
+  const promise = (
+    options.runHooks === true ? worktreeRemovalLifetime.withPreparation(remove) : remove()
+  ).finally(() => {
+    if (inFlightFolderWorkspaceRemovals.get(folderWorkspaceId)?.promise === promise) {
+      inFlightFolderWorkspaceRemovals.delete(folderWorkspaceId)
+    }
   })
+  inFlightFolderWorkspaceRemovals.set(folderWorkspaceId, { optionsKey, promise })
+  return promise
 }
 
 async function removeFolderWorkspaceRow(

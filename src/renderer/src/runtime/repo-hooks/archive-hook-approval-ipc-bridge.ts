@@ -5,7 +5,7 @@ import { answerArchiveHookApproval } from './archive-hook-approval-answer'
 export function registerArchiveHookApprovalIpcBridge(unsubs: (() => void)[]): void {
   const active = new Set<AbortController>()
   const stopListening = window.api.ui.onArchiveHookApprovalRequest(
-    ({ requestId, inspectionToken, ...request }) => {
+    ({ requestId, inspectionToken, prefetchedArchiveScript, ...request }) => {
       const state = useAppStore.getState()
       // Before trust and the repo catalog load, an approval could read as missing or unambiguous.
       if (!state.persistedUIReady || !state.workspaceSessionReady) {
@@ -18,7 +18,8 @@ export function registerArchiveHookApprovalIpcBridge(unsubs: (() => void)[]): vo
       // Main holds the caller's RPC open until this reply or timeout; retired requests never send late replies.
       void answerArchiveHookApproval(state, request, {
         signal: controller.signal,
-        inspectionToken
+        inspectionToken,
+        prefetchedArchiveScript
       })
         .catch(() => ({ decision: 'undecided' as const }))
         .then((approval) => {
