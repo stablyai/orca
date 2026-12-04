@@ -116,7 +116,8 @@ export async function approveBrowserPasswordAgentUse(
     trail.approval = access === 'allow' ? 'allow-rule' : 'denied'
     return access === 'allow' ? null : BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL
   }
-  // Recorded only once a person answered: a prompt that throws leaves the trail at 'none'.
+  // Recorded once the prompt settles: 'denied' only when a person declined, 'none' when Orca could
+  // not ask. A prompt that throws leaves the trail at 'none' too.
   const decision = await decide({
     caller: input.caller,
     agentSessionId: input.agentSessionId,

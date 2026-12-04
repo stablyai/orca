@@ -1,7 +1,7 @@
 // Shared pieces of the `orca browser login` e2e specs: a local sign-in site, one made-up account,
 // and the real CLI run against the Electron build under test with the developer's Orca env removed.
 import { execFile } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -108,6 +108,9 @@ export type CliRun = { code: number; stdout: string; stderr: string; json: unkno
 export async function createAgentCli(electronApp: ElectronApplication, cwd: string) {
   const userDataDir = await electronApp.evaluate(({ app }) => app.getPath('userData'))
   const appHome = await electronApp.evaluate(({ app }) => app.getPath('home'))
+  // Any launch the CLI attempts must start this build, never an installed Orca.
+  const appExecutable = resolveElectronExecutable(process.cwd())
+  // The caller removes it with removeCliHome once the test is done with it.
   const cliHome = mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-cli-home-'))
   // Why strip ORCA_*: a developer shell inside Orca names the developer's own Orca profile.
   const cliEnv: NodeJS.ProcessEnv = Object.fromEntries(
@@ -119,8 +122,7 @@ export async function createAgentCli(electronApp: ElectronApplication, cwd: stri
     HOME: cliHome,
     ORCA_BACKGROUND_LAUNCH: '1',
     ORCA_USER_DATA_PATH: userDataDir,
-    // Any launch the CLI attempts must start this build, never an installed Orca.
-    ORCA_APP_EXECUTABLE: resolveElectronExecutable(process.cwd()),
+    ORCA_APP_EXECUTABLE: appExecutable,
     ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT: '1'
   })
   const transcript: string[] = []
@@ -195,6 +197,7 @@ export async function createAgentCli(electronApp: ElectronApplication, cwd: stri
     transcript,
     userDataDir,
     appHome,
-    cliHome
+    cliHome,
+    removeCliHome: () => rmSync(cliHome, { recursive: true, force: true })
   }
 }

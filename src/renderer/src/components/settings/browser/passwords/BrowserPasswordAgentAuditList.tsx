@@ -19,18 +19,25 @@ export function BrowserPasswordAgentAuditList({
   entryId: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const bots = useBots(useBotsEnabled())
+  const botsEnabled = useBotsEnabled()
+  const bots = useBots(botsEnabled)
   // `readAt` dates the list, so times read the same on every render until it is read again.
+  // `records` is null when the record could not be read, which is not the same as no sign-ins.
   const [read, setRead] = useState<{
-    records: BrowserPasswordAgentAuditRecord[]
+    records: BrowserPasswordAgentAuditRecord[] | null
     readAt: number
   } | null>(null)
 
   useEffect(() => {
     let live = true
-    void window.api.browserPasswords
+    const settle = (records: BrowserPasswordAgentAuditRecord[] | null): void => {
+      if (live) {
+        setRead({ records, readAt: Date.now() })
+      }
+    }
+    window.api.browserPasswords
       .listAgentAudit({ browserProfileId, entryId })
-      .then((records) => live && setRead({ records: records ?? [], readAt: Date.now() }))
+      .then(settle, () => settle(null))
     return () => {
       live = false
     }
@@ -54,7 +61,13 @@ export function BrowserPasswordAgentAuditList({
     const { caller } = record
     if (caller.kind === 'bot') {
       const bot = caller.id ? bots.find((entry) => entry.id === caller.id) : undefined
-      return bot?.name ?? t('settings.browser.passwords.agent.deletedBot', 'Deleted bot')
+      if (bot) {
+        return bot.name
+      }
+      // With bots turned off Orca reads no bots, so a bot it cannot find may still exist.
+      return caller.id && !botsEnabled
+        ? t('settings.browser.passwords.agent.botById', 'Bot {{id}}', { id: caller.id })
+        : t('settings.browser.passwords.agent.deletedBot', 'Deleted bot')
     }
     return caller.kind === 'paired-device'
       ? t('settings.browser.passwords.agentLog.pairedDevice', 'Agent on a paired device')
@@ -64,7 +77,14 @@ export function BrowserPasswordAgentAuditList({
   return (
     <div className="space-y-1.5">
       <Label>{t('settings.browser.passwords.agentLog.title', 'Agent sign-ins')}</Label>
-      {read === null ? null : read.records.length === 0 ? (
+      {read === null ? null : read.records === null ? (
+        <p className="text-xs text-destructive">
+          {t(
+            'settings.browser.passwords.agentLog.unavailable',
+            'Could not read the agent sign-ins for this login.'
+          )}
+        </p>
+      ) : read.records.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {t('settings.browser.passwords.agentLog.empty', 'No agent has used this login.')}
         </p>
