@@ -193,6 +193,10 @@ it('commits the level a held drag showed, and nothing once the slider is disable
   // Press on High (index 2); the list then loses `low`, so index 2 would now be Extra high.
   fireEvent.pointerDown(slider, { clientX: 111, button: 0, pointerId: 1 })
   rerender(<NativeChatEffortSlider {...props} stops={STOPS.slice(1)} />)
+  // The preview shows the same level the release will write, inside the new range.
+  expect(slider.getAttribute('aria-valuetext')).toBe('high')
+  expect(slider.getAttribute('aria-valuenow')).toBe('1')
+  expect(slider.getAttribute('aria-valuemax')).toBe('3')
   fireEvent.pointerUp(slider, { clientX: 111, pointerId: 1 })
   expect(onValueChange).toHaveBeenLastCalledWith('high')
   onValueChange.mockClear()
