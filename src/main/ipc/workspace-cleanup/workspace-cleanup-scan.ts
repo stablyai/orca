@@ -273,6 +273,7 @@ async function scanRepoWorkspaces(
               worktree,
               () => {
                 activityStatsUnavailable = true
+                gitEvidenceReuse?.markFilesystemStalled()
               },
               signal,
               fsActivityCache
