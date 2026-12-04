@@ -66,6 +66,8 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   sleepingMailChanged: 'host',
   // The owner's Agents-list read marks, across workspaces; a teammate writes none (teammate-rules.ts).
   applyAgentPaneActivity: 'host',
+  // Read-only lookup of the owner's persisted hook approvals (never prompts or changes tabs).
+  requestArchiveHookApproval: 'host',
   activateWorktree: act((_repoId, worktreeId) => ({ worktreeId })),
   createTerminal: act((worktreeId) => ({ worktreeId })),
   revealTerminalSession: act((worktreeId, opts) => ({ worktreeId, ptyId: opts.ptyId }), true),

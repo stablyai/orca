@@ -43,7 +43,8 @@ const HOST = [
   'restartOffersChanged',
   'sleepingMailChanged',
   'accountSelectedElsewhere',
-  'applyAgentPaneActivity'
+  'applyAgentPaneActivity',
+  'requestArchiveHookApproval'
 ]
 const NOTICES: Record<string, Census> = {
   agentLaunchPaneVerdict: {
