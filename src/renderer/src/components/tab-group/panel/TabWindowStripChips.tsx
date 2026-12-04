@@ -79,8 +79,7 @@ const TabWindowStripChip = React.memo(function TabWindowStripChip({
           type="button"
           data-tab-window-chip={split.windowKey}
           onClick={showWindow}
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          className="my-auto ml-1 inline-flex h-[18px] max-w-40 shrink-0 items-center gap-1 whitespace-nowrap rounded border border-border/80 bg-background/50 px-1.5 text-3xs font-medium leading-none text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="titlebar-no-drag my-auto ml-1 inline-flex h-[18px] max-w-40 shrink-0 items-center gap-1 whitespace-nowrap rounded border border-border/80 bg-background/50 px-1.5 text-3xs font-medium leading-none text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {status ? (
             <StatusIndicator status={status} showTooltip={false} />

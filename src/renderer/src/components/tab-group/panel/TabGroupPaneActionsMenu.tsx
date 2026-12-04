@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Ellipsis, X } from 'lucide-react'
 import {
   DropdownMenu,
@@ -43,29 +43,25 @@ function PaneActionsMenuBody({
   const windowModel = useTabWindowMenuModel({ worktreeId, tabId: null, groupId, scope: 'group' })
   const hasWindowItems =
     windowModel !== null && (windowModel.canMoveToNewWindow || windowModel.destinations.length > 0)
-  const sections: React.ReactNode[] = []
-  if (quickCommandsMenu) {
-    sections.push(quickCommandsMenu)
-  }
-  if (hasWindowItems) {
-    sections.push(<TabWindowMenuItems model={windowModel} menuKind="dropdown" />)
-  }
-  if (onCloseGroup) {
-    sections.push(
-      <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
-        <X className="size-4" />
-        {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
-      </DropdownMenuItem>
-    )
-  }
+  const hasQuickCommands = Boolean(quickCommandsMenu)
   return (
     <>
-      {sections.map((section, index) => (
-        <Fragment key={index}>
-          {index > 0 ? <DropdownMenuSeparator /> : null}
-          {section}
-        </Fragment>
-      ))}
+      {quickCommandsMenu}
+      {windowModel && hasWindowItems ? (
+        <>
+          {hasQuickCommands ? <DropdownMenuSeparator /> : null}
+          <TabWindowMenuItems model={windowModel} menuKind="dropdown" />
+        </>
+      ) : null}
+      {onCloseGroup ? (
+        <>
+          {hasQuickCommands || hasWindowItems ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
+            <X className="size-4" />
+            {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
+          </DropdownMenuItem>
+        </>
+      ) : null}
     </>
   )
 }

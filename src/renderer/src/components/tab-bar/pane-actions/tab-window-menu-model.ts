@@ -39,19 +39,22 @@ function findWorktreeOfGroup(
   return null
 }
 
-/** Reads once per menu open; the menu content only mounts while open. */
-export function useTabWindowMenuModel({
-  worktreeId: knownWorktreeId,
-  tabId,
-  groupId,
-  scope
-}: {
+type TabWindowMenuArgs = {
   worktreeId?: string
   tabId: string | null
   groupId: string
   scope: 'tab' | 'group'
-}): TabWindowMenuModel | null {
-  const snapshot = useWindowOwnershipSnapshot()
+}
+
+/** Reads once per menu open; the menu content only mounts while open. */
+export function useTabWindowMenuModel(args: TabWindowMenuArgs): TabWindowMenuModel | null {
+  return buildTabWindowMenuModel(useWindowOwnershipSnapshot(), args)
+}
+
+function buildTabWindowMenuModel(
+  snapshot: WindowOwnershipSnapshot,
+  { worktreeId: knownWorktreeId, tabId, groupId, scope }: TabWindowMenuArgs
+): TabWindowMenuModel | null {
   const state = useAppStore.getState()
   const hasOwnershipBridge = typeof window !== 'undefined' && Boolean(window.api?.ownership)
   const worktreeId = knownWorktreeId ?? findWorktreeOfGroup(state.groupsByWorktree, groupId)

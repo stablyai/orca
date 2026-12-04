@@ -34,7 +34,11 @@ function claimFailureMessage(result: ClaimResult, t: Translate): string | null {
       return t('tabWindow.busy', 'This workspace is already moving between windows.')
     case 'item_not_found':
       return t('tabWindow.notFound', 'This tab is no longer open.')
-    default:
+    case 'group_unsupported':
+    case 'workspace_archived':
+    case 'folder_project_unsupported':
+    case 'invalid_target':
+    case 'target_failed':
       return t('tabWindow.failed', 'Could not move to that window.')
   }
 }
