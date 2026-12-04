@@ -429,3 +429,70 @@ it('waits for memo persistence before exposing newly derived hashes to launch ca
     await _internals.drainDerivationsForTesting()
   }
 })
+
+it('does not let an older hash derivation overwrite a newer binary refusal at the same path', async () => {
+  const versionA = 'codex-cli stale-derivation-a'
+  const versionB = 'codex-cli newer-refused-b'
+  const codexBin = await writeProbe('codex', versionA)
+  const otherA = await writeProbe('other-a-stale', versionA)
+  const otherB = await writeProbe('other-b-newer', versionB)
+  const answerA = { kind: 'hashes', codexVersion: versionA, hashes } as const
+  const refusalB = { kind: 'refused', codexVersion: versionB, failure: 'b refused' } as const
+  await memoizeCodexHookAnswerAsync(otherA, fingerprintCodexSync(otherA)!, command, answerA)
+  await memoizeCodexHookAnswerAsync(otherB, fingerprintCodexSync(otherB)!, command, refusalB)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  const writeAPaused = Promise.withResolvers<void>()
+  const allowWriteA = Promise.withResolvers<void>()
+  memoRead.holdWrite = {
+    prefix: `${getCodexHookTrustMemoPath()}.`,
+    pause: () => {
+      writeAPaused.resolve()
+      return allowWriteA.promise
+    }
+  }
+
+  const derivationA = resolveCodexHookAnswer(codexBin)
+  let derivationB: Promise<unknown> | undefined
+  let allowWriteB: PromiseWithResolvers<void> | undefined
+  try {
+    await writeAPaused.promise
+    // Replace codexBin on disk with versionB while derivationA is paused on memo persistence.
+    await writeFile(
+      codexBin,
+      windows
+        ? `@echo ${versionB}\r\n@rem replaced binary b\r\n`
+        : `#!/bin/sh\n# replaced binary b\nprintf '%s\\n' '${versionB}'\n`,
+      { mode: 0o700 }
+    )
+    // Derivation B publishes its refusal immediately; its memo write queues behind A.
+    derivationB = resolveCodexHookAnswer(codexBin, false, false)
+    expect(await derivationB).toEqual(refusalB)
+
+    // Hold B's queued memo write so disk still lacks B when A finishes.
+    const writeBPaused = Promise.withResolvers<void>()
+    allowWriteB = Promise.withResolvers<void>()
+    const resumeWriteB = allowWriteB
+    memoRead.holdWrite = {
+      prefix: `${getCodexHookTrustMemoPath()}.`,
+      pause: () => {
+        writeBPaused.resolve()
+        return resumeWriteB.promise
+      }
+    }
+    allowWriteA.resolve()
+    await derivationA
+    await writeBPaused.promise
+
+    // A's completion must NOT have overwritten B's remembered refusal in memory.
+    expect(readKnownCodexHookAnswer(codexBin)).toEqual(refusalB)
+    expect(await readKnownCodexHookAnswerAsync(codexBin)).toEqual(refusalB)
+    allowWriteB.resolve()
+  } finally {
+    allowWriteA.resolve()
+    allowWriteB?.resolve()
+    await derivationA.catch(() => undefined)
+    await derivationB?.catch(() => undefined)
+    await _internals.drainDerivationsForTesting()
+  }
+})

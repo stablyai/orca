@@ -41,8 +41,10 @@ type KnownAnswer = {
 // Re-probe persisted binary versions once per process before trusting their answers.
 const answers = new Map<string, KnownAnswer>()
 const derivations = new Map<string, Promise<CodexHookAnswer>>()
-// Settles as soon as an answer is remembered, before advisory memo persistence completes.
+// Settles as soon as an answer is published, before advisory refusal persistence completes.
 const derivationAnswers = new Map<string, Promise<CodexHookAnswer>>()
+const derivationTokens = new Map<string, object>()
+const latestRunByPath = new Map<string, object>()
 // Only app main may spawn Codex after PATH hydration; other callers read the memo.
 let appPathReady: Promise<unknown> | null = null
 
@@ -91,24 +93,37 @@ function startDerivation(
   fingerprint: string,
   waitForMemo: boolean
 ): Promise<CodexHookAnswer> {
+  const key = codexBinaryKey(codexPath)
   let run = derivations.get(fingerprint)
   let ready = derivationAnswers.get(fingerprint)
-  if (!run || !ready) {
+  let token = derivationTokens.get(fingerprint)
+  if (!run || !ready || !token) {
     const answerReady = Promise.withResolvers<CodexHookAnswer>()
+    const runToken = {}
     ready = answerReady.promise
+    token = runToken
     derivationAnswers.set(fingerprint, ready)
-    run = askCodexForHookHashes(codexPath, command, fingerprint, answerReady.resolve).finally(
-      () => {
-        if (derivations.get(fingerprint) === run) {
-          derivations.delete(fingerprint)
-        }
-        if (derivationAnswers.get(fingerprint) === ready) {
-          derivationAnswers.delete(fingerprint)
-        }
+    derivationTokens.set(fingerprint, runToken)
+    run = askCodexForHookHashes(
+      codexPath,
+      command,
+      fingerprint,
+      runToken,
+      answerReady.resolve
+    ).finally(() => {
+      if (derivations.get(fingerprint) === run) {
+        derivations.delete(fingerprint)
       }
-    )
+      if (derivationAnswers.get(fingerprint) === ready) {
+        derivationAnswers.delete(fingerprint)
+      }
+      if (derivationTokens.get(fingerprint) === runToken) {
+        derivationTokens.delete(fingerprint)
+      }
+    })
     derivations.set(fingerprint, run)
   }
+  latestRunByPath.set(key, token)
   return waitForMemo ? run : ready
 }
 
@@ -116,6 +131,7 @@ async function askCodexForHookHashes(
   codexPath: string,
   command: string,
   fingerprint: string,
+  token: object,
   onAnswer: (answer: CodexHookAnswer) => void
 ): Promise<CodexHookAnswer> {
   let answer: CodexHookAnswer
@@ -131,31 +147,34 @@ async function askCodexForHookHashes(
   }
   if (answer.kind === 'pending') {
     // Throttle repeated failures while allowing boot-time PATH issues to recover.
-    remember(codexPath, {
-      fingerprint,
-      command,
-      answer,
-      retryAt: Date.now() + PENDING_RETRY_MS
-    })
+    remember(
+      codexPath,
+      { fingerprint, command, answer, retryAt: Date.now() + PENDING_RETRY_MS },
+      token
+    )
     onAnswer(answer)
     return answer
   }
   if (answer.kind === 'refused') {
     // Publish refusals before memo persistence so a slow memo write cannot make launch install stopgap hashes.
-    remember(codexPath, { fingerprint, command, answer })
+    remember(codexPath, { fingerprint, command, answer }, token)
     onAnswer(answer)
     await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
     return answer
   }
   // Persist hashes before exposing them so a crash after install never strands unrecognized approvals.
   await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
-  remember(codexPath, { fingerprint, command, answer })
+  remember(codexPath, { fingerprint, command, answer }, token)
   onAnswer(answer)
   return answer
 }
 
-function remember(codexPath: string, known: KnownAnswer): CodexHookAnswer {
-  answers.set(codexBinaryKey(codexPath), known)
+function remember(codexPath: string, known: KnownAnswer, token: object): CodexHookAnswer {
+  const key = codexBinaryKey(codexPath)
+  // Never let an older derivation overwrite a newer binary's remembered answer at the same path.
+  if (latestRunByPath.get(key) === token) {
+    answers.set(key, known)
+  }
   return known.answer
 }
 
@@ -295,6 +314,8 @@ export const _internals = {
     answers.clear()
     derivations.clear()
     derivationAnswers.clear()
+    derivationTokens.clear()
+    latestRunByPath.clear()
     appPathReady = null
   },
   async drainDerivationsForTesting(): Promise<void> {
