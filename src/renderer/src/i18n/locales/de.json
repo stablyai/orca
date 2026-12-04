@@ -14311,7 +14311,7 @@
           },
           "loadFailed": "Orca konnte SSH-Hosts und unvollständige Verschiebungen nicht laden. Die Einstellungen erneut öffnen, um es noch einmal zu versuchen.",
           "outcome": {
-            "live": "Nicht abgeschlossen: Auf diesem Server laufen noch Terminals. Diese schließen und erneut versuchen.",
+            "live": "Nicht abgeschlossen: Auf diesem Server sind noch Terminals oder offen gehaltene Chats aktiv. Schließe sie und versuche es erneut.",
             "unverifiable": "Nicht abgeschlossen: Orca konnte nicht feststellen, was auf diesem Server läuft. Erneut versuchen, sobald der Host erreichbar ist.",
             "migration": "Nicht abgeschlossen: Eine Verschiebung auf diesen Server ist noch nicht abgeschlossen. Diese zuerst fortsetzen.",
             "deferred": "Noch nicht abgeschlossen: Der Server ist dafür noch nicht bereit. Später erneut versuchen.",
