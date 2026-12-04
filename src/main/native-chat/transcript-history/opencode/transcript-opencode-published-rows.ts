@@ -17,7 +17,9 @@ export function createOpenCodePublishedRows(agent?: 'zcode') {
   const shapes = new Map<number, string>()
   let newestRowId = 0
   return {
-    fingerprints: fingerprints as ReadonlyMap<number, string>,
+    get fingerprints(): ReadonlyMap<number, string> {
+      return fingerprints
+    },
     get newestRowId(): number {
       return newestRowId
     },

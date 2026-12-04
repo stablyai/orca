@@ -27,10 +27,15 @@ import { useNativeChatAssembledMessages } from '../assembly/use-native-chat-asse
 import { createNativeChatReadRetryTimer } from './native-chat-read-retry-timer'
 import { openNativeChatTranscriptStream } from './native-chat-stream-teardown'
 import { takeNativeChatOpenWake } from '../../../pane/routing/native-chat-open-wake'
+import {
+  mergeBoundedRowUpdates,
+  NO_NATIVE_CHAT_ROW_UPDATES as NO_UPDATES,
+  pruneRowUpdates,
+  trimReadWindow
+} from './native-chat-row-updates'
 
 // Keep the base axis stable through non-ready reads.
 const EMPTY_MESSAGES: readonly NativeChatMessage[] = []
-const NO_UPDATES: ReadonlyMap<string, NativeChatMessage> = new Map()
 
 let subscriptionCounter = 0
 
@@ -211,8 +216,8 @@ export function useNativeChatLiveSession(
         }
         if (frame.type === 'updated') {
           // Same generation: paging, the window and every other row's identity survive the rewrite.
-          const rewrites = frame.messages.map((message) => [message.id, message] as const)
-          setUpdates((current) => new Map([...current, ...rewrites]))
+          const maxEntries = limitRef.current
+          setUpdates((current) => mergeBoundedRowUpdates(current, frame.messages, maxEntries))
           return
         }
         transcriptLifecycleControl.append(frame.lifecycle)
@@ -264,23 +269,17 @@ export function useNativeChatLiveSession(
     const merger = appendMergerRef.current
     const bounded = boundNativeChatWindow(merger.list, NATIVE_CHAT_INITIAL_LIMIT)
     const trimmedAppend = bounded !== merger.list
-    setRead((current) => {
-      if (current.phase !== 'ready') {
-        return current
-      }
-      // Evict the base too when the append prefix is gone, keeping one contiguous suffix.
-      const messages = trimmedAppend
-        ? []
-        : boundNativeChatWindow(current.messages, NATIVE_CHAT_INITIAL_LIMIT)
-      return messages === current.messages ? current : { ...current, messages }
-    })
+    setRead((current) => trimReadWindow(current, trimmedAppend, NATIVE_CHAT_INITIAL_LIMIT))
     if (trimmedAppend) {
       replaceList(merger, bounded)
       setAppended(merger.list)
     }
+    setUpdates((current) =>
+      pruneRowUpdates(current, read, trimmedAppend, bounded, NATIVE_CHAT_INITIAL_LIMIT)
+    )
     if (
-      (read.phase === 'ready' && read.messages.length > NATIVE_CHAT_INITIAL_LIMIT) ||
-      trimmedAppend
+      trimmedAppend ||
+      (read.phase === 'ready' && read.messages.length > NATIVE_CHAT_INITIAL_LIMIT)
     ) {
       setHasMore(true)
     }

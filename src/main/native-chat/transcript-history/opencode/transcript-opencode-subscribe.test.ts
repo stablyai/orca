@@ -122,7 +122,11 @@ it('replaces the window when a rewrite cannot be an in-place update', async () =
     readPage: async (args) => readOpenCodeTranscriptPage(args)
   }
   const watch = (takesUpdates: boolean) => {
-    const frames = { snapshot: [] as NativeChatMessage[], replaced: [] as string[][], updated: 0 }
+    const frames: { snapshot: NativeChatMessage[]; replaced: string[][]; updated: number } = {
+      snapshot: [],
+      replaced: [],
+      updated: 0
+    }
     const subscription = subscribeOpenCodeNativeChatTranscript(
       {
         agent: 'opencode',

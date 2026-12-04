@@ -52,11 +52,14 @@ export function useNativeChatAssembledMessages(args: {
 
   const assembly = useMemo<AssemblyCache>(() => {
     const committed = committedCacheRef.current
-    const held =
-      appended.length > 0 ? [...baseMessages, ...appended] : (baseMessages as NativeChatMessage[])
+    const held: readonly NativeChatMessage[] =
+      appended.length > 0 ? [...baseMessages, ...appended] : baseMessages
     // The assembler keeps the first same-source copy of an id, so a rewrite must take its place first.
     const transcript = updates?.size
-      ? held.map((message) => updates.get(message.id) ?? message)
+      ? held.map((message) => {
+          const rewrite = updates.get(message.id)
+          return rewrite && rewrite.role === message.role ? rewrite : message
+        })
       : held
     const baseSignature = `${agent}\u0000${sessionId ?? ''}`
     const baseChanged =
@@ -68,10 +71,10 @@ export function useNativeChatAssembledMessages(args: {
       !baseChanged &&
       transcript.length >= applied.length &&
       sharesPrefix(transcript, applied, applied.length)
-    // A discarded render must not mutate the last committed assembler.
-    const assembler = baseChanged
-      ? createIncrementalAssembler()
-      : cloneAssembler(committed.assembler)
+    // A discarded render must not mutate the last committed assembler; resets allocate fresh maps directly.
+    const assembler = isSuffixExtension
+      ? cloneAssembler(committed.assembler)
+      : createIncrementalAssembler()
 
     const assembledMessages = isSuffixExtension
       ? transcript.length > applied.length

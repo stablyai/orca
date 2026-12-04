@@ -24,7 +24,7 @@ afterEach(() => {
   }
 })
 
-// Perf contract: while an OpenCode reply streams, each poll publishes the rewritten row alone.
+// Perf contract (PR #56604): while an OpenCode reply streams, each poll publishes the rewritten row alone.
 // Before, every part write republished the whole chat window (300 to 2400 messages) once a second.
 it('publishes one message per poll while an OpenCode reply streams', async () => {
   vi.useFakeTimers()
