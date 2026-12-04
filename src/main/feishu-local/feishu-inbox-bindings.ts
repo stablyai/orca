@@ -121,3 +121,7 @@ export function recordFeishuRefusal(
   ).run(account, refusal.kind, refusal.id, refusal.at)
   return true
 }
+
+export function clearFeishuRefusal(db: Database.Database, account: string): void {
+  db.prepare('DELETE FROM refusals WHERE account=?').run(account)
+}

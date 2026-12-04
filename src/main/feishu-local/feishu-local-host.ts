@@ -170,6 +170,8 @@ export class FeishuLocalHost {
     }
     const group = connection.binding.profile === null ? (rules.group ?? undefined) : undefined
     await this.inbox.updateRules(connection.binding.account, rules.dmAllowlist, group)
+    // Saving or allowing the refused source answers it; the dialog must stop offering it.
+    await this.inbox.clearRefusal(connection.binding.account)
     connection.binding.dmAllowlist = rules.dmAllowlist
     connection.binding.group = group
     this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })

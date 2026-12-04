@@ -8,6 +8,7 @@ const OPS = [
   'updateRules',
   'lastRefused',
   'recordRefusal',
+  'clearRefusal',
   'pair',
   'accept',
   'next',
