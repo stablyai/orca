@@ -40,6 +40,7 @@ import {
   registerOrcadRuntimeShutdownSteps,
   repairOrcadDuplicatePtyPanes,
   startOrcadHostSearchAndModels,
+  startOrcadHwRun,
   startOrcadManagedRuntimeReleases
 } from '../orcad/host-runtime/orcad-runtime-attachments'
 
@@ -301,6 +302,7 @@ export async function activateBackendRuntime(
   )
   rpc.openCommittedAdmission()
   await agentHookServer.openHeldIngress()
+  await startOrcadHwRun(runtime, registerCleanup)
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   void import('../workspaces/removal/worktree-trash')
     .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
