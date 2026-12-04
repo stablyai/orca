@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 
 export type RuntimeWorktreeRemovalTarget = {
@@ -15,6 +16,7 @@ export type RuntimeWorktreeRemovalTarget = {
   pushTarget?: GitPushTarget
   instanceId?: string
   registered?: ResolvedWorktree
+  checkoutGuard?: AcceptedCheckoutGuard
 }
 
 /** Named options prevent interchangeable safety-waiver booleans from silently authorizing the wrong destructive delete. */

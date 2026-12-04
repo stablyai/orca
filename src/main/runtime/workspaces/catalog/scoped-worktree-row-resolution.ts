@@ -7,6 +7,7 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { findCheckoutAlias } from './scoped-checkout-alias'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -64,7 +65,8 @@ export async function resolveScopedWorktreeIdRow(
   deps: RepoWorktreeRowDeps,
   worktreeId: string,
   requiredHostId?: ExecutionHostId,
-  reads?: ScopedWorktreeReads
+  reads?: ScopedWorktreeReads,
+  matchCheckoutAlias = false
 ): Promise<RepoWorktreeRow | null> {
   const { store } = deps
   const parsed = splitWorktreeIdForFilesystem(worktreeId)
@@ -106,12 +108,19 @@ export async function resolveScopedWorktreeIdRow(
       ownerCount,
       ownerStamped
     )
+  if (ownerScan && equivalentIds.size === 0 && matchCheckoutAlias) {
+    const alias = await findCheckoutAlias(store, repo, parsed.worktreePath, ownerScan.worktrees)
+    if (alias) {
+      equivalentIds.add(composeWorktreeId(repo.id, alias))
+    }
+  }
   const candidates = projectOwner(equivalentIds)
-  const exact = candidates.find((worktree) => worktree.id === worktreeId)
   const equivalent = candidates.filter(
-    (worktree) => worktreeIdentityKey(worktree.id) === comparisonKey
+    (row) => equivalentIds.has(row.id) || worktreeIdentityKey(row.id) === comparisonKey
   )
-  const target = exact ?? (equivalent.length === 1 ? equivalent[0] : null)
+  const target =
+    candidates.find((worktree) => worktree.id === worktreeId) ??
+    (equivalent.length === 1 ? equivalent[0] : null)
   if (!target) {
     return null
   }

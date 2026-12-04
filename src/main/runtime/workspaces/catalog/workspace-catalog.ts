@@ -229,7 +229,8 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
   protected async resolveExplicitWorktreeIdScoped(
     worktreeId: string,
     requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads
+    reads?: ScopedWorktreeReads,
+    matchCheckoutAlias = false
   ): Promise<ResolvedWorktree | null> {
     if (!this.store) {
       return null
@@ -239,7 +240,8 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       { ...this.repoWorktreeRowDeps(), rowMemo: undefined },
       worktreeId,
       requiredHostId,
-      reads
+      reads,
+      matchCheckoutAlias
     )
   }
 
