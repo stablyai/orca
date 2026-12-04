@@ -71,6 +71,16 @@ describe('renaming a saved environment', () => {
     expect(await resolveEnvironment(root, server.id)).toEqual(server)
   })
 
+  it('rejects another server’s ID as a name and preserves both selectors', async () => {
+    const server = await pair('prod', 1)
+    const other = await pair('Build', 2)
+    await expect(renameEnvironment(root, server.id, { name: other.id })).rejects.toMatchObject({
+      code: 'invalid_argument'
+    })
+    expect(await resolveEnvironment(root, 'prod')).toEqual(server)
+    expect(await resolveEnvironment(root, other.id)).toEqual(other)
+  })
+
   it('rejects the normalized name of another pairing without changing either record', async () => {
     const server = await pair('prod', 1)
     const other = await pair('Café', 2)
