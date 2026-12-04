@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
 import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rules-engine'
+import { findAntigravityComposerIndex } from '../../agent-state-rules/antigravity-text-composer'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
 
 const LONG_MODE_HINT = '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)'
 const ACCEPT_EDITS_MODE_HINT = '> Accept-edits mode: file edits auto-approved (shift+tab to cycle)'
 const PLAN_MODE_HINT = '> Plan mode: research & plan only (shift+tab to cycle)'
+const REQUEST_REVIEW_MODE_HINT =
+  '> Request-review mode: file edits need approval (shift+tab to cycle)'
 const BEST_OF_N_MODE_HINT =
   '> Best-of-N mode: parallel arms, /model to pick models (shift+tab to cycle)'
 const WRAPPED_DRAFT = '> Dark mode: update the colors of the settings screen and check the contrast'
@@ -92,12 +95,38 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
       ])
     ).toMatchObject({ state: 'idle', ruleId: 'composer_ready_wrapped_mode_hint' })
 
-    // Wrapped user drafts (including listed mode prefix ending in `)` without `(shift+tab to cycle)`), busy spinner + Tip, picker footers, and bare `>` continuations must hold.
+    // Wrapped and single-row user drafts (including listed mode prefixes with `(shift+tab to cycle)`), busy spinner + Tip, picker footers, and bare `>` continuations must hold.
     for (const screen of [
       [rule60, '>', 'second draft line', rule60, '? for shortcuts'],
+      [rule60, '> Auto mode: fix the login bug in auth.ts', rule60, '? for shortcuts'],
       [rule20, '> Auto mode: update', 'the settings)', rule20, '? for shortcuts'],
       [rule20, '> Auto mode: update (', ')', rule20, '? for shortcuts'],
       [rule20, '> Auto mode: fix (ex', 'ample)', rule20, '? for shortcuts'],
+      [
+        rule20,
+        '> Auto mode: fix the',
+        'help dialog for the',
+        'shortcut (shift+tab',
+        'to cycle)',
+        rule20,
+        '? for shortcuts'
+      ],
+      [
+        rule60,
+        '> Auto mode: my custom draft mentioning (shift+tab to',
+        'cycle)',
+        rule60,
+        '? for shortcuts'
+      ],
+      [
+        rule20,
+        '> request-review',
+        'mode: my custom',
+        'draft (shift+tab',
+        'to cycle)',
+        rule20,
+        '? for shortcuts'
+      ],
       [
         rule20,
         '> Dark mode: fix the',
@@ -219,10 +248,78 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
     expect(await readDraft(20, LONG_MODE_HINT, '? for shortcuts', 3)).toBe(false)
     expect(await readDraft(20, ACCEPT_EDITS_MODE_HINT, '? for shortcuts', 3)).toBe(false)
     expect(await readDraft(20, PLAN_MODE_HINT, '? for shortcuts', 3)).toBe(false)
+    expect(await readDraft(20, REQUEST_REVIEW_MODE_HINT, '? for shortcuts', 3)).toBe(false)
     expect(await readDraft(20, BEST_OF_N_MODE_HINT, '? for shortcuts', 3)).toBe(false)
     expect(await readDraft(60, WRAPPED_DRAFT, '📁 orca · main', 12)).toBe(true)
     expect(await readDraft(60, WRAPPED_DRAFT, 'auto · Gemini 4 Neon · high', 3)).toBe(true)
     expect(await readDraft(20, CYCLE_NAMED_DRAFT, '? for shortcuts', 3)).toBe(true)
     expect(await readDraft(20, LISTED_MODE_CYCLE_DRAFT, '? for shortcuts', 3)).toBe(true)
+
+    // Text-tail fallback: wrapped official placeholder matches; wrapped, trailing-row, and single-row drafts return null.
+    const wrappedTail = (body: readonly string[]) =>
+      ['Antigravity CLI 1.5.24', '~/repo', ...body, '? for shortcuts'].join('\n').toLowerCase()
+    expect(
+      findAntigravityComposerIndex(
+        wrappedTail([
+          '> Auto mode: edits &',
+          'safe commands auto-',
+          'approved (shift+tab',
+          'to cycle)'
+        ])
+      )
+    ).not.toBeNull()
+    expect(
+      findAntigravityComposerIndex(
+        wrappedTail([
+          rule20,
+          '> Auto mode: edits &',
+          'safe commands auto-',
+          'approved (shift+tab',
+          'to cycle)',
+          rule20
+        ])
+      )
+    ).not.toBeNull()
+    expect(
+      findAntigravityComposerIndex(
+        [
+          'Antigravity CLI 1.5.24',
+          '> Auto mode: edits &',
+          'safe commands auto-',
+          'approved (shift+tab',
+          'to cycle)',
+          '~/finish this change',
+          '? for shortcuts'
+        ]
+          .join('\n')
+          .toLowerCase()
+      )
+    ).toBeNull()
+    expect(
+      findAntigravityComposerIndex(
+        wrappedTail([
+          rule20,
+          '> Auto mode: edits &',
+          'safe commands auto-',
+          'approved (shift+tab',
+          'to cycle)',
+          '~/finish this change',
+          rule20
+        ])
+      )
+    ).toBeNull()
+    expect(
+      findAntigravityComposerIndex(
+        wrappedTail([
+          '> Auto mode: fix the',
+          'help dialog for the',
+          'shortcut (shift+tab',
+          'to cycle)'
+        ])
+      )
+    ).toBeNull()
+    expect(
+      findAntigravityComposerIndex(wrappedTail(['> Auto mode: fix the login bug in auth.ts']))
+    ).toBeNull()
   })
 })
