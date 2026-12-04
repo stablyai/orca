@@ -79,7 +79,10 @@ function meansNoQuestion(error: unknown): boolean {
  * The host asks about every agent it manages; a person only needs the ones installed there. Asked of
  * open hosts only, and a host that cannot say keeps the full list.
  */
-async function installedAmong(host: HookQuestionHost, asked: readonly string[]): Promise<string[]> {
+export async function installedAmong(
+  host: HookQuestionHost,
+  asked: readonly string[]
+): Promise<string[]> {
   try {
     const { result } = await host.client.call<{ agents: string[] }>(
       'preflight.installedAgents',
@@ -128,6 +131,15 @@ export async function readHookQuestions(
   const order = new Map(hosts.map((host, index) => [host.name, index]))
   const byHostOrder = (a: string, b: string): number => (order.get(a) ?? 0) - (order.get(b) ?? 0)
   open.sort((a, b) => byHostOrder(a.name, b.name))
+  return groupHookQuestion(open, unreachable.sort(byHostOrder), scope)
+}
+
+/** The record for hosts already known to have a question open. */
+export function groupHookQuestion(
+  open: OpenHost[],
+  unreachable: string[],
+  scope: string
+): GroupedHookQuestion {
   // Every command names the questions shown, so it can never answer for a host that was not.
   const shown = open.map((host) => host.id).join(',')
   const command = (choice: AgentHookQuestionChoice): string =>
@@ -135,7 +147,7 @@ export async function readHookQuestions(
   return {
     open: open.length > 0,
     hosts: open,
-    unreachable: unreachable.sort(byHostOrder),
+    unreachable,
     title: AGENT_HOOK_QUESTION_TITLE,
     body: AGENT_HOOK_QUESTION_BODY,
     choices: HOST_WIDE_CHOICES,

@@ -143,7 +143,8 @@ function projectConnectedStatus(
         ? { remoteUpdateSupport: response.result.remoteUpdateSupport }
         : {}),
       ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
-      ...(response.result.degradations ? { degradations: response.result.degradations } : {})
+      ...(response.result.degradations ? { degradations: response.result.degradations } : {}),
+      ...(response.result.hookQuestion ? { hookQuestion: response.result.hookQuestion } : {})
     },
     graph: {
       state: graphState

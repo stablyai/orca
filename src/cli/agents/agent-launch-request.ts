@@ -114,9 +114,12 @@ export const SURFACE_UNSUPPORTED_MESSAGE =
   'This Orca host cannot start an agent as a chat or a terminal on request. Update Orca on the execution host, or omit --surface.'
 
 export async function getAgentLaunchCapabilities(
-  client: RuntimeClient
+  client: RuntimeClient,
+  // The status this check reads anyway, for a caller that reports what the host says.
+  onStatus?: (status: RuntimeStatus) => void
 ): Promise<readonly string[] | null> {
   const status = await client.call<RuntimeStatus>('status.get')
+  onStatus?.(status.result)
   const capabilities = status.result.capabilities ?? []
   return capabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY) ? capabilities : null
 }

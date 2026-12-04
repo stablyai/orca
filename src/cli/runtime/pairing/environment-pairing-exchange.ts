@@ -20,7 +20,9 @@ function pairingCodeRefused(): RuntimeClientError {
 /** Best effort: the pairing code to save, exchanged for a token only this machine holds when the host supports it. */
 export async function exchangeCliPairingCode(
   pairingCode: string,
-  send: typeof sendRemoteRuntimeRequestOnSocket = sendRemoteRuntimeRequestOnSocket
+  send: typeof sendRemoteRuntimeRequestOnSocket = sendRemoteRuntimeRequestOnSocket,
+  // The status this exchange reads anyway, for a caller that reports what the new server says.
+  onStatus?: (status: RuntimeStatus) => void
 ): Promise<string> {
   const offer = parsePairingCode(pairingCode)
   if (!offer) {
@@ -61,6 +63,7 @@ export async function exchangeCliPairingCode(
     }
     return pairingCode
   }
+  onStatus?.(status.result)
   return exchangeRemotePairingTicket({
     pairingCode,
     offer,

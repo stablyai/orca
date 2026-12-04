@@ -23,6 +23,12 @@ import {
 } from '../agents/agent-launch-request'
 import { formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
+import {
+  commandHookQuestionHost,
+  hookQuestionRecord,
+  withHookQuestion
+} from '../agents/agent-hook-pending-record'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { printLineageSummary } from './worktree-lineage-summary'
@@ -48,7 +54,10 @@ export async function createWorktreeWithAgent(args: {
   rawArgs?: readonly string[]
 }): Promise<void> {
   const { client, flags, create, launch, json, rawArgs } = args
-  const capabilities = await getAgentLaunchCapabilities(client)
+  let hostStatus: RuntimeStatus | undefined
+  const capabilities = await getAgentLaunchCapabilities(client, (status) => {
+    hostStatus = status
+  })
   if (
     !capabilities?.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY) ||
     (launch.prompt && !capabilities.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY))
@@ -127,11 +136,16 @@ export async function createWorktreeWithAgent(args: {
     launch: launched.result
   }
   printLineageSummary(result, json)
-  printResult({ ...launched, result }, json, (value) =>
-    [
-      ...(value.worktree ? [formatWorktreeShow({ worktree: value.worktree })] : []),
-      formatAgentLaunch(value.launch)
-    ].join('\n')
+  // The agent started without hooks on a host whose question is open; say so with the launch.
+  const hookQuestion = await hookQuestionRecord(hostStatus, commandHookQuestionHost(client, flags))
+  printResult(
+    { ...launched, result: withHookQuestion(result, hookQuestion, json) },
+    json,
+    (value) =>
+      [
+        ...(value.worktree ? [formatWorktreeShow({ worktree: value.worktree })] : []),
+        formatAgentLaunch(value.launch)
+      ].join('\n')
   )
 }
 

@@ -25,6 +25,7 @@ import {
   type EnvironmentAddResult,
   type EnvironmentRemoveResult
 } from '../runtime/pairing/environments'
+import { savedServerHookQuestion, withHookQuestion } from '../agents/agent-hook-pending-record'
 import { exchangeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -53,15 +54,23 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   'environment add': async ({ flags, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     refuseReservedEnvironmentName(name)
-    const pairingCode = await exchangeCliPairingCode(getRequiredStringFlag(flags, 'pairing-code'))
+    let status: RuntimeStatus | undefined
+    const pairingCode = await exchangeCliPairingCode(
+      getRequiredStringFlag(flags, 'pairing-code'),
+      undefined,
+      (read) => {
+        status = read
+      }
+    )
     const environment = redactRuntimeEnvironment(
       await addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
         name,
         pairingCode
       })
     )
+    const hookQuestion = await savedServerHookQuestion(status, name, getDefaultUserDataPath())
     printResult(
-      localSuccess({ environment }),
+      localSuccess(withHookQuestion({ environment }, hookQuestion, json)),
       json,
       (result: EnvironmentAddResult) =>
         `Saved environment ${result.environment.name} (${result.environment.id}).`

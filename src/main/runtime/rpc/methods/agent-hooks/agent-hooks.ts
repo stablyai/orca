@@ -1,6 +1,6 @@
 import { isAgentStatusHooksSwitchedOnForAgent } from '../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { prepareManagedWslCodexHomeBeforeShellLaunch } from '../../../../codex/hooks/installation/managed-wsl-home-shell-preflight'
-import { homedir, hostname } from 'node:os'
+import { hookQuestionHostId } from '../../../../agent-hooks/installation/agent-hook-open-question'
 import { defineMethod, type RpcContext } from '../../core'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { whenClientHooksReconciled } from '../../../client/settings/runtime-client-hook-reconcile'
@@ -36,11 +36,9 @@ async function isHostQuestionRefused(context: RpcContext): Promise<boolean> {
   )
 }
 
-/** Keeps two hosts' question ids apart; a host with no published identity falls back to its account. */
 function questionHostId(context: RpcContext): string {
-  return (
-    getPublishedHostDescriptor(context.runtime.getRuntimeId())?.installationId ??
-    `${hostname()}:${homedir()}`
+  return hookQuestionHostId(
+    getPublishedHostDescriptor(context.runtime.getRuntimeId())?.installationId
   )
 }
 

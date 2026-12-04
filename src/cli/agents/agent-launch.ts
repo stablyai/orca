@@ -6,6 +6,12 @@ import {
   parseCliAgent,
   readCliAgentLaunch
 } from './agent-launch-request'
+import {
+  commandHookQuestionHost,
+  hookQuestionRecord,
+  withHookQuestion
+} from './agent-hook-pending-record'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -30,7 +36,10 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
     const worktree = current
       ? await resolveCurrentWorktreeSelector(cwd, client, { agent: launch.agent })
       : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-    const capabilities = await getAgentLaunchCapabilities(client)
+    let hostStatus: RuntimeStatus | undefined
+    const capabilities = await getAgentLaunchCapabilities(client, (status) => {
+      hostStatus = status
+    })
     if (!capabilities) {
       if (launch.operationId) {
         throw new RuntimeClientError(
@@ -53,6 +62,15 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       capabilities,
       rawArgs
     )
-    printResult(result, json, formatAgentLaunch)
+    // The agent started without hooks on a host whose question is open; say so with the launch.
+    const hookQuestion = await hookQuestionRecord(
+      hostStatus,
+      commandHookQuestionHost(client, flags)
+    )
+    printResult(
+      { ...result, result: withHookQuestion(result.result, hookQuestion, json) },
+      json,
+      formatAgentLaunch
+    )
   }
 }

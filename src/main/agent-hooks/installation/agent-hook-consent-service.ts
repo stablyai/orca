@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAbsolute, relative, sep } from 'node:path'
 import type {
@@ -29,6 +28,7 @@ import type {
   AgentHookQuestionChoice
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-question'
 import type { AgentHookConsentOffer } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-offer'
+import { openHookQuestionAgents, readOpenHookQuestion } from './agent-hook-open-question'
 import { readManagedAgentHookStatusesOffMain } from './managed-agent-hook-status-reads'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
@@ -168,34 +168,12 @@ export function createAgentHookConsentService(
     decision: AgentHookConsentDecision
   ): Promise<AgentHookInstallStatus[]> => enqueue(() => applyDecision(agents, decision))
 
-  /** The agents this host still has to ask about; empty for every profile that is not asked first. */
-  function openQuestionAgents(): AgentHookTarget[] {
-    const settings = store.getSettings()
-    if (
-      !isAgentHookConsentProfile(settings, options.active) ||
-      !isAgentStatusHooksEnabled(settings) ||
-      readAgentHookPrompt(settings) !== null
-    ) {
-      return []
-    }
-    return MANAGED_AGENT_HOOK_TARGETS.filter(
-      (target) =>
-        readAgentHookConsent(settings, target.agent) === null &&
-        isTuiAgentEnabled(target.tuiAgent, settings.disabledTuiAgents)
-    ).map((target) => target.agent)
-  }
+  const openQuestionAgents = (): AgentHookTarget[] =>
+    openHookQuestionAgents(store.getSettings(), options.active)
 
   /** The open question's id and agents, or null. `hostId` keeps two hosts' ids apart. */
-  function openQuestion(hostId: string): { id: string; agents: AgentHookTarget[] } | null {
-    const agents = openQuestionAgents()
-    if (agents.length === 0) {
-      return null
-    }
-    const digest = createHash('sha256')
-      .update(`${hostId}\n${agents.join(',')}`)
-      .digest('hex')
-    return { id: `hq_${digest.slice(0, 12)}`, agents }
-  }
+  const openQuestion = (hostId: string): { id: string; agents: AgentHookTarget[] } | null =>
+    readOpenHookQuestion(store.getSettings(), hostId, options.active)
 
   /**
    * An answer from a terminal or a connected client; null on a profile that is not asked first. Checked

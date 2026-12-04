@@ -97,6 +97,8 @@ export type RuntimeStatus = {
   machineName?: string
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
+  /** Only on a host that is new to Orca while its hook question is unanswered; absent everywhere else. */
+  hookQuestion?: { id: string; agents: string[] }
   terminalWindowsShell?: string | null
   /** Reported by Windows hosts so clients know whether a saved `git-bash` shell will fall back to PowerShell. */
   gitBashAvailable?: boolean
@@ -133,6 +135,8 @@ export type CliStatusResult = {
     remoteUpdateSupport?: RemoteServerUpdateSupport
     capabilities?: RuntimeCapability[]
     degradations?: RuntimeDegradation[]
+    /** The host's open hook question, as its status reported it. */
+    hookQuestion?: RuntimeStatus['hookQuestion']
   }
   graph: {
     state: RuntimeGraphStatus | 'not_running' | 'starting'

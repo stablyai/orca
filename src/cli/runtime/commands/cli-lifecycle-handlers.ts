@@ -12,6 +12,11 @@ import { resolveCliStatusCaller } from '../status/status-caller'
 import { getServeSuperviseValidationError } from '../serve/supervision/serve-supervised-service'
 import { getOptionalServePort } from './serve-port-flag'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
+import {
+  commandHookQuestionHost,
+  hookQuestionRecord,
+  withHookQuestion
+} from '../../agents/agent-hook-pending-record'
 import { markServeFreshHost } from '../serve/startup/serve-fresh-host-mark'
 import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
@@ -163,7 +168,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     })
     process.exitCode = exitCode
   },
-  status: async ({ client, json }) => {
+  status: async ({ client, json, flags }) => {
     const result = await client.getCliStatus()
     if (!json && !result.result.runtime.reachable) {
       process.exitCode = 1
@@ -171,8 +176,13 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const caller = result.result.runtime.reachable
       ? await resolveCliStatusCaller(client)
       : undefined
+    const hookQuestion = await hookQuestionRecord(
+      result.result.runtime,
+      commandHookQuestionHost(client, flags)
+    )
+    const status = withHookQuestion(result.result, hookQuestion, json)
     printResult(
-      caller === undefined ? result : { ...result, result: { ...result.result, caller } },
+      { ...result, result: caller === undefined ? status : { ...status, caller } },
       json,
       formatStatus
     )
