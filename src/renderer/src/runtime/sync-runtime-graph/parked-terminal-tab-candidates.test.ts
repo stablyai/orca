@@ -71,4 +71,31 @@ describe('parked-terminal-tab-candidates', () => {
     )
     expect(matches).toEqual([{ worktreeId: 'wt-1', tab: tab1 }])
   })
+
+  it('reflects pty rebinds and tab removal after reusing the index for a focus change', () => {
+    const layout = (activeLeafId: string, ptyIdsByLeafId: Record<string, string>) => ({
+      root: null,
+      activeLeafId,
+      expandedLeafId: null,
+      ptyIdsByLeafId
+    })
+    const tab1Ptys = { 'leaf-1': 'pty-1' }
+    const base = {
+      'tab-1': layout('leaf-1', tab1Ptys),
+      'tab-2': layout('leaf-2', { 'leaf-2': 'pty-2' })
+    }
+    indexTerminalTabIdsByPtyId(base)
+    const focused = { ...base, 'tab-1': layout('leaf-1', tab1Ptys) }
+    expect(indexTerminalTabIdsByPtyId(focused).get('pty-2')).toEqual(['tab-2'])
+
+    const rebound = indexTerminalTabIdsByPtyId({
+      ...focused,
+      'tab-2': layout('leaf-2', { 'leaf-2': 'pty-3' })
+    })
+    expect(rebound.has('pty-2')).toBe(false)
+    expect(rebound.get('pty-3')).toEqual(['tab-2'])
+
+    const removed = indexTerminalTabIdsByPtyId({ 'tab-1': focused['tab-1'] })
+    expect([...removed.keys()]).toEqual(['pty-1'])
+  })
 })

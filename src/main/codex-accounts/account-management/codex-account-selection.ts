@@ -16,6 +16,10 @@ import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-re
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import {
+  automaticAccountSwitchHistoryWrites,
+  cancelAutomaticAccountSwitchCuts
+} from '../../../shared/settings/host-owned-settings'
+import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
@@ -194,11 +198,20 @@ export class CodexAccountSelection {
       accountId,
       effectiveTarget
     )
-    this.saveSettings({
+    const patch = {
       activeCodexManagedAccountId:
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeCodexManagedAccountIdsByRuntime: nextSelection
-    })
+    }
+    if (
+      !beforeCommit &&
+      previousSettings.experimentalAccountSwitching === true &&
+      normalizeCodexRuntimeSelection(previousSettings).host !== nextSelection.host
+    ) {
+      Object.assign(patch, cancelAutomaticAccountSwitchCuts(previousSettings, ['codex']))
+      automaticAccountSwitchHistoryWrites.add(patch)
+    }
+    this.saveSettings(patch)
     await this.dependencies.configMirror.safeSyncToManagedHomes()
     this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
     if (

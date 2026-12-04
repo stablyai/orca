@@ -61,15 +61,16 @@ export class DesktopPushService {
     this.client = client
     this.outbox = options.runtimeRpc.getPushUnregisterOutbox()
     this.deliveryMode = readMobilePushDeliveryMode()
+    this.badgeSync = new PushBadgeSync({ client, registry, runtime: options.runtime })
     this.dispatcher = new PushDispatcher({
       client,
       registry,
       deliveryMode: this.deliveryMode,
       replyFor: (event) => notificationReplyTarget(this.runtime, event),
       replyCategory: new PushReplyCategoryGate(() => client.readReplyCategory()),
-      coverage: options.coverage
+      coverage: options.coverage,
+      onRegistrationsDropped: () => this.badgeSync.noteRegistrationsChanged()
     })
-    this.badgeSync = new PushBadgeSync({ client, registry, runtime: options.runtime })
     this.registerThrottle = options.registerThrottle ?? new PushRegisterThrottle()
     this.scheduleRetry =
       options.scheduleRetry ??
@@ -174,6 +175,7 @@ export class DesktopPushService {
     if (this.stopped) {
       return { registered: false, reason: 'gateway_unreachable' }
     }
+    const previous = this.registry.getDevice(input.deviceId)?.pushRegistration
     const result = await this.client.registerDevice(input)
     if (!result.ok) {
       return {
@@ -188,7 +190,7 @@ export class DesktopPushService {
     }
     void this.flushUnregisterOutbox()
     if (!failure) {
-      this.badgeSync.noteRegistered(result.registrationId)
+      this.badgeSync.noteRegistered(result.registrationId, input, previous)
     }
     return failure
       ? { registered: false, reason: failure }
