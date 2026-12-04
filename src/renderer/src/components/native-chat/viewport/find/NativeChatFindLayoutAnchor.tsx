@@ -18,10 +18,7 @@ export function useNativeChatRestoreFindAnchor({
 }: {
   slots: readonly NativeChatTranscriptSlot[]
   scrollRef: React.RefObject<HTMLDivElement | null>
-  virtualizer: Pick<
-    Virtualizer<HTMLDivElement, HTMLDivElement>,
-    'getOffsetForIndex' | 'measurementsCache'
-  >
+  virtualizer: Pick<Virtualizer<HTMLDivElement, HTMLDivElement>, 'measurementsCache'>
   alignToViewportTop: (row: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   restoreScrollOffset: (offset: number) => void
 }): (messageId: string, offset: number) => void {
@@ -41,10 +38,10 @@ export function useNativeChatRestoreFindAnchor({
         alignToViewportTop(target, 'start', withinHeight(offset, target.offsetHeight))
         return
       }
-      const estimate = virtualizer.getOffsetForIndex(index, 'start')
-      if (estimate) {
-        const size = virtualizer.measurementsCache[index]?.size
-        restoreScrollOffset(estimate[0] + (size ? withinHeight(offset, size) : offset))
+      // The row's own start: an index offset would subtract scroll padding a prior inset jump left behind.
+      const item = virtualizer.measurementsCache[index]
+      if (item) {
+        restoreScrollOffset(item.start + withinHeight(offset, item.size))
       }
     },
     [alignToViewportTop, slots, restoreScrollOffset, scrollRef, virtualizer]
