@@ -5,6 +5,11 @@ import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/p
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
+import {
+  hasDeviceTokenCredential,
+  matchesDeviceToken,
+  matchesExchangeToken
+} from './device-token-hash'
 
 export type DeviceOrcaAccount = { id: string; name: string; computer?: string }
 
@@ -19,8 +24,10 @@ export type PairedDeviceAccountLookup = (
 export type DeviceEntry = {
   deviceId: string
   name: string
-  // Keyed rows have no bearer, so older builds cannot authenticate them.
+  // Legacy plaintext bearer read from older orca-devices.json files; never written back to disk.
   token?: string
+  // SHA-256 hex digest of the bearer token; keyed rows have neither token nor tokenHash.
+  tokenHash?: string
   scope: DeviceScope
   pairedAt: number
   lastSeenAt: number
@@ -57,8 +64,9 @@ export type DeviceEntry = {
   legacyE2EEAuthAt?: number
   // Minted as a pairing offer by a host that can exchange it; clients that never exchange keep using it.
   ticket?: true
-  // Client-chosen replacement; first sign-in with it retires the pairing token (see pairing-ticket-exchange.ts).
+  // Legacy plaintext exchange token; newer builds persist exchangeTokenHash only.
   exchangeToken?: string
+  exchangeTokenHash?: string
   // First sign-in with a ticket; exchange is offered only shortly after it.
   ticketFirstSeenAt?: number
   // A plain-http browser re-registers a session-only key from this link on each page load.
@@ -92,9 +100,11 @@ export function isPairedMobileDevice(device: DeviceEntry): boolean {
 }
 
 // Only unscanned token rows are rotatable pairing offers; keyed rows never are.
-export function isPendingTokenRow(device: DeviceEntry): device is TokenDeviceEntry {
+export function isPendingTokenRow(device: DeviceEntry): boolean {
   return (
-    device.lastSeenAt === 0 && device.token !== undefined && device.credentialKind === undefined
+    device.lastSeenAt === 0 &&
+    hasDeviceTokenCredential(device) &&
+    device.credentialKind === undefined
   )
 }
 
@@ -138,9 +148,9 @@ export function isStillAuthenticated(
   return (
     (device.credentialRevision ?? 0) === principal.credentialRevision &&
     (principal.deviceToken === undefined ||
-      device.token === principal.deviceToken ||
+      matchesDeviceToken(device, principal.deviceToken) ||
       // Signed in with the replacement while retiring the pairing token failed to persist.
-      device.exchangeToken === principal.deviceToken) &&
+      matchesExchangeToken(device, principal.deviceToken)) &&
     // A keyed socket cannot survive replacement by a bearer row.
     (principal.deviceToken !== undefined || device.credentialKind === 'device-key')
   )
@@ -177,7 +187,9 @@ export function findTokenDevice(
   const device =
     token &&
     devices.find(
-      (d) => d.credentialKind === undefined && (d.token === token || d.exchangeToken === token)
+      (d) =>
+        d.credentialKind === undefined &&
+        (matchesDeviceToken(d, token) || matchesExchangeToken(d, token))
     )
   if (!device || (isExpiredPairingOffer(device, now) && !seen.has(device.deviceId))) {
     return null

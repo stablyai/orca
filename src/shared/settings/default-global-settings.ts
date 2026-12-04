@@ -226,6 +226,7 @@ export function buildDefaultSettings(args: {
     activeCodexManagedAccountId: null,
     activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} },
     claudeManagedAccounts: [],
+    providerAccountOrder: {},
     activeClaudeManagedAccountId: null,
     terminalLocalBackend: 'default',
     terminalScopeHistoryByWorktree: true,
