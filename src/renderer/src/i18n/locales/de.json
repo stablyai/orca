@@ -22231,8 +22231,7 @@
       "visualImageNotAnImage": "Keine Bilddatei",
       "visualImageTooLarge": "Bild zu groß",
       "visualImageUnavailable": "Bild nicht verfügbar",
-      "visualShareImagesLeftOut_one": "{{count}} Bild passt nicht in die geteilte Kopie und wird als Platzhalter angezeigt: {{names}}",
-      "visualShareImagesLeftOut_other": "{{count}} Bilder passen nicht in die geteilte Kopie und werden als Platzhalter angezeigt: {{names}}",
+      "visualShareImagesLeftOut": "Einige Bilder passen nicht in die geteilte Kopie und werden als Platzhalter angezeigt: {{names}}",
       "visualLoading": "Visualisierung wird geladen",
       "visualOpenInNewTab": "In neuem Tab öffnen",
       "queuedMessages": {

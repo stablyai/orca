@@ -21927,8 +21927,7 @@
       "visualImageNotAnImage": "不是圖片檔案",
       "visualImageTooLarge": "圖片太大",
       "visualImageUnavailable": "圖片無法使用",
-      "visualShareImagesLeftOut_one": "{{count}} 張圖片無法放入分享的副本，將以預留位置顯示：{{names}}",
-      "visualShareImagesLeftOut_other": "{{count}} 張圖片無法放入分享的副本，將以預留位置顯示：{{names}}",
+      "visualShareImagesLeftOut": "部分圖片無法放入分享的副本，將以預留位置顯示：{{names}}",
       "visualLoading": "正在載入視覺化",
       "visualOpenInNewTab": "在新分頁中開啟",
       "queuedMessages": {

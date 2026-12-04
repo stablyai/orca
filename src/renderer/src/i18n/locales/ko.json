@@ -21546,8 +21546,7 @@
       "visualImageNotAnImage": "이미지 파일이 아닙니다",
       "visualImageTooLarge": "이미지가 너무 큽니다",
       "visualImageUnavailable": "이미지를 사용할 수 없습니다",
-      "visualShareImagesLeftOut_one": "이미지 {{count}}개는 공유 사본에 넣을 수 없어 자리 표시자로 표시됩니다: {{names}}",
-      "visualShareImagesLeftOut_other": "이미지 {{count}}개는 공유 사본에 넣을 수 없어 자리 표시자로 표시됩니다: {{names}}",
+      "visualShareImagesLeftOut": "일부 이미지는 공유 사본에 넣을 수 없어 자리 표시자로 표시됩니다: {{names}}",
       "visualLoading": "시각화 로드 중",
       "visualOpenInNewTab": "새 탭에서 열기",
       "resumeCommand": {

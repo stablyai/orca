@@ -21281,8 +21281,7 @@
       "visualImageNotAnImage": "画像ファイルではありません",
       "visualImageTooLarge": "画像が大きすぎます",
       "visualImageUnavailable": "画像を利用できません",
-      "visualShareImagesLeftOut_one": "{{count}} 件の画像は共有コピーに含められず、プレースホルダーで表示されます: {{names}}",
-      "visualShareImagesLeftOut_other": "{{count}} 件の画像は共有コピーに含められず、プレースホルダーで表示されます: {{names}}",
+      "visualShareImagesLeftOut": "一部の画像は共有コピーに含められず、プレースホルダーで表示されます: {{names}}",
       "visualLoading": "ビジュアライゼーションを読み込み中",
       "visualOpenInNewTab": "新しいタブで開く",
       "resumeCommand": {

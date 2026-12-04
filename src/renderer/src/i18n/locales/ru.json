@@ -22959,8 +22959,7 @@
       "visualImageNotAnImage": "Это не файл изображения",
       "visualImageTooLarge": "Изображение слишком большое",
       "visualImageUnavailable": "Изображение недоступно",
-      "visualShareImagesLeftOut_one": "Изображения ({{count}}) не войдут в общую копию и будут показаны заглушками: {{names}}",
-      "visualShareImagesLeftOut_other": "Изображения ({{count}}) не войдут в общую копию и будут показаны заглушками: {{names}}",
+      "visualShareImagesLeftOut": "Некоторые изображения не войдут в общую копию и будут показаны заглушками: {{names}}",
       "visualLoading": "Загрузка визуализации",
       "visualOpenInNewTab": "Открыть в новой вкладке",
       "queuedMessages": {

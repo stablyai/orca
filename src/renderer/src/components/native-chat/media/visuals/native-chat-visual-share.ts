@@ -62,8 +62,8 @@ export async function withSharedVisualImages(
     request: { ...request, content },
     notice: translate(
       'components.native-chat.visualShareImagesLeftOut',
-      '{{count}} images can’t go in the shared copy and will show as placeholders: {{names}}',
-      { count: left.length, names }
+      'Some images can’t go in the shared copy and will show as placeholders: {{names}}',
+      { names }
     )
   }
 }

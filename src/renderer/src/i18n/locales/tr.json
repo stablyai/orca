@@ -22229,8 +22229,7 @@
       "visualImageNotAnImage": "Görsel dosyası değil",
       "visualImageTooLarge": "Görsel çok büyük",
       "visualImageUnavailable": "Görsel kullanılamıyor",
-      "visualShareImagesLeftOut_one": "{{count}} görsel paylaşılan kopyaya sığmıyor ve yer tutucu olarak görünecek: {{names}}",
-      "visualShareImagesLeftOut_other": "{{count}} görsel paylaşılan kopyaya sığmıyor ve yer tutucu olarak görünecek: {{names}}",
+      "visualShareImagesLeftOut": "Bazı görseller paylaşılan kopyaya sığmıyor ve yer tutucu olarak görünecek: {{names}}",
       "visualLoading": "Görselleştirme yükleniyor",
       "visualOpenInNewTab": "Yeni sekmede aç",
       "queuedMessages": {

@@ -21794,8 +21794,7 @@
       "visualImageNotAnImage": "No es un archivo de imagen",
       "visualImageTooLarge": "Imagen demasiado grande",
       "visualImageUnavailable": "Imagen no disponible",
-      "visualShareImagesLeftOut_one": "{{count}} imagen no cabe en la copia compartida y se mostrará como marcador: {{names}}",
-      "visualShareImagesLeftOut_other": "{{count}} imágenes no caben en la copia compartida y se mostrarán como marcadores: {{names}}",
+      "visualShareImagesLeftOut": "Algunas imágenes no caben en la copia compartida y se mostrarán como marcadores: {{names}}",
       "visualLoading": "Cargando visualización",
       "visualOpenInNewTab": "Abrir en una pestaña nueva",
       "resumeCommand": {

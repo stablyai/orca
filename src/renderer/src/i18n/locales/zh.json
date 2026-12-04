@@ -21292,8 +21292,7 @@
       "visualImageNotAnImage": "不是图片文件",
       "visualImageTooLarge": "图片太大",
       "visualImageUnavailable": "图片不可用",
-      "visualShareImagesLeftOut_one": "{{count}} 张图片无法放入分享的副本，将以占位符显示：{{names}}",
-      "visualShareImagesLeftOut_other": "{{count}} 张图片无法放入分享的副本，将以占位符显示：{{names}}",
+      "visualShareImagesLeftOut": "部分图片无法放入分享的副本，将以占位符显示：{{names}}",
       "visualLoading": "正在加载可视化",
       "visualOpenInNewTab": "在新标签页中打开",
       "promptSuggestion": {
