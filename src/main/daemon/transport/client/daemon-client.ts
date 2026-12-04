@@ -199,9 +199,7 @@ export class DaemonClient {
       this.daemonResizeModel = controlHello.resizeModel
       this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
       this.disconnectArmed = true
-      this.connectionGeneration++
-
-      const gen = this.connectionGeneration
+      const gen = ++this.connectionGeneration
       pendingListenerCleanups.push(
         armDaemonSocketCloseHandlers(
           this.controlSocket,
