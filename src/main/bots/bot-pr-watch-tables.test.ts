@@ -408,6 +408,35 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
         ciCycles: 0,
         commentWakes: 0
       })
+
+      // Single-bot owner reply does NOT churn subscriptions, but when two active bots share one PR,
+      // an owner reply shifting ownership MUST report subscriptionChanged=true with updatedWatches.
+      store.ownerComment(i3.uid, 'single-bot reply', OWNER)
+      expect(store.prWatchSync({ itemUid: i3.uid }, NOW + 60).subscriptionChanged).toBe(false)
+      const botB = { kind: 'bot', botId: 'bot-b' } as const
+      const iB = store.add(
+        {
+          ownerBotId: botB.botId,
+          chatId: 'chat-b',
+          source: { kind: 'home', title: null },
+          title: 'Bot B watch',
+          status: 'working',
+          links: [{ kind: 'pr', ref: 'acme/app#99' }]
+        },
+        botB
+      )
+      store.prWatchArm({
+        botId: botB.botId,
+        prSubject: 'acme/app#99',
+        itemUid: iB.uid,
+        chatId: 'chat-b',
+        lastEventId: store.get(iB.uid)!.lastEventId,
+        now: NOW + 100
+      })
+      store.ownerComment(i3.uid, 'take over PR 99', OWNER)
+      const takeover = store.prWatchSync({ itemUid: i3.uid }, NOW + 200)
+      expect(takeover.subscriptionChanged).toBe(true)
+      expect(takeover.updatedWatches?.map((w) => w.botId)).toEqual([BOT.botId])
     } finally {
       store.dispose()
     }

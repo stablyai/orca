@@ -107,6 +107,30 @@ describe('bot-pr-watch policy and trigger routing', () => {
       })
     ).toEqual({ kind: 'drop', reason: 'draft_unknown' })
 
+    // Unknown current Draft state ALWAYS fails closed even when cached watch.draft is false.
+    for (const ev of ['ci_failed', 'comment'] as const) {
+      expect(
+        evaluateBotPrWatchEvent({
+          watch: watch({ draft: false }),
+          event: { event: ev, actor: 'alice', occurredAt: NOW },
+          prIsDraft: null,
+          settings: {},
+          isSingleOwner: true,
+          now: NOW
+        })
+      ).toEqual({ kind: 'drop', reason: 'draft_unknown' })
+    }
+    expect(
+      evaluateBotPrWatchEvent({
+        watch: watch({ draft: false }),
+        event: { event: 'pr_closed', occurredAt: NOW },
+        prIsDraft: null,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'draft_unknown', markTerminal: 'closed' })
+
     // Closing a Draft PR (whether watch.draft is null or stale-false) fails closed with markTerminal='closed'.
     expect(
       evaluateBotPrWatchEvent({

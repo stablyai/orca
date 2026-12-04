@@ -143,8 +143,7 @@ export function evaluateBotPrWatchEvent(i: {
   if (pre) {
     return pre
   }
-  const { watch: w, event: e, now } = i
-  const draft = i.prIsDraft ?? w.draft
+  const { watch: w, event: e, prIsDraft: draft, now } = i
   const lastEventAt = Math.max(w.lastEventAt, e.occurredAt)
   if (e.event === 'pr_closed') {
     return draft !== false

@@ -53,6 +53,8 @@ const OPEN_LINKS_SQL = (tbl: string, where: string) =>
    WHERE ${where}l.kind = 'pr' AND i.assignee_kind IS NULL AND i.status NOT IN ('done', 'canceled') ORDER BY i.last_activity_at DESC, i.last_event_id DESC`
 const TERMINAL_SQL =
   "SELECT 1 FROM bot_pr_watches WHERE pr_subject = ? AND paused_reason IN ('merged', 'closed') LIMIT 1"
+const OTHER_ACTIVE_SQL =
+  'SELECT 1 FROM bot_pr_watches WHERE pr_subject = ? AND bot_id != ? AND paused_reason IS NULL LIMIT 1'
 const NON_TERMINAL = "(paused_reason IS NULL OR paused_reason NOT IN ('merged', 'closed'))"
 const ZERO = { ciCycles: 0, commentWakes: 0, awaitingPush: false } as const
 const norm = (s: string) => normalizePrWatchSubject(s) ?? s.trim().toLowerCase()
@@ -73,6 +75,7 @@ export class BotPrWatchTables {
     return r ? rowOf(r) : null
   }
   private hasTerminal = (pr: string) => Boolean(this.one(TERMINAL_SQL, pr))
+  private hasOtherActive = (pr: string, b: string) => Boolean(this.one(OTHER_ACTIVE_SQL, pr, b))
   private save = (w: BotPrWatchRecord) => (
     this.db
       .prepare(UPSERT)
@@ -255,7 +258,7 @@ export class BotPrWatchTables {
             humanAt: Math.max(w.humanAt, own.ownerAt),
             updatedAt: now
           })
-          if (resume) {
+          if (resume || (isWatchActive(saved) && this.hasOtherActive(w.prSubject, w.botId))) {
             changed.push(saved)
           }
         } else {
@@ -295,7 +298,7 @@ export class BotPrWatchTables {
           humanAt: Math.max(w.humanAt, ownerAt || now),
           updatedAt: now
         })
-        if (resume) {
+        if (resume || (isWatchActive(saved) && this.hasOtherActive(w.prSubject, w.botId))) {
           changed.push(saved)
         }
       } else if (w.chatId !== chatId || maxId > w.scannedEventId) {
