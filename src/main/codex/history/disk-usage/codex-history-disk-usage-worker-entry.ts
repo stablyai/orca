@@ -1,4 +1,5 @@
 import { lstatSync, realpathSync } from 'node:fs'
+import { constants as osConstants, setPriority } from 'node:os'
 import { join } from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -212,8 +213,18 @@ const port = parentPort
 const preview: CodexHistoryPreviewRequest | undefined = workerData?.codexHistoryPreview
 if (port && preview) {
   installWorkerSendLedger('orca-codex-history-disk-usage')
+  if (process.platform === 'linux') {
+    // On Linux nice is per-thread, so this lowers only the background preview worker.
+    try {
+      setPriority(0, osConstants.priority.PRIORITY_BELOW_NORMAL)
+    } catch {
+      // Restricted environments may disallow lowering priority; chunk pacing still yields.
+    }
+  }
   void import('./codex-history-preview')
-    .then(({ previewCodexHistory }) => previewCodexHistory(preview))
+    .then(({ previewCodexHistory }) =>
+      previewCodexHistory(preview, { onProgress: (reading) => port.postMessage(reading) })
+    )
     .then((reading) => port.postMessage(reading))
     .catch(() => port.postMessage({ status: 'unknown' }))
     .finally(() => port.close())

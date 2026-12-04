@@ -110,37 +110,51 @@ function rollout(
 }
 
 it.skipIf(process.platform === 'win32')(
-  'yields no freeable figure when a capped inventory can hide a fresh fork',
+  'resumes across entry and candidate chunks without dropping live fork protection or full total',
   async () => {
     const request = fixture()
-    rollout(request, 1)
+    const { bytes } = rollout(request, 1)
     rollout(request, 2, { base: 1, live: true })
-    request.budget.maxEntries = 4
-    expect(await previewCodexHistory(request, 10, 1)).toEqual({
-      status: 'large',
-      freeableBytes: 0
+    rollout(request, 3)
+    rollout(request, 4)
+    request.budget.maxEntries = 2
+    const interim: { freeableBytes: number; complete: boolean }[] = []
+    let yields = 0
+    const result = await previewCodexHistory(request, {
+      maxCandidates: 1,
+      minimumBytes: 1,
+      interimBytes: bytes,
+      chunkRestMs: 0,
+      sliceRestMs: 0,
+      onChunkYield: () => {
+        yields++
+      },
+      onProgress: (reading) => {
+        interim.push({ freeableBytes: reading.freeableBytes, complete: reading.complete })
+      }
     })
+    expect(yields).toBeGreaterThanOrEqual(3)
+    // Rollout 1 is protected by live fork rollout 2 discovered in a later chunk; only 3 & 4 count.
+    expect(interim).toEqual([{ freeableBytes: bytes, complete: false }])
+    expect(result).toEqual({ status: 'large', freeableBytes: bytes * 2, complete: true })
   }
 )
 
 it.skipIf(process.platform === 'win32')(
-  'returns a verified subtotal and excludes live fork ancestors',
+  'returns small when live fork discovered in a later chunk protects every rollout',
   async () => {
     const request = fixture()
-    // Both possible winners have the same allocation. Directory order is up to the filesystem.
-    const { bytes } = rollout(request, 1)
-    rollout(request, 2)
-    rollout(request, 3)
-    rollout(request, 4, { base: 3, live: true })
-    expect(await previewCodexHistory(request, 10, 1)).toEqual({
-      status: 'large',
-      freeableBytes: bytes * 2
-    })
-    // At most one proven candidate can be tallied. A skipped parent does not use that slot.
-    expect(await previewCodexHistory(request, 1, 1)).toEqual({
-      status: 'large',
-      freeableBytes: bytes
-    })
+    rollout(request, 1)
+    rollout(request, 2, { base: 1, live: true })
+    request.budget.maxEntries = 2
+    expect(
+      await previewCodexHistory(request, {
+        maxCandidates: 10,
+        minimumBytes: 1,
+        chunkRestMs: 0,
+        sliceRestMs: 0
+      })
+    ).toEqual({ status: 'small' })
   }
 )
 
@@ -157,17 +171,23 @@ it.skipIf(process.platform === 'win32')(
     const started = Promise.withResolvers<void>()
     const released = Promise.withResolvers<void>()
     held.block = { path: first, ready: started.resolve, release: released.promise }
-    const running = previewCodexHistory(request, 10, 1)
+    const running = previewCodexHistory(request, {
+      maxCandidates: 10,
+      minimumBytes: 1,
+      chunkRestMs: 0,
+      sliceRestMs: 0
+    })
     await started.promise
     Atomics.store(request.cancelled, 0, 1)
+    Atomics.notify(request.cancelled, 0)
     released.resolve()
-    await running
+    expect(await running).toEqual({ status: 'unknown' })
     expect(held.started).toEqual([first])
   }
 )
 
 it.skipIf(process.platform === 'win32')(
-  'discards the subtotal if a claimed symlink moves after catalog preparation',
+  'returns unknown if a claimed symlink moves after catalog preparation',
   async () => {
     const request = fixture()
     rollout(request, 1)
@@ -180,17 +200,22 @@ it.skipIf(process.platform === 'win32')(
     const started = Promise.withResolvers<void>()
     const released = Promise.withResolvers<void>()
     held.block = { path: join(parent, '.git'), ready: started.resolve, release: released.promise }
-    const running = previewCodexHistory(request, 10, 1)
+    const running = previewCodexHistory(request, {
+      maxCandidates: 10,
+      minimumBytes: 1,
+      chunkRestMs: 0,
+      sliceRestMs: 0
+    })
     await started.promise
     unlinkSync(link)
     symlinkSync(join(parent, 'gone-1'), link)
     released.resolve()
-    expect(await running).toEqual({ status: 'large', freeableBytes: 0 })
+    expect(await running).toEqual({ status: 'unknown' })
   }
 )
 
 it.skipIf(process.platform === 'win32')(
-  'discards a former workspace parent when its configured alias moves',
+  'returns unknown when a configured workspace parent alias moves mid-scan',
   async () => {
     const request = fixture()
     rollout(request, 1)
@@ -203,12 +228,43 @@ it.skipIf(process.platform === 'win32')(
     const began = Promise.withResolvers<void>()
     const finish = Promise.withResolvers<void>()
     held.block = { path: join(original, 'gone-1'), ready: began.resolve, release: finish.promise }
-    const running = previewCodexHistory(request, 10, 1)
+    const running = previewCodexHistory(request, {
+      maxCandidates: 10,
+      minimumBytes: 1,
+      chunkRestMs: 0,
+      sliceRestMs: 0
+    })
     await began.promise
     unlinkSync(alias)
     symlinkSync(replacement, alias)
     finish.resolve()
-    expect(await running).toEqual({ status: 'large', freeableBytes: 0 })
+    expect(await running).toEqual({ status: 'unknown' })
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'wakes immediately and stops reads when cancelled during a chunk yield',
+  async () => {
+    const request = fixture()
+    rollout(request, 1)
+    rollout(request, 2)
+    request.budget.maxEntries = 1
+    let yields = 0
+    const result = await previewCodexHistory(request, {
+      maxCandidates: 10,
+      minimumBytes: 1,
+      chunkRestMs: 60_000,
+      sliceRestMs: 0,
+      onChunkYield: () => {
+        yields++
+        setImmediate(() => {
+          Atomics.store(request.cancelled, 0, 1)
+          Atomics.notify(request.cancelled, 0)
+        })
+      }
+    })
+    expect(yields).toBe(1)
+    expect(result).toEqual({ status: 'unknown' })
   }
 )
 
@@ -219,9 +275,17 @@ it.skipIf(process.platform === 'win32')(
     const { bytes } = rollout(request, 1)
     rollout(request, 2)
     writeFileSync(join(request.primaryHome, 'thread-writer-locks', `${id(2)}.LOCK`), '')
-    expect(await previewCodexHistory(request, 10, 1)).toEqual({
+    expect(
+      await previewCodexHistory(request, {
+        maxCandidates: 10,
+        minimumBytes: 1,
+        chunkRestMs: 0,
+        sliceRestMs: 0
+      })
+    ).toEqual({
       status: 'large',
-      freeableBytes: bytes
+      freeableBytes: bytes,
+      complete: true
     })
   }
 )
