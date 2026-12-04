@@ -269,6 +269,8 @@ export type AcpDialect = {
   sessionlessRequests?: readonly string[]
   /** Claimed permission requests are never auto-approved. */
   request?(method: string, params: unknown): AcpRequestPresentation | undefined
+  /** The agent abandons this request, without `$/cancel_request`, once the prompt that raised it ends. */
+  requestEndsWithPrompt?(method: string, params: unknown): boolean
   /** The agent's own notification that a URL request it raised finished, carrying `elicitationId`. */
   elicitationComplete?(method: string): boolean
   settleRequest?(method: string, params: unknown): AcpRequestSettlement | undefined
