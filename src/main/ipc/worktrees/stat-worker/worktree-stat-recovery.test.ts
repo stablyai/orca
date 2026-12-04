@@ -1,4 +1,5 @@
 import type { Stats } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +13,7 @@ import type { WorktreeStatMessage } from './worktree-stat-protocol'
 
 const delayedStats = vi.hoisted(() => new Map<string, () => Promise<Stats>>())
 vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
     stat: (path: string) => delayedStats.get(path)?.() ?? actual.stat(path)

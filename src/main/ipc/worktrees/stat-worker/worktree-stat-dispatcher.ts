@@ -35,6 +35,11 @@ export function createWorktreeStatDispatcher(queries = new WorktreeStatQueries()
           }
         }
         return
+      case 'directory':
+      case 'folder-markers':
+      case 'git-common':
+      case 'git-primary':
+        break
     }
     const { id } = message
     const scope = statScope(message)

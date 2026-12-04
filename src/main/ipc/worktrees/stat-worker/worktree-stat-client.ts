@@ -1,6 +1,7 @@
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { LazyWorkerThreadHost } from '../../../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-transport'
+import type { WorktreeStatQueries } from './worktree-stat-queries'
 import type {
   WorktreeStatQuery,
   WorktreeStatReply,
@@ -132,7 +133,7 @@ class WorktreeStatClient {
 let client: WorktreeStatClient | undefined
 let nextOwner = 0
 let localRevision = 0
-let localQueries: Promise<import('./worktree-stat-queries').WorktreeStatQueries> | undefined
+let localQueries: Promise<WorktreeStatQueries> | undefined
 
 export function createWorktreeStatOwner(): { owner: number; forget: () => void } {
   const owner = ++nextOwner

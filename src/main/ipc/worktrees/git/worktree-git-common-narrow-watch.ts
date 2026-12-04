@@ -193,7 +193,6 @@ export async function startGitCommonNarrowWatch(
     const generation = ++nativeSubscriptionGeneration
     let errored = false
     let active = true
-    // Root deletion kills native streams; notify, retire, and let existence polling rearm after recreation.
     const teardown = (): void => {
       active = false
       errored = true
