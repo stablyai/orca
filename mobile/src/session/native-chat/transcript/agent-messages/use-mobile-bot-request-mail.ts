@@ -14,10 +14,12 @@ import { MobileNativeChatItemSourceContext } from '../projection/mobile-native-c
 import { botRequestOutcomeRead } from '../bot-cards/mobile-bot-card-operations'
 
 // A request's chat never changes, so the host's answer is kept per host connection, chat and message.
-// Rows read it as an outside store, so a row drawn before the answer redraws when it comes.
+// Rows read it as an outside store, so a row drawn before the answer redraws when it comes. The
+// oldest answer no mounted row shows is dropped past the cap; a shown row keeps its own.
 const MAX_REMEMBERED = 500
 const held = new WeakMap<RpcClient, Map<string, boolean>>()
 const asking = new WeakMap<RpcClient, Set<string>>()
+const showing = new WeakMap<RpcClient, Map<string, number>>()
 const listeners = new Set<() => void>()
 
 function remember(client: RpcClient, key: string, value: boolean): void {
@@ -28,9 +30,12 @@ function remember(client: RpcClient, key: string, value: boolean): void {
   }
   answers.set(key, value)
   if (answers.size > MAX_REMEMBERED) {
-    const oldest = answers.keys().next().value
-    if (oldest !== undefined) {
-      answers.delete(oldest)
+    const shown = showing.get(client)
+    for (const old of answers.keys()) {
+      if (!shown?.has(old)) {
+        answers.delete(old)
+        break
+      }
     }
   }
   for (const listener of listeners) {
@@ -64,6 +69,26 @@ export function useMobileBotRequestMail(
     key === null ? ignore : subscribe,
     () => client !== null && key !== null && held.get(client)?.get(key) === true
   )
+  useEffect(() => {
+    if (client === null || key === null) {
+      return
+    }
+    let rows = showing.get(client)
+    if (!rows) {
+      rows = new Map()
+      showing.set(client, rows)
+    }
+    const shown = rows
+    shown.set(key, (shown.get(key) ?? 0) + 1)
+    return () => {
+      const left = (shown.get(key) ?? 1) - 1
+      if (left > 0) {
+        shown.set(key, left)
+      } else {
+        shown.delete(key)
+      }
+    }
+  }, [client, key])
   useEffect(() => {
     if (!key || !messageId || !client || !sessionId || held.get(client)?.has(key)) {
       return
