@@ -2702,6 +2702,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminales",
       "upToDate": "Actualizado",
+      "alreadyCurrent": "Orca está actualizado",
       "updateComputerFirst": "Actualiza primero {{computer}}"
     },
     "updateNotice": {

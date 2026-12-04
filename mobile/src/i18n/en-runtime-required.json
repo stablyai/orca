@@ -615,6 +615,14 @@
       "stateWorkingCount_one": "{{count}} working",
       "stateWorkingCount_other": "{{count}} working"
     },
+    "tidyUp": {
+      "changes_one": "{{count}} change",
+      "changes_other": "{{count}} changes"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
+      "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
+    },
     "toolActivity": {
       "count_one": "{{count}} tool call",
       "count_other": "{{count}} tool calls"

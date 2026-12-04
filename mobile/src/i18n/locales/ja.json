@@ -2624,6 +2624,7 @@
       "chat": "チャット",
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
+      "alreadyCurrent": "Orca は最新バージョンです",
       "updateComputerFirst": "先に {{computer}} をアップデート"
     },
     "updateNotice": {
