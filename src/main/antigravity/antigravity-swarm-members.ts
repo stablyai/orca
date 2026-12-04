@@ -80,7 +80,10 @@ export async function readSwarmMembersFile(
       phase === 'STOPPED' ||
       desired === 'STOPPED'
         ? 'stopped'
-        : wakeMode === 'mentions' || wakeMode === 'all' || wakeMode === 'any'
+        : wakeMode === 'mentions' ||
+            wakeMode === 'anything' ||
+            wakeMode === 'all' ||
+            wakeMode === 'any'
           ? 'idle'
           : 'working'
     const model = member.applied_model || member.model || member.desired_model
