@@ -1,6 +1,7 @@
 import type { AgentSessionPromptCacheClock } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-idle-compaction'
 import { contextTokensFromUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
+import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 import { claudeTokenUsage, positiveCount } from './claude-context-usage'
 
 type Fields = Record<string, unknown>
@@ -21,8 +22,8 @@ export class ClaudePromptCacheClock {
     if (startedSend) {
       this.replaying = false
     }
-    const event = message.event as Fields | undefined
-    const usage = (event?.message as Fields | undefined)?.usage as Fields | undefined
+    const event = claudeRecord(message.event)
+    const usage = claudeRecord(claudeRecord(event?.message)?.usage)
     if (
       message.type !== 'stream_event' ||
       event?.type !== 'message_start' ||
@@ -33,7 +34,7 @@ export class ClaudePromptCacheClock {
       return
     }
     const counts = claudeTokenUsage(usage)
-    const written = usage.cache_creation as Fields | undefined
+    const written = claudeRecord(usage.cache_creation)
     // Any five-minute write bounds the whole prompt; a pure cache read renews the lifetime it read.
     const ttlMs = positiveCount(written?.ephemeral_5m_input_tokens)
       ? 5 * 60_000
