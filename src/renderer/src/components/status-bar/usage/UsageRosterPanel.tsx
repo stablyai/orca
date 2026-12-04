@@ -19,7 +19,7 @@ import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
-  getWeeklyHeadlineSection,
+  getPreferredWeeklySection,
   providerPrimaryMaxUsed,
   shortUsageLabel,
   usedSections
@@ -172,8 +172,8 @@ export function UsageRosterPanel({
   renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const weeklyOnly = useAppStore((state) => state.statusBarWeeklyOnly)
-  const setWeeklyOnly = useAppStore((state) => state.setStatusBarWeeklyOnly)
+  const preferWeekly = useAppStore((state) => state.statusBarWeeklyOnly)
+  const setPreferWeekly = useAppStore((state) => state.setStatusBarWeeklyOnly)
   const panelId = React.useId()
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
@@ -185,12 +185,14 @@ export function UsageRosterPanel({
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const maxUsedByProvider = new Map(
-    providers.map((provider) => [
-      provider,
-      weeklyOnly && statusBarUsageMode === 'compact'
-        ? (getWeeklyHeadlineSection(provider, t)?.window.usedPercent ?? -1)
-        : providerPrimaryMaxUsed(provider, t)
-    ])
+    providers.map((provider) => {
+      const weekly = getPreferredWeeklySection(
+        provider,
+        preferWeekly && statusBarUsageMode === 'compact',
+        t
+      )
+      return [provider, weekly?.window.usedPercent ?? providerPrimaryMaxUsed(provider, t)]
+    })
   )
   const sorted = [...providers].sort(
     (a, b) => (maxUsedByProvider.get(b) ?? -1) - (maxUsedByProvider.get(a) ?? -1)
@@ -252,11 +254,11 @@ export function UsageRosterPanel({
         />
       </div>
       <DropdownMenuCheckboxItem
-        checked={weeklyOnly}
-        onCheckedChange={setWeeklyOnly}
+        checked={preferWeekly}
+        onCheckedChange={setPreferWeekly}
         onSelect={(event) => event.preventDefault()}
       >
-        {t('auto.components.status.bar.UsageRosterPanel.weeklyOnly', 'Show weekly quota')}
+        {t('auto.components.status.bar.UsageRosterPanel.preferWeekly', 'Prefer weekly quota')}
       </DropdownMenuCheckboxItem>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {

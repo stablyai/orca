@@ -6127,8 +6127,7 @@
           },
           "UsageRosterPanel": {
             "modelQuota": "Quota du modèle",
-            "weeklyOnly": "Afficher le quota hebdomadaire",
-            "weeklyUnavailable": "Quota hebdomadaire indisponible",
+            "preferWeekly": "Privilégier le quota hebdomadaire",
             "wslUsageNotShown": "L’utilisation de WSL n’est pas encore affichée",
             "title": "Utilisation",
             "openDetails": "Ouvrir les détails d'utilisation",

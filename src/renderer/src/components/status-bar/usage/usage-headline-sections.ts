@@ -55,10 +55,16 @@ export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): n
   return max
 }
 
-export function getWeeklyHeadlineSection(
-  p: ProviderRateLimits,
+export type WeeklyUsageSection = UsageSection & { scoped?: true }
+
+export function getPreferredWeeklySection(
+  p: ProviderRateLimits | null,
+  preferWeekly: boolean,
   t: Translate
-): (UsageSection & { scoped?: true }) | null {
+): WeeklyUsageSection | null {
+  if (!preferWeekly || !p || p.status === 'idle' || p.status === 'unavailable') {
+    return null
+  }
   const weeklyLabel = t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
   const isWeekly = (w: RateLimitWindow | null | undefined): w is RateLimitWindow =>
     !!w &&

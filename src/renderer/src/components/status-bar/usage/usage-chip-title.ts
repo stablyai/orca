@@ -14,14 +14,10 @@ export function formatUsageChipTitle(
   p: ProviderRateLimits,
   headline: StatusBarUsageSection | undefined,
   display: UsagePercentageDisplay,
-  t: Translate,
-  weeklyOnly = false
+  t: Translate
 ): string {
   const providerName = getProviderDisplayName(p.provider)
   if (!headline) {
-    if (weeklyOnly) {
-      return `${providerName} · ${t('auto.components.status.bar.UsageRosterPanel.weeklyUnavailable', 'Weekly quota unavailable')}`
-    }
     return p.prepaidBalance
       ? `${providerName} ${formatPrepaidBalanceSummary(p.prepaidBalance)}`
       : providerName

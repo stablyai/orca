@@ -5620,8 +5620,7 @@
           },
           "UsageRosterPanel": {
             "modelQuota": "モデルの利用枠",
-            "weeklyOnly": "週間利用枠を表示",
-            "weeklyUnavailable": "週間利用枠の情報なし",
+            "preferWeekly": "週間利用枠を優先",
             "wslUsageNotShown": "WSL の使用量はまだ表示されません",
             "title": "使用量",
             "openDetails": "使用量の詳細を開く",

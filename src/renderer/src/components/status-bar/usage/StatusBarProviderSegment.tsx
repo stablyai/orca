@@ -27,7 +27,11 @@ import {
   isUsageStatusNotice,
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { getWeeklyHeadlineSection, getTightestUsageSection } from './usage-headline-sections'
+import {
+  getPreferredWeeklySection,
+  getTightestUsageSection,
+  type WeeklyUsageSection
+} from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
 import { translate } from '@/i18n/i18n'
@@ -128,10 +132,11 @@ export function ProviderLetterBadge({ p }: { p: ProviderRateLimits }): React.JSX
  * A provider at 80%+ used keeps its chip when the status bar runs out of room, whatever % display
  * the user chose. Why 80: the status bar's original threshold; it drives collapsing, not color.
  */
-export function isUsageUrgent(p: ProviderRateLimits, weeklyOnly = false): boolean {
-  const tightest = weeklyOnly
-    ? getWeeklyHeadlineSection(p, translate)
-    : getTightestUsageSection(p, undefined, 'all')
+export function isUsageUrgent(
+  p: ProviderRateLimits,
+  weekly: WeeklyUsageSection | null = null
+): boolean {
+  const tightest = weekly ?? getTightestUsageSection(p, undefined, 'all')
   return tightest !== null && clampUsedPercent(tightest.window.usedPercent) >= USAGE_WARNING_PERCENT
 }
 
@@ -262,15 +267,16 @@ export function ProviderSegment({
   const t = useTranslate()
   const provider = p?.provider ?? 'claude'
   const usageFormat = useAppStore((state) => state.statusBarUsageFormat)
-  const weeklyOnly = useAppStore((state) => state.statusBarWeeklyOnly)
-  const template = weeklyOnly ? null : resolveStatusBarUsageTemplate(usageFormat, provider)
+  const preferWeekly = useAppStore((state) => state.statusBarWeeklyOnly)
+  const weekly = getPreferredWeeklySection(p, preferWeekly, t)
+  const template = weekly ? null : resolveStatusBarUsageTemplate(usageFormat, provider)
   const statusLabel = p ? getProviderUsageStatusLabel(p, t) : ''
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
   const calmClock = useNow(60_000, calm && p?.status === 'error')
-  const sections = getStatusBarUsageSections(p, mode, t, weeklyOnly)
+  const sections = getStatusBarUsageSections(p, mode, t, weekly)
   const headline =
-    mode === 'verbose' && !weeklyOnly && p ? getTightestUsageSection(p, t, 'all') : sections[0]
+    mode === 'verbose' && !weekly && p ? getTightestUsageSection(p, t, 'all') : sections[0]
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
   const showLabels = mode === 'verbose' || !compact
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
@@ -342,9 +348,9 @@ export function ProviderSegment({
     p.status === 'error' &&
     !isUsageStatusNotice(p) &&
     (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
-  const showBalance = !weeklyOnly && isExtraUsageActive(p)
+  const showBalance = !weekly && isExtraUsageActive(p)
   const showGroupedPools =
-    !weeklyOnly &&
+    !weekly &&
     mode === 'verbose' &&
     groupedBuckets.length > 0 &&
     groupedBuckets.length === sections.length
@@ -355,10 +361,8 @@ export function ProviderSegment({
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
-    (weeklyOnly || (mode === 'compact' && (headline || p.prepaidBalance))) && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t, weeklyOnly), hostLabel]
-          .filter(Boolean)
-          .join('\n')
+    (weekly || (mode === 'compact' && (headline || p.prepaidBalance))) && !measuring
+      ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
       : undefined
 
   return (
@@ -374,8 +378,6 @@ export function ProviderSegment({
       ) : null}
       {template ? (
         <CustomUsageText template={template} limits={p} display={display} now={now} />
-      ) : weeklyOnly && !headline ? (
-        <span className="text-muted-foreground">--</span>
       ) : showGroupedPools ? (
         <GroupedPoolUsage
           visibleBuckets={groupedBuckets}
@@ -394,7 +396,7 @@ export function ProviderSegment({
             <WindowLabel
               w={section.window}
               label={
-                mode === 'compact' || weeklyOnly
+                mode === 'compact' || weekly
                   ? section.label
                   : formatStatusBarSectionLabel(p, section, now, t, sectionPoolLabels)
               }

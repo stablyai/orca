@@ -6421,8 +6421,7 @@
           },
           "UsageRosterPanel": {
             "modelQuota": "Modellkontingent",
-            "weeklyOnly": "Wöchentliches Limit anzeigen",
-            "weeklyUnavailable": "Wöchentliches Kontingent nicht verfügbar",
+            "preferWeekly": "Wöchentliches Kontingent bevorzugen",
             "wslUsageNotShown": "WSL-Nutzung wird noch nicht angezeigt",
             "title": "Nutzung",
             "openDetails": "Nutzungsdetails öffnen",

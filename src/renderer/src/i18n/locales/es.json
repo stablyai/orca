@@ -5754,8 +5754,7 @@
           },
           "UsageRosterPanel": {
             "modelQuota": "Cuota del modelo",
-            "weeklyOnly": "Mostrar la cuota semanal",
-            "weeklyUnavailable": "Cuota semanal no disponible",
+            "preferWeekly": "Preferir la cuota semanal",
             "wslUsageNotShown": "El uso de WSL aún no se muestra",
             "title": "Usage",
             "openDetails": "Open usage details",

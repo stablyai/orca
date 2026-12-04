@@ -6421,8 +6421,7 @@
           },
           "UsageRosterPanel": {
             "modelQuota": "Model kotası",
-            "weeklyOnly": "Haftalık kotayı göster",
-            "weeklyUnavailable": "Haftalık kota bilgisi yok",
+            "preferWeekly": "Haftalık kotayı tercih et",
             "title": "Kullanım",
             "openDetails": "Kullanım ayrıntılarını aç",
             "notSignedIn": "oturum açılmadı",

@@ -6613,8 +6613,7 @@
           },
           "UsageRosterPanel": {
             "modelQuota": "Квота модели",
-            "weeklyOnly": "Показывать недельную квоту",
-            "weeklyUnavailable": "Недельная квота недоступна",
+            "preferWeekly": "Предпочитать недельную квоту",
             "wslUsageNotShown": "Использование в WSL пока не отображается",
             "title": "Использование",
             "openDetails": "Открыть сведения об использовании",
