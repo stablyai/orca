@@ -128,6 +128,10 @@ function rankAgentPickerSetups(
           continue
         }
         const total = values.reduce((a, b) => a + b, 0)
+        // Full, a match no stronger than the last kept one can't displace it: one comparison, not a scan.
+        if (best.length >= limit && total <= (best.at(-1)?.score ?? -1)) {
+          continue
+        }
         // Kept in score order; an equal score stays after earlier ones, as a stable sort would.
         const at = best.findIndex((match) => match.score < total)
         if (at !== -1) {

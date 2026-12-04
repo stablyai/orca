@@ -32,3 +32,11 @@ it('normalizes a kept catalog once, not on every keystroke', () => {
   // Only the query itself is split again; the 2,000 models reuse their words.
   expect(split.mock.calls.length).toBeLessThan(20)
 })
+
+it('rejects a match that cannot displace a full list in one comparison', () => {
+  searchAgentPickerModels([wide], 'model')
+  const scans = vi.spyOn(Array.prototype, 'findIndex')
+  searchAgentPickerModels([wide], 'model')
+  // 2,000 tied matches fill 24 rows; only those 24 inserts look for their place.
+  expect(scans.mock.calls.length).toBeLessThan(100)
+})
