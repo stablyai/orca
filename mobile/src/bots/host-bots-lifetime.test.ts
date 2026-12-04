@@ -116,6 +116,24 @@ describe('host bots read lifetime', () => {
     expect(readHostBotsEntry(KEY)?.bots.map((bot) => bot.name)).toEqual(['Own'])
   })
 
+  it("a host's first client registered while its read is out keeps the read; a second one ends it", async () => {
+    const first = wire()
+    // Read before the connection owner registered anything: the read's own connection owns it.
+    const read = readHostBots(first.client, KEY)
+    registerHostBotsClient('mac-1', first.client)
+    first.status[0]?.resolve(statusReply())
+    await flushed()
+    first.sent[0]?.resolve(listReply('First'))
+    expect((await read).kind).toBe('bots')
+
+    const again = readHostBots(first.client, KEY)
+    first.status.at(-1)?.resolve(statusReply())
+    await flushed()
+    registerHostBotsClient('mac-1', wire().client)
+    first.sent.at(-1)?.resolve(listReply('Stale'))
+    expect(await again).toEqual({ kind: 'unreadable' })
+  })
+
   it('(j) an inventory read older than one already applied changes nothing', () => {
     const older = mintRelayInventorySeq('mac-1')
     const newer = mintRelayInventorySeq('mac-1')

@@ -275,8 +275,10 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         }
         entry.unsubState()
         entry.unsubConnectionPath()
-        entry.client.close()
         storeRef.current.delete(hostId)
+        // As closeEntry: reads through the retiring client publish nothing, even on the same connection epoch.
+        releaseHostBotsClient(hostId)
+        entry.client.close()
       }
       pendingOpensRef.current.cancel(hostId)
       retrySchedulerRef.current?.cancel(hostId)
