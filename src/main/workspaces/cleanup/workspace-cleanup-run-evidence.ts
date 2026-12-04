@@ -42,6 +42,7 @@ import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
 } from './workspace-cleanup-bot-automation-index'
+import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import {
   cleanupInputWithoutGit,
   dirtyEditorWorktreeIds,
@@ -78,7 +79,8 @@ async function scanTargets(
   runtime: OrcaRuntimeService,
   worktreeIds: string[],
   signal: AbortSignal | undefined,
-  readAutomationIndex: () => BotAutomationIndex
+  readAutomationIndex: () => BotAutomationIndex,
+  gitEvidenceReuse: WorkspaceCleanupGitEvidencePass | undefined
 ): Promise<Map<string, WorkspaceCleanupCandidate>> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
@@ -91,7 +93,8 @@ async function scanTargets(
       {
         signal,
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
-        findAutomationRun: (runId) => readAutomationIndex().getRun(runId)
+        findAutomationRun: (runId) => readAutomationIndex().getRun(runId),
+        gitEvidenceReuse
       }
     )
     for (const candidate of result.candidates) {
@@ -121,6 +124,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   readPairedFolderChildren?: () => Promise<PairedFolderChildren>
   /** Pass-scoped automation index reader reused across initial scan, backfill refresh, and rechecks. */
   readAutomationIndex?: () => BotAutomationIndex
+  /** Background runner pass only; removal rechecks never pass it, so they always read fresh. */
+  gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
   signal?: AbortSignal
 }): Promise<WorkspaceCleanupWorkspace[]> {
   const { store, runtime, globalRules, now, worktreeId, folderKey, signal } = args
@@ -204,7 +209,14 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         )
       )
       .map((summary) => summary.worktreeId)
-    const candidates = await scanTargets(store, runtime, gitTargets, signal, readAutomationIndex)
+    const candidates = await scanTargets(
+      store,
+      runtime,
+      gitTargets,
+      signal,
+      readAutomationIndex,
+      args.gitEvidenceReuse
+    )
     const botCtx = await collectBotCleanupPostGitContext({
       store,
       runtime,

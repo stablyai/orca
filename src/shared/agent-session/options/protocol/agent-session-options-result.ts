@@ -8,8 +8,8 @@ import type {
   AgentSessionFastModeSupport
 } from '../../agent-session-wire'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
-import type { ChatAccountRecovery } from '../../../agent-accounts/next-account-in-order'
 import type { AgentSessionCapabilities } from '../../capabilities/agent-session-capabilities'
+import type { ChatAccountRecovery } from '../../../agent-accounts/next-account-in-order'
 
 export type AgentSessionAcceptedInputSources = Partial<
   Record<

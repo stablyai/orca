@@ -2,8 +2,12 @@ mod canary;
 mod filter;
 #[cfg(target_os = "linux")]
 mod linux_inotify;
+#[cfg(target_os = "macos")]
+mod macos_shallow_kqueue;
 mod protocol;
 mod watcher;
+#[cfg(target_os = "windows")]
+mod windows_watcher;
 
 use std::env;
 use std::process::ExitCode;

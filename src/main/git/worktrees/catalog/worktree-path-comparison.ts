@@ -78,6 +78,24 @@ function wslUncComparisonKey(pathValue: string): string | null {
   )
 }
 
+/** The platform whose comparison keys both paths share, or null when they name different filesystems. */
+function sharedComparisonPlatform(
+  leftPath: string,
+  rightPath: string,
+  platform: NodeJS.Platform
+): NodeJS.Platform | null {
+  const leftIsPosix = looksLikePosixAbsolutePath(leftPath)
+  if (leftIsPosix || looksLikePosixAbsolutePath(rightPath)) {
+    // win32.resolve would attach a drive to POSIX paths and manufacture cross-filesystem equality.
+    return leftIsPosix && looksLikePosixAbsolutePath(rightPath) ? platform : null
+  }
+  return platform === 'win32' ||
+    isWindowsAbsolutePathLike(leftPath) ||
+    isWindowsAbsolutePathLike(rightPath)
+    ? 'win32'
+    : platform
+}
+
 export function areWorktreePathsEqual(
   leftPath: string,
   rightPath: string,
@@ -86,23 +104,29 @@ export function areWorktreePathsEqual(
   if (leftPath === rightPath) {
     return true
   }
-  const leftIsPosix = looksLikePosixAbsolutePath(leftPath)
-  if (leftIsPosix || looksLikePosixAbsolutePath(rightPath)) {
-    // win32.resolve would attach a drive to POSIX paths and manufacture cross-filesystem equality.
-    return (
-      leftIsPosix &&
-      looksLikePosixAbsolutePath(rightPath) &&
-      canonicalWorktreePath(leftPath, platform) === canonicalWorktreePath(rightPath, platform)
-    )
+  const keyPlatform = sharedComparisonPlatform(leftPath, rightPath, platform)
+  return (
+    keyPlatform !== null &&
+    canonicalWorktreePath(leftPath, keyPlatform) === canonicalWorktreePath(rightPath, keyPlatform)
+  )
+}
+
+/** Strict containment under the same keys as areWorktreePathsEqual. */
+export function isWorktreePathDescendant(
+  childPath: string,
+  parentPath: string,
+  platform = process.platform
+): boolean {
+  const keyPlatform = sharedComparisonPlatform(childPath, parentPath, platform)
+  if (keyPlatform === null) {
+    return false
   }
-  if (
-    platform === 'win32' ||
-    isWindowsAbsolutePathLike(leftPath) ||
-    isWindowsAbsolutePathLike(rightPath)
-  ) {
-    return canonicalWorktreePath(leftPath, 'win32') === canonicalWorktreePath(rightPath, 'win32')
-  }
-  return canonicalWorktreePath(leftPath, platform) === canonicalWorktreePath(rightPath, platform)
+  const parent = canonicalWorktreePath(parentPath, keyPlatform)
+  // POSIX and WSL UNC keys use `/`; win32-normalized keys use `\\`. Roots already end in their separator.
+  const separator = parent.startsWith('/') ? '/' : '\\'
+  const prefix = parent.endsWith(separator) ? parent : `${parent}${separator}`
+  const child = canonicalWorktreePath(childPath, keyPlatform)
+  return child.length > prefix.length && child.startsWith(prefix)
 }
 
 export function dedupeWorktreesByPath<T extends { path: string }>(

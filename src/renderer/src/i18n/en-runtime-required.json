@@ -32,7 +32,6 @@
   },
   "agentCliUpdate": {
     "antigravityProduct": "Antigravity CLI",
-    "dshProduct": "DeepSeek Harness",
     "auggieProduct": "Auggie",
     "claudeProduct": "Claude Code",
     "codebuddyProduct": "CodeBuddy Code",
@@ -41,6 +40,7 @@
     "copilotShortProduct": "Copilot CLI",
     "cursorProduct": "Cursor CLI",
     "devinProduct": "Devin CLI",
+    "dshProduct": "DeepSeek Harness",
     "gooseProduct": "Goose CLI",
     "grokProduct": "Grok Build",
     "hermesProduct": "Hermes Agent",
@@ -66,6 +66,10 @@
       "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.",
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice."
     }
+  },
+  "agentPicker": {
+    "searchAllModelsAndAgents": "Search all models and agents",
+    "searchModels": "Search models"
   },
   "aiVault": {
     "scanIssues": {
@@ -1861,6 +1865,7 @@
         "anotherAgent": "Another agent",
         "onPr": "on PR #{{number}}",
         "setWait": "set wait {{name}}",
+        "startedAfterActor": "started:",
         "waitCancelled": "Wait {{name}} was cancelled",
         "waitExpired": "Wait {{name}} expired without waking",
         "waitWoke": "Wait {{name}} woke",
@@ -1952,6 +1957,12 @@
       "memoryFiles_other": "{{count}} files",
       "youAndOthers_one": "You and {{count}} other",
       "youAndOthers_other": "You and {{count}} others"
+    },
+    "share": {
+      "review": {
+        "files_one": "{{count}} file",
+        "files_other": "{{count}} files"
+      }
     },
     "slack": {
       "postAs": {
@@ -2988,6 +2999,10 @@
         "settingsRejected": "Codex could not apply the selected model and effort. This goal change was not sent. Check the selection and try again.",
         "settingsUnconfirmed": "Codex did not confirm the selected model and effort. This goal change was not sent. Check the chat and try again.",
         "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing."
+      },
+      "lookAround": {
+        "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+        "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
       },
       "mcp": {
         "status": {

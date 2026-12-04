@@ -59,4 +59,18 @@ describe('formatMemorySnapshot', () => {
     expect(output).toContain('browserProcesses: 1.0 MB')
     expect(output).toContain('agentProcesses: 10 GB')
   })
+
+  it('says "1 more worktree" when one worktree is past the top ten', () => {
+    const worktrees = Array.from({ length: 11 }, (_, index) => ({
+      worktreeId: `wt-${index}`,
+      worktreeName: `wt-${index}`,
+      repoId: 'repo',
+      repoName: 'repo',
+      sessions: [],
+      history: [],
+      cpu: 0,
+      memory: 1_000_000 * (index + 1)
+    }))
+    expect(formatMemorySnapshot(makeSnapshot({ worktrees }))).toMatch(/\.\.\. 1 more worktree$/)
+  })
 })

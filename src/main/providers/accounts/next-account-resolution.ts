@@ -67,6 +67,11 @@ function freshAccountReading(
   return reading && now - reading.updatedAt <= STALE_THRESHOLD_MS ? reading : null
 }
 
+const recoveryModelWindow = (chats: readonly Pick<AccountRecoveryRead, 'record'>[]) =>
+  chats.some(({ record }) => /^(?:claude-)?fable(?:-|$)/i.test(record.options?.model ?? ''))
+    ? 'fableWeekly'
+    : undefined
+
 async function readAccountCandidates(input: {
   provider: OrderedAccountProvider
   launchEnv: NodeJS.ProcessEnv
@@ -76,12 +81,21 @@ async function readAccountCandidates(input: {
   currentHome: string | null
   currentId?: string | null
   chats: readonly Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>[]
+  modelWindow: ReturnType<typeof recoveryModelWindow>
   holds?: ReadonlyMap<string | null, number | null>
   assertCurrent?: () => void
   signal?: AbortSignal
 }) {
-  const { provider, launchEnv, settings, observations, now, currentHome, currentId, chats } = input
-  const { assertCurrent } = input
+  const {
+    provider,
+    launchEnv,
+    settings,
+    observations,
+    now,
+    currentHome,
+    currentId,
+    assertCurrent
+  } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   let validUntil = now + STALE_THRESHOLD_MS
@@ -94,12 +108,8 @@ async function readAccountCandidates(input: {
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
   const history = roster.length
-    ? await readRecoveryHistory(provider, chats, assertCurrent)
+    ? await readRecoveryHistory(provider, input.chats, assertCurrent)
     : 'reachable'
-  const hasFable = chats.some(({ record }) =>
-    /^(?:claude-)?fable(?:-|$)/i.test(record.options?.model ?? '')
-  )
-  const modelWindow = hasFable ? 'fableWeekly' : undefined
   const accounts: AccountRecoveryCandidate[] = []
   const names = settings.managedAccountDisplayNames
   let current: Pick<AccountRecoveryCandidate, 'id' | 'label' | 'spentUntil'> | undefined
@@ -112,16 +122,22 @@ async function readAccountCandidates(input: {
     const runtime =
       'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
     const label = getManagedAccountDisplayName(names, provider, account.id) ?? account.email
+    const canReadLogin =
+      runtime !== 'wsl' &&
+      (provider !== 'claude' || router !== undefined) &&
+      !('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
+    const claudeLogin =
+      canReadLogin && 'managedAuthPath' in account ? await readClaudeLogin?.(account) : undefined
     if (account.id === currentId) {
-      const spentUntil = subscriptionSpentUntil(read(currentId), modelWindow, now)
-      current = { id: account.id, label, spentUntil }
+      const reading = read(claudeLogin?.covered ? null : currentId)
+      current = {
+        id: currentId,
+        label,
+        spentUntil: subscriptionSpentUntil(reading, input.modelWindow, now)
+      }
       continue
     }
-    if (
-      runtime === 'wsl' ||
-      (provider === 'claude' && !router) ||
-      ('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
-    ) {
+    if (!canReadLogin) {
       // Never probe a different runtime's home from the execution host.
       accounts.push({ id: account.id, label, signedIn: true, canOpen: false })
       continue
@@ -133,14 +149,14 @@ async function readAccountCandidates(input: {
             checkLogin: () => hasCodexSubscription(account),
             covered: false
           }
-        : await readClaudeLogin?.(account)
+        : claudeLogin
     if (!login) {
       continue
     }
     const { home, checkLogin, covered } = login
     const quotaId = covered ? null : undefined
     const reading = read(covered ? null : account.id)
-    const spentUntil = subscriptionSpentUntil(reading, modelWindow, now)
+    const spentUntil = subscriptionSpentUntil(reading, input.modelWindow, now)
     if (
       currentHome !== null &&
       (currentHome === normalizeRuntimePathForComparison(home) ||
@@ -203,6 +219,7 @@ export async function resolveNextAccount(
       : null,
     currentId: hit.accountId,
     chats: [input],
+    modelWindow: recoveryModelWindow([input]),
     signal: input.signal
   })
   const cutReset = cut.resetsAt !== undefined && cut.resetsAt > deps.now ? cut.resetsAt : undefined
@@ -240,7 +257,8 @@ export async function resolveNextAccountForHost(
   const usageId = activeAccount.coveredBySystemDefault ? null : id
   const observations = deps.rateLimits?.cachedAccountUsage(provider)
   const reading = freshAccountReading(observations, usageId, deps.now)
-  const spentUntil = subscriptionSpentUntil(reading, undefined, deps.now)
+  const modelWindow = recoveryModelWindow(affectedChats)
+  const spentUntil = subscriptionSpentUntil(reading, modelWindow, deps.now)
   if (spentUntil === undefined) {
     return { kind: 'not-exhausted' }
   }
@@ -261,6 +279,7 @@ export async function resolveNextAccountForHost(
     currentHome: await canonicalPath(home),
     currentId: id,
     chats: affectedChats,
+    modelWindow,
     holds,
     assertCurrent: input.assertCurrent
   })

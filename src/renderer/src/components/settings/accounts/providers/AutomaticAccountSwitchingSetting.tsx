@@ -25,47 +25,60 @@ import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 const readSetting = (settings: HostSettingsReply) =>
   readHostOwnedSetting(settings, 'automaticAccountSwitching')
-export function AutomaticAccountSwitchingSetting({
-  label,
-  model: { accountOwner, settings, updateSettingsOrThrow }
+export function useAutomaticAccountSwitching({
+  available,
+  environmentId,
+  settings,
+  updateSettingsOrThrow
 }: {
-  label: string
-  model: Pick<AccountsPaneSectionModel, 'accountOwner' | 'settings' | 'updateSettingsOrThrow'>
-}): React.JSX.Element | null {
+  available: boolean
+  environmentId: string | null
+} & Pick<AccountsPaneSectionModel, 'settings' | 'updateSettingsOrThrow'>) {
   const t = useTranslate()
-  const [accepted, setAccepted] = useState<boolean | null>(null)
-  const [saving, startTransition] = useTransition()
-  const environmentId = accountOwner.kind === 'environment' ? accountOwner.environmentId : null
+  const owner = available ? environmentId : null
   const updateFailedMessage = t(
     'accounts.automaticSwitch.saveFailed',
     'Could not save automatic account switching'
   )
   const { setting, retry, update } = useServerSettingValue({
-    environmentId,
+    environmentId: owner,
     read: readSetting,
     updateFailedMessage
   })
   useEffect(
     () =>
-      environmentId
-        ? onAutomaticAccountSwitchChanged(retry, toRuntimeExecutionHostId(environmentId))
-        : undefined,
-    [environmentId, retry]
+      owner ? onAutomaticAccountSwitchChanged(retry, toRuntimeExecutionHostId(owner)) : undefined,
+    [owner, retry]
   )
-  if (environmentId && setting.state !== 'ready') {
+  if (!available || (owner && setting.state !== 'ready')) {
     return null
   }
   const value = setting.state === 'ready' ? setting.value : settings.automaticAccountSwitching
-  const enabled = automaticAccountSwitchAcceptedAt(value) !== undefined
-  const save = (on: boolean) => {
-    const patch = { automaticAccountSwitching: on ? { acceptedAt: Date.now() } : null }
-    startTransition(async () => {
+  return {
+    enabled: automaticAccountSwitchAcceptedAt(value) !== undefined,
+    save: async (on: boolean) => {
+      const patch = { automaticAccountSwitching: on ? { acceptedAt: Date.now() } : null }
       try {
-        await (environmentId ? update(patch) : updateSettingsOrThrow(patch))
+        await (owner ? update(patch) : updateSettingsOrThrow(patch))
       } catch {
         toast.error(updateFailedMessage)
       }
-    })
+    }
+  }
+}
+
+export function AutomaticAccountSwitchingSetting({
+  label,
+  switching: { enabled, save: saveSetting }
+}: {
+  label: string
+  switching: NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [accepted, setAccepted] = useState<boolean | null>(null)
+  const [saving, startTransition] = useTransition()
+  const save = (on: boolean) => {
+    startTransition(() => saveSetting(on))
   }
   return (
     <>
@@ -96,7 +109,7 @@ export function AutomaticAccountSwitchingSetting({
             {t('accounts.automaticSwitch.acceptRisk', 'I understand and accept this risk')}
           </Label>
           <DialogFooter>
-            <DialogCancel>{t('common.cancel', 'Cancel')}</DialogCancel>
+            <DialogCancel>{t('accounts.automaticSwitch.cancel', 'Cancel')}</DialogCancel>
             <Button
               size="sm"
               disabled={!accepted || saving}
@@ -105,7 +118,7 @@ export function AutomaticAccountSwitchingSetting({
                 save(true)
               }}
             >
-              {t('accounts.automaticSwitch.turnOn', 'Turn on')}
+              {t('accounts.automaticSwitch.confirm', 'Turn on')}
             </Button>
           </DialogFooter>
         </DialogContent>

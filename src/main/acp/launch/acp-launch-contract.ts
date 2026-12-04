@@ -69,6 +69,10 @@ export type AcpLaunchAccount = {
     process: { onExit(listener: () => void): void },
     chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin }
   ): void
+  /** Monotonic revision for out-of-band direct logins when no saved account is selected. */
+  directLoginRevision?(): number
+  /** Notifies when pooled shared servers holding a stale login should retire immediately. */
+  onSharedServersRetire?(listener: (scope: 'direct' | 'all') => void): () => void
 }
 
 /** A chat whose agent the terminal host kept running when its launch resolved; `only`: the launch
@@ -145,6 +149,9 @@ export type AcpLaunchSpec = {
   managedRuntime?: ManagedRuntime
   /** Agent-enforced modes; Orca does not answer its permission requests. */
   permissionModeConfig?: {
+    /** Oldest CLI version whose ACP session advertises this selector; older supported CLIs
+     *  fall back to Orca-answered Ask/Full access and refuse `auto` as too old. */
+    minimumVersion?: string
     values: { ask: string } & Partial<Record<AgentChatPermissionMode, string>>
     /** `args` grants full access; its session mode can equal another mode's. */
     fullAccessAtLaunch?: true
@@ -152,6 +159,8 @@ export type AcpLaunchSpec = {
     fullAccessAnswersRequests?: true
     /** A reopen reports the mode the session enforces, so a matching mode is not written again. */
     reopenReportsEnforcedMode?: true
+    /** Refuse `auto` with `autoPermissionUnavailable` when the session selector omits it. */
+    checkAutoOffered?: true
   }
   /** Enables /compact as a prompt command. */
   compaction?: true
@@ -185,6 +194,9 @@ export type AcpLaunchSpec = {
   instructionsInWorkspace?: true
   transcriptImport: StructuredAgentTranscriptImport | null
   sessionHistory: StructuredAgentSessionHistory
+  /** Multiplexes concurrent chats onto one ACP server process per launch key instead of spawning
+   *  overlapping processes against the same conversation store. */
+  sharedServer?: true | { readonly stripArgs?: readonly string[] }
   /** Tools run in a process other chats share, which keeps the environment of the chat that
    *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
    *  `publishSessionEnv`; without it, Orca's CLI there refuses to guess one. */

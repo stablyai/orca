@@ -1,7 +1,7 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ChatAccountRecovery } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AccountRecoveryRead } from '../../../providers/accounts/next-account-resolution'
-import type { switchAccountAfterLimit } from '../../../providers/accounts/automatic-account-switch'
+import type { RunAutomaticAccountSwitch } from '../../../providers/accounts/automatic-account-switch'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -203,6 +203,13 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchEnv?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
+  /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
+  resolveSwitchAccountHome?: (
+    agent: StructuredAgentId,
+    record: AgentSessionRecord
+  ) => Promise<AgentSessionAccountHome>
+  /** Release gate for send-bound agent selections; production uses the shared gate. */
+  isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
@@ -216,9 +223,7 @@ export type StructuredAgentSessionHostDeps = {
     isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
     readAccountRecovery?: (input: AccountRecoveryRead) => Promise<ChatAccountRecovery | undefined>
     automaticSwitchAfter?: (provider: OrderedAccountProvider) => number
-    switchAccountAfterLimit?: (
-      input: Parameters<typeof switchAccountAfterLimit>[0]
-    ) => ReturnType<typeof switchAccountAfterLimit>
+    switchAccountAfterLimit?: RunAutomaticAccountSwitch
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],

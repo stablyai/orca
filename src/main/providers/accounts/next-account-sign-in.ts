@@ -12,7 +12,7 @@ import {
   readClaudeFolderLoginAsync
 } from '../../claude-accounts/sign-in/claude-account-folder'
 import { CodexManagedHomePath } from '../../codex-accounts/managed-homes/codex-managed-home-path'
-import { readCodexAuthIdentity } from '../../codex-accounts/credentials/codex-auth-identity'
+import { codexAuthMatchesManagedAccount } from '../../codex-accounts/credentials/codex-auth-identity'
 import { hasStoredCodexSubscription } from '../../codex-accounts/credentials/managed-codex-auth-readiness'
 import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
 
@@ -22,10 +22,11 @@ export async function hasCodexSubscription(account: CodexManagedAccount): Promis
   try {
     const home = await codexHomes.readHostOwnership(account.managedHomePath, account.id)
     const auth = home && (await readFile(join(home, 'auth.json'), 'utf8'))
-    const login = auth && hasStoredCodexSubscription(auth) ? readCodexAuthIdentity(auth) : null
-    return account.providerAccountId
-      ? login?.providerAccountId === account.providerAccountId
-      : login?.email?.toLowerCase() === account.email.toLowerCase()
+    return Boolean(
+      auth &&
+      hasStoredCodexSubscription(auth) &&
+      codexAuthMatchesManagedAccount(auth, account, null)
+    )
   } catch {
     return false
   }
@@ -36,11 +37,12 @@ export function claudeRecoveryLogin(
   launchEnv: NodeJS.ProcessEnv
 ) {
   const system = router.systemDefaultHome()
-  const systemHome = claudeLaunchDestinationHome(
+  const systemKeychainHome = claudeLaunchDestinationHome(
     { provenance: 'system', configDir: system },
     launchEnv,
-    system
+    router.userConfigDir()
   )
+  const systemHome = systemKeychainHome ?? system
   const readIdentity = async (home: string) =>
     readClaudeFolderLoginAsync(await claudeStateFileAsync(home, router.userHome))
   let systemLogin: ReturnType<typeof readIdentity> | undefined
@@ -56,7 +58,7 @@ export function claudeRecoveryLogin(
     const checkLogin = () =>
       readClaudeOAuthCredentials({
         credentialsFileConfigDir: home,
-        keychainConfigDir: login ? home : router.userConfigDir(),
+        keychainConfigDir: login ? home : systemKeychainHome,
         unsuffixedKeychainFallback: !login
       }).then((credential) => Boolean(credential.token || credential.hasRefreshableCredentials))
     return {
