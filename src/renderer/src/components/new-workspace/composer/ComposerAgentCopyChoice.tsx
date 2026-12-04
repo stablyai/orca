@@ -16,7 +16,8 @@ export function ComposerAgentCopyChoice({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const copies = useAgentCopiesForMenu().filter((copy) => copy.agent === agent)
-  if (copies.length === 0) {
+  // A pick whose copy was deleted keeps the choice, so the agent itself can still be picked.
+  if (copies.length === 0 && !value) {
     return null
   }
   const label = getAgentCatalog().find((entry) => entry.id === agent)?.label ?? agent
