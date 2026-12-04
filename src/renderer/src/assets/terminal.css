@@ -93,13 +93,14 @@
   top: calc(-1 * var(--divider-grab-reach, 7px));
 }
 
-/* Every pane is a hairline card inset on the group body, single or split, with the gaps between split
-   cards as the dividers; a zoomed pane fills the root edge to edge instead. Splitting keeps the inset,
-   so it costs one fit. The active pane's card brightens only in the focused group. */
+/* Every pane is a hairline card inset on its container, single or split, with gaps between split
+   terminal cards as dividers; a zoomed terminal pane fills the root edge to edge instead. Splitting
+   keeps the inset, so it costs one fit. The active card brightens only in the focused group. */
 .terminal-pane-root {
   background: var(--orca-pane-surface);
 }
 
+.pane-card-slot,
 .terminal-pane-root:not([data-pane-zoomed]) {
   background: transparent;
   padding: var(--pane-card-inset);
@@ -108,16 +109,34 @@
 .terminal-pane-root:not([data-pane-zoomed]) .pane {
   /* One paint per pixel: a translucent surface must not stack over the root's. */
   background: var(--orca-pane-surface);
+}
+
+.pane-card,
+.terminal-pane-root:not([data-pane-zoomed]) .pane {
   border: 1px solid var(--orca-pane-title-border);
   border-radius: var(--radius-md);
 }
 
+.pane-card[data-active-pane],
 .terminal-pane-root:not([data-pane-zoomed]) .pane[data-active-pane] {
   border-color: var(--orca-pane-title-border-active);
 }
 
-[data-unfocused-split-group] .terminal-pane-root:not([data-pane-zoomed]) .pane[data-active-pane] {
+[data-unfocused-split-group]
+  :is(.pane-card, .terminal-pane-root:not([data-pane-zoomed]) .pane)[data-active-pane] {
   border-color: var(--orca-pane-title-border);
+}
+
+/* Activity detail already sits inside a PaneCard; avoid double-framing its portaled terminal. */
+[data-activity-terminal-slot-id] .terminal-pane-root:not([data-pane-zoomed]) {
+  padding: 0;
+}
+
+[data-activity-terminal-slot-id]
+  .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes)
+  .pane {
+  border: 0;
+  border-radius: 0;
 }
 
 .pane-drag-handle {
@@ -191,6 +210,7 @@
     inset 0 0 0 3px color-mix(in srgb, var(--terminal-pane-locate) 18%, transparent);
 }
 
+.pane-card.pane-focus-rim-flash::before,
 .terminal-pane-root:not([data-pane-zoomed]) .pane-focus-rim-flash::before {
   inset: 0;
   border-radius: calc(var(--radius-md) - 1px);
@@ -261,7 +281,25 @@
   --orca-pane-title-height: var(--pane-card-header-height);
 }
 
-:root,
+:root {
+  --orca-pane-title-fg: var(--terminal-pane-title-on-dark-fg);
+  --orca-pane-title-active-fg: var(--terminal-pane-title-on-dark-active-fg);
+  --orca-pane-title-sub-label: var(--terminal-pane-title-on-dark-placeholder);
+  --orca-pane-title-input-fg: var(--terminal-pane-title-on-dark-input-fg);
+  --orca-pane-title-placeholder: var(--terminal-pane-title-on-dark-placeholder);
+  --orca-pane-title-button-fg: var(--terminal-pane-title-on-dark-button-fg);
+  --orca-pane-title-button-hover-fg: var(--terminal-pane-title-on-dark-button-hover-fg);
+  --orca-pane-title-input-bg: var(--terminal-pane-title-on-dark-input-bg);
+  --orca-pane-title-separator: var(--terminal-pane-title-on-dark-separator);
+  --orca-pane-title-border: var(--terminal-pane-title-on-light-border);
+  --orca-pane-title-border-active: var(--terminal-pane-title-on-light-border-active);
+}
+
+.dark {
+  --orca-pane-title-border: var(--terminal-pane-title-on-dark-border);
+  --orca-pane-title-border-active: var(--terminal-pane-title-on-dark-border-active);
+}
+
 [data-pane-title-surface='dark'] {
   --orca-pane-title-fg: var(--terminal-pane-title-on-dark-fg);
   --orca-pane-title-active-fg: var(--terminal-pane-title-on-dark-active-fg);

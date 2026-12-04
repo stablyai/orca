@@ -15,6 +15,7 @@ import { hasActivityThreadWorkspace } from './thread-list/activity-thread-action
 import { useActivityThreadActionBindings } from './thread-list/use-activity-thread-action-bindings'
 import { ActivityThreadListPane } from './thread-list/activity-thread-list-pane'
 import { ActivityThreadDetailPane } from './terminal-portal/activity-thread-detail-pane'
+import { PaneCard } from '@/components/tab-group/panel/PaneCard'
 import {
   otherActivityTerminalSlot,
   useActivityTerminalLoadingLabel,
@@ -316,7 +317,7 @@ export default function ActivityPrototypePage(): React.JSX.Element {
 
   // Page content reaches window edges; titlebars supply top spacing.
   return (
-    <div ref={setActivityPageRef} className="flex h-full min-h-0 flex-col bg-background pb-3">
+    <div ref={setActivityPageRef} className="flex h-full min-h-0 flex-col bg-background">
       <main className="flex min-h-0 flex-1 overflow-hidden">
         <ActivityThreadListPane
           threadListRef={threadListRef}
@@ -349,20 +350,22 @@ export default function ActivityPrototypePage(): React.JSX.Element {
           isThreadListResizing={isThreadListResizing}
           onResizeStart={onResizeStart}
         />
-        <ActivityThreadDetailPane
-          selectedThread={selectedThread}
-          selectedHasLiveTab={Boolean(selectedHasLiveTab)}
-          selectedWorktreeAvailable={selectedWorktreeAvailable}
-          visibleThread={visibleThread}
-          stagedThread={stagedThread}
-          activePortalSlotId={activePortalSlotId}
-          setPrimaryPortalTarget={setPrimaryPortalTarget}
-          setSecondaryPortalTarget={setSecondaryPortalTarget}
-          visiblePortalReady={visiblePortalReady}
-          visiblePortalUnavailable={visiblePortalUnavailable}
-          showTerminalLoadingLabel={showTerminalLoadingLabel}
-          visibleThreadCount={visibleThreads.length}
-        />
+        <PaneCard surfaceClassName="bg-background">
+          <ActivityThreadDetailPane
+            selectedThread={selectedThread}
+            selectedHasLiveTab={Boolean(selectedHasLiveTab)}
+            selectedWorktreeAvailable={selectedWorktreeAvailable}
+            visibleThread={visibleThread}
+            stagedThread={stagedThread}
+            activePortalSlotId={activePortalSlotId}
+            setPrimaryPortalTarget={setPrimaryPortalTarget}
+            setSecondaryPortalTarget={setSecondaryPortalTarget}
+            visiblePortalReady={visiblePortalReady}
+            visiblePortalUnavailable={visiblePortalUnavailable}
+            showTerminalLoadingLabel={showTerminalLoadingLabel}
+            visibleThreadCount={visibleThreads.length}
+          />
+        </PaneCard>
       </main>
     </div>
   )

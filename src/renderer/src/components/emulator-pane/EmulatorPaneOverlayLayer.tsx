@@ -8,6 +8,7 @@ import {
   FRAMED_GROUP_OVERLAY_CLASS,
   isFramedTabGroupWorkspace
 } from '../tab-group/panel/tab-group-frame'
+import { PaneCard } from '../tab-group/panel/PaneCard'
 
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
@@ -51,7 +52,7 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
   return (
     <div
       style={style}
-      className={`orca-emulator-overlay-slot min-h-0 min-w-0 overflow-hidden${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
+      className={`orca-emulator-overlay-slot flex min-h-0 min-w-0 flex-col overflow-hidden${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       onPointerDownCapture={() => {
         if (groupId && onFocusOwningGroup) {
@@ -59,7 +60,9 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
         }
       }}
     >
-      <EmulatorPane tab={tab} worktreeId={tab.worktreeId} isActive={isActive} />
+      <PaneCard surfaceClassName="bg-background">
+        <EmulatorPane tab={tab} worktreeId={tab.worktreeId} isActive={isActive} />
+      </PaneCard>
     </div>
   )
 })
