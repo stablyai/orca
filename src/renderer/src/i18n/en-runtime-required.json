@@ -3184,7 +3184,9 @@
         "changes_one": "{{count}} change",
         "changes_other": "{{count}} changes",
         "reviewChanges_one": "Review {{count}} change",
-        "reviewChanges_other": "Review {{count}} changes"
+        "reviewChanges_other": "Review {{count}} changes",
+        "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
+        "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
       },
       "tool": {
         "callCount_one": "{{count}} tool call",

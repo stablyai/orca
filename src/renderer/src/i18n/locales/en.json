@@ -5614,7 +5614,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Retry creating the worktree to send",
-            "sendBlockedHeld": "Sends when the worktree is ready",
             "openingChat": "Opening chat…"
           },
           "WorktreeSetupSteps": {
@@ -22892,7 +22891,9 @@
         "couldNotSend": "Couldn't send",
         "retry": "Retry",
         "showLessRows": "Show less",
-        "moreRows": "+{{value0}} more"
+        "moreRows": "+{{value0}} more",
+        "tooLongToSave": "Too long to save. Shorten it.",
+        "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote."
       },
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",
@@ -23490,7 +23491,9 @@
         "changes_one": "{{count}} change",
         "changes_other": "{{count}} changes",
         "reviewChanges_one": "Review {{count}} change",
-        "reviewChanges_other": "Review {{count}} changes"
+        "reviewChanges_other": "Review {{count}} changes",
+        "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
+        "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
       },
       "lookAround": {
         "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -23837,6 +23840,20 @@
         "sampleCall": "Sample call",
         "sampleNote": "Starts a real run",
         "send": "Send"
+      },
+      "reply": {
+        "showOriginal": "Show the original message",
+        "originalUnavailable": "Message unavailable",
+        "cancel": "Cancel reply",
+        "replyingToLabel": "Replying to {{name}}",
+        "action": "Reply",
+        "repliedTo": "Replied to {{name}}",
+        "repliedToYou": "Replied to your message",
+        "agentFallback": "Agent",
+        "cancelled": "Reply cancelled",
+        "replyingToName": "Replying to <name>{{name}}</name>",
+        "replyingToYouLabel": "Replying to your message",
+        "replyingToYouName": "Replying to <name>your message</name>"
       },
       "harnessSwitch": {
         "switchTo": "Switch to {{agent}}",
@@ -25170,6 +25187,7 @@
       "markdownOpenFailed": "Failed to open markdown file.",
       "fileDuplicateFailed": "Failed to duplicate '{{name}}'.",
       "fileCreateFailed": "Failed to create '{{name}}'.",
+      "undoCreateKeptContent": "'{{name}}' has content added after it was created, so Undo kept it.",
       "fileMoveFailed": "Failed to move '{{name}}'.",
       "fileRenameFailed": "Failed to rename '{{name}}'.",
       "worktreeCreateFailed": "Failed to create worktree.",
