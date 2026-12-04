@@ -140,6 +140,10 @@ function stub(scene: Scene): void {
   Reflect.set(window.api, 'slackHandOff', {
     redeem: async () => ({ ok: true, value: { appId: 'A1', authorizeUrl: AUTHORIZE } })
   })
+  Reflect.set(window.api, 'orcaProfiles', {
+    ...existing(window.api.orcaProfiles),
+    authStatus: async () => store.orcaProfileAuthStatus
+  })
 }
 
 const store = {
@@ -266,10 +270,14 @@ async function openWhy(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 300))
 }
 
-// Today's dialog, unchanged: the server is on this desktop's own account.
-export const sameAccount = scene(
-  { server: { state: 'not_created' }, serverEmail: 'alex@example.com' },
-  () => whenShown('Configuration refresh token')
+const sameAccountScene: Scene = {
+  server: { state: 'not_created' },
+  serverEmail: 'alex@example.com'
+}
+export const sameAccount = scene(sameAccountScene, () => whenShown('Continue setup'))
+
+export const sameAccountTwoWorkspaces = scene({ ...sameAccountScene, mineInLabs: true }, () =>
+  whenShown('Acme Labs')
 )
 
 // First setup, one workspace: this desktop's sign-in first, the token form behind Set up another way.

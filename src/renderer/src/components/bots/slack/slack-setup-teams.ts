@@ -1,17 +1,29 @@
-// Which Slack workspace a bot's setup goes to, from the workspaces its host's other bots are in.
-import { readBots } from '@/lib/bot-catalog'
+import { readHostBots } from '@/lib/bot-catalog'
+import { readBotHostOnOwnAccount } from '@/lib/bot-host-orca-account'
 import { readBotSlack, slackTeamState } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { otherSlackTeams } from '../../../../../shared/bots/bot-slack-setup-teams'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
-/** The bots on the bot's own host: Slack grants belong to that host's Orca account. */
-export function hostBots(bot: Bot): Bot[] {
-  return readBots().filter((entry) => entry.hostId === bot.hostId)
-}
-
-/** The workspace named for this setup, else every one this computer's other bots are in. */
-export function setupTeams(bot: Bot, named: string | undefined): string[] {
-  return named ? [named] : otherSlackTeams(hostBots(bot), bot)
+/** Prefer the bot's own host. The desktop can supply candidates only for the same account. */
+export async function setupTeams(
+  bot: Bot,
+  named: string | undefined
+): Promise<{ teamIds: string[]; fromDesktop?: true }> {
+  const teamIds = named ? [named] : otherSlackTeams(readHostBots(bot.hostId), bot)
+  if (teamIds.length || bot.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return { teamIds }
+  }
+  const desktopTeams = () =>
+    otherSlackTeams(readHostBots(LOCAL_EXECUTION_HOST_ID), {
+      slack: bot.slack,
+      slackApps: bot.slackApps
+    })
+  if (!desktopTeams().length || !(await readBotHostOnOwnAccount(bot.hostId))) {
+    return { teamIds }
+  }
+  const hostTeams = otherSlackTeams(readHostBots(bot.hostId), bot)
+  return hostTeams.length ? { teamIds: hostTeams } : { teamIds: desktopTeams(), fromDesktop: true }
 }
 
 /** Whether the bot's own app was made in `teamId`, as its last-read Slack state says. */

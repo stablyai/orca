@@ -2,6 +2,7 @@
 // "Sign <server> in to Orca" per host: the host starts an approve-in-browser sign-in, this window
 // opens its page where that host's own pages open, and the host finishes on its own.
 import { useEffect, useSyncExternalStore } from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   isOrcaAccountApprovalPrompt,
@@ -68,10 +69,13 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** Reads the host's sign-in again; an older Orca without `orcaAccount.status` reads as unknown. */
-export function refreshBotHostOrcaAccount(hostId: ExecutionHostId): Promise<void> {
+export function refreshBotHostOrcaAccount(
+  hostId: ExecutionHostId,
+  { fresh = false }: { fresh?: boolean } = {}
+): Promise<void> {
   const entry = entryOf(hostId)
   if (entry.reading) {
-    return entry.reading
+    return fresh ? entry.reading.then(() => refreshBotHostOrcaAccount(hostId)) : entry.reading
   }
   // A read sent before the host came back answers for a host that may have changed: dropped.
   const generation = botHostGeneration(hostId)
@@ -143,9 +147,27 @@ export function useBotHostOrcaAccountSettled(hostId: ExecutionHostId): boolean {
 export function useBotHostOnOwnAccount(hostId: ExecutionHostId): boolean {
   const account = useBotHostOrcaAccount(hostId)
   const ownEmail = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.email ?? null)
+  return hostId === LOCAL_EXECUTION_HOST_ID || isSameAccount(account, ownEmail)
+}
+
+function isSameAccount(account: OrcaAccountServerStatus | null, ownEmail: string | null): boolean {
+  return account?.state === 'signed-in' && !!account.email && account.email === ownEmail
+}
+
+/** Reads both sign-ins for a decision that must not use a cached account. */
+export async function readBotHostOnOwnAccount(hostId: ExecutionHostId): Promise<boolean> {
+  if (hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()) {
+    return false
+  }
+  const generation = botHostGeneration(hostId)
+  const [own] = await Promise.all([
+    window.api.orcaProfiles?.authStatus().catch(() => null),
+    refreshBotHostOrcaAccount(hostId, { fresh: true })
+  ])
   return (
-    hostId === LOCAL_EXECUTION_HOST_ID ||
-    (account?.state === 'signed-in' && !!account.email && account.email === ownEmail)
+    generation === botHostGeneration(hostId) &&
+    own?.state === 'connected' &&
+    isSameAccount(hosts.get(hostId)?.status ?? null, own.cloud?.email ?? null)
   )
 }
 
