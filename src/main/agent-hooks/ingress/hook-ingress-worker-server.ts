@@ -89,7 +89,7 @@ function isTool({ pathname, body, headers }: HookHttpRequest): boolean {
   return TOOL_HOOK_BEFORE_EVENTS.has(name) || TOOL_HOOK_AFTER_EVENTS.has(name)
 }
 
-export function serveHookIngress(port: MessagePort, start: HookIngressStart): void {
+export function serveHookIngress(port: MessagePort, start: HookIngressStart) {
   let generation = start.generation
   let id = 0
   let toolCount = 0
@@ -260,6 +260,7 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
   ).catch((error: unknown) => {
     send({ type: 'failed', reason: error instanceof Error ? error.message : String(error) })
   })
+  return server
 }
 
 const start: HookIngressStart | undefined = workerData

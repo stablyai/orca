@@ -193,7 +193,7 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
     return event
   }
   const listening = next()
-  serveHookIngress(port2, { token: 'test', generation: 0 })
+  const server = serveHookIngress(port2, { token: 'test', generation: 0 })
   const open: Promise<number | undefined>[] = []
   const abort = new AbortController()
   try {
@@ -267,14 +267,12 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
   } finally {
     const settled = Promise.allSettled(open)
     abort.abort()
+    server.close()
+    server.closeAllConnections()
     await settled
+    port1.close()
+    port2.close()
     vi.useRealTimers()
-    const closed = once(port1, 'close', { signal: AbortSignal.timeout(2_000) })
-    send({ type: 'shutdown' })
-    await closed.finally(() => {
-      port1.close()
-      port2.close()
-    })
   }
 })
 

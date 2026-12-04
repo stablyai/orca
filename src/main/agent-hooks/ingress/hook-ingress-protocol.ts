@@ -22,6 +22,5 @@ export type HookIngressOutput =
   | { type: 'closed'; id: number; delivered: boolean }
 export type HookIngressStart = { token: string; generation: number }
 export const HOOK_INGRESS_HOST_NAME = 'Orca Hook Ingress'
-
 // Covers a 122-second permission hold and five seconds of transport grace.
 export const HOOK_INGRESS_REQUEST_CEILING_MS = 130_000
