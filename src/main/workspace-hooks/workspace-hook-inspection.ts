@@ -134,7 +134,7 @@ async function attachToInFlightRead(
     return await waitForPromiseWithSignal(entry.promise, signal)
   } finally {
     entry.waiters -= 1
-    if (entry.waiters === 0) {
+    if (entry.waiters === 0 && !entry.settled) {
       entry.controller.abort()
     }
   }
