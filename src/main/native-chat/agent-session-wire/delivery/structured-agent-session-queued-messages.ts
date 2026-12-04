@@ -16,6 +16,7 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
@@ -34,6 +35,17 @@ export type QueuedMessageDrainDeps = {
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
+  /** Commits a staged harness switch before claiming queued messages so the divider precedes them. */
+  commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
+  /** Stages the pick of the card just claimed; the delivery loop commits it before handover. */
+  stageTargetSelection?: (
+    sessionId: string,
+    target: StructuredAgentSessionTargetSelection,
+    clientMessageId: string,
+    closed: () => boolean
+  ) => Promise<boolean>
+  /** Unreleased, claimed picks are ignored, so gate-off dispatch stays exactly as before. */
+  isProviderSwitchReleased?: () => boolean
   logger: StructuredAgentSessionLogger
 }
 
@@ -52,6 +64,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
   schedule(sessionId: string): void {
     const journal = this.disposed ? undefined : this.deps.sessions.get(sessionId)?.journal
     if (!journal) {
+      return
+    }
+    if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
     if (this.scheduled.has(sessionId)) {
@@ -73,6 +88,48 @@ export class StructuredAgentSessionQueuedMessageDrain {
       })
   }
 
+  /** A pick that cannot resolve takes its send back as a held card, so it never runs elsewhere. */
+  private async stageTargetSelection(
+    sessionId: string,
+    journal: StructuredAgentSessionHostSession['journal'],
+    fence: number,
+    claimed: {
+      messageId: string
+      clientMessageId: string
+      targetSelection?: StructuredAgentSessionTargetSelection
+    }
+  ): Promise<void> {
+    if (!claimed.targetSelection) {
+      return
+    }
+    try {
+      await this.deps.stageTargetSelection?.(
+        sessionId,
+        claimed.targetSelection,
+        claimed.clientMessageId,
+        () => this.disposed
+      )
+    } catch (error) {
+      await journal.write({
+        kind: 'hold-unsent',
+        fence,
+        hold: {
+          cause: 'chatClosed',
+          select: { only: { clientMessageId: claimed.clientMessageId, fence } }
+        }
+      })
+      await journal.queuedMessages.hold({
+        messageIds: [claimed.messageId],
+        reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+      })
+      this.deps.logger.warn(`resolving queued target ${claimed.targetSelection.agent} failed`, {
+        scope: 'queued-target-selection',
+        sessionId,
+        error
+      })
+    }
+  }
+
   private async step(sessionId: string): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
     if (this.disposed || !session) {
@@ -83,6 +140,15 @@ export class StructuredAgentSessionQueuedMessageDrain {
       return
     }
     const journal = session.journal
+    if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
+      return
+    }
+    if (this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
+      const switched = await this.deps.commitPendingProviderSwitch?.(sessionId)
+      if (switched || this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
+        return
+      }
+    }
     const fence = this.deps.conversationFence(sessionId)
     // A guarded host claims only the card its guard passed, asked within the claim's lane.
     let refused: { error: unknown } | undefined
@@ -119,6 +185,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
+      if (result.targetSelection && this.deps.isProviderSwitchReleased?.()) {
+        await this.stageTargetSelection(sessionId, journal, fence, result)
+      }
       const record = this.deps.getRecord(sessionId)
       if (record) {
         this.deps.onMessageAdmitted?.({

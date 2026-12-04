@@ -5,7 +5,8 @@ import {
   AGENT_SESSION_OPERATION_FUTURE_SKEW_MS,
   parseAgentSessionOperationTimestamp
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { defineMethod, type RpcContext } from '../../core'
+import type { RpcContext } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   CreateAgentSessionParams,
   EnsureAgentSessionParams
@@ -41,7 +42,7 @@ function assertOperationTimestampWithinFutureSkew(clientOperationId: string): vo
 }
 
 export const AGENT_SESSION_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.ensureAgentSession',
     requires: ensureAgentSessionFeatureRequirement,
     permission: 'workspace',
@@ -52,7 +53,7 @@ export const AGENT_SESSION_METHODS = [
         callerContext(context)
       )
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.createAgentSession',
     requires: ['accounts'],
     permission: 'workspace',

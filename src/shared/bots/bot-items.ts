@@ -51,7 +51,8 @@ export const BOT_ITEM_WRITE_METHOD_NAMES = [
   'bots.items.comment',
   'bots.items.done',
   'bots.items.cancel',
-  'bots.items.link'
+  'bots.items.link',
+  'bots.items.reassign'
 ] as const
 
 /** Longer text is refused, so details go in a file the item links. */
@@ -125,6 +126,8 @@ export type BotItemLinkView =
       latest: string | null
       title: string | null
       state: BotItemWorkerState
+      /** The worker's agent, when the host knows it. */
+      agent?: string
       /** Its start failed before an agent ran, so there is no worker to open. Absent from older hosts. */
       neverStarted?: true
       host: string | null
@@ -174,12 +177,21 @@ export type BotItemActor =
   | { kind: 'owner'; device?: string }
   | { kind: 'orca'; why: string }
 
+/** Who acts on an item: its owning bot or the human owner; never an ephemeral worker. */
+export type BotItemAssignee =
+  | { kind: 'bot'; botId: string; name: string | null }
+  | { kind: 'owner' }
+export function botItemAssignee(item: Pick<BotItem, 'owner' | 'assignee'>): BotItemAssignee {
+  return item.assignee ?? { kind: 'bot', botId: item.owner.botId, name: item.owner.name }
+}
+
 export const BOT_ITEM_EVENT_KINDS = [
   'made',
   'edited',
   'status',
   'commented',
   'linked',
+  'reassigned',
   'snoozed',
   'unsnoozed',
   /** A linked automation ended: ran on its event or deadline, expired, or was cancelled. */
@@ -241,6 +253,8 @@ export type BotItem = {
   uid: string
   number: number
   owner: { botId: string; name: string | null }
+  /** Who is assigned to act on this item: the owning bot (default) or the human owner. Absent from older hosts. */
+  assignee?: BotItemAssignee
   title: string
   description: string | null
   doneMeans: string | null

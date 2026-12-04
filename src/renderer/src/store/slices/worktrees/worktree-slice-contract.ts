@@ -1,3 +1,4 @@
+import type { ActivityStamps } from './session/workspace-activity-stamps'
 import type {
   WorktreeFetchOptions,
   DirectSshWorktreeFetchOptions
@@ -109,6 +110,10 @@ export type WorktreeSlice = {
   /** Persisted user-visit recency for empty-query Cmd+J; mark only through user activation, never background/raw setActiveWorktree (cmd-j-empty-query-ordering.md). */
   /** New host-qualified rows use `${host}|${worktreeId}`; legacy bare ids remain readable. */
   lastVisitedAtByWorktreeId: Record<string, number>
+  /** Live worktree activity stamps; read through selectWorkspaceLastActivityAt, which falls back to the record. */
+  worktreeActivityStamps: ActivityStamps
+  /** Live folder activity stamps, apart so a folder stamp leaves worktree-only readers alone. */
+  folderActivityStamps: ActivityStamps
   /** One-shot authoritative purge after every repo detection succeeds and the union is nonempty; retire stale persisted tab keys only then (design §4.4). Session-only. */
   hasHydratedWorktreePurge: boolean
   /** Startup owns the initial all-host refresh; sidebar repo-change refreshes stay gated until it finishes. */
@@ -202,6 +207,7 @@ export type WorktreeSlice = {
       heldChatMessage?: string
       heldChatAttachments?: PendingWorktreeCreation['heldChatAttachments']
       heldChatSkills?: PendingWorktreeCreation['heldChatSkills']
+      queuedChatMessages?: PendingWorktreeCreation['queuedChatMessages']
       chatInputHandedOff?: boolean
       chatHandedOffAt?: number
     }

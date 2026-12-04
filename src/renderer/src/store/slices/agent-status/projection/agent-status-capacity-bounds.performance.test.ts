@@ -1,11 +1,6 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import {
-  decodeAgentSubagentsField,
-  normalizeAgentSubagentsField,
-  normalizeAuthoritativeAgentSubagents
-} from '../../../../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
-import { projectAgentChildWorkLegacySubagents } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-projection'
+import * as keyedRecordTransitions from '@/store/record-transitions/keyed-record-transitions'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 const FIXED_TIME = 1_700_000_000_000
@@ -63,39 +58,28 @@ it('bounds orphaned sleeping-pane status rows across N and 10N while keeping pla
   expect(at10N.hasPlaced).toBe(true)
 })
 
-// Guards #53209: per-pane legacy subagent snapshots stay bounded at O(1) across N and 10N inputs.
-it('caps normalized, decoded, and projected legacy subagent arrays across N and 10N inputs', () => {
-  const makeWireSubagents = (count: number) =>
-    Array.from({ length: count }, (_, i) => ({
-      id: `sub-${i}`,
-      state: 'working' as const,
-      startedAt: FIXED_TIME + i
-    }))
-  const makeCandidates = (count: number) =>
-    Array.from({ length: count }, (_, i) => ({
-      providerId: `sub-${i}`,
-      kind: 'agent' as const,
-      state: 'working' as const,
-      membership: 'live' as const,
-      firstObservedAt: FIXED_TIME + i,
-      stoppable: true
-    }))
+it('retires launch config after an earlier update in the same batch', () => {
+  const paneKey = 'tab-batched-retire:leaf-0'
+  const launchConfig = { agentArgs: '', agentEnv: {} }
 
-  const normN = normalizeAgentSubagentsField(makeWireSubagents(100))
-  const norm10N = normalizeAgentSubagentsField(makeWireSubagents(1_000))
-  const authN = normalizeAuthoritativeAgentSubagents(makeWireSubagents(100))
-  const decN = decodeAgentSubagentsField(makeWireSubagents(100))
-  const dec10N = decodeAgentSubagentsField(makeWireSubagents(1_000))
-  const projN = projectAgentChildWorkLegacySubagents(makeCandidates(100))
-  const proj10N = projectAgentChildWorkLegacySubagents(makeCandidates(1_000))
+  useAppStore.getState().registerAgentLaunchConfig(paneKey, launchConfig, { agentType: 'claude' })
+  useAppStore.getState().transactAgentStatuses((tx) => {
+    tx.apply({
+      paneKey,
+      payload: { state: 'working', prompt: 'start', agentType: 'claude' },
+      timing: { updatedAt: FIXED_TIME },
+      metadata: { launchConfig }
+    })
+    tx.apply({
+      paneKey,
+      payload: { state: 'working', prompt: 'retired', agentType: 'claude' },
+      timing: { updatedAt: FIXED_TIME + 1 },
+      metadata: { launchConfig: null }
+    })
+  })
 
-  expect(normN?.length).toBe(64)
-  expect(norm10N?.length).toBe(64)
-  expect(authN?.length).toBe(100)
-  expect(decN?.length).toBe(64)
-  expect(dec10N?.length).toBe(64)
-  expect(projN?.length).toBe(64)
-  expect(proj10N?.length).toBe(64)
+  expect(useAppStore.getState().agentStatusByPaneKey.get(paneKey)?.launchAttested).toBe(false)
+  expect(useAppStore.getState().agentLaunchConfigByPaneKey[paneKey]).toBeUndefined()
 })
 
 // Guards #53209 perf-scan: evicting a sleeping orphan during a resumable status update
@@ -131,58 +115,44 @@ it('materializes sleepingAgentSessionsByPaneKey once per eviction frame across R
       const key = i === 0 ? 'tab-sleep-0:leaf-0' : `tab-extra-${i}:leaf-0`
       rawRecovery[key] = makeRecovery(key, i)
     }
-    let enumerations = 0
-    let entryReads = 0
-    const trackedRecovery = new Proxy(rawRecovery, {
-      ownKeys(target) {
-        enumerations += 1
-        return Reflect.ownKeys(target)
-      },
-      get(target, prop) {
-        entryReads += 1
-        return typeof prop === 'string' ? target[prop] : undefined
-      }
-    })
-    useAppStore.setState({ sleepingAgentSessionsByPaneKey: trackedRecovery })
-    enumerations = 0
-    entryReads = 0
-
+    useAppStore.setState({ sleepingAgentSessionsByPaneKey: rawRecovery })
     const incomingKey = 'tab-incoming:leaf-0'
-    useAppStore.getState().setAgentStatus(
-      incomingKey,
-      {
-        state: 'working',
-        prompt: 'working',
-        agentType: 'claude'
-      },
-      undefined,
-      { updatedAt: FIXED_TIME + 10_000 },
-      { worktreeId: 'wt-incoming' },
-      {
-        providerSession: {
-          key: 'session_id',
-          id: '11111111-1111-4111-8111-111111111111'
+    const replace = keyedRecordTransitions.replaceRecordEntries
+    let currentRecovery: object = rawRecovery
+    let materializations = 0
+    const replaceSpy = vi
+      .spyOn(keyedRecordTransitions, 'replaceRecordEntries')
+      .mockImplementation((record, entries) => {
+        const next = replace(record, entries)
+        if (record === currentRecovery) {
+          materializations += 1
+          currentRecovery = next
         }
-      }
-    )
-    const after = useAppStore.getState().sleepingAgentSessionsByPaneKey
-    return {
-      enumerations,
-      entryReads,
-      victimRemoved: !('tab-sleep-0:leaf-0' in after),
-      incomingKept: incomingKey in after
+        return next
+      })
+    try {
+      useAppStore.getState().setAgentStatus(
+        incomingKey,
+        { state: 'working', prompt: 'working', agentType: 'claude' },
+        undefined,
+        { updatedAt: FIXED_TIME + 10_000 },
+        { worktreeId: 'wt-incoming' },
+        {
+          providerSession: {
+            key: 'session_id',
+            id: '11111111-1111-4111-8111-111111111111'
+          }
+        }
+      )
+      const after = useAppStore.getState().sleepingAgentSessionsByPaneKey
+      expect(after['tab-sleep-0:leaf-0']).toBeUndefined()
+      expect(after[incomingKey]?.paneKey).toBe(incomingKey)
+      return materializations
+    } finally {
+      replaceSpy.mockRestore()
     }
   }
 
-  const atR = measureMaterializations(750)
-  const at10R = measureMaterializations(7_500)
-
-  expect(atR.enumerations).toBe(1)
-  expect(at10R.enumerations).toBe(1)
-  expect(atR.entryReads).toBeLessThanOrEqual(760)
-  expect(at10R.entryReads).toBeLessThanOrEqual(7_510)
-  expect(atR.victimRemoved).toBe(true)
-  expect(at10R.victimRemoved).toBe(true)
-  expect(atR.incomingKept).toBe(true)
-  expect(at10R.incomingKept).toBe(true)
+  expect(measureMaterializations(750)).toBe(1)
+  expect(measureMaterializations(7_500)).toBe(1)
 })

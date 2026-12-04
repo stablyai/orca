@@ -59,7 +59,7 @@ export async function runCommandGroupChecks({ check, scene, assert, open, shot }
     ['actionsStopClear420', 420, false],
     ['actionsStopClear560', 560, true],
     ['actionsStopClearShort320', 320, false],
-    ['actionsStopClearShort420', 420, false],
+    ['actionsStopClearShort420', 420, true],
     ['actionsStopClearShort560', 560, true]
   ]) {
     await check(`the header keeps its actions on one row and a whole Stop label (${name})`, () =>
@@ -98,43 +98,38 @@ export async function runCommandGroupChecks({ check, scene, assert, open, shot }
     })
   )
 
-  await check('Stop all shows in the header only when it applies, names its scope, and stops', () =>
-    scene('stopAllOpen720', {}, async (page) => {
-      // Orchestration workers only, with the chat's own stop offered: it names what it may end
-      // (work the roster does not list), never "Stop all", which would include the workers.
-      const footer = page.locator('[data-worker-dock-actions]')
-      const stop = footer.getByRole('button', { name: 'Stop subagents and commands' })
-      assert((await stop.count()) === 1, 'no scoped Stop in the header')
-      assert(
-        (await stop.getAttribute('aria-describedby')) !== null,
-        'Stop does not say the workers keep running'
-      )
-      const [box, header, list] = await Promise.all([
-        stop.boundingBox(),
-        toggle(page).boundingBox(),
-        region(page).boundingBox()
-      ])
-      assert(
-        Math.abs(box.y + box.height / 2 - (header.y + header.height / 2)) <= 1,
-        'Stop is not in the header'
-      )
-      assert(box.y + box.height <= list.y + 1, 'Stop is not above the rows')
-      await stop.click()
-      assert(
-        (await events(page)).some((event) => event.action === 'stop-all'),
-        'no Stop all'
-      )
-      await shot(page, 'header-stop-all')
-      await open('fourOpen720', {})
-      assert(
-        (await page.getByRole('button', { name: /^Stop (all|subagents|commands)/ }).count()) === 0,
-        'Stop all drawn'
-      )
-      assert(
-        (await page.locator('[data-worker-dock-actions]').count()) === 0,
-        'empty actions drawn'
-      )
-    })
+  await check(
+    'Stop all shows atop the panel only when it applies, names its scope, and stops',
+    () =>
+      scene('stopAllOpen720', {}, async (page) => {
+        // Orchestration workers only, with the chat's own stop offered: it names what it may end
+        // (work the roster does not list), never "Stop all", which would include the workers.
+        const footer = page.locator('[data-worker-dock-actions]')
+        const stop = footer.getByRole('button', { name: 'Stop subagents and commands' })
+        assert((await stop.count()) === 1, 'no scoped Stop in the header')
+        assert(
+          (await stop.getAttribute('aria-describedby')) !== null,
+          'Stop does not say the workers keep running'
+        )
+        const [box, list] = await Promise.all([stop.boundingBox(), region(page).boundingBox()])
+        assert(box.y + box.height <= list.y + 1, 'Stop is not above the rows')
+        await stop.click()
+        assert(
+          (await events(page)).some((event) => event.action === 'stop-all'),
+          'no Stop all'
+        )
+        await shot(page, 'header-stop-all')
+        await open('fourOpen720', {})
+        assert(
+          (await page.getByRole('button', { name: /^Stop (all|subagents|commands)/ }).count()) ===
+            0,
+          'Stop all drawn'
+        )
+        assert(
+          (await page.locator('[data-worker-dock-actions]').count()) === 0,
+          'empty actions drawn'
+        )
+      })
   )
 
   await check(

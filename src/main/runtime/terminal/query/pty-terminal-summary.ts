@@ -30,6 +30,7 @@ import type {
 } from '../identity/terminal-handle-records'
 
 import { readTerminalTail } from '../output/tail/terminal-tail-read'
+import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 import { structuredWorkerTerminalRefusal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-refusal'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -100,7 +101,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       connected: pty.connected,
       writable: pty.connected,
       lastOutputAt: pty.lastOutputAt,
-      preview: pty.preview,
+      preview: readTerminalTailPreview(pty),
       ...(pty.lastExitCause ? { exitCause: pty.lastExitCause } : {}),
       ...this.terminalExecutionHostField(pty.ptyId, pty.worktreeId),
       ...this.resolvePaneAgentIdentityField(

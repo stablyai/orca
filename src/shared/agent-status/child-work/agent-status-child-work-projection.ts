@@ -1,8 +1,5 @@
 import type { AgentSessionBackgroundTask } from '../../agent-session/background-tasks/agent-session-background-task-wire'
-import {
-  AGENT_SUBAGENTS_MAX,
-  type AgentSubagentSnapshot
-} from '../contracts/agent-status-subagent-snapshot'
+import type { AgentSubagentSnapshot } from '../contracts/agent-status-subagent-snapshot'
 import { isAgentChildWorkKind } from './agent-status-child-work-liveness'
 import type { AgentChildWorkOutcome, AgentChildWorkState } from './agent-status-child-work'
 import type { AgentChildWorkView } from './agent-status-child-work-view'
@@ -92,9 +89,6 @@ export function projectAgentChildWorkLegacySubagents(
 ): AgentSubagentSnapshot[] | undefined {
   const projected: AgentSubagentSnapshot[] = []
   for (const candidate of candidates) {
-    if (projected.length >= AGENT_SUBAGENTS_MAX) {
-      break
-    }
     // The legacy roster lists live subagents only; a settled child was never published there.
     if (!isAgentChildWorkKind(candidate.kind) || candidate.membership !== 'live') {
       continue

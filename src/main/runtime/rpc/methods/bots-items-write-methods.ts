@@ -28,10 +28,15 @@ import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Automation } from '../../../../shared/automations/automation-definition'
 import { itemWaitFacts, type ItemWaitFacts } from '../../../../shared/automations/item-wait-events'
-import { commentAsMaker } from './bots-items-maker-comment'
+import { commentAsMaker, requireMakerCommentChat } from './bots-items-maker-comment'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
 import { closingChatActsFor } from './bots-items-close-acts-for'
-import { parseItemLink, resolveItem, writeResult, writerOf } from './bots-items-write-support'
+import {
+  parseWritableItemLink,
+  resolveItem,
+  writeResult,
+  writerOf
+} from './bots-items-write-support'
 
 const ADD = defineMethod({
   name: 'bots.items.add',
@@ -82,7 +87,7 @@ const SET = defineMethod({
         : {}
     const closing = status === 'done' || status === 'canceled'
     const changes = {
-      ...(closing ? { closedFor: await closingChatActsFor(context, writer) } : {}),
+      ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
       title,
       description,
@@ -115,14 +120,22 @@ const COMMENT = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    if (params.files?.length && ![item.ownerBotId, item.madeBy?.botId].includes(writer.bot.id)) {
+    const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
+    if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
       assertBotItemOwnerWrite(item, writer.actor)
     }
-    const { text, images } = await admitBotItemFiles(context, item, params.text, params.files)
-    const outcome =
-      item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
-        ? await commentAsMaker(context, writer, item, text, images)
-        : await store.comment(item.uid, text, writer.actor, images)
+    // Validate a `--for` maker's destination before admitting files so a closed chat claims nothing.
+    const makerChat = isMaker ? await requireMakerCommentChat(context.runtime, item) : undefined
+    const { text, images } = await admitBotItemFiles(
+      context,
+      item,
+      params.text,
+      params.files,
+      makerChat
+    )
+    const outcome = isMaker
+      ? await commentAsMaker(context, writer, item, text, images, makerChat)
+      : await store.comment(item.uid, text, writer.actor, images)
     return writeResult(context, outcome, writer)
   }
 })
@@ -135,7 +148,7 @@ const DONE = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    const actsFor = await closingChatActsFor(context, writer)
+    const actsFor = await closingChatActsFor(context, writer, item.uid)
     const outcome = await store.close(item.uid, 'done', params.note, writer.actor, actsFor)
     return writeResult(context, outcome, writer)
   }
@@ -149,7 +162,7 @@ const CANCEL = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    const actsFor = await closingChatActsFor(context, writer)
+    const actsFor = await closingChatActsFor(context, writer, item.uid)
     const outcome = await store.close(item.uid, 'canceled', params.reason, writer.actor, actsFor)
     return writeResult(context, outcome, writer)
   }
@@ -164,7 +177,7 @@ const LINK = defineMethod({
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const db = context.runtime.getOrchestrationDb()
-    const requested = params.refs.map(parseItemLink)
+    const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id
         ? {}

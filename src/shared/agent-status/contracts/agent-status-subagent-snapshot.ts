@@ -23,8 +23,6 @@ export type AgentSubagentSnapshot = {
 }
 
 export const AGENT_SUBAGENT_ID_MAX_LENGTH = 64
-/** Bounds per-pane legacy subagent snapshots without truncating realistic live child rosters. */
-export const AGENT_SUBAGENTS_MAX = 64
 
 function normalizeSubagentSnapshot(
   value: unknown,
@@ -58,33 +56,24 @@ function normalizeSubagentSnapshot(
 }
 
 export function normalizeAgentSubagentsField(value: unknown): AgentSubagentSnapshot[] | undefined {
-  return readAgentSubagents(value, false, AGENT_SUBAGENTS_MAX)
-}
-
-/** Authoritative lifecycle ingestion keeps every live child so endings/failures are never lost. */
-export function normalizeAuthoritativeAgentSubagents(
-  value: unknown
-): AgentSubagentSnapshot[] | undefined {
-  return readAgentSubagents(value, false, Number.POSITIVE_INFINITY)
+  return readAgentSubagents(value, false)
 }
 
 /** Published snapshots tolerate future state words; producer admission remains strict. */
 export function decodeAgentSubagentsField(value: unknown): AgentSubagentSnapshot[] | undefined {
-  return readAgentSubagents(value, true, AGENT_SUBAGENTS_MAX)
+  return readAgentSubagents(value, true)
 }
 
 function readAgentSubagents(
   value: unknown,
-  allowFutureState: boolean,
-  maxCount: number
+  allowFutureState: boolean
 ): AgentSubagentSnapshot[] | undefined {
   if (!Array.isArray(value) || value.length === 0) {
     return undefined
   }
   const normalized: AgentSubagentSnapshot[] = []
-  const limit = Math.min(value.length, maxCount)
-  for (let i = 0; i < limit; i++) {
-    const snapshot = normalizeSubagentSnapshot(value[i], allowFutureState)
+  for (const item of value) {
+    const snapshot = normalizeSubagentSnapshot(item, allowFutureState)
     if (snapshot) {
       normalized.push(snapshot)
     }

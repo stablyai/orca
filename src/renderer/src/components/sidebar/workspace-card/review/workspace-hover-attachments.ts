@@ -27,7 +27,7 @@ export function getWorkspaceHoverAttachments(
 ): {
   items: WorkspaceAttachment[]
   activeKey: string | null
-  referenceKeys: string[]
+  storedItems: WorkspaceAttachment[]
   /** Per item: whether it is the card's own review, issue or task, enriched from live details. */
   liveMatched: boolean[]
 } {
@@ -95,7 +95,7 @@ export function getWorkspaceHoverAttachments(
   const activeItem = enriched[activeIndex]
   return {
     items: enriched,
-    referenceKeys: items.map(getWorkspaceAttachmentKey),
+    storedItems: items,
     liveMatched,
     activeKey:
       parseWorkspaceKey(workspace.id)?.type === 'folder' || !activeItem
@@ -106,6 +106,8 @@ export function getWorkspaceHoverAttachments(
 
 export type WorkspaceLinkedItemRow = {
   item: WorkspaceAttachment
+  /** The saved link behind the row, if any; `item` may carry a live URL that changes its key. */
+  storedItem?: WorkspaceAttachment
   key: string
   url: string | undefined
   detail: WorkspaceReferenceDetails | undefined
@@ -120,7 +122,7 @@ export function getWorkspaceLinkedItemRows(
   details: LiveDetails,
   referenceDetails: WorkspaceReferenceDetailsMap | undefined
 ): WorkspaceLinkedItemRow[] {
-  const { items, activeKey, referenceKeys, liveMatched } = getWorkspaceHoverAttachments(
+  const { items, activeKey, storedItems, liveMatched } = getWorkspaceHoverAttachments(
     workspace,
     details
   )
@@ -129,7 +131,8 @@ export function getWorkspaceLinkedItemRows(
   return items
     .map((item, index) => {
       const key = getWorkspaceAttachmentKey(item)
-      const detail = referenceDetails?.[referenceKeys[index]]
+      const storedItem = storedItems[index]
+      const detail = referenceDetails?.[getWorkspaceAttachmentKey(storedItem)]
       const live =
         detail?.review ??
         (key === activeKey &&
@@ -145,7 +148,7 @@ export function getWorkspaceLinkedItemRows(
           : item.provider === 'linear'
             ? (details.linearIssue ?? null)
             : null
-      return { item, key, url: item.url || detail?.url, detail, live, liveTask }
+      return { item, storedItem, key, url: item.url || detail?.url, detail, live, liveTask }
     })
     .toReversed()
 }
