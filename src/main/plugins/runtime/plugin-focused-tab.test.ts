@@ -9,13 +9,17 @@ import {
   projectPluginActiveAgent
 } from '../workers/host-api/plugin-workspace-projection'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
+import type { PluginWorkspaceContext } from '../workers/host-api/plugin-workspace-projection'
 import { pluginFocusedTab } from './plugin-focused-tab'
 import { watchPluginWorkspaceContext, type PluginAgentStatusChange } from './plugin-runtime-binding'
 import type { PluginCapabilityKind } from '../../../shared/plugins/capabilities/plugin-capabilities'
 
 const LEAF = '11111111-1111-4111-8111-111111111111'
 
-function snapshot(activeTabId: string, snapshotVersion = 1): RuntimeMobileSessionTabsSnapshot {
+function snapshot(
+  activeTabId: string | null,
+  snapshotVersion = 1
+): RuntimeMobileSessionTabsSnapshot {
   const row = { title: 'tab', isActive: false }
   return {
     worktree: 'folder:bot',
@@ -129,39 +133,10 @@ describe('focused session in workspace context', () => {
   })
 
   it('emits workspace.changed when another chat is focused, and when its provider session appears', async () => {
-    const snapshots = new MobileSessionSnapshotsByWorktree()
+    const watcher = startWatcher()
+    const { snapshots, emitted, records } = watcher
     snapshots.set('folder:bot', snapshot('tab-a'))
-    const emitted: unknown[] = []
-    let statusListener: (change: PluginAgentStatusChange) => void = () => {}
-    const delegate: PluginRuntimeDelegate = {
-      resolveActiveWorktreeContext: async () => ({
-        worktreeId: 'folder:bot',
-        path: '/bot',
-        branch: '',
-        displayName: 'CRM bot'
-      }),
-      listTerminals: async () => ({ terminals: [] }),
-      sendTerminal: async () => ({ accepted: false }),
-      dispatchPluginNotification: async () => ({ delivered: false }),
-      readFocusedTab: (worktreeId) => pluginFocusedTab(snapshots.get(worktreeId), readRecord)
-    }
-    const stop = watchPluginWorkspaceContext({
-      delegate,
-      events: { emitEvent: (_event, payload) => emitted.push(payload), wantsEvent: () => true },
-      onSessionWritten: () => () => {},
-      onStateWritten: () => () => {},
-      onFocusedTabChanged: (listener) => snapshots.onActiveTabChanged(listener),
-      onAgentStatusChanged: (listener) => {
-        statusListener = listener
-        return () => {}
-      },
-      delayMs: 0
-    })
-    const activeSessions = () =>
-      emitted.map(
-        (payload) =>
-          workspaceChangedPayloadSchema.parse(payload).context?.activeAgent?.orcaSessionId
-      )
+    const activeSessions = () => emitted.map((context) => context?.activeAgent?.orcaSessionId)
 
     snapshots.set('folder:bot', snapshot('tab-b', 2))
     await vi.waitFor(() => expect(activeSessions()).toEqual(['chat-bbbbbbbb']))
@@ -172,12 +147,122 @@ describe('focused session in workspace context', () => {
     snapshots.set('folder:bot', snapshot('tab-b', 5))
     await vi.waitFor(() => expect(emitted).toHaveLength(3))
     records.set('chat-bbbbbbbb', { providerHandleChain: [link('l3', 'codex-thread-b')] })
-    statusListener({ sessionIds: new Set(['chat-bbbbbbbb']) })
+    watcher.statusChanged({ sessionIds: new Set(['chat-bbbbbbbb']) })
     await vi.waitFor(() =>
-      expect(
-        workspaceChangedPayloadSchema.parse(emitted[3]).context?.activeAgent?.providerSessionId
-      ).toBe('codex-thread-b')
+      expect(emitted[3]?.activeAgent?.providerSessionId).toBe('codex-thread-b')
     )
-    stop()
+    watcher.stop()
+  })
+
+  it('emits the new provider session when a focused chat replaces its handle', async () => {
+    const watcher = startWatcher()
+    watcher.snapshots.set('folder:bot', snapshot('tab-b'))
+    watcher.snapshots.set('folder:bot', snapshot('tab-a', 2))
+    await vi.waitFor(() =>
+      expect(watcher.emitted[0]?.activeAgent?.providerSessionId).toBe('claude-session-a')
+    )
+    watcher.records.set('chat-aaaaaaaa', {
+      providerHandleChain: [link('l2', 'claude-session-a'), link('l4', 'claude-session-a2')]
+    })
+    watcher.statusChanged({ sessionIds: new Set(['chat-aaaaaaaa']) })
+    await vi.waitFor(() =>
+      expect(watcher.emitted[1]?.activeAgent?.providerSessionId).toBe('claude-session-a2')
+    )
+    watcher.stop()
+  })
+
+  it('emits on the first status change of the focused terminal after a plugin subscribes', async () => {
+    const watcher = startWatcher()
+    watcher.setListening(false)
+    watcher.snapshots.set('folder:bot', snapshot('term-tab'))
+    // The check this publish schedules finds no listener, so the watcher has nothing focused.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    watcher.setListening(true)
+    watcher.statusChanged({ paneKeys: new Set([`tab-t:${LEAF}`]) })
+    await vi.waitFor(() => expect(watcher.emitted[0]?.activeAgent?.surface).toBe('terminal'))
+    watcher.stop()
+  })
+
+  it('emits when a workspace is first published with no tab in front', async () => {
+    const watcher = startWatcher()
+    watcher.sessionWritten()
+    await vi.waitFor(() => expect(watcher.emitted).toHaveLength(1))
+    expect(watcher.emitted[0]).not.toHaveProperty('activeAgent')
+    watcher.snapshots.set('folder:bot', snapshot(null))
+    await vi.waitFor(() => expect(watcher.emitted[1]?.activeAgent).toBeNull())
+    watcher.stop()
+  })
+
+  it('keeps a newer workspace when an older, slower read finishes last', async () => {
+    let finishOldRead: (displayName: string) => void = () => {}
+    const reads = [
+      new Promise<string>((resolve) => {
+        finishOldRead = resolve
+      }),
+      Promise.resolve('new workspace')
+    ]
+    const watcher = startWatcher(() => reads.shift() ?? Promise.resolve('later'))
+    watcher.sessionWritten()
+    await vi.waitFor(() => expect(reads).toHaveLength(1))
+    watcher.sessionWritten()
+    await vi.waitFor(() => expect(watcher.emitted).toHaveLength(1))
+    finishOldRead('old workspace')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(watcher.emitted.map((context) => context?.displayName)).toEqual(['new workspace'])
+    watcher.stop()
   })
 })
+
+function startWatcher(readDisplayName: () => Promise<string> = async () => 'CRM bot') {
+  const snapshots = new MobileSessionSnapshotsByWorktree()
+  const records = new Map([
+    ['chat-aaaaaaaa', { providerHandleChain: [link('l2', 'claude-session-a')] }]
+  ])
+  const emitted: PluginWorkspaceContext[] = []
+  let statusChanged: (change: PluginAgentStatusChange) => void = () => {}
+  let sessionWritten: () => void = () => {}
+  let listening = true
+  const delegate: PluginRuntimeDelegate = {
+    resolveActiveWorktreeContext: async () => ({
+      worktreeId: 'folder:bot',
+      path: '/bot',
+      branch: '',
+      displayName: await readDisplayName()
+    }),
+    listTerminals: async () => ({ terminals: [] }),
+    sendTerminal: async () => ({ accepted: false }),
+    dispatchPluginNotification: async () => ({ delivered: false }),
+    readFocusedTab: (worktreeId) =>
+      pluginFocusedTab(snapshots.get(worktreeId), (id) => records.get(id) ?? null)
+  }
+  const stop = watchPluginWorkspaceContext({
+    delegate,
+    events: {
+      emitEvent: (_event, payload) =>
+        emitted.push(workspaceChangedPayloadSchema.parse(payload).context),
+      wantsEvent: () => listening
+    },
+    onSessionWritten: (listener) => {
+      sessionWritten = listener
+      return () => {}
+    },
+    onStateWritten: () => () => {},
+    onFocusedTabChanged: (listener) => snapshots.onActiveTabChanged(listener),
+    onAgentStatusChanged: (listener) => {
+      statusChanged = listener
+      return () => {}
+    },
+    delayMs: 0
+  })
+  return {
+    snapshots,
+    records,
+    emitted,
+    stop,
+    statusChanged: (change: PluginAgentStatusChange) => statusChanged(change),
+    sessionWritten: () => sessionWritten(),
+    setListening: (value: boolean) => {
+      listening = value
+    }
+  }
+}

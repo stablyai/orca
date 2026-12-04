@@ -243,12 +243,8 @@ function focusedTabStatusChanged(
   if (tab?.kind === 'terminal') {
     return change.paneKeys?.has(tab.paneKey) === true
   }
-  // A chat's provider session appears with its first turn; after that its identity is fixed.
-  return (
-    tab?.kind === 'chat' &&
-    !tab.providerSessionId &&
-    change.sessionIds?.has(tab.orcaSessionId) === true
-  )
+  // A chat's provider session appears with its first turn, and a replaced handle changes it.
+  return tab?.kind === 'chat' && change.sessionIds?.has(tab.orcaSessionId) === true
 }
 
 /**
@@ -271,14 +267,24 @@ export function watchPluginWorkspaceContext(input: {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: string | null = null
   let focused: PluginFocusedTab | undefined
+  // False until a check runs with a listener, so the first status change after subscribing reads.
+  let observed = false
+  let generation = 0
   const check = async (): Promise<void> => {
     timer = null
+    const run = ++generation
     if (!input.events.wantsEvent('workspace.changed')) {
       last = null
       focused = undefined
+      observed = false
       return
     }
     const { change, worktreeId, focusedTab } = await readPluginWorkspaceChange(input.delegate)
+    // A newer check started during the read; only it may record and emit.
+    if (run !== generation) {
+      return
+    }
+    observed = true
     focused = focusedTab
     const signature = JSON.stringify({ worktreeId, change })
     if (signature !== last) {
@@ -298,7 +304,10 @@ export function watchPluginWorkspaceContext(input: {
   })
   const stopFocusedTab = input.onFocusedTabChanged?.(schedule)
   const stopAgentStatus = input.onAgentStatusChanged?.((change) => {
-    if (focusedTabStatusChanged(focused, change)) {
+    const affected = observed
+      ? focusedTabStatusChanged(focused, change)
+      : input.events.wantsEvent('workspace.changed')
+    if (affected) {
       schedule()
     }
   })

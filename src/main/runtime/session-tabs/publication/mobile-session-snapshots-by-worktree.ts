@@ -53,9 +53,15 @@ function collectSnapshotPtyIds(snapshot: RuntimeMobileSessionTabsSnapshot): Set<
   return ptyIds
 }
 
-/** The active tab, and the chat it shows, which a chat replacement can change under one tab id. */
-function activeTabKey(snapshot: RuntimeMobileSessionTabsSnapshot | undefined): string | null {
-  if (!snapshot?.activeTabId) {
+/** The active tab, and the chat it shows, which a chat replacement can change under one tab id.
+ *  Undefined while unpublished, so a first publish with no active tab still counts as a change. */
+function activeTabKey(
+  snapshot: RuntimeMobileSessionTabsSnapshot | undefined
+): string | null | undefined {
+  if (!snapshot) {
+    return undefined
+  }
+  if (!snapshot.activeTabId) {
     return null
   }
   const active = snapshot.tabs.find((tab) => tab.id === snapshot.activeTabId)
