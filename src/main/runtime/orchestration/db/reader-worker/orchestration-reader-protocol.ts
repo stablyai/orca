@@ -1,4 +1,5 @@
 // Electron-free: shared by the orchestration reader thread and its client.
+import type { PresentationDispatchCandidate } from '../dispatch-context/presentation-completion-source'
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import type {
   WorkerTerminalListPageReadArgs,
@@ -10,6 +11,10 @@ import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/wor
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
+  presentationCompletions: {
+    args: { now: number }
+    value: PresentationDispatchCandidate[]
+  }
   connectorWorkerCandidates: {
     args: { sessionIds: readonly string[]; now: number }
     value: ConnectorWorkerCandidates

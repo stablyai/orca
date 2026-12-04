@@ -7,8 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { createCoreTablesSql } from './schema/create-core-tables-sql'
 import { OrchestrationDb } from './orchestration-db'
-import { withPresentationCompletionSource } from './dispatch-context/presentation-completion-source'
-import { completionTable } from './dispatch-context/presentation-completion-schema'
+import { readPresentationCompletions } from './dispatch-context/presentation-completion-source'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
 import { evaluateDagConvergence } from '../coordinator/coordinator-dag-convergence'
 import {
@@ -183,10 +182,9 @@ describe('orchestration db perf contracts', () => {
     insert.run('ctx_recent_offset', run.id, 'task_offset', recentOffset, recentOffset)
 
     const call = captureSelectPlans(db, () =>
-      withPresentationCompletionSource(db.db, now, () => {
-        const rows = db.db.prepare(`SELECT id FROM temp.${completionTable} ORDER BY id`).all()
-        return rows.map((row) => String(row.id))
-      })
+      readPresentationCompletions(db, now)
+        .map((row) => row.id)
+        .sort()
     )
     expect(call.result).toEqual(['ctx_recent_iso', 'ctx_recent_offset', 'ctx_recent_sqlite'])
     const rebuildQuery = call.queries.find((q) => q.sql.includes('julianday(completed_at)'))
