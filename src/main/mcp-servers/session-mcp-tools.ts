@@ -146,11 +146,12 @@ export class SessionMcpTools {
   /**
    * The launch carries a token this run of Orca's tool relay issued (a bot's, or a delivered server
    * addressed through the relay), which ends with this app; one a daemon start holds behind its front
-   * doesn't. Read after `beside`: a relayed server the agent's own one replaced reaches the CLI with
-   * no token.
+   * doesn't. A key's gateway address (`withKeyEnv`) ends with the app whatever the front: the gateway
+   * runs in main. Read after `beside`: a relayed server the agent's own one replaced reaches the CLI
+   * with no token.
    */
   get appBound(): boolean {
-    return this.front === null && this.usesRelay
+    return (this.front === null && this.usesRelay) || this.keyGateway
   }
 
   /** Something the agent gets reaches the relay (a token, or a server addressed through it). */
