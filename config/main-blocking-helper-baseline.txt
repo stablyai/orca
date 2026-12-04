@@ -361,9 +361,8 @@
 7 src/main/connector-cloud/connector-token-mint.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 6 src/main/copilot/hook-service.ts
-4 src/main/core-desktop/desktop-core-composition.ts # moved unchanged from main-process-ready-runtime.ts (one-shot startup composition)
+3 src/main/core-desktop/desktop-core-composition.ts # moved unchanged from main-process-ready-runtime.ts (one-shot startup composition)
 1 src/main/core-desktop/desktop-core-shutdown.ts # moved unchanged from main-process-quit.ts (one-shot quit metadata clear)
-2 src/main/core-desktop/renderer-shutdown-checkpoint-service.ts # moved unchanged from ipc/renderer-shutdown-checkpoint.ts (unload staging drift report)
 4 src/main/crash-reporting/capture/appimage-crashpad-handler-exit.ts
 1 src/main/crash-reporting/capture/crashpad-capture.ts
 2 src/main/crash-reporting/process-exits/process-gone-diagnostics.ts
@@ -626,7 +625,7 @@
 1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
 2 src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts # charges moved from register-core-handlers; handlers import on first invoke, so the blocking helpers never run at boot
 2 src/main/ipc/register-core-handlers/lazy-setup-ipc-handlers.ts # cli and shell handler charges moved from register-core-handlers; modules import on first invoke, never at boot
-6 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
+5 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
 5 src/main/ipc/repos.ts
 1 src/main/ipc/repos/local-repo-registration.ts
 1 src/main/ipc/repos/nested-repo-import-handler.ts
@@ -642,7 +641,6 @@
 1 src/main/ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake.ts
 1 src/main/ipc/runtime-environments/mobile-relay/runtime-environment-mobile-relay-hosts.ts
 1 src/main/ipc/runtime-environments/runtime-environments.ts
-2 src/main/ipc/session.ts
 1 src/main/ipc/settings/lazy-settings-import-and-app-icon-ipc.ts # app-icon charge moved from settings.ts; the module imports on first invoke, so existsSync never runs at boot
 2 src/main/ipc/settings/settings.ts
 3 src/main/ipc/shell/shell.ts
@@ -986,14 +984,14 @@
 7 src/main/persistence/profile-state/recovery/profile-state-recovery-required.ts
 16 src/main/persistence/profile-state/recovery/profile-state-section-repair.ts
 13 src/main/persistence/profile-state/startup/profile-state-authority-bootstrap.ts
-1 src/main/persistence/profile-state/startup/profile-state-live-store-factory.ts
+3 src/main/persistence/profile-state/startup/profile-state-live-store-factory.ts # +2: pre-repair profile copy once per startup, switch-on only; the copy runs in the backup worker (the only sync call is the worker-entry existsSync)
 9 src/main/persistence/profile-state/startup/profile-state-migration.ts
 5 src/main/persistence/profile-state/startup/profile-state-runtime-preflight.ts
+1 src/main/persistence/profile-state/startup/profile-state-startup-authority.ts # createLiveProfileStateStore: the switch-on pre-repair profile copy resolves the backup worker entry once per startup
 3 src/main/persistence/profile-state/startup/profile-state-startup-recovery-dialog.ts
 2 src/main/persistence/profile-state/startup/profile-state-store-factory.ts
 1 src/main/persistence/profile-state/writer/profile-state-writer-connection.ts
 1 src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
-1 src/main/persistence/window-save-divergence.ts
 13 src/main/pi/managed-extensions/legacy-omp-overlay-migration.ts
 3 src/main/pi/managed-extensions/titlebar-extension-service.ts
 2 src/main/pi/rpc/launch/rpc-launch-resolution.ts
@@ -1226,7 +1224,8 @@
 1 src/main/runtime/rpc/transports/websocket/static-web-client-handler.ts
 1 src/main/runtime/rpc/transports/websocket/ws-transport.ts
 2 src/main/runtime/session-construction/agent-session/get-agent-session-execution-namespace.ts
-3 src/main/runtime/session-lifecycle/projection/restored-pane-materialize.ts
+2 src/main/runtime/session-lifecycle/projection/moved-pane-history-claim.ts # moved unchanged from restored-pane-materialize.ts, which dropped the same 2
+1 src/main/runtime/session-lifecycle/projection/restored-pane-materialize.ts
 1 src/main/runtime/session-tabs/chat/structured-session-create-support.ts
 1 src/main/runtime/sidebar-inputs/sidebar-inputs-feed-domains.ts
 1 src/main/runtime/speech/runtime-mobile-dictation-controller.ts
