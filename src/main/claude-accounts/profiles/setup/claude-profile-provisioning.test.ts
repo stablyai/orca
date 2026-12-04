@@ -59,7 +59,8 @@ describe('provisionClaudeProfile', () => {
       'statusline.sh~',
       'credentials.json.backup',
       'credentials copy.json',
-      'credentials copy.db'
+      'credentials copy.db',
+      'credentials - Copy (2).json'
     ]
     for (const name of [...shared, ...leaked]) {
       writeFileSync(join(defaultHome, name), '{"env":{"ANTHROPIC_API_KEY":"sk-old"}}')

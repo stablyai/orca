@@ -104,7 +104,7 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
 const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)\d*([-_ ~][^.]*)?(\.[\d\-_:tz]+)*$|\.tmp$|~$/
 const JSON_BACKUP = /\.json\.(bak|backup|orig|old)/
 const DATA_COPY =
-  / (- )?copy( \d+)?\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)$/
+  / (- )?copy( \d+| \(\d+\))?\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)$/
 const SETTINGS_VARIANT = /^settings\..+\.json[5c]?$/
 
 /** Lowercase names: on a case-insensitive disk `Settings.JSON` is the account's settings.json. */
