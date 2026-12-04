@@ -75,7 +75,8 @@ export function startHostedHookIngress(
         // A closed port cannot drain.
       }
     }
-    forceClose()
+    shutdownTimeout = setTimeout(() => closed.resolve(), HOST_SHUTDOWN_TIMEOUT_MS)
+    void worker.terminate().catch(() => {})
   }
 
   function forceClose(): void {
@@ -91,7 +92,7 @@ export function startHostedHookIngress(
     port.reject(error)
     close(false)
     if (wasListening) {
-      options.onLost(error)
+      void closed.promise.then(() => options.onLost(error))
     }
   }
 
@@ -114,7 +115,10 @@ export function startHostedHookIngress(
     lose(new Error(`Hook ingress exited (${code})`))
   })
   worker.on('error', lose)
-  worker.on('message', (message: HookIngressOutput) => {
+  worker.on('message', (message: HookIngressOutput, release?: () => void) => {
+    if (!active || message.type !== 'request') {
+      release?.()
+    }
     if (!active) {
       return
     }
@@ -144,6 +148,7 @@ export function startHostedHookIngress(
         let replied = false
         const settle = (delivered: boolean): void => {
           pending.delete(id)
+          release?.()
           closed = true
           clearTimeout(deadline)
           delivery?.resolve(delivered)
@@ -194,6 +199,7 @@ export function startHostedHookIngress(
                 : { status: 204 }
             )
           )
+          .finally(release)
         break
       }
     }

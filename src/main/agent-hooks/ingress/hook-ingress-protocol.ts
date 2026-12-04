@@ -19,6 +19,9 @@ export type HookIngressStart = {
   generation: number
 }
 
+// Limit serialized requests delivered to main while the listener continues accepting input.
+export const HOOK_INGRESS_RELAY_CREDIT_BYTES = 8 * 2 ** 20
+
 export const HOOK_INGRESS_HOST_NAME = 'Orca Hook Ingress'
 
 // The longest supported response is a Claude permission hold (122 s plus 5 s transport grace).

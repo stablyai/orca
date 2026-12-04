@@ -22,15 +22,23 @@ it('releases a permission reply whose host never reports socket closure', async 
   try {
     worker.emit('message', { type: 'listening', port: 1 })
     await ingress.port
-    worker.emit('message', {
-      type: 'request',
-      id: 1,
-      request: { pathname: '/hook/claude', headers: {}, body: {}, statusGeneration: 0 }
-    })
+    const release = vi.fn()
+    worker.emit(
+      'message',
+      {
+        type: 'request',
+        id: 1,
+        request: { pathname: '/hook/claude', headers: {}, body: {}, statusGeneration: 0 }
+      },
+      release
+    )
     const reply = await response.promise
     const closed = vi.fn()
     reply.onClose(closed)
     const delivery = reply.end({ status: 200, json: '{}' }, true)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(release).toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(130_001)
     // A late close from the host cannot change the result or end the hold a second time.
     worker.emit('message', { type: 'closed', id: 1, delivered: true })
