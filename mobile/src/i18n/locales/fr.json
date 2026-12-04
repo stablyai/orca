@@ -2918,6 +2918,10 @@
       "name": "Notifications de l'ordinateur",
       "silentName": "Notifications silencieuses Orca"
     },
+    "watchPrompt": {
+      "approve": "Autoriser une fois",
+      "deny": "Refuser"
+    },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "Uniquement quand un agent a besoin de moi",
       "pauseFooter": "Les alertes sont suspendues après 7 jours sans ouverture de cette app.",
@@ -2926,6 +2930,12 @@
       "needsMeHint": "Autorisations et questions uniquement",
       "notWhileViewing": "Pas pour l'espace de travail que je consulte",
       "sound": "Son des notifications"
+    },
+    "reply": {
+      "failed": "Réponse non envoyée",
+      "unconfirmed": "Envoi non confirmé. Vérifiez le chat avant de renvoyer.",
+      "refused": "L’hôte a refusé la réponse. Vérifiez le chat.",
+      "unreachable": "L’hôte est injoignable. Votre réponse a été enregistrée."
     }
   },
   "onboarding": {

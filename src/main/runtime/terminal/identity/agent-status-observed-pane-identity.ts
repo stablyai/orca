@@ -78,6 +78,11 @@ export function recordObservedAgentStatusPaneIdentity(
           kind: 'observed',
           terminalHandle: binding.terminalHandle,
           processIncarnation: binding.processIncarnation,
+          statusRow: {
+            connectionId: event.connectionId,
+            receivedAt: event.receivedAt,
+            observation: event.observation
+          },
           dispatchId: binding.kind === 'worker' ? binding.dispatchId : null
         }
   )

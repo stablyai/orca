@@ -38,6 +38,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   deadline?: number
   clientMessageId: string
   onError: MobileNativeChatSendErrorReporter
+  onStaleTarget?: () => void
   onAccepted?: (cursor: AgentJournalCursor | undefined) => void
   /** The chat's computer's shared update line, for a refusal only an update fixes. */
   hostUpdate?: string
@@ -75,6 +76,9 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     timeoutMs,
     ...(input.hostUpdate ? { hostUpdate: input.hostUpdate } : {})
   })
+  if (result.status === 'refused' && result.code === 'agent_session_checkpoint_stale') {
+    input.onStaleTarget?.()
+  }
   const outcome = mobileStructuredSendDelivery(result)
   if (outcome.error !== null) {
     input.onError(outcome.error)

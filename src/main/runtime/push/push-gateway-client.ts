@@ -4,9 +4,11 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import type { E2EEKeypair } from '../rpc/server/pairing/e2ee-keypair'
 import type {
+  MOBILE_PUSH_PROMPT_CATEGORY,
   MobilePushAgentState,
   MobilePushApnsEnvironment,
   MobilePushPlatform,
+  MobilePushPrompt,
   MobilePushSource
 } from '../../../shared/notifications/mobile-push-contract'
 import {
@@ -17,6 +19,7 @@ import {
   type PushGatewayResult
 } from './push-gateway-response'
 import { PushGatewaySession } from './push-gateway-session'
+import type { NotificationReplyTarget } from '../../../shared/notifications/notification-reply'
 
 const RegisterResponseSchema = lazyZodSchema(() =>
   z.object({ registrationId: z.string().min(1).max(512) })
@@ -53,6 +56,9 @@ export type PushSendNotification = {
   worktreeId?: string
   paneKey?: string
   executionHost?: `runtime:${string}`
+  category?: typeof MOBILE_PUSH_PROMPT_CATEGORY | 'orca.reply'
+  prompt?: MobilePushPrompt
+  replyTarget?: NotificationReplyTarget
 }
 
 type PushGatewayClientOptions = {
@@ -120,6 +126,37 @@ export class PushGatewayClient {
     await cancelUnreadResponseBody(response.response)
     // A gateway that no longer knows the registration is as deleted as it gets.
     return response.response.ok || response.response.status === 404
+  }
+
+  readPromptCategory(): Promise<boolean> {
+    return this.readCategoryCapability('promptCategory')
+  }
+
+  readReplyCategory(): Promise<boolean> {
+    return this.readCategoryCapability('replyCategory')
+  }
+
+  private async readCategoryCapability(key: 'promptCategory' | 'replyCategory'): Promise<boolean> {
+    try {
+      const response = await this.fetchImpl(`${this.origin}/v1/capabilities`, {
+        method: 'GET',
+        redirect: 'error',
+        signal: AbortSignal.timeout(PUSH_REQUEST_DEADLINE_MS)
+      })
+      const text = await response.text()
+      if (!response.ok) {
+        return false
+      }
+      const body: unknown = JSON.parse(text)
+      if (typeof body !== 'object' || body === null) {
+        return false
+      }
+      return key === 'promptCategory'
+        ? 'promptCategory' in body && body.promptCategory === true
+        : 'replyCategory' in body && body.replyCategory === true
+    } catch {
+      return false
+    }
   }
 
   async send(input: {
