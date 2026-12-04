@@ -89,15 +89,12 @@ function SortableTestTab({
 function TestGroupShell({
   groupId,
   bodyRect,
-  tabRects,
-  onShellRender
+  tabRects
 }: {
   groupId: string
   bodyRect: DOMRect
   tabRects: Record<string, DOMRect>
-  onShellRender: () => void
 }): React.JSX.Element {
-  onShellRender()
   const tabOrder = store(
     (s) => s.groupsByWorktree[WT]?.find((g) => g.id === groupId)?.tabOrder ?? []
   )
@@ -231,22 +228,22 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
               onDragCancel={drag.onDragCancel}
               autoScroll={false}
             >
-              <TestGroupShell
-                groupId={GROUP_A}
-                bodyRect={bodyRectA}
-                tabRects={tabRects}
-                onShellRender={() => {
+              <Profiler
+                id={`shell-${GROUP_A}`}
+                onRender={() => {
                   shellRenders += 1
                 }}
-              />
-              <TestGroupShell
-                groupId={GROUP_B}
-                bodyRect={bodyRectB}
-                tabRects={tabRects}
-                onShellRender={() => {
+              >
+                <TestGroupShell groupId={GROUP_A} bodyRect={bodyRectA} tabRects={tabRects} />
+              </Profiler>
+              <Profiler
+                id={`shell-${GROUP_B}`}
+                onRender={() => {
                   shellRenders += 1
                 }}
-              />
+              >
+                <TestGroupShell groupId={GROUP_B} bodyRect={bodyRectB} tabRects={tabRects} />
+              </Profiler>
               {drag.activeDrag ? (
                 <DragOverlay dropAnimation={null}>
                   <div data-testid="drag-overlay">dragging</div>
