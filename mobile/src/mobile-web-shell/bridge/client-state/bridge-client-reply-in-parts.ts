@@ -43,15 +43,21 @@ export function createBridgeReplyInParts(
   ): Promise<RpcResponse> {
     // One time limit covers the request, its parts and a second ask: none extends the caller's.
     const deadline = options?.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs
-    const timeIsUp = (): boolean => deadline !== undefined && Date.now() >= deadline
     // The caller's check before sending runs once, for the first request.
     const { beforeSend: _ranOnce, ...later } = options ?? {}
-    // A later request's wait for a reconnect counts against the time left.
-    const timeLeft = (): SendRequestOptions | undefined =>
-      deadline === undefined
-        ? options && later
-        : { ...later, timeoutMs: deadline - Date.now(), budgetSpansConnect: true }
-    const mayAskAgain = (): boolean => !options?.signal?.aborted && !timeIsUp()
+    // Options for a request after the first. The clock is read once: when the caller's time is up
+    // this throws, so nothing more is sent, and a wait for a reconnect counts against the time left.
+    const timeLeft = (): SendRequestOptions | undefined => {
+      if (deadline === undefined) {
+        return options && later
+      }
+      const timeoutMs = deadline - Date.now()
+      if (timeoutMs <= 0) {
+        throw new Error(`Request timed out: ${method}`)
+      }
+      return { ...later, timeoutMs, budgetSpansConnect: true }
+    }
+    const gaveUp = (): boolean => options?.signal?.aborted === true
     const ask = (asked: SendRequestOptions | undefined): Promise<RpcResponse> =>
       send(
         RUNTIME_RPC_CALL_IN_PARTS_METHOD,
@@ -69,14 +75,11 @@ export function createBridgeReplyInParts(
       if (!inParts && !predatesReadingInParts(first.error)) {
         return first
       }
-      // Nothing more is sent once the caller's time is up.
-      if (timeIsUp()) {
-        throw new Error(`Request timed out: ${method}`)
-      }
+      const left = timeLeft()
       if (!inParts) {
         // An older desktop: ask the way every desktop answers, in one reply.
         desktopAnswersInParts = false
-        return send(method, params, timeLeft())
+        return send(method, params, left)
       }
       let replyGone = false
       let reply: RpcResponse
@@ -90,20 +93,20 @@ export function createBridgeReplyInParts(
               return part
             }
           },
-          timeLeft(),
+          left,
           RUNTIME_RPC_REPLY_IN_PARTS_CODE
         )
       } catch (error) {
         // The app moved to another connection path under a part request and is connected on it, so
         // the request is asked there. A dropped connection, a timeout and a closing page go to the
         // caller: the list is read again once the app reconnects.
-        if (again || !isLogicalClientCutoverError(error) || !isConnected() || !mayAskAgain()) {
+        if (again || !isLogicalClientCutoverError(error) || !isConnected() || gaveUp()) {
           throw error
         }
         return readReply(ask(timeLeft()), true)
       }
       // The desktop frees a reply nobody reads for a while, or whose socket closed; ask once more.
-      return replyGone && !again && mayAskAgain() ? readReply(ask(timeLeft()), true) : reply
+      return replyGone && !again && !gaveUp() ? readReply(ask(timeLeft()), true) : reply
     }
 
     // Sent before any await: a call made before the page has a session still throws to its caller.

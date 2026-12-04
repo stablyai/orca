@@ -60,7 +60,7 @@ const largeReply = (fill: string) =>
 describe('a page request whose reply can outgrow the app hand-off', () => {
   // The clock stands still unless a test moves it, so a time limit that is passed on is exact.
   beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
-  afterEach(() => void vi.useRealTimers())
+  afterEach(() => void vi.restoreAllMocks().useRealTimers())
 
   it('sends every other request exactly as given', async () => {
     const { client, sent } = desktop(() => ({ id: 'r1', ok: true, result: 1, _meta: meta }))
@@ -258,6 +258,18 @@ describe('a page request whose reply can outgrow the app hand-off', () => {
       client.sendRequest('worktree.ps', { limit: 10 }, { timeoutMs: 4_000 })
     ).rejects.toThrow('Request timed out: worktree.ps')
     expect(methods().slice(5)).toEqual(['rpc.callInParts'])
+  })
+
+  it('reads the clock once for the time left, so a later request never gets zero or less', async () => {
+    // Every look at the clock finds it 600 ms later, so the limit passes between two looks.
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 600))
+    const error = { code: 'method_not_found', message: 'Unknown method: rpc.callInParts' }
+    const { client, sent } = desktop((request) =>
+      request.method === 'rpc.callInParts' ? { id: 'r1', ok: false, error, _meta: meta } : gone
+    )
+    await client.sendRequest('worktree.ps', { limit: 10 }, { timeoutMs: 1_000 })
+    expect(sent[1]?.options).toStrictEqual({ timeoutMs: 400, budgetSpansConnect: true })
   })
 
   it.each([
