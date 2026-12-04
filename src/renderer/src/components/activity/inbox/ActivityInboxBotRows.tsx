@@ -9,7 +9,7 @@ import {
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsSeen } from '@/lib/bot-items-seen'
-import { useBotItems } from '@/components/bots/items/use-bot-items'
+import { useBotItems, type BotItemsRead } from '@/components/bots/items/use-bot-items'
 import { BotItemsReadFailed } from '@/components/bots/items/BotItemsReadFailed'
 import { useAppStore } from '@/store'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
@@ -123,8 +123,11 @@ export type BotItemsNeedingYou = {
   seen: number | null
   /** A read landed this visit; until then `items` may be a kept list that misses items added since. */
   landed: boolean
-  /** Landed and no re-read due, running or deferred while hidden: only such a list may drop marks. */
+  /** Landed, its latest read didn't fail, and no re-read due, running or deferred while hidden: only such a list
+   *  may drop marks. */
   current: boolean
+  /** The list read `items` and `open` come from: `current` is checked against the store again before it decides. */
+  source: BotItemsRead | null
 }
 
 /**
@@ -144,7 +147,11 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
   /** Off for the rail's pruner: a list the open inbox holds is current, so only notices re-read it. */
   rereadHeld?: boolean
 }): React.JSX.Element | null {
-  const { read, state, landed, pending, retry } = useBotItems(bot, INBOX_ITEMS_KINDS, rereadHeld)
+  const { read, state, refreshFailed, landed, pending, retry } = useBotItems(
+    bot,
+    INBOX_ITEMS_KINDS,
+    rereadHeld
+  )
   const key = botRefKey(bot)
   const staleDays = botItemStaleDays(bot.itemsStale)
   // The list read's mark, held as this visit opened.
@@ -201,7 +208,9 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
       deadline = staleInMs === undefined ? null : now + staleInMs
       cachedItemsRef.current = { read, staleDays, deadlineTick, deadline, items, open }
     }
-    onItems(key, { items, open, seen, landed, current: landed && !pending })
+    // A failed re-read keeps the last good list, which may miss items another device marked since.
+    const current = landed && !pending && !refreshFailed
+    onItems(key, { items, open, seen, landed, current, source: read })
     if (deadline === null) {
       return
     }
@@ -210,7 +219,18 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
       Math.min(Math.max(1, deadline - now), MAX_TIMER_MS)
     )
     return () => clearTimeout(timer)
-  }, [key, read, staleDays, bot.itemsStale, deadlineTick, seen, landed, pending, onItems])
+  }, [
+    key,
+    read,
+    staleDays,
+    bot.itemsStale,
+    deadlineTick,
+    seen,
+    landed,
+    pending,
+    refreshFailed,
+    onItems
+  ])
   useEffect(() => () => onItems(key, undefined), [key, onItems])
   return offerRetry && read === null && state === 'failed' ? (
     <BotItemsReadFailed onRetry={retry} />

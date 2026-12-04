@@ -95,7 +95,6 @@ export function BotSidebarOptionsMenu({
           : title
       }
       tooltip={title}
-      activeFilterCount={activeFilterCount}
     >
       {showHosts ? (
         <>

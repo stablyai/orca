@@ -3,6 +3,7 @@ import type { SessionSearchHostScope } from '../../ai-vault-search/session-searc
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { totalmem } from 'node:os'
+import { dirname } from 'node:path'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -63,6 +64,7 @@ export function spawnAiVaultServiceProcess(
     throw new Error(`AI Vault service entry not found: ${entryPath}`)
   }
   const child = fork(entryPath, [], {
+    cwd: dirname(process.execPath),
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     execArgv:
       'bun' in process.versions

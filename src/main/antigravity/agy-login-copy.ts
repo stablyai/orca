@@ -9,6 +9,11 @@ import { randomUUID } from 'node:crypto'
 import { chmod, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import {
+  hasCrossProcessAntigravityCredentialSwitch,
+  waitForAntigravityCredentialSwitchSettlement
+} from './native-file-credential-switch-wait'
+import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
 
 const TOKEN_FILE = 'antigravity-oauth-token'
 const TEMP = new RegExp(`^${TOKEN_FILE}\\..+\\.tmp$`)
@@ -44,28 +49,52 @@ export async function copyAgyLoginIntoOrcaHome(
   chatHome: string,
   userHome: string,
   google: boolean
-): Promise<boolean> {
+): Promise<boolean | 'pending'> {
   const folder = join(chatHome, ANTIGRAVITY_ACP_HOME)
   const file = join(folder, TOKEN_FILE)
   const target = join(userHome, '.gemini', 'antigravity-cli', TOKEN_FILE)
+  let recoveredFromSwitch = false
+  let staleCopyNeedsReplacement = false
   try {
     await sweepTemps(folder)
     const entry = await lstat(file).catch(() => null)
+    const readTarget = () =>
+      readFile(target).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') {
+          return null
+        }
+        throw error
+      })
     // Only a missing file means agy has no login; any other read error keeps the copy as it is.
-    const source = google
-      ? await readFile(target).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') {
-            return null
-          }
-          throw error
-        })
-      : null
+    let source = google ? await readTarget() : null
+    if (google && source === null && process.platform !== 'win32') {
+      const settlement = await waitForAntigravityCredentialSwitchSettlement(target)
+      if (settlement === 'conflict') {
+        return 'pending'
+      }
+      if (settlement === 'pending') {
+        const recovery = await reconcileAbandonedAntigravityCredentialSwitch(target)
+        if (recovery.status !== 'reconciled') {
+          return 'pending'
+        }
+        recoveredFromSwitch = recovery.contents !== null
+        source = await readTarget()
+      } else if (settlement === 'settled') {
+        source = await readTarget()
+      } else {
+        return false
+      }
+      if (source === null && (await hasCrossProcessAntigravityCredentialSwitch(target))) {
+        return 'pending'
+      }
+    }
     const login = wholeLogin(source)
     if (login === 'unreadable') {
       return false
     }
     if (!login) {
       if (entry) {
+        staleCopyNeedsReplacement = true
         await rm(file, { force: true })
       }
       return true
@@ -73,6 +102,9 @@ export async function copyAgyLoginIntoOrcaHome(
     if (entry?.isFile() && (await readFile(file)).equals(login)) {
       await chmod(file, 0o600)
       return true
+    }
+    if (entry) {
+      staleCopyNeedsReplacement = true
     }
     // Written aside and renamed in, so an agy reading it never sees half a file; a link is replaced.
     const temp = `${file}.${process.pid}-${randomUUID()}.tmp`
@@ -84,6 +116,6 @@ export async function copyAgyLoginIntoOrcaHome(
     return true
   } catch (error) {
     console.warn("[antigravity] agy's login not copied into the chat home:", error)
-    return false
+    return recoveredFromSwitch || staleCopyNeedsReplacement ? 'pending' : false
   }
 }

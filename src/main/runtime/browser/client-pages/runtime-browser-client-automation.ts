@@ -30,6 +30,8 @@ type ClientAutomationRoute = {
   caller: RpcCallerIdentity | undefined
   pages: RuntimeBrowserPageRegistry
   leases: BrowserHostLeaseRegistry
+  hasLocalBrowser?: () => boolean
+  canPlacePairedPage?: () => boolean
   resolveExecutionHostKey?(workspaceId: string): Promise<BrowserExecutionHostKeyResolution>
   notifyWorkspace?(workspaceId: string): void
   resolveWorkspace(selector: string): Promise<{ id: string }>
@@ -44,6 +46,15 @@ export async function routeRuntimeBrowserClientAutomation(
   }
   const page = await resolveTargetPage(options.params, options.pages, options.resolveWorkspace)
   if (!page) {
+    if (!options.hasLocalBrowser?.() && options.canPlacePairedPage?.()) {
+      const requestedPage =
+        typeof options.params.page === 'string' && options.params.page.length > 0
+          ? options.params.page
+          : undefined
+      throw requestedPage
+        ? new BrowserError('browser_tab_not_found', `Browser page ${requestedPage} was not found`)
+        : new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
+    }
     return { handled: false }
   }
   // Refused here so an older desktop, which would run them, never receives them.

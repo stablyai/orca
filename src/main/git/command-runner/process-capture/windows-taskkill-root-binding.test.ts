@@ -147,7 +147,7 @@ describe('a taskkill bound to a root on the process worker', () => {
     const root = new WorkerThreadChildProcess(99, () => true)
     const verdict = runWindowsTaskkill([4242], 5_000, root)
 
-    expect(workerSpawn).toHaveBeenCalledWith(expect.anything(), undefined, root)
+    expect(workerSpawn).toHaveBeenCalledWith(expect.anything(), root)
     loseWorker(killers[0])
 
     await expect(verdict).resolves.toBe(false)
@@ -196,7 +196,6 @@ describe('Windows teardowns bound to their child', () => {
     const probe = workerSpawn.mock.results[0].value
     expect(workerSpawn).toHaveBeenLastCalledWith(
       expect.objectContaining({ args: ['/pid', '4242', '/t', '/f'] }),
-      undefined,
       probe
     )
     expect(nativeSpawn).not.toHaveBeenCalled()
