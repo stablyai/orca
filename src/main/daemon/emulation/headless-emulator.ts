@@ -11,11 +11,14 @@ import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/termin
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import {
   canSuspendHeadlessTerminal,
+  trackModifyOtherKeys,
+  trackProtectedContent
+} from './headless-emulator-modes'
+import {
   readHeadlessExtraSuspendState,
   restoreHeadlessExtraSuspendState,
-  trackModifyOtherKeys,
   type HeadlessEmulatorExtraSuspendState
-} from './headless-emulator-modes'
+} from './headless-emulator-suspend-state'
 import {
   buildHeadlessSnapshotMetadata,
   buildHeadlessTerminalSnapshot
@@ -101,6 +104,7 @@ export class HeadlessEmulator {
     this.serializer = new SerializeAddon()
     this.terminal.loadAddon(this.serializer)
     trackModifyOtherKeys(this.terminal)
+    trackProtectedContent(this.terminal)
 
     // Match renderer cell widths to prevent shifted snapshot rows.
     this.terminal.loadAddon(new Unicode11Addon())

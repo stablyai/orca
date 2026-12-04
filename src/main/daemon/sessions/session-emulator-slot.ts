@@ -73,6 +73,7 @@ export class SessionEmulatorSlot {
     if (this.isInactive()) {
       return
     }
+    dequeuePacedSuspend(this)
     this.lastActivityAt = Date.now()
     this.activitySinceArm = true
     this.deferredRetries = 0
@@ -291,13 +292,17 @@ export class SessionEmulatorSlot {
     return emulator
   }
 
+  private canRunIdleTimer(): boolean {
+    return (
+      !this.readOnlyDisposed &&
+      this.idleTimer === null &&
+      this.currentDelayMs !== null &&
+      this.state.kind === 'resident'
+    )
+  }
+
   private armTimerIfNeeded(delayOverrideMs?: number): void {
-    if (
-      this.isInactive() ||
-      this.idleTimer !== null ||
-      this.currentDelayMs === null ||
-      this.state.kind !== 'resident'
-    ) {
+    if (!this.canRunIdleTimer() || this.currentDelayMs === null) {
       return
     }
     const delayMs = computeSuspendTimerDelayMs(this.currentDelayMs, delayOverrideMs)
@@ -311,7 +316,7 @@ export class SessionEmulatorSlot {
   }
 
   private handleIdleExpiry(usePacer: boolean): void {
-    if (this.readOnlyDisposed || this.state.kind !== 'resident' || this.currentDelayMs === null) {
+    if (!this.canRunIdleTimer()) {
       return
     }
     const remaining = this.remainingIdleMs()

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Session } from './session'
 import { SessionOutputPlane } from './session-output-plane'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
+import { enqueuePacedSuspend } from './idle-emulator-suspend-pacer'
 import {
   DEFAULT_DAEMON_IDLE_SUSPEND_MS,
   EXITED_SESSION_IDLE_SUSPEND_MS,
@@ -47,7 +48,7 @@ describe('idle emulator checkpoint suspension', () => {
       preamble += '\x1b]8;;https://example.com/docs\x1b\\docs\x1b]8;;\x1b\\\r\n'
       // Exercise kitty keyboard stack + explicit modifyOtherKeys disarm (armed=true, level=0).
       preamble += '\x1b[?2004h\x1b[?1000h\x1b[?1006h\x1b[>4;2m\x1b[>4;0m\x1b[>1u\x1b[>5u'
-      preamble += 'before-\x1b[38;5;'
+      preamble += 'before-suspend'
 
       emitChunk(live, preamble, liveSeq)
       emitChunk(suspending, preamble, suspSeq)
@@ -60,7 +61,7 @@ describe('idle emulator checkpoint suspension', () => {
       // Zero-wake reads: cwd, size, partial tail, full/bounded snapshot, visible projection, same-size resize.
       expect(suspending.getCwd()).toBe('/workspace/repo')
       expect(suspending.getAppliedSize()).toEqual({ cols: 80, rows: 24 })
-      expect(suspending.getPartialEscapeTailAnsi()).toBe('\x1b[38;5;')
+      expect(suspending.getPartialEscapeTailAnsi()).toBe('')
       expect(suspending.getSnapshot()).toEqual(live.getSnapshot())
       expect(suspending.getSnapshot({ scrollbackRows: 500 })).toEqual(
         live.getSnapshot({ scrollbackRows: 500 })
@@ -70,8 +71,8 @@ describe('idle emulator checkpoint suspension', () => {
       live.resize(80, 24)
       expect(suspending.getEmulatorDiagnostics().emulatorState).toBe('suspended')
 
-      // Complete split escape + pop kitty stack after wake, then reflow via resize.
-      const followUp = '196mafter-wake\x1b[0m\x1b[<1u\r\nfinal-row'
+      // Pop kitty stack after wake, then reflow via resize.
+      const followUp = '\x1b[38;5;196mafter-wake\x1b[0m\x1b[<1u\r\nfinal-row'
       emitChunk(live, followUp, liveSeq)
       emitChunk(suspending, followUp, suspSeq)
       expect(suspending.getEmulatorDiagnostics().emulatorState).toBe('resident')
@@ -162,7 +163,10 @@ describe('idle emulator checkpoint suspension', () => {
         resolve(__dirname, '../__fixtures__/pty-transcripts', fixtureName),
         'utf8'
       )
-      const midpoint = Math.floor(transcript.length * 0.7)
+      const approxMidpoint = Math.floor(transcript.length * 0.7)
+      // Align split to a CSI introducer (ground state) so the fixture tests alt-screen suspension rather than mid-escape defer.
+      const nextCsi = transcript.indexOf('\x1b[', approxMidpoint)
+      const midpoint = nextCsi !== -1 ? nextCsi : approxMidpoint
       const partA = transcript.slice(0, midpoint)
       const partB = transcript.slice(midpoint)
 
@@ -302,5 +306,104 @@ describe('idle emulator checkpoint suspension', () => {
     expect(() => lz4DecompressBlock(new Uint8Array([0xf0]), 10)).toThrow()
     expect(() => lz4DecompressBlock(new Uint8Array([0x00, 0x00, 0x00]), 10)).toThrow()
     expect(() => lz4DecompressBlock(new Uint8Array([0x10, 65]), 2)).toThrow()
+  })
+
+  it('preserves DECSC SGR/home, charsets, tab stops, LNM, REP/combining, and defers non-ground/clipped/DECSCA', () => {
+    const checkPair = (setup: string, after: string, cols = 40, rows = 10) => {
+      const live = new SessionOutputPlane({ cols, rows, idleSuspendMs: null })
+      const susp = new SessionOutputPlane({ cols, rows, idleSuspendMs: null })
+      const s1 = { n: 0 }
+      const s2 = { n: 0 }
+      try {
+        emitChunk(live, setup, s1)
+        emitChunk(susp, setup, s2)
+        expect(susp.suspendEmulatorIfIdle()).toBe(true)
+        emitChunk(live, after, s1)
+        emitChunk(susp, after, s2)
+        expect(susp.getSnapshot()).toEqual(live.getSnapshot())
+        expect(susp.getVisibleProjection()).toEqual(live.getVisibleProjection())
+      } finally {
+        live.disposeEmulator()
+        susp.disposeEmulator()
+      }
+    }
+
+    // DECSC red pen -> green -> suspend -> DECRC -> Z must stay red.
+    checkPair('\x1b[31mA\x1b7\x1b[32mB', '\x1b8Z')
+    // ?47h with home (0,0) saved cursor must not be clobbered by ?1049h replay.
+    checkPair('hello\x1b[?47hvim', '\x1b[?47l\x1b8X')
+    // DEC Special Graphics charset ESC ( 0.
+    checkPair('\x1b(0lq', 'qk')
+    // Custom tab stops.
+    checkPair('\x1b[3g\x1b[1;5H\x1bH\x1b[1;1H', '\tZ')
+    // LNM newline mode CSI 20 h.
+    checkPair('\x1b[20hABC', '\nZ')
+    // CSI 5 b (REP) and combining acute across suspend.
+    checkPair('ABC', '\x1b[5b')
+    checkPair('cafe', '\u0301')
+
+    // Non-ground parser state (CSI / C1), DECSCA protected cells, and clipped shrunk columns defer cleanly.
+    for (const deferredInput of ['\x1b[38;5;', '\x9b3', '\x1b[1"qABC']) {
+      const plane = new SessionOutputPlane({ cols: 16, rows: 4, idleSuspendMs: null })
+      try {
+        emitChunk(plane, deferredInput, { n: 0 })
+        expect(plane.suspendEmulatorIfIdle()).toBe(false)
+      } finally {
+        plane.disposeEmulator()
+      }
+    }
+
+    const clipped = new SessionOutputPlane({ cols: 16, rows: 4, idleSuspendMs: null })
+    try {
+      emitChunk(clipped, '\x1b[?1049h0123456789abcdef', { n: 0 })
+      clipped.resize(8, 4)
+      expect(clipped.suspendEmulatorIfIdle()).toBe(false)
+      clipped.resize(16, 4)
+      expect(clipped.getVisibleProjection()?.visibleProjection.lines[0]).toBe('0123456789abcdef')
+    } finally {
+      clipped.disposeEmulator()
+    }
+  })
+
+  it('cancels queued pacer suspension when new activity arrives during the yield window', () => {
+    vi.useFakeTimers()
+    const p1 = new SessionOutputPlane({ cols: 40, rows: 10, idleSuspendMs: 1_000 })
+    const p2 = new SessionOutputPlane({ cols: 40, rows: 10, idleSuspendMs: 1_000 })
+    try {
+      // Advance 1,000ms: p1 suspends immediately, p2 enters the pacer queue (25ms yield).
+      vi.advanceTimersByTime(1_000)
+      expect(p1.getEmulatorDiagnostics().emulatorState).toBe('suspended')
+      expect(p2.getEmulatorDiagnostics().emulatorState).toBe('resident')
+
+      // Activity arrives for p2 at 1,001ms while queued in the pacer: must NOT suspend at 1,025ms.
+      vi.advanceTimersByTime(1)
+      emitChunk(p2, 'active-output\r\n', { n: 0 })
+      vi.advanceTimersByTime(50)
+      expect(p2.getEmulatorDiagnostics().emulatorState).toBe('resident')
+
+      // Slow capture (>25ms) must still force a yield before the next overdue target runs.
+      const ran: string[] = []
+      vi.setSystemTime(Date.now() + 1_000)
+      enqueuePacedSuspend({
+        runPacedSuspend: () => {
+          ran.push('first')
+          vi.setSystemTime(Date.now() + 60)
+        }
+      })
+      enqueuePacedSuspend({
+        runPacedSuspend: () => {
+          ran.push('second')
+        }
+      })
+      expect(ran).toEqual(['first'])
+      vi.advanceTimersByTime(24)
+      expect(ran).toEqual(['first'])
+      vi.advanceTimersByTime(1)
+      expect(ran).toEqual(['first', 'second'])
+    } finally {
+      p1.disposeEmulator()
+      p2.disposeEmulator()
+      vi.useRealTimers()
+    }
   })
 })

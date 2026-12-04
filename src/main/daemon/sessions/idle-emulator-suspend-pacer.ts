@@ -22,7 +22,7 @@ export type PacedSuspendTarget = {
 const pacerQueue: PacedSuspendTarget[] = []
 const pacerQueued = new Set<PacedSuspendTarget>()
 let pacerTimer: ReturnType<typeof setTimeout> | null = null
-let lastPacedAt = Number.NEGATIVE_INFINITY
+let lastPacedCompletedAt = Number.NEGATIVE_INFINITY
 
 function scheduleDrain(delayMs: number): void {
   if (pacerTimer !== null) {
@@ -34,8 +34,11 @@ function scheduleDrain(delayMs: number): void {
       const next = pacerQueue.shift()
       if (next) {
         pacerQueued.delete(next)
-        lastPacedAt = Date.now()
-        next.runPacedSuspend()
+        try {
+          next.runPacedSuspend()
+        } finally {
+          lastPacedCompletedAt = Date.now()
+        }
       }
       if (pacerQueue.length > 0) {
         scheduleDrain(PACER_YIELD_MS)
@@ -51,15 +54,19 @@ export function enqueuePacedSuspend(target: PacedSuspendTarget): void {
     return
   }
   const now = Date.now()
-  const sinceLast = now - lastPacedAt
-  // Run immediately when uncontended (or if the clock stepped backward); only arm a timer when pacing siblings.
+  const sinceLast = now - lastPacedCompletedAt
+  // Run at most one overdue suspend immediately; record completion timestamp afterward so
+  // subsequent timers firing in the same turn always yield to the event loop even if capture > 25ms.
   if (
     pacerQueue.length === 0 &&
     pacerTimer === null &&
     (sinceLast >= PACER_YIELD_MS || sinceLast < 0)
   ) {
-    lastPacedAt = now
-    target.runPacedSuspend()
+    try {
+      target.runPacedSuspend()
+    } finally {
+      lastPacedCompletedAt = Date.now()
+    }
     return
   }
   pacerQueued.add(target)
@@ -76,5 +83,9 @@ export function dequeuePacedSuspend(target: PacedSuspendTarget): void {
   const idx = pacerQueue.indexOf(target)
   if (idx !== -1) {
     pacerQueue.splice(idx, 1)
+  }
+  if (pacerQueue.length === 0 && pacerTimer !== null) {
+    clearTimeout(pacerTimer)
+    pacerTimer = null
   }
 }

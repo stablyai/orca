@@ -2,174 +2,60 @@ import type { Terminal } from '@xterm/headless'
 import { readTerminalMouseEncoding } from '../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import type { TerminalModes } from '../protocol/terminal-modes'
 
-type KittyKeyboardCore = {
-  flags?: number
-  mainFlags?: number
-  altFlags?: number
-  mainStack?: number[]
-  altStack?: number[]
+type BufferCellLike = {
+  getChars(): string
+  isAttributeDefault(): boolean | number
 }
 
-type BufferInternals = {
-  scrollTop?: number
-  scrollBottom?: number
-  savedX?: number
-  savedY?: number
-  savedOriginMode?: boolean
+type BufferLineLike = {
+  length: number
+  getCell(x: number, cell?: BufferCellLike): BufferCellLike | undefined
+}
+
+type SuspendGuardBuffer = {
   ybase?: number
+  getNullCell?(): BufferCellLike
+  lines?: { length: number; get(index: number): BufferLineLike | undefined }
 }
 
-type TerminalWithInternalModes = Terminal & {
-  // Kitty flags, writeSync, and per-buffer state are absent from public xterm typings.
-  _core?: {
-    writeSync?: unknown
-    coreService?: { kittyKeyboard?: KittyKeyboardCore }
-    buffers?: { normal?: BufferInternals; alt?: BufferInternals }
+type TerminalCoreForModes = {
+  writeSync?: unknown
+  coreService?: { kittyKeyboard?: { flags?: number } }
+  buffers?: { normal?: SuspendGuardBuffer; alt?: SuspendGuardBuffer }
+  _inputHandler?: {
+    _parser?: { currentState?: number }
+    _curAttrData?: { isProtected?(): number | boolean }
   }
 }
 
-function asInternalTerminal(terminal: Terminal): TerminalWithInternalModes {
+function asModeCore(terminal: Terminal): TerminalCoreForModes | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads vendored @xterm/headless private _core fields guarded by runtime checks.
-  return terminal as TerminalWithInternalModes
-}
-
-export type HeadlessEmulatorExtraSuspendState = {
-  kitty?: {
-    flags: number
-    mainFlags: number
-    altFlags: number
-    mainStack: number[]
-    altStack: number[]
-  }
-  modifyOtherKeys?: { level: number; armed: boolean }
-  normalScrollRegion?: { top: number; bottom: number }
-  normalSavedCursor?: { x: number; y: number; originMode: boolean }
-  altSavedCursor?: { x: number; y: number; originMode: boolean }
-}
-
-function readBufferSavedCursor(
-  buf: BufferInternals | undefined
-): { x: number; y: number; originMode: boolean } | undefined {
-  if (
-    !buf ||
-    typeof buf.savedX !== 'number' ||
-    typeof buf.savedY !== 'number' ||
-    typeof buf.ybase !== 'number'
-  ) {
-    return undefined
-  }
-  const y = Math.max(0, buf.savedY - buf.ybase)
-  if (buf.savedX === 0 && y === 0 && buf.savedOriginMode !== true) {
-    return undefined
-  }
-  return { x: buf.savedX, y, originMode: buf.savedOriginMode === true }
-}
-
-function applyBufferSavedCursor(
-  buf: BufferInternals | undefined,
-  saved: { x: number; y: number; originMode: boolean } | undefined
-): void {
-  if (!buf || !saved || typeof buf.ybase !== 'number') {
-    return
-  }
-  buf.savedX = saved.x
-  buf.savedY = buf.ybase + saved.y
-  buf.savedOriginMode = saved.originMode
-}
-
-export function canSuspendHeadlessTerminal(
-  terminal: Terminal,
-  disposed: boolean,
-  pendingAsyncWrites: number
-): boolean {
-  const core = asInternalTerminal(terminal)._core
-  return (
-    !disposed &&
-    pendingAsyncWrites === 0 &&
-    !terminal.modes.synchronizedOutputMode &&
-    typeof core?.writeSync === 'function'
-  )
+  return (terminal as Terminal & { _core?: TerminalCoreForModes })._core
 }
 
 export function readKittyKeyboardFlags(terminal: Terminal): number {
-  const flags = asInternalTerminal(terminal)._core?.coreService?.kittyKeyboard?.flags
+  const flags = asModeCore(terminal)?.coreService?.kittyKeyboard?.flags
   return typeof flags === 'number' ? flags : 0
 }
 
 // xterm lacks XTMODKEYS state; retain explicit zero after disarm to correct clients that missed it.
 const modifyOtherKeysByTerminal = new WeakMap<Terminal, { level: number; armed: boolean }>()
+const protectedContentByTerminal = new WeakMap<Terminal, boolean>()
 
-export function readHeadlessExtraSuspendState(
+export function readModifyOtherKeysState(
   terminal: Terminal
-): HeadlessEmulatorExtraSuspendState {
-  const core = asInternalTerminal(terminal)._core
-  const state: HeadlessEmulatorExtraSuspendState = {}
-  const kitty = core?.coreService?.kittyKeyboard
-  if (kitty && typeof kitty.flags === 'number') {
-    state.kitty = {
-      flags: kitty.flags,
-      mainFlags: typeof kitty.mainFlags === 'number' ? kitty.mainFlags : 0,
-      altFlags: typeof kitty.altFlags === 'number' ? kitty.altFlags : 0,
-      mainStack: Array.isArray(kitty.mainStack) ? kitty.mainStack.slice() : [],
-      altStack: Array.isArray(kitty.altStack) ? kitty.altStack.slice() : []
-    }
-  }
-  const mok = modifyOtherKeysByTerminal.get(terminal)
-  if (mok?.armed) {
-    state.modifyOtherKeys = { level: mok.level, armed: true }
-  }
-  const normal = core?.buffers?.normal
-  if (normal && typeof normal.scrollTop === 'number' && typeof normal.scrollBottom === 'number') {
-    if (normal.scrollTop !== 0 || normal.scrollBottom !== terminal.rows - 1) {
-      state.normalScrollRegion = { top: normal.scrollTop, bottom: normal.scrollBottom }
-    }
-  }
-  const normalSavedCursor = readBufferSavedCursor(normal)
-  if (normalSavedCursor) {
-    state.normalSavedCursor = normalSavedCursor
-  }
-  const altSavedCursor = readBufferSavedCursor(core?.buffers?.alt)
-  if (altSavedCursor) {
-    state.altSavedCursor = altSavedCursor
-  }
-  return state
+): { level: number; armed: boolean } | undefined {
+  return modifyOtherKeysByTerminal.get(terminal)
 }
 
-export function restoreHeadlessExtraSuspendState(
-  terminal: Terminal,
-  extra: HeadlessEmulatorExtraSuspendState | undefined
-): void {
-  if (!extra) {
-    return
+export function restoreModifyOtherKeysState(terminal: Terminal, level: number): void {
+  const existing = modifyOtherKeysByTerminal.get(terminal)
+  if (existing) {
+    existing.level = level
+    existing.armed = true
+  } else {
+    modifyOtherKeysByTerminal.set(terminal, { level, armed: true })
   }
-  const core = asInternalTerminal(terminal)._core
-  const kitty = core?.coreService?.kittyKeyboard
-  if (extra.kitty && kitty) {
-    kitty.flags = extra.kitty.flags
-    kitty.mainFlags = extra.kitty.mainFlags
-    kitty.altFlags = extra.kitty.altFlags
-    kitty.mainStack = extra.kitty.mainStack.slice()
-    kitty.altStack = extra.kitty.altStack.slice()
-  }
-  if (extra.modifyOtherKeys?.armed) {
-    const existing = modifyOtherKeysByTerminal.get(terminal)
-    if (existing) {
-      existing.level = extra.modifyOtherKeys.level
-      existing.armed = true
-    } else {
-      modifyOtherKeysByTerminal.set(terminal, {
-        level: extra.modifyOtherKeys.level,
-        armed: true
-      })
-    }
-  }
-  const normal = core?.buffers?.normal
-  if (normal && extra.normalScrollRegion) {
-    normal.scrollTop = extra.normalScrollRegion.top
-    normal.scrollBottom = extra.normalScrollRegion.bottom
-  }
-  applyBufferSavedCursor(normal, extra.normalSavedCursor)
-  applyBufferSavedCursor(core?.buffers?.alt, extra.altSavedCursor)
 }
 
 export function trackModifyOtherKeys(terminal: Terminal): void {
@@ -188,6 +74,74 @@ export function trackModifyOtherKeys(terminal: Terminal): void {
     state.level = 0
     return false
   })
+}
+
+/** Track DECSCA (`CSI Pn " q`) in O(1) so panes with protected cells defer suspension. */
+export function trackProtectedContent(terminal: Terminal): void {
+  protectedContentByTerminal.set(terminal, false)
+  terminal.parser.registerCsiHandler({ intermediates: '"', final: 'q' }, (params) => {
+    if (params[0] === 1) {
+      protectedContentByTerminal.set(terminal, true)
+    }
+    return false
+  })
+  terminal.parser.registerEscHandler({ final: 'c' }, () => {
+    protectedContentByTerminal.set(terminal, false)
+    return false
+  })
+}
+
+function bufferHasClippedColumns(buf: SuspendGuardBuffer | undefined, cols: number): boolean {
+  const lines = buf?.lines
+  if (!lines) {
+    return false
+  }
+  const reusable = buf.getNullCell?.()
+  const start = Math.max(0, buf.ybase ?? 0)
+  for (let i = start; i < lines.length; i += 1) {
+    const line = lines.get(i)
+    if (!line || line.length <= cols) {
+      continue
+    }
+    for (let x = cols; x < line.length; x += 1) {
+      const cell = line.getCell(x, reusable)
+      if (cell && (cell.getChars() !== '' || !cell.isAttributeDefault())) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+export function canSuspendHeadlessTerminal(
+  terminal: Terminal,
+  disposed: boolean,
+  pendingAsyncWrites: number
+): boolean {
+  const core = asModeCore(terminal)
+  if (
+    disposed ||
+    pendingAsyncWrites !== 0 ||
+    terminal.modes.synchronizedOutputMode ||
+    typeof core?.writeSync !== 'function'
+  ) {
+    return false
+  }
+  // Defer while the VT parser is mid-escape (CSI/C1/OSC/DCS) so partial sequences never replay twice.
+  const parserState = core._inputHandler?._parser?.currentState
+  if (typeof parserState === 'number' && parserState !== 0) {
+    return false
+  }
+  if (
+    protectedContentByTerminal.get(terminal) === true ||
+    Boolean(core._inputHandler?._curAttrData?.isProtected?.())
+  ) {
+    return false
+  }
+  return (
+    !bufferHasClippedColumns(core.buffers?.alt, terminal.cols) &&
+    !bufferHasClippedColumns(core.buffers?.normal, terminal.cols)
+  )
 }
 
 export function readTerminalModes(terminal: Terminal): TerminalModes {

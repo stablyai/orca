@@ -1,5 +1,5 @@
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
-import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-modes'
+import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-suspend-state'
 import { projectTerminalVisibleLines } from '../emulation/terminal-screen-projection'
 import type {
   TerminalSnapshot,
