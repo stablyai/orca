@@ -193,6 +193,15 @@ export function assertBrowserPasswordAgentMayRead(webContentsId: number, what: s
 }
 
 /**
+ * True while a fill blocks agent reads in the tab: for what streams the page's pixels to an agent
+ * (a screencast), which withholds each frame while this holds instead of failing a command.
+ */
+export function browserPasswordAgentPageBlocked(webContentsId: number): boolean {
+  const guard = pages.get(webContentsId)
+  return guard !== undefined && isBlocked(guard)
+}
+
+/**
  * Runs an agent capture of the page's pixels (screenshot, PDF) only while no fill blocks the page,
  * checked before and after, so a fill that lands mid-capture drops the image. Pixels are refused,
  * not scrubbed: a "show password" button or a page script can draw the value anywhere on it.
