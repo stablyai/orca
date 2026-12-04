@@ -94,6 +94,8 @@ export function appendSshTargetDestinationArgs(
 
   if (!useConfigHost && target.identityFile) {
     args.push('-i', target.identityFile)
+  } else if (!useConfigHost && target.identityFileNone) {
+    args.push('-o', 'IdentityFile=none')
   }
 
   if (!useConfigHost && target.identityAgent) {

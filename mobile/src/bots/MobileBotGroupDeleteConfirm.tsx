@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -12,14 +13,17 @@ import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
  *  as the page has no alerts. */
 export function MobileBotGroupDeleteConfirm({
   client,
-  hostId,
+  draftHostId,
+  executionHost,
   group,
   onClose,
   onDeleted,
   onError
 }: {
   client: RpcClient
-  hostId: string
+  /** The paired host used in local draft keys; the client owns deletion on the execution host. */
+  draftHostId: string
+  executionHost?: ExecutionHostId
   /** The group to ask about; null keeps the drawer closed. */
   group: Pick<BotGroup, 'id' | 'name' | 'threads'> | null
   onClose: () => void
@@ -50,7 +54,9 @@ export function MobileBotGroupDeleteConfirm({
           .then((reply) => {
             groupDelete.interpret(reply)
             for (const room of [group.id, ...(group.threads ?? []).map((thread) => thread.id)]) {
-              closeMobileNativeChatTabDraft(mobileBotGroupDraftKey(hostId, group.id, room))
+              closeMobileNativeChatTabDraft(
+                mobileBotGroupDraftKey(draftHostId, group.id, room, executionHost)
+              )
             }
             onDeleted()
           })

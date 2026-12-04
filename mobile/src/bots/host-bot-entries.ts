@@ -35,7 +35,12 @@ import {
 } from '../../../src/shared/bots/bot-sidebar-search'
 import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
 import type { ListedHostBots, HostBotListing } from './host-bot-listing'
-import { hostAgentsByPaneKey, hostBotGroupRow } from './host-bot-group-row'
+import {
+  drawHostBotGroupEntry,
+  hostAgentsByPaneKey,
+  hostBotsById,
+  listedHostBotGroups
+} from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
 import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
 import { hostBotChatItems } from './host-bot-chat-items'
@@ -150,20 +155,16 @@ export function drawHostBotEntries(
   })
   const entries = getBotSidebarEntries(
     listing.bots.map((bot) => ({ ...bot, hostId })),
-    // A room opens through the paired host only, so a relayed server's groups stay hidden, not listed.
-    hostId === LOCAL_EXECUTION_HOST_ID
-      ? (listing.groups ?? []).map((group) => ({ ...group, hostId }))
-      : [],
+    listedHostBotGroups(listing.groups, hostId),
     folderHomes
   )
   const agentByPaneKey = hostAgentsByPaneKey(hostRows)
+  const botsById = (listing.groups?.length ?? 0) > 0 ? hostBotsById(listing.bots) : listing.bots
   const query = inputs.search.trim().toLowerCase()
-  // A server's bots aren't in the paired computer's roster.
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
   const drawn: DrawnBotEntry[] = []
   const offline = listing.offline
-  // A server bot says where it runs; a down one says the host's word in place of its own.
   const host =
     hostId === LOCAL_EXECUTION_HOST_ID
       ? undefined
@@ -174,26 +175,22 @@ export function drawHostBotEntries(
     const { home } = entry
     listed.add(identity(home.row))
     if (entry.kind === 'group') {
-      const groupRow = hostBotGroupRow({
-        group: entry.group,
-        drawnHome: shown(home.row),
-        sectionListKey: `bot-group:${identity(home.row)}`,
-        bots: listing.bots,
-        agentByPaneKey
-      })
-      if (!query || matchBotSearchText(entry.group.name, inputs.search)) {
-        const dot = groupRow.view.botGroupFacts?.dot
-        drawn.push({
-          entry,
-          items: [groupRow],
-          // A group's dot comes from its members' sessions, which its home row's status misses.
-          live: dot === 'working' || dot === 'permission',
-          activity: {
-            asleep: false,
-            needsYou: botStatusNeedsAttention(getWorktreeDotStatus(home.row)),
-            activityAt: Math.max(activityAt([home.row]), entry.group.latest?.at ?? 0)
-          }
-        })
+      const { group, hostId: groupHostId } = entry.group
+      if (!query || matchBotSearchText(group.name, inputs.search)) {
+        drawn.push(
+          drawHostBotGroupEntry({
+            group,
+            hostId: groupHostId,
+            hostLabel: listing.hostLabel,
+            offline,
+            drawnHome: shown(home.row),
+            sectionListKey: `bot-group:${identity(home.row)}`,
+            bots: botsById,
+            agentByPaneKey,
+            homeRow: home.row,
+            homeActivityAt: activityAt([home.row])
+          })
+        )
       }
       continue
     }

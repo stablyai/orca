@@ -16,6 +16,7 @@ import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { useAppStore } from '@/store'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import type { Bot } from '../../../../shared/bot-types'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
@@ -85,6 +86,18 @@ export async function openBotChatTab(
   intent: ChatOpenIntent = clickBotOpen()
 ): Promise<boolean> {
   const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
+  if (isBotGroupMemberSession(sessionId)) {
+    const moved = intent.moved()
+    intent.stop()
+    if (moved) {
+      return false
+    }
+    return activateAiVaultStructuredSession(
+      { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
+      { retry },
+      botTarget(bot)
+    )
+  }
   // The home switch below is this open's own move; nothing past it is watched.
   const home = await admitServerBotHome(bot, intent).finally(intent.stop)
   if (home !== 'opened') {
@@ -133,6 +146,9 @@ async function markSeen(bot: BotRef, sessionIds: string[]): Promise<void> {
 
 /** The chat's tab when it is the one on screen, where activating it again would change nothing. */
 function shownChatTab(bot: BotHome, sessionId: string): { id: string } | null {
+  if (isBotGroupMemberSession(sessionId)) {
+    return null
+  }
   const state = useAppStore.getState()
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   if (state.activeView !== 'terminal' || state.activeWorktreeId !== workspaceId) {

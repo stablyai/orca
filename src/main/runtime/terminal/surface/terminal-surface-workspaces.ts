@@ -2,6 +2,7 @@
 // layout write re-projects only the workspaces it replaced (a partition reload keeps untouched workspaces' objects).
 
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { markImmutableSyncedTab } from '../identity/synced-tab-equality'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -93,7 +94,7 @@ export function projectWorkspaceSurfaces(
   )
   return {
     worktreeId: workspace.worktreeId,
-    tabs: [...projected.tabs.values()],
+    tabs: [...projected.tabs.values()].map(markImmutableSyncedTab),
     leaves: toRuntimeSyncedLeaves(projected),
     paneFacts
   }
@@ -144,6 +145,22 @@ export class WorkspaceSurfaceCache {
     return surfaces
   }
 
+  /** Recompute one workspace's share from the cache without scanning the partition. */
+  updateOne(
+    hostId: ExecutionHostId,
+    partition: LoadedWorkspaceLayoutRead,
+    key: string,
+    workspace: WorkspaceLayout,
+    generatedTitlesEnabled: boolean
+  ): WorkspaceSurfaces {
+    return this.surfacesOf(hostId, partition, key, workspace, generatedTitlesEnabled)
+  }
+
+  /** Clear cached shares when falling back to a whole projection. */
+  clear(): void {
+    this.byKey.clear()
+  }
+
   /** Each owned workspace's share in partition order; null when only the whole projection is exact
    *  (a server partition's spilled local tabs, or a tab id two workspaces hold). */
   shares(
@@ -152,6 +169,20 @@ export class WorkspaceSurfaceCache {
     routes: ReadonlyMap<string, ExecutionHostId | null>,
     generatedTitlesEnabled: boolean
   ): WorkspaceSurfaces[] | null {
+    return this.sharesWithIndex(hostIds, loaded, routes, generatedTitlesEnabled)?.shares ?? null
+  }
+
+  /** Same as `shares`, plus workspace-key slot and tab-id ownership indexes for incremental updates. */
+  sharesWithIndex(
+    hostIds: readonly ExecutionHostId[],
+    loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
+    routes: ReadonlyMap<string, ExecutionHostId | null>,
+    generatedTitlesEnabled: boolean
+  ): {
+    shares: WorkspaceSurfaces[]
+    shareIndexByKey: Map<string, number>
+    tabOwnerByTabId: Map<string, string>
+  } | null {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return null
     }
@@ -169,8 +200,8 @@ export class WorkspaceSurfaceCache {
       return null
     }
     const shares: WorkspaceSurfaces[] = []
-    const keys = new Set<string>()
-    const tabIds = new Set<string>()
+    const shareIndexByKey = new Map<string, number>()
+    const tabOwnerByTabId = new Map<string, string>()
     for (const [at, hostId] of hostIds.entries()) {
       const partition = loaded[at]
       if (parseExecutionHostId(hostId)?.kind === 'runtime') {
@@ -180,25 +211,25 @@ export class WorkspaceSurfaceCache {
         if (routes.get(key) !== hostId) {
           continue
         }
-        keys.add(key)
         const share = this.surfacesOf(hostId, partition!, key, workspace, generatedTitlesEnabled)
         for (const tab of share.tabs) {
-          if (tabIds.has(tab.tabId)) {
+          if (tabOwnerByTabId.has(tab.tabId)) {
             // The whole projection answers until the duplicate goes; cached shares would only leak.
             this.byKey.clear()
             return null
           }
-          tabIds.add(tab.tabId)
+          tabOwnerByTabId.set(tab.tabId, key)
         }
+        shareIndexByKey.set(key, shares.length)
         shares.push(share)
       }
     }
     for (const key of this.byKey.keys()) {
-      if (!keys.has(key)) {
+      if (!shareIndexByKey.has(key)) {
         this.byKey.delete(key)
       }
     }
-    return shares
+    return { shares, shareIndexByKey, tabOwnerByTabId }
   }
 }
 
