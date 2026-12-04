@@ -109,7 +109,8 @@ worker, do not pass `--on`: ask your coordinator to place it.
    - The user's or the project's instructions place this work by load: use
      the machine that instruction picks among those where the project is
      usable and whose `host load` row is not `unavailable`. If it picks none,
-     go on to the next line.
+     do what the instruction says for that case; if it says nothing, go on to
+     the next line.
    - Your Run already placed this project, that machine and repo are still
      usable, and this machine has not become usable since: use the same
      machine and repo.
