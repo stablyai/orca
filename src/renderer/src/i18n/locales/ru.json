@@ -22249,6 +22249,7 @@
         "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа."
       },
       "composer": {
+        "confirmEscapeStop": "Нажмите Esc ещё раз, чтобы остановить",
         "planMode": "Планирование",
         "send": "Отправить",
         "alternateSteerHint": "{{shortcut}}, чтобы направить",
