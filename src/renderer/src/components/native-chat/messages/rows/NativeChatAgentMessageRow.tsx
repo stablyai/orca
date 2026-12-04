@@ -103,6 +103,7 @@ export function NativeChatAgentMessageRow({
   spokenState,
   action,
   details,
+  detailsFooter,
   clampDetails = true,
   detailsAreRows = false,
   disclosureKey,
@@ -135,6 +136,8 @@ export function NativeChatAgentMessageRow({
   action?: React.ReactNode
   /** Null when there is nothing to open. */
   details: React.ReactNode | null
+  /** Under the details, never cut by their clamp. */
+  detailsFooter?: React.ReactNode
   clampDetails?: boolean
   detailsAreRows?: boolean
   disclosureKey: string
@@ -345,6 +348,7 @@ export function NativeChatAgentMessageRow({
           clamp={clampDetails}
           findActive={findActive}
           rows={detailsAreRows}
+          footer={detailsFooter}
         >
           {timestamp !== null ? (
             <span className="hidden @max-[400px]/agent-row:block">

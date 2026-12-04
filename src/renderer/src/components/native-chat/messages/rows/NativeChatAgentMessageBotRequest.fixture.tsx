@@ -37,8 +37,7 @@ for (const [id, chatId] of [
 ] as const) {
   rememberBotRequestMailChat(botRequestOwner.target, BOT_REQUEST_FIXTURE_CHAT, id, chatId)
 }
-export const questionAndHandoff = defineFixture({
-  width: 720,
+const shown = {
   render: () => (
     <NativeChatVisualOwnerContext.Provider value={botRequestOwner}>
       <div className="space-y-4 bg-chat-pane p-4">
@@ -53,11 +52,14 @@ export const questionAndHandoff = defineFixture({
       </div>
     </NativeChatVisualOwnerContext.Provider>
   ),
-  interact: (frame) => {
+  interact: (frame: HTMLElement) => {
     for (const button of frame.querySelectorAll('button')) {
       if (button.getAttribute('aria-expanded') === 'false') {
         button.click()
       }
     }
   }
-})
+}
+export const questionAndHandoff = defineFixture({ width: 720, ...shown })
+// The narrowest chat: each line under a request stays one line.
+export const narrow = defineFixture({ width: 280, ...shown })

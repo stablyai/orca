@@ -14,6 +14,10 @@ import {
   botRequestMail
 } from '../../shared/agent-session/view/messages/bot-request-mail'
 import { botRequestPayload, botRequestView, type BotRequestRecord } from './bot-request-view'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import '../runtime/orchestration/db/contract-constants'
+import { structuredMailMessage } from '../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
+import type { ChatMailPlace } from '../../shared/connectors/external-conversation-link'
 
 const ID = 'msg_bot_request'
 
@@ -104,6 +108,53 @@ describe('bot request mail format', () => {
       expect(Object.keys(view).every((key) => BOT_REQUEST_MAIL_NOTE_KEYS.includes(key))).toBe(true)
       expect(view.kind).toBe(BOT_REQUEST_MAIL_KINDS[request.purpose])
       expect(view.answer).toContain(`orchestration reply --id ${ID} --body `)
+    }
+  })
+
+  it('reads the mail exactly as Orca delivers it to the chat, with each note Orca adds', () => {
+    const place = 'the Slack thread in #docs'
+    for (const [purpose, delivered, conversation] of [
+      ['question', 'rule', null],
+      ['handoff', 'answers-there', { place, answersThere: true }],
+      ['question', 'rule-and-stays', { place, answersThere: false }]
+    ] as const satisfies readonly (readonly [
+      'question' | 'handoff',
+      'rule' | 'answers-there' | 'rule-and-stays',
+      ChatMailPlace | null
+    ])[]) {
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const fixture = botRequestMailFixture({ purpose, delivered })
+        const message = db.insertMessage({
+          id: ID,
+          from: BOT_REQUEST_FIXTURE_SENDER,
+          to: `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`,
+          subject: 'Is the 2.14 install page ready to publish?',
+          body: 'Check the Linux tarball steps against the new layout.',
+          type: purpose,
+          payload: botRequestPayload(record(purpose), ID, BOT_REQUEST_FIXTURE_SENDER),
+          orcaAuthored: 'bot-request'
+        })
+        const { body } = structuredMailMessage({
+          db,
+          mailboxHandle: `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`,
+          dispatchId: null,
+          message,
+          cliCommand: 'orca',
+          senderSnapshot: () => ({ name: 'Release Captain', agent: null }),
+          followUp: undefined,
+          sessionId: BOT_REQUEST_FIXTURE_CHAT,
+          conversationPlace: () => conversation
+        })
+        expect(body.blocks).toEqual(fixture.blocks)
+        expect(botRequestMail(body.blocks, body.from)).toEqual({
+          purpose,
+          messageId: ID,
+          text: 'Is the 2.14 install page ready to publish?\n\nCheck the Linux tarball steps against the new layout.'
+        })
+      } finally {
+        db.close()
+      }
     }
   })
 })

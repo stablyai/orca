@@ -1,5 +1,7 @@
 // A question or handoff another bot sent: shown without Orca's notes to the agent only when the mail
-// matches Orca's format exactly and this chat's host holds that request for this chat.
+// matches Orca's format exactly and the host confirms the request was sent to this chat. The host
+// alone writes those notes and the request's record as it admits the mail, which is what ties the
+// sender and the notes to that request.
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { Translate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -12,47 +14,22 @@ import {
   type BotRequestMail,
   type BotRequestMailPurpose
 } from '../../../../../../shared/agent-session/view/messages/bot-request-mail'
+import { createBotRequestMailAnswers } from '../../../../../../shared/agent-session/view/messages/bot-request-mail-answers'
 
-// A request's chat never changes, so the host's answer is kept per host, chat and message. Rows read
-// it as an outside store, so a row drawn before the answer redraws when it comes. The oldest answer
-// no mounted row shows is dropped past the cap; a shown row keeps its own.
-const MAX_REMEMBERED = 500
-const held = new Map<string, boolean>()
-const asking = new Set<string>()
-const showing = new Map<string, number>()
-const listeners = new Set<() => void>()
-
-function remember(key: string, value: boolean): void {
-  held.set(key, value)
-  if (held.size > MAX_REMEMBERED) {
-    for (const old of held.keys()) {
-      if (!showing.has(old)) {
-        held.delete(old)
-        break
-      }
-    }
-  }
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+// The host's answers, kept per host, chat and message; rows read them as an outside store.
+const answers = createBotRequestMailAnswers()
 
 // Mail that is no request never redraws for an answer.
 const ignore = (): (() => void) => () => {}
 
-/** For fixtures: the host's answer for a request, as if it had been read. */
+/** For fixtures and tests: the host's answer for a request, as if it had been read. */
 export function rememberBotRequestMailChat(
   target: RuntimeClientTarget,
   sessionId: string,
   messageId: string,
   chatId: string | null
 ): void {
-  remember(JSON.stringify([target, sessionId, messageId]), chatId === sessionId)
+  answers.settle(JSON.stringify([target, sessionId, messageId]), chatId === sessionId)
 }
 
 /** The request, or null to show the mail as it always has; null until the host answers. */
@@ -67,35 +44,22 @@ export function useBotRequestMail(
   const messageId = request?.messageId
   const key =
     messageId && target && sessionId ? JSON.stringify([target, sessionId, messageId]) : null
-  const confirmed = useSyncExternalStore(
-    key === null ? ignore : subscribe,
-    () => key !== null && held.get(key) === true
+  const subscribe = useMemo(
+    () => (key === null ? ignore : (listener: () => void) => answers.subscribe(key, listener)),
+    [key]
   )
+  const confirmed = useSyncExternalStore(subscribe, () => key !== null && answers.confirmed(key))
+  useEffect(() => (key === null ? undefined : answers.show(key)), [key])
   useEffect(() => {
-    if (key === null) {
+    if (!key || !messageId || !target || !sessionId || !answers.startAsking(key)) {
       return
     }
-    showing.set(key, (showing.get(key) ?? 0) + 1)
-    return () => {
-      const rows = (showing.get(key) ?? 1) - 1
-      if (rows > 0) {
-        showing.set(key, rows)
-      } else {
-        showing.delete(key)
-      }
-    }
-  }, [key])
-  useEffect(() => {
-    if (!key || !messageId || !target || !sessionId || held.has(key) || asking.has(key)) {
-      return
-    }
-    asking.add(key)
     void callRuntimeRpc<BotRequestCardReading>(target, 'bots.request.outcome', { messageId })
-      // An older host names no chat, so its mail shows as it always has.
-      .then((reading) => remember(key, reading?.chatId === sessionId))
+      // The host names the request's chat only when it holds a request for this message; an older
+      // host names none, so its mail shows as it always has.
+      .then((reading) => answers.settle(key, reading?.chatId === sessionId))
       // Unread, the mail shows as it always has; the next mount reads again.
-      .catch(() => {})
-      .finally(() => asking.delete(key))
+      .catch(() => answers.settle(key, undefined))
   }, [key, messageId, target, sessionId])
   return confirmed ? request : null
 }
@@ -115,6 +79,13 @@ export function botRequestLead(purpose: BotRequestMailPurpose, t: Translate): st
 export function botRequestNotesHidden(t: Translate): string {
   return t(
     'components.native-chat.agentMessage.botRequest.notesHidden',
-    "Orca's notes to the agent are hidden. Copying the message includes them."
+    'Copy includes hidden notes.'
+  )
+}
+
+export function botRequestHandoffMeaning(t: Translate): string {
+  return t(
+    'components.native-chat.agentMessage.botRequest.handoffMeaning',
+    "Handoff: this chat's agent now owns the job."
   )
 }

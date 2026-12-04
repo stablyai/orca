@@ -27,6 +27,7 @@ import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-sess
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessageTime'
+import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -50,6 +51,7 @@ import {
 } from './mobile-agent-message-row-labels'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
+  mobileBotRequestHandoffMeaning,
   mobileBotRequestKind,
   mobileBotRequestLead,
   mobileBotRequestNotesHidden,
@@ -216,7 +218,16 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
               {...prose}
               onLongPress={onLongPress}
             />
-            {request ? <Text style={styles.note}>{mobileBotRequestNotesHidden(t)}</Text> : null}
+            {request?.purpose === 'handoff' ? (
+              <Text style={[styles.note, scaledType(typography.metaSize, fontScale)]}>
+                {mobileBotRequestHandoffMeaning(t)}
+              </Text>
+            ) : null}
+            {request ? (
+              <Text style={[styles.note, scaledType(typography.metaSize, fontScale)]}>
+                {mobileBotRequestNotesHidden(t)}
+              </Text>
+            ) : null}
             {status}
             {merged.map((earlier) => {
               const earlierHeading = earlier.from && agentMessageHeading(earlier.from, earlier)
@@ -371,7 +382,7 @@ function OpenSender({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   copy: { alignSelf: 'flex-start' },
-  note: { color: colors.textMuted, fontSize: typography.metaSize },
+  note: { color: colors.textMuted },
   waiting: { opacity: 0.7 },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
