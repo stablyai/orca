@@ -1,7 +1,8 @@
 /**
  * A bot launch's tools with the shared API keys that allow that bot (Settings > API keys) added where
- * its token goes: for each, a placeholder and a gateway address under a grant that lasts for this
- * launch of the chat, never the value. Only keys the user let programs use and set to allow this bot:
+ * its token goes: for each, a placeholder and a gateway address, never the value, under a grant that
+ * holds until the chat's next launch ends it, the key stops allowing the bot, or 12 hours pass,
+ * whichever comes first. Only keys the user let programs use and set to allow this bot:
  * a launch has no one to ask, so `ask` keys stay out. Only a bot launch comes here, so a terminal
  * agent never gets a grant. A key store that can't be read launches the bot without keys rather than
  * not at all.
