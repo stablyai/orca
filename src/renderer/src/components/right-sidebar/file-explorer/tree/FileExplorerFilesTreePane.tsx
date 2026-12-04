@@ -67,7 +67,8 @@ export function FileExplorerFilesTreePane({
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
   const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
-  const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
+  const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode, insertPathsForNode } =
+    selection
   const {
     scrollRef,
     runtimeDownloadContext,
@@ -225,6 +226,7 @@ export function FileExplorerFilesTreePane({
           onViewFile={handleClick}
           onContextMenuSelect={preserveSelectionForContextMenu}
           onCopyPaths={copyPathsForNode}
+          onInsertPaths={insertPathsForNode}
           onStartNew={startNew}
           onStartRename={handleStartRename}
           onDuplicate={handleDuplicate}

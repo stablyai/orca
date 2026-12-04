@@ -217,5 +217,21 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     conflictGroups: ['global', 'tabs', 'botItem'],
     searchKeywords: ['shortcut', 'bot', 'item', 'items', 'next', 'down'],
     defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
+  },
+  {
+    id: 'fileExplorer.insertPathIntoPane',
+    title: 'Insert file path into active pane',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'insert', 'path', 'pane'],
+    defaultBindings: platformBindings([])
+  },
+  {
+    id: 'fileExplorer.insertRelativePathIntoPane',
+    title: 'Insert relative file path into active pane',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'insert', 'relative', 'path', 'pane'],
+    defaultBindings: platformBindings([])
   }
 ]

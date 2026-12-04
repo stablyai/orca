@@ -13,7 +13,7 @@ import {
 import type { DirCache, FileExplorerOperationOwner, TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
+import { resolveFileExplorerOperationDragSource } from '../navigation/file-explorer-operation-owner'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
 
 type FileExplorerVirtualRowsProps = {
@@ -45,6 +45,7 @@ type FileExplorerVirtualRowsProps = {
   onViewFile: (node: TreeNode) => void
   onContextMenuSelect: (node: TreeNode) => void
   onCopyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  onInsertPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
   onStartNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
@@ -85,22 +86,9 @@ function resolveDragSourceOwner(
   dirCache: Record<string, DirCache> | undefined,
   paths: readonly string[]
 ): Omit<WorkspaceFileDragSource, 'workspaceId'> | null {
-  let sourceOwner: Omit<WorkspaceFileDragSource, 'workspaceId'> | null = null
-  for (const path of paths) {
-    const owner = getDraggedPathOperationOwner(rowProjection, dirCache, path)
-    const executionHostId = getFileExplorerOperationExecutionHostId(owner)
-    const runtimeEnvironmentId = owner?.kind === 'runtime' ? owner.environmentId : undefined
-    if (
-      !executionHostId ||
-      (sourceOwner &&
-        (executionHostId !== sourceOwner.executionHostId ||
-          runtimeEnvironmentId !== sourceOwner.runtimeEnvironmentId))
-    ) {
-      return null
-    }
-    sourceOwner = { executionHostId, ...(runtimeEnvironmentId ? { runtimeEnvironmentId } : {}) }
-  }
-  return sourceOwner
+  return resolveFileExplorerOperationDragSource(
+    paths.map((path) => getDraggedPathOperationOwner(rowProjection, dirCache, path))
+  )
 }
 
 export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): React.JSX.Element {
@@ -132,6 +120,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     onViewFile,
     onContextMenuSelect,
     onCopyPaths,
+    onInsertPaths,
     onStartNew,
     onStartRename,
     onDuplicate,
@@ -248,6 +237,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               onViewFile={() => onViewFile(n)}
               onContextMenuSelect={() => onContextMenuSelect(n)}
               onCopyPaths={(pathKind) => onCopyPaths(n, pathKind)}
+              onInsertPaths={(pathKind) => onInsertPaths(n, pathKind)}
               onStartNew={onStartNew}
               onStartRename={onStartRename}
               onDuplicate={onDuplicate}

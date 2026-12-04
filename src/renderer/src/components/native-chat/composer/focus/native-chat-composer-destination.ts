@@ -4,12 +4,17 @@ import {
   nativeChatLaunchPromptDraftOwner
 } from '../../drafts/native-chat-launch-draft-source'
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 
 type Destination = {
   root: HTMLElement
   handle: { current: NativeChatComposerHandle | null }
   active: number
   primary: boolean
+  scopeKey?: string
+  workspaceId?: string
+  tabId?: string
+  leafId?: string
 }
 const destinations = new WeakMap<HTMLElement, Destination>()
 const descendants = new WeakMap<HTMLElement, Set<Destination>>()
@@ -21,19 +26,34 @@ export function registerNativeChatComposerDestination(
   root: HTMLElement,
   handle: { current: NativeChatComposerHandle | null },
   primary: boolean,
-  scopeKey?: string
+  scopeKey?: string,
+  workspaceId?: string,
+  tabId?: string
 ): () => void {
   const previous = destinations.get(root)
-  const entry = {
+  if (previous?.scopeKey) {
+    const members = scopes.get(previous.scopeKey)
+    members?.delete(previous)
+    if (members?.size === 0) {
+      scopes.delete(previous.scopeKey)
+    }
+  }
+  const parsedPaneKey = scopeKey && tabId ? parsePaneKey(scopeKey) : null
+  const leafId = parsedPaneKey?.tabId === tabId ? parsedPaneKey.leafId : undefined
+  const entry: Destination = {
     root,
     handle,
     active: 0,
-    primary
+    primary,
+    ...(workspaceId ? { workspaceId } : {}),
+    ...(tabId ? { tabId } : {}),
+    ...(leafId ? { leafId } : {})
   }
   destinations.set(root, entry)
   const destination = scopeKey ? captureLaunchDraftDestination(scopeKey) : undefined
   if (scopeKey) {
     scopeKey = currentDraftScope(scopeKey)
+    entry.scopeKey = scopeKey
     const members =
       (nativeChatLaunchPromptDraftOwner(scopeKey) && scopes.get(scopeKey)) || new Set<Destination>()
     members.add(entry)
@@ -56,7 +76,7 @@ export function registerNativeChatComposerDestination(
   root.addEventListener('pointerdown', activate)
   return () => {
     if (scopeKey) {
-      const key = destination?.scopeKey ?? scopeKey
+      const key = entry.scopeKey ?? destination?.scopeKey ?? scopeKey
       const members = scopes.get(key)
       members?.delete(entry)
       if (members?.size === 0) {
@@ -81,28 +101,42 @@ export function nativeChatComposerDestination(
   return selectDestination(root ? descendants.get(root) : undefined, true) ?? fallback
 }
 
+function destinationHidden(entry: Destination): boolean {
+  return (
+    entry.root.closest('[hidden], [inert]') !== null || entry.root.checkVisibility?.() === false
+  )
+}
+
+function preferredDestination(candidate: Destination, selected: Destination): boolean {
+  return (
+    candidate.active > selected.active ||
+    (candidate.active === selected.active && candidate.primary)
+  )
+}
+
+function selectDestinationEntry(
+  entries: Iterable<Destination> = [],
+  shownOnly = false
+): Destination | undefined {
+  let selected: Destination | undefined
+  for (const entry of entries) {
+    // A composer hidden behind a question card keeps its draft but must not take its keys or paste.
+    if (!entry.handle.current || (shownOnly && destinationHidden(entry))) {
+      continue
+    }
+    if (!selected || preferredDestination(entry, selected)) {
+      selected = entry
+    }
+  }
+  return selected
+}
+
 function selectDestination(
   entries: Iterable<Destination> = [],
   shownOnly = false
 ): NativeChatComposerHandle | null {
-  let selected: Destination | undefined
-  let handle: NativeChatComposerHandle | null = null
-  for (const entry of entries) {
-    const current = entry.handle.current
-    // A composer hidden behind a question card keeps its draft but must not take its keys or paste.
-    if (!current || (shownOnly && entry.root.closest('[hidden], [inert]'))) {
-      continue
-    }
-    if (
-      !selected ||
-      entry.active > selected.active ||
-      (entry.active === selected.active && entry.primary)
-    ) {
-      selected = entry
-      handle = current
-    }
-  }
-  return handle
+  const selected = selectDestinationEntry(entries, shownOnly)
+  return selected?.handle.current ?? null
 }
 
 export function nativeChatComposerScopeDestination(
@@ -111,9 +145,41 @@ export function nativeChatComposerScopeDestination(
   return selectDestination(scopes.get(currentDraftScope(scopeKey)) ?? [])
 }
 
+/** The visible composer owned by one terminal or unified tab that can accept text right now. */
+export function nativeChatComposerTabInsertionTarget(
+  tabId: string,
+  workspaceId: string,
+  leafId?: string
+): { scopeKey: string; handle: NativeChatComposerHandle } | null {
+  let selected: Destination | undefined
+  for (const entries of scopes.values()) {
+    for (const entry of entries) {
+      const handle = entry.handle.current
+      if (
+        entry.tabId !== tabId ||
+        (entry.workspaceId !== undefined && entry.workspaceId !== workspaceId) ||
+        (leafId !== undefined && entry.leafId !== leafId) ||
+        !entry.scopeKey ||
+        !handle?.acceptsText() ||
+        destinationHidden(entry)
+      ) {
+        continue
+      }
+      if (!selected || preferredDestination(entry, selected)) {
+        selected = entry
+      }
+    }
+  }
+  const handle = selected?.handle.current
+  return selected?.scopeKey && handle
+    ? { scopeKey: currentDraftScope(selected.scopeKey), handle }
+    : null
+}
+
 export function moveNativeChatComposerDestinations(from: string, to: string): void {
   const target = scopes.get(to) ?? new Set<Destination>()
   for (const entry of scopes.get(from) ?? []) {
+    entry.scopeKey = to
     target.add(entry)
   }
   scopes.delete(from)

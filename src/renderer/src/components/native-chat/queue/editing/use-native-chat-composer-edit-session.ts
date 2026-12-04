@@ -17,6 +17,7 @@ import { registerDictationComposerTarget } from '../../../dictation/dictation-in
 import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-send'
 import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
 import { registerNativeChatComposerDestination } from '../../composer/focus/native-chat-composer-destination'
+import { useNativeChatComposerWorkspaceId } from '../../composer/focus/use-native-chat-composer-workspace-id'
 import type { NativeChatComposerSendIntent } from '../../composer/submit/native-chat-composer-send-intent'
 import type {
   NativeChatComposerProps,
@@ -30,6 +31,7 @@ export function useNativeChatComposerEditSession({
   handle,
   ref,
   draftScopeKey,
+  terminalTabId,
   agent,
   structuredTransport,
   sendStructured,
@@ -46,6 +48,7 @@ export function useNativeChatComposerEditSession({
   /** The composer's own ref: its handle plus `submit`, which sends as Enter does. */
   ref: ForwardedRef<NativeChatComposerHandle>
   draftScopeKey: string
+  terminalTabId: string
   agent: AgentType
   structuredTransport: NativeChatStructuredComposerTransport | undefined
   sendStructured: (text: string) => void
@@ -73,12 +76,20 @@ export function useNativeChatComposerEditSession({
     [agent, sessionCommands, hostSetsGoals, hostSetsInteractionMode, opensMcpPanel]
   )
   const isEditing = editSession !== undefined
+  const workspaceId = useNativeChatComposerWorkspaceId(terminalTabId, structuredTransport)
   useLayoutEffect(() => {
     if (root.current && handle.current) {
-      return registerNativeChatComposerDestination(root.current, handle, !isEditing, draftScopeKey)
+      return registerNativeChatComposerDestination(
+        root.current,
+        handle,
+        !isEditing,
+        draftScopeKey,
+        workspaceId ?? undefined,
+        terminalTabId
+      )
     }
     return undefined
-  }, [isEditing, root, handle, draftScopeKey])
+  }, [isEditing, root, handle, draftScopeKey, workspaceId, terminalTabId])
 
   useLayoutEffect(() => {
     const element = root.current

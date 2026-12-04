@@ -32,6 +32,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
   paneTransports,
   paths,
   targetShell,
+  pathFormat = 'drop',
   operationTimeoutMs = TERMINAL_PASTE_OPERATION_TIMEOUT_MS
 }: {
   dropTarget: CapturedTerminalDropTarget
@@ -39,6 +40,8 @@ export async function writeTerminalDropPathsToCapturedTarget({
   paneTransports: Map<number, PtyTransport>
   paths: readonly string[]
   targetShell: TerminalTargetShell
+  /** Drops use image paste frames; typed path insertion is plain shell text. */
+  pathFormat?: 'drop' | 'text'
   operationTimeoutMs?: number
 }): Promise<TerminalDropPathWriteResult> {
   let sentAnyPath = false
@@ -63,12 +66,14 @@ export async function writeTerminalDropPathsToCapturedTarget({
     const needsSeparatorAfterImage =
       nextPath !== undefined && !(pathIsRawPasteImage && nextPathIsRawPasteImage)
     const payload =
-      imagePasteText !== null
-        ? separateImagePasteFromFollowingText(
-            wrapTerminalBracketedPasteText(imagePasteText),
-            needsSeparatorAfterImage
-          )
-        : `${shellEscapePath(path, targetShell)} `
+      pathFormat === 'text'
+        ? `${shellEscapePath(path, targetShell)} `
+        : imagePasteText !== null
+          ? separateImagePasteFromFollowingText(
+              wrapTerminalBracketedPasteText(imagePasteText),
+              needsSeparatorAfterImage
+            )
+          : `${shellEscapePath(path, targetShell)} `
     const writeResult = await runTerminalPasteOperationWithTimeout(
       (signal) => writeTerminalPastePtyInput(liveTransport, payload, 'driving', signal),
       operationTimeoutMs

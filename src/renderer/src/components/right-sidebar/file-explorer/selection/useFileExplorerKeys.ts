@@ -6,7 +6,6 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import { formatFileExplorerPathsForClipboard } from './file-explorer-selection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
   fileExplorerHasRedo,
@@ -23,6 +22,7 @@ import { translate } from '@/i18n/i18n'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
+import { tryHandleFileExplorerPathShortcut } from './file-explorer-path-shortcut'
 
 export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
   return (
@@ -43,6 +43,7 @@ export function useFileExplorerKeys(opts: {
   selectedNode: TreeNode | null
   activateNode: (node: TreeNode) => void
   moveSelection: (targetPath: string, mode: SelectionMode) => void
+  insertPaths: (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   startRename: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
@@ -82,6 +83,10 @@ export function useFileExplorerKeys(opts: {
   activateNodeRef.current = opts.activateNode
   const moveSelectionRef = useRef(opts.moveSelection)
   moveSelectionRef.current = opts.moveSelection
+  const insertPathsRef = useRef(opts.insertPaths)
+  useLayoutEffect(() => {
+    insertPathsRef.current = opts.insertPaths
+  }, [opts.insertPaths])
   const toggleDirRef = useRef(opts.toggleDir)
   toggleDirRef.current = opts.toggleDir
   const scrollToIndexRef = useRef(opts.scrollToIndex)
@@ -213,6 +218,22 @@ export function useFileExplorerKeys(opts: {
           return
         }
 
+        if (
+          tryHandleFileExplorerPathShortcut({
+            event: e,
+            platform,
+            keybindings,
+            rowProjection: rowProjectionRef.current,
+            selectedNode: selectedNodeRef.current,
+            selectedPaths: selectedPathsRef.current,
+            pathOwner: pathOwnerRef.current,
+            insertPaths: insertPathsRef.current,
+            findFocusedIndex
+          })
+        ) {
+          return
+        }
+
         if (e.key === ' ' && !e.shiftKey) {
           const focused = findFocusedIndex()
           const node =
@@ -248,51 +269,8 @@ export function useFileExplorerKeys(opts: {
               .getRowsByPaths(selectedPathsRef.current)
               .filter((selected) => !selected.outsideProject)
             requestDeleteAllRef.current(selectedNodes.length > 1 ? selectedNodes : [node])
-            return
           }
         }
-      }
-
-      if (!focusInExplorer()) {
-        return
-      }
-      const wantsCopyRelativePath = keybindingMatchesAction(
-        'fileExplorer.copyRelativePath',
-        e,
-        platform,
-        keybindings
-      )
-      const wantsCopyPath = keybindingMatchesAction(
-        'fileExplorer.copyPath',
-        e,
-        platform,
-        keybindings
-      )
-      if (!wantsCopyRelativePath && !wantsCopyPath) {
-        return
-      }
-
-      const focused = findFocusedIndex()
-      const node =
-        (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
-        selectedNodeRef.current
-      const selectedNodes = rowProjectionRef.current.getRowsByPaths(selectedPathsRef.current)
-      const fallbackNodes = selectedNodes.length > 0 ? selectedNodes : node ? [node] : []
-      if (fallbackNodes.length === 0) {
-        return
-      }
-      if (wantsCopyRelativePath) {
-        e.preventDefault()
-        window.api.ui.writeClipboardText(
-          formatFileExplorerPathsForClipboard(fallbackNodes, 'relative', pathOwnerRef.current)
-        )
-        return
-      }
-      if (wantsCopyPath) {
-        e.preventDefault()
-        window.api.ui.writeClipboardText(
-          formatFileExplorerPathsForClipboard(fallbackNodes, 'absolute', pathOwnerRef.current)
-        )
       }
     }
 

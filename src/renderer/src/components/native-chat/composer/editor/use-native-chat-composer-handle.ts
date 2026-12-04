@@ -7,6 +7,7 @@ import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
+import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
@@ -61,6 +62,25 @@ export function useNativeChatComposerHandle(
     [focusInput, attachmentScopeKey]
   )
 
+  const insertFileReferences = useCallback(
+    (paths: readonly string[]): boolean => {
+      const input = textareaRef.current
+      if (!input || input.disabled || isComposing() || paths.length === 0) {
+        return false
+      }
+      if (input.insertFileReferences) {
+        input.insertFileReferences([...paths])
+        input.focus()
+        return true
+      }
+      const caret = input.selectionStart ?? input.value.length
+      const before = input.value.slice(0, caret)
+      const leading = before && !/\s$/.test(before) ? ' ' : ''
+      return insertTypedText(`${leading}${paths.map(formatNativeChatFileReference).join(' ')} `)
+    },
+    [textareaRef, isComposing, insertTypedText]
+  )
+
   const insertPastedTextOrFile = useNativeChatPastedTextFile({
     scopeKey: args.attachmentScopeKey ?? '',
     // Without a draft scope there is no draft for a pending paste to settle in.
@@ -91,6 +111,7 @@ export function useNativeChatComposerHandle(
       focus,
       resend: args.resend,
       insertTypedText,
+      insertFileReferences,
       insertPastedText: insertPastedTextOrFile,
       acceptsText,
       appendText,
@@ -104,6 +125,7 @@ export function useNativeChatComposerHandle(
       focus,
       args.resend,
       insertTypedText,
+      insertFileReferences,
       insertPastedTextOrFile,
       acceptsText,
       appendText,
