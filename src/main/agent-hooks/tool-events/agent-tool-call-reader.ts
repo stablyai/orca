@@ -116,6 +116,26 @@ function readToolFields(
   }
 }
 
+function readHookToolEvent(source: AgentHookSource, name: unknown, hook: Record<string, unknown>) {
+  const eventName = normalizeHookEventName(
+    source === 'copilot' ? normalizeCopilotEventName(resolveCopilotEventName(name, hook)) : name
+  )
+  const phase = BEFORE_EVENTS.has(eventName)
+    ? 'before'
+    : AFTER_EVENTS.has(eventName)
+      ? 'after'
+      : null
+  return { eventName, phase } as const
+}
+
+export function hookToolEventPhase(
+  source: AgentHookSource,
+  name: unknown,
+  hook: Record<string, unknown>
+) {
+  return readHookToolEvent(source, name, hook).phase
+}
+
 /** The tool call an accepted hook post reports, across agents' field names; null otherwise. */
 export function readAgentToolCall(
   source: AgentHookSource,
@@ -133,16 +153,7 @@ export function readAgentToolCall(
     return null
   }
   // Status ingestion already resolved the event; Copilot may only imply it from the payload.
-  const eventName = normalizeHookEventName(
-    source === 'copilot'
-      ? normalizeCopilotEventName(resolveCopilotEventName(owner.hookEventName, hook))
-      : owner.hookEventName
-  )
-  const phase = BEFORE_EVENTS.has(eventName)
-    ? 'before'
-    : AFTER_EVENTS.has(eventName)
-      ? 'after'
-      : null
+  const { eventName, phase } = readHookToolEvent(source, owner.hookEventName, hook)
   const { tool, input, output } = readToolFields(source, eventName, hook)
   if (!phase || !tool) {
     return null

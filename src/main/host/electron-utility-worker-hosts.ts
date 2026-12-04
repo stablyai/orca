@@ -61,7 +61,8 @@ export function installElectronHookIngressHost(): void {
     ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
     undefined,
     undefined,
-    HOOK_INGRESS_RELAY_CREDIT_BYTES
+    HOOK_INGRESS_RELAY_CREDIT_BYTES,
+    ['--no-periodic-heap-samples']
   )
   setHookIngressSpawner((workerData) =>
     host.spawn({

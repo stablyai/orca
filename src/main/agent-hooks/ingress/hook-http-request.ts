@@ -25,6 +25,7 @@ export type HookHttpRequest = {
 export type HookHttpReply = {
   status: number
   json?: string
+  retry?: true
 }
 
 export type HookHttpResponse = {
@@ -61,8 +62,9 @@ export function createHookHttpServer(options: {
       slowloris = true
       req.destroy()
     })
-    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+    let pathname = '/'
     try {
+      pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
       const body = await readRequestBody(req)
       if (!options.isCurrent()) {
         await response.end({ status: 204 })
@@ -88,7 +90,7 @@ export function createHookHttpServer(options: {
 
 function asHookResponse(req: IncomingMessage, res: ServerResponse): HookHttpResponse {
   return {
-    end({ status, json }, confirm) {
+    end({ status, json, retry }, confirm) {
       if (res.writableEnded || res.destroyed) {
         return Promise.resolve(false)
       }
@@ -98,7 +100,14 @@ function asHookResponse(req: IncomingMessage, res: ServerResponse): HookHttpResp
             res.once('close', () => resolve(res.writableFinished))
           })
         : Promise.resolve(true)
-      res.writeHead(status, json === undefined ? undefined : { 'content-type': 'application/json' })
+      res.writeHead(
+        status,
+        retry
+          ? { 'retry-after': '1', connection: 'close' }
+          : json === undefined
+            ? undefined
+            : { 'content-type': 'application/json' }
+      )
       res.end(json)
       return delivery
     },

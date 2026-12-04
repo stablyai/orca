@@ -3,6 +3,8 @@ import type { HookHttpReply, HookHttpRequest } from './hook-http-request'
 
 export type HookIngressInput =
   | { type: 'shutdown' }
+  | { type: 'handled'; id: number }
+  | { type: 'diagnosticsReceived' }
   | { type: 'generation'; generation: number }
   | { type: 'timeout'; id: number; ms: number }
   | { type: 'reply'; id: number; reply: HookHttpReply; confirm: boolean }
@@ -10,7 +12,16 @@ export type HookIngressInput =
 export type HookIngressOutput =
   | { type: 'listening'; port: number }
   | { type: 'failed'; reason: string }
-  | { type: 'truncated'; source: AgentHookSource | null; bytesRead: number; contentLength: number }
+  | {
+      type: 'diagnostics'
+      droppedTools: number
+      truncated?: {
+        source: AgentHookSource | null
+        bytesRead: number
+        contentLength: number
+        count: number
+      }
+    }
   | { type: 'request'; id: number; request: HookHttpRequest }
   | { type: 'closed'; id: number; delivered: boolean }
 

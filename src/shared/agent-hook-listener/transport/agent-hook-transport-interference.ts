@@ -43,7 +43,11 @@ export type HookTransportInterferenceReport = {
 }
 
 export type HookTransportInterferenceTracker = {
-  record: (detail: { source: string | null; error: HookRequestTruncatedError }) => void
+  record: (detail: {
+    source: string | null
+    error: HookRequestTruncatedError
+    observations?: number
+  }) => void
   getCount: () => number
   reset: () => void
 }
@@ -56,8 +60,8 @@ export function createHookTransportInterferenceTracker(
   let count = 0
   let reported = false
   return {
-    record: ({ source, error }) => {
-      count += 1
+    record: ({ source, error, observations = 1 }) => {
+      count += observations
       if (reported || count < threshold) {
         return
       }
