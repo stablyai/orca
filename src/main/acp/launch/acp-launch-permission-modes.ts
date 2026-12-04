@@ -82,6 +82,91 @@ export function resolveAcpPermissionModeSpec(
   return { ...spec, permissionModeConfig: undefined }
 }
 
+/** Reconciles a version-gated permission selector against `initialize` and `configOptions`
+ *  when pre-launch version probing was inconclusive or skipped for a kept agent. */
+export function reconcileAcpHandshakePermissionMode(input: {
+  spec: AcpLaunchSpec
+  launchVersion: string | undefined
+  agentVersion: string | undefined
+  hasPermissionSelector: boolean
+  wanted: AgentChatPermissionChoice | undefined
+  kept: boolean
+  agentName: string
+}): AcpLaunchSpec {
+  const config = input.spec.permissionModeConfig
+  const minimumVersion = config?.minimumVersion
+  if (!minimumVersion) {
+    return input.spec
+  }
+  const knownVersion =
+    (input.launchVersion && isValidAppVersion(input.launchVersion) ? input.launchVersion : null) ??
+    (input.agentVersion && isValidAppVersion(input.agentVersion) ? input.agentVersion : null)
+  if (knownVersion !== null) {
+    if (hasReachedAppVersion(knownVersion, minimumVersion)) {
+      return input.spec
+    }
+    if (!input.kept && input.wanted === 'auto') {
+      throw AgentCliInstallationError.tooOld(input.spec.agent, {
+        version: knownVersion,
+        minimumVersion
+      })
+    }
+    return { ...input.spec, permissionModeConfig: undefined }
+  }
+  if (input.hasPermissionSelector) {
+    return input.spec
+  }
+  if (!input.kept && input.wanted === 'auto') {
+    throw new AgentSessionAcquisitionRefusal(
+      `${input.agentName} did not offer ${config.values.auto ?? 'auto'}`,
+      'autoPermissionUnavailable'
+    )
+  }
+  return { ...input.spec, permissionModeConfig: undefined }
+}
+
+/** Applies handshake permission reconciliation directly onto the live child and options state. */
+export function reconcileAcpHandshakePermissionChild(input: {
+  child: {
+    spec: AcpLaunchSpec
+    permissionModes: Readonly<Partial<Record<AgentChatPermissionMode, string>>> | undefined
+    permission: AgentChatPermissionChoice
+  }
+  options: {
+    hasPermissionConfigOption: () => boolean
+    applied: Map<string, string>
+  }
+  launchVersion: string | undefined
+  agentVersion: string | undefined
+  wanted: AgentChatPermissionChoice | undefined
+  kept: boolean
+  agentName: string
+}): void {
+  const reconciled = reconcileAcpHandshakePermissionMode({
+    spec: input.child.spec,
+    launchVersion: input.launchVersion,
+    agentVersion: input.agentVersion,
+    hasPermissionSelector: input.options.hasPermissionConfigOption(),
+    wanted: input.wanted,
+    kept: input.kept,
+    agentName: input.agentName
+  })
+  if (reconciled === input.child.spec) {
+    return
+  }
+  input.child.spec = reconciled
+  input.child.permissionModes = undefined
+  if (input.child.permission === 'auto') {
+    input.child.permission = 'ask'
+  }
+  if (input.child.permission !== 'own') {
+    input.options.applied.set(
+      'permissionMode',
+      input.child.permission === 'full-access' ? 'full-access' : 'ask'
+    )
+  }
+}
+
 /** Whether Orca answers the agent's permission requests itself under full access. */
 export function acpAnswersRequests(spec: Pick<AcpLaunchSpec, 'permissionModeConfig'>) {
   return !spec.permissionModeConfig || spec.permissionModeConfig.fullAccessAnswersRequests === true
