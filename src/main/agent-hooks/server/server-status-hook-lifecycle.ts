@@ -6,8 +6,7 @@ import {
 import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
 import { AgentHookServerRuntimeEnv } from './server-runtime-env'
 import { ClaudeAgentViewBridge } from '../../claude/agent-view/agent-view-bridge'
-import type { IncomingHttpHeaders } from 'node:http'
-import type { HookHttpResponse } from '../ingress/hook-http-request'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { EnrichedAgentHookEventPayload } from './server-types'
@@ -31,20 +30,16 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   /** Answers a hook post: a worker's PermissionRequest waits for its coordinator's or person's answer;
    *  plugins see only calls status accepted, so a fenced or reused pane's old agent is skipped. */
   protected async respondToHook(
-    response: HookHttpResponse,
-    headers: IncomingHttpHeaders,
+    req: IncomingMessage,
+    res: ServerResponse,
     source: AgentHookSource,
     body: unknown,
     accepted: AgentHookEventPayload | null
   ): Promise<void> {
-    if (
-      accepted &&
-      source === 'claude' &&
-      this.claudePermissionHooks.hold(response, headers, accepted)
-    ) {
+    if (accepted && source === 'claude' && this.claudePermissionHooks.hold(req, res, accepted)) {
       return
     }
-    await respondAfterAgentToolPluginHooks(response, source, body, headers, accepted)
+    await respondAfterAgentToolPluginHooks(res, source, body, req.headers, accepted)
   }
 
   /** Restored entries count only for panes whose hydrated status still shows a live Claude. The
@@ -146,7 +141,6 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     }
     this.claudeContinuations.requests.clear()
     this.statusHookGeneration += 1
-    this.server?.setStatusGeneration?.(this.statusHookGeneration)
     if (!enabled) {
       this.claudeAgentViews.release()
       this.flushStatusPersistSync()

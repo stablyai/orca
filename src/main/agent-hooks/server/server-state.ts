@@ -1,7 +1,7 @@
 import { AgentHookServerStateContract } from './server-state-contract'
 import { createCanonicalAgentStatusStore } from '../../native-chat/agent-session-wire/command-details/structured-command-detail-slots'
 
-import type { HookIngressServer } from '../ingress/hosted-hook-ingress'
+import type { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
 
 import {
@@ -238,7 +238,7 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     this.canonicalListingOrder.clear()
     this.canonicalSubjectsByPane.clear()
   }
-  protected server: HookIngressServer | null = null
+  protected server: ReturnType<typeof createServer> | null = null
   protected port = 0
   protected token = ''
   // Detect cross-talk between dev and packaged hook endpoints.

@@ -6,11 +6,6 @@ import {
   BACKGROUND_WORKER_RESUMED_CHANNEL,
   BACKGROUND_WORKER_RETRY_CHANNEL
 } from '../../shared/background-worker/background-worker-pause-channels'
-import {
-  HOOK_INGRESS_HOST_NAME,
-  HOOK_INGRESS_RELAY_CREDIT_BYTES
-} from '../agent-hooks/ingress/hook-ingress-protocol'
-import { setHookIngressSpawner } from '../agent-hooks/ingress/hosted-hook-ingress'
 import { UtilityWorkerHost } from '../utility-worker-host/utility-worker-host'
 import {
   currentWorkerEntryLayout,
@@ -53,27 +48,6 @@ const largeSendLog = (): { largeSendLog?: string } =>
   resolveObservabilityConsent().localFileEnabled
     ? { largeSendLog: join(getLogsDirectory(), 'worker-large-sends.ndjson') }
     : {}
-
-export function installElectronHookIngressHost(): void {
-  const host = new UtilityWorkerHost(
-    HOOK_INGRESS_HOST_NAME,
-    hostEntry,
-    ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
-    undefined,
-    undefined,
-    HOOK_INGRESS_RELAY_CREDIT_BYTES
-  )
-  setHookIngressSpawner((workerData) =>
-    host.spawn({
-      filename: resolveWorkerThreadEntryPath(
-        currentWorkerEntryLayout(__dirname),
-        'hook-ingress-worker-entry.js'
-      ),
-      name: 'orca-hook-ingress',
-      workerData
-    })
-  )
-}
 
 /** Chat reads can hold hundreds of MB; outside main's process they can't fill its V8 cage. */
 export function installElectronJournalReaderHost(): void {

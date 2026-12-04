@@ -1,5 +1,4 @@
-import type { IncomingHttpHeaders } from 'node:http'
-import type { HookHttpResponse } from '../ingress/hook-http-request'
+import type { IncomingHttpHeaders, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { PLUGIN_HOOK_SPECS } from '../../../shared/plugins/events/plugin-hook-payloads'
 import {
@@ -90,7 +89,7 @@ export async function answerAgentToolPluginHooks(
  * `owner` is the event status ingestion accepted; null (rejected or fenced) skips plugins.
  */
 export async function respondAfterAgentToolPluginHooks(
-  response: HookHttpResponse,
+  res: ServerResponse,
   source: AgentHookSource,
   body: unknown,
   headers: IncomingHttpHeaders,
@@ -98,15 +97,18 @@ export async function respondAfterAgentToolPluginHooks(
 ): Promise<void> {
   // The usual case: no plugin listens, so answer at once without reading the call.
   if (!owner || (!pluginHookWanted('agent.tool.before') && !pluginHookWanted('agent.tool.after'))) {
-    await response.end({ status: 204 })
+    res.writeHead(204)
+    res.end()
     return
   }
   // Why: the body is read, so the slowloris cap must not cut off a plugin still deciding.
-  response.setTimeout(0)
+  res.socket?.setTimeout(0)
   const answer = await answerAgentToolPluginHooks(source, body, headers, owner)
   if (answer) {
-    await response.end({ status: 200, json: answer })
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(answer)
     return
   }
-  await response.end({ status: 204 })
+  res.writeHead(204)
+  res.end()
 }

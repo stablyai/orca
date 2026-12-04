@@ -152,7 +152,7 @@ export function beginDesktopCoreShutdown(
   ).then(() => {})
   core.uninstallRepoMaintenanceIdleGate = null
   // Chat teardown reads background work afterward; clearing status loses subagent/command-only resume offers.
-  const hookIngressShutdown = agentHookServer.stop({ keepStatus: true })
+  agentHookServer.stop({ keepStatus: true })
   botToolRelay.close()
   const grokHookCleanup = cleanUpGrokHooksOnWindows()
   // Dispose relay timers and wsl.exe children explicitly rather than rely on pipe teardown.
@@ -253,7 +253,6 @@ export function beginDesktopCoreShutdown(
     ...browserClientHostJoins,
     { name: 'ssh', promise: sshShutdown },
     { name: 'plugin-hosts', promise: pluginHostShutdown },
-    { name: 'hook-ingress', promise: hookIngressShutdown },
     { name: 'skill-uploads', promise: skillUploadShutdown },
     { name: 'grok-hooks', promise: grokHookCleanup },
     { name: 'wsl-channels', promise: wslChannelCleanup },
