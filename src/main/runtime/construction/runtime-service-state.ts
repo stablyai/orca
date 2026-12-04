@@ -230,6 +230,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     foregroundShellProbe: (ptyId) => this.mailForegroundShellProbe(ptyId)
   })
 
+  protected readonly messageWaiters = new RuntimeMessageWaiters()
+
   protected readonly orchestrationMailboxPointerDelivery = new OrchestrationMailboxPointerDelivery({
     wakeSleepingRecipient: this.requestSleptMailboxWake.bind(this),
     mailboxOwner: this.orchestrationMailboxOwner,
@@ -238,7 +240,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getTerminal: (ptyId) => this.getOrchestrationMailboxTerminal(ptyId),
     isAgentSettledForDelivery: this.checkDeliverySettledAndArmRecheck.bind(this),
     isPtyAwaitingUserInput: (ptyId) => this.isPtyAwaitingUserInput(ptyId),
-    getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
+    waiters: this.messageWaiters,
     getCliCommand: (terminalHandle) =>
       this.getTerminalOrchestrationCliTarget(terminalHandle).cliCommand,
     resolveSubmitTarget: (ptyId) => this.resolveOrchestrationPointerSubmitTarget(ptyId),
@@ -298,8 +300,6 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters),
       repointScheduler: this.mailPointerRepointScheduler
     })
-
-  protected readonly messageWaiters = new RuntimeMessageWaiters()
 
   protected readonly workerTurnStopReportDeps: WorkerTurnStopReportDeps = {
     getDb: () => this._orchestrationDb,

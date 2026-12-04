@@ -32,6 +32,7 @@ function pointerEnterDelayMs(hostDelayMs: number | null): number {
 export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMessageWaiter> {
   private readonly state = new OrchestrationMailboxPointerState()
   private readonly coldParkedPtys = new Set<string>()
+  private readonly graceTimers = new Map<string, NodeJS.Timeout>()
   constructor(private readonly deps: PointerDeliveryDependencies<TWaiter>) {}
 
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
@@ -98,7 +99,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       return
     }
 
-    const waiters = this.deps.getMessageWaiters(mailboxHandle)
+    const waiters = this.deps.waiters.get(mailboxHandle)
     if (hasUnfilteredOrchestrationWaiter(waiters)) {
       return
     }
@@ -121,6 +122,11 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     }
     const newestSequence = unread.at(-1)?.sequence
     if (newestSequence === undefined) {
+      return
+    }
+    const graceMs = this.deps.waiters.unfilteredWaitGraceRemainingMs(mailboxHandle)
+    if (graceMs > 0) {
+      this.deferForWaiterGrace(mailboxHandle, options.reservedTypes, graceMs)
       return
     }
     if (!this.state.releaseSupersededWatermark(mailboxHandle, newestSequence, ptyId)) {
@@ -270,5 +276,23 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
         // Durable mail remains available to explicit check or a later idle edge.
       }
     })
+  }
+
+  /** A check loop re-arming its wait collects the mail itself; type the pointer only if it has not by then. */
+  private deferForWaiterGrace(
+    mailboxHandle: string,
+    reservedTypes: ReadonlySet<string> | undefined,
+    graceMs: number
+  ): void {
+    this.parkRedelivery(mailboxHandle, reservedTypes)
+    if (this.graceTimers.has(mailboxHandle)) {
+      return
+    }
+    const timer = setTimeout(() => {
+      this.graceTimers.delete(mailboxHandle)
+      this.redrive(mailboxHandle)
+    }, Math.ceil(graceMs))
+    timer.unref?.()
+    this.graceTimers.set(mailboxHandle, timer)
   }
 }

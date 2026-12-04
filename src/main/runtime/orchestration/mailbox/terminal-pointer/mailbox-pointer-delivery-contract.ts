@@ -34,7 +34,11 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
     reservedByMailbox?: DeferredReservedTypesByMailbox
   ) => boolean
   isPtyAwaitingUserInput: (ptyId: string) => boolean
-  getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
+  waiters: {
+    get: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
+    /** Ms left of the grace after the mailbox's last unfiltered wait ended. */
+    unfilteredWaitGraceRemainingMs: (mailboxHandle: string) => number
+  }
   getCliCommand: (terminalHandle: string) => OrchestrationCliCommand
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>

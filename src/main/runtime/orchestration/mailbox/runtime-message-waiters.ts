@@ -1,4 +1,5 @@
 import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
+import { ORCHESTRATION_POINTER_WAITER_GRACE_MS } from '../../../../shared/orchestration/mailbox/orchestration-pointer-waiter-grace'
 
 import type { MailboxDeliveryBatch } from '../db/messages/role-mailbox-delivery'
 
@@ -52,6 +53,22 @@ export class RuntimeMessageWaiters {
   private readonly waitersByHandle = new Map<string, Set<RuntimeMessageWaiter>>()
 
   private readonly waitEndedListeners = new Set<(handle: string) => void>()
+
+  private readonly unfilteredWaitEndedAt = new Map<string, number>()
+
+  /** Ms of grace left after a handle's last unfiltered wait ended, so a re-arming check keeps its mail. */
+  unfilteredWaitGraceRemainingMs(handle: string): number {
+    const endedAt = this.unfilteredWaitEndedAt.get(handle)
+    if (endedAt === undefined) {
+      return 0
+    }
+    const remaining = ORCHESTRATION_POINTER_WAITER_GRACE_MS - (performance.now() - endedAt)
+    if (remaining <= 0) {
+      this.unfilteredWaitEndedAt.delete(handle)
+      return 0
+    }
+    return Math.min(remaining, ORCHESTRATION_POINTER_WAITER_GRACE_MS)
+  }
 
   /** Hears a handle's last wait end with nothing delivered: it timed out or was cancelled. */
   onWaitEnded(listener: (handle: string) => void): void {
@@ -117,6 +134,9 @@ export class RuntimeMessageWaiters {
         this.waitersByHandle.set(handle, waiters)
       }
       waiters.add(waiter)
+      if (!waiter.typeFilter) {
+        this.unfilteredWaitEndedAt.delete(handle)
+      }
     })
   }
 
@@ -187,6 +207,9 @@ export class RuntimeMessageWaiters {
       return
     }
     waiters.delete(waiter)
+    if (!waiter.typeFilter && ![...waiters].some((other) => !other.typeFilter)) {
+      this.noteUnfilteredWaitEnded(waiter.handle)
+    }
     if (waiters.size === 0) {
       this.waitersByHandle.delete(waiter.handle)
       if (typeof result === 'string') {
@@ -196,5 +219,15 @@ export class RuntimeMessageWaiters {
         }
       }
     }
+  }
+
+  private noteUnfilteredWaitEnded(handle: string): void {
+    const now = performance.now()
+    for (const [other, endedAt] of this.unfilteredWaitEndedAt) {
+      if (now - endedAt >= ORCHESTRATION_POINTER_WAITER_GRACE_MS) {
+        this.unfilteredWaitEndedAt.delete(other)
+      }
+    }
+    this.unfilteredWaitEndedAt.set(handle, now)
   }
 }
