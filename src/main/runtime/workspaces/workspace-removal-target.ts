@@ -52,7 +52,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
 
   protected abstract notifyMobileSessionTabsRemoved(worktreeId: string): void
 
-  protected async resolveWorktreeRemovalTarget(
+  async resolveWorktreeRemovalTarget(
     worktreeSelector: string,
     requiredHostId?: ExecutionHostId
   ): Promise<RuntimeWorktreeRemovalTarget> {

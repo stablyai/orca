@@ -7,7 +7,10 @@ import {
   resolveClientAutomationWorkspaceProvenance
 } from '../../../../automations/ownership/workspace-provenance'
 import { getLocalWorktreeCatalogVersion } from '../../../../workspaces/catalog/local-worktree-scan-generation'
-import { getExplicitWorktreeIdSelector } from '../../../workspaces/catalog/runtime-worktree-selection'
+import {
+  getExplicitWorktreeIdSelector,
+  type RuntimeWorktreeRemovalTarget
+} from '../../../workspaces/catalog/runtime-worktree-selection'
 import { splitWorktreeId } from '../../../../../shared/worktree/id'
 import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
 import { createWorktreeWithStartupAgent } from '../../../../agent-launch/startup-agent-worktree-create'
@@ -242,10 +245,15 @@ export const WORKTREE_METHODS = [
       // Parse id: selectors for repo stamping; resolving again scans and rejects ids shared by hosts. Leave other selectors unstamped.
       const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
       const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
-      const remove = (selector = params.worktree, hostId = resolvedHostId) =>
+      const remove = (
+        selector = params.worktree,
+        hostId = resolvedHostId,
+        resolvedTarget?: RuntimeWorktreeRemovalTarget
+      ) =>
         queueWorkspaceDelete(runtime, selector, hostId, params, (removal) => {
           const options = {
             ...removal,
+            ...(resolvedTarget ? { resolvedTarget } : {}),
             waitForBackgroundRemoval:
               params.guardChildWorkers || waitsForWorktreeRemoval(context, params)
           }
@@ -263,7 +271,8 @@ export const WORKTREE_METHODS = [
             params.worktree,
             resolvedHostId,
             params.force === true,
-            (parent) => (parent ? remove(`id:${parent.id}`, parent.hostId ?? undefined) : remove())
+            (parent, target) =>
+              parent ? remove(`id:${parent.id}`, parent.hostId ?? undefined, target) : remove()
           )
         : await remove()
       return {

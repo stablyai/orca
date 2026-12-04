@@ -20,6 +20,7 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { pendingWorktreeRemovals as pending } from '../../../workspaces/removal/worktree-removal-table'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
+import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 
 export type WorkspaceRef = { id: string; hostId?: ExecutionHostId | null }
 type Host = ExecutionHostId | null | undefined
@@ -122,6 +123,10 @@ export const admitWorkspaceWorker = <T>(
     operation
   )
 
+// A host-pinned selector can spell the same checkout path differently from its catalog row.
+const scopeLockKey = (key: string) =>
+  isHostKey(key) ? hostKey(hostOf(key), worktreeIdentityKey(idOf(key))) : worktreeIdentityKey(key)
+
 /** Separate from PTY permits, which deletion and placement already take. */
 export async function withRevalidatedWorkerScope<T>(
   runtime: Owner,
@@ -134,8 +139,9 @@ export async function withRevalidatedWorkerScope<T>(
   locks.set(runtime, lock)
   const releases: (() => void)[] = []
   try {
-    for (const k of [...new Set(original)].sort()) {
-      releases.push(await lock.acquire(k, k === exclusive ? 'exclusive' : 'shared'))
+    const exclusiveKey = exclusive === undefined ? undefined : scopeLockKey(exclusive)
+    for (const key of [...new Set(original.map(scopeLockKey))].sort()) {
+      releases.push(await lock.acquire(key, key === exclusiveKey ? 'exclusive' : 'shared'))
     }
     if (original.join('\n') !== readScope().join('\n')) {
       throw new Error('The workspace moved while preparing this operation. Retry it.')

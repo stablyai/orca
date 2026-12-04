@@ -20,6 +20,11 @@ import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  getExplicitWorktreeIdSelector,
+  parseExactWorktreeIdSelector,
+  type RuntimeWorktreeRemovalTarget
+} from '../../../workspaces/catalog/runtime-worktree-selection'
 
 type RemovalParent = Pick<RuntimeWorktreeRecord, 'id' | 'hostId' | 'childWorktreeIds'>
 
@@ -28,7 +33,7 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
   selector: string,
   hostId: ExecutionHostId | undefined,
   force: boolean,
-  remove: (parent: RemovalParent | null) => Promise<T>
+  remove: (parent: RemovalParent | null, target?: RuntimeWorktreeRemovalTarget) => Promise<T>
 ) {
   const { runtime } = context
   const showParent = async (selector: string, hostId?: ExecutionHostId) => {
@@ -43,39 +48,60 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
   }
   // A unique folder can be forgotten even if its repositories do not share an execution host.
   const folderId = folderIdOfSelector(selector)
-  const initial = folderId ? null : await showParent(selector, hostId)
-  if (!folderId && !initial) {
+  const pinned =
+    hostId && getExplicitWorktreeIdSelector(selector)
+      ? parseExactWorktreeIdSelector(selector)
+      : null
+  const initial = folderId || pinned ? null : await showParent(selector, hostId)
+  if (!folderId && !pinned && !initial) {
     return remove(null)
   }
-  const id = initial?.id ?? selector
-  const parentKey = lifecycleWorkspaceKey(id, initial ? (initial.hostId ?? hostId) : undefined)
+  const pinnedInstanceId =
+    pinned && hostId
+      ? runtime.requireStore().peekWorktreeMetaForHost?.(pinned.id, hostId)?.instanceId
+      : undefined
+  const id = pinned?.id ?? initial?.id ?? selector
+  const parentKey = lifecycleWorkspaceKey(id, initial?.hostId ?? hostId)
   let release: (() => void) | undefined
   const prepare = async () => {
-    const current = initial && (await showParent(`id:${id}`, initial.hostId ?? hostId))
+    const target = pinned ? await runtime.resolveWorktreeRemovalTarget(selector, hostId) : undefined
+    const current =
+      target?.registered ?? (initial && (await showParent(`id:${id}`, initial.hostId ?? hostId)))
+    if (pinned && !current && !force) {
+      throw new Error('selector_not_found')
+    }
     if (
-      current &&
-      (current.instanceId !== initial?.instanceId || current.hostId !== initial?.hostId)
+      (pinnedInstanceId && target?.instanceId !== pinnedInstanceId) ||
+      (current &&
+        initial &&
+        (current.instanceId !== initial.instanceId || current.hostId !== initial.hostId))
     ) {
       throw new Error('The workspace changed while preparing to remove it.')
     }
     // Unclassified admissions also honor the marker while the reader awaits; clear before unlocking on refusal.
-    const unmark = markWorkspaceWorkerRemoval(runtime, parentKey)
     const parent = current ?? { id, hostId: initial?.hostId ?? hostId, childWorktreeIds: [] }
+    const currentKey = lifecycleWorkspaceKey(parent.id, parent.hostId ?? hostId)
+    const unmark = markWorkspaceWorkerRemoval(runtime, currentKey)
     try {
       if (!force) {
-        await refuseLiveChildren(context, parent, parentKey)
+        await refuseLiveChildren(context, parent, currentKey)
       }
     } catch (error) {
       unmark()
       throw error
     }
     release = unmark
-    return parent
+    return { parent, target, registered: Boolean(current ?? initial) }
   }
   try {
-    const parent = await withRevalidatedWorkerScope(runtime, () => [parentKey], prepare, parentKey)
-    const result = await remove(parent)
-    return initial && force && !result.removing && !result.replacementCheckoutAtPath
+    const { parent, target, registered } = await withRevalidatedWorkerScope(
+      runtime,
+      () => [parentKey],
+      prepare,
+      parentKey
+    )
+    const result = await remove(parent, target)
+    return registered && force && !result.removing && !result.replacementCheckoutAtPath
       ? { ...result, detachedChildWorktreeIds: parent.childWorktreeIds }
       : result
   } finally {

@@ -35,6 +35,10 @@ import { FOLDER_WORKSPACE_METHODS } from '../../../src/main/runtime/rpc/methods/
 import { dispatchTaskToWorker } from '../../../src/main/runtime/orchestration/coordinator/dispatch/coordinator-task-dispatch'
 import { admitTestWorker } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/workspace-worker-admission.test-fixture'
 import { createWorkerWorktree } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
+import {
+  lifecycleWorkspaceKey,
+  withRevalidatedWorkerScope
+} from '../../../src/main/runtime/workspaces/lifecycle/workspace-worker-lifecycle'
 
 installRealWorkerThreadChildProcesses()
 
@@ -248,35 +252,40 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
     expect(existsSync(parent.path)).toBe(true)
     legacyHost = false
 
-    const showWorktree = runtime.showManagedWorktree.bind(runtime)
-    let lateChild: ReturnType<typeof addWorktree> | undefined
-    const showForForce = vi
-      .spyOn(runtime, 'showManagedWorktree')
-      .mockImplementation(async (...args) => {
-        const row = await showWorktree(...args)
-        if (row.id === parent.id && !lateChild) {
-          lateChild = addWorktree('late-child', parent)
-          expect(row.childWorktreeIds).not.toContain(lateChild.id)
-          runtime.invalidateWorktreeScanCacheForRepo(repo.id)
-        }
-        return row
-      })
+    const initial = await runtime.showManagedWorktree(`id:${parent.id}`)
+    const parentKey = lifecycleWorkspaceKey(parent.id, 'local')
     const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
-    const forced = await rpc.dispatch({
-      id: 'force-after-snapshot',
-      authToken: 'test',
-      method: 'worktree.rm',
-      params: { worktree: `id:${parent.id}`, hostId: 'local', force: true, guardChildWorkers: true }
-    })
-    showForForce.mockRestore()
+    const { removal, lateChild } = await withRevalidatedWorkerScope(
+      runtime,
+      () => [parentKey],
+      async () => {
+        const removal = rpc.dispatch({
+          id: 'force-after-snapshot',
+          authToken: 'test',
+          method: 'worktree.rm',
+          params: {
+            worktree: `id:${parent.id}`,
+            hostId: 'local',
+            force: true,
+            guardChildWorkers: true
+          }
+        })
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        const lateChild = addWorktree('late-child', parent)
+        runtime.invalidateWorktreeScanCacheForRepo(repo.id)
+        return { removal, lateChild }
+      }
+    )
+    const forced = await removal
+    expect(initial.childWorktreeIds).not.toContain(lateChild.id)
     expect(forced).toMatchObject({
       ok: true,
       result: {
         removed: true,
-        detachedChildWorktreeIds: expect.arrayContaining([liveChild.id, lateChild?.id])
+        detachedChildWorktreeIds: expect.arrayContaining([liveChild.id, lateChild.id])
       }
     })
-    expect(lateChild && existsSync(lateChild.path)).toBe(true)
+    expect(existsSync(lateChild.path)).toBe(true)
     expect(existsSync(parent.path)).toBe(false)
     expect(existsSync(liveChild.path)).toBe(true)
     expect((await runtime.showManagedWorktree(`id:${liveChild.id}`)).parentWorktreeId).toBeNull()
@@ -293,11 +302,16 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
       maxDepth: 1
     })
     const show = vi.spyOn(runtime, 'showManagedWorktree').mockResolvedValue(sshParent)
+    const resolveTarget = vi.spyOn(runtime, 'resolveWorktreeRemovalTarget').mockResolvedValue({
+      ...sshParent,
+      registered: sshParent
+    })
     await expect(remove(settledParent.id)).rejects.toMatchObject({
       code: 'invalid_argument',
       message: expect.stringContaining(settledChild.id)
     })
     show.mockRestore()
+    resolveTarget.mockRestore()
     db.failWorkerStart(starting.dispatch.id, 'agent_readiness', 'Fixture finished the start')
 
     const injectedPane = makePaneKey('injected-tab', '22222222-2222-4222-8222-222222222222')
@@ -456,6 +470,10 @@ it.each(['local', 'ssh:fixture'] as const)(
       const parent = { ...(await runtime.showManagedWorktree(`id:${id}`)), hostId }
       const readEntered = Promise.withResolvers<void>()
       vi.spyOn(runtime, 'showManagedWorktree').mockResolvedValue(parent)
+      vi.spyOn(runtime, 'resolveWorktreeRemovalTarget').mockResolvedValue({
+        ...parent,
+        registered: parent
+      })
       vi.spyOn(runtime, 'readLiveWorkerWorktrees').mockImplementation(async () => {
         readEntered.resolve()
         await proceed.promise
@@ -748,6 +766,10 @@ it('isolates same-ID local and SSH twins and fences reparenting before worktree_
     // Holding SSH W's removal lock/marker must not block admissions or dispatches into local W.
     const sshTwinRow = { ...twinRecord, hostId: 'ssh:fixture' as const, instanceId: 'twin-ssh' }
     const showSpy = vi.spyOn(runtime, 'showManagedWorktree').mockResolvedValue(sshTwinRow)
+    const resolveSpy = vi.spyOn(runtime, 'resolveWorktreeRemovalTarget').mockResolvedValue({
+      ...sshTwinRow,
+      registered: sshTwinRow
+    })
     vi.spyOn(runtime, 'readLiveWorkerWorktrees').mockImplementationOnce(async () => {
       sshReadEntered.resolve()
       await releaseSshRead.promise
@@ -768,6 +790,7 @@ it('isolates same-ID local and SSH twins and fences reparenting before worktree_
     releaseSshRead.resolve()
     await sshRemoval
     showSpy.mockRestore()
+    resolveSpy.mockRestore()
 
     // Reparenting a newly published new-top-level checkout before worktree_created is caught via onWorkspaceCreated.
     const pendingFolder = store.createFolderWorkspace({ projectGroupId: group.id, folderPath })
