@@ -6,6 +6,7 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow } from '../db/orchestration-records'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../db/row-column-lists'
 import {
+  hasEligibleReplacement,
   isRecentPresentationDispatch,
   type PresentationDispatchCandidate
 } from '../db/dispatch-context/presentation-completion-source'
@@ -202,21 +203,26 @@ export class PresentationDispatchIndex {
       }
     }
     return [...selected].flatMap(([key, row]) => {
+      const expected = row.presentation_order
       const latest =
         active(row) && !row.assignee_handle
           ? this.newest(`session:${row.assignee_orca_session_id}`)
-          : this.read(row.id, `session-latest:${active(row)}:${key}`, [key], () =>
+          : this.read(row.id, `session-latest:${active(row)}:${key}:${expected}`, [key], () =>
               this.db.db
                 .prepare(
-                  `SELECT rowid AS n FROM dispatch_contexts WHERE ${row.assignee_handle ? 'assignee_handle' : 'assignee_orca_session_id'} = ? ${active(row) ? "AND status IN ('pending', 'dispatched')" : ''} ORDER BY rowid DESC LIMIT 1`
+                  `SELECT rowid AS n, CASE WHEN rowid > ? AND status NOT IN ('pending', 'dispatched')
+                      THEN json_array(assignee_orca_session_id, completed_at) END AS completion
+                    FROM dispatch_contexts WHERE ${row.assignee_handle ? 'assignee_handle' : 'assignee_orca_session_id'} = ?
+                    ${active(row) ? "AND status IN ('pending', 'dispatched')" : ''} ORDER BY rowid DESC LIMIT 1`
                 )
-                .get(row.assignee_handle || row.assignee_orca_session_id)
+                .get(expected, row.assignee_handle || row.assignee_orca_session_id)
             )
       const order =
         latest && ('presentation_order' in latest ? latest.presentation_order : latest.n)
-      return order === row.presentation_order &&
+      const replacement = latest && 'completion' in latest ? latest.completion : null
+      return (order === expected || hasEligibleReplacement(replacement, now, sessions)) &&
         (active(row) || isRecentPresentationDispatch(row, now))
-        ? [{ dispatch: row, order: row.presentation_order }]
+        ? [{ dispatch: row, order: expected }]
         : []
     })
   }

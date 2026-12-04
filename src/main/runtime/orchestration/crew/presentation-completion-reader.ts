@@ -1,5 +1,5 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
-import type { PresentationDispatchCandidate } from '../db/dispatch-context/presentation-completion-source'
+import type { CompletionBatch } from '../db/dispatch-context/presentation-completion-source'
 import { readFilePresentationCompletions } from '../db/reader-worker/presentation-completion-read'
 import { readProjectionDebt } from './orchestration-projection-debt'
 import type { PresentationDispatchIndex } from './presentation-dispatch-index'
@@ -11,10 +11,7 @@ const COMPLETION_QUEUE_DEADLINE_MS = 12_000
 
 type CompletionRead = { version: unknown; zone: string; sequence: number }
 type PendingRead = CompletionRead & { keys: Set<string>; replayOverflow: boolean; capacity: number }
-type CompletionSnapshot = PendingRead & {
-  rows: PresentationDispatchCandidate[]
-  fingerprint: string
-}
+type CompletionSnapshot = PendingRead & CompletionBatch
 
 export function completionTimeZone(): string {
   return `${process.env.TZ ?? ''}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`
@@ -63,13 +60,7 @@ export class PresentationCompletionReader {
     this.observeTime(now)
     const version = this.db.db.pragma('data_version', { simple: true })
     const zone = completionTimeZone()
-    const published = this.ready ?? this.lastCompleted
-    if (
-      !published ||
-      published.version !== version ||
-      published.zone !== zone ||
-      published.sequence !== this.sequence
-    ) {
+    if (!this.matchesRead(this.ready ?? this.lastCompleted, version, zone)) {
       this.completionDirty = true
       this.scheduleCompletionRead()
     }
@@ -77,6 +68,10 @@ export class PresentationCompletionReader {
     return ready?.sequence === this.sequence && ready.zone === zone && !ready.replayOverflow
       ? ready
       : undefined
+  }
+
+  private matchesRead(read: CompletionRead | undefined, version: unknown, zone: string): boolean {
+    return read?.sequence === this.sequence && read.version === version && read.zone === zone
   }
 
   takeSnapshot(
@@ -115,13 +110,9 @@ export class PresentationCompletionReader {
     rebuild: boolean,
     ready: CompletionSnapshot | undefined
   ): void {
-    const completed = this.lastCompleted
     this.completionDirty =
       (!ready && (this.completionDirty || cold)) ||
-      !completed ||
-      completed.version !== version ||
-      completed.zone !== zone ||
-      completed.sequence !== this.sequence ||
+      !this.matchesRead(this.lastCompleted, version, zone) ||
       rebuild ||
       Boolean(ready?.replayOverflow)
     if (this.completionDirty) {
@@ -258,11 +249,7 @@ export class PresentationCompletionReader {
       this.scheduleCompletionRead(true)
     } else {
       this.stopWatchingWrites ??= this.db.crewChanges.subscribeWithIdle(
-        (facets) => {
-          if (facets.has('assignments') || facets.has('topology')) {
-            this.scheduleCompletionRead(true)
-          }
-        },
+        () => this.scheduleCompletionRead(true),
         () => true
       )
     }

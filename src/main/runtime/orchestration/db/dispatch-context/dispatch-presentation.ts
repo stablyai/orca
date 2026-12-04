@@ -1,7 +1,10 @@
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { orchestrationProjectionFacts } from '../../crew/orchestration-projection-facts'
-import { isRecentPresentationDispatch } from './presentation-completion-source'
+import {
+  hasEligibleReplacement,
+  isRecentPresentationDispatch
+} from './presentation-completion-source'
 
 export { isRecentPresentationDispatch }
 
@@ -103,23 +106,4 @@ export function listSessionDispatchesForPresentation(
     result.push({ dispatch, order: presentation_order })
   }
   return result
-}
-
-function hasEligibleReplacement(
-  value: unknown,
-  now: number,
-  sessions?: readonly string[]
-): boolean {
-  if (typeof value !== 'string') {
-    return false
-  }
-  const latest: unknown = JSON.parse(value)
-  return (
-    Array.isArray(latest) &&
-    typeof latest[0] === 'string' &&
-    latest[0] !== '' &&
-    (!sessions || sessions.includes(latest[0])) &&
-    typeof latest[1] === 'string' &&
-    isRecentPresentationDispatch({ status: 'completed', completed_at: latest[1] }, now)
-  )
 }

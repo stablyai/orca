@@ -17,6 +17,7 @@ import {
   handleOrchestrationRead
 } from '../db/reader-worker/orchestration-reader-entry'
 import type { OrchestrationReaderRequest } from '../db/reader-worker/orchestration-reader-protocol'
+import { orchestrationProjectionFacts } from './orchestration-projection-facts'
 import { subscribeWorkerApprovals } from './worker-approval-stream'
 
 let directory: string
@@ -540,11 +541,19 @@ it('keeps the last completion until its newer eligible replacement is available'
       FROM dispatch_contexts WHERE id = 'seed'`)
     insert.run('replacement', new Date(now).toISOString())
     expect(read()).toEqual(['seed'])
+    expect(
+      orchestrationProjectionFacts(db, now)
+        ?.view.listSessionDispatchesForPresentation(now)
+        .map(({ dispatch }) => dispatch.id)
+    ).toEqual(['seed'])
     workers[0].capture()()
     await vi.advanceTimersByTimeAsync(0)
     expect(read()).toEqual(['replacement'])
     insert.run('expired', new Date(now - AGENT_STATUS_STALE_AFTER_MS - 1).toISOString())
     expect(read()).toEqual([])
+    expect(
+      orchestrationProjectionFacts(db, now)?.view.listSessionDispatchesForPresentation(now)
+    ).toEqual([])
   } finally {
     writer.close()
   }

@@ -35,6 +35,26 @@ export function readActivePresentationDispatches({
 }
 
 export type CompletionTime = { order: number; stamp: string }
+
+export function hasEligibleReplacement(
+  value: unknown,
+  now: number,
+  sessions?: readonly string[]
+): boolean {
+  if (typeof value !== 'string') {
+    return false
+  }
+  const latest: unknown = JSON.parse(value)
+  return (
+    Array.isArray(latest) &&
+    typeof latest[0] === 'string' &&
+    latest[0] !== '' &&
+    (!sessions || sessions.includes(latest[0])) &&
+    typeof latest[1] === 'string' &&
+    isRecentPresentationDispatch({ status: 'completed', completed_at: latest[1] }, now)
+  )
+}
+
 export type CompletionBatch = { rows: PresentationDispatchCandidate[]; fingerprint: string }
 export type CompletionRows = CompletionBatch & { localTimes: CompletionTime[] }
 
