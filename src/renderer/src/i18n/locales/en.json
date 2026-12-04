@@ -23922,7 +23922,10 @@
         "skip": "Stop speaking",
         "unmute": "Unmute",
         "mute": "Mute",
-        "end": "End"
+        "end": "End",
+        "dictationOff": "Voice calls need dictation. Turn it on in Settings > Voice.",
+        "noModel": "Voice calls need a speech model. Choose one in Settings > Voice.",
+        "chatNotReady": "A voice call can start once this chat can take messages."
       }
     },
     "tab": {
