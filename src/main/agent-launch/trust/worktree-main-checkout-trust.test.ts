@@ -18,6 +18,7 @@ import { inheritMainCheckoutTrustForCreatedWorktree } from './worktree-main-chec
 /** Each points an agent's trust store away from the home this test builds. */
 const ISOLATED_ENV = [
   'HOME',
+  'USERPROFILE',
   'CLAUDE_CONFIG_DIR',
   'CLAUDE_CODE_CUSTOM_OAUTH_URL',
   'QWEN_CONFIG_DIR',
@@ -46,6 +47,7 @@ beforeEach(() => {
     delete process.env[name]
   }
   process.env.HOME = home
+  process.env.USERPROFILE = home
   silencedConsole = (['info', 'warn'] as const).map((level) =>
     vi.spyOn(console, level).mockImplementation(() => {})
   )

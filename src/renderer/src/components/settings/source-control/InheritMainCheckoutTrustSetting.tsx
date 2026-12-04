@@ -30,7 +30,7 @@ export function InheritMainCheckoutTrustSetting({
   const t = useTranslate()
   const title = getInheritMainCheckoutTrustTitle(t)
   const hostLabel = useSettingsHostLabel(hostScope.target)
-  const { setting, update } = useHostSetting({
+  const { setting, update, readOnly } = useHostSetting({
     owner: hostScope.target,
     settingKey: 'inheritMainCheckoutTrustOnWorktreeCreate',
     localSettings: settings,
@@ -48,7 +48,7 @@ export function InheritMainCheckoutTrustSetting({
       <div className="space-y-0.5">
         <Label>{title}</Label>
         <p className="text-xs text-muted-foreground">
-          {setting.state === 'unsupported'
+          {setting.state === 'unsupported' || readOnly
             ? getHostSettingUnsupportedNote(hostLabel, t)
             : getInheritMainCheckoutTrustDescription(t)}
         </p>
@@ -56,7 +56,7 @@ export function InheritMainCheckoutTrustSetting({
       <Switch
         aria-label={title}
         checked={setting.state === 'ready' && setting.value}
-        disabled={setting.state !== 'ready' || !hostScope.available}
+        disabled={setting.state !== 'ready' || readOnly || !hostScope.available}
         onCheckedChange={(checked) => void update(checked)}
       />
     </SearchableSetting>
