@@ -23,6 +23,9 @@ describe('internal addresses with paths or query params', () => {
     expect(normalizeBrowserNavigationUrl('why?', 'google')).toBe(
       'https://www.google.com/search?q=why%3F'
     )
+    expect(normalizeBrowserNavigationUrl('c#', 'google')).toBe(
+      'https://www.google.com/search?q=c%23'
+    )
   })
 
   it('keeps numeric fractions as search queries instead of IPv4 single-label hosts', () => {
