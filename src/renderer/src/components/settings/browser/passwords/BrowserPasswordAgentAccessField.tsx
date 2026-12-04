@@ -29,7 +29,8 @@ export function savedBrowserPasswordAgentAccess(
 /**
  * Who may use this login when an agent signs a tab in. Only bots can be allowed: Orca checks which
  * bot asks by the token it gave that bot's run. Bots are listed by id, so a renamed bot stays
- * allowed; a deleted one shows as such until it is unticked, and can no longer sign in.
+ * allowed; a deleted one shows as such until it is unticked, and can no longer sign in. With bots
+ * turned off Orca reads no bots, so an allowed one shows by its id, not as deleted.
  */
 export function BrowserPasswordAgentAccessField({
   value,
@@ -39,9 +40,11 @@ export function BrowserPasswordAgentAccessField({
   onChange: (next: BrowserPasswordAgentAccess) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const bots = useBots(useBotsEnabled())
+  const botsEnabled = useBotsEnabled()
+  const bots = useBots(botsEnabled)
   const allowed = allowedIds(value)
-  const gone = allowed.filter((id) => !bots.some((bot) => bot.id === id))
+  const gone = botsEnabled ? allowed.filter((id) => !bots.some((bot) => bot.id === id)) : []
+  const unread = botsEnabled ? [] : allowed
   const toggle = (botId: string, on: boolean): void =>
     onChange(allowing(on ? [...allowed, botId] : allowed.filter((id) => id !== botId)))
 
@@ -77,7 +80,14 @@ export function BrowserPasswordAgentAccessField({
       </RadioGroup>
       {value.mode === 'allow' ? (
         <div className="ml-6 space-y-1.5">
-          {bots.length === 0 && gone.length === 0 ? (
+          {!botsEnabled ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'settings.browser.passwords.agent.botsOff',
+                'Bots are turned off, so Orca cannot list them here.'
+              )}
+            </p>
+          ) : bots.length === 0 && gone.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               {t('settings.browser.passwords.agent.noBots', 'You have no bots yet.')}
             </p>
@@ -97,14 +107,22 @@ export function BrowserPasswordAgentAccessField({
               {t('settings.browser.passwords.agent.deletedBot', 'Deleted bot')}
             </label>
           ))}
+          {unread.map((botId) => (
+            <label key={botId} className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Checkbox checked onCheckedChange={() => toggle(botId, false)} />
+              {t('settings.browser.passwords.agent.botById', 'Bot {{id}}', { id: botId })}
+            </label>
+          ))}
         </div>
       ) : null}
-      <p className="text-2xs text-muted-foreground">
-        {t(
-          'settings.browser.passwords.agent.hint',
-          'Only bots can be allowed, because Orca can check which bot is asking. Other agents are always asked.'
-        )}
-      </p>
+      {value.mode === 'never' ? null : (
+        <p className="text-2xs text-muted-foreground">
+          {t(
+            'settings.browser.passwords.agent.hint',
+            'Only bots can be allowed, because Orca can check which bot is asking. Other agents are always asked.'
+          )}
+        </p>
+      )}
     </div>
   )
 }

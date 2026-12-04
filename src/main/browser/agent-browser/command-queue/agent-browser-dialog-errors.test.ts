@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { quoteDialogMessage } from './agent-browser-dialog-errors'
 import {
-  forgetBrowserPasswordAgentFilledValues,
-  rememberBrowserPasswordAgentFilledValue
+  rememberBrowserPasswordAgentFilledValue,
+  resetBrowserPasswordAgentFilledValuesForTests
 } from '../../../browser-passwords/browser-password-agent-filled-values'
 
 vi.mock('../../guest-lifecycle/prompts/browser-javascript-dialogs', () => ({
@@ -13,10 +13,10 @@ vi.mock('../../guest-lifecycle/prompts/browser-javascript-dialogs', () => ({
 const PASSWORD = 'e2e-Rv7qx-zqpyr-5531-kite'
 
 describe('quoteDialogMessage', () => {
-  afterEach(() => forgetBrowserPasswordAgentFilledValues(3))
+  afterEach(() => resetBrowserPasswordAgentFilledValuesForTests())
 
   it('scrubs a filled password before the 500-character cut', () => {
-    rememberBrowserPasswordAgentFilledValue(3, PASSWORD)
+    rememberBrowserPasswordAgentFilledValue(PASSWORD)
     // The value straddles the cut, so a scrub after it would miss the part left.
     const message = `${'m'.repeat(490)}${PASSWORD}`
     const quoted = quoteDialogMessage({ type: 'alert', message, defaultPromptText: '' })

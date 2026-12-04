@@ -77,6 +77,7 @@ export class RuntimeBrowserScreencastController {
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
+      agent?: boolean
     }
   ): Promise<void> {
     if (!options.sendBinary) {
@@ -195,7 +196,8 @@ export class RuntimeBrowserScreencastController {
         sendBinary: sendBinaryAfterReady,
         registerBinaryMessageHandler: options.registerBinaryMessageHandler,
         emit: options.emit,
-        pairedDeviceId: options.pairedDeviceId
+        pairedDeviceId: options.pairedDeviceId,
+        agent: options.agent
       })
       if (cancelledBeforeStart || !isCurrentOwner() || options.signal?.aborted) {
         end(false)

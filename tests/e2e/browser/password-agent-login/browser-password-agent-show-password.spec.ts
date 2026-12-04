@@ -10,6 +10,7 @@ import { waitForActiveWorktree, waitForSessionReady } from '../../desktop/render
 import {
   APPROVAL_ENV,
   REVEAL_PASSWORD,
+  type CliRun,
   countRevealed,
   createAgentCli,
   filesUnder,
@@ -59,6 +60,12 @@ test('a page that shows or copies a vault-filled password still keeps it out of 
   const site = await startLoginSite(REVEAL_PASSWORD)
   const { cli, resultOf, errorCodeOf, openTab, refOf, transcript, userDataDir, appHome, cliHome } =
     await createAgentCli(electronApp, seededRepoPath)
+  /** A command the agent may still run: it must succeed, so its output is a real read. */
+  const allowed = async (args: string[]): Promise<CliRun> => {
+    const run = await cli(args)
+    expect(run.code, `orca ${args.join(' ')}\n${run.stdout}\n${run.stderr}`).toBe(0)
+    return run
+  }
 
   try {
     await seedVaultLogin(orcaPage, site.origin, REVEAL_PASSWORD)
@@ -113,7 +120,7 @@ test('a page that shows or copies a vault-filled password still keeps it out of 
     const alerted = await cli(['click', '--page', page, '--element', alertRef, '--json'])
     expect(countRevealed(`${alerted.stdout}${alerted.stderr}`)).toBe(0)
     expect(`${alerted.stdout}${alerted.stderr}`).toContain(REDACTED)
-    await cli(['dialog', 'dismiss', '--page', page, '--json'])
+    await allowed(['dialog', 'dismiss', '--page', page, '--json'])
 
     // 4. Pixels and documents of the page are refused while it may show the value.
     for (const command of ['screenshot', 'full-screenshot', 'pdf']) {
@@ -124,8 +131,14 @@ test('a page that shows or copies a vault-filled password still keeps it out of 
     // 5. The agent signs in; on the new document screenshots work again, and replies about the
     // old one (the posted form in the network list) still carry no value.
     const submitRef = await refOf(page, 'button', 'Sign in')
-    await cli(['click', '--page', page, '--element', submitRef, '--json'])
-    await cli(['wait', '--page', page, '--text', 'Welcome', '--json'])
+    await allowed(['click', '--page', page, '--element', submitRef, '--json'])
+    // Retried while Orca checks that the new document is not the filled one.
+    await expect
+      .poll(async () => {
+        const run = await cli(['wait', '--page', page, '--text', 'Welcome', '--json'])
+        return `${run.code} ${errorCodeOf(run)}`
+      })
+      .toBe('0 ')
     expect(site.posts()).toBe(1)
     await expect
       .poll(async () => {
@@ -133,8 +146,8 @@ test('a page that shows or copies a vault-filled password still keeps it out of 
         return `${run.code} ${errorCodeOf(run)}`
       })
       .toBe('0 ')
-    await cli(['network', '--page', page, '--json'])
-    await cli(['console', '--page', page, '--json'])
+    await allowed(['network', '--page', page, '--json'])
+    await allowed(['console', '--page', page, '--json'])
 
     // 6. Nothing an agent read carries the value, nor the app's logs.
     const agentVisible = transcript.join('\n')

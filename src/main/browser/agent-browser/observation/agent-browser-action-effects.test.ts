@@ -5,8 +5,8 @@ import { runWithActionEffects, type ActionEffectsHost } from './agent-browser-ac
 import type { BrowserPageEvent } from '../../guest-lifecycle/page-activity/browser-page-events'
 import { readBrowserActionEffects } from '../../../../shared/browser/automation/browser-action-effects'
 import {
-  forgetBrowserPasswordAgentFilledValues,
-  rememberBrowserPasswordAgentFilledValue
+  rememberBrowserPasswordAgentFilledValue,
+  resetBrowserPasswordAgentFilledValuesForTests
 } from '../../../browser-passwords/browser-password-agent-filled-values'
 
 vi.mock('../../routing/input-ownership/remote-cli-page-admission', () => ({
@@ -79,7 +79,7 @@ describe('runWithActionEffects', () => {
   it('scrubs a filled password before clipping could cut it into an unmatched part', async () => {
     // Made up for this test only.
     const password = 'e2e-Rv7qx-zqpyr-5531-kite'
-    rememberBrowserPasswordAgentFilledValue(7, password)
+    rememberBrowserPasswordAgentFilledValue(password)
     try {
       const guest = fakeGuest()
       const { host } = fakeHost(guest, [UNCHANGED, UNCHANGED])
@@ -96,7 +96,7 @@ describe('runWithActionEffects', () => {
         title: `${'t'.repeat(290)}[redacted]`
       })
     } finally {
-      forgetBrowserPasswordAgentFilledValues(7)
+      resetBrowserPasswordAgentFilledValuesForTests()
     }
   })
 })

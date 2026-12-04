@@ -10,7 +10,7 @@
  */
 import type { ApiKeyAttach, ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
 import { isReservedApiKeyHeader } from '../../shared/api-keys/api-key-validation'
-import { scrubApiKeyText } from '../../shared/api-keys/api-key-scrub'
+import { apiKeyEchoForms, scrubApiKeyText } from '../../shared/api-keys/api-key-scrub'
 
 export const API_KEY_HTTP_MAX_HEADERS = 64
 const SHOWN_TARGET_MAX = 300
@@ -103,7 +103,8 @@ export function checkCallerHeaders(
     const colon = line.indexOf(':')
     const name = colon > 0 ? line.slice(0, colon).trim() : ''
     const value = colon > 0 ? line.slice(colon + 1).trim() : ''
-    if (!HEADER_NAME.test(name) || /[\r\n\0]/.test(value)) {
+    // fetch takes only byte-string values, so a character past U+00FF would fail after approval.
+    if (!HEADER_NAME.test(name) || /[\r\n\0\u0100-\uffff]/.test(value)) {
       return {
         ok: false,
         status: 'invalid_request',
@@ -159,16 +160,24 @@ export function attachApiKey(
   }
 }
 
-/** Response headers as the caller gets them: lowercase names, values scrubbed. */
+/**
+ * Response headers as the caller gets them: lowercase names, values scrubbed. A header whose name
+ * holds a copy of the key is left out; names arrive lowercased, so they are matched in any case. The
+ * map has no prototype, so a header named `constructor` or `__proto__` is kept as the server sent it.
+ */
 export function scrubbedResponseHeaders(
   headers: Iterable<[string, string]>,
   values: readonly string[]
 ): Record<string, string> {
-  const out: Record<string, string> = {}
+  const forms = apiKeyEchoForms(values).map((form) => form.toLowerCase())
+  const out: Record<string, string> = Object.create(null)
   for (const [name, value] of headers) {
     const key = name.toLowerCase()
+    if (forms.some((form) => key.includes(form))) {
+      continue
+    }
     const clean = scrubApiKeyText(value, values)
-    out[key] = out[key] === undefined ? clean : `${out[key]}, ${clean}`
+    out[key] = Object.hasOwn(out, key) ? `${out[key]}, ${clean}` : clean
   }
   return out
 }
@@ -180,7 +189,8 @@ export function encodeResponseBody(bytes: Buffer): {
 } {
   try {
     return {
-      body: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+      // A leading byte order mark is part of the body the server sent, so it stays.
+      body: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
       bodyEncoding: 'utf8'
     }
   } catch {

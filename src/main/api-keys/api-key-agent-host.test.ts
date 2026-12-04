@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { untranslated } from '../agent-secrets/agent-secret-caller'
 import type { ApiKeyAgentDeps } from './api-key-agent'
 import { loadApiKeyAgentDeps, setApiKeyAgentDepsLoader } from './api-key-agent-host'
 
@@ -19,6 +20,7 @@ describe('loadApiKeyAgentDeps', () => {
       },
       audit: { append: async () => true },
       decide: async () => ({ allowed: false, reason: 'declined' }),
+      translate: untranslated,
       fetch: globalThis.fetch,
       now: () => 0,
       allowLoopbackHttp: false,

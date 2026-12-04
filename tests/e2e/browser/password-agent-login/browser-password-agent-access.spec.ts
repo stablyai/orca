@@ -53,10 +53,13 @@ test('agent access per saved login: allow-listed bots, ask, never, and the seale
     }
   })
   const site = await startLoginSite(GOOD_PASSWORD)
-  const { cli, resultOf, openTab, transcript, userDataDir } = await createAgentCli(
+  const { cli, resultOf, openTab, transcript, userDataDir, removeCliHome } = await createAgentCli(
     electronApp,
     seededRepoPath
-  )
+  ).catch(async (error) => {
+    await site.close()
+    throw error
+  })
   const asBot = (bot: { token: string }) => ({ ORCA_BOT_TOOLS_TOKEN: bot.token })
   const login = async (args: string[], env: NodeJS.ProcessEnv = {}) => {
     const page = await openTab(`${site.origin}/login`)
@@ -167,7 +170,8 @@ test('agent access per saved login: allow-listed bots, ask, never, and the seale
     )
     expect(auditFiles).toHaveLength(1)
     const raw = readFileSync(auditFiles[0]).toString('latin1')
-    expect(raw.split('\n').filter(Boolean)).toHaveLength(5)
+    // Five calls, and the two that went ahead wrote a started line before the fill.
+    expect(raw.split('\n').filter(Boolean)).toHaveLength(7)
     const usernameHits = raw.split(USERNAME).length - 1
     console.log(
       `[agent-access-e2e] audit bytes=${raw.length} secretHits=${countSecrets(raw)} usernameHits=${usernameHits} plainJson=${raw.includes('"approval"')}`
@@ -183,5 +187,6 @@ test('agent access per saved login: allow-listed bots, ask, never, and the seale
     expect(countSecrets(agentVisible)).toBe(0)
   } finally {
     await site.close()
+    removeCliHome()
   }
 })

@@ -8,7 +8,7 @@
 // app's logs, the sealed record file, or any other file.
 import { createServer, request, type Server } from 'node:http'
 import path from 'node:path'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { expect } from '@stablyai/playwright-test'
 import type { ApiKeyAddInput } from '../../../src/shared/api-keys/api-keys-types'
 import { test } from '../desktop/electron-fixtures/orca-app'
@@ -443,7 +443,10 @@ test('shared API keys: list, http with the key attached, bot launch and keys run
     expect(api.hits()).toHaveLength(overHitsBefore)
 
     // 6. keys run: the script's env holds only the placeholder and its gateway address; its request
-    // through the address reaches the API with the real key, and the echo comes back scrubbed.
+    // through the address reaches the API with the real key, and the echo comes back scrubbed. The
+    // script is a file: Orca refuses a command too long to show the user in full.
+    const keysRunScript = path.join(cliHome, 'keys-run-script.cjs')
+    writeFileSync(keysRunScript, KEYS_RUN_SCRIPT)
     const ran = await cli([
       'keys',
       'run',
@@ -451,8 +454,7 @@ test('shared API keys: list, http with the key attached, bot launch and keys run
       'WEATHER_KEY',
       '--',
       process.execPath,
-      '-e',
-      KEYS_RUN_SCRIPT
+      keysRunScript
     ])
     expect(ran.code).toBe(3)
     expect(ran.stdout).toMatch(/^environ [1-9]\d+ /)
@@ -476,8 +478,7 @@ test('shared API keys: list, http with the key attached, bot launch and keys run
       '--json',
       '--',
       process.execPath,
-      '-e',
-      KEYS_RUN_SCRIPT
+      keysRunScript
     ])
     expect(refused.code).toBe(1)
     expect(`${refused.stdout}${refused.stderr}`).toContain('env_not_allowed')
@@ -554,7 +555,11 @@ test('shared API keys: list, http with the key attached, bot launch and keys run
     )
     expect(auditFiles).toHaveLength(1)
     const raw = readFileSync(auditFiles[0]).toString('latin1')
-    expect(raw.split('\n').filter(Boolean)).toHaveLength(records.length)
+    // A use that went ahead is two lines, its `started` attempt and its outcome; a refusal is one.
+    // Every use here finished, so the read shows its outcome and none reads `started`.
+    const keyUses = records.filter((record) => record.useId !== undefined)
+    expect(keyUses.filter((record) => record.result === 'started')).toEqual([])
+    expect(raw.split('\n').filter(Boolean)).toHaveLength(records.length + keyUses.length)
     expect(raw).not.toContain('"approval"')
     expect(raw).not.toContain('WEATHER_KEY')
 

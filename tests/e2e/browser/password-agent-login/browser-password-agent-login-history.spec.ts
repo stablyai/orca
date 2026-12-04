@@ -26,8 +26,11 @@ test('going back to a filled sign-in page never gives the agent the password', a
   await waitForSessionReady(orcaPage)
   await waitForActiveWorktree(orcaPage)
   const site = await startLoginSite(GOOD_PASSWORD)
-  const { cli, resultOf, errorCodeOf, openTab, refOf, fieldValue, transcript } =
-    await createAgentCli(electronApp, seededRepoPath)
+  const agentCli = await createAgentCli(electronApp, seededRepoPath).catch(async (error) => {
+    await site.close()
+    throw error
+  })
+  const { cli, resultOf, errorCodeOf, openTab, refOf, fieldValue, transcript } = agentCli
   const consoleText = async (page: string): Promise<string> =>
     JSON.stringify((await cli(['console', '--page', page, '--json'])).json)
   // After a navigation in a tab that had a fill, Orca first asks the new document whether it is
@@ -95,6 +98,7 @@ test('going back to a filled sign-in page never gives the agent the password', a
     )
     expect(countSecrets(agentVisible)).toBe(0)
   } finally {
+    agentCli.removeCliHome()
     await site.close()
   }
 })

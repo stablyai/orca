@@ -198,3 +198,17 @@ export function checkApiKeyFields(input: ApiKeyFields): ApiKeyFieldsCheck {
 export function apiKeyEnvName(entry: { name: string; envName?: string }): string {
   return entry.envName ?? entry.name
 }
+
+/** The variable holding Orca's gateway address for a key whose own variable is `envName`. */
+export function apiKeyGatewayUrlEnvName(envName: string): string {
+  return `${envName}_BASE_URL`
+}
+
+/**
+ * Both variables an env-allowed key fills in a program's environment: its own, holding a placeholder,
+ * and its gateway address. Two env-allowed keys may share neither.
+ */
+export function apiKeyEnvVariables(entry: { name: string; envName?: string }): [string, string] {
+  const envName = apiKeyEnvName(entry)
+  return [envName, apiKeyGatewayUrlEnvName(envName)]
+}

@@ -18,7 +18,11 @@ import { apiKeyEnvName } from '../../shared/api-keys/api-key-validation'
 import { apiKeyUsesToday } from '../../shared/api-keys/api-key-use-limits'
 import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
 import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
-import type { AgentSecretDecision, AgentSecretPrompt } from '../agent-secrets/agent-secret-caller'
+import type {
+  AgentSecretDecision,
+  AgentSecretPrompt,
+  AgentSecretTranslate
+} from '../agent-secrets/agent-secret-caller'
 import {
   SEALED_AUDIT_STARTED,
   newSealedAuditUseId,
@@ -39,6 +43,8 @@ export type ApiKeyAgentDeps = {
   /** True once the line is on disk; a use waits for its `started` line to be. */
   audit: { append: (record: ApiKeyAuditRecord) => Promise<boolean> }
   decide: (prompt: AgentSecretPrompt) => Promise<AgentSecretDecision>
+  /** The catalog lookup for the person's prompt (translateMain in the app). */
+  translate: AgentSecretTranslate
   fetch: typeof fetch
   now: () => number
   /** E2E builds only: plain http to a loopback test server on a key's list. */
@@ -181,7 +187,8 @@ function auditKeyHttp(
     action: 'key-http',
     approval,
     ...(host ? { host: host.slice(0, 256) } : {}),
-    method: input.method,
+    // The record's reader takes up to 256 characters; a longer name is refused before it's sent.
+    method: input.method.slice(0, 256),
     ...(input.use?.grant ? { launch: input.use.grant.launch } : {}),
     ...(input.use?.grant?.program ? { program: input.use.grant.program } : {}),
     ...(useId ? { useId } : {}),
@@ -322,12 +329,9 @@ export async function callApiWithKey(
   return sendWithApiKey(deps, entry, audited, request, {
     approve: (target) =>
       approveApiKeyUse(deps, entry, caller, audited, {
-        title: 'Use an API key?',
-        touchId: `send ${entry.name} with ${request.method} to ${target}`,
-        dialogLines: [
-          `Key: ${entry.name} (${entry.service})`,
-          `Request: ${request.method} ${target}`
-        ]
+        kind: 'request',
+        method: request.method,
+        target
       }),
     // A rule's OK holds while the rule still lets this caller through; a person's, until never.
     recheck: (current, approval) => {

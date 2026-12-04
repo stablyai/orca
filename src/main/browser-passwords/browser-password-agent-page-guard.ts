@@ -17,14 +17,13 @@
  *
  * Both checks and both marks run synchronously, so a script command and a fill can never both pass.
  *
- * The filled value itself is kept beside this, in memory, until the tab is destroyed, so every reply
- * an agent gets is scrubbed of it (browser-password-agent-filled-values.ts).
+ * The filled value itself is kept beside this, in memory, until the app quits, so every reply an
+ * agent gets is scrubbed of it (browser-password-agent-filled-values.ts).
  */
 import { webContents as electronWebContents } from 'electron'
 import { BrowserError } from '../browser/browser-error'
 import { askBrowserPasswordAgentDocument } from './browser-password-agent-document-query'
 import {
-  forgetBrowserPasswordAgentFilledValues,
   rememberBrowserPasswordAgentFilledValue,
   resetBrowserPasswordAgentFilledValuesForTests
 } from './browser-password-agent-filled-values'
@@ -87,10 +86,8 @@ function watchDocument(webContentsId: number): void {
   }
   // `did-navigate` fires for main-frame cross-document commits only; in-page routes keep the document.
   contents.on('did-navigate', () => browserPasswordAgentDocumentChanged(webContentsId))
-  contents.once('destroyed', () => {
-    pages.delete(webContentsId)
-    forgetBrowserPasswordAgentFilledValues(webContentsId)
-  })
+  // The filled values stay: another tab or a reply still on its way can carry them.
+  contents.once('destroyed', () => pages.delete(webContentsId))
 }
 
 /**
@@ -193,6 +190,15 @@ export function assertBrowserPasswordAgentMayRead(webContentsId: number, what: s
 }
 
 /**
+ * True while a fill blocks agent reads in the tab: for what streams the page's pixels to an agent
+ * (a screencast), which withholds each frame while this holds instead of failing a command.
+ */
+export function browserPasswordAgentPageBlocked(webContentsId: number): boolean {
+  const guard = pages.get(webContentsId)
+  return guard !== undefined && isBlocked(guard)
+}
+
+/**
  * Runs an agent capture of the page's pixels (screenshot, PDF) only while no fill blocks the page,
  * checked before and after, so a fill that lands mid-capture drops the image. Pixels are refused,
  * not scrubbed: a "show password" button or a page script can draw the value anywhere on it.
@@ -215,11 +221,52 @@ export async function captureUnlessBrowserPasswordAgentFilled<T>(
  */
 const VALUE_FREE_GETTERS: ReadonlySet<string> = new Set(['title', 'url', 'count', 'box'])
 
-/** Refuses an agent `get` that could return a filled password; the value-free ones always pass. */
-export function assertBrowserPasswordAgentMayGet(webContentsId: number, what: string): void {
+/** Pseudo-classes that test where an element is or its state, never its value or text. */
+const STATE_PSEUDO_CLASS =
+  /:(?:(?:first|last|only)-(?:child|of-type)|nth-(?:child|of-type)\([\dn+\s-]*\)|enabled|disabled|checked|focus|visible)/g
+const PLAIN_SELECTOR_TEXT = /^[\w\s#.*>+~,-]*$/
+
+/**
+ * A snapshot ref, or a CSS selector by tag, id, class and position only. Anything else (an
+ * attribute test like `input[value^="a"]`, `:has()`, a text or XPath engine) could ask whether a
+ * filled password starts with a guessed character, and the answer is a count or a yes/no that no
+ * reply scrub can hide.
+ */
+function isPlainSelector(selector: string): boolean {
+  return (
+    /^(?:@|ref=)?e\d+$/.test(selector) ||
+    PLAIN_SELECTOR_TEXT.test(selector.replace(STATE_PSEUDO_CLASS, ''))
+  )
+}
+
+/**
+ * Refuses, after a fill, a selector that could test a field's value or the page's text. `what` names
+ * the command (`` `get count` ``, `` `is visible` ``, `` `wait` ``). Refs and plain selectors pass.
+ */
+export function assertBrowserPasswordAgentMayMatch(
+  webContentsId: number,
+  what: string,
+  selector: string | undefined
+): void {
+  if (selector !== undefined && !isPlainSelector(selector)) {
+    assertBrowserPasswordAgentMayRead(
+      webContentsId,
+      `${what} with an attribute, text or XPath selector (use a snapshot ref, or a tag, id or class selector)`
+    )
+  }
+}
+
+/** Refuses an agent `get` that could return a filled password or test it through its selector. */
+export function assertBrowserPasswordAgentMayGet(
+  webContentsId: number,
+  what: string,
+  selector?: string
+): void {
   if (!VALUE_FREE_GETTERS.has(what)) {
     assertBrowserPasswordAgentMayRead(webContentsId, `\`get ${what}\``)
+    return
   }
+  assertBrowserPasswordAgentMayMatch(webContentsId, `\`get ${what}\``, selector)
 }
 
 /** Why the tab is unsafe for a fill right now, or null when it is safe. */
@@ -237,11 +284,11 @@ export function browserPasswordAgentTaint(webContentsId: number): string | null 
 /**
  * Marks a fill just before the password leaves main; the same tick as the last taint check. Returns
  * this fill's mark, for `clearBrowserPasswordAgentFilled` if the preload wrote no password. The value
- * is kept for reply scrubbing until the tab is destroyed, even if this fill wrote nothing.
+ * is kept for reply scrubbing until the app quits, even if this fill wrote nothing.
  */
 export function markBrowserPasswordAgentFilled(webContentsId: number, password: string): number {
   const guard = guardFor(webContentsId)
-  rememberBrowserPasswordAgentFilledValue(webContentsId, password)
+  rememberBrowserPasswordAgentFilledValue(password)
   const fill = nextFill++
   guard.fills.add(fill)
   guard.fillMayBeInHistory = true
