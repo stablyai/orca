@@ -146,12 +146,11 @@ function isFullSnapshot(
 /** Live pen SGR and OSC 8 link, without cells. */
 export function serializeCurrentPenState(
   serializer: SnapshotSerializer,
-  terminal: { buffer: { normal: { length: number } } }
+  _terminal?: { buffer: { normal: { length: number } } }
 ): string {
-  // Our vendored addon’s undocumented out-of-range row behavior emits only the live pen state.
-  const emptyRow = terminal.buffer.normal.length
+  // Fractional row 0.5 never hits an integer CircularList slot even after wrap; emits only live pen state.
   return serializer.serialize({
-    range: { start: emptyRow, end: emptyRow },
+    range: { start: 0.5, end: 0.5 },
     excludeAltBuffer: true,
     excludeModes: true
   })
