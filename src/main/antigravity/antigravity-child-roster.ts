@@ -245,11 +245,19 @@ export class AntigravityChildRoster {
   }
 
   // manage_subagents kill targets any subagent conversation, Swarm members included.
-  stopWorkingSubagents(onlyIds?: ReadonlySet<string>): TrackedAntigravityChild[] {
+  stopWorkingSubagents(
+    onlyIds?: ReadonlySet<string>,
+    stopAllOffset?: number
+  ): TrackedAntigravityChild[] {
     return this.stopMatching(
       (child) =>
         (!onlyIds || onlyIds.has(child.id)) &&
-        (child.kind === 'swarm' ? !isTerminalChildState(child.state) : child.state === 'working')
+        (child.kind === 'swarm'
+          ? !isTerminalChildState(child.state) &&
+            (onlyIds !== undefined ||
+              child.stopAllFenceOffset === undefined ||
+              (stopAllOffset !== undefined && stopAllOffset > child.stopAllFenceOffset))
+          : child.state === 'working')
     )
   }
 

@@ -1,7 +1,7 @@
 // Child-session tracking state and completion/emit predicates shared by the Antigravity roster and emitter.
 
 import type { NativeChatSubagentState } from '../../shared/native-chat/native-chat-types'
-import type { FileTail } from './antigravity-brain-paths'
+import type { FileTail, SubagentKilledStat } from './antigravity-brain-paths'
 
 export type PendingChildEmit = {
   updates: Record<string, unknown>[]
@@ -29,6 +29,9 @@ export type TrackedAntigravityChild = {
   pendingForceStarted: boolean
   tail: FileTail
   stepCursor: number
+  subagentKilledStat?: SubagentKilledStat
+  killReadFailures?: number
+  stopAllFenceOffset?: number
 }
 
 export const isTerminalChildState = (state: NativeChatSubagentState): boolean =>

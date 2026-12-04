@@ -1,29 +1,30 @@
 // Brain directory resolution, safe conversation ID checks, and bounded incremental JSONL tailing.
 
-import { open, readdir, readFile, stat } from 'node:fs/promises'
+import { open, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import {
+  readAntigravitySubagentLabel,
+  readAntigravitySubagentMetadata,
+  type SubagentKilledStat,
+  type SubagentMetadataRead
+} from './antigravity-subagent-metadata'
+
+export {
+  readAntigravitySubagentLabel,
+  readAntigravitySubagentMetadata,
+  type SubagentKilledStat,
+  type SubagentMetadataRead
+}
 
 const AGY_DEFAULT_APP_DATA_DIR = 'antigravity-cli'
 const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
 const MAX_TAIL_CHUNK_BYTES = 512 * 1024
 const MAX_TAIL_BYTES_PER_TICK = 2 * 1024 * 1024
 const MAX_REMAINDER_BYTES = 2 * 1024 * 1024
-const MAX_SUBAGENT_META_BYTES = 16 * 1024
 
-const subagentMetadataSchema = lazyZodSchema(() =>
-  z.looseObject({
-    subagentDescriptor: z
-      .looseObject({
-        role: z.string().optional(),
-        typeName: z.string().optional()
-      })
-      .optional(),
-    state: z.string().optional()
-  })
-)
+export const isMissingFsError = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 
 export type FileTail = {
   offset: number
@@ -94,61 +95,16 @@ export function antigravitySwarmMembersPath(brainDir: string, conversationId: st
   return join(brainDir, conversationId, '.system_generated', 'swarm', 'members.json')
 }
 
+export function antigravitySubagentsDirPath(brainDir: string, rootSessionId: string): string {
+  return join(brainDir, rootSessionId, '.system_generated', 'subagents')
+}
+
 export function antigravitySubagentMetadataPath(
   brainDir: string,
   rootSessionId: string,
   childSessionId: string
 ): string {
-  return join(brainDir, rootSessionId, '.system_generated', 'subagents', `${childSessionId}.json`)
-}
-
-async function readAntigravitySubagentMetadata(
-  brainDir: string,
-  rootSessionId: string,
-  childSessionId: string
-): Promise<{ role?: string; typeName?: string; state?: string } | null> {
-  if (
-    !isSafeAntigravityConversationId(rootSessionId) ||
-    !isSafeAntigravityConversationId(childSessionId)
-  ) {
-    return null
-  }
-  const metaPath = antigravitySubagentMetadataPath(brainDir, rootSessionId, childSessionId)
-  try {
-    const st = await stat(metaPath)
-    if (!st.isFile() || st.size > MAX_SUBAGENT_META_BYTES) {
-      return null
-    }
-    const raw: unknown = JSON.parse(await readFile(metaPath, 'utf8'))
-    const parsed = subagentMetadataSchema.safeParse(raw).data
-    return parsed ? { ...parsed.subagentDescriptor, state: parsed.state } : null
-  } catch {
-    return null
-  }
-}
-
-export async function readAntigravitySubagentLabel(
-  brainDir: string,
-  rootSessionId: string,
-  childSessionId: string
-): Promise<string | null> {
-  const meta = await readAntigravitySubagentMetadata(brainDir, rootSessionId, childSessionId)
-  const role = meta?.role?.trim()
-  if (role) {
-    return role
-  }
-  const typeName = meta?.typeName?.trim()
-  return typeName || null
-}
-
-/** Antigravity writes SUBAGENT_STATE_KILLED here on manage_subagents kill, without touching members.json. */
-export async function readAntigravitySubagentKilled(
-  brainDir: string,
-  rootSessionId: string,
-  childSessionId: string
-): Promise<boolean> {
-  const meta = await readAntigravitySubagentMetadata(brainDir, rootSessionId, childSessionId)
-  return meta?.state?.trim().toUpperCase() === 'SUBAGENT_STATE_KILLED'
+  return join(antigravitySubagentsDirPath(brainDir, rootSessionId), `${childSessionId}.json`)
 }
 
 export async function readSubagentWakeSnapshot(
@@ -187,7 +143,7 @@ export async function readExistingSubagentSnapshots(
   if (!isSafeAntigravityConversationId(rootSessionId)) {
     return []
   }
-  const dir = join(brainDir, rootSessionId, '.system_generated', 'subagents')
+  const dir = antigravitySubagentsDirPath(brainDir, rootSessionId)
   let entries: string[]
   try {
     entries = await readdir(dir)
@@ -221,15 +177,17 @@ export async function readAppendedLinesResult(
   filePath: string,
   tail: FileTail,
   maxBytesPerTick = MAX_TAIL_BYTES_PER_TICK,
-  chunkBytes = MAX_TAIL_CHUNK_BYTES
-): Promise<{ lines: string[]; status: FileTailReadStatus }> {
+  chunkBytes = MAX_TAIL_CHUNK_BYTES,
+  includeLineOffsets = false
+): Promise<{ lines: string[]; lineEndOffsets?: number[]; status: FileTailReadStatus }> {
   let st
   try {
     st = await stat(filePath)
   } catch (error) {
-    const missing =
-      typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-    return { lines: [], status: missing ? 'missing' : 'unobserved' }
+    return {
+      lines: [],
+      status: isMissingFsError(error) ? 'missing' : 'unobserved'
+    }
   }
   if (!st.isFile()) {
     return { lines: [], status: 'unobserved' }
@@ -282,13 +240,32 @@ export async function readAppendedLinesResult(
     tail.remainder = combined.length > MAX_REMAINDER_BYTES ? Buffer.alloc(0) : combined
     return { lines: [], status: 'observed' }
   }
-  const completeText = combined.subarray(0, lastNewline).toString('utf8')
   const trailing = combined.subarray(lastNewline + 1)
   tail.remainder = trailing.length > MAX_REMAINDER_BYTES ? Buffer.alloc(0) : Buffer.from(trailing)
-  return {
-    lines: completeText.split('\n').filter((line) => line.trim().length > 0),
-    status: 'observed'
+  if (!includeLineOffsets) {
+    const completeText = combined.subarray(0, lastNewline).toString('utf8')
+    return {
+      lines: completeText.split('\n').filter((line) => line.trim().length > 0),
+      status: 'observed'
+    }
   }
+  const baseOffset = cursor - combined.length
+  const lines: string[] = []
+  const lineEndOffsets: number[] = []
+  let lineStart = 0
+  while (lineStart <= lastNewline) {
+    const nl = combined.indexOf(0x0a, lineStart)
+    if (nl === -1 || nl > lastNewline) {
+      break
+    }
+    const line = combined.subarray(lineStart, nl).toString('utf8')
+    if (line.trim().length > 0) {
+      lines.push(line)
+      lineEndOffsets.push(baseOffset + nl + 1)
+    }
+    lineStart = nl + 1
+  }
+  return { lines, lineEndOffsets, status: 'observed' }
 }
 
 export async function readAppendedLines(
