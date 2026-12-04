@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { checkAgentLaunchModelPreferences } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import {
+  checkAgentLaunchModelPreferences,
+  isStructuredOnlyWorkerLaunchPreferences,
+  structuredOnlyModelLaunchRefusal
+} from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -99,6 +103,37 @@ export function joinWorkerStartWarnings(
 ): string | undefined {
   const present = warnings.filter((warning): warning is string => Boolean(warning))
   return present.length ? present.join(' ') : undefined
+}
+
+export function settleWorkerLaunchPreferencesForMode(
+  agent: TuiAgent | undefined,
+  mode: 'structured' | 'terminal',
+  inheritedLaunchPreferences: boolean | undefined,
+  launch: {
+    preferences: AgentLaunchPreferences | undefined
+    receipt: OrchestrationWorkerLaunchReceipt
+  },
+  warning: string | undefined
+) {
+  if (
+    !agent ||
+    mode === 'structured' ||
+    !isStructuredOnlyWorkerLaunchPreferences(agent) ||
+    (!launch.preferences?.model && !launch.preferences?.effort)
+  ) {
+    return { launch, warning }
+  }
+  const message = structuredOnlyModelLaunchRefusal(agent)
+  if (!inheritedLaunchPreferences) {
+    throw new OrchestrationError('capability_unsupported', message)
+  }
+  return {
+    launch: { preferences: undefined, receipt: createWorkerLaunchReceipt({ agent }) },
+    warning: joinWorkerStartWarnings(
+      warning,
+      formatDroppedRetryLaunchWarning(launch.preferences, message)
+    )
+  }
 }
 
 export function resolveWorkerLaunchPreferences(args: {

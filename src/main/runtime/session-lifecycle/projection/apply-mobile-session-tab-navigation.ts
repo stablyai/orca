@@ -21,6 +21,7 @@ import {
   buildHeadlessMobileSessionTabGroups,
   cloneTerminalLayoutSnapshot
 } from '../../terminal/surface/mobile-session-layout-projection'
+import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
 
 export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh {
   protected abstract createMobileSessionTabsDelivery(): ReturnType<
@@ -125,7 +126,15 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     surface: { tabId: string; leafId: string } | { sessionId: string },
     clientNavigationId: string
   ): Promise<boolean> {
-    const snapshot = await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+    const resolvedWorktreeId =
+      'sessionId' in surface
+        ? resolveLocalStructuredSessionSnapshotKey(
+            this.mobileSessionTabsByWorktree,
+            (id) => this.workspaceSessions.tryGetHostId(id),
+            worktreeId
+          )
+        : worktreeId
+    const snapshot = await this.getMobileSessionTabsForWorktree(resolvedWorktreeId, undefined, {
       includeAgentSenders: false
     })
     const tab = snapshot.tabs.find((candidate) =>
@@ -151,7 +160,12 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     sessionId: string,
     clientNavigationId: string
   ): Promise<boolean> {
-    const snapshot = await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+    const resolvedWorktreeId = resolveLocalStructuredSessionSnapshotKey(
+      this.mobileSessionTabsByWorktree,
+      (id) => this.workspaceSessions.tryGetHostId(id),
+      worktreeId
+    )
+    const snapshot = await this.getMobileSessionTabsForWorktree(resolvedWorktreeId, undefined, {
       includeAgentSenders: false
     })
     const tab = snapshot.tabs.find(

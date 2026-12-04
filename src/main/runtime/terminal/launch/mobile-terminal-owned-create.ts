@@ -19,6 +19,7 @@ import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethod
 import {
   buildHeadlessMobileSessionTabGroups,
   buildMaterializedHeadlessParentLayout,
+  findTerminalParentLayout,
   getHeadlessMobileSessionGroupId
 } from '../surface/mobile-session-layout-projection'
 
@@ -83,6 +84,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       this.createTerminal(`id:${worktreeId}`, {
         focus: false,
         ...(opts.presentation ? { presentation: opts.presentation } : {}),
+        ...(opts.surfaceOwner === false ? { surfaceOwner: false as const } : {}),
         ...(opts.afterDesktopTabId ? { afterTabId: opts.afterDesktopTabId } : {}),
         onPtySpawnDispatched: (launch) => {
           if (mutationHandle && launch) {
@@ -112,6 +114,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         env: opts.env,
         envToDelete: opts.envToDelete,
         ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
+        ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
         ...(opts.resumeProviderSession
           ? { resumeProviderSession: opts.resumeProviderSession }
           : {}),
@@ -216,7 +219,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     const parentLayout = buildMaterializedHeadlessParentLayout(
       leafId,
       livePty.pty.ptyId,
-      existingSurface?.parentLayout
+      // Why: a pane new to its tab joins its siblings' layout; a fresh one drops their panes from every row.
+      existingSurface?.parentLayout ?? findTerminalParentLayout(existing?.tabs, parentTabId)
     )
     // A terminal restarted for a saved tab keeps the tab's saved name; a row's null stays cleared.
     const customTitle =

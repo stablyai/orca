@@ -66,9 +66,12 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     // The provider
     'providerStarting',
     'goalsUnsupported',
+    /** The agent's own config turns goals off, as Codex's `[features] goals = false`. */
+    'goalsDisabled',
     'providerRejected',
     'providerStartFailed',
     'savedConversationMissing',
+    'claudeBackgroundSessionOwned',
     'notSignedIn',
     /** The agent's CLI is not installed on the host that would run it. */
     'cliMissing',
@@ -86,10 +89,14 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'claudeAccountFolderMissing',
     /** The selected Claude account's folder could not be set up. */
     'claudeAccountSetupFailed',
+    /** Codex's System Default ~/.codex was missing when a shared server would start in it. */
+    'codexSystemHomeMissing',
     /** Settings → Agents → Command names no program this host can run. */
     'agentCommandNotRunnable',
     /** The runtime Orca installs for the agent is not installed on this host. */
     'runtimeNotInstalled',
+    /** AGY's permission list for this host or account omits the requested Auto mode. */
+    'autoPermissionUnavailable',
     /** The agent refuses Full access while it runs as root. */
     'fullAccessAsRoot',
     /** A bot's tools would run without its limits: Orca's plugin for the agent is off. */

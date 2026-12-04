@@ -6,6 +6,7 @@ import {
 import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { listWorktreesSharedStrict as listWorktreesStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
@@ -131,17 +132,6 @@ export function isRecordedCheckout(
   )
 }
 
-/** Name nested worktrees before asking the user to remove an unregistered folder. */
-export async function assertUnregisteredCheckoutGone(
-  worktreePath: string,
-  registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[] = []
-): Promise<void> {
-  if (await worktreeCheckoutExists(worktreePath)) {
-    assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, registeredWorktrees)
-    throw unregisteredFolderRefusal(worktreePath)
-  }
-}
-
 /** A leftover folder whose `.git` still names this repo's removed worktree entry, so a retry may delete it. */
 export async function isProvenOrphanLeftover(
   repoPath: string,
@@ -173,7 +163,19 @@ function isRealDirectory(entry: unknown): boolean {
   )
 }
 
-/** Name nested worktrees first; refuse a leftover folder unless its `.git` proves it is this repo's. */
+/** Remove an empty markerless folder if present and verify no `.git` checkout appeared before finishing unregistered cleanup. */
+export async function assertUnregisteredCheckoutMarkerAbsent(
+  worktreePath: string,
+  options: LocalWorktreeFilesystemOptions & { signal?: AbortSignal } = {}
+): Promise<void> {
+  await tryRemoveEmptyHostDirectory(worktreePath, options)
+  const marker = await readCheckoutMarkerState(worktreePath, options)
+  if (marker.kind !== 'absent') {
+    throw differentCheckoutAtPathError(worktreePath)
+  }
+}
+
+/** Name nested worktrees first; refuse a leftover folder unless its `.git` proves it is this repo's (markerless folders are left untouched on disk). */
 export async function assertUnregisteredLeftoverRemovable(
   repoPath: string,
   worktreePath: string,
@@ -183,6 +185,10 @@ export async function assertUnregisteredLeftoverRemovable(
     return false
   }
   assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, registeredWorktrees)
+  const marker = await readCheckoutMarkerState(worktreePath)
+  if (marker.kind === 'absent') {
+    return false
+  }
   if (!(await isProvenOrphanLeftover(repoPath, worktreePath))) {
     throw unregisteredFolderRefusal(worktreePath)
   }
@@ -255,4 +261,15 @@ export async function retryFailedRemovalUnlessRegistered(
   }
   await waitForWorktreeRemovalAcceptance(worktreeId)
   return true
+}
+
+/** Package a local removal outcome, suppressing preservedBranch and `removed` when a replacement checkout occupies the path. */
+export function worktreeRemovalOutcome(
+  result: RemoveWorktreeResult | undefined,
+  skipPurge: boolean
+): { result: RemoveWorktreeResult; notifyRemoved: boolean } {
+  return {
+    result: skipPurge ? { replacementCheckoutAtPath: true } : (result ?? {}),
+    notifyRemoved: !skipPurge
+  }
 }

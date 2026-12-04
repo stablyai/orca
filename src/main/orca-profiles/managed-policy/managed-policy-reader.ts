@@ -164,7 +164,7 @@ function readWindowsManagedPolicyFromNativeRegistry(
     )
   }
   if (values === null || values === undefined) {
-    // Key absent, or unopenable — denying HKLM read needs the same admin rights as deleting the policy.
+    // Key absent. Denied, errored, or malformed reads throw in the addon and fail closed above.
     return { status: 'none' }
   }
   const parsed = windowsNativeRegistryValuesToPolicyRecord(values)

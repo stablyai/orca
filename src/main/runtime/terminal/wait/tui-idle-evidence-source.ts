@@ -11,8 +11,7 @@ import {
 import { readScreenInputVeto, type RuledScreen } from './screen-input-veto'
 import { screenClearsBlockedTail } from './blocked-tail-screen-clear'
 import {
-  findAntigravityAnnouncementBannerIndex,
-  hasAntigravityAnnouncementBanner,
+  detectPaneAntigravityAnnouncement,
   isAntigravitySigningInScreen,
   isAntigravitySigningInTail
 } from './antigravity-readiness-screen'
@@ -225,30 +224,23 @@ export function ptyTuiIdleEvidence(
     readTailBlockedReason: () => {
       const tail = tailText()
       const reason = detectTerminalWaitBlockedReason(tail)
-      if (reason === null) {
-        // Cursor-addressed banner updates can keep agy's dismiss card on screen without rewriting the tail.
-        const isAntigravity =
-          agent === 'antigravity' ||
-          (agent === null &&
-            record.lastOscTitle != null &&
-            resolveTerminalTitlePolicyAgentType(record.lastOscTitle) === 'antigravity')
-        const screen = isAntigravity ? readScreen() : null
-        return screen && hasAntigravityAnnouncementBanner(screen)
-          ? 'agent-startup-menu-prompt'
-          : null
-      }
-      const bannerOnly =
-        reason === 'agent-startup-menu-prompt' &&
-        findAntigravityAnnouncementBannerIndex(tail.toLowerCase()) !== null
-      if (bannerOnly) {
-        const caughtUp = source.readCaughtUpRuledScreen?.(pty.ptyId)
-        if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
-          clearingScreenText = caughtUp.lines.join('\n')
-          return null
+      if (reason !== null) {
+        clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
+        if (clearingScreenText === null && !source.readScreenClearingBlockedTail) {
+          const caughtUp = source.readCaughtUpRuledScreen?.(pty.ptyId)
+          if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
+            clearingScreenText = caughtUp.lines.join('\n')
+          }
+        }
+        if (clearingScreenText === null) {
+          return reason
         }
       }
-      clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
-      return clearingScreenText === null ? reason : null
+      // Dismissible agy announcement cards block tui-idle readiness only, never permission/submit guards (#51191).
+      if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {
+        return null
+      }
+      return detectPaneAntigravityAnnouncement(agent, record.lastOscTitle, readScreen, tail)
     },
     // Why the paint fence on screens: a reused pane still shows the previous agent's ready screen
     // until the command now running paints its own.

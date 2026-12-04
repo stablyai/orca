@@ -7,11 +7,14 @@ import { structuredAgentSessionConversationFence } from '../host/structured-agen
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
 import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
+import { stageQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
   resumeStructuredAgentQueue,
   sendQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-mutations'
+import { sendAllQueuedStructuredAgentMessages } from './structured-agent-session-queue-batch'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import {
   holdQueuedStructuredAgentMessageEdit,
@@ -32,6 +35,15 @@ export function wireStructuredAgentSessionQueuedMessages(
   },
   context: () => StructuredAgentSessionMutationContext
 ) {
+  const keptAgentPending = async (sessionId: string) => {
+    const record = context().deps.store.getRecord(sessionId)
+    const local = record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID
+    return (
+      !!record &&
+      providerRelayMayKeepChat(record.provider, local) &&
+      (await providerRelayRunLiveness(record)) !== 'gone'
+    )
+  }
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
@@ -41,15 +53,7 @@ export function wireStructuredAgentSessionQueuedMessages(
     conversationFence: (sessionId) =>
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
-    keptAgentPending: async (sessionId) => {
-      const record = context().deps.store.getRecord(sessionId)
-      const local = record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID
-      if (!record || !providerRelayMayKeepChat(record.provider, local)) {
-        return false
-      }
-      // Kept or not yet known: either way a queued card waits for the run it may belong to.
-      return (await providerRelayRunLiveness(record)) !== 'gone'
-    },
+    keptAgentPending,
     captureSelection: async (sessionId, journal) => {
       const ctx = context()
       const stopping = await ctx.readStopping(sessionId)
@@ -96,6 +100,16 @@ export function wireStructuredAgentSessionQueuedMessages(
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
     commitPendingProviderSwitch: (sessionId) =>
       commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
+    stageTargetSelection: (sessionId, target, clientMessageId, closed) =>
+      stageQueuedStructuredAgentSessionTarget(
+        context(),
+        sessionId,
+        target,
+        clientMessageId,
+        closed
+      ),
+    isProviderSwitchReleased: () =>
+      context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */
@@ -166,6 +180,10 @@ export function wireStructuredAgentSessionQueuedMessages(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof sendQueuedStructuredAgentMessage>[2]
     ) => sendQueuedStructuredAgentMessage(context(), caller, params),
+    queuedMessagesSendAll: (
+      caller: StructuredAgentSessionCaller,
+      params: Parameters<typeof sendAllQueuedStructuredAgentMessages>[2]
+    ) => sendAllQueuedStructuredAgentMessages(context(), caller, params, keptAgentPending),
     queuedMessageDelete: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof deleteQueuedStructuredAgentMessage>[2]

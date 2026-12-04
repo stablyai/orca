@@ -62,6 +62,13 @@ function specForPathPrefix(
   return best?.spec
 }
 
+function isBooleanFlag(flag: string, spec: CommandSpec | undefined): boolean {
+  return (
+    !spec?.valueFlags?.includes(flag) &&
+    (BOOLEAN_FLAGS.has(flag) || spec?.booleanFlags?.includes(flag) === true)
+  )
+}
+
 export function parseArgs(
   argv: string[],
   commandPaths?: readonly string[][],
@@ -88,10 +95,7 @@ export function parseArgs(
 
     const flag = assignment
     const spec = specForPathPrefix(specs, commandPath)
-    const isBoolean = spec?.valueFlags?.includes(flag)
-      ? false
-      : BOOLEAN_FLAGS.has(flag) || spec?.booleanFlags?.includes(flag) === true
-    if (isBoolean) {
+    if (isBooleanFlag(flag, spec)) {
       flagEntries.push([flag, true])
       continue
     }
@@ -262,6 +266,10 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
         `Unknown flag --${flag} for command: ${spec.path.join(' ')}`,
         unknownFlagData(flag, effectiveAllowedFlags(spec))
       )
+    }
+    // Why: handlers read `--enter=true` as absent and `--all=false` as present.
+    if (typeof value === 'string' && !isGlobalFlag && isBooleanFlag(flag, spec)) {
+      throw new RuntimeClientError('invalid_argument', `--${flag} does not take a value.`)
     }
     if (repeatable.has(flag) && !BOOLEAN_FLAGS.has(flag) && typeof value !== 'string') {
       throw new RuntimeClientError('invalid_argument', `Flag --${flag} requires a value.`)

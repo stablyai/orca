@@ -36,7 +36,6 @@ import {
 } from './memory-snapshot-buckets'
 import {
   clampMemoryMetric,
-  emptyMemorySnapshot,
   optionalCommitField,
   snapshotCommitFields
 } from './memory-snapshot-values'
@@ -51,14 +50,10 @@ export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise
   if (inflight) {
     return inflight
   }
-  inflight = runSnapshot(store)
-    .catch((err) => {
-      console.warn('[memory] snapshot failed; returning empty', err)
-      return emptyMemorySnapshot()
-    })
-    .finally(() => {
-      inflight = null
-    })
+  // A failed sweep rejects: an all-zero snapshot would read as measured idle usage.
+  inflight = runSnapshot(store).finally(() => {
+    inflight = null
+  })
   return inflight
 }
 
@@ -95,6 +90,10 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
     collectHostMemory()
   ])
+  // Orca itself is always running, so an empty process table means the ps/CIM sweep failed.
+  if (processIndex.byPid.size === 0) {
+    throw new Error('memory_snapshot_unavailable: host process list unavailable')
+  }
   const { hasPrivateMemory } = processIndex
   const {
     app: appBuckets,

@@ -1,6 +1,7 @@
 /** What a coordinator is told about a worker's permission prompt: who may answer, and how it closed. */
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
 /** A helper's prompt is held from the worker's terminal: Claude shows it there only after Orca lets go. */
 export function describeHelperHold(chatCoordinator: boolean | undefined): string {
@@ -59,12 +60,14 @@ export function describeApprovalClosed(approval: WorkerApprovalPayload): string 
   const { outcome, approvalId, worker } = approval
   const decision =
     outcome?.decision === 'allow' ? 'Allowed' : outcome?.decision === 'deny' ? 'Denied' : 'Closed'
+  const title = replaceWrappedDispatchCapabilities(approval.summary.title).value
+  const reason = outcome?.reason ? replaceWrappedDispatchCapabilities(outcome.reason).value : null
   return [
-    `${decision} ${CLOSED_BY[outcome?.by ?? 'unknown']}: approval ${approvalId} of worker ${worker.handle} (${approval.summary.title}).`,
-    ...(outcome?.reason
+    `${decision} ${CLOSED_BY[outcome?.by ?? 'unknown']}: approval ${approvalId} of worker ${worker.handle} (${title}).`,
+    ...(reason
       ? [
-          `Reason: ${outcome.reason}`,
-          ...(outcome.reasonDelivered
+          `Reason: ${reason}`,
+          ...(outcome?.reasonDelivered
             ? []
             : [
                 "The agent's answer could not carry the reason, so it was sent to the worker as mail."
