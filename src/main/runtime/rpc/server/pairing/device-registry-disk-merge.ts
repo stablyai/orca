@@ -130,10 +130,17 @@ export class DeviceRegistryWriter {
         sleepSync(TORN_READ_RETRY_MS)
         continue
       }
-      if (options.backupCorrupt && !backedUpCorrupt && disk.corruptFilePending) {
-        quarantineCorruptRegistry(this.registryPath)
-        backedUpCorrupt = true
-        options.onCorruptBackedUp?.()
+      if (options.backupCorrupt && !backedUpCorrupt) {
+        if (disk.unreadable) {
+          throw new Error(
+            `Cannot back up the corrupt device registry at ${this.registryPath}: the file is unreadable.`
+          )
+        }
+        if (disk.corruptFilePending) {
+          quarantineCorruptRegistry(this.registryPath)
+          backedUpCorrupt = true
+          options.onCorruptBackedUp?.()
+        }
       }
       const merged =
         disk.unreadable || disk.corruptFilePending
