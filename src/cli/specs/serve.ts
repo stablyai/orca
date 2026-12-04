@@ -55,6 +55,17 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['serve', 'restore', 'status'],
+    summary: 'Show whether this host has paused automatic terminal restores',
+    usage: 'orca serve restore status [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
+    notes: [
+      'Shows the pause reason and start time, if any, without resuming restores or starting a server.',
+      'A pause can persist after a clean restart. It concerns automatic terminal restores, not the deadline of a bot automation.'
+    ],
+    examples: ['orca serve restore status', 'orca serve restore status --json']
+  },
+  {
     path: ['serve', 'restore', 'resume'],
     summary: 'Resume automatic terminal restores that this host paused',
     usage: 'orca serve restore resume [--json]',
