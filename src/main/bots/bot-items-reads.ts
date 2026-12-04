@@ -1,9 +1,16 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
 import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
-import { eventRecordOf, itemRecordOf, optionalInteger, statusOf, text } from './bot-items-rows'
+import {
+  eventRecordOf,
+  itemRecordOf,
+  linkRecordOf,
+  optionalInteger,
+  statusOf,
+  text
+} from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
+import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
