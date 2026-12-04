@@ -158,10 +158,100 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
         now: NOW + 410
       })
       expect(store.prWatchSync({ botId: BOT_B.botId }, NOW + 420).activeWatches).toEqual([])
+      // Mixed patch with undefined values preserves existing fields instead of erasing or throwing.
+      const mixed = store.prWatchUpdate(BOT.botId, 'acme/app#55', {
+        ciCycles: 1,
+        humanAt: undefined,
+        pausedReason: undefined
+      })
+      expect(mixed).toMatchObject({ ciCycles: 1, humanAt: NOW + 410, pausedReason: null })
       // No-op update returns existing row unchanged.
-      expect(store.prWatchUpdate(BOT.botId, 'acme/app#55', { ciCycles: 0 })?.updatedAt).toBe(
+      expect(store.prWatchUpdate(BOT.botId, 'acme/app#55', { ciCycles: 1 })?.updatedAt).toBe(
         NOW + 410
       )
+    } finally {
+      store.dispose()
+    }
+  })
+
+  it('handles human reassignment, same-bot chat reassignment, and active sibling counter reset', () => {
+    const { store } = openTempStore()
+    try {
+      const i1 = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: 'chat-a',
+          source: { kind: 'home', title: null },
+          title: 'Reassign item',
+          status: 'working',
+          links: [{ kind: 'pr', ref: 'acme/app#120' }]
+        },
+        BOT
+      )
+      store.prWatchArm({
+        botId: BOT.botId,
+        prSubject: 'acme/app#120',
+        itemUid: i1.uid,
+        chatId: 'chat-a',
+        lastEventId: store.get(i1.uid)!.lastEventId,
+        now: NOW
+      })
+      // Same-bot chat reassignment refreshes persisted chatId.
+      store.reassign(i1.uid, { kind: 'bot', botId: BOT.botId, name: null, chatId: 'chat-b' }, OWNER)
+      store.prWatchSync({ itemUid: i1.uid }, NOW + 10)
+      expect(store.prWatchByPr('acme/app#120')[0]?.chatId).toBe('chat-b')
+
+      // Human reassignment of a safety-paused watch must NOT resume it; transitions to item_closed and yields no candidate.
+      store.prWatchUpdate(BOT.botId, 'acme/app#120', {
+        pausedReason: 'human_takeover',
+        updatedAt: NOW + 20
+      })
+      store.reassign(i1.uid, { kind: 'owner' }, OWNER)
+      const afterHuman = store.prWatchSync({ itemUid: i1.uid }, NOW + 30)
+      expect(afterHuman.candidates).toEqual([])
+      expect(store.prWatchByPr('acme/app#120')[0]?.pausedReason).toBe('item_closed')
+
+      // Active watch at ciCycles=3 handed off to open sibling with fresh owner reply resets ciCycles to 0.
+      const a1 = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: 'c1',
+          source: { kind: 'home', title: null },
+          title: 'Active 1',
+          status: 'working',
+          links: [{ kind: 'pr', ref: 'acme/app#121' }]
+        },
+        BOT
+      )
+      const a2 = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: 'c2',
+          source: { kind: 'home', title: null },
+          title: 'Active 2',
+          status: 'working',
+          links: [{ kind: 'pr', ref: 'acme/app#121' }]
+        },
+        BOT
+      )
+      store.prWatchArm({
+        botId: BOT.botId,
+        prSubject: 'acme/app#121',
+        itemUid: a1.uid,
+        chatId: 'c1',
+        lastEventId: store.get(a1.uid)!.lastEventId,
+        now: NOW - 5000
+      })
+      store.prWatchUpdate(BOT.botId, 'acme/app#121', { ciCycles: 3, updatedAt: NOW - 4000 })
+      store.ownerComment(a2.uid, 'please retry', OWNER)
+      store.close(a1.uid, 'done', 'done', BOT)
+      store.prWatchSync({ itemUid: a1.uid }, NOW + 50)
+      expect(store.prWatchByPr('acme/app#121')[0]).toMatchObject({
+        itemUid: a2.uid,
+        chatId: 'c2',
+        pausedReason: null,
+        ciCycles: 0
+      })
     } finally {
       store.dispose()
     }

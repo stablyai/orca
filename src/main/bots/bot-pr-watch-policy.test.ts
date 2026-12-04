@@ -139,6 +139,22 @@ describe('bot-pr-watch policy and trigger routing', () => {
       })
     ).toEqual({ kind: 'drop', reason: 'draft_unknown', markTerminal: 'closed' })
 
+    // Authoritative prIsDraft=false overrides stale cached draft=true on pr_closed.
+    expect(
+      evaluateBotPrWatchEvent({
+        watch: watch({ draft: true }),
+        event: { event: 'pr_closed', occurredAt: NOW },
+        prIsDraft: false,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({
+      kind: 'wake',
+      patch: { updatedAt: NOW, lastEventAt: NOW },
+      markTerminal: 'closed'
+    })
+
     // Paused watch never wakes on pr_merged/pr_closed even if isSingleOwner=true.
     expect(
       evaluateBotPrWatchEvent({

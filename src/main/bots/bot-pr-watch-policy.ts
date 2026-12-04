@@ -81,8 +81,8 @@ export function preDraftRejection(i: {
         markTerminal
       }
     }
-    // pr_closed falls through when active so current prIsDraft is checked before waking.
-    return w.draft === true ? { kind: 'drop', reason: 'draft_pr', markTerminal } : null
+    // pr_closed falls through so authoritative prIsDraft overrides stale cached draft state.
+    return null
   }
   if (w.pausedReason || !isSingleOwner) {
     return { kind: 'drop', reason: w.pausedReason ? 'already_paused' : 'not_owner' }
