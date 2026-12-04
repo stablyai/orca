@@ -242,6 +242,13 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   start(options: { fetchImmediately?: boolean } = {}): void {
     this.publicationStopped = false
+    this.watchDevinAccountSelection(() => {
+      if (this.isFetching) {
+        this.fullFetchQueued ??= { force: false }
+      } else if (this.shouldBackgroundPoll()) {
+        void this.refreshIfWatched()
+      }
+    })
     if (options.fetchImmediately !== false) {
       this.clearDeferredStartupRefresh()
       void this.fetchAll()
@@ -257,6 +264,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
+    this.stopDevinAccountSelection()
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()
     this.inactiveClaudeFetching.clear()

@@ -83,7 +83,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       copilot: this.state.copilot,
       zcode: this.state.zcode,
       muse: this.state.muse,
-      deepseek: this.state.deepseek
+      deepseek: this.state.deepseek,
+      devin: this.state.devin
     }
     // Disabled or hidden providers keep settled snapshots and must not force full refresh cycles.
     return Object.entries(byProvider)

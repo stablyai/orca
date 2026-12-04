@@ -17,7 +17,9 @@ export function subscribeRuntimeAccountChanges(
   let pending:
     | {
         revision: number
-        generations: readonly [number, number]
+        generations: ReturnType<
+          RuntimeAccountServices['rateLimits']['getAccountRefreshGenerations']
+        >
         usage?: AccountsSnapshot['rateLimits']
       }
     | undefined
