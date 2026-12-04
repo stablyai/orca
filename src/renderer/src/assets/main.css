@@ -3061,17 +3061,17 @@ html.native-shell .app-layout {
   animation: native-chat-quiet-turn-leave 580ms linear forwards;
 }
 
-/* The gap that closes with it: a row's own (gap-5), or the transcript's between rows. */
+/* The gap that closes with it: a row's own (gap-4), or the transcript's between rows. */
 .native-chat-quiet-turn-leave[data-gap='above'] {
-  --native-chat-quiet-leave-top: -1.25rem;
+  --native-chat-quiet-leave-top: -1rem;
 }
 
 .native-chat-quiet-turn-leave[data-gap='below'] {
-  --native-chat-quiet-leave-bottom: -1.25rem;
+  --native-chat-quiet-leave-bottom: -1rem;
 }
 
 .native-chat-quiet-turn-leave[data-gap='row'] {
-  --native-chat-quiet-leave-top: calc(-20px * var(--chat-estimated-spacing-scale, 1));
+  --native-chat-quiet-leave-top: calc(-16px * var(--chat-estimated-spacing-scale, 1));
 }
 
 /* Why CanvasText: plugin path icons opt out of forced-color adjustment, so name the system text color. */

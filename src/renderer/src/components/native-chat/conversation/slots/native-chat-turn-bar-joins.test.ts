@@ -20,6 +20,10 @@ const row = (
 const prompt = (id: string) => row(id, 'user', 'Tidy up the date helpers.')
 const compaction = (id: string) => row(id, 'system', 'Context compacted', 'compaction')
 const reply = (id: string) => row(id, 'assistant', 'Done, six tests added.')
+const work = (id: string): NativeChatMessage => ({
+  ...row(id, 'assistant', ''),
+  blocks: [{ type: 'tool-call', name: 'Read', input: { file_path: 'src/dates.ts' } }]
+})
 
 const emptyDiff: NativeChatTurnDiff = { files: [], added: 0, removed: 0, truncated: false }
 
@@ -28,7 +32,11 @@ const emptyDiff: NativeChatTurnDiff = { files: [], added: 0, removed: 0, truncat
 function slotsOf(
   messages: NativeChatMessage[],
   turnKeys: string[],
-  { spacingScale = 1, diffTurn }: { spacingScale?: number; diffTurn?: string } = {}
+  {
+    spacingScale = 1,
+    diffTurn,
+    open = false
+  }: { spacingScale?: number; diffTurn?: string; open?: boolean } = {}
 ) {
   const completedByTurn = Object.fromEntries(
     [...new Set(turnKeys)].map((turnKey) => [
@@ -43,18 +51,19 @@ function slotsOf(
     receipts: new Map(),
     turnStatuses: { active: null, completedByTurn },
     turnDiffs: new Map(diffTurn ? [[diffTurn, emptyDiff]] : []),
-    expandedTurnKeys: new Set(),
+    // Settled turns fold their work until opened.
+    expandedTurnKeys: new Set(open ? turnKeys : []),
     isWorking: false,
     lifecycleWorking: false,
     typography: { lineHeightPx: 22, charsPerLine: 96, spacingScale }
   })
 }
 
-function barMeetsCompactionById(slots: ReturnType<typeof slotsOf>): Record<string, boolean> {
+function barJoinsById(slots: ReturnType<typeof slotsOf>): Record<string, boolean> {
   return Object.fromEntries(
     slots.flatMap((slot) =>
       slot.kind === 'message' && slot.status !== undefined
-        ? [[slot.message.id, slot.barMeetsCompaction === true]]
+        ? [[slot.message.id, slot.barJoinsBelow === true]]
         : []
     )
   )
@@ -71,34 +80,32 @@ describe('a turn bar right above a compaction row', () => {
   it('meets the compaction row its turn draws right under it, not the agent words of another turn', () => {
     const messages = [prompt('p1'), compaction('c1'), prompt('p2'), reply('r2')]
     const slots = slotsOf(messages, ['p1', 'p1', 'p2', 'p2'])
-    expect(barMeetsCompactionById(slots)).toEqual({ p1: true, p2: false })
+    expect(barJoinsById(slots)).toEqual({ p1: true, p2: false })
   })
 
   it('meets nothing when the agent replies before compacting', () => {
     const slots = slotsOf([prompt('p1'), reply('r1'), compaction('c1')], ['p1', 'p1', 'p1'])
-    expect(barMeetsCompactionById(slots)).toEqual({ p1: false })
+    expect(barJoinsById(slots)).toEqual({ p1: false })
   })
 
   it('meets every compaction when a chat compacts again and again', () => {
     const messages = [prompt('p1'), compaction('c1'), prompt('p2'), compaction('c2')]
     const slots = slotsOf(messages, ['p1', 'p1', 'p2', 'p2'])
-    expect(barMeetsCompactionById(slots)).toEqual({ p1: true, p2: true })
+    expect(barJoinsById(slots)).toEqual({ p1: true, p2: true })
   })
 
   it('meets its own compaction row in a turn the agent opened, but the bar above that turn does not', () => {
     // The agent compacted on its own after p1's turn: its bar draws above its compaction row,
     // so what follows p1's bar is that bar, not the compaction row.
     const slots = slotsOf([prompt('p1'), compaction('c1'), reply('r1')], ['p1', 'auto', 'auto'])
-    expect(barMeetsCompactionById(slots)).toEqual({ p1: false, c1: true })
+    expect(barJoinsById(slots)).toEqual({ p1: false, c1: true })
   })
 
   it("meets nothing when the turn's diff is drawn between its bar and the compaction row", () => {
     // c1 opens a turn keyed by itself, so its bar draws under it and p1's diff sits under p1's bar.
     const messages = [prompt('p1'), compaction('c1')]
-    expect(barMeetsCompactionById(slotsOf(messages, ['p1', 'c1'])).p1).toBe(true)
-    expect(barMeetsCompactionById(slotsOf(messages, ['p1', 'c1'], { diffTurn: 'p1' })).p1).toBe(
-      false
-    )
+    expect(barJoinsById(slotsOf(messages, ['p1', 'c1'])).p1).toBe(true)
+    expect(barJoinsById(slotsOf(messages, ['p1', 'c1'], { diffTurn: 'p1' })).p1).toBe(false)
   })
 
   it("shortens the bar row's estimate by the bar's 8px overhang, scaled with spacing", () => {
@@ -115,5 +122,26 @@ describe('a turn bar right above a compaction row', () => {
       const whole = estimateOf(slotsOf([prompt('p1'), plainNote], turnKeys, { spacingScale }), 'p1')
       expect(whole - pulled).toBe(pull)
     }
+  })
+})
+
+describe('a turn bar right above a work row', () => {
+  it("joins the turn's first work row under it, not its reply", () => {
+    const open = { open: true }
+    expect(barJoinsById(slotsOf([prompt('p1'), work('w1')], ['p1', 'p1'], open))).toEqual({
+      p1: true
+    })
+    expect(barJoinsById(slotsOf([prompt('p1'), reply('r1')], ['p1', 'p1'], open))).toEqual({
+      p1: false
+    })
+  })
+
+  it('joins its own first work row in a turn the agent opened', () => {
+    const slots = slotsOf(
+      [prompt('p1'), reply('r1'), work('w2'), reply('r2')],
+      ['p1', 'p1', 'auto', 'auto'],
+      { open: true }
+    )
+    expect(barJoinsById(slots)).toEqual({ p1: false, w2: true })
   })
 })

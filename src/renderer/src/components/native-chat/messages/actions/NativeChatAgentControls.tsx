@@ -30,9 +30,9 @@ export function NativeChatAgentControls({
     'Scroll this message to top'
   )
   return (
-    // Row chrome, not transcript: find skips it. The row owns a minimum gap above it, so every answer
-    // gets at least this much: it collapses with the last block's bottom margin, and a larger one wins.
-    <div data-native-chat-find-skip className={cn('mt-1 flex items-center gap-1', className)}>
+    // Row chrome, not transcript: find skips it. A 20px row right under the words; its 24px buttons
+    // overhang it evenly, so every reply ends the same distance above the next block.
+    <div data-native-chat-find-skip className={cn('flex h-5 items-center gap-1', className)}>
       {/* A visual line means nothing pasted outside Orca, so the copy leaves it out. An image-only
           response has nothing to copy, so it has no Copy. */}
       {markdown.length > 0 ? (

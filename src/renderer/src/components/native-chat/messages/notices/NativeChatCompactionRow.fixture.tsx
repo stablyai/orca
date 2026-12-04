@@ -26,7 +26,7 @@ function Turn({
             startedAt={1}
             workedSeconds={seconds}
             onToggleExpanded={noop}
-            compactionBelow={compacts}
+            joinsBelow={compacts}
           />
         </div>
       </div>

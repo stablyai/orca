@@ -23,6 +23,7 @@ export type NativeChatRowContentMetrics = {
   toolCount: number
   /** One closed summary row per subagent group; its rows exist only once opened. */
   subagentGroupCount: number
+  backgroundTaskCount: number
 }
 
 export type NativeChatRowChromeMetrics = {
@@ -61,12 +62,12 @@ export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
 const TURN_DIFF_PX = 28
 const RECEIPT_PX = 56
-/** How far assistant prose's controls hang below the row (`-mb-1`) when they may; a row that keeps
- *  them in flow is that much taller. */
-const AGENT_CONTROLS_OVERHANG_PX = 4
+/** The response's action row under its words (`h-5`). */
+const AGENT_CONTROLS_PX = 20
 const ROW_MIN_PX = 24
-/** Charge internal gap-5 only; the virtualizer owns inter-row gaps, which would otherwise compound drift. */
-export const NATIVE_CHAT_ROW_GAP_PX = 20
+/** The gap between blocks (`gap-4`). Charge it inside a row only; the virtualizer owns inter-row
+ *  gaps, which would otherwise compound drift. */
+export const NATIVE_CHAT_ROW_GAP_PX = 16
 // Cap estimates to keep scrolling usable; mounted measurements may legitimately exceed this limit.
 const ROW_MAX_PX = 1600
 
@@ -132,7 +133,8 @@ export function nativeChatRowContentMetrics(
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,
     toolCount: content.tools.length,
-    subagentGroupCount: content.subagentGroups.length
+    subagentGroupCount: content.subagentGroups.length,
+    backgroundTaskCount: content.backgroundTasks.length
   }
   metricsCache.set(message, {
     charsPerLine: typography.charsPerLine,
@@ -154,19 +156,37 @@ export function nativeChatWorkRunContentMetrics(
     userFolds: false,
     imageCount: headIsLead ? head.imageCount : 0,
     toolCount: 1,
-    subagentGroupCount: 0
+    subagentGroupCount: 0,
+    backgroundTaskCount: 0
   }
 }
 
-/** A row estimate with its response controls in flow, for a row estimated with them hanging. */
-export function nativeChatRowHeightWithControlsInFlow(
+/** A row estimate with its response's action row under it. */
+export function nativeChatRowHeightWithControls(
   estimatedHeight: number,
   typography = DEFAULT_ROW_TYPOGRAPHY
 ): number {
-  return Math.min(
-    ROW_MAX_PX,
-    estimatedHeight + AGENT_CONTROLS_OVERHANG_PX * typography.spacingScale
+  return Math.min(ROW_MAX_PX, estimatedHeight + AGENT_CONTROLS_PX * typography.spacingScale)
+}
+
+/** Whether the row draws work (thoughts, tool runs, subagent or task rows) and no words or images. */
+export function nativeChatMetricsDrawOnlyWork(metrics: NativeChatRowContentMetrics): boolean {
+  return (
+    metrics.role === 'reasoning' || (!nativeChatMetricsDrawProse(metrics) && drawsWork(metrics))
   )
+}
+
+/** Whether the row's last drawn part is work: an assistant row draws its tool run after its words. */
+export function nativeChatMetricsEndOnWork(metrics: NativeChatRowContentMetrics): boolean {
+  return metrics.role === 'reasoning' || (metrics.role === 'assistant' && drawsWork(metrics))
+}
+
+export function nativeChatMetricsDrawProse(metrics: NativeChatRowContentMetrics): boolean {
+  return metrics.role !== 'reasoning' && (metrics.textLines > 0 || metrics.imageCount > 0)
+}
+
+function drawsWork(metrics: NativeChatRowContentMetrics): boolean {
+  return metrics.toolCount + metrics.subagentGroupCount + metrics.backgroundTaskCount > 0
 }
 
 export function estimateNativeChatRowHeight(

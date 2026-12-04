@@ -16,10 +16,7 @@ import {
   NativeChatCodeBlock,
   NativeChatPlainCodeBlock
 } from '../../markdown/code/NativeChatCodeBlock'
-import {
-  NATIVE_CHAT_ROW_LANDING_RING,
-  NATIVE_CHAT_ROW_LANDING_RING_HANGING
-} from './native-chat-row-landing-ring'
+import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
@@ -61,7 +58,6 @@ export function NativeChatAssistantMessageRow({
     continuesTurn = false,
     endsResponse,
     latestResponse = true,
-    actionsHang = false,
     runtimeContext,
     fork
   } = props
@@ -101,7 +97,6 @@ export function NativeChatAssistantMessageRow({
       className={cn(
         'group relative max-w-full select-text text-sm leading-relaxed text-chat-foreground',
         NATIVE_CHAT_ROW_LANDING_RING,
-        showControls && actionsHang && NATIVE_CHAT_ROW_LANDING_RING_HANGING,
         isSystem && 'text-xs text-chat-foreground-faint'
       )}
     >
@@ -144,14 +139,12 @@ export function NativeChatAssistantMessageRow({
           timestamp={message.timestamp}
           onScrollToTop={scrollToTop}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
+          // Earlier replies keep the row's space and show it on hover or keyboard focus.
           className={cn(
             'w-fit select-none',
             !latestResponse &&
               fork?.pendingItemId !== message.id &&
-              'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
-            // They hang into the gap below only above the next turn's opening row. Never in a
-            // section, which keeps them inside its border.
-            actionsHang && '-mb-1'
+              'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
           )}
         />
       ) : null}

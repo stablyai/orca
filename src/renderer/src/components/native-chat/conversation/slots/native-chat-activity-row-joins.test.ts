@@ -95,3 +95,53 @@ describe('one-line rows across slots', () => {
     expect(joins(slots, 2)).toBe(true)
   })
 })
+
+describe('rows that continue a turn', () => {
+  const work = (id: string): NativeChatMessage => ({
+    ...row(id, 'assistant', ''),
+    blocks: [{ type: 'tool-call', name: 'Read', input: { file_path: 'src/dates.ts' } }]
+  })
+  const turn = [
+    row('ask', 'user', 'Check the date helpers.'),
+    work('read'),
+    work('grep'),
+    row('reply', 'assistant', 'They parse time zones correctly.')
+  ]
+  const slotsIn = (open: boolean) =>
+    buildNativeChatTranscriptSlots({
+      messages: turn,
+      turnKeys: turn.map(() => 'ask'),
+      liveTurnKey: undefined,
+      receipts: new Map(),
+      turnStatuses: {
+        active: null,
+        completedByTurn: { ask: { startedAt: 0, thinking: false, workedSeconds: 9 } }
+      },
+      turnDiffs: new Map(),
+      expandedTurnKeys: new Set(open ? ['ask'] : []),
+      isWorking: false,
+      lifecycleWorking: false
+    })
+  const endsBlock = (slots: ReturnType<typeof slotsIn>) =>
+    slots.flatMap((slot) =>
+      slot.kind === 'message' && slot.drawsMessage
+        ? [[slot.message.id, slot.continuesTurn === true, slot.endsBlock === true]]
+        : []
+    )
+
+  it("keeps the block gap under the prompt's bar and between an open turn's work and its reply", () => {
+    // The two reads draw as one work run, headed by the first.
+    expect(endsBlock(slotsIn(true))).toEqual([
+      ['ask', true, true],
+      ['read', true, true],
+      ['reply', false, false]
+    ])
+  })
+
+  it("draws a closed turn's answer close under its bar's own gap", () => {
+    expect(endsBlock(slotsIn(false))).toEqual([
+      ['ask', true, true],
+      ['reply', false, false]
+    ])
+  })
+})

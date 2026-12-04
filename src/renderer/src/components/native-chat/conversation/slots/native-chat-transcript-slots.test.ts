@@ -168,3 +168,22 @@ it('builds again when a streamed answer becomes, or stops being, only the marker
   expect(withStreamedRows(build(partial), partial, marker)).toBeNull()
   expect(withStreamedRows(build(marker), marker, growing('NO_REPLY then more'))).toBeNull()
 })
+
+it('charges every reply the same action row, whatever follows it', () => {
+  const reply = say('reply', 'assistant', 'Done, six tests added.')
+  const estimateOf = (rows: NativeChatMessage[]) =>
+    buildNativeChatTranscriptSlots({
+      messages: rows,
+      turnKeys: rows.map((message) => (message.role === 'user' ? message.id : 'ask')),
+      liveTurnKey: undefined,
+      receipts: new Map(),
+      turnStatuses: { active: null, completedByTurn: {} },
+      turnDiffs: new Map(),
+      expandedTurnKeys: new Set(),
+      isWorking: false,
+      lifecycleWorking: false
+    }).find((slot) => slot.kind === 'message' && slot.message.id === 'reply')!.estimatedHeight
+  const ask = say('ask', 'user', 'Add tests for the date helpers.')
+  const last = estimateOf([ask, reply])
+  expect(estimateOf([ask, reply, say('next', 'user', 'Thanks.')])).toBe(last)
+})

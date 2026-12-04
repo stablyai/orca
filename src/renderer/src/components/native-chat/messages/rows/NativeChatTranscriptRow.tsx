@@ -61,7 +61,7 @@ export type NativeChatTranscriptRowContext = {
 }
 
 /**
- * Margins that space the "New" line evenly between what it separates: a full row gap above (20px
+ * Margins that space the "New" line evenly between what it separates: a full row gap above (16px
  * at the default size), trimmed below so the next text reads as far from the line as the block above.
  * Above the turn bar, the bar's own top padding asks for a deeper trim. Your sent bubble ends in its
  * hover-only copy and time row; that blank row counts as space above, so the line moves up into it.
@@ -74,7 +74,7 @@ function newRowsMarkerSpacing(
 ): string {
   if (place === 'above-row') {
     // A turn with no prompt opens on its bar, which needs the deeper trim too.
-    return slot.statusAbove && slot.status ? '-mb-3' : '-mb-1.5'
+    return slot.statusAbove && slot.status ? '-mb-2' : '-mb-0.5'
   }
   // Only where your bubble's hover row is the last thing drawn: no delivery or Slack post line under it.
   const afterHoverMeta =
@@ -85,7 +85,7 @@ function newRowsMarkerSpacing(
     deliveryNotice === undefined &&
     !slackPostLineDraws &&
     nativeChatRowEndsInOwnBubbleMeta(slot.message)
-  return cn('-mb-3', afterHoverMeta && '-mt-6')
+  return cn('-mb-2', afterHoverMeta && '-mt-6')
 }
 
 /** Reads the row's Slack post only where the line draws, so other rows don't follow its posts. */
@@ -128,7 +128,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   revealedMember?: string
   /** The "New" marker, when it draws in this row. */
   newRowsMarker?: NativeChatNewRowsMarkerState
-  /** The "New" marker opens the next row: left-side, so this row's actions keep their own height. */
+  /** The "New" marker opens the next row, which then keeps the full gap below this one. */
   newRowsMarkerBelow?: boolean
   /** Opens 4 px below the row above's activity row (`nativeChatSlotJoinsActivityAbove`). */
   joinsActivityAbove?: boolean
@@ -184,9 +184,9 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   ) : null
   // A settling quiet turn's bar fades alone, or with its whole row when nothing else draws in it.
   const leavesWhole = nativeChatSlotLeavesWhole(slot)
-  // Under its row, the bar meets the compaction row only when no timed row or "New" line comes between.
-  const compactionBelow =
-    slot.barMeetsCompaction === true &&
+  // Under its row, the bar meets the row below only when no timed row or "New" line comes between.
+  const joinsBelow =
+    slot.barJoinsBelow === true &&
     (slot.statusAbove === true ||
       (!newRowsMarkerBelow && !members.some((member) => context.timedRows?.get(member.id)?.length)))
   const bar = status ? (
@@ -195,7 +195,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       startedAt={status.startedAt}
       workedSeconds={status.workedSeconds}
       verdict={status.verdict}
-      compactionBelow={compactionBelow}
+      joinsBelow={joinsBelow}
       expanded={expanded === true}
       onToggleExpanded={
         slot.turnFolds && turnKey ? () => context.onToggleExpandedTurn(turnKey) : undefined
@@ -211,20 +211,21 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       bar
     )
   const row = (
-    // The negative margin shortens the measured row, which is what moves the next one up.
-    // A row that holds its response's actions keeps the gap whole: they stay in flow above the
-    // agent's next step (`actionsHang` is unset there), which then sits a full gap below them.
-    // So does a row the "New" line follows, so the line sits the same full gap below any row.
+    // The negative margin shortens the measured row, which is what moves the next one up: the
+    // agent's next step sits the small gap (8px) below. A row that holds its response's actions
+    // keeps the gap whole, and so does a row whose last part ends a block (`endsBlock`). So
+    // does a row the "New" line follows, so the line sits the same full gap below any row.
     <div
       className={cn(
-        'flex flex-col gap-5',
+        'flex flex-col gap-4',
         slot.continuesTurn &&
+          !slot.endsBlock &&
           !(slot.endsResponse && !slot.activeTurnIsWorking) &&
           !newRowsMarkerBelow &&
-          '-mb-3',
-        // Into the row gap (gap-5) all but the one-line rows' own gap (gap-1.5,
+          '-mb-2',
+        // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
         // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
-        joinsActivityAbove && '-mt-3.5'
+        joinsActivityAbove && '-mt-2.5'
       )}
     >
       {newRowsMarker?.place === 'above-row' ? marker : null}
@@ -278,7 +279,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           inActingTurn={slot.inActingTurn === true}
           endsResponse={slot.endsResponse}
           latestResponse={slot.latestResponse === true}
-          actionsHang={slot.actionsHang === true && !newRowsMarkerBelow}
           onScrollMessageToTop={context.onScrollMessageToTop}
           deliveryNotice={deliveryNotice}
           onOpenSubagent={context.onOpenSubagent}
