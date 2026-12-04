@@ -45,16 +45,6 @@ export function normalizeLoadedUiState(
   if (parsed.ui?._explorerDisplayRootMigrated !== true) {
     markNeedsSave()
   }
-  // A filter of 2+ machines used to draw host sections; Group by Host keeps them once, and groupBy stays for rollback.
-  const groupByHostMigrated = parsed.ui?._groupByHostFromHostFilterMigrated === true
-  const groupByHostFromHostFilter =
-    !groupByHostMigrated &&
-    getFewestMachinesInHostIds(
-      normalizeVisibleExecutionHostIds(parsed.ui?.visibleWorkspaceHostIds) ?? []
-    ) >= 2
-  if (!groupByHostMigrated) {
-    markNeedsSave()
-  }
   const rawSort = parsed.ui?.sortBy
   const sort = normalizeSortBy(rawSort)
   const migrate = !parsed.ui?._sortBySmartMigrated && rawSort === 'recent'
@@ -254,8 +244,6 @@ export function normalizeLoadedUiState(
     _workspaceStatusesDefaultWorkflowMigrated: true,
     _workspaceStatusesDefaultVisualsMigrated: true,
     _sortBySmartMigrated: true,
-    ...(groupByHostFromHostFilter ? { groupByHost: true } : {}),
-    _groupByHostFromHostFilterMigrated: true,
     ...(migratedCardProps !== undefined ? { worktreeCardProperties: migratedCardProps } : {}),
     // Keep the old marker for rollback builds; the new marker gates migration.
     _inlineAgentsDefaultedForExperiment: true,
@@ -266,5 +254,24 @@ export function normalizeLoadedUiState(
     ...(statusBarDefaultOn.needsSave
       ? { statusBarItems: statusBarDefaultOn.items, ...statusBarDefaultOn.flags }
       : {})
+  }
+}
+
+// A filter of 2+ machines used to draw host sections; Group by Host keeps them once, and groupBy stays for rollback.
+export function migrateGroupByHostFromHostFilterAtLoad(state: PersistedState): PersistedState {
+  if (state.ui._groupByHostFromHostFilterMigrated === true) {
+    return state
+  }
+  const convert =
+    getFewestMachinesInHostIds(
+      normalizeVisibleExecutionHostIds(state.ui.visibleWorkspaceHostIds) ?? []
+    ) >= 2
+  return {
+    ...state,
+    ui: {
+      ...state.ui,
+      ...(convert ? { groupByHost: true } : {}),
+      _groupByHostFromHostFilterMigrated: true
+    }
   }
 }
