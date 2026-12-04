@@ -13,7 +13,6 @@ import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/s
 import type { NativeChatLiveSession } from './session/terminal/read/native-chat-live-session-contract'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
-import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
 import { useNativeChatTranscriptThinking } from './conversation/turns/use-native-chat-transcript-thinking'
@@ -173,7 +172,6 @@ export function NativeChatMessageList({
   // Ids never change with a reply's text, so the set holds while one streams.
   const saved = turnRows.structureMessages ?? messages
   const loadedMessageIds = useMemo(() => new Set(saved.map(({ id }) => id)), [saved])
-  const taskListPredecessors = useNativeChatTaskListPredecessors(messages)
   const { liveTurnKey } = turnRows
   const shown = useNativeChatShownRows(turnRows)
   const { messages: rows, turnKeys, structureMessages } = shown
@@ -344,12 +342,12 @@ export function NativeChatMessageList({
 
   const rowContext = useNativeChatTranscriptRowContext({
     session,
+    messages,
     turnBot,
     hostWork,
     structuredAttachments,
     expandSignal,
     revealedDiff: navigationRequest.revealedDiff,
-    taskListPredecessors,
     expandedTurnIds,
     latestTurnKey,
     deliveryNotices,

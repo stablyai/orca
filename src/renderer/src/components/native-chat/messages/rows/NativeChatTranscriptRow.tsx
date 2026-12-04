@@ -32,6 +32,8 @@ import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/nativ
 export type NativeChatTranscriptRowContext = {
   turnBot?: BotChatIdentity | null
   agentName?: string
+  /** Rows before the chat's latest switch: the agent each ran under, for its notices. */
+  rowAgentNames?: ReadonlyMap<string, string>
   /** The chat this transcript shows, so its replies draw at once only text their own chat held. */
   heldTextSession?: string
   /** Its agent saves replies as they grow, so a reply that redraws whole may show only saves. */
@@ -226,7 +228,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       ) : (
         <MessageRow
           message={message}
-          agentName={context.agentName}
+          agentName={context.rowAgentNames?.get(message.id) ?? context.agentName}
           previousTodoWrite={predecessors?.todowrite}
           previousUpdatePlan={predecessors?.update_plan}
           revealedDiff={
