@@ -110,13 +110,4 @@ describe('worker-start surface', () => {
       false
     )
   })
-
-  it('refuses --surface chat beside --on, whose remote worker starts in a terminal', () => {
-    const base = { spec: 'w', from: 'term_coordinator', agent: 'claude', on: 'server-a' }
-    const chat = WorkerStartParams.safeParse({ ...base, surface: 'chat' })
-    expect(chat.success).toBe(false)
-    expect(chat.error?.issues[0]?.message).toMatch(/--surface chat can't be combined with --on/)
-    expect(WorkerStartParams.safeParse({ ...base, surface: 'terminal' }).success).toBe(true)
-    expect(WorkerStartParams.safeParse(base).success).toBe(true)
-  })
 })

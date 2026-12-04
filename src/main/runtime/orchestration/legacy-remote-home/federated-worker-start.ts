@@ -20,6 +20,7 @@ import {
 import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { resolveFederatedWorkerStartBudgets } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
+import { refuseChatOnRemoteAttachment } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-remote-surface'
 import { resolveDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
   isReadyRemoteFederatedWorkerStartReceipt,
@@ -69,6 +70,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   assertWorkerLaunchPreferencesCreateTerminal(params)
   validateFederatedWorkerStartPlacement(params, createsWorktree)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on as string)
+  refuseChatOnRemoteAttachment(params, server.name)
   const pairingFence = { expectedEnvironmentPairingRevision: server.pairingRevision }
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   const status = (await runtime.callOrchestrationWorkerServer(

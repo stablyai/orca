@@ -54,8 +54,8 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 A worker opens as a chat or in a terminal per the user's Chat | CLI choice for
 its agent, and as a chat when you work for a persistent agent; an agent copy set
 to CLI still opens in a terminal. `--surface chat|terminal` picks for one start;
-a worker started with `--on` runs in a terminal, so `--surface chat` is refused
-there. A terminal worker reports the same way (`ask`, `worker_done`).
+with `--on`, a server that cannot apply it refuses the start. A terminal worker
+reports the same way (`ask`, `worker_done`).
 
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after
