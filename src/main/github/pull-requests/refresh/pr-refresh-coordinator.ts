@@ -231,12 +231,12 @@ export function pruneWorktreePRRefreshAliases(worktreeId: string): void {
 }
 
 export function refreshVisiblePRCandidatesForGitConfigChange(repoPaths: Iterable<string>): void {
-  invalidateAndRequeueVisiblePRCandidatesForGitConfigChange(repoPaths, {
+  void invalidateAndRequeueVisiblePRCandidatesForGitConfigChange(repoPaths, {
     queue,
     retry,
     visibility,
     schedule: () => drainer.schedule()
-  })
+  }).catch(() => {})
 }
 
 export function enqueuePRRefresh(

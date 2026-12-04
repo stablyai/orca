@@ -24,12 +24,13 @@ export async function prRefreshRateLimitPausedUntil(
   )
   if (
     repository === null &&
-    (candidate.connectionId ||
-      (await hasNoResolvableLocalGitRemotes(
-        candidate.repoPath,
-        candidate.connectionId,
-        candidate.localGitOptions
-      )))
+    !candidate.connectionId &&
+    !candidate.linkedPRUrl &&
+    (await hasNoResolvableLocalGitRemotes(
+      candidate.repoPath,
+      candidate.connectionId,
+      candidate.localGitOptions
+    ))
   ) {
     return null
   }
