@@ -107,6 +107,30 @@ export async function resolvePosixPaneShellPath(
   return shellPath
 }
 
+let outstandingLookup: { key: string; lookup: Promise<string> } | undefined
+
+/** resolvePosixPaneShellPath, one at a time. A timed-out caller stops waiting, but a hung mount's
+ *  fs check stays queued on the thread pool that every fs call shares. Sharing or queueing behind
+ *  the outstanding lookup keeps that to one request, however many panes and probes start. */
+function serializedPaneShellLookup(shellPath: string, spawnPathValue: string): Promise<string> {
+  const key = `${shellPath}\0${spawnPathValue}`
+  if (outstandingLookup?.key === key) {
+    return outstandingLookup.lookup
+  }
+  const previous = outstandingLookup?.lookup.catch(() => shellPath)
+  const lookup = (previous ?? Promise.resolve(shellPath)).then(() =>
+    resolvePosixPaneShellPath(shellPath, spawnPathValue)
+  )
+  outstandingLookup = { key, lookup }
+  const settled = (): void => {
+    if (outstandingLookup?.lookup === lookup) {
+      outstandingLookup = undefined
+    }
+  }
+  lookup.then(settled, settled)
+  return lookup
+}
+
 /** resolvePosixPaneShellPath within a probe's budget, which ends at `deadline` (ms since epoch):
  *  null once it runs out, so a hung mount can't stall the probe before its own timer starts. */
 export async function resolvePosixPaneShellPathBy(
@@ -122,7 +146,7 @@ export async function resolvePosixPaneShellPathBy(
     timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()))
   })
   try {
-    return await Promise.race([resolvePosixPaneShellPath(shellPath, spawnPathValue), expired])
+    return await Promise.race([serializedPaneShellLookup(shellPath, spawnPathValue), expired])
   } finally {
     clearTimeout(timer)
   }

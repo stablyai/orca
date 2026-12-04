@@ -2,10 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as fsPromises from 'node:fs/promises'
 import type * as os from 'node:os'
 
-const { executables, hungDirs } = vi.hoisted(() => ({
-  executables: new Set<string>(),
-  hungDirs: new Set<string>()
-}))
+const { executables, hungDirs, hungChecks, hang, releaseHung } = vi.hoisted(() => {
+  const waiting: (() => void)[] = []
+  const hungChecks: string[] = []
+  return {
+    executables: new Set<string>(),
+    hungDirs: new Set<string>(),
+    hungChecks,
+    hang: () => new Promise<void>((resolve) => waiting.push(resolve)),
+    // The mount answers again: every hung check goes on as a normal one.
+    releaseHung: () => waiting.splice(0).forEach((release) => release())
+  }
+})
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof fsPromises>()
@@ -13,8 +21,9 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     ...actual,
     access: async (path: string) => {
       if ([...hungDirs].some((dir) => path.startsWith(`${dir}/`))) {
-        // A PATH entry on an unresponsive mount: the check never settles.
-        await new Promise(() => {})
+        // A PATH entry on an unresponsive mount: the check does not settle until released.
+        hungChecks.push(path)
+        await hang()
       }
       if (!executables.has(path)) {
         throw Object.assign(new Error(`EACCES ${path}`), { code: 'EACCES' })
@@ -46,8 +55,10 @@ describe('resolvePosixPaneShellPath', () => {
 
   beforeEach(() => {
     originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    releaseHung()
     executables.clear()
     hungDirs.clear()
+    hungChecks.length = 0
     onPlatform('darwin')
   })
 
@@ -143,5 +154,32 @@ describe('resolvePosixPaneShellPath', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('keeps one lookup outstanding while a PATH entry hangs, however many panes start', async () => {
+    vi.useFakeTimers()
+    try {
+      hungDirs.add('/Volumes/stale')
+      const spawnPath = '/Volumes/stale:/usr/local/bin'
+      const spawns = [
+        resolvePosixPaneShellPathForSpawn('pwsh', spawnPath),
+        resolvePosixPaneShellPathForSpawn('pwsh', spawnPath),
+        resolvePosixPaneShellPathForSpawn('pwsh', '/Volumes/stale:/opt/bin')
+      ]
+
+      await vi.advanceTimersByTimeAsync(POSIX_PANE_SHELL_RESOLVE_TIMEOUT_MS)
+
+      await expect(Promise.all(spawns)).resolves.toEqual(['pwsh', 'pwsh', 'pwsh'])
+      expect(hungChecks).toEqual(['/Volumes/stale/pwsh'])
+    } finally {
+      vi.useRealTimers()
+    }
+    // Once the mount answers, the next spawn looks pwsh up again.
+    hungDirs.clear()
+    releaseHung()
+    executables.add('/usr/local/bin/pwsh')
+    expect(await resolvePosixPaneShellPathForSpawn('pwsh', '/Volumes/stale:/usr/local/bin')).toBe(
+      '/usr/local/bin/pwsh'
+    )
   })
 })
