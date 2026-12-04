@@ -1,5 +1,6 @@
 // Activity with the app rail on: one flat list of notifications, unread above read, newest first in each. Read rows
-// stay (dimmed) until you clear them; Unreads hides them. Never a monitor of what is running.
+// stay, at a lighter title weight, until you clear them; Unreads hides read news but keeps to-dos and every bot
+// item still in Needs you. Never a monitor of what is running.
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
   useCallback,
@@ -189,7 +190,7 @@ export default function ActivityInbox({
     setStatusFilter('all')
     setSearchQuery('')
   }, [])
-  // Rows read while Unreads is on stay, dimmed, until you flip it or leave Activity: none jumps away mid-read.
+  // Rows read while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
   const keepListed = useCallback(
     (keys: readonly string[]) => {

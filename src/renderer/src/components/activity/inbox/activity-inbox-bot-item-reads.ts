@@ -1,6 +1,6 @@
 // Bot items in the inbox: which are listed (every Needs you item you haven't cleared), which are read, and the
-// writes behind reading or re-marking them. Per-item marks are this device's; the bot's seen cursor on its host
-// still advances once every listed item of that bot is read, so a paired phone sees them read too.
+// writes behind reading or re-marking them. Per-item marks sync through the bot's host to paired devices; the bot's
+// seen cursor on its host also advances once every listed item of that bot is read.
 import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
