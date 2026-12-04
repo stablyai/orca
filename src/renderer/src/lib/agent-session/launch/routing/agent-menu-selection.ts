@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   applyAgentCopyById,
+  findAgentCopy,
   type AgentCopySettings
 } from '../../../../../../shared/agent-launch/catalog/agent-copies'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -49,6 +50,13 @@ export function resolveAgentMenuSelection(input: {
     input.settings && input.copyId
       ? applyAgentCopyById(input.settings, input.copyId)
       : input.settings
+  // A copy deleted or turned off since it was picked would be refused at launch; a host whose
+  // settings list no copies decides for itself.
+  const pickedCopy = input.copyId ? findAgentCopy(input.settings, input.copyId) : undefined
+  const copyGone =
+    !!input.copyId &&
+    input.settings?.agentCopies !== undefined &&
+    (!pickedCopy || pickedCopy.disabled === true)
   const wantsChat =
     surface === 'chat' ||
     (surface !== 'terminal' &&
@@ -60,7 +68,11 @@ export function resolveAgentMenuSelection(input: {
   const route =
     wantsChat && !pending && answer === 'yes' ? 'structured-native-chat' : 'terminal-tui'
   return {
-    ready: input.inventoryReady && !pending && !(input.cliMissing && route === 'terminal-tui'),
+    ready:
+      input.inventoryReady &&
+      !pending &&
+      !copyGone &&
+      !(input.cliMissing && route === 'terminal-tui'),
     cli: !pending && !input.plain && route === 'terminal-tui',
     choice: {
       agent,

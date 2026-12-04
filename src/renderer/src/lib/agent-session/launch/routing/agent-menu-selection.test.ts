@@ -42,9 +42,30 @@ describe('resolveAgentMenuSelection with an agent copy', () => {
     ).toBe('structured-native-chat')
   })
 
-  it('reads the base agent when the copy is not on this host', () => {
+  it('is not ready for a copy deleted or turned off since it was picked', () => {
+    expect(resolveAgentMenuSelection({ ...base, settings, copyId: 'claude.gone' }).ready).toBe(
+      false
+    )
+    const turnedOff = {
+      ...settings,
+      agentCopies: [
+        { id: 'claude.cli', name: 'CLI copy', agent: 'claude' as const, disabled: true as const }
+      ]
+    }
     expect(
-      resolveAgentMenuSelection({ ...base, settings, copyId: 'claude.gone' }).choice?.route
-    ).toBe('structured-native-chat')
+      resolveAgentMenuSelection({ ...base, settings: turnedOff, copyId: 'claude.cli' }).ready
+    ).toBe(false)
+    expect(resolveAgentMenuSelection({ ...base, settings, copyId: 'claude.cli' }).ready).toBe(true)
+  })
+
+  it('leaves a copy to a host whose settings list no copies', () => {
+    const hostSettings = { agentDefaultSurface: 'chat' as const }
+    const selection = resolveAgentMenuSelection({
+      ...base,
+      settings: hostSettings,
+      copyId: 'claude.cli'
+    })
+    expect(selection.ready).toBe(true)
+    expect(selection.choice?.route).toBe('structured-native-chat')
   })
 })
