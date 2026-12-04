@@ -172,6 +172,25 @@ async function decide(
 }
 
 /**
+ * No route here (serve, Windows): no daemon start can be asked, so a local relayed last run is
+ * over only once its agent is proven gone. Never `kept`: nothing here can attach it.
+ */
+export async function unroutedProviderRelayRunLiveness(
+  record: ProviderRelayRunRecord,
+  waitMs = DEFAULT_WAIT_MS
+): Promise<'gone' | 'unknown'> {
+  const placement = currentPlacement(record)
+  if (
+    record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+    placement?.kind !== 'relayed'
+  ) {
+    return 'gone'
+  }
+  const asker = { chatKey: record.sessionId, current: () => true }
+  return (await agentProvenGone(asker, placement.agent, waitMs)) ? 'gone' : 'unknown'
+}
+
+/**
  * The placement of the run the record's owner belongs to. A recorded owner that isn't the
  * placement's agent means a build that records no placement started a later run: the placement is
  * stale and names nothing.
@@ -263,6 +282,10 @@ let runGate: ((chatKey: string) => Promise<ProviderRelayRunLiveness>) | null = n
 
 export function installProviderRelayRunGate(gate: typeof runGate): void {
   runGate = gate
+}
+
+export function providerRelayRunGateInstalled(): boolean {
+  return runGate !== null
 }
 
 export async function providerRelayRunGate(
