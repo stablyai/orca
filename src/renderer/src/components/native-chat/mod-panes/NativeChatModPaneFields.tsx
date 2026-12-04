@@ -50,10 +50,15 @@ export function ModPaneField({
   useEffect(() => {
     latest.current = { press: node.press, paneId, act }
   })
-  // The person's typing stands until the agent draws another value.
+  // The person's typing stands until the agent draws another value, which also drops a change
+  // still waiting for the text it replaced.
   useEffect(() => {
     if (node.value !== drawnValue.current) {
       drawnValue.current = node.value
+      if (pending.current) {
+        clearTimeout(pending.current.timer)
+        pending.current = null
+      }
       setDraft(node.value)
     }
   }, [node.value])

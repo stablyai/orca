@@ -92,6 +92,7 @@ export class ClaudeModPaneSurface {
   private live = true
   private readonly ending = new AbortController()
   private current: AgentSessionModPaneRoster = EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
+  private rosterPushes = 0
 
   constructor(
     readonly sessionId: string,
@@ -141,12 +142,14 @@ export class ClaudeModPaneSurface {
         return
       }
       try {
+        const pushesBefore = this.rosterPushes
         const answer = await send(
           { subtype: 'ui_panes', client_id: CLIENT_ID },
           { timeoutMs: REQUEST_TIMEOUT_MS }
         )
         const roster = readClaudeModPaneRoster(answer)
-        if (roster && this.live) {
+        // A push taken during the read may be newer than this answer, and every later change pushes.
+        if (roster && this.live && this.rosterPushes === pushesBefore) {
           this.publish(roster)
         }
         return
@@ -171,6 +174,7 @@ export class ClaudeModPaneSurface {
     if (isClaudeModPaneRosterFrame(message)) {
       const roster = readClaudeModPaneRoster(message)
       if (roster) {
+        this.rosterPushes += 1
         this.publish(roster)
       }
       return true
