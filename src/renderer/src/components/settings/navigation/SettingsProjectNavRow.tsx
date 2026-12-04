@@ -157,7 +157,7 @@ export function SettingsProjectNavRow({
         ) : null}
       </div>
       {expandable && open ? (
-        <CollapsibleContent className="mt-1 space-y-1">
+        <CollapsibleContent className="mt-1">
           {groupSettingsCheckoutsByHost(project.setups).flatMap((group) =>
             group.map((setup) => {
               const checkoutActive = active && setup === section.activeCheckout
@@ -167,7 +167,7 @@ export function SettingsProjectNavRow({
                   setup={setup}
                   sharedHost={group.length > 1}
                   active={checkoutActive}
-                  className={cn(navItemClassName(checkoutActive), 'ps-9')}
+                  className={cn(navItemClassName(checkoutActive), 'ps-9 mt-1 first:mt-0')}
                   onSelect={() =>
                     onSelectSection(section.id, {
                       selectionKey: project.selectionKey,
