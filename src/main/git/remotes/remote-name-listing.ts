@@ -29,15 +29,6 @@ export function _resetRemoteNameListingCache(): void {
   remoteNameListingInFlight.clear()
 }
 
-export function invalidateRemoteNameListingForRepo(repoPath: string): void {
-  const suffix = `\0${repoPath}`
-  for (const key of remoteNameListingCache.keys()) {
-    if (key.startsWith('local:') && key.endsWith(suffix)) {
-      remoteNameListingCache.delete(key)
-    }
-  }
-}
-
 function parseRemoteNames(stdout: string): string[] {
   return stdout
     .split(/\r?\n/)

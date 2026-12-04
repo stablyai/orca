@@ -30,20 +30,6 @@ export function _resetOriginGitHubApiRepositoryCache(): void {
   originRepoInFlight.clear()
 }
 
-export function invalidateOriginGitHubApiRepositoryForRepo(repoPath: string): void {
-  const segment = `\0${repoPath}\0`
-  for (const key of originRepoCache.keys()) {
-    if (key.startsWith('local:') && key.includes(segment)) {
-      originRepoCache.delete(key)
-    }
-  }
-  for (const key of originRepoInFlight.keys()) {
-    if (key.startsWith('local:') && key.includes(segment)) {
-      originRepoInFlight.delete(key)
-    }
-  }
-}
-
 function pruneOriginRepoCache(now: number): void {
   for (const [key, entry] of originRepoCache) {
     if (entry.expiresAt <= now) {
@@ -109,8 +95,7 @@ export async function getGitHubApiRepositoryForRemote(
     if (inFlight) {
       return inFlight
     }
-    let probe: Promise<GitHubApiRepository | null> | null = null
-    probe = (async () => {
+    const probe = (async () => {
       const enterpriseOptions =
         Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}
       const slug =
@@ -128,8 +113,8 @@ export async function getGitHubApiRepositoryForRemote(
               enterpriseOptions,
               ...verifiedIdentityArgs
             )
-      // Undefined means auth inventory was unreadable; do not cache transient probe failures or invalidated probes.
-      if (slug !== undefined && originRepoInFlight.get(cacheKey) === probe) {
+      // Undefined means auth inventory was unreadable; do not cache transient probe failures.
+      if (slug !== undefined) {
         originRepoCache.set(cacheKey, {
           value: slug,
           expiresAt: Date.now() + ORIGIN_REPO_CACHE_TTL_MS

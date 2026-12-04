@@ -38,11 +38,7 @@ export function handleLocalWatchEvents(
     }
     const refresh = (): void => {
       if (!watch.disposed && !watch.mainWindow.isDestroyed()) {
-        const repoIds = [...watch.repos.keys()]
-        scheduleWorktreeBaseNotification(watch, {
-          structureRepoIds: repoIds,
-          gitConfigRepoIds: repoIds
-        })
+        scheduleWorktreeBaseNotification(watch, { structureRepoIds: [...watch.repos.keys()] })
       }
     }
     if (watch.watcherFailureRefresh.consume()) {
@@ -75,9 +71,5 @@ export function handleWatchOverflow(
   for (const repoId of watch.repos.keys()) {
     runWorktreeChangeInvalidators(repoId)
   }
-  const repoIds = [...watch.repos.keys()]
-  scheduleWorktreeBaseNotification(watch, {
-    structureRepoIds: repoIds,
-    gitConfigRepoIds: repoIds
-  })
+  scheduleWorktreeBaseNotification(watch, { structureRepoIds: [...watch.repos.keys()] })
 }

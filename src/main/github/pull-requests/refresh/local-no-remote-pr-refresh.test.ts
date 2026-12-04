@@ -3,7 +3,6 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
 import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type * as GhExecFileModule from '../../../git/command-runner/hosted-cli/gh-exec-file'
 
@@ -20,30 +19,14 @@ vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', async (importOrig
 import { _resetRateLimitCache } from '../../api/rate-limit'
 import { _resetRemoteNameListingCache } from '../../../git/remotes/remote-name-listing'
 import { _resetOriginGitHubApiRepositoryCache } from '../../repositories/github-api-repository-remote-probe'
-import { ghRepoExecOptions, githubRepoContext } from '../../repositories/github-repository-identity'
+import {
+  _resetOwnerRepoCache,
+  ghRepoExecOptions,
+  githubRepoContext
+} from '../../repositories/github-repository-identity'
 import { resolvePRForBranchOutcome } from '../../client/lookup/branch-lookup-resolution'
 import { prRefreshRateLimitPausedUntil } from './pr-refresh-rate-limit-gate'
-import {
-  clearVisiblePRRefreshWindow,
-  reportVisiblePRRefreshCandidates
-} from './pr-refresh-coordinator'
-import { _resetGitConfigInvalidationSignatures } from './pr-refresh-git-config-invalidation'
-import { setPRRefreshRendererPort } from './pr-refresh-renderer-port'
-import { setPRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
-import {
-  handleLocalWatchEvents,
-  handleWatchOverflow,
-  type ActiveWatch
-} from '../../../ipc/worktrees/creation/worktree-base-directory-watch-events'
-import { EMPTY_HEAD_IDENTITY_SCOPE } from '../../../ipc/worktrees/creation/worktree-head-identity-scope'
-import { createWorktreeHeadIdentityRefreshState } from '../../../ipc/worktrees/creation/worktree-head-identity-refresh'
-import { WorktreeWatcherFailureRefreshCooldown } from '../../../ipc/worktrees/creation/worktree-watcher-failure-refresh-cooldown'
 import { startGitCommonPrimaryPolling } from '../../../ipc/worktrees/git/worktree-git-common-primary-polling'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import {
-  hostedReviewRepoScope,
-  scopeGeneration
-} from '../../../source-control/hosted-review-scope-generations'
 
 const FIXED_RESET_EPOCH_S = 1_900_000_000
 
@@ -71,48 +54,6 @@ function makeCandidate(repoPath: string, branch = 'feature/test'): GitHubPRRefre
   }
 }
 
-function makeWatch(repoPath: string): ActiveWatch {
-  const mainWindowStub = {
-    isDestroyed: () => false,
-    webContents: {
-      isDestroyed: () => false,
-      send: vi.fn()
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double for BrowserWindow only exercises isDestroyed() and webContents.send().
-  const mainWindow = mainWindowStub as unknown as BrowserWindow
-  return {
-    key: `git-common:${join(repoPath, '.git')}`,
-    kind: 'git-common',
-    path: join(repoPath, '.git'),
-    repos: new Map([
-      [
-        'repo-1',
-        {
-          repoId: 'repo-1',
-          repoName: 'test-repo',
-          repoPath,
-          nestWorkspaces: false
-        }
-      ]
-    ]),
-    mainWindow,
-    notifyTimer: null,
-    pendingStructureRepoIds: new Set(),
-    pendingGitStatusRepoIds: new Set(),
-    pendingHeadIdentityRepoIds: new Set(),
-    pendingHeadMoveRepoIds: new Set(),
-    pendingHeadIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
-    pendingGitStatusScope: EMPTY_HEAD_IDENTITY_SCOPE,
-    headIdentityRefresh: createWorktreeHeadIdentityRefreshState(),
-    isRuntimeEnvironmentActive: () => false,
-    disposed: false,
-    subscription: { unsubscribe: async () => {} },
-    gitStatusRefPaths: new Set(),
-    watcherFailureRefresh: new WorktreeWatcherFailureRefreshCooldown()
-  }
-}
-
 function mockGhHealthyEmpty(): void {
   ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
     if (args[0] === 'api' && args[1] === 'rate_limit') {
@@ -127,11 +68,14 @@ function mockGhHealthyEmpty(): void {
         stderr: ''
       }
     }
+    if (args.includes('--include')) {
+      return { stdout: 'HTTP/1.1 200 OK\r\n\r\n[]', stderr: '' }
+    }
     return { stdout: '[]', stderr: '' }
   })
 }
 
-describe('local zero-remote PR refresh gating and watcher-driven invalidation', () => {
+describe('local zero-remote PR refresh short-circuit', () => {
   const tempDirs: string[] = []
   const savedGhRepo = process.env.GH_REPO
 
@@ -141,12 +85,7 @@ describe('local zero-remote PR refresh gating and watcher-driven invalidation', 
     _resetRateLimitCache()
     _resetRemoteNameListingCache()
     _resetOriginGitHubApiRepositoryCache()
-    _resetGitConfigInvalidationSignatures()
-    setPRAutoRefreshCadence('default')
-    setPRRefreshRendererPort({
-      isRendererOpen: () => true,
-      sendToTrustedUI: () => {}
-    })
+    _resetOwnerRepoCache()
   })
 
   afterEach(() => {
@@ -155,12 +94,6 @@ describe('local zero-remote PR refresh gating and watcher-driven invalidation', 
     } else {
       process.env.GH_REPO = savedGhRepo
     }
-    setPRAutoRefreshCadence('default')
-    clearVisiblePRRefreshWindow(901)
-    clearVisiblePRRefreshWindow(902)
-    clearVisiblePRRefreshWindow(903)
-    clearVisiblePRRefreshWindow(904)
-    setPRRefreshRendererPort(null)
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -187,119 +120,69 @@ describe('local zero-remote PR refresh gating and watcher-driven invalidation', 
     expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
   })
 
-  it('invalidates once per .git/config revision, ignores identical backstop replays, and refreshes on a new revision', async () => {
+  it('clears the zero-remote short-circuit via readLocalGitConfigSignature when a remote is added', async () => {
     const repoPath = createTempLocalGitRepo()
     tempDirs.push(repoPath)
-    const scope = hostedReviewRepoScope(repoPath, LOCAL_EXECUTION_HOST_ID)
-    const watch = makeWatch(repoPath)
-    const configPath = join(repoPath, '.git', 'config')
-
-    // 1. Add a remote and deliver native watcher event -> bumps scope once.
-    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/hello-world.git'], {
-      cwd: repoPath,
-      stdio: 'ignore'
-    })
-    const gen0 = scopeGeneration(scope)
-    handleLocalWatchEvents(watch, null, [{ type: 'update', path: configPath }], () => [watch])
-    await vi.waitFor(() => {
-      expect(scopeGeneration(scope)).toBe(gen0 + 1)
-    })
-
-    // 2. Replaying the exact same .git/config revision (e.g. primary backstop) does not bump again.
-    handleLocalWatchEvents(watch, null, [{ type: 'update', path: configPath }], () => [watch])
-    await vi.waitFor(() => {
-      expect(watch.notifyTimer).toBeNull()
-    })
-    expect(scopeGeneration(scope)).toBe(gen0 + 1)
-
-    // 3. A real second .git/config revision bumps scope again.
-    execFileSync(
-      'git',
-      ['remote', 'set-url', 'origin', 'https://github.com/octocat/Spoon-Knife.git'],
-      { cwd: repoPath, stdio: 'ignore' }
-    )
-    handleLocalWatchEvents(watch, null, [{ type: 'update', path: configPath }], () => [watch])
-    await vi.waitFor(() => {
-      expect(scopeGeneration(scope)).toBe(gen0 + 2)
-    })
-  })
-
-  it('refreshes visible row on .git/config change, respects cadence off, and retires work when visibility ends', async () => {
-    const repoPath = createTempLocalGitRepo()
-    tempDirs.push(repoPath)
-    const watch = makeWatch(repoPath)
-    const configPath = join(repoPath, '.git', 'config')
+    const candidate = makeCandidate(repoPath)
     mockGhHealthyEmpty()
 
-    // 1. Cadence off: .git/config change invalidates scope but does not auto-enqueue gh reads.
-    setPRAutoRefreshCadence('off')
-    reportVisiblePRRefreshCandidates(
-      [
-        {
-          ...makeCandidate(repoPath, 'feature/off-mode'),
-          cachedFetchedAt: FIXED_RESET_EPOCH_S * 1000
-        }
-      ],
-      1,
-      901
-    )
+    // Populate the signed zero-remote cache: zero gh calls.
+    expect(await prRefreshRateLimitPausedUntil(candidate, true)).toBeNull()
+    const beforeOutcome = await resolvePRForBranchOutcome({
+      repoPath,
+      branchName: 'feature/test',
+      connectionId: null,
+      options: {},
+      localGitOptions: {},
+      ghOptions: ghRepoExecOptions(githubRepoContext(repoPath, null, {})),
+      executionScope: 'test-scope'
+    })
+    expect(beforeOutcome.kind).toBe('no-pr')
+    expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
+
+    // Adding a remote rewrites .git/config; readLocalGitConfigSignature invalidates the cached
+    // empty remote listing and owner-repo negative cache without waiting for any TTL.
     execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/hello-world.git'], {
       cwd: repoPath,
       stdio: 'ignore'
     })
-    const scope = hostedReviewRepoScope(repoPath, LOCAL_EXECUTION_HOST_ID)
-    const genOff = scopeGeneration(scope)
-    handleLocalWatchEvents(watch, null, [{ type: 'update', path: configPath }], () => [watch])
-    await vi.waitFor(() => {
-      expect(scopeGeneration(scope)).toBe(genOff + 1)
-    })
-    expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
 
-    // 2. Visibility teardown: retiring the last visible owner prevents queued config refresh from calling gh.
-    setPRAutoRefreshCadence('default')
-    reportVisiblePRRefreshCandidates([makeCandidate(repoPath, 'feature/retired')], 1, 902)
-    clearVisiblePRRefreshWindow(902)
-    execFileSync(
-      'git',
-      ['remote', 'set-url', 'origin', 'https://github.com/octocat/Spoon-Knife.git'],
-      { cwd: repoPath, stdio: 'ignore' }
-    )
-    const genRetired = scopeGeneration(scope)
-    handleLocalWatchEvents(watch, null, [{ type: 'update', path: configPath }], () => [watch])
-    await vi.waitFor(() => {
-      expect(scopeGeneration(scope)).toBe(genRetired + 1)
-    })
-    expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
+    expect(await prRefreshRateLimitPausedUntil(candidate, true)).toBeNull()
+    expect(
+      ghExecFileAsyncMock.mock.calls.some(
+        ([args]) => Array.isArray(args) && args[0] === 'api' && args[1] === 'rate_limit'
+      )
+    ).toBe(true)
 
-    // 3. Visible row on default cadence: .git/config change refreshes and calls gh.
-    reportVisiblePRRefreshCandidates([makeCandidate(repoPath, 'feature/live')], 1, 903)
-    execFileSync(
-      'git',
-      ['remote', 'set-url', 'origin', 'https://github.com/octocat/Hello-World.git'],
-      { cwd: repoPath, stdio: 'ignore' }
-    )
-    const genLive = scopeGeneration(scope)
-    handleLocalWatchEvents(watch, null, [{ type: 'update', path: configPath }], () => [watch])
-    await vi.waitFor(() => {
-      expect(scopeGeneration(scope)).toBe(genLive + 1)
-      expect(ghExecFileAsyncMock).toHaveBeenCalled()
+    await resolvePRForBranchOutcome({
+      repoPath,
+      branchName: 'feature/test',
+      connectionId: null,
+      options: {},
+      localGitOptions: {},
+      ghOptions: ghRepoExecOptions(githubRepoContext(repoPath, null, {})),
+      executionScope: 'test-scope'
     })
+    expect(
+      ghExecFileAsyncMock.mock.calls.some(
+        ([args]) =>
+          Array.isArray(args) &&
+          args[0] === 'api' &&
+          typeof args[1] === 'string' &&
+          args[1].includes('repos/octocat/hello-world/pulls')
+      )
+    ).toBe(true)
   })
 
-  it('recovers from missed watcher events (overflow and atomic .git/config rename via bounded fallback poll)', async () => {
+  it('detects atomic .git/config rename via bounded fallback poll and resumes PR lookups', async () => {
     const repoPath = createTempLocalGitRepo()
     tempDirs.push(repoPath)
-    const scope = hostedReviewRepoScope(repoPath, LOCAL_EXECUTION_HOST_ID)
-    const watch = makeWatch(repoPath)
+    const candidate = makeCandidate(repoPath)
+    mockGhHealthyEmpty()
 
-    // 1. Overflow path: missed events trigger handleWatchOverflow -> debounced config invalidation.
-    const genBeforeOverflow = scopeGeneration(scope)
-    handleWatchOverflow(watch, () => [watch])
-    await vi.waitFor(() => {
-      expect(scopeGeneration(scope)).toBeGreaterThan(genBeforeOverflow)
-    })
+    expect(await prRefreshRateLimitPausedUntil(candidate, true)).toBeNull()
+    expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
 
-    // 2. Atomic rename missed by native watcher: bounded primary fallback poll catches it.
     const detected: string[] = []
     const poller = await startGitCommonPrimaryPolling(
       join(repoPath, '.git'),
@@ -308,7 +191,6 @@ describe('local zero-remote PR refresh gating and watcher-driven invalidation', 
         for (const event of events) {
           detected.push(event.path)
         }
-        handleLocalWatchEvents(watch, null, events, () => [watch])
       },
       25,
       {
@@ -318,7 +200,6 @@ describe('local zero-remote PR refresh gating and watcher-driven invalidation', 
       }
     )
     try {
-      const genBeforeRename = scopeGeneration(scope)
       const configPath = join(repoPath, '.git', 'config')
       const stagedPath = join(repoPath, '.git', 'config.staged')
       writeFileSync(
@@ -329,8 +210,10 @@ describe('local zero-remote PR refresh gating and watcher-driven invalidation', 
 
       await vi.waitFor(() => {
         expect(detected).toContain(configPath)
-        expect(scopeGeneration(scope)).toBeGreaterThan(genBeforeRename)
       })
+
+      expect(await prRefreshRateLimitPausedUntil(candidate, true)).toBeNull()
+      expect(ghExecFileAsyncMock).toHaveBeenCalled()
     } finally {
       await poller.unsubscribe()
     }

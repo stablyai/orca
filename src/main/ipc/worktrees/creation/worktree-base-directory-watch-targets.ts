@@ -89,7 +89,6 @@ async function maybeAddBaseTarget(
   const config = {
     repoId: repo.id,
     repoName: getRuntimePathBasename(repo.path).replace(/\.git$/, ''),
-    repoPath: repo.path,
     nestWorkspaces: pathSettings.nestWorkspaces,
     headMovesNeedListing: mirrorDistro !== undefined
   }
