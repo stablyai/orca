@@ -37,7 +37,7 @@ import {
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { useCodeEditorThemeStore } from '@/store/appearance/code-editor-theme'
-import { codepenLanguage, useCodepenSyntax } from '../codepen-syntax/use-codepen-syntax'
+import { useEditorTextMateHighlighting } from '../syntax-highlighting/use-editor-textmate-highlighting'
 import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-model-rekey-carry'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
 
@@ -157,9 +157,8 @@ export default function MonacoEditor({
   const [gutterMenuLine, setGutterMenuLine] = useState(1)
   const [gutterMenuSelection, setGutterMenuSelection] = useState<IRange | null>(null)
   const monacoTheme = useMonacoTheme()
-  const codepen = useCodeEditorThemeStore((state) => state.codepen)
-  const codepenId = codepen ? codepenLanguage(filePath, language) : undefined
-  useCodepenSyntax(mountedEditor, codepenId, codepen)
+  const textMateTheme = useCodeEditorThemeStore((state) => state.monaco?.textMate)
+  useEditorTextMateHighlighting(mountedEditor, filePath, language, textMateTheme)
 
   const { queueReveal, cancelScheduledReveal, clearTransientRevealHighlight } =
     useMonacoRevealScheduler()
@@ -323,7 +322,6 @@ export default function MonacoEditor({
           maxTokenizationLineLength: MAX_TOKENIZATION_LINE_LENGTH,
           // Monaco 0.55 forcibly disables diff sub-editor minimaps; only file editors honor this setting.
           minimap: { enabled: resolveFileEditorMinimapEnabled(settings) },
-          bracketPairColorization: { enabled: !codepenId },
           scrollBeyondLastLine: false,
           ...PLUGIN_SYNTAX_EDITOR_OPTIONS,
           ...buildFileEditorWordWrapOptions(editorWordWrap),
