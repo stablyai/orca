@@ -57,6 +57,8 @@ describe('htmlToText tag boundaries', () => {
     expect(htmlToText("<p data-x=it's>Visible</p>Don't lose this")).toBe("Visible\nDon't lose this")
     expect(htmlToText('<p title="x>Visible')).toBe('Visible')
     expect(htmlToText("<p title = 'a > b' class=x>Visible")).toBe('Visible')
+    expect(htmlToText('<p title="a < b">Visible</p>')).toBe('Visible')
+    expect(htmlToText("<p title='1<2'>Visible</p>")).toBe('Visible')
   })
 
   it('keeps an end-tag-less script or style text instead of dropping the rest', () => {

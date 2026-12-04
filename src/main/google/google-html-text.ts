@@ -2,9 +2,11 @@ import { decodeHtmlEntities } from '../../shared/text/html-entities'
 
 // Attribute text up to the tag's closing bracket. A quote opens a value only right after `=`, and
 // only when its closing quote follows, so `it's` in an unquoted value is plain text and a quoted
-// value may hold `>`. There is exactly one way to read any attribute text, and no tag spans a `<`,
-// so a failed match never rescans past the next `<` and the whole pass stays linear.
-const QUOTED_VALUE = `\\s*(?:"[^"<]*"|'[^'<]*')`
+// value may hold `>` or a `<` that cannot start markup. There is exactly one way to read any
+// attribute text, and no tag spans a `<` where a match could start, so a failed match never
+// rescans past the next possible tag and the whole pass stays linear.
+const NOT_MARKUP_START = '<(?![a-z/!?])'
+const QUOTED_VALUE = `\\s*(?:"(?:[^"<]|${NOT_MARKUP_START})*"|'(?:[^'<]|${NOT_MARKUP_START})*')`
 const ATTRIBUTES = `(?:[^<>=]|=(?:${QUOTED_VALUE}|(?!${QUOTED_VALUE})))*`
 
 // One markup token per match, leftmost first, so a tag inside a comment or quoted value is never
