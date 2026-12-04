@@ -9,6 +9,7 @@ import { setSpeechServiceFactoriesLoader } from '../speech/speech-runtime-servic
 import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
 import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesystem-watcher'
 import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
+import { installElectronHostedGitReads } from './electron-hosted-git-reads'
 import {
   installElectronHeavyWorkerHost,
   installElectronJournalReaderHost
@@ -32,4 +33,5 @@ export function installElectronNativeServices(): void {
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
   installElectronJournalReaderHost()
   installElectronHeavyWorkerHost()
+  installElectronHostedGitReads()
 }

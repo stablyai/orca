@@ -15,6 +15,7 @@
     "src/main/native-chat/agent-session-journal/journal-sql-worker-entry.ts",
     "src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts",
     "src/main/utility-worker-host/utility-worker-host-entry.ts",
+    "src/main/git/command-runner/process-capture/hosted-command-entry.ts",
     "src/main/agent-hooks/identity/agent-identity-worker-entry.ts",
     "src/main/bots/db-worker/bots-db-worker-entry.ts",
     "src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts",
