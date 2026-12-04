@@ -235,6 +235,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         await fetchGitLabDetails({
           mrNumberOverride: refreshedGitLabReview.number,
           headShaOverride: refreshedGitLabReview.headSha,
+          projectRefOverride: refreshedGitLabReview.gitlabProject,
           // Why: not commitAsCurrent — an old or fallback MR must not claim the review the panel now shows; the
           // result-key check lets details land only on the selected review, and a new selection loads its own.
           isRequestCurrent

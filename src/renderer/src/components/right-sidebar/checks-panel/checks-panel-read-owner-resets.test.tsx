@@ -6,13 +6,18 @@ import { fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChecksDetailPollingPolicy } from '../../../../../shared/github/checks/checks-detail-polling-policy'
 import { useChecksDetailTimer } from './refresh/use-checks-detail-timer'
-import type { ChecksPanelPollingInput } from './refresh/use-checks-panel-polling'
+import {
+  useChecksPanelPolling,
+  type ChecksPanelPollingInput,
+  type ChecksPanelPollingState
+} from './refresh/use-checks-panel-polling'
 import { useChecksPanelReviewData } from './review-data/use-checks-panel-review-data'
 import { ChecksList } from './presentation/checks-list'
 import { PRCommentsList } from './comments/comments-list'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import { refreshChecksPanelHostedReview } from './refresh/hosted-review-manual-refresh'
+import { checksPanelHostedReviewAsyncResultKey } from './refresh/checks-panel-async-result-key'
 import type { ChecksPanelManualRefreshInput } from './refresh/manual-refresh-dependencies'
 import { useAppStore } from '@/store/index'
 
@@ -429,5 +434,120 @@ describe('manual refresh lookups', () => {
       'no-review'
     )
     expect(fetchGitLabDetails).not.toHaveBeenCalled()
+  })
+})
+
+function PollingHost({
+  model,
+  onFetch
+}: {
+  model: ChecksPanelPollingInput
+  onFetch?: (fetch: ChecksPanelPollingState['fetchGitLabDetails']) => void
+}): null {
+  const { fetchGitLabDetails } = useChecksPanelPolling(model)
+  useEffect(() => {
+    onFetch?.(fetchGitLabDetails)
+  }, [onFetch, fetchGitLabDetails])
+  return null
+}
+
+const shownProject = { host: 'gitlab.com', path: 'me/app' }
+
+function gitLabDetails(path: string) {
+  return {
+    item: { projectRef: { host: 'gitlab.com', path } },
+    comments: [{ id: path, author: 'a', body: path, createdAt: '', url: '' }]
+  }
+}
+
+function gitLabPollingModel(
+  gitlabProject?: typeof shownProject,
+  set = setters(),
+  asyncResultKeyRef: { current: string } = { current: '' }
+): ChecksPanelPollingInput {
+  // Same as the composer: each render owns the shown review's result key.
+  asyncResultKeyRef.current = checksPanelHostedReviewAsyncResultKey(
+    'cache',
+    'feature',
+    'gitlab',
+    7,
+    gitlabProject,
+    'sha-7'
+  )
+  return testDouble<ChecksPanelPollingInput>({
+    ...set,
+    activeGitLabReview: {
+      number: 7,
+      headSha: 'sha-7',
+      state: 'open',
+      status: 'success',
+      gitlabProject
+    },
+    branch: 'feature',
+    hostedReviewCacheKey: 'cache',
+    isCurrentAsyncResult: (requestKey: string) => requestKey === asyncResultKeyRef.current,
+    isPanelVisible: true,
+    gitLabProjectRefRef,
+    asyncResultKeyRef,
+    pollIntervalRef: { current: 60_000 },
+    prevChecksRef: { current: '' },
+    repo,
+    activeWorktree: null
+  })
+}
+
+describe('GitLab details project', () => {
+  it('reads again from the shown review project when it becomes known', async () => {
+    const answers: ((details: unknown) => void)[] = []
+    const workItemDetails = vi.fn(() => new Promise((resolve) => answers.push(resolve)))
+    vi.stubGlobal('api', { ...window.api, gl: { workItemDetails } })
+    const set = setters()
+    const asyncResultKeyRef = { current: '' }
+    act(() =>
+      root.render(<PollingHost model={gitLabPollingModel(undefined, set, asyncResultKeyRef)} />)
+    )
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    const reads = workItemDetails.mock.calls.length
+    act(() =>
+      root.render(<PollingHost model={gitLabPollingModel(shownProject, set, asyncResultKeyRef)} />)
+    )
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(workItemDetails.mock.calls.length).toBeGreaterThan(reads)
+    expect(workItemDetails).toHaveBeenLastCalledWith(
+      expect.objectContaining({ iid: 7, projectRef: { host: 'gitlab.com', path: 'me/app' } })
+    )
+    // The read made before the project was known answers last, from the remote's project.
+    await act(async () => answers.at(-1)?.(gitLabDetails('me/app')))
+    await act(async () => answers[0](gitLabDetails('upstream/app')))
+    expect(gitLabProjectRefRef.current).toEqual(shownProject)
+    expect(set.setComments).toHaveBeenLastCalledWith([expect.objectContaining({ body: 'me/app' })])
+  })
+
+  it('lands a read of another MR whose review has no project while the shown MR has one', async () => {
+    const workItemDetails = vi.fn(async () => gitLabDetails('upstream/app'))
+    vi.stubGlobal('api', { ...window.api, gl: { workItemDetails } })
+    const set = setters()
+    let fetchGitLabDetails: ChecksPanelPollingState['fetchGitLabDetails'] | undefined
+    act(() =>
+      root.render(
+        <PollingHost
+          model={gitLabPollingModel(shownProject, set)}
+          onFetch={(fetch) => {
+            fetchGitLabDetails = fetch
+          }}
+        />
+      )
+    )
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    set.setComments.mockClear()
+    await act(async () =>
+      fetchGitLabDetails?.({ mrNumberOverride: 9, headShaOverride: 'sha-9', commitAsCurrent: true })
+    )
+    expect(workItemDetails).toHaveBeenLastCalledWith(
+      expect.objectContaining({ iid: 9, projectRef: undefined })
+    )
+    expect(set.setComments).toHaveBeenCalledWith([
+      expect.objectContaining({ body: 'upstream/app' })
+    ])
   })
 })
