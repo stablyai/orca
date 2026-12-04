@@ -18,6 +18,7 @@ import { reconcileCodexHooks } from '../reconciliation/codex-hook-reconcile'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import {
   getWslHookReconciliationAction,
   installManagedHooksIntoWslRuntime,
@@ -101,10 +102,10 @@ export class CodexHookService {
       }
       if (action === 'remove') {
         try {
-          removeStaleWslRuntimeManagedHookTrustEntries(
-            pathWin32.join(runtimeHomePath, 'config.toml'),
-            []
-          )
+          const tomlPath = pathWin32.join(runtimeHomePath, 'config.toml')
+          await runExclusivelyForCodexTrustConfig(tomlPath, async () => {
+            removeStaleWslRuntimeManagedHookTrustEntries(tomlPath, [])
+          })
         } catch (error) {
           console.warn('[codex-hook-service] failed to revoke stale WSL hook trust', error)
         }
