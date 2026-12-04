@@ -76,7 +76,7 @@ function isManagedEntryNode(
   entryNode: Node,
   rawEntry: Record<string, unknown>,
   isManaged: ReturnType<typeof createAntigravityManagedCommandMatcher>
-): { activeProp: Node; activeCommand: string } | undefined {
+): { activeProp: Node; matchedCommand: string } | undefined {
   const activeCommandProp = selectActiveProperty(entryNode, 'command')
   const activeCommandVal = activeCommandProp?.children?.[1]?.value
   if (!activeCommandProp || typeof activeCommandVal !== 'string') {
@@ -104,8 +104,16 @@ function isManagedEntryNode(
       }
     ]
   }
-  return hookDefinitionHasManagedCommand(candidate, isManaged)
-    ? { activeProp: activeCommandProp, activeCommand: activeCommandVal }
+  let matchedCommand: string | undefined
+  const captureManaged: typeof isManaged = (command) => {
+    if (!isManaged(command)) {
+      return false
+    }
+    matchedCommand = command
+    return true
+  }
+  return hookDefinitionHasManagedCommand(candidate, captureManaged)
+    ? { activeProp: activeCommandProp, matchedCommand: matchedCommand ?? activeCommandVal }
     : undefined
 }
 
@@ -213,7 +221,7 @@ export function refreshAntigravityHookEntries(
       }
       const managedDirectMatch = isManagedEntryNode(node, definition, isManaged)
       const directReplacement = managedDirectMatch
-        ? commandForEvent(event, managedDirectMatch.activeCommand)
+        ? commandForEvent(event, managedDirectMatch.matchedCommand)
         : undefined
       const managedDirectCommand =
         managedDirectMatch && directReplacement !== undefined
@@ -253,7 +261,7 @@ export function refreshAntigravityHookEntries(
         if (!managedNestedMatch) {
           continue
         }
-        const nestedReplacement = commandForEvent(event, managedNestedMatch.activeCommand)
+        const nestedReplacement = commandForEvent(event, managedNestedMatch.matchedCommand)
         if (nestedReplacement === undefined) {
           continue
         }
