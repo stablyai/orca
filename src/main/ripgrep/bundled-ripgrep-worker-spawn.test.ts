@@ -79,7 +79,8 @@ describe('bundled rg on the Windows process worker', () => {
 
   it('stops a listing whose worker has not reported the spawn yet', async () => {
     const abort = new AbortController()
-    const listing = listMarkdownDocuments('C:\\repo', { signal: abort.signal })
+    // A real root: a listing under a missing one resolves empty however it ends.
+    const listing = listMarkdownDocuments(tmpdir(), { signal: abort.signal })
 
     abort.abort(new Error('superseded'))
 
