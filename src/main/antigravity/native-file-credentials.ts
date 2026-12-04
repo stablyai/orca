@@ -8,6 +8,10 @@ import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/wi
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import type { AntigravityCredentialBackend } from './native-account-service'
 import { envValue } from './antigravity-chat-credential'
+import {
+  exchangeAntigravityCredential,
+  supportsAntigravityCredentialExchange
+} from './native-file-credential-exchange'
 import { publishPosixCredentialFile } from './native-file-credential-publish'
 import { reconcilePosixCredentialStage } from './native-file-credential-recovery'
 import {
@@ -248,13 +252,25 @@ export function createAntigravityFileCredentialBackend(
     return first
   }
   return {
+    ...(process.platform === 'linux'
+      ? { automaticSelection: supportsAntigravityCredentialExchange }
+      : {}),
     read: () => inCredentialFileOrder(`${path}.mutation`, () => readForOperation()),
-    async write(contents, expected) {
+    async write(contents, expected, beforeWrite) {
       return inCredentialFileOrder(`${path}.mutation`, async () => {
         parseCredential(contents)
         const current = await readForOperation(expected)
         if (current?.contents !== (expected ?? undefined)) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+        }
+        if (beforeWrite) {
+          return exchangeAntigravityCredential(
+            path,
+            contents,
+            expected,
+            beforeWrite,
+            readAntigravityCredentialFile
+          )
         }
         if (process.platform === 'win32') {
           try {
