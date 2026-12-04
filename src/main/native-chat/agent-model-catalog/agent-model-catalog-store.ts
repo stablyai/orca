@@ -185,7 +185,7 @@ export class AgentModelCatalogStore {
     this.failures.expireAgent(agent)
   }
 
-  observeInputs = (fingerprint: string, stamp: string): void =>
+  observeInputs = (fingerprint: string, stamp: string | undefined): void =>
     this.inputs.observeInputs(fingerprint, stamp)
 
   refreshInputs = (userInitiated: boolean): void => this.inputs.refreshInputs(userInitiated)

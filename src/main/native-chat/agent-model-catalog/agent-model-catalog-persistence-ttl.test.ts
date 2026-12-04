@@ -195,6 +195,11 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
     'model-b'
   ])
   expect(second.runs).toHaveLength(0)
+
+  const unobserved = createHarness({ agent: 'codex', now: () => clock.now })
+  await unobserved.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  await unobserved.service.prewarm()
+  expect(unobserved.runs).toHaveLength(1)
 })
 
 it('fresh persisted non-independent catalog skips prewarm probe when inputStamp matches', async () => {
