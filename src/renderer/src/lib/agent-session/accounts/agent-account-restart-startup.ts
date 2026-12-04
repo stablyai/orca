@@ -70,7 +70,11 @@ export function refuseWindowsCodexAccountRestart(
     .isCodexRestartPtyProvenWsl(ptyId)
     .catch(() => false)
     .then((provenWsl) => {
-      if (useAppStore.getState().codexRestartNoticeByPtyId[ptyId] !== notice) {
+      const current = useAppStore.getState()
+      if (current.codexRestartNoticeByPtyId[ptyId] !== notice) {
+        if (!current.pendingPaneAccountRestarts[ptyId]) {
+          current.reopenCodexRestartPrompt(ptyId)
+        }
         return true
       }
       return !provenWsl && showWindowsCodexRestartRefusal(ptyId)
