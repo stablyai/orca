@@ -3,7 +3,6 @@ import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
-import { shouldShowPaneCardBorder } from './panel/tab-group-frame'
 import { getTabPaneBodyDroppableId } from './drag/useTabDragSplit'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { tabGroupBodyAnchorName } from './retained-pane/tab-group-body-anchor'
@@ -207,10 +206,7 @@ export default function TabGroupPanel({
     [bodyAnchorName]
   )
 
-  const hideSinglePaneBorder = !shouldShowPaneCardBorder({
-    hasSplitGroups,
-    hasMultiplePanes: false
-  })
+  const hideSinglePaneBorder = !hasSplitGroups
 
   return (
     <div

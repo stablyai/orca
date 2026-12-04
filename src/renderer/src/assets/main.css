@@ -1647,6 +1647,11 @@ body[data-modal-overlay-open]
   border-left: var(--sidebar-seam-border, none);
 }
 
+/* Drop the straight left seam line inside rounded-left content panels so it is not clipped at the arc. */
+.workspace-shell-content-rounded-left .workspace-sidebar-seam {
+  border-left: none;
+}
+
 /* Round the workspace content panel's left corners against the open left sidebar; outer edges stay flush. */
 .workspace-shell-row-rounded-left {
   background-color: var(--workspace-left-corner-backdrop, var(--worktree-sidebar));

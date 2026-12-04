@@ -15,26 +15,33 @@ export type TabGroupSeamCorners = {
   bottomLeft: boolean
 }
 
-const ALL_OUTER_EDGES: TabGroupEdgeTouch = {
+export const ALL_OUTER_EDGES: TabGroupEdgeTouch = {
   top: true,
   right: true,
   bottom: true,
   left: true
 }
 
+const EMPTY_EDGES_BY_ID: ReadonlyMap<string, TabGroupEdgeTouch> = new Map()
+const edgesByLayoutCache = new WeakMap<TabGroupLayoutNode, ReadonlyMap<string, TabGroupEdgeTouch>>()
+
 /** Main-window splits separate group tiles with a 6px inner seam; floating panels keep a 1px divider. */
 export function hasTabGroupSplitSeam(worktreeId: string, hasSplitGroups: boolean): boolean {
   return hasSplitGroups && !isFloatingWorkspaceId(worktreeId)
 }
 
-/** Derive which outer workspace edges each leaf group touches in one pass over the split tree. */
+/** Derive which outer workspace edges each leaf group touches once per layout tree (shared across tree and overlays). */
 export function resolveTabGroupEdgesById(
   layout: TabGroupLayoutNode | undefined
 ): ReadonlyMap<string, TabGroupEdgeTouch> {
-  const result = new Map<string, TabGroupEdgeTouch>()
   if (!layout) {
-    return result
+    return EMPTY_EDGES_BY_ID
   }
+  const cached = edgesByLayoutCache.get(layout)
+  if (cached) {
+    return cached
+  }
+  const result = new Map<string, TabGroupEdgeTouch>()
   const visit = (node: TabGroupLayoutNode, edges: TabGroupEdgeTouch): void => {
     if (node.type === 'leaf') {
       result.set(node.groupId, edges)
@@ -49,6 +56,7 @@ export function resolveTabGroupEdgesById(
     visit(node.second, { ...edges, top: false })
   }
   visit(layout, ALL_OUTER_EDGES)
+  edgesByLayoutCache.set(layout, result)
   return result
 }
 
@@ -101,17 +109,6 @@ export function tabGroupOverlaySeamCornerClasses(corners: TabGroupSeamCorners): 
     return 'rounded-br-lg'
   }
   return ''
-}
-
-/** Hide the pane card border when a workspace has one group with one pane; focus is already unambiguous. */
-export function shouldShowPaneCardBorder({
-  hasSplitGroups,
-  hasMultiplePanes
-}: {
-  hasSplitGroups: boolean
-  hasMultiplePanes: boolean
-}): boolean {
-  return hasSplitGroups || hasMultiplePanes
 }
 
 /** A pane toolbar right under the tab strip takes the strip's tint (and its unfocused-group shade) so the two read as one header. */

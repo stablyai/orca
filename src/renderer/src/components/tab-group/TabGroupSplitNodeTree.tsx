@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../store/index'
 import TabGroupPanel, { type TabGroupPanelTabStrip } from './TabGroupPanel'
 import {
+  ALL_OUTER_EDGES,
   hasTabGroupSplitSeam,
   resolveTabGroupEdgesById,
   seamCornersFromEdges,
@@ -15,13 +15,6 @@ import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
-
-const ALL_OUTER_EDGES: TabGroupEdgeTouch = {
-  top: true,
-  right: true,
-  bottom: true,
-  left: true
-}
 
 function SplitNode({
   node,
@@ -156,7 +149,7 @@ export function TabGroupSplitNodeTree({
   markdownAnnotationsEnabled?: boolean
 }): React.JSX.Element {
   const hasSplitGroups = layout.type === 'split'
-  const edgesByGroupId = useMemo(() => resolveTabGroupEdgesById(layout), [layout])
+  const edgesByGroupId = resolveTabGroupEdgesById(layout)
   return (
     <SplitNode
       node={layout}

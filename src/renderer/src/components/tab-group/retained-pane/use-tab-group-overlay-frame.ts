@@ -4,7 +4,6 @@ import {
   hasTabGroupSplitSeam,
   resolveTabGroupEdgeTouch,
   seamCornersFromEdges,
-  shouldShowPaneCardBorder,
   tabGroupOverlaySeamCornerClasses
 } from '../panel/tab-group-frame'
 
@@ -30,10 +29,7 @@ export function useTabGroupOverlayFrame(
         overlayCornerClass: edges
           ? tabGroupOverlaySeamCornerClasses(seamCornersFromEdges(edges))
           : '',
-        hideSinglePaneBorder: !shouldShowPaneCardBorder({
-          hasSplitGroups,
-          hasMultiplePanes: false
-        })
+        hideSinglePaneBorder: !hasSplitGroups
       }
     })
   )
