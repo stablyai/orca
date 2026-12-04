@@ -5,6 +5,7 @@ import type { TerminalModes } from '../protocol/terminal-modes'
 type BufferCellLike = {
   getChars(): string
   isAttributeDefault(): boolean | number
+  isProtected?(): number | boolean
 }
 
 type BufferLineLike = {
@@ -13,8 +14,6 @@ type BufferLineLike = {
 }
 
 type SuspendGuardBuffer = {
-  ybase?: number
-  getNullCell?(): BufferCellLike
   lines?: { length: number; get(index: number): BufferLineLike | undefined }
 }
 
@@ -24,7 +23,12 @@ type TerminalCoreForModes = {
   buffers?: { normal?: SuspendGuardBuffer; alt?: SuspendGuardBuffer }
   _inputHandler?: {
     _parser?: { currentState?: number }
-    _curAttrData?: { isProtected?(): number | boolean }
+    _curAttrData?: {
+      isProtected?(): number | boolean
+      extended?: { urlId?: number; _urlId?: number }
+    }
+    _stringDecoder?: { _interim?: number }
+    _utf8Decoder?: { interim?: Uint8Array }
   }
 }
 
@@ -91,21 +95,47 @@ export function trackProtectedContent(terminal: Terminal): void {
   })
 }
 
-function bufferHasClippedColumns(buf: SuspendGuardBuffer | undefined, cols: number): boolean {
+function bufferHasClippedColumns(
+  buf: SuspendGuardBuffer | undefined,
+  cols: number,
+  scratchCell: BufferCellLike
+): boolean {
   const lines = buf?.lines
   if (!lines) {
     return false
   }
-  const reusable = buf.getNullCell?.()
-  const start = Math.max(0, buf.ybase ?? 0)
-  for (let i = start; i < lines.length; i += 1) {
+  // Scan all lines (including scrollback) so non-reflowing Windows buffers keep clipped columns intact.
+  for (let i = 0; i < lines.length; i += 1) {
     const line = lines.get(i)
     if (!line || line.length <= cols) {
       continue
     }
     for (let x = cols; x < line.length; x += 1) {
-      const cell = line.getCell(x, reusable)
+      const cell = line.getCell(x, scratchCell)
       if (cell && (cell.getChars() !== '' || !cell.isAttributeDefault())) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function bufferHasProtectedCells(
+  buf: SuspendGuardBuffer | undefined,
+  scratchCell: BufferCellLike
+): boolean {
+  const lines = buf?.lines
+  if (!lines) {
+    return false
+  }
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines.get(i)
+    if (!line) {
+      continue
+    }
+    for (let x = 0; x < line.length; x += 1) {
+      const cell = line.getCell(x, scratchCell)
+      if (cell?.isProtected?.()) {
         return true
       }
     }
@@ -127,20 +157,41 @@ export function canSuspendHeadlessTerminal(
   ) {
     return false
   }
-  // Defer while the VT parser is mid-escape (CSI/C1/OSC/DCS) so partial sequences never replay twice.
-  const parserState = core._inputHandler?._parser?.currentState
+  // Defer while the VT parser is mid-escape (CSI/C1/OSC/DCS) or holding a split UTF-16/UTF-8 sequence.
+  const inputHandler = core._inputHandler
+  const parserState = inputHandler?._parser?.currentState
   if (typeof parserState === 'number' && parserState !== 0) {
     return false
   }
   if (
-    protectedContentByTerminal.get(terminal) === true ||
-    Boolean(core._inputHandler?._curAttrData?.isProtected?.())
+    (typeof inputHandler?._stringDecoder?._interim === 'number' &&
+      inputHandler._stringDecoder._interim !== 0) ||
+    Boolean(inputHandler?._utf8Decoder?.interim?.[0])
   ) {
     return false
   }
+  if (
+    inputHandler?._curAttrData?.isProtected?.() ||
+    Boolean(
+      inputHandler?._curAttrData?.extended?.urlId || inputHandler?._curAttrData?.extended?._urlId
+    )
+  ) {
+    return false
+  }
+  // Allocate a fresh private CellData via the public API; internal buf.getNullCell() returns a shared singleton.
+  const scratchCell: BufferCellLike = terminal.buffer.active.getNullCell()
+  if (protectedContentByTerminal.get(terminal) === true) {
+    if (
+      bufferHasProtectedCells(core.buffers?.alt, scratchCell) ||
+      bufferHasProtectedCells(core.buffers?.normal, scratchCell)
+    ) {
+      return false
+    }
+    protectedContentByTerminal.set(terminal, false)
+  }
   return (
-    !bufferHasClippedColumns(core.buffers?.alt, terminal.cols) &&
-    !bufferHasClippedColumns(core.buffers?.normal, terminal.cols)
+    !bufferHasClippedColumns(core.buffers?.alt, terminal.cols, scratchCell) &&
+    !bufferHasClippedColumns(core.buffers?.normal, terminal.cols, scratchCell)
   )
 }
 

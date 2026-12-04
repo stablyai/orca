@@ -341,9 +341,23 @@ describe('idle emulator checkpoint suspension', () => {
     // CSI 5 b (REP) and combining acute across suspend.
     checkPair('ABC', '\x1b[5b')
     checkPair('cafe', '\u0301')
+    // Full-width wrap-pending with precedingJoinState=0 must NOT leave REP armed after edge repaint.
+    checkPair('abcdefg\x1b[0m', '\x1b[3b', 7, 3)
+    // Origin-mode pending wrap repaint must NOT duplicate the edge char onto a lower row.
+    checkPair('\x1b[2;3r\x1b[?6h\x1b[1;7Hx', '\x1b[0m', 7, 3)
+    // Live cursor outside scroll margins under origin mode survives wake.
+    checkPair('\x1b[2;3r\x1b[?47h\x1b[?6h\x1b[?47l', '!', 7, 3)
+    // Latent SGR 58 underline color survives suspend.
+    checkPair('\x1b[58;5;196m', '\x1b[4mZ')
 
-    // Non-ground parser state (CSI / C1), DECSCA protected cells, and clipped shrunk columns defer cleanly.
-    for (const deferredInput of ['\x1b[38;5;', '\x9b3', '\x1b[1"qABC']) {
+    // Non-ground parser state (CSI / C1), pending high surrogate, active DECSCA, and open OSC 8 link defer cleanly.
+    for (const deferredInput of [
+      '\x1b[38;5;',
+      '\x9b3',
+      '\uD83D',
+      '\x1b[1"qABC',
+      'Link: \x1b]8;;https://example.com\x1b\\part1'
+    ]) {
       const plane = new SessionOutputPlane({ cols: 16, rows: 4, idleSuspendMs: null })
       try {
         emitChunk(plane, deferredInput, { n: 0 })
@@ -353,15 +367,43 @@ describe('idle emulator checkpoint suspension', () => {
       }
     }
 
+    // DECSCA cleared on leaving alt screen must not permanently block suspension.
+    const decscaCleared = new SessionOutputPlane({ cols: 16, rows: 4, idleSuspendMs: null })
+    try {
+      emitChunk(decscaCleared, '\x1b[?1049h\x1b[1"qX\x1b[0"q\x1b[?1049l', { n: 0 })
+      expect(decscaCleared.suspendEmulatorIfIdle()).toBe(true)
+    } finally {
+      decscaCleared.disposeEmulator()
+    }
+
+    // Clipped shrunk alt-screen defers AND must never corrupt xterm's shared _nullCell template on later ED 2.
     const clipped = new SessionOutputPlane({ cols: 16, rows: 4, idleSuspendMs: null })
     try {
       emitChunk(clipped, '\x1b[?1049h0123456789abcdef', { n: 0 })
       clipped.resize(8, 4)
       expect(clipped.suspendEmulatorIfIdle()).toBe(false)
-      clipped.resize(16, 4)
-      expect(clipped.getVisibleProjection()?.visibleProjection.lines[0]).toBe('0123456789abcdef')
+      emitChunk(clipped, '\x1b[2J\x1b[H', { n: 100 })
+      expect(clipped.getVisibleProjection()?.visibleProjection.lines).toEqual([])
     } finally {
       clipped.disposeEmulator()
+    }
+
+    // Non-reflowing Windows ConPTY scrollback with clipped columns defers suspension and preserves text on widen.
+    const conptyClipped = new SessionOutputPlane({
+      cols: 16,
+      rows: 4,
+      scrollback: 20,
+      idleSuspendMs: null,
+      windowsPty: { backend: 'conpty', buildNumber: 19041 }
+    })
+    try {
+      emitChunk(conptyClipped, '0123456789abcdef\r\n1\r\n2\r\n3\r\n4\r\n5\r\n', { n: 0 })
+      conptyClipped.resize(8, 4)
+      expect(conptyClipped.suspendEmulatorIfIdle()).toBe(false)
+      conptyClipped.resize(16, 4)
+      expect(conptyClipped.getSnapshot()?.snapshotAnsi).toContain('0123456789abcdef')
+    } finally {
+      conptyClipped.disposeEmulator()
     }
   })
 

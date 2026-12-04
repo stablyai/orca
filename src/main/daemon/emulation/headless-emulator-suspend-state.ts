@@ -11,13 +11,21 @@ type KittyKeyboardCore = {
   altStack?: number[]
 }
 
+type ExtendedAttrCore = {
+  _ext?: number
+  clone?(): ExtendedAttrCore
+}
+
 type SavedAttrDataCore = {
   fg?: number
   bg?: number
-  extended?: { _ext?: number }
+  extended?: ExtendedAttrCore
+  updateExtended?(): void
 }
 
 type BufferInternals = {
+  x?: number
+  y?: number
   scrollTop?: number
   scrollBottom?: number
   savedX?: number
@@ -42,9 +50,12 @@ type CharsetServiceCore = {
 
 type TerminalInternalCore = {
   coreService?: { kittyKeyboard?: KittyKeyboardCore }
-  buffers?: { normal?: BufferInternals; alt?: BufferInternals }
+  buffers?: { active?: BufferInternals; normal?: BufferInternals; alt?: BufferInternals }
   _charsetService?: CharsetServiceCore
-  _inputHandler?: { _parser?: { precedingJoinState?: number } }
+  _inputHandler?: {
+    _parser?: { precedingJoinState?: number }
+    _curAttrData?: SavedAttrDataCore
+  }
 }
 
 type SavedCursorSnapshot = {
@@ -69,6 +80,8 @@ export type HeadlessEmulatorExtraSuspendState = {
   modifyOtherKeys?: { level: number; armed: boolean }
   convertEol?: boolean
   precedingJoinState?: number
+  curAttr?: { fg: number; bg: number; ext: number }
+  activeCursor?: { x: number; y: number }
   charset?: { glevel: number; charset: CharsetMap | null; charsets: (CharsetMap | null)[] }
   normalTabs?: number[]
   altTabs?: number[]
@@ -133,6 +146,24 @@ function readSavedCursor(buf: BufferInternals | undefined): SavedCursorSnapshot 
   }
 }
 
+function applyAttrData(
+  target: SavedAttrDataCore | undefined,
+  saved: { fg: number; bg: number; ext: number } | undefined
+): void {
+  if (!target || !saved) {
+    return
+  }
+  target.fg = saved.fg
+  target.bg = saved.bg
+  if (target.extended) {
+    if (typeof target.extended.clone === 'function') {
+      target.extended = target.extended.clone()
+    }
+    target.extended._ext = saved.ext
+  }
+  target.updateExtended?.()
+}
+
 function applySavedCursor(
   buf: BufferInternals | undefined,
   saved: SavedCursorSnapshot | undefined
@@ -144,13 +175,7 @@ function applySavedCursor(
   buf.savedY = Math.max(0, buf.ybase + saved.y)
   buf.savedOriginMode = saved.originMode
   buf.savedWraparoundMode = saved.wraparoundMode
-  if (saved.curAttr && buf.savedCurAttrData) {
-    buf.savedCurAttrData.fg = saved.curAttr.fg
-    buf.savedCurAttrData.bg = saved.curAttr.bg
-    if (buf.savedCurAttrData.extended) {
-      buf.savedCurAttrData.extended._ext = saved.curAttr.ext
-    }
-  }
+  applyAttrData(buf.savedCurAttrData, saved.curAttr)
   if (saved.charset !== undefined) {
     buf.savedCharset = saved.charset ? { ...saved.charset } : undefined
   }
@@ -185,8 +210,16 @@ export function readHeadlessExtraSuspendState(
     state.convertEol = true
   }
   const pjs = core?._inputHandler?._parser?.precedingJoinState
-  if (typeof pjs === 'number' && pjs !== 0) {
+  if (typeof pjs === 'number') {
     state.precedingJoinState = pjs
+  }
+  const curAttr = core?._inputHandler?._curAttrData
+  if (curAttr && typeof curAttr.fg === 'number' && typeof curAttr.bg === 'number') {
+    state.curAttr = { fg: curAttr.fg, bg: curAttr.bg, ext: curAttr.extended?._ext ?? 0 }
+  }
+  const active = core?.buffers?.active
+  if (active && typeof active.x === 'number' && typeof active.y === 'number') {
+    state.activeCursor = { x: active.x, y: active.y }
   }
   const cs = core?._charsetService
   if (cs && (cs.charset || cs.glevel || cs._charsets?.some(Boolean))) {
@@ -257,7 +290,14 @@ export function restoreHeadlessExtraSuspendState(
   }
   applySavedCursor(normal, extra.normalSavedCursor)
   applySavedCursor(alt, extra.altSavedCursor)
-  if (typeof extra.precedingJoinState === 'number' && core?._inputHandler?._parser) {
-    core._inputHandler._parser.precedingJoinState = extra.precedingJoinState
+  // Restore exact live pen (preserving replayed OSC 8 urlId) so open links do not leak SGR underline and latent SGR 58 survives.
+  applyAttrData(core?._inputHandler?._curAttrData, extra.curAttr)
+  const active = core?.buffers?.active
+  if (active && extra.activeCursor) {
+    active.x = extra.activeCursor.x
+    active.y = extra.activeCursor.y
+  }
+  if (core?._inputHandler?._parser) {
+    core._inputHandler._parser.precedingJoinState = extra.precedingJoinState ?? 0
   }
 }
