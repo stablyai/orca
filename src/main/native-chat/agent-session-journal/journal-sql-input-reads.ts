@@ -1,4 +1,12 @@
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { hasJournalLiveEditHold } from './journal-domain-edit-leases'
+import {
+  findJournalSubmissionWithTag,
+  hasJournalUnresumedUserStop,
+  isJournalFailedTurnStillLive
+} from './journal-domain-submission-tags'
+import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
+import { journalWaitingCardsCoverage } from './database/journal-waiting-cards-index'
 import type {
   JournalInputRead,
   JournalInputReadResult,
@@ -65,6 +73,69 @@ function readInput(
       return { kind: operation.kind, submissions: [...journalDomainSendingInputs(scope)] }
     case 'pending-submissions':
       return { kind: operation.kind, submissions: [...journalDomainUnsettledInputs(scope, true)] }
+    case 'has-pending-submission': {
+      const hit = scope.db
+        .prepare(
+          `SELECT 1 FROM journal_submission_attempts
+           WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state='pending' LIMIT 1`
+        )
+        .get(...scope.prefix)
+      return { kind: operation.kind, answer: hit !== undefined }
+    }
+    case 'user-stop-unresumed':
+      return { kind: operation.kind, answer: hasJournalUnresumedUserStop(scope.db, scope) }
+    case 'failed-turn-live': {
+      const answer = isJournalFailedTurnStillLive(scope.db, scope, operation.turnItemId)
+      let waitingCardsReady = true
+      let waitingCardsCovered: { epoch: string; position: number; messageId: string } | undefined
+      if (answer) {
+        const coverage = journalWaitingCardsCoverage(scope.db, scope.sessionId, scope.epoch)
+        if (
+          coverage.kind === 'none' ||
+          (coverage.kind === 'prefix' && operation.ensureWaitingCards !== true)
+        ) {
+          waitingCardsReady = false
+        } else if (coverage.kind === 'prefix') {
+          const checkNow = operation.now ?? Date.now()
+          if (!hasJournalLiveEditHold(scope.db, scope, checkNow)) {
+            const after = operation.waitingAfter
+            const afterCursor =
+              after?.epoch === scope.epoch &&
+              (after.position < coverage.position ||
+                (after.position === coverage.position && after.messageId <= coverage.messageId))
+                ? { position: after.position, messageId: after.messageId }
+                : undefined
+            const decided = nextJournalDomainQueueCard(scope.db, scope, {
+              reopenFloor: operation.reopenFloor ?? null,
+              now: checkNow,
+              automatic: false,
+              steer: false,
+              waitingOnly: true,
+              knownNonUsageLimitTurnItemId: operation.turnItemId,
+              afterCursor,
+              throughCursor: coverage
+            })
+            waitingCardsReady = decided.kind === 'needs-custody' || decided.card !== null
+            if (!waitingCardsReady) {
+              waitingCardsCovered = {
+                epoch: scope.epoch,
+                position: coverage.position,
+                messageId: coverage.messageId
+              }
+            }
+          }
+        }
+      }
+      return {
+        kind: operation.kind,
+        answer,
+        ...(answer ? { waitingCardsReady } : {}),
+        ...(waitingCardsCovered ? { waitingCardsCovered } : {}),
+        ...(operation.ensureWaitingCards === true && !waitingCardsReady
+          ? { waitingCardsPending: true as const }
+          : {})
+      }
+    }
     case 'unsettled-submissions':
       return { kind: operation.kind, submissions: [...journalDomainUnsettledInputs(scope)] }
     case 'recoverable-submissions':
@@ -148,6 +219,7 @@ function readInput(
     case 'accepted-after': {
       const row = scope.db
         .prepare(`SELECT 1 FROM journal_submission_attempts
+        ${operation.kind === 'sent-after' ? 'INDEXED BY journal_submission_non_refused' : ''}
         WHERE session_id=? AND epoch=? AND current=1 AND accepted_sequence IS NOT NULL
         ${operation.kind === 'sent-after' ? "AND dispatch_state<>'rejected'" : ''}
         AND accepted_sequence>? LIMIT 1`)
@@ -166,6 +238,18 @@ function readInput(
           operation.afterSequence
         )
       }
+    case 'submission-with-tag': {
+      const row = findJournalSubmissionWithTag(
+        scope.db,
+        scope,
+        operation.fingerprint,
+        operation.tag
+      )
+      return {
+        kind: operation.kind,
+        messageId: row ? String(scope.examined(row).message_id) : null
+      }
+    }
     case 'latest-accepted-handover': {
       const row = scope.db
         .prepare(`SELECT accepted_handover_sequence FROM journal_chat_state

@@ -28,8 +28,9 @@ export function* journalDomainUnsettledInputs(scope: JournalSqlScope, pendingOnl
   for (;;) {
     const rows = scope.db
       .prepare(`SELECT message_id,ordinal,payload_json FROM journal_submission_attempts
-      WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
-      ${pendingOnly ? "AND dispatch_state='pending'" : ''}
+      ${pendingOnly ? 'INDEXED BY journal_submission_sending' : ''}
+      WHERE session_id=? AND epoch=? AND current=1
+      ${pendingOnly ? "AND dispatch_state='pending'" : "AND dispatch_state IN ('pending','unknown')"}
       AND (ordinal,message_id)>(?,?) ORDER BY ordinal,message_id LIMIT ?`)
       .all(...scope.prefix, ...after, PAGE)
     for (const row of rows) {

@@ -122,7 +122,7 @@ export type AgentSessionJournalReads = {
   physicalCursor(signal?: AbortSignal): Promise<AgentJournalCursor>
   lastActivityAt(): Promise<number>
   historyOrigin(signal?: AbortSignal): Promise<JournalReducerState['historyOrigin']>
-  item(itemId: string): Promise<AgentJournalRenderItem | null>
+  item(itemId: string, options?: { signal?: AbortSignal }): Promise<AgentJournalRenderItem | null>
   itemBody(itemId: string): Promise<AgentJournalItemBody | null>
   itemFence(itemId: string): Promise<number | undefined>
   itemProvenance(
@@ -152,10 +152,12 @@ export type AgentSessionJournalReads = {
     options?: { family?: true }
   ): Promise<AgentJournalMessageItem | null>
   receiptFor(clientMessageId: string): Promise<AgentJournalAcceptanceReceipt | null>
-  pendingSubmissions(): Promise<AgentJournalSubmission[]>
+  pendingSubmissions(options?: { signal?: AbortSignal }): Promise<AgentJournalSubmission[]>
   lastProviderActivityAt(fence: number): Promise<number | undefined>
-  runningTurn(): Promise<{ item: AgentJournalRenderItem; turnId: string } | null>
-  newestTurn(): Promise<AgentJournalTurnLifecycle | null>
+  runningTurn(options?: {
+    signal?: AbortSignal
+  }): Promise<{ item: AgentJournalRenderItem; turnId: string } | null>
+  newestTurn(options?: { signal?: AbortSignal }): Promise<AgentJournalTurnLifecycle | null>
   namedTurn(turnId: string): Promise<JournalNamedTurn>
   messageOptions(clientMessageId: string): Promise<JournalMessageOptions>
   continuationContext(

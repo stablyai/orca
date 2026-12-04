@@ -194,6 +194,10 @@ export type JournalSubmissionInput = {
   source?: Pick<AgentSessionMessageSource, 'kind'>
   options?: AgentSessionExecutionOptions
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** Opt-in host continuation tag indexed in `journal_submission_tags`; refuses if admission would queue or tag already exists. */
+  submissionTag?: string
+  /** Caller already verified this failed turn is not a usage limit, avoiding legacy turn-row scans during queue checks. */
+  knownNonUsageLimitTurnItemId?: string
 }
 
 /** The submission's queue link constitutes the entire handoff. */

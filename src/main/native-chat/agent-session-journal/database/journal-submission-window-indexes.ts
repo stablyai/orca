@@ -1,4 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
+import { runJournalTransaction } from './journal-database'
+import { resetJournalWaitingIndexCache } from './journal-waiting-cards-index'
 
 /** The queued card a send carried, as the operation window reads it. */
 export const SEND_QUEUED_CARD_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.queuedMessageId') END)`
@@ -51,6 +53,30 @@ CREATE INDEX IF NOT EXISTS journal_items_opener_sequence
 const AGENT_SESSION_TAB_LOOKUP_INDEX = `
 CREATE INDEX IF NOT EXISTS agent_session_tabs_session ON agent_session_tabs(session_id);`
 
+// Opt-in lookup for tagged host continuations: populated explicitly on tagged admission, never by
+// triggers on ordinary sends, retirements, or deletes; pruned directly via JOURNAL_EPOCH_TABLES.
+function ensureJournalSubmissionTags(db: Database.Database): void {
+  if (
+    db
+      .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='journal_submission_tags'")
+      .get()
+  ) {
+    return
+  }
+  runJournalTransaction(db, () =>
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS journal_submission_tags (
+        session_id TEXT NOT NULL,
+        epoch TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        tag TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        PRIMARY KEY(session_id, epoch, fingerprint, tag)
+      ) WITHOUT ROWID;
+    `)
+  )
+}
+
 /** Lookup indexes added without a user_version change. */
 export function ensureJournalLookupIndexes(
   db: Database.Database,
@@ -61,4 +87,6 @@ export function ensureJournalLookupIndexes(
       ? `${JOURNAL_BASELINE_LOOKUP_INDEXES}${JOURNAL_NEW_DB_ITEMS_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`
       : `${JOURNAL_BASELINE_LOOKUP_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`
   )
+  resetJournalWaitingIndexCache(db)
+  ensureJournalSubmissionTags(db)
 }

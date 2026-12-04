@@ -40,16 +40,18 @@ export function journalSqlReads(
   }
   const metadata = (signal?: AbortSignal) => read({ kind: 'metadata' }, { signal })
   const input: JournalInputReader = async <K extends JournalInputRead['kind']>(
-    operation: Extract<JournalInputRead, { kind: K }>
+    operation: Extract<JournalInputRead, { kind: K }>,
+    options?: { signal?: AbortSignal }
   ) => {
-    const { result } = await read({ kind: 'input-read', operation })
+    const { result } = await read({ kind: 'input-read', operation }, options)
     if (result.kind !== operation.kind) {
       throw new Error(`journal input reader answered ${result.kind} for ${operation.kind}`)
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the named procedure returns its matching discriminant, checked above.
     return result as JournalInputAnswer<K>
   }
-  const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
+  const item = async (itemId: string, options?: { signal?: AbortSignal }) =>
+    (await read({ kind: 'item', itemId }, options)).item
   const provenance = async (id: string) =>
     (await read({ kind: 'item-provenance', itemId: id })).provenance
   return withJournalSqlFindReads(readers, sessionId, {
@@ -133,8 +135,9 @@ export function journalSqlReads(
     usageLimitCutBounded: (maxRows, options) =>
       read({ kind: 'usage-limit-cut-bounded', maxRows }, options),
     orcaStopCut: async () => (await read({ kind: 'orca-stop-cut' })).cut,
-    pendingSubmissions: async () => (await input({ kind: 'pending-submissions' })).submissions,
-    newestTurn: async () => (await input({ kind: 'newest-turn' })).turn,
+    pendingSubmissions: async (options) =>
+      (await input({ kind: 'pending-submissions' }, options)).submissions,
+    newestTurn: async (options) => (await input({ kind: 'newest-turn' }, options)).turn,
     namedTurn: async (turnId) => (await read({ kind: 'named-turn', turnId })).turn,
     messageOptions: async (clientMessageId) =>
       (await read({ kind: 'message-options', clientMessageId })).options,
@@ -188,7 +191,7 @@ export function journalSqlReads(
     receiptFor: async (clientMessageId) =>
       (await read({ kind: 'acceptance', clientMessageId })).receipt,
     lastProviderActivityAt: async (fence) => (await read({ kind: 'provider-activity', fence })).at,
-    runningTurn: async () => (await read({ kind: 'running-turn' })).running,
+    runningTurn: async (options) => (await read({ kind: 'running-turn' }, options)).running,
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,

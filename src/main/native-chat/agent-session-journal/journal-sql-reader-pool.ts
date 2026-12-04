@@ -268,7 +268,7 @@ export class JournalSqlReaderPool {
 
   point(request: JournalSqlPointRead, options?: { signal?: AbortSignal }) {
     return requestJournalSqlPoint(
-      () => this.slot().request({ kind: 'point', request }, options),
+      (current = request) => this.slot().request({ kind: 'point', request: current }, options),
       request,
       options?.signal,
       this.cacheOutline,

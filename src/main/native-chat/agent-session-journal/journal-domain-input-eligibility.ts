@@ -25,6 +25,7 @@ export function journalDomainInputEligibility(
     const displayed = work.isCurrentItem(item.itemId) ? context.displayed(item.itemId) : null
     return displayed ? [displayed] : []
   })
+  let cachedHandover: AgentJournalSubmission[] | undefined
   return {
     blocked: journalDomainInputRecordBlocked(record),
     record,
@@ -32,7 +33,11 @@ export function journalDomainInputEligibility(
     work,
     prompts,
     pending: context.firstQueuedInput(),
-    handover: [...context.enteredSubmissions()].filter((send) => work.owesSend(send)),
+    get handover() {
+      return (cachedHandover ??= [...context.enteredSubmissions()].filter((send) =>
+        work.owesSend(send)
+      ))
+    },
     activeTurnId: work.activeTurn()?.turnId
   }
 }

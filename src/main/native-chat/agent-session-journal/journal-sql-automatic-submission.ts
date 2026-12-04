@@ -17,6 +17,8 @@ import type { JournalOperationReceipt } from './writing/journal-row-writer'
 export type JournalAutomaticAnswers = {
   custody?: (source: AgentMessageSource) => QueuedMessageOwed
   admission?: JournalAutomaticAdmit
+  /** Final synchronous gate run immediately before each writer.write post (after receipt staging). */
+  beforeWrite?: () => void
 }
 
 /** The journal lane spans the live capture, finite custody answers and the writer acknowledgement. */
@@ -59,9 +61,10 @@ export async function claimJournalAutomaticSubmission(
 export async function writeJournalAutomaticSubmission(
   writer: Pick<JournalSqlOwner, 'write'>,
   command: JournalWriterCommand,
-  { custody: owed, admission: admit }: JournalAutomaticAnswers
+  { custody: owed, admission: admit, beforeWrite }: JournalAutomaticAnswers
 ) {
   for (;;) {
+    beforeWrite?.()
     const commit = await writer.write(command)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: automatic-submission returns its named outcome.
     const result = commit.value as JournalAutomaticSubmissionResult | JournalSendAdmissionResult

@@ -8,6 +8,7 @@ import { journalDomainLinkedInputs } from './journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
+import { evaluateTaggedContinuationAdmission } from './journal-domain-submission-tags'
 import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
 import { failureHoldsMail } from './queued-messages/queued-message-pause'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
@@ -153,33 +154,43 @@ export function applyJournalSqlSendAdmission(
   const settleCarried = () =>
     settleJournalDomainCarriedCards(db, scope, id, carried, { fence: input.fence, savedAt })
   let queue = false
-  if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
-    queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
-    if (!queue && operation.fromAgent) {
-      queue = readJournalDomainQueuePauseContext(
-        db,
-        scope,
-        facts.reopenFloor ?? null,
-        []
-      ).pauses.some(failureHoldsMail)
+  if (input.submissionTag !== undefined) {
+    const tagged = evaluateTaggedContinuationAdmission(db, scope, savedAt, input, eligibility, {
+      ...facts,
+      send: facts.send
+    })
+    if (tagged !== null) {
+      return tagged === 'superseded' ? superseded() : empty(tagged)
     }
-    if (!queue) {
-      const next = nextJournalDomainQueueCard(db, scope, {
-        reopenFloor: facts.reopenFloor ?? null,
-        now: savedAt,
-        automatic: false,
-        steer: false,
-        mail: facts.mail
-      })
-      if (next.kind === 'needs-custody') {
-        return empty(next)
+  } else {
+    if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
+      queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
+      if (!queue && operation.fromAgent) {
+        queue = readJournalDomainQueuePauseContext(
+          db,
+          scope,
+          facts.reopenFloor ?? null,
+          []
+        ).pauses.some(failureHoldsMail)
       }
-      queue = next.card !== null
+      if (!queue && !facts.noWaitingCards) {
+        const next = nextJournalDomainQueueCard(db, scope, {
+          reopenFloor: facts.reopenFloor ?? null,
+          now: savedAt,
+          automatic: false,
+          steer: false,
+          mail: facts.mail
+        })
+        if (next.kind === 'needs-custody') {
+          return empty(next)
+        }
+        queue = next.card !== null
+      }
     }
-  }
-  // A message for another agent waits as a card, whose dispatch switches agents right before it.
-  if (input.targetSelection) {
-    queue = true
+    // A message for another agent waits as a card, whose dispatch switches agents right before it.
+    if (input.targetSelection) {
+      queue = true
+    }
   }
   if (
     operation.continuationOfTurnItemId !== undefined &&

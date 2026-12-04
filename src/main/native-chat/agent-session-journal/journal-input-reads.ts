@@ -1,3 +1,4 @@
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
@@ -8,6 +9,8 @@ import { journalInputOrder, type JournalInputOrder } from './input-order/journal
 import { memoryJournalMap } from './journal-memory-collections'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 
+export type JournalWaitingCursor = { epoch: string; position: number; messageId: string }
+
 /** One named input-evidence population; each answer is a plain record of the same kind. */
 export type JournalInputSingleRead =
   | { kind: 'first-queued' }
@@ -16,6 +19,16 @@ export type JournalInputSingleRead =
   | { kind: 'sending-submissions' }
   | { kind: 'recoverable-submissions' }
   | { kind: 'pending-submissions' }
+  | { kind: 'has-pending-submission' }
+  | { kind: 'user-stop-unresumed' }
+  | {
+      kind: 'failed-turn-live'
+      turnItemId: string
+      ensureWaitingCards?: true
+      now?: number
+      reopenFloor?: AgentJournalCursor | null
+      waitingAfter?: JournalWaitingCursor
+    }
   | { kind: 'accepted-submissions' }
   | { kind: 'capture-keys'; present: readonly string[] }
   | { kind: 'unsettled-submissions' }
@@ -31,6 +44,7 @@ export type JournalInputSingleRead =
   | { kind: 'signed-out-at'; fence: number }
   | { kind: 'submission-at'; sequence: number }
   | { kind: 'stopped-history-inputs'; excluding: string; afterSequence?: number }
+  | { kind: 'submission-with-tag'; fingerprint: string; tag: string }
   | { kind: 'newest-turn' }
   | {
       kind: 'earlier-operations'
@@ -72,7 +86,23 @@ export type JournalInputSingleReadResult =
   /** Infinity for an input this chat never recorded, as the ordinal index answers. */
   | { kind: 'input-ordinal'; ordinal: number }
   | { kind: 'input-count'; count: number }
-  | { kind: 'sent-after' | 'accepted-after' | 'signed-out-at'; answer: boolean }
+  | {
+      kind:
+        | 'sent-after'
+        | 'accepted-after'
+        | 'signed-out-at'
+        | 'has-pending-submission'
+        | 'user-stop-unresumed'
+      answer: boolean
+    }
+  | {
+      kind: 'failed-turn-live'
+      answer: boolean
+      waitingCardsReady?: boolean
+      waitingCardsCovered?: JournalWaitingCursor
+      waitingCardsPending?: true
+    }
+  | { kind: 'submission-with-tag'; messageId: string | null }
   | { kind: 'newest-turn'; turn: AgentJournalTurnLifecycle | null }
   | { kind: 'earlier-operations'; earliestSequence: number | null }
 
@@ -90,7 +120,8 @@ export type JournalInputAnswer<K extends JournalInputRead['kind']> =
     : never
 
 export type JournalInputReader = <K extends JournalInputRead['kind']>(
-  operation: Extract<JournalInputRead, { kind: K }>
+  operation: Extract<JournalInputRead, { kind: K }>,
+  options?: { signal?: AbortSignal }
 ) => Promise<JournalInputAnswer<K>>
 
 /** Detaches a value from its storage before it leaves the read; memory answers are already plain. */
@@ -194,6 +225,35 @@ function answerSingle(
         kind: operation.kind,
         submissions: list(order.stoppedHistoryInputs(operation.excluding, operation.afterSequence))
       }
+    case 'submission-with-tag': {
+      let messageId: string | null = null
+      for (const entry of order.enteredSubmissions()) {
+        if (
+          entry.payloadFingerprint === operation.fingerprint &&
+          entry.dispatchState !== 'rejected' &&
+          entry.origin === 'host' &&
+          entry.clientMessageId.length === 46 &&
+          entry.clientMessageId[13] === '-' &&
+          entry.clientMessageId.slice(14, 30) === operation.tag
+        ) {
+          messageId = entry.clientMessageId
+          break
+        }
+      }
+      return { kind: operation.kind, messageId }
+    }
+    case 'has-pending-submission': {
+      for (const entry of order.enteredSubmissions()) {
+        if (entry.dispatchState === 'pending') {
+          return { kind: operation.kind, answer: true }
+        }
+      }
+      return { kind: operation.kind, answer: false }
+    }
+    case 'user-stop-unresumed':
+      return { kind: operation.kind, answer: false }
+    case 'failed-turn-live':
+      return { kind: operation.kind, answer: false }
     case 'newest-turn':
       return {
         kind: operation.kind,

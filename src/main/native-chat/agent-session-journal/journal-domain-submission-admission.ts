@@ -230,6 +230,12 @@ export function applyJournalDomainSubmission(
     }),
     ...journalDomainSubmissionColumns(submission, [])
   )
+  if (input.submissionTag !== undefined) {
+    db.prepare(
+      `INSERT OR REPLACE INTO journal_submission_tags(session_id, epoch, fingerprint, tag, message_id)
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(...prefix, input.payloadFingerprint, input.submissionTag, input.clientMessageId)
+  }
   const blocked = db
     .prepare(`SELECT 1 FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?
     UNION ALL SELECT 1 FROM journal_item_tombstones WHERE session_id=? AND epoch=? AND item_id=? AND revision>=0 LIMIT 1`)
