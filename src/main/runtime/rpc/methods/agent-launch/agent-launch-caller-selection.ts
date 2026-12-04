@@ -7,6 +7,8 @@ import type { AgentLaunchResult as AgentLaunchPublishedSurface } from '../../../
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/cli-agent-caller-capability'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { clientRendersStructuredAgent } from '../structured-sessions/structured-agent-session-policy'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchTabViewerRule } from './agent-launch-tab-publication'
@@ -72,15 +74,18 @@ export async function selectLaunchedTab(
 
 /**
  * `agent.launch.v2` was defined when Claude and Codex were the only chats, so it vouches for those
- * two. Any other agent's chat needs the client to say it reads it, by the rule tabs and restart
- * offers use; a client that does not gets that agent as a terminal.
+ * two. Any other agent's chat needs the UI client to say it reads it, by the rule tabs and restart
+ * offers use; a UI client that does not gets that agent as a terminal. Headless CLI callers (local
+ * or paired) do not render chat UI themselves and must not block the host from starting a chat.
  */
 export function callerRendersLaunchedChat(
-  context: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>,
+  context: Pick<RpcContext, 'caller' | 'clientKind' | 'clientCapabilities'>,
   agent: string
 ): boolean {
   return (
     context.clientKind === undefined ||
+    isAgentRpcCaller(context.caller) ||
+    context.clientCapabilities?.includes(CLI_AGENT_CALLER_CLIENT_CAPABILITY) === true ||
     agent === 'claude' ||
     agent === 'codex' ||
     clientRendersStructuredAgent(context.clientCapabilities, agent)
