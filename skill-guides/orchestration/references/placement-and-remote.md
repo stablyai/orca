@@ -46,6 +46,11 @@ this Run, when the work is for another project, or from a workspace with no
 project. Otherwise skip it: `current` and `new-child` already run where you
 are.
 
+When the user's or the project's instructions ask to place work by how busy
+each machine is, read `ORCA host load --all --json` (free memory, CPU busy
+share and live agents, one row per machine); without such an instruction,
+nothing in this section changes.
+
 Steps 1 to 4 choose where a new worktree goes. Work in an existing workspace
 skips them, whatever its project's kind, a folder project included. Use your
 own with `--worktree current`, or the one the user picked with its exact
