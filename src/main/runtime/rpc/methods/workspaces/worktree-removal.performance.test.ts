@@ -19,6 +19,11 @@ import { installRealWorkerThreadChildProcesses } from '../../../../worker-thread
 import { closeWorktreeRemovalRecords } from '../../../../workspaces/removal/worktree-removal-table'
 import { loadWorktreeRemovalRecordsForStore } from '../../../../workspaces/removal/worktree-removal-records-load'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import {
+  lifecycleWorkspaceKey,
+  withRevalidatedWorkerScope
+} from '../../../workspaces/lifecycle/workspace-worker-lifecycle'
+import type { RpcResponse } from '../../core'
 import { RpcDispatcher } from '../../dispatcher'
 import { WORKTREE_METHODS } from './worktree'
 
@@ -120,6 +125,110 @@ it.each([750, 7_500])(
       ).resolves.toMatchObject({ ok: true, result: { removed: true } })
       expect(store.getWorktreeMeta(id)).toBeUndefined()
       expect(runtime.lookups).toEqual({ fleet: 0, owner: 1 })
+    }
+  }
+)
+
+it.each([100, 1_000])(
+  'withdraws %i cancelled removal RPCs before their shared permit releases',
+  async (size) => {
+    testState.dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-removal-cancel-')))
+    const store = createStore()
+    const repo = makeRepo({ id: 'owner', path: testState.dir })
+    store.addRepo(repo)
+    const path = join(repo.path, 'parent')
+    const id = composeWorktreeId(repo.id, path)
+    const child = composeWorktreeId(repo.id, join(repo.path, 'child'))
+    const runtime = new SeededRemovalRuntime(
+      store,
+      new Map([
+        [
+          repo.id,
+          [
+            {
+              path,
+              head: 'a'.repeat(40),
+              branch: 'refs/heads/parent',
+              isMainWorktree: false,
+              isBare: false
+            }
+          ]
+        ]
+      ])
+    )
+    const parent = await runtime.showManagedWorktree(`id:${id}`, 'local')
+    let lineageReads = 0
+    const resolveTarget = vi
+      .spyOn(runtime, 'resolveWorktreeRemovalTarget')
+      .mockImplementation(async (_selector, _host, deferLineage) => {
+        deferLineage?.(async () => {
+          lineageReads++
+          return { ...parent, childWorktreeIds: [child] }
+        })
+        return { id, repoId: repo.id, path, instanceId: parent.instanceId, registered: parent }
+      })
+    vi.spyOn(runtime, 'readLiveWorkerWorktrees').mockResolvedValue([
+      { worktreeId: child, hostId: 'local' }
+    ])
+    const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+    const remove = (requestId: string, signal?: AbortSignal) =>
+      rpc.dispatch(
+        {
+          id: requestId,
+          authToken: 'test',
+          method: 'worktree.rm',
+          params: { worktree: `id:${id}`, hostId: 'local', guardChildWorkers: true }
+        },
+        { signal }
+      )
+    const drainTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
+    const key = lifecycleWorkspaceKey(id, 'local')
+    const controllers = Array.from({ length: size }, () => new AbortController())
+    let cancelled: Promise<RpcResponse[]> | undefined
+    let surviving: Promise<RpcResponse> | undefined
+
+    try {
+      await withRevalidatedWorkerScope(
+        runtime,
+        () => [key],
+        async () => {
+          cancelled = Promise.all(
+            controllers.map(({ signal }, i) => remove(`abandoned-${i}`, signal))
+          )
+          await drainTurn()
+          expect(resolveTarget).toHaveBeenCalledTimes(size)
+          expect(lineageReads).toBe(0)
+
+          for (const controller of controllers.toReversed()) {
+            controller.abort()
+          }
+          const replies = await Promise.race([cancelled, drainTurn()])
+          expect(
+            replies?.every((reply) => !reply.ok && reply.error.message.includes('aborted'))
+          ).toBe(true)
+          expect(lineageReads).toBe(0)
+
+          // Withdrawn writers must stop blocking another shared admission before the first releases.
+          const shared = withRevalidatedWorkerScope(
+            runtime,
+            () => [key],
+            () => 'admitted'
+          )
+          await expect(Promise.race([shared, drainTurn()])).resolves.toBe('admitted')
+          surviving = remove('still-connected')
+          await drainTurn()
+          expect(lineageReads).toBe(0)
+        }
+      )
+
+      await expect(surviving).resolves.toMatchObject({
+        ok: false,
+        error: { message: expect.stringContaining('Children may have live workers') }
+      })
+      expect(lineageReads).toBe(1)
+    } finally {
+      await cancelled
+      await surviving
     }
   }
 )

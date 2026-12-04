@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
 import type { RemoveWorktreeResult } from '../../../../../shared/worktree/create-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RpcContext } from '../../core'
@@ -37,7 +38,8 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
   force: boolean,
   remove: (parent: RemovalParent | null, target?: RuntimeWorktreeRemovalTarget) => Promise<T>
 ) {
-  const { runtime } = context
+  const { runtime, signal } = context
+  throwIfSignalAborted(signal)
   const showParent = async (selector: string, hostId?: ExecutionHostId) => {
     try {
       return await runtime.showManagedWorktree(selector, hostId)
@@ -69,6 +71,7 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
       ? null
       : await showParent(selector, hostId)
   if (!folderId && !pinned && !initial) {
+    throwIfSignalAborted(signal)
     return remove(null)
   }
   const id = pinned?.id ?? initial?.id ?? selector
@@ -84,6 +87,7 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
     } else if (lineage.read) {
       current = await lineage.read()
     }
+    throwIfSignalAborted(signal)
     if (pinned && !current && !force) {
       throw new Error('selector_not_found')
     }
@@ -112,7 +116,14 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
     return parent
   }
   try {
-    const parent = await withRevalidatedWorkerScope(runtime, () => [parentKey], prepare, parentKey)
+    const parent = await withRevalidatedWorkerScope(
+      runtime,
+      () => [parentKey],
+      prepare,
+      parentKey,
+      signal
+    )
+    throwIfSignalAborted(signal)
     const result = await remove(parent, pinned ?? undefined)
     return initial && force && !result.removing && !result.replacementCheckoutAtPath
       ? { ...result, detachedChildWorktreeIds: parent.childWorktreeIds }

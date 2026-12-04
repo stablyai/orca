@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { CoordinatorRuntime } from '../../orchestration/coordinator/coordinator-runtime-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { WorktreeTerminalMutationLock } from './worktree-terminal-mutation-lock'
@@ -127,16 +128,21 @@ export async function withRevalidatedWorkerScope<T>(
   runtime: Owner,
   readScope: () => string[],
   operation: () => T | Promise<T>,
-  exclusive?: string
+  exclusive?: string,
+  signal?: AbortSignal
 ): Promise<T> {
+  throwIfSignalAborted(signal)
   const original = readScope()
   const lock = locks.get(runtime) ?? new WorktreeTerminalMutationLock()
   locks.set(runtime, lock)
   const releases: (() => void)[] = []
   try {
     for (const k of [...new Set(original)].sort()) {
-      releases.push(await lock.acquire(k, k === exclusive ? 'exclusive' : 'shared'))
+      releases.push(
+        await lock.acquire(k, k === exclusive ? 'exclusive' : 'shared', undefined, signal)
+      )
     }
+    throwIfSignalAborted(signal)
     if (original.join('\n') !== readScope().join('\n')) {
       throw new Error('The workspace moved while preparing this operation. Retry it.')
     }
