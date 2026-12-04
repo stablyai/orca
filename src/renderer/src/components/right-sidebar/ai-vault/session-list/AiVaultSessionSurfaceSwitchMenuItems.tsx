@@ -32,7 +32,8 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   chatPending,
   onResumeInNewChat,
   onResumeInNewCli,
-  cliPending = false
+  cliPending = false,
+  showCliTooltip = true
 }: {
   action: 'resume' | 'switch'
   menuKind: 'dropdown' | 'context'
@@ -41,6 +42,8 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   onResumeInNewChat?: (event: Event) => void
   onResumeInNewCli?: (event: Event, placement: AiVaultTerminalForkPlacement) => void
   cliPending?: boolean
+  /** Off where no chat owns the conversation, so the tooltip's "this chat stays unchanged" would mislead. */
+  showCliTooltip?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
@@ -65,6 +68,24 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
     }
     return <Plus className="size-3.5" />
   }
+  const cliTrigger = (
+    <SubTrigger disabled={cliPending} aria-busy={cliPending || undefined}>
+      {cliPending ? (
+        <LoadingSpinner className="size-3.5" />
+      ) : (
+        <SquareTerminal className="size-3.5" />
+      )}
+      {action === 'resume'
+        ? t(
+            'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
+            'Resume in New Terminal'
+          )
+        : t(
+            'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
+            'Continue in terminal'
+          )}
+    </SubTrigger>
+  )
   return (
     <>
       {onResumeInNewChat ? (
@@ -84,29 +105,16 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
       ) : null}
       {onResumeInNewCli ? (
         <Sub>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <SubTrigger disabled={cliPending} aria-busy={cliPending || undefined}>
-                {cliPending ? (
-                  <LoadingSpinner className="size-3.5" />
-                ) : (
-                  <SquareTerminal className="size-3.5" />
-                )}
-                {action === 'resume'
-                  ? t(
-                      'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
-                      'Resume in New Terminal'
-                    )
-                  : t(
-                      'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-                      'Continue in terminal'
-                    )}
-              </SubTrigger>
-            </TooltipTrigger>
-            <TooltipContent side={tooltipSide} sideOffset={8}>
-              <ResumeInNewCliTooltipText />
-            </TooltipContent>
-          </Tooltip>
+          {showCliTooltip ? (
+            <Tooltip>
+              <TooltipTrigger asChild>{cliTrigger}</TooltipTrigger>
+              <TooltipContent side={tooltipSide} sideOffset={8}>
+                <ResumeInNewCliTooltipText />
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            cliTrigger
+          )}
           <SubContent className="min-w-[10rem]">
             {AI_VAULT_TERMINAL_FORK_PLACEMENTS.map((placement) => (
               <Item key={placement} onSelect={(event) => onResumeInNewCli(event, placement)}>
