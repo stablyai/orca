@@ -201,7 +201,8 @@ export function applyStructuredAgentSessionOptions(
           : id === 'serviceTier' && current.defaulted !== undefined
             ? 'applied'
             : 'dispatched',
-    state.record.agent === 'codex' && current.defaulted !== undefined
+    (state.record.agent === 'codex' || result.sessionNeverStarted === true) &&
+      current.defaulted !== undefined
   )
   return {
     ...state,

@@ -54,6 +54,13 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
   const bot = await context.runtime.bots.update(params.botId, params.updates)
+  if (params.updates.launch !== undefined && context.runtime.bots.enabled()) {
+    await runtimeBotChats(context.runtime)
+      .syncEmptyLaunch(bot.id)
+      .catch((error: unknown) =>
+        console.warn('[bots] syncing empty Home Chat launch failed:', error)
+      )
+  }
   if (params.updates.skillProjects !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
     await relinkBotSkills(bot, context.runtime.listRepos())

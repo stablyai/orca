@@ -1721,7 +1721,7 @@
       "fileChangedOnDisk": "{{file}} changed on disk.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
-      "agentModelDescription": "Used for bot conversations and automations. A new model applies to new conversations; the Home Chat keeps its current one.",
+      "agentModelDescription": "Used for bot conversations and automations. A new model applies to new conversations and an unused Home Chat; an active Home Chat keeps its current one.",
       "permissions": "Permissions",
       "permissionsDescription": "The starting permission for new sessions. Anything beyond it asks in the session.",
       "active": "Active",
@@ -31942,7 +31942,10 @@
         "couldNotSignIn": "Couldn’t sign in. Try again."
       }
     },
-    "offline": "Offline"
+    "offline": "Offline",
+    "settings": {
+      "useAgentDefault": "Use {{agent}} default"
+    }
   },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",
