@@ -277,12 +277,14 @@ export async function resolveFirstReadyManifestTag(
   currentVersion: string,
   isStillActive: () => boolean
 ): Promise<string | null> {
-  for (const tag of candidates) {
-    const manifest = await getPlatformManifestStatus(tag)
-    if (!isStillActive()) {
-      return null
-    }
-    if (
+  const results = await Promise.all(
+    candidates.map(async (tag) => ({ tag, manifest: await getPlatformManifestStatus(tag) }))
+  )
+  if (!isStillActive()) {
+    return null
+  }
+  const ready = results.find(
+    ({ tag, manifest }) =>
       manifest.readiness === 'ready' &&
       !isHeldForDaemonProtocol(
         currentVersion,
@@ -290,9 +292,6 @@ export async function resolveFirstReadyManifestTag(
         normalizeTagToVersion(tag),
         manifest
       )
-    ) {
-      return tag
-    }
-  }
-  return null
+  )
+  return ready?.tag ?? null
 }

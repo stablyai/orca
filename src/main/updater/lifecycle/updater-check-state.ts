@@ -252,7 +252,7 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
   }
 
   protected handleSettledUpdateCheckPromise(attemptId: number): void {
-    if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+    if (!this.isActiveUpdateCheckAttempt(attemptId) || this.hasLateFallbackProbeInFlight()) {
       return
     }
     this.clearUpdateCheckSilentSettleTimer()

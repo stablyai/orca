@@ -195,4 +195,8 @@ export abstract class UpdaterState {
       this.activeCheckContext.localJoined = true
     }
   }
+
+  protected hasLateFallbackProbeInFlight(): boolean {
+    return Boolean(this.activeCheckContext?.prereleaseFallback?.readyTagPromise)
+  }
 }

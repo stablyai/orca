@@ -7,7 +7,6 @@ import { toDelayedUpdate } from './updater-release-delay'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import {
   appendApprovedFallbackTag,
-  armPrereleaseFallbackRetry,
   consumeSuppressedPrereleaseFallbackEvent,
   createPrereleaseFallbackContext,
   getLatestStablePreflightErrorSpec,
@@ -138,22 +137,24 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       throw new ReleaseFeedPreflightError('manifest-unavailable', variant, 'Unknown release age')
     }
     const newerTag = releaseTagsResult.tags[0] ?? null
-    const fallbackCandidates = getPublishingWindowCandidateTags(releaseTagsResult)
+    const candidates = getPublishingWindowCandidateTags(releaseTagsResult)
     const isActive = () => this.isActiveUpdateCheckAttempt(attemptId)
     const resolveJoinedFallback = async (): Promise<string | null> =>
-      fallbackCandidates.length > 0 && this.activeCheckContext?.localJoined
-        ? resolveFirstReadyManifestTag(fallbackCandidates, currentVersion, isActive)
+      candidates.length > 0 && this.activeCheckContext?.localJoined
+        ? resolveFirstReadyManifestTag(candidates, currentVersion, isActive)
         : null
     let fallbackTag = includePrerelease ? (releaseTagsResult.tags[1] ?? null) : null
-    if (includePrerelease && newerTag && !fallbackTag && fallbackCandidates.length > 0) {
+    if (includePrerelease && newerTag && !fallbackTag && candidates.length > 0) {
       if (this.activeCheckContext?.localJoined) {
         fallbackTag = await resolveJoinedFallback()
         if (!isActive()) {
           return 'not-available'
         }
       } else if (this.activeCheckContext) {
-        const candidateTags = fallbackCandidates
-        this.activeCheckContext.prereleaseFallback = { primaryTag: newerTag, candidateTags }
+        this.activeCheckContext.prereleaseFallback = {
+          primaryTag: newerTag,
+          candidateTags: candidates
+        }
       }
     }
     this.pendingPrereleaseFallback =
@@ -242,11 +243,8 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     }
     if (!latest.tag) {
       const isRemote = !includePublishingWindowFallback && !this.activeCheckContext?.localJoined
-      const { reason, message, remoteCheck } = getLatestStablePreflightErrorSpec(
-        latest.notReady,
-        isRemote
-      )
-      throw new ReleaseFeedPreflightError(reason, 'default', message, remoteCheck)
+      const spec = getLatestStablePreflightErrorSpec(latest.notReady, isRemote)
+      throw new ReleaseFeedPreflightError(spec.reason, 'default', spec.message, spec.remoteCheck)
     }
     return this.pinResolvedReleaseTag(
       latest.tag,
@@ -268,25 +266,20 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       return false
     }
     const isActive = () => this.isActiveUpdateCheckAttempt(attemptId)
-    const late =
-      !this.pendingPrereleaseFallback && this.activeCheckContext?.localJoined
-        ? this.activeCheckContext.prereleaseFallback
-        : undefined
-    if (late) {
-      const probe = (tags: readonly string[]) =>
-        resolveFirstReadyManifestTag(tags, app.getVersion(), isActive)
-      const resolved = await resolveLatePrereleaseFallback(late, probe, isActive)
-      if (resolved === 'retired' || this.pendingPrereleaseFallback?.retryLaunched) {
-        return true
-      }
-      this.pendingPrereleaseFallback = resolved
-    }
-    const fb = this.pendingPrereleaseFallback
-    if (!fb || fb.retryLaunched) {
-      return false
+    const fb = await resolveLatePrereleaseFallback(
+      this.activeCheckContext,
+      () => this.pendingPrereleaseFallback,
+      (next) => void (this.pendingPrereleaseFallback = next),
+      () => this.clearPrereleaseFallbackContextIfSettled(),
+      () => this.clearUpdateCheckSilentSettleTimer(),
+      (tags) => resolveFirstReadyManifestTag(tags, app.getVersion(), isActive),
+      isActive,
+      { userInitiated, source, failureKey, sourceError }
+    )
+    if (fb === 'handled' || fb === 'none') {
+      return fb === 'handled'
     }
     // A published tag may lack its manifest briefly; retry once on the previous feed for normal not-available handling.
-    armPrereleaseFallbackRetry(fb, userInitiated, source, failureKey, sourceError)
     const url = getReleaseDownloadUrl(fb.fallbackTag)
     console.info(`[updater] prerelease manifest missing for ${fb.primaryTag}; retrying → ${url}`)
     const autoUpdater = this.getAutoUpdater()

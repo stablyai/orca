@@ -31,6 +31,11 @@ describe('remote server updater invariants', () => {
         'HttpError: 503 "https://github.com/stablyai/orca/releases/download/v2.0.404/latest-mac.yml"'
       )
     ).toBe(false)
+    expect(
+      isMissingUpdateManifestFailure(
+        'HttpError: 503 "https://github.com/stablyai/orca/releases/download/v2.1.0/latest-mac.yml" Upstream error 404 while processing request'
+      )
+    ).toBe(false)
     const linux404 =
       'Cannot find latest-linux-arm64.yml in the latest release artifacts: HttpError: 404'
     expect(isMissingUpdateManifestFailure(linux404)).toBe(true)
@@ -102,14 +107,13 @@ describe('remote server updater invariants', () => {
         yaml: 'version: 2.1.0-rc.1\npath: Orca-rc1.zip\n',
         assets: ['Orca-rc1.zip']
       },
-      'v2.0.5': {
-        yaml: 'version: 2.0.5\npath: Orca-205.zip\nvendor:\n  daemonProtocolVersion: 1\n',
-        assets: ['Orca-205.zip']
+      'v2.0.0': {
+        yaml: 'version: 2.0.0\npath: Orca-200.zip\nvendor:\n  daemonProtocolVersion: 1\n',
+        assets: ['Orca-200.zip']
       },
-      'v2.0.0': {},
       'v1.9.9': { yaml: 'version: 1.9.9\npath: Orca-199.zip\n', assets: ['Orca-199.zip'] }
     }
-    let feedTags = ['v2.1.0-rc.1', 'v2.0.5', 'v2.0.0', 'v1.9.9']
+    let feedTags = ['v2.1.0-rc.1', 'v2.0.0', 'v1.9.9']
     netFetchMock.mockImplementation((url: string) => {
       if (url === `${RELEASES}.atom`) {
         const entries = feedTags
@@ -186,14 +190,22 @@ describe('remote server updater invariants', () => {
       checkFromLocalMenu(): void {
         this.checkForUpdatesFromMenu()
       }
-      triggerFailure(message: string): Promise<void> {
-        return this.sendCheckFailureStatus(message, true, 'promise')
+      triggerFailure(
+        message: string,
+        source: 'event' | 'promise' = 'promise',
+        err: unknown = new Error(message)
+      ): Promise<void> {
+        return this.sendCheckFailureStatus(message, true, source, err)
+      }
+      hasPendingPrereleaseFallback(): boolean {
+        return this.pendingPrereleaseFallback !== null
+      }
+      getStatus() {
+        return this.currentStatus
       }
       settleNotAvailable(): void {
+        this.consumeMissingManifestPrereleaseFallbackResult()
         this.sendStatus({ state: 'not-available', userInitiated: true })
-      }
-      enablePrereleaseForTest(): void {
-        this.includePrereleaseActive = true
       }
       launchQueuedRemoteHandoff(): void {
         this.currentStatus = { state: 'checking', userInitiated: true }
@@ -216,24 +228,30 @@ describe('remote server updater invariants', () => {
     resolveCheck()
     pinnedUpdater.settleNotAvailable()
 
-    // 2. Late localJoined after preflight probes candidateTags, skips daemon-protocol-held v2.0.5 and unready v2.0.0, and retries v1.9.9.
+    // 2. Plain local click during remote prerelease check sets localJoined, skips daemon-protocol-held v2.0.0,
+    //    retries v1.9.9, and consumes concurrent event+promise primary 404s without leaking pendingPrereleaseFallback.
     setFeedURL.mockClear()
     checkForUpdates.mockClear()
     const lateJoinUpdater = new InvariantUpdater()
-    lateJoinUpdater.enablePrereleaseForTest()
-    lateJoinUpdater.checkForRemoteServerUpdate('rt_1', {})
+    lateJoinUpdater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
     await vi.waitFor(() => {
       expect(setFeedURL).toHaveBeenCalledTimes(1)
     })
     lateJoinUpdater.checkFromLocalMenu()
-    await lateJoinUpdater.triggerFailure(
-      'Cannot find latest-mac.yml in release artifacts: HttpError: 404'
-    )
+    expect(lateJoinUpdater.isLocalJoined()).toBe(true)
+    const missing404 = 'Cannot find latest-mac.yml in release artifacts: HttpError: 404'
+    const sharedErr = new Error(missing404)
+    await Promise.all([
+      lateJoinUpdater.triggerFailure(missing404, 'event', sharedErr),
+      lateJoinUpdater.triggerFailure(missing404, 'promise', sharedErr)
+    ])
     expect(setFeedURL).toHaveBeenLastCalledWith(
       expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
     )
+    lateJoinUpdater.settleNotAvailable()
+    expect(lateJoinUpdater.hasPendingPrereleaseFallback()).toBe(false)
 
-    // 3. Preflight localJoined skips unready v2.0.0 and pins ready v1.9.9 when v2.1.0 is unready, and never saves stale prereleaseFallback.
+    // 3. Preflight localJoined skips daemon-protocol-held v2.0.0 and pins ready v1.9.9 when v2.1.0 is unready.
     setFeedURL.mockClear()
     checkForUpdates.mockClear()
     feedTags = ['v2.1.0', 'v2.0.0', 'v1.9.9']
@@ -244,6 +262,12 @@ describe('remote server updater invariants', () => {
       expect(setFeedURL).toHaveBeenCalledWith(
         expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
       )
+    })
+    // Local-joined post-preflight failure without fallback must publish updateServerUnreachable (not releaseNotReady).
+    await preflightJoinUpdater.triggerFailure(missing404, 'promise')
+    expect(preflightJoinUpdater.getStatus()).toMatchObject({
+      state: 'error',
+      messageCode: 'updateServerUnreachable'
     })
 
     // 4. Local join during the 0ms queued-check handoff tick survives into the launched check context.

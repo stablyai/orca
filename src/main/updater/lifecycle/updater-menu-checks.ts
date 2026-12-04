@@ -106,7 +106,6 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
         !remoteCheck &&
         !hasExplicitCheckOptions &&
         this.activeCheckContext?.remote === true &&
-        this.activeCheckContext.variant === checkVariant &&
         !hasPinnedTarget &&
         !this.pendingUserInitiatedCheckAfterInFlight
       ) {
