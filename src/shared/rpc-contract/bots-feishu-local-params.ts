@@ -3,12 +3,15 @@ import {
   sanitizeAgentSessionAttachmentName
 } from '../agent-session/agent-session-attachments'
 import { z } from 'zod'
-import { FeishuGroupPolicy } from '../bots/feishu-local'
+import { FeishuDmAllowlist, FeishuGroupPolicy } from '../bots/feishu-local'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export const FeishuLocalBot = lazyZodSchema(() => z.strictObject({ botId: z.string().min(1) }))
 export const FeishuLocalConnect = lazyZodSchema(() =>
   z.union([
-    FeishuLocalBot.extend({ profile: z.string().min(1).max(128) }),
+    FeishuLocalBot.extend({
+      profile: z.string().min(1).max(128),
+      dmAllowlist: FeishuDmAllowlist.optional()
+    }),
     FeishuLocalBot.extend({
       appId: z.string().regex(/^cli_[0-9a-fA-F]{16}$/),
       appSecret: z
@@ -16,9 +19,17 @@ export const FeishuLocalConnect = lazyZodSchema(() =>
         .min(1)
         .max(256)
         .regex(/^[\x21-\x7e]+$/),
+      dmAllowlist: FeishuDmAllowlist.optional(),
       group: FeishuGroupPolicy.optional()
     })
   ])
+)
+export const FeishuLocalRules = lazyZodSchema(() =>
+  z.strictObject({
+    botId: z.string().min(1),
+    dmAllowlist: FeishuDmAllowlist,
+    group: FeishuGroupPolicy.nullable()
+  })
 )
 
 export const FeishuGeneratedFile = lazyZodSchema(() =>

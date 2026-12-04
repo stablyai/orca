@@ -68,7 +68,17 @@ export type FeishuGroupMessage = Omit<FeishuMessage, 'chat_type'> & {
   chat_type: 'group' | 'topic_group'
   group: FeishuGroupRoute
 }
-export type FeishuInboundMessage = FeishuMessage | FeishuGroupMessage
+export const FeishuDmRoute = lazyZodSchema(() =>
+  z.object({
+    chatId: FeishuChatId,
+    sender: FeishuOpenId
+  })
+)
+export type FeishuDmRoute = z.infer<typeof FeishuDmRoute>
+export type FeishuRefusalNotice = {
+  refusal: { kind: 'group' | 'group-sender'; id: string }
+}
+export type FeishuInboundMessage = FeishuMessage | FeishuGroupMessage | FeishuRefusalNotice
 
 export function messageText(raw: string): string | undefined {
   try {
@@ -100,7 +110,7 @@ export function readFeishuGroupMessage(
   value: unknown,
   appId: string,
   botOpenId: string,
-  policy: FeishuGroupPolicy
+  policy: FeishuGroupPolicy | undefined
 ): FeishuGroupMessage | null {
   const { data } = groupEvent.safeParse(value)
   if (!data || data.app_id !== appId || data.tenant_key !== data.sender.tenant_key) {
@@ -108,7 +118,10 @@ export function readFeishuGroupMessage(
   }
   const { mentions, root_id, thread_id, content, ...original } = data.message
   const sender = data.sender.sender_id.open_id
-  if (original.chat_id !== policy.chatId || !policy.members.includes(sender)) {
+  if (
+    !policy?.chatIds.includes(original.chat_id) ||
+    (policy.senders.length > 0 && !policy.senders.includes(sender))
+  ) {
     return null
   }
   const keys = new Set(
@@ -135,6 +148,33 @@ export function readFeishuGroupMessage(
       sender
     }
   }
+}
+
+export function readFeishuGroupRefusal(
+  value: unknown,
+  appId: string,
+  botOpenId: string,
+  policy: FeishuGroupPolicy | undefined
+): FeishuRefusalNotice | null {
+  const { data } = groupEvent.safeParse(value)
+  if (!data || data.app_id !== appId || data.tenant_key !== data.sender.tenant_key) {
+    return null
+  }
+  const sender = data.sender.sender_id.open_id
+  const mentioned = data.message.mentions.some(
+    (entry) => entry.id.open_id === botOpenId && /^@_user_\d+$/.test(entry.key)
+  )
+  const prompt = messageText(data.message.content)
+  if (!mentioned || !prompt) {
+    return null
+  }
+  if (!policy?.chatIds.includes(data.message.chat_id)) {
+    return { refusal: { kind: 'group', id: data.message.chat_id } }
+  }
+  if (policy.senders.length > 0 && !policy.senders.includes(sender)) {
+    return { refusal: { kind: 'group-sender', id: sender } }
+  }
+  return null
 }
 
 export function verifiedOriginal(

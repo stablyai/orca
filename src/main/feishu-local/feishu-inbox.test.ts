@@ -6,7 +6,11 @@ import { it, expect } from 'vitest'
 import { eligibleProfiles, readFeishuMessage } from './feishu-cli'
 import { dmKey } from './feishu-binding'
 import { FeishuInbox } from './feishu-inbox'
-import { readFeishuGroupMessage } from './feishu-message'
+import {
+  readFeishuGroupMessage,
+  readFeishuGroupRefusal,
+  type FeishuGroupMessage
+} from './feishu-message'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
 
 const profile = { name: 'example', appId: 'cli_example', brand: 'feishu' }
@@ -32,8 +36,8 @@ it('drops unsupported streams and rejects an alias that shadows a pinned app', (
   ).not.toContainEqual(profile)
 })
 
-it('accepts only a human in the configured test group explicitly mentioning this SDK bot', () => {
-  const policy = { chatId: 'oc_group', members: ['ou_member'] }
+it('accepts only a human in the configured group explicitly mentioning this SDK bot', () => {
+  const policy = { chatIds: ['oc_group'], senders: ['ou_member'] }
   const input = {
     app_id: 'cli_example',
     event_id: 'ev_group',
@@ -98,7 +102,7 @@ it('keeps a pending group delivery out of the inbox read by a DM-only build', as
     const b = inbox.add('scope', 'bot', {
       appId: 'cli_example',
       sealedSecret: 'sealed',
-      group: { chatId: 'oc_group', members: ['ou_member'] }
+      group: { chatIds: ['oc_group'], senders: ['ou_member'] }
     })
     expect(inbox.pair('scope', b, event)).toBe(true)
     const [paired] = inbox.bindings('scope')
@@ -204,7 +208,8 @@ it('opens a legacy paired CLI grant without changing its identity and reserves b
         app: 'cli_old',
         owner: 'ou_one',
         chat: 'oc_one',
-        pairedAt: 42
+        pairedAt: 42,
+        dmAllowlist: []
       }
       expect(store.bindings('scope')).toEqual([oldGrant])
       expect(store.credential(oldGrant.account)).toBeNull()
@@ -223,6 +228,137 @@ it('opens a legacy paired CLI grant without changing its identity and reserves b
       store.close()
     }
   } finally {
-    await rm(dir, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
+})
+
+it('reads a legacy single-group policy as one chat with the same sender list', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-legacy-group-'))
+  const file = join(dir, 'inbox.sqlite')
+  try {
+    const old = new Database(file)
+    old.exec(`CREATE TABLE bindings(account TEXT PRIMARY KEY, scope TEXT NOT NULL, bot TEXT NOT NULL, profile TEXT NOT NULL, app TEXT NOT NULL UNIQUE, owner TEXT, chat TEXT, pairedAt INTEGER, group_policy TEXT, UNIQUE(scope,bot));
+      INSERT INTO bindings VALUES('account','scope','bot','cli_example','cli_example','ou_owner','oc_owner',1,'{"chatId":"oc_group","members":["ou_member"]}')`)
+    old.close()
+    const store = new FeishuInbox(file)
+    try {
+      expect(store.bindings('scope')[0]?.group).toEqual({
+        chatIds: ['oc_group'],
+        senders: ['ou_member']
+      })
+    } finally {
+      store.close()
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('admits allowlisted DMs, rejects strangers and throttles the refusal record', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-dm-allowlist-'))
+  const inbox = new FeishuInbox(join(dir, 'inbox.sqlite'))
+  try {
+    const b = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      dmAllowlist: ['ou_friend', 'ou_second']
+    })
+    expect(inbox.pair('scope', b, event)).toBe(true)
+    const [paired] = inbox.bindings('scope')
+    const accepted = (sender: string, chat: string, mid: string) =>
+      inbox.accept(paired, {
+        ...event,
+        sender_id: sender,
+        chat_id: chat,
+        message_id: mid,
+        event_id: `e_${mid}`,
+        create_time: '1800000000001'
+      })
+    expect(accepted('ou_one', 'oc_one', 'om_owner')).toBe(true)
+    expect(accepted('ou_friend', 'oc_friend', 'om_friend')).toBe(true)
+    expect(accepted('ou_second', 'oc_second', 'om_second')).toBe(true)
+    expect(accepted('ou_stranger', 'oc_stranger', 'om_stranger')).toBe(false)
+    const owner = inbox.dmRoute(b.account, 'om_owner')
+    const friend = inbox.dmRoute(b.account, 'om_friend')
+    expect(owner).toBeDefined()
+    expect(friend).toBeDefined()
+    expect(dmKey(paired, owner)).not.toEqual(dmKey(paired, friend))
+    expect(dmKey(paired, owner)).toEqual(dmKey(paired))
+    expect(inbox.lastRefused(b.account)).toBeNull()
+    expect(inbox.recordRefusal(b.account, { kind: 'dm', id: 'ou_stranger', at: 1_000 })).toBe(true)
+    expect(inbox.lastRefused(b.account)).toEqual({ kind: 'dm', id: 'ou_stranger', at: 1_000 })
+    expect(inbox.recordRefusal(b.account, { kind: 'dm', id: 'ou_stranger', at: 60_999 })).toBe(
+      false
+    )
+    expect(inbox.recordRefusal(b.account, { kind: 'dm', id: 'ou_stranger', at: 61_000 })).toBe(true)
+    expect(inbox.recordRefusal(b.account, { kind: 'dm', id: 'ou_other', at: 61_001 })).toBe(true)
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('requires a listed group and applies the optional group sender allowlist', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-group-policy-'))
+  const inbox = new FeishuInbox(join(dir, 'inbox.sqlite'))
+  try {
+    const b = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      group: { chatIds: ['oc_group'], senders: [] }
+    })
+    expect(inbox.pair('scope', b, event)).toBe(true)
+    const [initial] = inbox.bindings('scope')
+    const group = (chat: string, sender: string, mid: string): FeishuGroupMessage => ({
+      ...event,
+      chat_type: 'group',
+      chat_id: chat,
+      sender_id: sender,
+      message_id: mid,
+      event_id: `e_${mid}`,
+      create_time: '1800000000001',
+      group: { chatId: chat, tenant: 'tenant', rootId: mid, inThread: false, sender }
+    })
+    expect(inbox.accept(initial, group('oc_group', 'ou_anyone', 'om_member'))).toBe(true)
+    expect(inbox.accept(initial, group('oc_unlisted', 'ou_anyone', 'om_unlisted'))).toBe(false)
+    await inbox.updateRules(b.account, [], { chatIds: ['oc_group'], senders: ['ou_member'] })
+    const [restricted] = inbox.bindings('scope')
+    expect(inbox.accept(restricted, group('oc_group', 'ou_member', 'om_allowed'))).toBe(true)
+    expect(inbox.accept(restricted, group('oc_group', 'ou_outsider', 'om_outsider'))).toBe(false)
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('reports the refused group or group sender for an allowed mention', () => {
+  const policy = { chatIds: ['oc_group'], senders: ['ou_member'] }
+  const input = {
+    app_id: 'cli_example',
+    event_id: 'ev_group',
+    tenant_key: 'tenant',
+    sender: {
+      sender_type: 'user',
+      sender_id: { open_id: 'ou_member' },
+      tenant_key: 'tenant'
+    },
+    message: {
+      chat_type: 'group',
+      chat_id: 'oc_group',
+      message_id: 'om_mention',
+      message_type: 'text',
+      create_time: '1800000000001',
+      mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot' } }],
+      content: '{"text":"@_user_1 hello"}'
+    }
+  }
+  const read = (value: unknown) => readFeishuGroupRefusal(value, 'cli_example', 'ou_bot', policy)
+  expect(read(input)).toBeNull()
+  expect(read({ ...input, message: { ...input.message, chat_id: 'oc_other' } })).toEqual({
+    refusal: { kind: 'group', id: 'oc_other' }
+  })
+  expect(
+    read({ ...input, sender: { ...input.sender, sender_id: { open_id: 'ou_outsider' } } })
+  ).toEqual({ refusal: { kind: 'group-sender', id: 'ou_outsider' } })
+  expect(read({ ...input, message: { ...input.message, mentions: [] } })).toBeNull()
 })

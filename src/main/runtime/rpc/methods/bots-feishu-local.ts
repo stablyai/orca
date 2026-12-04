@@ -4,7 +4,8 @@ import { botTurnFor } from '../../../bots/bot-turn-for'
 import {
   FeishuLocalBot,
   FeishuGeneratedFile,
-  FeishuLocalConnect
+  FeishuLocalConnect,
+  FeishuLocalRules
 } from '../../../../shared/rpc-contract/bots-feishu-local-params'
 import { defineMethod, type RpcContext } from '../core'
 
@@ -78,6 +79,16 @@ export const BOT_FEISHU_LOCAL_METHODS = [
     params: FeishuLocalConnect,
     handler: async ({ botId, ...setup }, context) => {
       await ownerHost(context).connect(botId, setup)
+      return host(context).state(botId)
+    }
+  }),
+  defineMethod({
+    name: 'bots.feishuLocal.updateRules',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: FeishuLocalRules,
+    handler: async ({ botId, dmAllowlist, group }, context) => {
+      await ownerHost(context).updateRules(botId, { dmAllowlist, group })
       return host(context).state(botId)
     }
   }),
