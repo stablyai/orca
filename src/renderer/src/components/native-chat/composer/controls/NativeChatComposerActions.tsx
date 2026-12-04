@@ -273,6 +273,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           isWorking={isWorking}
           pickerRequest={sessionOptionsPickerRequest}
           harnessSwitch={harnessSwitch}
+          {...(agent ? { agent } : {})}
           focusComposer={focusComposer}
         />
       )

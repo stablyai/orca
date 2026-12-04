@@ -1,8 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import {
@@ -15,7 +14,6 @@ import {
 import {
   nativeChatModelPillLabel,
   nativeChatOptionValuesLabel,
-  nativeChatOptionsPillTitle,
   nativeChatSessionOptionActionLabel,
   nativeChatSessionChoiceLabel,
   nativeChatSessionChoiceShortLabel,
@@ -45,6 +43,8 @@ export type NativeChatSessionOptionPickersProps = {
   focusComposer?: () => void
   /** Present on structured chats that can switch harnesses in place. */
   harnessSwitch?: NativeChatHarnessSwitchControl | null
+  /** The chat's agent, whose icon leads the button when no switch control names one. */
+  agent?: string
   /** Fixtures only: open the popover on initial mount. */
   defaultOpen?: boolean
 }
@@ -79,16 +79,6 @@ function withPendingValue(
   return descriptor
 }
 
-// Keep visible value text inside the accessible name for voice control (WCAG 2.5.3).
-function pillAccessibleName(title: string, value: string, t: Translate = translate): string {
-  return value === title
-    ? title
-    : t('components.native-chat.composer.pillAccessibleName', '{{value0}} {{value1}}', {
-        value0: title,
-        value1: value
-      })
-}
-
 function SessionOptionPopover(props: {
   demandModelCatalog?: () => void
   cliUpdate?: SessionOptionsCliUpdate
@@ -102,11 +92,12 @@ function SessionOptionPopover(props: {
   onAction: (descriptor: SessionOptionDescriptor) => void
   focusComposer?: () => void
   harnessSwitch?: NativeChatHarnessSwitchControl | null
+  agent?: string
   defaultOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { model, options, pendingIds, demandModelCatalog } = props
-  // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
+  // Until released, the picker offers no agent tabs; the pill still shows the chat's agent icon.
   const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
   const canOpen =
     Boolean(harnessSwitch) ||
@@ -143,23 +134,27 @@ function SessionOptionPopover(props: {
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
-  const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
+  const shownAgent = harnessSwitch?.selectedAgent ?? props.agent ?? null
   const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
   const modelLabel = pendingSwitch
     ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel)
     : liveModelLabel
-  const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
+  const liveOptionsLabel = nativeChatOptionValuesLabel(options, say, ' ')
+  const pendingEffortLabel = pendingSwitch?.effort
+    ? nativeChatSessionChoiceShortLabel(
+        { value: pendingSwitch.effort, label: pendingSwitch.effort },
+        say,
+        'effort'
+      )
+    : null
+  // Like the live label, the button text leaves a CLI-default effort out; the tooltip still names it.
   const optionsLabel = pendingSwitch
-    ? pendingSwitch.effort
-      ? nativeChatSessionChoiceShortLabel(
-          { value: pendingSwitch.effort, label: pendingSwitch.effort },
-          say,
-          'effort'
-        )
+    ? pendingSwitch.effort !== 'default'
+      ? (pendingEffortLabel ?? '')
       : ''
     : liveOptionsLabel
   const baseTooltipLabel = pendingSwitch
-    ? [modelLabel, shownAgentLabel !== modelLabel ? shownAgentLabel : null, optionsLabel || null]
+    ? [modelLabel, shownAgentLabel !== modelLabel ? shownAgentLabel : null, pendingEffortLabel]
         .filter(Boolean)
         .join(' · ')
     : knownModel
@@ -170,7 +165,9 @@ function SessionOptionPopover(props: {
         ]
           .filter(Boolean)
           .join(' · ')
-      : (shownAgentLabel ?? t('components.native-chat.composer.modelAndEffort', 'Model and effort'))
+      : [shownAgentLabel, t('components.native-chat.composer.modelAndEffort', 'Model and effort')]
+          .filter(Boolean)
+          .join(' · ')
   const pendingSwitchHint = pendingSwitch
     ? t(
         'components.native-chat.harnessSwitch.pendingNextTurn',
@@ -178,11 +175,18 @@ function SessionOptionPopover(props: {
         { agent: structuredAgentLabel(pendingSwitch.agent) }
       )
     : null
-  const modelName =
-    knownModel || pendingSwitch
-      ? pillAccessibleName(modelTitle, baseTooltipLabel, t)
-      : baseTooltipLabel
-  const optionsTitle = nativeChatOptionsPillTitle(options, say)
+  const visibleLabel = optionsLabel ? `${modelLabel} ${optionsLabel}` : modelLabel
+  const buttonTitle = (pendingSwitch ? pendingSwitch.effort : effortChoice)
+    ? t('components.native-chat.composer.modelAndEffort', 'Model and effort')
+    : modelTitle
+  // Lead with the visible text so voice control can target it (WCAG 2.5.3); the icon's agent follows.
+  const accessibleName = [
+    visibleLabel,
+    shownAgentLabel !== modelLabel ? shownAgentLabel : null,
+    buttonTitle !== visibleLabel ? buttonTitle : null
+  ]
+    .filter(Boolean)
+    .join(', ')
   const modelReason = nativeChatSessionOptionDisabledReason(model.disabledReason, say)
   const optionsReason =
     options.length > 0 && options.every((descriptor) => !descriptor.settable)
@@ -224,16 +228,11 @@ function SessionOptionPopover(props: {
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
-        agentLabel={shownAgentLabel}
         modelLabel={modelLabel}
         optionsLabel={optionsLabel}
         tooltipLabel={baseTooltipLabel}
         pendingSwitchHint={pendingSwitchHint}
-        accessibleName={
-          optionsLabel && !pendingSwitch
-            ? `${modelName}, ${pillAccessibleName(optionsTitle, optionsLabel, t)}`
-            : modelName
-        }
+        accessibleName={accessibleName}
         disabled={!canOpen}
         disabledReason={harnessSwitch ? null : (modelReason ?? optionsReason)}
         dispatched={
@@ -369,6 +368,7 @@ function NativeChatSessionOptionPickersInner({
   pickerRequest,
   focusComposer,
   harnessSwitch,
+  agent,
   defaultOpen
 }: NativeChatSessionOptionPickersProps): React.JSX.Element | null {
   useUiLanguageRevision()
@@ -409,6 +409,7 @@ function NativeChatSessionOptionPickersInner({
         pendingIds={new Set(pending.keys())}
         request={pickerRequest ?? null}
         harnessSwitch={harnessSwitch}
+        {...(agent ? { agent } : {})}
         defaultOpen={defaultOpen}
         onSet={(descriptor, value) =>
           runSessionOptionSurfaceCall(
