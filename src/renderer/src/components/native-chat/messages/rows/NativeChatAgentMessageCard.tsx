@@ -258,6 +258,8 @@ function SingleAgentMessageCard({
       more={
         (unfoldedForFind && canCopy) ||
         preview.more ||
+        // Opens to the note that Orca's notes are hidden, even for a subject alone.
+        request !== null ||
         merged.length > 0 ||
         hasImages ||
         textAttachmentContent !== undefined ||

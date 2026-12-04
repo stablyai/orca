@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import {
   BOT_REQUEST_FIXTURE_CHAT,
@@ -9,7 +9,7 @@ import {
 const rpc = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpc.call }))
 
-const { useBotRequestMail } = await import('./use-bot-request-mail')
+const { rememberBotRequestMailChat, useBotRequestMail } = await import('./use-bot-request-mail')
 
 let next = 0
 // Each case reads its own message, so no host answer carries over.
@@ -77,4 +77,26 @@ it('asks the host nothing about an FYI or outside a chat', () => {
   )
   expect(result.current).toBeNull()
   expect(rpc.call).not.toHaveBeenCalled()
+})
+
+it('keeps a shown request when later answers fill the cache', async () => {
+  rpc.call.mockResolvedValue({
+    outcome: null,
+    answer: null,
+    mailIds: [],
+    chatId: BOT_REQUEST_FIXTURE_CHAT
+  })
+  const { result } = read(mail())
+  await waitFor(() => expect(result.current?.purpose).toBe('question'))
+  act(() => {
+    for (let index = 0; index < 600; index++) {
+      rememberBotRequestMailChat(
+        { kind: 'local' },
+        BOT_REQUEST_FIXTURE_CHAT,
+        `msg_later_${index}`,
+        null
+      )
+    }
+  })
+  expect(result.current?.purpose).toBe('question')
 })

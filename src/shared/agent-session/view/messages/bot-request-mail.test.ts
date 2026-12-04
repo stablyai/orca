@@ -48,6 +48,12 @@ describe('botRequestMail', () => {
     }
   })
 
+  it('reads a request with a subject alone', () => {
+    expect(read(botRequestMailFixture({ body: '' }))?.text).toBe(
+      'Is the 2.14 install page ready to publish?'
+    )
+  })
+
   it('leaves an FYI as it is', () => {
     expect(read(botRequestMailFixture({ purpose: 'status' }))).toBeNull()
   })

@@ -14,18 +14,22 @@ import {
 } from '../../../../../../shared/agent-session/view/messages/bot-request-mail'
 
 // A request's chat never changes, so the host's answer is kept per host, chat and message. Rows read
-// it as an outside store, so a row drawn before the answer redraws when it comes.
+// it as an outside store, so a row drawn before the answer redraws when it comes. The oldest answer
+// no mounted row shows is dropped past the cap; a shown row keeps its own.
 const MAX_REMEMBERED = 500
 const held = new Map<string, boolean>()
 const asking = new Set<string>()
+const showing = new Map<string, number>()
 const listeners = new Set<() => void>()
 
 function remember(key: string, value: boolean): void {
   held.set(key, value)
   if (held.size > MAX_REMEMBERED) {
-    const oldest = held.keys().next().value
-    if (oldest !== undefined) {
-      held.delete(oldest)
+    for (const old of held.keys()) {
+      if (!showing.has(old)) {
+        held.delete(old)
+        break
+      }
     }
   }
   for (const listener of listeners) {
@@ -67,6 +71,20 @@ export function useBotRequestMail(
     key === null ? ignore : subscribe,
     () => key !== null && held.get(key) === true
   )
+  useEffect(() => {
+    if (key === null) {
+      return
+    }
+    showing.set(key, (showing.get(key) ?? 0) + 1)
+    return () => {
+      const rows = (showing.get(key) ?? 1) - 1
+      if (rows > 0) {
+        showing.set(key, rows)
+      } else {
+        showing.delete(key)
+      }
+    }
+  }, [key])
   useEffect(() => {
     if (!key || !messageId || !target || !sessionId || held.has(key) || asking.has(key)) {
       return

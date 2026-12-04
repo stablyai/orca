@@ -32,7 +32,7 @@ function record(purpose: 'question' | 'handoff', more: Partial<BotRequestRecord>
   } satisfies BotRequestRecord
 }
 
-function row(purpose: 'question' | 'handoff'): MessageRow {
+function row(purpose: 'question' | 'handoff', body: string): MessageRow {
   return {
     id: ID,
     run_id: 'run_unbound',
@@ -40,7 +40,7 @@ function row(purpose: 'question' | 'handoff'): MessageRow {
     from_handle: BOT_REQUEST_FIXTURE_SENDER,
     to_handle: `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`,
     subject: 'Is the 2.14 install page ready to publish?',
-    body: 'Check the Linux tarball steps against the new layout.',
+    body,
     type: purpose,
     priority: 'normal',
     thread_id: null,
@@ -55,11 +55,15 @@ function row(purpose: 'question' | 'handoff'): MessageRow {
 }
 
 describe('bot request mail format', () => {
-  it('delivers a question and a handoff exactly as the chat reads them', () => {
-    for (const purpose of ['question', 'handoff'] as const) {
-      const fixture = botRequestMailFixture({ purpose })
+  it('delivers a question and a handoff, with a body or a subject alone, exactly as the chat reads them', () => {
+    for (const [purpose, body] of [
+      ['question', 'Check the Linux tarball steps against the new layout.'],
+      ['handoff', 'Check the Linux tarball steps against the new layout.'],
+      ['question', '']
+    ] as const) {
+      const fixture = botRequestMailFixture({ purpose, body })
       const orchestration = fixture.from.orchestration
-      const formatted = formatMessageBannerWithContent(row(purpose))
+      const formatted = formatMessageBannerWithContent(row(purpose, body))
       expect(fixture.blocks[0]).toEqual({ type: 'text', text: formatted.text })
       expect(
         orchestration?.message === 'mail-notice' ? orchestration.messages[0]?.content : null
