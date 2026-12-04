@@ -32,6 +32,7 @@ export class ConnectorCloud {
   private settling: ConnectorPollClient | null = null
   // Calls that need the cloud to know this machine's bots before any has a connector.
   private holds = 0
+  private connectionWanted: boolean | null = null
   // The signed-in account's outbox: one owner per process, replaced only when another account signs in.
   private events: ConnectorTurnEvents | null = null
   // While a sign-out runs: the account it removes is still readable, and a refresh may even renew it.
@@ -273,6 +274,7 @@ export class ConnectorCloud {
       this.stopClient()
     }
     const wanted = this.holds > 0 || this.options.machine.wantsConnection()
+    this.connectionWanted = wanted
     const { events } = this
     // Turn ends left on disk by an earlier run still go up, even with no connector left; it then settles.
     if (!this.client && (wanted || (events?.owed ?? 0) > 0) && seam && account && events) {
@@ -312,6 +314,11 @@ export class ConnectorCloud {
         this.stopClient()
       }
     })
+  }
+
+  /** Use the last reconciliation so connector actions do not rescan bots and automations. */
+  isIdle(): boolean {
+    return this.connectionWanted === false && !this.client && (this.events?.owed ?? 0) === 0
   }
 
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
