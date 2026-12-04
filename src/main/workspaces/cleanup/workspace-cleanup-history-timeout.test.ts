@@ -51,19 +51,32 @@ it('releases the hourly cleanup schedule when a Codex fork check never replies',
   utimesSync(filePath, written, written)
   vi.setSystemTime(new Date('2026-02-01T10:00:00.000Z'))
   vi.mocked(listHostCodexRolloutHomes).mockResolvedValue({ homes: [codexHome], protectedRoots: [] })
+  const session: AiVaultSession = {
+    id: 'codex-rollout',
+    executionHostId: 'local',
+    agent: 'codex',
+    sessionId: '00000001-0000-4000-8000-000000000000',
+    title: 'Old rollout',
+    filePath,
+    cwd,
+    branch: null,
+    model: null,
+    codexHome,
+    createdAt: null,
+    updatedAt: null,
+    modifiedAt: written.toISOString(),
+    messageCount: 0,
+    totalTokens: 0,
+    previewMessages: [],
+    queuedMessageCount: 0,
+    subagentTranscriptCount: 0,
+    resumeCommand: '',
+    subagent: null
+  }
   vi.mocked(listAiVaultSessions).mockResolvedValue({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup reads only these listing fields.
-    sessions: [
-      {
-        executionHostId: 'local',
-        agent: 'codex',
-        filePath,
-        cwd,
-        modifiedAt: written.toISOString()
-      } as AiVaultSession
-    ],
+    sessions: [session],
     issues: [],
-    scannedAt: written.toISOString()
+    scannedAt: session.modifiedAt
   })
 
   const requested = Promise.withResolvers<number>()
@@ -93,12 +106,12 @@ it('releases the hourly cleanup schedule when a Codex fork check never replies',
     },
     terminate: async () => 0
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace only the worker transport used by the real client.
   vi.mocked(spawnWorkerThread).mockReturnValueOnce(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace only the worker transport used by the real client.
     lostReplyWorker as unknown as ReturnType<typeof spawnWorkerThread>
   )
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same transport boundary, with a fresh worker response.
   vi.mocked(spawnWorkerThread).mockReturnValueOnce(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same transport boundary, with a fresh worker response.
     answeringWorker as unknown as ReturnType<typeof spawnWorkerThread>
   )
   const first = Promise.withResolvers<WorkspaceCleanupRunFinishedEvent['run']>()
