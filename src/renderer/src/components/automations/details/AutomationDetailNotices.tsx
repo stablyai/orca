@@ -4,9 +4,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
+import type { AutomationTargetAbsenceStatus } from '../authoring/automation-workspace-availability'
 import { AutomationRunErrorNotice } from '../automation-page-parts'
-
-export type MissingAutomationTarget = 'workspace' | 'project' | null
 
 function DetailNotice({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
@@ -20,7 +19,7 @@ export function AutomationDetailNotices({
   automation,
   hostEntry,
   needsMigration,
-  missingTarget,
+  targetAbsenceStatus,
   runNowAvailability,
   latestRunError,
   isMigrating,
@@ -30,7 +29,7 @@ export function AutomationDetailNotices({
   automation: Automation
   hostEntry?: AutomationHostCatalogEntry | null
   needsMigration: boolean
-  missingTarget: MissingAutomationTarget
+  targetAbsenceStatus: AutomationTargetAbsenceStatus
   runNowAvailability: AutomationTargetAvailability | null
   latestRunError: string | null
   isMigrating?: boolean
@@ -38,6 +37,34 @@ export function AutomationDetailNotices({
   onMigrate?: (automation: Automation) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const missingTarget =
+    targetAbsenceStatus.kind === 'confirmed-absent' ? targetAbsenceStatus.target : null
+  const isMissingReason =
+    runNowAvailability?.canRunNow === false &&
+    (runNowAvailability.reason === 'missing-workspace' ||
+      runNowAvailability.reason === 'missing-project')
+  const availabilityMessage =
+    isMissingReason && targetAbsenceStatus.kind !== 'confirmed-absent'
+      ? targetAbsenceStatus.kind === 'loading'
+        ? t(
+            'auto.components.automations.AutomationDetail.loadingTarget',
+            'Loading workspace availability…'
+          )
+        : targetAbsenceStatus.kind === 'disconnected'
+          ? t(
+              'auto.components.automations.AutomationDetail.disconnectedTarget',
+              'Connect this host to check workspace availability.'
+            )
+          : targetAbsenceStatus.kind === 'failed'
+            ? t(
+                'auto.components.automations.AutomationDetail.failedTarget',
+                'Could not refresh workspace availability.'
+              )
+            : t(
+                'auto.components.automations.AutomationDetail.unknownTarget',
+                'Workspace availability could not be verified.'
+              )
+      : runNowAvailability?.message
   return (
     <>
       {needsMigration ? (
@@ -70,16 +97,7 @@ export function AutomationDetailNotices({
 
       {runNowAvailability?.canRunNow === false && !needsMigration ? (
         <DetailNotice>
-          <span className="min-w-0">
-            {(runNowAvailability.reason === 'missing-workspace' ||
-              runNowAvailability.reason === 'missing-project') &&
-            !missingTarget
-              ? t(
-                  'auto.components.automations.AutomationDetail.checkingTarget',
-                  'Checking target availability…'
-                )
-              : runNowAvailability.message}
-          </span>
+          <span className="min-w-0">{availabilityMessage}</span>
           {missingTarget && onEdit ? (
             <Button
               variant="secondary"

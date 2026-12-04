@@ -3,15 +3,22 @@ import type {
   SshConnectionState,
   SshProviderEpoch
 } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { DetectedWorktree } from '../../../../../shared/worktree/types'
+import type { HostCatalogIdentity } from '@/store/host-catalog/host-catalog-fence'
 import { worktreeCatalogVersionKey } from '@/store/slices/worktrees/listing/worktree-catalog-version-state'
+import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
 import type { WorktreeCatalogAuthority } from '@/store/slices/worktrees/listing/worktree-slice-types'
 import type { AutomationCreateDestination } from './automation-create-destination'
 import {
   automationEditWorktreeFetchOptions,
+  resolveAutomationTargetAbsenceStatus,
   resolveAutomationWorkspaceStatus,
-  resolveConfirmedMissingAutomationTarget,
   type WorktreeCatalogConfirmationState
 } from './automation-workspace-availability'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: branded SshProviderEpoch value for test fixtures.
+const EPOCH_1 = 'epoch-1' as SshProviderEpoch
 
 function makeDestination(
   kind: 'local' | 'ssh' | 'runtime',
@@ -30,20 +37,88 @@ function makeDestination(
   } as unknown as AutomationCreateDestination
 }
 
+function makeConnectedSsh(targetId: string, connectionGeneration: number): SshConnectionState {
+  return {
+    targetId,
+    status: 'connected',
+    error: null,
+    reconnectAttempt: 0,
+    providerEpoch: EPOCH_1,
+    connectionGeneration
+  }
+}
+
+const LOCAL_REPO: Repo = {
+  id: 'repo-twin',
+  path: '/local/app',
+  displayName: 'app',
+  badgeColor: '',
+  addedAt: 1
+}
+
+const SSH_REPO: Repo = {
+  id: 'repo-twin',
+  path: '/srv/app',
+  displayName: 'app',
+  badgeColor: '',
+  addedAt: 1,
+  connectionId: 'prod-ssh',
+  executionHostId: 'ssh:prod-ssh'
+}
+
+const HIDDEN_WORKTREE: DetectedWorktree = {
+  id: 'repo-twin::/srv/app/wt-hidden',
+  repoId: 'repo-twin',
+  path: '/srv/app/wt-hidden',
+  head: 'abc123',
+  branch: 'refs/heads/hidden',
+  isBare: false,
+  isMainWorktree: false,
+  displayName: 'wt-hidden',
+  comment: '',
+  linkedIssue: null,
+  linkedPR: null,
+  linkedLinearIssue: null,
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 1,
+  hostId: 'ssh:prod-ssh',
+  ownership: 'external',
+  selectedCheckout: false,
+  visible: false
+}
+
+const LOCAL_CATALOG_IDENTITY: HostCatalogIdentity = {
+  target: { kind: 'local' },
+  identity: {
+    route: { target: { kind: 'local' }, at: 'local' },
+    pairingRevision: undefined,
+    runtimeConnectionGeneration: null,
+    sshTargetConnectionGeneration: null
+  },
+  sshStateGeneration: null
+}
+
 function emptyCatalogState(
   overrides: Partial<WorktreeCatalogConfirmationState> = {}
 ): WorktreeCatalogConfirmationState {
   return {
+    repos: [LOCAL_REPO, SSH_REPO],
+    worktreesByRepo: {},
+    detectedWorktreesByRepo: {},
     worktreeCatalogAuthorityByRepoHost: {},
     sshConnectionStates: new Map(),
     runtimeEnvironments: [],
+    repoCatalogByHost: {},
+    folderWorkspaceCatalogByHost: {},
     ...overrides
   }
 }
 
-describe('automationEditWorktreeFetchOptions (P2 host-qualified edit refresh)', () => {
+describe('automationEditWorktreeFetchOptions (host-qualified edit refresh)', () => {
   it('targets direct SSH host even when a local twin shares the same projectId', () => {
-    const sshDestination = makeDestination('ssh', 'prod-ssh')
     expect(
       automationEditWorktreeFetchOptions({
         automation: {
@@ -58,12 +133,12 @@ describe('automationEditWorktreeFetchOptions (P2 host-qualified edit refresh)', 
           executionTargetType: 'ssh',
           executionTargetId: 'prod-ssh'
         },
-        destination: sshDestination
+        destination: makeDestination('ssh', 'prod-ssh')
       })
     ).toEqual({ executionHostId: 'ssh:prod-ssh' })
   })
 
-  it('targets saved direct SSH host from runContext when destination is null (disconnected/orphan)', () => {
+  it('targets saved direct SSH host from runContext when destination is null', () => {
     expect(
       automationEditWorktreeFetchOptions({
         automation: {
@@ -110,7 +185,7 @@ describe('automationEditWorktreeFetchOptions (P2 host-qualified edit refresh)', 
   })
 })
 
-describe('resolveAutomationWorkspaceStatus (P3 confirmed host absence)', () => {
+describe('resolveAutomationWorkspaceStatus (canonical absence proof)', () => {
   const baseInput = {
     isEditing: true,
     isBot: false,
@@ -123,32 +198,124 @@ describe('resolveAutomationWorkspaceStatus (P3 confirmed host absence)', () => {
     folderWorkspaces: []
   }
 
-  it('stays loading while refresh is in flight or unconfirmed even when a local twin is loaded', () => {
-    const localTwinLoaded: WorktreeCatalogAuthority = {
-      executionHostId: 'local'
-    }
+  it('does not claim deletion on a metadata-fallback listing (no authoritative Git proof)', () => {
     const catalogState = emptyCatalogState({
-      worktreeCatalogAuthorityByRepoHost: {
-        [worktreeCatalogVersionKey('repo-twin', 'local')]: localTwinLoaded
+      sshConnectionStates: new Map([['prod-ssh', makeConnectedSsh('prod-ssh', 3)]]),
+      detectedWorktreesByRepo: {
+        'repo-twin': {
+          repoId: 'repo-twin',
+          worktrees: [],
+          authoritative: false,
+          source: 'metadata-fallback'
+        }
       }
     })
-    expect(
-      resolveAutomationWorkspaceStatus({
-        ...baseInput,
-        refreshStatus: 'loading',
-        catalogState
-      })
-    ).toBe('loading')
     expect(
       resolveAutomationWorkspaceStatus({
         ...baseInput,
         refreshStatus: 'idle',
         catalogState
       })
-    ).toBe('loading')
+    ).toBe('unknown')
   })
 
-  it('returns error after a failed refresh with no deleted claim', () => {
+  it('invalidates absence proof after an SSH host-generation change', () => {
+    const staleAuthority: WorktreeCatalogAuthority = {
+      executionHostId: 'ssh:prod-ssh',
+      directSshAuthority: {
+        targetId: 'prod-ssh',
+        providerEpoch: EPOCH_1,
+        connectionGeneration: 3
+      }
+    }
+    const catalogState = emptyCatalogState({
+      sshConnectionStates: new Map([['prod-ssh', makeConnectedSsh('prod-ssh', 4)]]),
+      detectedWorktreesByRepo: {
+        'repo-twin': { repoId: 'repo-twin', worktrees: [], authoritative: true, source: 'git' }
+      },
+      worktreeCatalogAuthorityByRepoHost: {
+        [worktreeCatalogVersionKey('repo-twin', 'ssh:prod-ssh')]: staleAuthority
+      }
+    })
+    expect(
+      resolveAutomationWorkspaceStatus({
+        ...baseInput,
+        refreshStatus: 'idle',
+        catalogState
+      })
+    ).toBe('unknown')
+  })
+
+  it('does not claim deletion for a hidden workspace still present in detectedWorktreesByRepo', () => {
+    const currentAuthority: WorktreeCatalogAuthority = {
+      executionHostId: 'ssh:prod-ssh',
+      directSshAuthority: {
+        targetId: 'prod-ssh',
+        providerEpoch: EPOCH_1,
+        connectionGeneration: 3
+      }
+    }
+    const catalogState = emptyCatalogState({
+      sshConnectionStates: new Map([['prod-ssh', makeConnectedSsh('prod-ssh', 3)]]),
+      worktreesByRepo: { 'repo-twin': [] },
+      detectedWorktreesByRepo: {
+        'repo-twin': {
+          repoId: 'repo-twin',
+          worktrees: [HIDDEN_WORKTREE],
+          authoritative: true,
+          source: 'git'
+        }
+      },
+      worktreeCatalogAuthorityByRepoHost: {
+        [worktreeCatalogVersionKey('repo-twin', 'ssh:prod-ssh')]: currentAuthority
+      }
+    })
+    expect(
+      resolveAutomationWorkspaceStatus({
+        ...baseInput,
+        workspaceId: HIDDEN_WORKTREE.id,
+        refreshStatus: 'idle',
+        catalogState
+      })
+    ).toBe('unknown')
+  })
+
+  it('confirms absence on an authoritative empty Git listing for the selected host', () => {
+    const currentAuthority: WorktreeCatalogAuthority = {
+      executionHostId: 'ssh:prod-ssh',
+      directSshAuthority: {
+        targetId: 'prod-ssh',
+        providerEpoch: EPOCH_1,
+        connectionGeneration: 3
+      }
+    }
+    const catalogState = emptyCatalogState({
+      sshConnectionStates: new Map([['prod-ssh', makeConnectedSsh('prod-ssh', 3)]]),
+      worktreesByRepo: { 'repo-twin': [] },
+      detectedWorktreesByRepo: {
+        'repo-twin': { repoId: 'repo-twin', worktrees: [], authoritative: true, source: 'git' }
+      },
+      worktreeCatalogAuthorityByRepoHost: {
+        [worktreeCatalogVersionKey('repo-twin', 'ssh:prod-ssh')]: currentAuthority
+      }
+    })
+    expect(
+      resolveAutomationWorkspaceStatus({
+        ...baseInput,
+        refreshStatus: 'idle',
+        catalogState
+      })
+    ).toBe('confirmed-absent')
+  })
+
+  it('reports loading while refresh is in flight and error after a failed refresh', () => {
+    expect(
+      resolveAutomationWorkspaceStatus({
+        ...baseInput,
+        refreshStatus: 'loading',
+        catalogState: emptyCatalogState()
+      })
+    ).toBe('loading')
     expect(
       resolveAutomationWorkspaceStatus({
         ...baseInput,
@@ -157,115 +324,22 @@ describe('resolveAutomationWorkspaceStatus (P3 confirmed host absence)', () => {
       })
     ).toBe('error')
   })
-
-  it('returns confirmed-absent when the selected host listing succeeded with other worktrees', () => {
-    expect(
-      resolveAutomationWorkspaceStatus({
-        ...baseInput,
-        worktrees: [{ id: 'repo-twin::/srv/app/main' }],
-        refreshStatus: 'loaded',
-        catalogState: emptyCatalogState()
-      })
-    ).toBe('confirmed-absent')
-  })
-
-  it('keeps a successful empty listing confirmed-absent', () => {
-    const localEmptyAuthority: WorktreeCatalogAuthority = {
-      executionHostId: 'local'
-    }
-    expect(
-      resolveAutomationWorkspaceStatus({
-        ...baseInput,
-        targetHostId: 'local',
-        worktrees: [],
-        refreshStatus: 'idle',
-        catalogState: emptyCatalogState({
-          worktreeCatalogAuthorityByRepoHost: {
-            [worktreeCatalogVersionKey('repo-twin', 'local')]: localEmptyAuthority
-          }
-        })
-      })
-    ).toBe('confirmed-absent')
-  })
 })
 
-describe('resolveConfirmedMissingAutomationTarget (list/detail confirmation)', () => {
-  const sshRepo = {
-    id: 'repo-twin',
-    path: '/srv/app',
-    displayName: 'app',
-    badgeColor: '',
-    addedAt: 1,
-    connectionId: 'prod-ssh',
-    executionHostId: 'ssh:prod-ssh' as const
+describe('resolveAutomationTargetAbsenceStatus (shared list and detail status)', () => {
+  const missingWorkspaceAvailability = {
+    canRunNow: false as const,
+    reason: 'missing-workspace' as const,
+    message: 'The target workspace is no longer available.'
+  }
+  const missingProjectAvailability = {
+    canRunNow: false as const,
+    reason: 'missing-project' as const,
+    message: 'The target project is no longer available.'
   }
 
-  it('suppresses missing-workspace badge when only local twin is loaded and SSH listing is unconfirmed', () => {
-    const result = resolveConfirmedMissingAutomationTarget({
-      automation: {
-        workspaceId: 'repo-twin::/srv/app/wt-1',
-        runContext: null,
-        executionTargetType: 'ssh',
-        executionTargetId: 'prod-ssh'
-      },
-      availability: {
-        canRunNow: false,
-        reason: 'missing-workspace',
-        message: 'The target workspace is no longer available.'
-      },
-      repo: sshRepo,
-      catalogState: emptyCatalogState({
-        worktreeCatalogAuthorityByRepoHost: {
-          [worktreeCatalogVersionKey('repo-twin', 'local')]: { executionHostId: 'local' }
-        }
-      })
-    })
-    expect(result).toBeNull()
-  })
-
-  it('confirms missing-workspace when the SSH host has a current authoritative listing', () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: branded SshProviderEpoch value for test fixture.
-    const providerEpoch = 'epoch-1' as SshProviderEpoch
-    const connected: SshConnectionState = {
-      targetId: 'prod-ssh',
-      status: 'connected',
-      error: null,
-      reconnectAttempt: 0,
-      providerEpoch,
-      connectionGeneration: 3
-    }
-    const result = resolveConfirmedMissingAutomationTarget({
-      automation: {
-        workspaceId: 'repo-twin::/srv/app/wt-1',
-        runContext: null,
-        executionTargetType: 'ssh',
-        executionTargetId: 'prod-ssh'
-      },
-      availability: {
-        canRunNow: false,
-        reason: 'missing-workspace',
-        message: 'The target workspace is no longer available.'
-      },
-      repo: sshRepo,
-      catalogState: emptyCatalogState({
-        sshConnectionStates: new Map([['prod-ssh', connected]]),
-        worktreeCatalogAuthorityByRepoHost: {
-          [worktreeCatalogVersionKey('repo-twin', 'ssh:prod-ssh')]: {
-            executionHostId: 'ssh:prod-ssh',
-            directSshAuthority: {
-              targetId: 'prod-ssh',
-              providerEpoch,
-              connectionGeneration: 3
-            }
-          }
-        }
-      })
-    })
-    expect(result).toBe('workspace')
-  })
-
-  it('suppresses missing-project when the runtime host listing failed or is not ready', () => {
-    const failedResult = resolveConfirmedMissingAutomationTarget({
+  it('returns failed for both list and detail when the authority refresh failed', () => {
+    const status = resolveAutomationTargetAbsenceStatus({
       automation: {
         workspaceId: null,
         runContext: {
@@ -279,15 +353,106 @@ describe('resolveConfirmedMissingAutomationTarget (list/detail confirmation)', (
         executionTargetType: 'local',
         executionTargetId: 'local'
       },
-      availability: {
-        canRunNow: false,
-        reason: 'missing-project',
-        message: 'The target project is no longer available.'
-      },
+      availability: missingProjectAvailability,
       repo: null,
-      catalogState: emptyCatalogState(),
-      failedAuthorityKeys: new Set(['runtime:env-1'])
+      context: {
+        catalogState: emptyCatalogState(),
+        failedAuthorityKeys: new Set([
+          automationAuthorityCatalogKey({ kind: 'runtime', environmentId: 'env-1' })
+        ]),
+        startupWorktreeRefreshCompleted: true
+      }
     })
-    expect(failedResult).toBeNull()
+    expect(status).toEqual({ kind: 'failed' })
+  })
+
+  it('returns disconnected instead of loading when an SSH host is disconnected', () => {
+    const status = resolveAutomationTargetAbsenceStatus({
+      automation: {
+        workspaceId: 'repo-twin::/srv/app/wt-1',
+        runContext: null,
+        executionTargetType: 'ssh',
+        executionTargetId: 'prod-ssh'
+      },
+      availability: missingWorkspaceAvailability,
+      repo: SSH_REPO,
+      context: {
+        catalogState: emptyCatalogState({
+          sshConnectionStates: new Map([
+            [
+              'prod-ssh',
+              { targetId: 'prod-ssh', status: 'disconnected', error: null, reconnectAttempt: 0 }
+            ]
+          ])
+        }),
+        startupWorktreeRefreshCompleted: true
+      }
+    })
+    expect(status).toEqual({ kind: 'disconnected' })
+  })
+
+  it('returns unknown (not confirmed-absent or loading) for an unhydrated repo catalog when idle', () => {
+    const status = resolveAutomationTargetAbsenceStatus({
+      automation: {
+        workspaceId: null,
+        runContext: null,
+        executionTargetType: 'local',
+        executionTargetId: 'local'
+      },
+      availability: missingProjectAvailability,
+      repo: null,
+      context: {
+        catalogState: emptyCatalogState({ repoCatalogByHost: {} }),
+        startupWorktreeRefreshCompleted: true,
+        isLoadingList: false
+      }
+    })
+    expect(status).toEqual({ kind: 'unknown' })
+  })
+
+  it('confirms missing-project once the host repo catalog is hydrated', () => {
+    const status = resolveAutomationTargetAbsenceStatus({
+      automation: {
+        workspaceId: null,
+        runContext: null,
+        executionTargetType: 'local',
+        executionTargetId: 'local'
+      },
+      availability: missingProjectAvailability,
+      repo: null,
+      context: {
+        catalogState: emptyCatalogState({
+          repoCatalogByHost: { local: LOCAL_CATALOG_IDENTITY }
+        }),
+        startupWorktreeRefreshCompleted: true
+      }
+    })
+    expect(status).toEqual({ kind: 'confirmed-absent', target: 'project' })
+  })
+
+  it('confirms missing-workspace on a successful authoritative empty Git listing', () => {
+    const status = resolveAutomationTargetAbsenceStatus({
+      automation: {
+        workspaceId: 'repo-twin::/local/app/wt-deleted',
+        runContext: null,
+        executionTargetType: 'local',
+        executionTargetId: 'local'
+      },
+      availability: missingWorkspaceAvailability,
+      repo: LOCAL_REPO,
+      context: {
+        catalogState: emptyCatalogState({
+          worktreesByRepo: { 'repo-twin': [] },
+          detectedWorktreesByRepo: {
+            'repo-twin': { repoId: 'repo-twin', worktrees: [], authoritative: true, source: 'git' }
+          },
+          worktreeCatalogAuthorityByRepoHost: {
+            [worktreeCatalogVersionKey('repo-twin', 'local')]: { executionHostId: 'local' }
+          }
+        }),
+        startupWorktreeRefreshCompleted: true
+      }
+    })
+    expect(status).toEqual({ kind: 'confirmed-absent', target: 'workspace' })
   })
 })

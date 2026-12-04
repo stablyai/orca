@@ -29,12 +29,17 @@ export function AutomationsPageEditorDialog({
     saveAutomation
   } = controller
   const {
+    repos,
     projectHostSetups,
     repoMap,
     settings,
+    worktreesByRepo,
+    detectedWorktreesByRepo,
     worktreeCatalogAuthorityByRepoHost,
     sshConnectionStates,
     runtimeEnvironments,
+    repoCatalogByHost,
+    folderWorkspaceCatalogByHost,
     folderWorkspaces
   } = store
   const {
@@ -89,9 +94,14 @@ export function AutomationsPageEditorDialog({
         ? workspaceRefreshState.status
         : 'idle',
     catalogState: {
+      repos,
+      worktreesByRepo,
+      detectedWorktreesByRepo,
       worktreeCatalogAuthorityByRepoHost,
       sshConnectionStates,
-      runtimeEnvironments
+      runtimeEnvironments,
+      repoCatalogByHost,
+      folderWorkspaceCatalogByHost
     }
   })
   return (

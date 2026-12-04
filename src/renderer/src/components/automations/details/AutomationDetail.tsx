@@ -11,6 +11,7 @@ import { formatUiAutomationSchedule } from './automation-schedule-label'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS } from '../automation-page-parts'
 import { AutomationDetailNotices } from './AutomationDetailNotices'
+import type { AutomationTargetAbsenceStatus } from '../authoring/automation-workspace-availability'
 import { indexLatestAutomationRuns } from '../../../../../shared/automation-last-run'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
@@ -37,8 +38,8 @@ type AutomationDetailProps = {
   hostEntry?: AutomationHostCatalogEntry | null
   hostLabelById?: ReadonlyMap<string, string>
   runNowAvailability: AutomationTargetAvailability | null
-  /** Host-confirmed missing workspace/project target; null while loading or after a failed refresh. */
-  confirmedMissingTarget?: 'workspace' | 'project' | null
+  /** Shared host-qualified absence status (confirmed-absent, loading, disconnected, failed, unknown). */
+  targetAbsenceStatus?: AutomationTargetAbsenceStatus
   now: number
   /** Set when the history read failed; `runs` is then unknown, not empty. */
   runsNotice?: AutomationActionNotice | null
@@ -118,7 +119,7 @@ export function AutomationDetail({
   hostEntry,
   hostLabelById,
   runNowAvailability,
-  confirmedMissingTarget,
+  targetAbsenceStatus,
   now,
   runsNotice = null,
   onRecoverHistory = NO_HISTORY_RECOVERY,
@@ -157,17 +158,18 @@ export function AutomationDetail({
     hostLabelById
   })
   const needsMigration = Boolean(hostEntry?.servedBy)
-  const missingTarget = needsMigration
-    ? null
-    : confirmedMissingTarget !== undefined
-      ? confirmedMissingTarget
-      : runNowAvailability?.canRunNow === false
+  const effectiveAbsenceStatus: AutomationTargetAbsenceStatus = needsMigration
+    ? { kind: 'available' }
+    : (targetAbsenceStatus ??
+      (runNowAvailability?.canRunNow === false
         ? runNowAvailability.reason === 'missing-workspace'
-          ? 'workspace'
+          ? { kind: 'confirmed-absent', target: 'workspace' }
           : runNowAvailability.reason === 'missing-project'
-            ? 'project'
-            : null
-        : null
+            ? { kind: 'confirmed-absent', target: 'project' }
+            : { kind: 'available' }
+        : { kind: 'available' }))
+  const missingTarget =
+    effectiveAbsenceStatus.kind === 'confirmed-absent' ? effectiveAbsenceStatus.target : null
   const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
   const latestRunError =
     latestRun?.status === 'dispatch_failed'
@@ -340,7 +342,7 @@ export function AutomationDetail({
         automation={automation}
         hostEntry={hostEntry}
         needsMigration={needsMigration}
-        missingTarget={missingTarget}
+        targetAbsenceStatus={effectiveAbsenceStatus}
         runNowAvailability={runNowAvailability}
         latestRunError={latestRunError}
         isMigrating={isMigrating}

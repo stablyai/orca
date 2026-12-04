@@ -44,7 +44,10 @@ import {
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
 import { formatAutomationDateTime } from '../automation-page-parts'
 import { getAutomationTargetAvailability } from '../hosts/automation-target-availability'
-import { resolveConfirmedMissingAutomationTarget } from '../authoring/automation-workspace-availability'
+import {
+  resolveAutomationTargetAbsenceStatus,
+  type AutomationTargetAbsenceContext
+} from '../authoring/automation-workspace-availability'
 import { getAgentLabel } from '../authoring/automation-draft-model'
 import { automationProjectName, type AutomationListRow } from './automation-list-row-identity'
 import { formatAutomationUsageSummary } from '../runs/automation-usage-model'
@@ -79,6 +82,7 @@ export type AutomationListLocalRowProps = {
   sshConnectionStates: ReadonlyMap<string, Pick<SshConnectionState, 'status'>>
   sshStateByEnvironment?: ReadonlyMap<string, RuntimeEnvironmentSshBucket>
   runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
+  targetAbsenceContext?: AutomationTargetAbsenceContext
   hostTargetFor: (row: AutomationListRow) => AutomationHostTarget | null
   hostLabelById?: ReadonlyMap<string, string>
   isActionEnabled?: (row: AutomationListRow, action: AutomationRowAction) => boolean
@@ -110,6 +114,7 @@ export function AutomationListLocalRow({
   sshConnectionStates,
   sshStateByEnvironment,
   runtimeStatusByEnvironmentId,
+  targetAbsenceContext,
   hostTargetFor,
   hostLabelById = EMPTY_HOST_LABELS,
   isActionEnabled,
@@ -167,22 +172,16 @@ export function AutomationListLocalRow({
   const movedToDistro = useAppStore(
     (state) => wslMovedProjectForAutomation(state.wslMovedProjects, automation)?.distro ?? null
   )
-  const worktreeCatalogAuthorityByRepoHost = useAppStore(
-    (state) => state.worktreeCatalogAuthorityByRepoHost
-  )
-  const storeSshConnectionStates = useAppStore((state) => state.sshConnectionStates)
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
-  const confirmedMissingTarget = resolveConfirmedMissingAutomationTarget({
-    automation,
-    availability: automationRunAvailability,
-    repo: automationRepo,
-    catalogState: {
-      worktreeCatalogAuthorityByRepoHost,
-      sshConnectionStates: storeSshConnectionStates,
-      runtimeEnvironments
-    },
-    runtimeStatusByEnvironmentId
-  })
+  const targetAbsenceStatus = targetAbsenceContext
+    ? resolveAutomationTargetAbsenceStatus({
+        automation,
+        availability: automationRunAvailability,
+        repo: automationRepo,
+        context: targetAbsenceContext
+      })
+    : { kind: 'available' as const }
+  const confirmedMissingTarget =
+    targetAbsenceStatus.kind === 'confirmed-absent' ? targetAbsenceStatus.target : null
   const agentLabel = automation.bot
     ? botAgentLabel(automation.agentId)
     : getAgentLabel(automation.agentId)

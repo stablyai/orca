@@ -20,6 +20,7 @@ import type { AutomationActionNotice } from '../hosts/automation-row-action-disp
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
+import type { AutomationTargetAbsenceStatus } from '../authoring/automation-workspace-availability'
 import type { AutomationPaneTab, AutomationRunPageOrigin } from '../automation-page-state'
 import {
   AutomationsPageFrame,
@@ -49,7 +50,7 @@ type AutomationsDetailPaneProps = {
   selectedHostEntry: AutomationHostCatalogEntry | null
   hostLabelById: ReadonlyMap<string, string>
   selectedRunNowAvailability: AutomationTargetAvailability | null
-  confirmedMissingTarget?: 'workspace' | 'project' | null
+  targetAbsenceStatus?: AutomationTargetAbsenceStatus
   isRunNowPending: boolean
   worktreeMap: ReadonlyMap<string, Worktree>
   requestExternalAction: (
@@ -84,7 +85,7 @@ export function AutomationsDetailPane({
   selectedHostEntry,
   hostLabelById,
   selectedRunNowAvailability,
-  confirmedMissingTarget,
+  targetAbsenceStatus,
   isRunNowPending,
   worktreeMap,
   requestExternalAction,
@@ -192,7 +193,7 @@ export function AutomationsDetailPane({
         hostEntry={selectedHostEntry}
         hostLabelById={hostLabelById}
         runNowAvailability={selectedRunNowAvailability}
-        confirmedMissingTarget={confirmedMissingTarget}
+        targetAbsenceStatus={targetAbsenceStatus}
         now={relativeNow}
         onMigrate={migrateAutomation}
         isMigrating={isMigrating}

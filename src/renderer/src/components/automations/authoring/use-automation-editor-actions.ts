@@ -159,7 +159,7 @@ export function useAutomationEditorActions({
         void fetchWorktrees(latest.projectId, fetchOptions).then(
           (ok) => {
             if (workspaceRefreshRequestRef.current === refreshRequestId) {
-              setWorkspaceRefreshState({ key: refreshKey, status: ok ? 'loaded' : 'error' })
+              setWorkspaceRefreshState(ok ? null : { key: refreshKey, status: 'error' })
             }
           },
           () => {

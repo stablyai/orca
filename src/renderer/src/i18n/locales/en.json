@@ -20006,7 +20006,11 @@
           "needsProject": "Needs project",
           "chooseProject": "Choose project",
           "chooseWorkspace": "Choose workspace",
-          "checkingTarget": "Checking target availability…"
+          "checkingTarget": "Checking target availability…",
+          "loadingTarget": "Loading workspace availability…",
+          "disconnectedTarget": "Connect this host to check workspace availability.",
+          "failedTarget": "Could not refresh workspace availability.",
+          "unknownTarget": "Workspace availability could not be verified."
         },
         "AutomationEditorDialog": {
           "fb1896a5e7": "Cancel",
@@ -20151,7 +20155,9 @@
           "deleteExternalAutomationDescription": "Delete <name/> from <provider/> on <host/>.",
           "runUsageSummaryTokens_one": "{{cost}} est. · {{tokens}} token",
           "runUsageSummaryTokens_other": "{{cost}} est. · {{tokens}} tokens",
-          "checkingWorkspace": "Checking workspace…"
+          "checkingWorkspace": "Checking workspace…",
+          "loadingWorkspace": "Loading…",
+          "unavailableWorkspace": "Unavailable"
         },
         "AutomationsPageSkeleton": {
           "55527b7bcf": "Loading automations"

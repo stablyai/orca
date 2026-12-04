@@ -166,6 +166,7 @@ export function AutomationsPageListPanel({
           sshConnectionStates={sshConnectionStates}
           sshStateByEnvironment={sshStateByEnvironment}
           runtimeStatusByEnvironmentId={runtimeStatusByEnvironmentId}
+          targetAbsenceContext={presentation.targetAbsenceContext}
           hostTargetFor={destination.automationHostTargetFor}
           hostLabelById={presentation.hostLabelById}
           isActionEnabled={destination.isAutomationRowActionEnabled}

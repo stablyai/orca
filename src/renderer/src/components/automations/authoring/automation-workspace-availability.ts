@@ -16,21 +16,48 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AppState } from '@/store/types'
-import { isCurrentDetectedWorktreeRefresh } from '@/store/slices/worktrees/listing/detected-worktree-refresh-admission'
-import { worktreeCatalogVersionKey } from '@/store/slices/worktrees/listing/worktree-catalog-version-state'
+import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import type { WorktreeFetchOptions } from '@/store/slices/worktrees/listing/worktree-fetch-options'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
 import type { AutomationCreateDestination } from './automation-create-destination'
 
-export type AutomationWorkspaceRefreshStatus = 'idle' | 'loading' | 'loaded' | 'error'
+export type AutomationWorkspaceRefreshStatus = 'idle' | 'loading' | 'error'
 
-export type AutomationWorkspaceStatus = 'present' | 'loading' | 'error' | 'confirmed-absent'
+export type AutomationWorkspaceStatus =
+  | 'present'
+  | 'loading'
+  | 'error'
+  | 'unknown'
+  | 'confirmed-absent'
+
+export type AutomationTargetAbsenceStatus =
+  | { kind: 'available' }
+  | { kind: 'confirmed-absent'; target: 'workspace' | 'project' }
+  | { kind: 'loading' }
+  | { kind: 'disconnected' }
+  | { kind: 'failed' }
+  | { kind: 'unknown' }
 
 export type WorktreeCatalogConfirmationState = Pick<
   AppState,
-  'worktreeCatalogAuthorityByRepoHost' | 'sshConnectionStates' | 'runtimeEnvironments'
+  | 'repos'
+  | 'worktreesByRepo'
+  | 'detectedWorktreesByRepo'
+  | 'worktreeCatalogAuthorityByRepoHost'
+  | 'sshConnectionStates'
+  | 'runtimeEnvironments'
+  | 'repoCatalogByHost'
+  | 'folderWorkspaceCatalogByHost'
 >
+
+export type AutomationTargetAbsenceContext = {
+  catalogState: WorktreeCatalogConfirmationState
+  runtimeStatusByEnvironmentId?: ReadonlyMap<string, RuntimeEnvironmentStatus>
+  failedAuthorityKeys?: ReadonlySet<string>
+  startupWorktreeRefreshCompleted?: boolean
+  isLoadingList?: boolean
+}
 
 /** Resolves the exact execution host to refresh when opening the automation editor. */
 export function resolveAutomationEditWorktreeHostId(input: {
@@ -73,33 +100,11 @@ export function automationWorkspaceRefreshKey(repoId: string, hostId: ExecutionH
   return `${repoId}|${hostId}`
 }
 
-/** True only when the selected host has an admitted, current authoritative Git listing (empty included). */
-export function hasConfirmedHostWorktreeListing(
-  state: WorktreeCatalogConfirmationState,
-  repoId: string,
-  hostId: ExecutionHostId
-): boolean {
-  const authority =
-    state.worktreeCatalogAuthorityByRepoHost[worktreeCatalogVersionKey(repoId, hostId)]
-  if (!authority) {
-    return false
-  }
-  if (!isCurrentDetectedWorktreeRefresh(state, authority)) {
-    return false
-  }
-  if (authority.runtimeAuthority) {
-    const env = state.runtimeEnvironments.find(
-      (entry) => entry.id === authority.runtimeAuthority?.environmentId
-    )
-    const revision = env?.pairingRevision ?? env?.createdAt
-    if (authority.pairingRevision !== revision) {
-      return false
-    }
-  }
-  return true
-}
-
-/** Host-qualified workspace status for the edit dialog: distinguishes loading/error from confirmed deletion. */
+/**
+ * Host-qualified workspace status for the edit dialog.
+ * Delegates absence proof to canonical `worktreeCatalogConfirmsAbsence` so fallback listings,
+ * host-generation changes, and hidden detected worktrees never claim deletion.
+ */
 export function resolveAutomationWorkspaceStatus(input: {
   isEditing: boolean
   isBot: boolean
@@ -140,7 +145,10 @@ export function resolveAutomationWorkspaceStatus(input: {
     if (refreshStatus === 'loading') {
       return 'loading'
     }
-    return 'confirmed-absent'
+    const parsedHost = parseExecutionHostId(targetHostId)
+    const catalogHostId: ExecutionHostId =
+      parsedHost?.kind === 'runtime' ? parsedHost.id : LOCAL_EXECUTION_HOST_ID
+    return catalogState.folderWorkspaceCatalogByHost[catalogHostId] ? 'confirmed-absent' : 'unknown'
   }
   if (worktrees.some((worktree) => worktree.id === workspaceId)) {
     return 'present'
@@ -152,67 +160,101 @@ export function resolveAutomationWorkspaceStatus(input: {
     return 'loading'
   }
   if (!projectId || !targetHostId || !projectInHostCatalog) {
-    return 'loading'
+    return 'unknown'
   }
-  const confirmed =
-    refreshStatus === 'loaded' ||
-    hasConfirmedHostWorktreeListing(catalogState, projectId, targetHostId)
-  return confirmed ? 'confirmed-absent' : 'loading'
+  return worktreeCatalogConfirmsAbsence(catalogState, workspaceId, targetHostId)
+    ? 'confirmed-absent'
+    : 'unknown'
 }
 
-/** Confirms missing-workspace / missing-project badges and recovery CTAs only after the host listing loaded. */
-export function resolveConfirmedMissingAutomationTarget(input: {
+/**
+ * One shared target-absence status used by both list and detail views.
+ * Never reports 'loading' unless a refresh is actually in flight, and only reports
+ * 'confirmed-absent' when the selected host's catalog positively confirms absence.
+ */
+export function resolveAutomationTargetAbsenceStatus(input: {
   automation: Pick<
     Automation,
     'workspaceId' | 'runContext' | 'executionTargetType' | 'executionTargetId'
   >
   availability: AutomationTargetAvailability | null
   repo: Repo | null | undefined
-  catalogState: WorktreeCatalogConfirmationState
-  runtimeStatusByEnvironmentId?: ReadonlyMap<string, RuntimeEnvironmentStatus>
-  failedAuthorityKeys?: ReadonlySet<string>
-}): 'workspace' | 'project' | null {
+  context: AutomationTargetAbsenceContext
+}): AutomationTargetAbsenceStatus {
+  const { automation, availability, repo, context } = input
   const {
-    automation,
-    availability,
-    repo,
     catalogState,
     runtimeStatusByEnvironmentId,
-    failedAuthorityKeys
-  } = input
+    failedAuthorityKeys,
+    startupWorktreeRefreshCompleted = true,
+    isLoadingList = false
+  } = context
   if (!availability || availability.canRunNow) {
-    return null
+    return { kind: 'available' }
   }
-  if (availability.reason === 'missing-workspace') {
-    if (parseWorkspaceKey(automation.workspaceId ?? '')?.type === 'folder') {
-      return 'workspace'
-    }
-    if (!repo) {
-      return null
-    }
-    const hostId = getRepoExecutionHostId(repo)
-    return hasConfirmedHostWorktreeListing(catalogState, repo.id, hostId) ? 'workspace' : null
+  if (availability.reason !== 'missing-workspace' && availability.reason !== 'missing-project') {
+    return { kind: 'available' }
   }
+  const hostId = repo
+    ? getRepoExecutionHostId(repo)
+    : resolveAutomationEditWorktreeHostId({ automation, destination: null })
+  const parsedHost = parseExecutionHostId(hostId)
+  const authorityKey =
+    parsedHost?.kind === 'runtime'
+      ? automationAuthorityCatalogKey({
+          kind: 'runtime',
+          environmentId: parsedHost.environmentId
+        })
+      : automationAuthorityCatalogKey({ kind: 'desktop' })
+  if (failedAuthorityKeys?.has(authorityKey)) {
+    return { kind: 'failed' }
+  }
+  if (parsedHost?.kind === 'ssh') {
+    const sshStatus =
+      catalogState.sshConnectionStates.get(parsedHost.targetId)?.status ?? 'disconnected'
+    if (
+      sshStatus === 'connecting' ||
+      sshStatus === 'deploying-relay' ||
+      sshStatus === 'reconnecting'
+    ) {
+      return { kind: 'loading' }
+    }
+    if (sshStatus !== 'connected') {
+      return { kind: 'disconnected' }
+    }
+  }
+  if (parsedHost?.kind === 'runtime') {
+    const entry = runtimeStatusByEnvironmentId?.get(parsedHost.environmentId)
+    if (!entry) {
+      return { kind: 'loading' }
+    }
+    if (!entry.status || entry.status.graphStatus !== 'ready') {
+      return { kind: 'disconnected' }
+    }
+  }
+  const catalogHostId: ExecutionHostId =
+    parsedHost?.kind === 'runtime' ? parsedHost.id : LOCAL_EXECUTION_HOST_ID
+
   if (availability.reason === 'missing-project') {
-    const hostId = resolveAutomationEditWorktreeHostId({ automation, destination: null })
-    const parsedHost = parseExecutionHostId(hostId)
-    const authorityKey =
-      parsedHost?.kind === 'runtime'
-        ? automationAuthorityCatalogKey({
-            kind: 'runtime',
-            environmentId: parsedHost.environmentId
-          })
-        : automationAuthorityCatalogKey({ kind: 'desktop' })
-    if (failedAuthorityKeys?.has(authorityKey)) {
-      return null
+    if (catalogState.repoCatalogByHost[catalogHostId]) {
+      return { kind: 'confirmed-absent', target: 'project' }
     }
-    if (parsedHost?.kind === 'runtime') {
-      const status = runtimeStatusByEnvironmentId?.get(parsedHost.environmentId)?.status
-      if (status?.graphStatus !== 'ready') {
-        return null
-      }
-    }
-    return 'project'
+    return isLoadingList || !startupWorktreeRefreshCompleted
+      ? { kind: 'loading' }
+      : { kind: 'unknown' }
   }
-  return null
+
+  if (parseWorkspaceKey(automation.workspaceId ?? '')?.type === 'folder') {
+    if (catalogState.folderWorkspaceCatalogByHost[catalogHostId]) {
+      return { kind: 'confirmed-absent', target: 'workspace' }
+    }
+    return !startupWorktreeRefreshCompleted ? { kind: 'loading' } : { kind: 'unknown' }
+  }
+
+  if (repo && hostId && automation.workspaceId) {
+    if (worktreeCatalogConfirmsAbsence(catalogState, automation.workspaceId, hostId)) {
+      return { kind: 'confirmed-absent', target: 'workspace' }
+    }
+  }
+  return !startupWorktreeRefreshCompleted ? { kind: 'loading' } : { kind: 'unknown' }
 }
