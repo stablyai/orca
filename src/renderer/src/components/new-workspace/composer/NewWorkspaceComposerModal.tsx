@@ -33,7 +33,7 @@ import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWor
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
-import { useComposerState } from '@/hooks/useComposerState'
+import { usePluginTaskComposerState } from './use-plugin-task-launch'
 import {
   composerLaunchWorkspace,
   quickWorkspacePickerInputs
@@ -138,7 +138,7 @@ function QuickTabBody({
     createDisabled: formDisabled,
     selectAddedProjectRepo,
     selectAddedProjectGroup
-  } = useComposerState({
+  } = usePluginTaskComposerState(modalData, {
     initialName: modalData.prefilledName ?? '',
     // Quick create ignores legacy prompt-prefill payloads.
     initialPrompt: '',
