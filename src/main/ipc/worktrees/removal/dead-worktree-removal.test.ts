@@ -42,10 +42,13 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
   return {
     ...actual,
     getEffectiveHooks: () => ({ scripts: { setup: '', archive: 'echo should-not-run' } }),
-    hasEffectiveArchiveScriptAsync: async () => true,
     runHook: runHookSpy
   }
 })
+
+vi.mock('../../../workspace-hooks/archive-hook-config-lookup', () => ({
+  hasEffectiveArchiveScriptAsync: async () => true
+}))
 
 let scratchDir = ''
 

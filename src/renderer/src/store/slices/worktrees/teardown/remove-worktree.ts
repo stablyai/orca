@@ -1,8 +1,5 @@
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
-import { findHookRepo } from '@/runtime/repo-hooks/hook-owner-resolution'
-import type { HookTrustApproval } from '@/runtime/repo-hooks/hook-script-confirmation'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/rpc/targets/runtime-client-target'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { forgetWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -46,11 +43,7 @@ import {
 } from './worktree-state-before-removal'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
-import {
-  buildOpenProjectHooksAction,
-  hasEffectiveLocalArchiveScript,
-  warnIfArchiveHookDidNotRun
-} from './archive-hook-warning-toast'
+import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
@@ -99,16 +92,13 @@ export function createRemoveWorktree(
     try {
       const repoId = getRepoIdFromWorktreeId(worktreeId)
       // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
-      const archiveApproval: HookTrustApproval = policy.forgetLocalOnly
-        ? { decision: 'skip' }
-        : await ensureHooksApproved(
-            get,
-            repoId,
-            'archive',
-            hostId,
-            removalRoute?.runtimeEnvironmentId
-          )
-      const skipArchive = archiveApproval.decision === 'skip'
+      const archiveHook = await prepareWorktreeArchiveHookRemoval(
+        get,
+        repoId,
+        hostId,
+        policy.forgetLocalOnly,
+        removalRoute?.runtimeEnvironmentId
+      )
 
       const worktreeBeforeRemoval = findWorktreeOnConfirmedHost(
         get,
@@ -134,7 +124,7 @@ export function createRemoveWorktree(
           worktreeId,
           hostId,
           force: policy.force,
-          skipArchive,
+          skipArchive: archiveHook.skipArchive,
           get,
           target,
           options: policy.options,
@@ -181,17 +171,6 @@ export function createRemoveWorktree(
         return keepReplaced(set, deleteStateKey)
       }
 
-      const warnArchiveHookIfNeeded = (): void => {
-        const repo = findHookRepo(get(), repoId, hostId)
-        warnIfArchiveHookDidNotRun({
-          forgetLocalOnly: policy.forgetLocalOnly,
-          archiveApproval,
-          removalResult,
-          hasLocalArchiveScript: hasEffectiveLocalArchiveScript(repo?.hookSettings),
-          onOpenProjectHooks: buildOpenProjectHooksAction(get, repoId, hostId)
-        })
-      }
-
       const targetHostId = requiredExecutionHostId ?? hostId
       retireRemovedWorktreeCommitDrafts(worktreeId, targetHostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
@@ -234,7 +213,7 @@ export function createRemoveWorktree(
               suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true,
               rowAlreadyDropped: true
             })
-            warnArchiveHookIfNeeded()
+            archiveHook.warn(removalResult)
             return scopedResult
           }
         }
@@ -295,7 +274,7 @@ export function createRemoveWorktree(
         suppressToast: options?.suppressPreservedBranchToast === true
       })
       pruneHostedReviewLinkMutationGenerations([worktreeId])
-      warnArchiveHookIfNeeded()
+      archiveHook.warn(removalResult)
       return preservedBranch && cleanup && !autoDeletedBranch
         ? {
             ok: true as const,

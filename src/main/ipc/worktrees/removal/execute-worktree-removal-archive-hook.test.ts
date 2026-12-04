@@ -331,7 +331,7 @@ describe.skipIf(process.platform === 'win32')(
         acquireWatcherRemoval: async () => ({ finish: async () => {} }),
         stopPtys: async () => {},
         closeWatchers: async () => {},
-        preserveBranchHead: () => {},
+        preserveBranchHead: (result) => result ?? {},
         finishRemoval: async () => {
           await runtimeFinishHeld
         },
@@ -375,7 +375,8 @@ describe.skipIf(process.platform === 'win32')(
         isUnread: false,
         isPinned: false,
         sortOrder: 0,
-        lastActivityAt: 0
+        lastActivityAt: 0,
+        createdAt: 1
       })
 
       const result = await executeWorktreeRemoval(

@@ -31,7 +31,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import { isLocalRuntimeWorktreePathMissing } from '../catalog/runtime-worktree-filesystem'
-import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/hooks'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 
 type RemovalGate = { finish: (removed: boolean) => Promise<void> }
 

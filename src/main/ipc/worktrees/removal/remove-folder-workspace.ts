@@ -23,7 +23,7 @@ import {
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/hooks'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export async function removeFolderWorkspace(

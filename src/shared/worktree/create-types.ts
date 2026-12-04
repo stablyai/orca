@@ -1,9 +1,6 @@
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type {
-  ArchiveHookOverride,
-  ArchiveHookSkipped
-} from './removal/archive-hook-removal-gate'
+import type { ArchiveHookOverride, ArchiveHookSkipped } from './removal/archive-hook-removal-gate'
 import type { WorkspaceSource } from '../workspace/creation/workspace-source'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'

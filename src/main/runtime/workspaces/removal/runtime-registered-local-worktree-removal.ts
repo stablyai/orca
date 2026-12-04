@@ -131,9 +131,12 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   })
   const acceptedFields = {
     ...(archiveHookOverride ? { archiveHookOverride } : {}),
-    ...(archiveHookRan ? { archiveHookRan: true as const } : {}),
     ...(archiveHookSkipped ? { archiveHookSkipped } : {}),
     ...(warning ? { warning } : {})
+  }
+  const settledArchiveFields = {
+    ...acceptedFields,
+    ...(archiveHookRan ? { archiveHookRan: true as const } : {})
   }
   if (!prepared) {
     const branch = normalizeLocalBranchRef(registeredWorktree.branch)
@@ -196,7 +199,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     if (!background) {
       const { result } = await runFinish()
       args.publish()
-      return { ...result, ...acceptedFields }
+      return { ...result, ...settledArchiveFields }
     }
     // After all refusals, detach slow Git deletion so request timeout cannot cancel it; clients follow the removing marker.
     void startBackgroundWorktreeRemoval({
@@ -214,7 +217,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         if (notifyRemoved) {
           args.onRemoved()
         }
-        return { ...result, ...acceptedFields }
+        return { ...result, ...settledArchiveFields }
       },
       publish: () => args.publish(),
       admissionFailed: () => gate.finish(false)

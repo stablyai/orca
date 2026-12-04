@@ -5,24 +5,26 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
+import type * as BoundedFileReader from '../../shared/file-content/node-bounded-file-reader'
 
 const { boundedReadCounter } = vi.hoisted(() => ({
   boundedReadCounter: { count: 0 }
 }))
 
 vi.mock('../../shared/file-content/node-bounded-file-reader', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../../shared/file-content/node-bounded-file-reader')>()
+  const actual = await importOriginal<typeof BoundedFileReader>()
   return {
     ...actual,
-    readNodeFileWithinLimit: async (...args: Parameters<typeof actual.readNodeFileWithinLimit>) => {
+    readNodeFileWithinLimit: async (
+      ...args: Parameters<typeof actual.readNodeFileWithinLimit>
+    ) => {
       boundedReadCounter.count += 1
       return actual.readNodeFileWithinLimit(...args)
     }
   }
 })
 
-import { hasEffectiveArchiveScriptAsync } from './hooks'
+import { hasEffectiveArchiveScriptAsync } from './archive-hook-config-lookup'
 
 let scratchDir = ''
 
@@ -69,7 +71,7 @@ describe('hasEffectiveArchiveScriptAsync performance contracts', () => {
 
     // Mutate content and advance mtime to prove stat-fingerprint invalidation.
     await writeFile(yamlPath, 'scripts:\n  setup: echo setup-only\n')
-    const future = new Date(Date.now() + 5_000)
+    const future = new Date(2_000_000_000_000)
     await utimes(yamlPath, future, future)
 
     expect(await hasEffectiveArchiveScriptAsync(target)).toBe(false)

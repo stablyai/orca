@@ -35,7 +35,7 @@ import {
   stopPtysForDestructiveWorktreeRemoval
 } from './worktree-removal-ownership'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
-import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/hooks'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 
 export async function removeUnregisteredWorktree(
   context: WorktreeIpcContext,

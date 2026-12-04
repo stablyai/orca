@@ -1,5 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { openSetupScriptSettings } from '@/components/sidebar/setup-script-prompts/open-setup-script-settings'
+import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import { findHookRepo } from '@/runtime/repo-hooks/hook-owner-resolution'
 import { showHookSkippedWarningToast } from '@/runtime/repo-hooks/hook-skipped-warning-toast'
 import type { HookTrustApproval } from '@/runtime/repo-hooks/hook-script-confirmation'
 import type { AppState } from '@/store/types'
@@ -195,6 +197,41 @@ export function buildOpenProjectHooksAction(
       openSettingsTarget: current.openSettingsTarget,
       openSettingsPage: current.openSettingsPage
     })
+  }
+}
+
+export async function prepareWorktreeArchiveHookRemoval(
+  get: () => AppState,
+  repoId: string,
+  hostId: ExecutionHostId | undefined,
+  forgetLocalOnly: boolean,
+  runtimeEnvironmentId?: string | null
+): Promise<{
+  skipArchive: boolean
+  warn: (
+    removalResult:
+      | Pick<
+          RemoveWorktreeResult,
+          'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped' | 'warning'
+        >
+      | undefined
+  ) => boolean
+}> {
+  const archiveApproval: HookTrustApproval = forgetLocalOnly
+    ? { decision: 'skip' }
+    : await ensureHooksApproved(get, repoId, 'archive', hostId, runtimeEnvironmentId)
+  return {
+    skipArchive: archiveApproval.decision === 'skip',
+    warn: (removalResult) => {
+      const repo = findHookRepo(get(), repoId, hostId)
+      return warnIfArchiveHookDidNotRun({
+        forgetLocalOnly,
+        archiveApproval,
+        removalResult,
+        hasLocalArchiveScript: hasEffectiveLocalArchiveScript(repo?.hookSettings),
+        onOpenProjectHooks: buildOpenProjectHooksAction(get, repoId, hostId)
+      })
+    }
   }
 }
 

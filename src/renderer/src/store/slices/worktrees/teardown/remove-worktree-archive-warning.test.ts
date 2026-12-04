@@ -47,6 +47,12 @@ function setupStore(options: {
   onTrustModal?: (resolve: (decision: 'run' | 'trust' | 'skip') => void) => void
 }) {
   const removeSpy = vi.fn(async () => options.removeResult ?? {})
+  const hooksCheckResult = options.hooksCheckResult ?? {
+    status: 'ok' as const,
+    hasHooks: false,
+    hooks: null,
+    mayNeedUpdate: false
+  }
   const openSettingsPage = vi.fn()
   const openSettingsTarget = vi.fn()
   const setSettingsSearchQuery = vi.fn()
@@ -58,14 +64,7 @@ function setupStore(options: {
           remove: removeSpy
         },
         hooks: {
-          check: vi.fn(async () =>
-            options.hooksCheckResult ?? {
-              status: 'ok',
-              hasHooks: false,
-              hooks: null,
-              mayNeedUpdate: false
-            }
-          )
+          check: vi.fn(async () => hooksCheckResult)
         },
         ephemeralVm: {
           listRuntimes: vi.fn().mockResolvedValue([])
@@ -78,17 +77,22 @@ function setupStore(options: {
 
   const store = createTestStore()
   const originalOpenModal = store.getState().openModal
-  const openModal = vi.fn((modal: string, data?: Record<string, unknown>) => {
-    originalOpenModal(modal as Parameters<typeof originalOpenModal>[0], data)
-    if (modal === 'confirm-orca-yaml-hooks' && typeof data?.onResolve === 'function') {
-      const resolve = data.onResolve as (decision: 'run' | 'trust' | 'skip') => void
-      if (options.onTrustModal) {
-        options.onTrustModal(resolve)
-      } else {
-        resolve('skip')
+  const openModal = vi.fn(
+    (modal: Parameters<typeof originalOpenModal>[0], data?: Record<string, unknown>) => {
+      originalOpenModal(modal, data)
+      const onResolve = data?.onResolve
+      if (modal === 'confirm-orca-yaml-hooks' && typeof onResolve === 'function') {
+        const resolve = (decision: 'run' | 'trust' | 'skip') => {
+          onResolve(decision)
+        }
+        if (options.onTrustModal) {
+          options.onTrustModal(resolve)
+        } else {
+          resolve('skip')
+        }
       }
     }
-  })
+  )
 
   seedStore(store, {
     repos: [
@@ -206,10 +210,18 @@ describe('removeWorktree archive hook warning', () => {
       })
     )
 
-    const toastOptions = toastWarningSpy.mock.calls[0]?.[1] as {
-      action?: { onClick: () => void }
+    const toastOptions: unknown = toastWarningSpy.mock.calls[0]?.[1]
+    if (
+      toastOptions &&
+      typeof toastOptions === 'object' &&
+      'action' in toastOptions &&
+      toastOptions.action &&
+      typeof toastOptions.action === 'object' &&
+      'onClick' in toastOptions.action &&
+      typeof toastOptions.action.onClick === 'function'
+    ) {
+      toastOptions.action.onClick()
     }
-    toastOptions.action?.onClick()
     expect(setSettingsSearchQuery).toHaveBeenCalledWith('')
     expect(openSettingsTarget).toHaveBeenCalledWith({
       pane: 'repo',

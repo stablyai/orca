@@ -24,11 +24,8 @@ import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import {
-  getEffectiveHooks,
-  hasEffectiveArchiveScriptAsync,
-  runHook
-} from '../../../workspace-hooks/hooks'
+import { getEffectiveHooks, runHook } from '../../../workspace-hooks/hooks'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type {
   ArchiveHookOverride,
   ArchiveHookSkipped
@@ -174,7 +171,7 @@ export async function executeWorktreeRemoval(
     invalidateAuthorizedRootsCache()
     notifyWorktreesChanged(mainWindow, repoId)
     return {
-      ...(removalResult ?? {}),
+      ...removalResult,
       ...(archiveHookSkipped ? { archiveHookSkipped } : {})
     }
   }
