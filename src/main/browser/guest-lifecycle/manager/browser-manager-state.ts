@@ -23,6 +23,7 @@ import type { BrowserGrabCancelReason } from '../../../../shared/browser/element
 import { BrowserManagerViewportScrollState } from './viewport/browser-manager-viewport-scroll-state'
 import { BrowserGuestDevToolsDock } from '../devtools/browser-guest-devtools-dock'
 import { createKeyedTrailingEdgeCoalescer } from '../../../runtime/client/events/keyed-trailing-edge-coalescer'
+import type { BrowserGuestDrive } from '../prompts/browser-external-app-guest-state'
 
 export type BrowserManagerSettings = {
   keybindings?: KeybindingOverrides
@@ -144,7 +145,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     browserTabId: string,
     rawUrl: string,
     activate?: boolean,
-    agentOpened?: boolean
+    drive?: BrowserGuestDrive | null
   ): boolean
 
   protected settingsResolver: (() => BrowserManagerSettings) | null = null

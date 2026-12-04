@@ -33,6 +33,7 @@ import { browserPopupPageId } from '../../popups/browser-popup-page-id'
 import { watchBrowserPopupSiteFrameRemoval } from '../navigation/browser-guest-frame-user-agent-demand'
 import { isBrowserRouteGuestPopup } from '../../../routing/guest-authority/browser-route-guest-popup-ownership'
 import { requestBrowserExternalAppLaunchForGuest } from '../../prompts/browser-external-app-launch'
+import { newTabDrive } from '../../prompts/browser-external-app-guest-state'
 import type { BrowserExternalAppRequestSource } from '../../prompts/browser-external-app-attribution'
 import { installBrowserJavaScriptDialogs } from '../../prompts/browser-javascript-dialogs'
 import {
@@ -193,7 +194,8 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
           ownerContext.browserTabId,
           url,
           request.disposition !== 'background-tab',
-          agentOpened
+          // An agent's or raw CDP client's page marks the tab it opens until the user's own input.
+          newTabDrive(guest, agentOpened)
         )
       ) {
         this.forwardOrQueuePopupEvent(guest.id, {

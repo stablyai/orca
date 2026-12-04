@@ -3,6 +3,10 @@ import { BrowserCertificateTrustController } from '../../certificate-trust/brows
 import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import {
+  expectBrowserPageDrive,
+  type BrowserGuestDrive
+} from '../prompts/browser-external-app-guest-state'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { BrowserManagerEventForwarding } from './browser-manager-event-forwarding'
 
@@ -13,15 +17,18 @@ export class BrowserManager extends BrowserManagerEventForwarding {
     browserTabId: string,
     rawUrl: string,
     activate?: boolean,
-    // Opened while an agent drives the page, not by the desktop user's own click.
-    agentOpened = false
+    // Opened while an agent or raw CDP client drives the page, not by the desktop user's own click.
+    drive: BrowserGuestDrive | null = null
   ): boolean {
+    const agentOpened = drive?.agentOpened === true
     const renderer = this.resolveRendererForBrowserTab(browserTabId)
     const open: OpenLinkInTab | null = renderer
       ? // The renderer owns Orca's tab model; forward the validated URL for materialization.
         (url, activateTab) =>
           renderer.send('browser:open-link-in-orca-tab', {
             browserPageId: browserTabId,
+            // The new tab registers under this id, so its guest starts marked before it can ask.
+            ...(drive ? { newPageId: expectBrowserPageDrive(drive) } : {}),
             url,
             // An agent's link must not move the desktop user's view.
             ...(activateTab && !agentOpened ? {} : { activate: false })

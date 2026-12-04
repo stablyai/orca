@@ -17,6 +17,7 @@ import { browserSessionRegistry } from '../../../browser/sessions/profiles/brows
 import { BrowserError } from '../../../browser/browser-error'
 import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
+import { expectBrowserPageDrive } from '../../../browser/guest-lifecycle/prompts/browser-page-drive-expectations'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 import {
   createBrowserClientPage,
@@ -169,7 +170,9 @@ export class RuntimeBrowserTabCreation {
       params.profileId,
       params.profileId ? sessionPartition : undefined,
       focus.focusesHost,
-      params.page,
+      // Runtime-created tabs (agents, paired devices) load before any command leads them, so they
+      // start marked and ask until the desktop user's own input.
+      expectBrowserPageDrive({ agentOpened: true, cdpProxy: false }, params.page),
       undefined,
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,

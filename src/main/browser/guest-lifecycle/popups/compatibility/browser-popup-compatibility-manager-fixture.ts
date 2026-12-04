@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { BrowserManager } from '../../manager/browser-manager'
+import type { BrowserGuestDrive } from '../../prompts/browser-external-app-guest-state'
 import type { PopupChildWindowOptions } from '../presentation/browser-popup-window-contract'
 import { popupFixtureContentSecurity as contentSecurity } from './browser-popup-native-electron-fixture'
 
@@ -20,11 +21,11 @@ export class BrowserPopupCompatibilityManager extends BrowserManager {
     pageId: string,
     url: string,
     activate?: boolean,
-    agentOpened?: boolean
+    drive?: BrowserGuestDrive | null
   ): boolean {
     this.tabOpens.push({ url, activate })
     this.writeStatus()
-    return super.openLinkInOrcaTab(pageId, url, activate, agentOpened)
+    return super.openLinkInOrcaTab(pageId, url, activate, drive)
   }
   protected override createPopupChildWindowWithOriginBar(
     opener: WebContents,

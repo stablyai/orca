@@ -91,6 +91,8 @@ export type BrowserApi = {
   }) => Promise<boolean>
   isGuestRegistered: (args: { browserPageId: string; webContentsId: number }) => Promise<boolean>
   repairGuestRegistration: BrowserApi['registerGuest']
+  /** A tab main named in advance became `browserPageId` instead; it keeps the mark main expected. */
+  adoptOpenedPageDrive: (args: { expectedPageId: string; browserPageId: string }) => Promise<void>
   unregisterGuest: (args: {
     browserPageId: string
     webContentsId?: number
@@ -185,7 +187,13 @@ export type BrowserApi = {
     callback: (data: { worktreeId: string | null; browserPageId: string }) => void
   ) => () => void
   onOpenLinkInOrcaTab: (
-    callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
+    callback: (event: {
+      browserPageId: string
+      url: string
+      activate?: boolean
+      /** Names the new tab: an agent or raw CDP client drove the page that opened it. */
+      newPageId?: string
+    }) => void
   ) => () => void
   cancelDownload: (args: { downloadId: string }) => Promise<boolean>
   /** Copies a download a paired server saved into this computer's Downloads; `canceled` only if Cancel stopped it, rejects on failure. */

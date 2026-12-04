@@ -11,18 +11,28 @@ import type * as Prompts from './browser-page-prompts'
 import type * as Memory from '../../site-settings/permissions/browser-site-permission-memory'
 import type * as Store from '../../site-settings/permissions/browser-site-permission-store'
 import type * as Gesture from '../input/browser-guest-input-gesture'
+import type * as GuestState from './browser-external-app-guest-state'
+import {
+  connect,
+  createMockWebContents,
+  sendAndReceive
+} from '../../cdp/transport/cdp-ws-proxy-test-harness'
 
-const { openExternal, handlerName, agentInjecting, frameOwner } = vi.hoisted(() => ({
+const { openExternal, handlerName, agentInjecting, frameOwner, contentsById } = vi.hoisted(() => ({
   openExternal: vi.fn(async (_url: string) => {}),
   handlerName: { current: 'Chat' },
   agentInjecting: { current: false },
-  frameOwner: new Map<unknown, unknown>()
+  frameOwner: new Map<unknown, unknown>(),
+  contentsById: new Map<number, unknown>()
 }))
 
 vi.mock('electron', () => ({
   app: { getApplicationNameForProtocol: () => handlerName.current, getPath: () => tmpdir() },
   shell: { openExternal },
-  webContents: { fromFrame: (frame: unknown) => frameOwner.get(frame) }
+  webContents: {
+    fromFrame: (frame: unknown) => frameOwner.get(frame),
+    fromId: (id: number) => contentsById.get(id)
+  }
 }))
 
 vi.mock('../../cdp/input/agent-input-injection', () => ({
@@ -37,6 +47,7 @@ type Modules = {
   memory: typeof Memory
   store: typeof Store
   gesture: typeof Gesture
+  state: typeof GuestState
 }
 
 const LINK = 'chat://open?channel=general'
@@ -66,25 +77,32 @@ function tab(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launches read id, session, getURL, isDestroyed and input events.
   const guest = new EventEmitter() as MockContents
   let destroyed = false
-  Object.assign(guest, {
-    id: 100 + n,
-    session,
-    getURL: () => pageUrl,
-    isDestroyed: () => destroyed
-  })
-  guests.push(guest)
-  m.gesture.trackBrowserGuestInputGesture(guest)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the initiator reader only touches these fields.
   const mainFrame = {
     isDestroyed: () => false,
     origin: new URL(pageUrl).origin,
-    url: pageUrl,
     parent: null
   } as unknown as Electron.WebFrameMain
+  Object.assign(guest, {
+    id: 100 + n,
+    session,
+    mainFrame,
+    getURL: () => pageUrl,
+    isDestroyed: () => destroyed
+  })
+  guests.push(guest)
+  contentsById.set(guest.id, guest)
   frameOwner.set(mainFrame, guest)
+  // As the browser manager does when it attaches the guest's policies.
+  m.state.beginBrowserGuestAttachment(guest.id)
+  m.gesture.trackBrowserGuestInputGesture(guest)
   const target = { browserPageId: `page-${n}`, renderer, standaloneWindow }
-  const live: { attachment: number | undefined; target: typeof target | null; agentLed: boolean } =
-    { attachment: 1, target, agentLed: false }
+  const live: { target: typeof target | null; agentLed: boolean } = { target, agentLed: false }
+  // The browser manager's view of the guest: whether an agent leads it, and where it asks.
+  const manager = {
+    isAgentLeadingGuest: () => live.agentLed,
+    resolvePagePromptTarget: () => live.target
+  }
   const prompts = (): BrowserPagePromptRequest[] =>
     vi
       .mocked(renderer.send)
@@ -92,20 +110,12 @@ function tab(
       .map(([, request]) => request)
   const request = (
     source: Parameters<typeof m.launch.requestBrowserExternalAppLaunch>[0]['source']
-  ) =>
-    m.launch.requestBrowserExternalAppLaunch({
-      requester: guest,
-      target,
-      rawUrl: LINK,
-      source,
-      isAgentLed: () => live.agentLed,
-      attachment: () => live.attachment,
-      resolveTarget: () => live.target
-    })
+  ) => m.launch.requestBrowserExternalAppLaunchForGuest(manager, guest, LINK, source)
   return {
     guest,
     memory,
     live,
+    mainFrame,
     prompts,
     allow: (site = SITE) => memory.set(site, ['external-app:chat'], 'allow'),
     // The page's own main-frame script sets location to the app link.
@@ -124,6 +134,11 @@ function tab(
     commit: () => m.launch.noteBrowserGuestMainFrameCommitted(guest),
     destroy: () => {
       destroyed = true
+    },
+    // A registration replacement detaches and re-attaches the same live guest.
+    reattach: () => {
+      m.state.retireBrowserGuestAttachment(guest.id)
+      m.state.beginBrowserGuestAttachment(guest.id)
     },
     answerLatest: (answer: unknown) =>
       m.prompts.respondToBrowserPagePrompt(renderer, {
@@ -147,13 +162,15 @@ describe('external app launches from a saved "Always allow"', () => {
     openExternal.mockResolvedValue(undefined)
     handlerName.current = 'Chat'
     frameOwner.clear()
+    contentsById.clear()
     m = {
       launch: await import('./browser-external-app-launch'),
       attribution: await import('./browser-external-app-attribution'),
       prompts: await import('./browser-page-prompts'),
       memory: await import('../../site-settings/permissions/browser-site-permission-memory'),
       store: await import('../../site-settings/permissions/browser-site-permission-store'),
-      gesture: await import('../input/browser-guest-input-gesture')
+      gesture: await import('../input/browser-guest-input-gesture'),
+      state: await import('./browser-external-app-guest-state')
     }
   })
 
@@ -168,7 +185,7 @@ describe('external app launches from a saved "Always allow"', () => {
 
   it('credits only a live tuple-origin main frame of the requesting tab for unasked launches', () => {
     const attribute = m.attribution.attributeBrowserExternalAppRequest
-    const own = { origin: SITE, url: `${SITE}/archives/1`, isRequesterMainFrame: true }
+    const own = { origin: SITE, isRequesterMainFrame: true }
     const tabUrl = `${SITE}/archives/1`
     expect(attribute({ kind: 'will-navigate', isMainFrame: true, initiator: own }, tabUrl)).toEqual(
       {
@@ -186,7 +203,6 @@ describe('external app launches from a saved "Always allow"', () => {
     // A cross-origin iframe navigating the top window, or another window driving this one.
     const framed = {
       origin: 'https://ads.example.net',
-      url: 'https://ads.example.net/x',
       isRequesterMainFrame: false
     }
     expect(
@@ -196,21 +212,20 @@ describe('external app launches from a saved "Always allow"', () => {
       site: 'https://ads.example.net',
       autoAdmissible: false
     })
-    // A sandboxed frame is opaque whatever its URL: it may ask under the tab's site, never unasked.
+    // A sandboxed frame is opaque and may be any site's: it never borrows or saves the tab's answer.
     const sandboxed = {
       origin: 'null',
-      url: 'https://ads.example.net/x',
       isRequesterMainFrame: true
     }
     expect(
       attribute({ kind: 'will-navigate', isMainFrame: true, initiator: sandboxed }, tabUrl)
     ).toEqual({
       origin: null,
-      site: SITE,
+      site: null,
       autoAdmissible: false
     })
     // Every local file shares one site, so none opens apps unasked.
-    const file = { origin: 'file://', url: 'file:///tmp/a.html', isRequesterMainFrame: true }
+    const file = { origin: 'file://', isRequesterMainFrame: true }
     expect(
       attribute({ kind: 'will-navigate', isMainFrame: true, initiator: file }, 'file:///tmp/a.html')
     ).toEqual({
@@ -220,7 +235,6 @@ describe('external app launches from a saved "Always allow"', () => {
     })
     const plainHttp = {
       origin: 'http://chat.example.com',
-      url: 'http://chat.example.com/',
       isRequesterMainFrame: true
     }
     expect(
@@ -235,7 +249,6 @@ describe('external app launches from a saved "Always allow"', () => {
     })
     const loopback = {
       origin: 'http://localhost:3000',
-      url: 'http://localhost:3000/',
       isRequesterMainFrame: true
     }
     expect(
@@ -263,24 +276,32 @@ describe('external app launches from a saved "Always allow"', () => {
     const t = tab(`${SITE}/a`)
     const other = new EventEmitter()
     const read = m.attribution.readBrowserExternalAppInitiator
-    const destroyed = { isDestroyed: () => true, origin: SITE, url: SITE, parent: null }
+    const destroyed = { isDestroyed: () => true, origin: SITE, parent: null }
     const throwing = {
       isDestroyed: () => false,
       get origin(): string {
         throw new Error('Render frame was disposed')
       },
-      url: SITE,
       parent: null
     }
-    const opener = { isDestroyed: () => false, origin: SITE, url: `${SITE}/opener`, parent: null }
+    const opener = { isDestroyed: () => false, origin: SITE, parent: null }
     frameOwner.set(opener, other)
+    // A top-level frame the tab's contents report as theirs, yet not the tab's current main frame.
+    const stale = { isDestroyed: () => false, origin: SITE, parent: null }
+    frameOwner.set(stale, t.guest)
     // oxlint-disable typescript/consistent-type-assertions -- SAFETY: the reader only touches these fields.
     expect(read(destroyed as unknown as Electron.WebFrameMain, t.guest)).toBeNull()
     expect(read(throwing as unknown as Electron.WebFrameMain, t.guest)).toBeNull()
-    expect(read(opener as unknown as Electron.WebFrameMain, t.guest)?.isRequesterMainFrame).toBe(
-      false
-    )
+    expect(read(opener as unknown as Electron.WebFrameMain, t.guest)).toEqual({
+      origin: SITE,
+      isRequesterMainFrame: false
+    })
+    expect(read(stale as unknown as Electron.WebFrameMain, t.guest)).toEqual({
+      origin: SITE,
+      isRequesterMainFrame: false
+    })
     // oxlint-enable typescript/consistent-type-assertions
+    expect(read(t.mainFrame, t.guest)).toEqual({ origin: SITE, isRequesterMainFrame: true })
     expect(read(null, t.guest)).toBeNull()
   })
 
@@ -322,7 +343,16 @@ describe('external app launches from a saved "Always allow"', () => {
     handlerName.current = 'Chat'
     t.navigate()
     expect(openExternal).not.toHaveBeenCalled()
-    expect(t.prompts().length).toBeGreaterThan(0)
+    // One prompt stays open for the page while its later attempts are refused.
+    expect(t.prompts()).toHaveLength(1)
+    // Opened while no app handled the link; it names the allowed site without offering to save it again.
+    expect(t.prompts()[0].details).toEqual({
+      appName: null,
+      scheme: 'chat',
+      origin: SITE,
+      rememberSite: SITE,
+      alreadyAllowed: true
+    })
   })
 
   it('never hands a site still owed tokens a fresh burst when many allowed sites overflow the budget', () => {
@@ -389,6 +419,160 @@ describe('external app launches from a saved "Always allow"', () => {
     expect(popup.prompts()).toHaveLength(1)
   })
 
+  it('lets no opaque frame borrow or save the tab’s answer, even on the desktop user’s click', async () => {
+    const sandboxed = {
+      kind: 'will-navigate',
+      isMainFrame: true,
+      initiator: { origin: 'null', isRequesterMainFrame: false }
+    } as const
+    const allowed = tab(`${SITE}/a`)
+    allowed.allow()
+    allowed.click()
+    allowed.request(sandboxed)
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(allowed.prompts()).toHaveLength(1)
+    expect(allowed.prompts()[0].details).toEqual({
+      appName: 'Chat',
+      scheme: 'chat',
+      origin: null,
+      rememberSite: null,
+      alreadyAllowed: false
+    })
+
+    const fresh = tab(`${SITE}/b`)
+    fresh.click()
+    fresh.request(sandboxed)
+    await fresh.answerLatest('always')
+    expect(openExternal).toHaveBeenCalledTimes(1)
+    expect(fresh.memory.get(SITE, 'external-app:chat')).toBeUndefined()
+  })
+
+  it('always asks for a streamed page, whatever the grant or click', () => {
+    const t = tab(`${SITE}/a`)
+    t.allow()
+    t.live.target = null
+    t.click()
+    // Streamed to viewers (none here), never opened on this computer.
+    m.launch.requestBrowserExternalAppLaunch({
+      requester: t.guest,
+      target: 'stream-viewers',
+      rawUrl: LINK,
+      source: {
+        kind: 'will-navigate',
+        isMainFrame: true,
+        initiator: m.attribution.readBrowserExternalAppInitiator(t.mainFrame, t.guest)
+      },
+      isAgentLed: () => false,
+      attachment: () => 1,
+      resolveTarget: () => 'stream-viewers'
+    })
+    expect(openExternal).not.toHaveBeenCalled()
+  })
+
+  it('shares one budget across partitions that use the same saved profile', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-site-permissions-'))
+    try {
+      m.store.configureBrowserSitePermissionStore(dir)
+      const first = tab(`${SITE}/a`, { memory: 'saved', partition: 'one' })
+      const second = tab(`${SITE}/b`, { memory: 'saved', partition: 'two' })
+      first.allow()
+      for (let i = 0; i < 3; i++) {
+        first.navigate()
+        vi.advanceTimersByTime(1_100)
+      }
+      second.navigate()
+      expect(openExternal).toHaveBeenCalledTimes(3)
+      expect(second.prompts()).toHaveLength(1)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('asks on a page a raw CDP client reached, across re-registration, until the desktop user’s own input', async () => {
+    const t = tab(`${SITE}/a`)
+    t.allow()
+    const {
+      getURL: _getURL,
+      isDestroyed: _isDestroyed,
+      once: _once,
+      ...cdp
+    } = createMockWebContents().webContents
+    Object.assign(t.guest, cdp, { getType: () => 'webview' })
+    const { CdpWsProxy } = await import('../../cdp/transport/cdp-ws-proxy')
+    vi.useRealTimers()
+    const proxy = new CdpWsProxy(t.guest, () => () => {})
+    try {
+      const client = await connect(await proxy.start())
+      await sendAndReceive(client, {
+        id: 1,
+        method: 'Runtime.evaluate',
+        params: { expression: '1' }
+      })
+      client.close()
+    } finally {
+      await proxy.stop()
+      vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] })
+    }
+    t.navigate()
+    expect(openExternal).not.toHaveBeenCalled()
+    t.reattach()
+    vi.advanceTimersByTime(1_100)
+    t.navigate()
+    expect(openExternal).not.toHaveBeenCalled()
+    // A paired viewer's relayed click arrives injected, like an agent's, and does not count.
+    t.click({ byAgent: true })
+    vi.advanceTimersByTime(1_100)
+    t.navigate()
+    expect(openExternal).not.toHaveBeenCalled()
+    t.click()
+    vi.advanceTimersByTime(1_100)
+    t.navigate()
+    expect(openExternal).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts a tab an agent or a driven page opened marked, until the desktop user’s own input there', () => {
+    const plain = tab(`${SITE}/plain`)
+    expect(m.state.newTabDrive(plain.guest, false)).toBeNull()
+
+    // As the browser manager does: name the tab before the renderer creates it, adopt it as it registers.
+    const driven = tab(`${SITE}/driven`)
+    m.state.noteCdpProxyPageCommand(driven.guest)
+    const opens = [
+      m.state.expectBrowserPageDrive(m.state.newTabDrive(driven.guest, false)!),
+      m.state.expectBrowserPageDrive(m.state.newTabDrive(plain.guest, true)!),
+      // A tab an agent created through the runtime, under the page id it asked for.
+      m.state.expectBrowserPageDrive({ agentOpened: true, cdpProxy: false }, 'agent-page')
+    ]
+    expect(opens[2]).toBe('agent-page')
+    for (const pageId of opens) {
+      const opened = tab(`${SITE}/landing`)
+      opened.allow()
+      m.state.adoptBrowserPageDrive(pageId, opened.guest)
+      opened.navigate()
+      expect(openExternal).not.toHaveBeenCalled()
+      expect(opened.prompts()).toHaveLength(1)
+    }
+
+    // A tab the renderer had to create under another id reports it, before or after it registers.
+    const early = m.state.expectBrowserPageDrive({ agentOpened: false, cdpProxy: true })
+    m.state.moveExpectedBrowserPageDrive(early, 'host-page', null)
+    const hosted = tab(`${SITE}/hosted`)
+    hosted.allow()
+    m.state.adoptBrowserPageDrive('host-page', hosted.guest)
+    hosted.navigate()
+    const late = m.state.expectBrowserPageDrive({ agentOpened: false, cdpProxy: true })
+    const registered = tab(`${SITE}/registered`)
+    registered.allow()
+    m.state.moveExpectedBrowserPageDrive(late, 'registered-page', registered.guest)
+    registered.navigate()
+    expect(openExternal).not.toHaveBeenCalled()
+
+    registered.click()
+    vi.advanceTimersByTime(1_100)
+    registered.navigate()
+    expect(openExternal).toHaveBeenCalledTimes(1)
+  })
+
   it('opens on a fresh click when the budget is spent, and asks again once the grant is removed', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-site-permissions-'))
     try {
@@ -424,7 +608,7 @@ describe('external app launches from a saved "Always allow"', () => {
       ['unchanged', () => {}, 1],
       ['committed another page', (t) => t.commit(), 0],
       ['closed', (t) => t.destroy(), 0],
-      ['retired and re-attached', (t) => (t.live.attachment = 2), 0],
+      ['retired and re-attached', (t) => t.reattach(), 0],
       ['unregistered', (t) => (t.live.target = null), 0]
     ]
     for (const [, change, expectedPrompts] of cases) {
@@ -442,7 +626,7 @@ describe('external app launches from a saved "Always allow"', () => {
     clicked.allow()
     clicked.click()
     clicked.navigate()
-    clicked.live.attachment = undefined
+    m.state.retireBrowserGuestAttachment(clicked.guest.id)
     await settle()
     expect(clicked.prompts()).toHaveLength(0)
   })

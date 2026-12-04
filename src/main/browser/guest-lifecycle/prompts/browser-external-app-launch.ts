@@ -15,7 +15,7 @@ import {
   type BrowserExternalAppRequestSource
 } from './browser-external-app-attribution'
 import { takeBrowserExternalAppAutoLaunch } from './browser-external-app-auto-launch-budget'
-import { browserGuestAttachment, isCdpProxyDrivenGuest } from './browser-external-app-guest-state'
+import { browserGuestAttachment, browserGuestDrive } from './browser-external-app-guest-state'
 
 // Deny web/internal schemes and Chrome's kDeniedSchemes (scripts, shell folders, shares).
 const NEVER_EXTERNAL_APP_PROTOCOLS: ReadonlySet<string> = new Set([
@@ -125,10 +125,19 @@ function desktopUserClickAt(guest: Electron.WebContents, now: number): number | 
     : null
 }
 
-type LivePromptTarget = Exclude<BrowserPagePromptTarget, 'awaiting-registration' | 'stream-viewers'>
+type ShownPromptTarget = Exclude<
+  BrowserPagePromptTarget,
+  'awaiting-registration' | 'stream-viewers'
+>
 
-function isLiveTabTarget(target: BrowserPagePromptTarget | null): target is LivePromptTarget {
+/** A live window shows the prompt here: not a streamed page, nor one still awaiting registration. */
+function isShownPromptTarget(target: BrowserPagePromptTarget | null): target is ShownPromptTarget {
   return target !== null && typeof target === 'object' && !target.renderer.isDestroyed()
+}
+
+/** An Orca tab shown here, not a standalone popup window: only tabs may open apps unasked. */
+function isNonStandaloneTabTarget(target: BrowserPagePromptTarget | null): boolean {
+  return isShownPromptTarget(target) && target.standaloneWindow !== true
 }
 
 export type BrowserExternalAppLaunchRequest = {
@@ -177,12 +186,12 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
       details: () =>
         streamed
           ? { appName: null, scheme, origin, rememberSite: null, url: url.href }
-          : // Already allowed: a checkbox here would save nothing.
-            {
+          : {
               appName: externalAppName(url.href),
               scheme,
               origin,
-              rememberSite: allowed ? null : rememberSite
+              rememberSite,
+              alreadyAllowed: allowed
             },
       parseAnswer: (value) => (value === true || value === 'always' ? value : undefined),
       settle: (answer) => {
@@ -214,7 +223,7 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
         return
       }
       const liveTarget = args.resolveTarget()
-      if (isLiveTabTarget(liveTarget)) {
+      if (isShownPromptTarget(liveTarget)) {
         prompt(liveTarget)
       }
     })
@@ -240,14 +249,7 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
         return true
       }
     }
-  } else if (
-    allowed &&
-    autoAdmissible &&
-    // Tabs only: a standalone popup window keeps asking.
-    isLiveTabTarget(target) &&
-    target.standaloneWindow !== true &&
-    !args.isAgentLed()
-  ) {
+  } else if (allowed && autoAdmissible && isNonStandaloneTabTarget(target) && !args.isAgentLed()) {
     // One page load that tries twice opens one app.
     if (previous !== undefined && isRecentBrowserGuestInput(previous.at, now)) {
       return true
@@ -283,7 +285,7 @@ export function requestBrowserExternalAppLaunchForGuest(
     target: manager.resolvePagePromptTarget(guest),
     rawUrl,
     source,
-    isAgentLed: () => manager.isAgentLeadingGuest(guest.id) || isCdpProxyDrivenGuest(guest.id),
+    isAgentLed: () => manager.isAgentLeadingGuest(guest.id) || browserGuestDrive(guest) !== null,
     attachment: () => browserGuestAttachment(guest.id),
     resolveTarget: () => manager.resolvePagePromptTarget(guest)
   })
