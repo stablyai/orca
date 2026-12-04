@@ -1,9 +1,38 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { requestBrowserGuestDiscard } from './browser-guest-page-retention'
+import {
+  discardPersistentWebview,
+  isBrowserPageRendererRecoveryPending,
+  registerPersistentWebview,
+  unregisterPersistentWebview
+} from './webview-registry'
 
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it('retains the recovery marker when a parked guest is destroyed without committing discard', async () => {
+  vi.stubGlobal('window', {
+    api: {
+      browser: {
+        reserveGuestDiscard: () => new Promise<boolean>(() => {}),
+        acknowledgeGuestRemoval: async () => false
+      }
+    }
+  })
+  const guest = Object.assign(new EventTarget(), { isConnected: true, getWebContentsId: () => 1 })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the parked registry observes only the guest ID, attachment and events.
+  const webview = guest as unknown as Electron.WebviewTag
+  registerPersistentWebview('parked-page', webview)
+  try {
+    const discard = discardPersistentWebview('parked-page', webview, 1)
+    guest.dispatchEvent(new Event('destroyed'))
+    expect(await discard).toBe(false)
+    expect(isBrowserPageRendererRecoveryPending('parked-page')).toBe(true)
+  } finally {
+    unregisterPersistentWebview('parked-page')
+  }
 })
 
 it('settles a missing discard reply on native destruction or the renderer deadline', async () => {

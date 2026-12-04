@@ -177,7 +177,8 @@ export function registerPersistentWebview(
     invalidateBrowserGuestActivity(browserTabId)
   }
   const onGuestDestroyed = (): void => {
-    if (webview.isConnected && !pendingDiscards.has(webview)) {
+    // Intentional removal also emits destroyed; only attached guests need recovery.
+    if (webview.isConnected) {
       rendererRecoveryPendingPageIds.add(browserTabId)
       invalidateBrowserGuestActivity(browserTabId)
     }

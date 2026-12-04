@@ -12,19 +12,15 @@ export async function requestBrowserGuestDiscard(
   policyToken?: BrowserGuestIdleDiscardToken,
   recover?: () => void
 ): Promise<boolean> {
-  const cleanup = new AbortController()
   let destroyed = false
+  let retire!: () => void
   let finish!: (discarded: boolean) => void
-  const nativeRetirement = new Promise<void>((resolve) => {
-    webview.addEventListener(
-      'destroyed',
-      () => {
-        destroyed = true
-        resolve()
-      },
-      { once: true, signal: cleanup.signal }
-    )
-  })
+  const nativeRetirement = new Promise<void>((resolve) => (retire = resolve))
+  const onDestroyed = (): void => {
+    destroyed = true
+    retire()
+  }
+  webview.addEventListener('destroyed', onDestroyed)
   const timedOut = new Promise<boolean>((resolve) => (finish = resolve))
   const deadline = setTimeout(() => finish(false), BROWSER_GUEST_UNLOAD_TIMEOUT_MS + 1_000)
   let committed = false
@@ -39,7 +35,7 @@ export async function requestBrowserGuestDiscard(
     return committed
   } finally {
     clearTimeout(deadline)
-    cleanup.abort()
+    webview.removeEventListener('destroyed', onDestroyed)
     if (destroyed && !committed) {
       recover?.()
     }
