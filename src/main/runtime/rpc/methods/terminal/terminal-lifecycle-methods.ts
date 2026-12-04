@@ -1,14 +1,9 @@
-import {
-  windowTabCreateReply,
-  windowTabStartOptions
-} from '../../../terminal/launch/window-tab-start-inputs'
 import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { defineMethod } from '../../core'
-import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   navigationTargetsHost,
   resolveRuntimeNavigationTarget
@@ -39,7 +34,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       })
     })
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'terminal.create',
     requires: terminalCreateFeatureRequirement,
     permission: 'workspace',
@@ -63,29 +58,28 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         ) {
           throw new Error('host_not_owned')
         }
-        const started = runtime.startWindowTabTerminal(
-          params.worktree.slice('id:'.length),
-          { tabId: params.tabId, leafId: params.leafId },
-          {
-            command: params.command,
-            ...(params.cwd ? { cwd: params.cwd } : {}),
-            ...(params.shell ? { shellOverride: params.shell } : {}),
-            startupCommandDelivery: params.startupCommandDelivery,
-            env: params.env,
-            envToDelete: params.envToDelete,
-            ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
-            ...(params.resumeProviderSession
-              ? { resumeProviderSession: params.resumeProviderSession }
-              : {}),
-            ...(params.launchToken ? { launchToken: params.launchToken } : {}),
-            ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
-            ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
-            ...windowTabStartOptions(params),
-            terminalImageViewerSupported: terminalImageViewerSupported(context)
-          }
-        )
-        // One call writes the tab and starts it: its refusal or failed start answers with a frame.
-        return windowTabCreateReply(started)
+        return {
+          terminal: await runtime.startWindowTabTerminal(
+            params.worktree.slice('id:'.length),
+            { tabId: params.tabId, leafId: params.leafId },
+            {
+              command: params.command,
+              ...(params.cwd ? { cwd: params.cwd } : {}),
+              ...(params.shell ? { shellOverride: params.shell } : {}),
+              startupCommandDelivery: params.startupCommandDelivery,
+              env: params.env,
+              envToDelete: params.envToDelete,
+              ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
+              ...(params.resumeProviderSession
+                ? { resumeProviderSession: params.resumeProviderSession }
+                : {}),
+              ...(params.launchToken ? { launchToken: params.launchToken } : {}),
+              ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
+              ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
+              terminalImageViewerSupported: terminalImageViewerSupported(context)
+            }
+          )
+        }
       }
       const terminal = await runtime.dedupeTerminalCreate(
         pairedDeviceId ?? clientId ?? 'local',
@@ -151,7 +145,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       return { terminal: publicTerminal }
     }
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'terminal.split',
     permission: 'workspace',
     params: TerminalSplit,
@@ -166,7 +160,6 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             direction: params.direction ?? 'horizontal',
             newLeafId: params.newLeafId,
             cwd: params.cwd,
-            ...(params.inheritCwd ? { inheritCwd: params.inheritCwd } : {}),
             initialSize: params.initialSize,
             command: params.command,
             env: params.env,
@@ -218,7 +211,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       }
     }
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'terminal.focus',
     permission: 'workspace',
     params: TerminalFocus,
@@ -230,7 +223,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       })
     })
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     // Keep reveal separate from host-side focus: only the desktop showing a remote pane can reveal it (#24688).
     name: 'terminal.reveal',
     permission: 'workspace',
@@ -253,7 +246,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       }
     }
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'terminal.close',
     permission: 'workspace',
     params: TerminalHandle,
@@ -267,7 +260,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       )
     })
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'terminal.closeTab',
     permission: 'workspace',
     params: TerminalHandle,
@@ -281,7 +274,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       )
     })
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'agentTeams.tmuxCompat',
     permission: 'workspace',
     params: AgentTeamsTmuxCompat,

@@ -82,6 +82,8 @@ export function startAgentHookBirthProof(
   const read = (options.readFootprint ?? readFootprintOffMain)(localAccountPaths(dataRoot))
   return trackAgentHookBirthProof(
     withinWait(read, options.waitMs ?? FOOTPRINT_WAIT_MS).then((footprint) => {
+      // Reached only for a profile created by this launch with no Orca folder around it.
+      console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
       if (footprint === 'absent') {
         store.updateSettings({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
       }

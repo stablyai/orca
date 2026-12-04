@@ -52,6 +52,7 @@ export class RustPtyHandle implements pty.IPty {
   private readonly errorListeners = new Set<(error?: unknown) => void>()
   private exited = false
   private disposed = false
+  private hostLost = false
 
   constructor(params: {
     handleId: number
@@ -75,6 +76,10 @@ export class RustPtyHandle implements pty.IPty {
 
   get process(): string {
     return this.processName
+  }
+
+  get wasHostLost(): boolean {
+    return this.hostLost
   }
 
   readonly onData: pty.IEvent<string> = (listener) => {
@@ -262,6 +267,15 @@ export class RustPtyHandle implements pty.IPty {
     this._writable = false
     invokeSafely(this.errorListeners, new Error(reason))
     invokeSafely(this.closeListeners, undefined)
+  }
+
+  /** @internal */
+  handleHostLost(): void {
+    if (this.exited) {
+      return
+    }
+    this.hostLost = true
+    this.handleExit(-1)
   }
 
   /** @internal */

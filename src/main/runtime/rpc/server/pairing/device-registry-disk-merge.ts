@@ -4,6 +4,7 @@ import {
   writeSecureJsonFile
 } from '../../../../../shared/secure-storage/secure-file'
 import type { DeviceEntry } from './device-entry'
+import { stripPlaintextTokensForDisk } from './device-token-hash'
 import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
 
@@ -148,16 +149,17 @@ export class DeviceRegistryWriter {
         disk.unreadable || disk.corruptFilePending
           ? [...next]
           : mergeDeviceRegistrySave(baseline, next, disk, this.removedIds)
+      const persisted = merged.map(stripPlaintextTokensForDisk)
       let unchanged = true
       const write = options.durable ? writeDurableSecureJsonFile : writeSecureJsonFile
-      write(this.registryPath, merged, {
+      write(this.registryPath, persisted, {
         // Last check before the rename; a lost race discards the stage and merges again.
         shouldPublish: () =>
           (unchanged = lastAttempt || readRawRegistry(this.registryPath) === snapshot)
       })
       if (unchanged) {
         this.quarantinedUntilWritten = false
-        return merged
+        return persisted
       }
     }
   }

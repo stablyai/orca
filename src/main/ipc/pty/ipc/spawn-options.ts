@@ -64,7 +64,6 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
     sessionAppId: ctx.effectiveSessionAppId,
     isFreshSessionId: ctx.ownsNewIncarnation,
     requestIsUnmeasured: args.initiallyHidden === true,
-    startGridUnmeasured: args.initiallyHidden === true,
     cols: args.cols,
     rows: args.rows
   })

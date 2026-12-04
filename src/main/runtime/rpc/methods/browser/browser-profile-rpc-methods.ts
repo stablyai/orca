@@ -1,5 +1,4 @@
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
-import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { isBrowserEngineSidecarLaunch } from '../../callers/browser-engine-sidecar-launch'
 import { ProfileCreate } from '../../../../../shared/rpc-contract/browser/browser-identity-params'
@@ -24,7 +23,7 @@ export function refuseAgentCookieClear(context: Pick<RpcContext, 'caller'>): voi
 }
 
 export const BROWSER_PROFILE_METHODS = [
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'browser.tabSetProfile',
     permission: 'workspace',
     params: TabSetProfile,
@@ -36,7 +35,7 @@ export const BROWSER_PROFILE_METHODS = [
     params: TabShow,
     handler: async (params, { runtime }) => runtime.browserTabProfileShow(params)
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'browser.tabProfileClone',
     permission: 'workspace',
     params: TabProfileClone,
@@ -54,7 +53,7 @@ export const BROWSER_PROFILE_METHODS = [
     params: ProfileCreate,
     handler: async (params, { runtime }) => runtime.browserProfileCreate(params)
   }),
-  defineLayoutWriteMethod({
+  defineMethod({
     name: 'browser.profileDelete',
     permission: 'workspace',
     params: ProfileDelete,

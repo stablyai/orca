@@ -1,4 +1,4 @@
-// Main writes and starts splits under the window's pane id; the window draws the pane from main's frame and attaches to its terminal.
+// Main writes/starts splits under the window pane ID; frame reconciliation draws and attaches its terminal.
 import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { mintStablePaneId } from '@/lib/pane-manager/pane-layout/mint-stable-pane-id'
@@ -15,10 +15,7 @@ export type SplitInMainRequest = {
   tabId: string
   sourceLeafId: string
   direction: 'vertical' | 'horizontal'
-  /** A promise is awaited before asking main; a known cwd or `inheritCwd` asks at once. */
   cwd?: string | Promise<string>
-  /** Without `cwd`, local main reads the source pane's live cwd after it draws the pane; `fallback` when it can't. */
-  inheritCwd?: { fallback?: string }
   initialSize?: { cols: number; rows: number }
   command?: string
   env?: Record<string, string>
@@ -54,18 +51,16 @@ export function splitServerPane(request: SplitInMainRequest): boolean {
   if (!route || !serverTabId) {
     return false
   }
-  // A paired server may predate `inheritCwd`: it gets the cwd the window resolved.
-  const { inheritCwd: _inheritCwd, ...rest } = request
   sendPaneSplit(
     { kind: 'environment', environmentId: route.environmentId },
-    rest,
+    request,
     serverTabId,
     () => false
   )
   return true
 }
 
-/** Main writes the pane and its frame draws it; the window draws nothing first. `refusedAsToday`: true when the caller took the refusal over. */
+/** `refusedAsToday`: true when the caller took the refusal over. */
 function sendPaneSplit(
   target: RuntimeClientTarget,
   request: SplitInMainRequest,
@@ -77,19 +72,18 @@ function sendPaneSplit(
   const forgetFocus = request.keepSourceFocused
     ? expectPaneToMountUnfocused(tabId, newLeafId)
     : () => {}
-  const ask = (cwd: string | undefined): Promise<unknown> =>
-    callRuntimeRpc(target, 'terminal.split', {
+  void (async () => {
+    const cwd = await request.cwd
+    await callRuntimeRpc(target, 'terminal.split', {
       pane: { worktreeId, tabId: hostTabId, leafId: sourceLeafId },
       newLeafId,
       direction,
-      ...(cwd ? { cwd } : request.inheritCwd ? { inheritCwd: request.inheritCwd } : {}),
+      ...(cwd ? { cwd } : {}),
       ...(request.initialSize ? { initialSize: request.initialSize } : {}),
       ...(request.command ? { command: request.command } : {}),
       ...(request.env ? { env: request.env } : {})
     })
-  const { cwd } = request
-  const reply = typeof cwd === 'string' || cwd === undefined ? ask(cwd) : cwd.then(ask)
-  void reply.then(
+  })().then(
     () => {
       if (telemetry) {
         recordCreatedTerminalPaneSplit(true, { source: telemetry.source, direction })
