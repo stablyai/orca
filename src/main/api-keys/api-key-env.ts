@@ -248,12 +248,13 @@ const newestBotLaunch = new Map<string, symbol>()
 /**
  * The grants a bot chat's launch gets: only keys that allow env use and list this bot under `allow`.
  * A launch has no one to ask, so `ask` keys stay out. Main started the run for this bot itself, so the
- * bot counts as verified here. The chat's grants from its last launch end first.
+ * bot counts as verified here. The chat's grants from its last launch end first. The grants carry
+ * the launch's fence, so the stop of this launch's agent ends them and an older one's stop does not.
  */
 export async function apiKeyEnvForBotLaunch(
   deps: Pick<ApiKeyAgentDeps, 'store' | 'audit' | 'now'>,
   gateway: ApiKeyGatewayPort,
-  launch: { botId: string; sessionId: string }
+  launch: { botId: string; sessionId: string; fence: number }
 ): Promise<Record<string, string>> {
   const owner = botSessionGrantOwner(launch.sessionId)
   const me = Symbol(owner)
@@ -261,7 +262,7 @@ export async function apiKeyEnvForBotLaunch(
   gateway.grants.end(owner)
   const newest = (): boolean => newestBotLaunch.get(owner) === me
   try {
-    const env = await grantBotLaunch(deps, gateway, launch.botId, owner, newest)
+    const env = await grantBotLaunch(deps, gateway, launch, owner, newest)
     return newest() ? env : {}
   } finally {
     if (newest()) {
@@ -273,7 +274,7 @@ export async function apiKeyEnvForBotLaunch(
 async function grantBotLaunch(
   deps: Pick<ApiKeyAgentDeps, 'store' | 'audit' | 'now'>,
   gateway: ApiKeyGatewayPort,
-  botId: string,
+  { botId, fence }: { botId: string; fence: number },
   owner: string,
   newest: () => boolean
 ): Promise<Record<string, string>> {
@@ -319,6 +320,7 @@ async function grantBotLaunch(
           ? gateway.grants.add(
               {
                 owner,
+                fence,
                 entryId: entry.id,
                 keyName: entry.name,
                 caller,

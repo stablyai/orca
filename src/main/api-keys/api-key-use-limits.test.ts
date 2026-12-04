@@ -275,7 +275,11 @@ describe('API key use limits', () => {
           keys: ['KALODATA_KEY'],
           command: ['node']
         })
-        const bot = await apiKeyEnvForBotLaunch(deps, gateway, { botId: 'bot-1', sessionId: 's1' })
+        const bot = await apiKeyEnvForBotLaunch(deps, gateway, {
+          botId: 'bot-1',
+          sessionId: 's1',
+          fence: 1
+        })
         expect(await usage()).toBeNull()
         const base = run.status === 'ok' ? run.env.KALODATA_KEY_BASE_URL : ''
         expect(await viaGateway(`${base}/v1/credits`)).toEqual([200, undefined])

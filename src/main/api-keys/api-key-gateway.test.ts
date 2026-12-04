@@ -293,13 +293,21 @@ describe('apiKeyEnvForBotLaunch', () => {
     const { deps } = setup()
     const gateway = gatewayFor(deps)
     const tokenOf = (env: Record<string, string>) => env.ALLOW_BASE_URL.split('/')[3]
-    const first = await apiKeyEnvForBotLaunch(deps, gateway, { botId: 'bot-1', sessionId: 's1' })
+    const first = await apiKeyEnvForBotLaunch(deps, gateway, {
+      botId: 'bot-1',
+      sessionId: 's1',
+      fence: 1
+    })
     expect(Object.keys(first).sort()).toEqual(['ALLOW', 'ALLOW_BASE_URL'])
     expect(noValueIn(JSON.stringify(first))).toEqual([])
-    expect(await apiKeyEnvForBotLaunch(deps, gateway, { botId: 'bot-2', sessionId: 's2' })).toEqual(
-      {}
-    )
-    const second = await apiKeyEnvForBotLaunch(deps, gateway, { botId: 'bot-1', sessionId: 's1' })
+    expect(
+      await apiKeyEnvForBotLaunch(deps, gateway, { botId: 'bot-2', sessionId: 's2', fence: 1 })
+    ).toEqual({})
+    const second = await apiKeyEnvForBotLaunch(deps, gateway, {
+      botId: 'bot-1',
+      sessionId: 's1',
+      fence: 2
+    })
     expect(gateway.grants.live(tokenOf(first))).toBeNull()
     expect(gateway.grants.live(tokenOf(second))).not.toBeNull()
   })
@@ -308,7 +316,7 @@ describe('apiKeyEnvForBotLaunch', () => {
     const fake = setup()
     const gateway = gatewayFor(fake.deps)
     const add = vi.spyOn(gateway.grants, 'add')
-    await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's1' })
+    await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's1', fence: 1 })
     expect(fake.audit.map((line) => [line.keyName, line.result])).toEqual([
       ['ALLOW', 'started'],
       ['ALLOW', 'granted']
@@ -318,7 +326,7 @@ describe('apiKeyEnvForBotLaunch', () => {
     fake.breakAudit()
     add.mockClear()
     expect(
-      await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's2' })
+      await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's2', fence: 1 })
     ).toEqual({})
     expect(add).not.toHaveBeenCalled()
   })
@@ -341,11 +349,16 @@ describe('apiKeyEnvForBotLaunch', () => {
           async (one) => (await wait, append(one))
         )
       }
-      const first = apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's1' })
+      const first = apiKeyEnvForBotLaunch(fake.deps, gateway, {
+        botId: 'bot-1',
+        sessionId: 's1',
+        fence: 1
+      })
       await new Promise((resolve) => setTimeout(resolve, 10))
       const second = await apiKeyEnvForBotLaunch(fake.deps, gateway, {
         botId: 'bot-1',
-        sessionId: 's1'
+        sessionId: 's1',
+        fence: 2
       })
       release()
       expect(await first).toEqual({})
@@ -370,14 +383,18 @@ describe('apiKeyEnvForBotLaunch', () => {
     ]
     const fake = setup(undefined, () => twins)
     const gateway = gatewayFor(fake.deps)
-    const env = await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's1' })
+    const env = await apiKeyEnvForBotLaunch(fake.deps, gateway, {
+      botId: 'bot-1',
+      sessionId: 's1',
+      fence: 1
+    })
     expect(Object.keys(env).sort()).toEqual(['ALLOW', 'ALLOW_BASE_URL'])
     expect(warn).toHaveBeenCalledTimes(1)
 
     warn.mockClear()
     vi.spyOn(gateway.grants, 'add').mockReturnValue(null)
     expect(
-      await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's2' })
+      await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's2', fence: 1 })
     ).toEqual({})
     expect(warn).toHaveBeenCalledTimes(1)
     expect(fake.audit.slice(-2).map((line) => line.result)).toEqual(['started', 'failed'])

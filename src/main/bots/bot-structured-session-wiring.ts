@@ -207,8 +207,13 @@ export function botStructuredSessionWiring(deps: {
       } else {
         launchedTools.delete(record.sessionId)
       }
+      // The reservation for this launch set the fence, which its agent's stop reports.
       return bot
-        ? withBotLaunchKeyEnv(tools, { botId: bot.id, sessionId: record.sessionId })
+        ? withBotLaunchKeyEnv(tools, {
+            botId: bot.id,
+            sessionId: record.sessionId,
+            fence: record.lease.runtimeFence
+          })
         : tools
     },
     launchTools: {
