@@ -7,6 +7,8 @@ export type TerminalFileOpenDeps = {
   worktreePath: string
   runtimeEnvironmentId?: string | null
   wslDistro?: string | null
+  /** Place a document in floating while retaining its resolved filesystem owner. */
+  floatingWorkspace?: boolean
   /** Shift+modifier: the OS default app, or the other link-routing browser for a local HTML file. */
   openWithSystemDefault?: boolean
   /** Routes like openWithSystemDefault, but only saves a copy of the file or folder; never opens it. */

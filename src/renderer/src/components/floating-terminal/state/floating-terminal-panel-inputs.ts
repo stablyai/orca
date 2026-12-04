@@ -1,3 +1,4 @@
+import { workspaceBrowserTabs } from '@/store/slices/browser/tabs/workspace-browser-tabs'
 import type { AppState } from '@/store/types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
@@ -39,9 +40,13 @@ function reuseExpandedPanesIfEqual(
   return nextKeys.every((key) => previous[key] === next[key]) ? previous : next
 }
 
+/** Select floating surfaces, including browser views whose records remain owned by their source workspace. */
 export function createFloatingTerminalPanelInputsSelector(
   dependencies: SelectorDependencies = {}
 ): (state: FloatingTerminalPanelState) => FloatingTerminalPanelInputs {
+  let browserSource: AppState['browserTabsByWorktree'] | null = null
+  let browserTabSource: FloatingTerminalPanelInputs['unifiedTabs'] | null = null
+  let browserTabs = EMPTY_BROWSER_TABS
   let expandedTabsSource: FloatingTerminalPanelInputs['tabs'] | null = null
   let expandedPanesSource: AppState['expandedPaneByTabId'] | null = null
   let expandedPaneByTabId = EMPTY_EXPANDED_PANES
@@ -49,11 +54,25 @@ export function createFloatingTerminalPanelInputsSelector(
 
   return (state) => {
     const tabs = state.tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? EMPTY_TABS
-    const browserTabs =
-      state.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? EMPTY_BROWSER_TABS
     const groups = state.groupsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? EMPTY_GROUPS
     const unifiedTabs =
       state.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? EMPTY_UNIFIED_TABS
+
+    if (browserSource !== state.browserTabsByWorktree || browserTabSource !== unifiedTabs) {
+      const next = workspaceBrowserTabs(
+        state.browserTabsByWorktree,
+        FLOATING_TERMINAL_WORKTREE_ID,
+        unifiedTabs
+      )
+      if (
+        next.length !== browserTabs.length ||
+        next.some((tab, index) => tab !== browserTabs[index])
+      ) {
+        browserTabs = next
+      }
+      browserSource = state.browserTabsByWorktree
+      browserTabSource = unifiedTabs
+    }
 
     if (tabs !== expandedTabsSource || state.expandedPaneByTabId !== expandedPanesSource) {
       const nextExpandedPaneByTabId: Record<string, boolean> = {}

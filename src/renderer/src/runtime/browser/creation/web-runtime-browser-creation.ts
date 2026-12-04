@@ -6,6 +6,7 @@ import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-mate
 import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-browser-materialization-wait'
 import {
   isStagedWebRuntimeBrowserTabLive,
+  type StagedWebRuntimeBrowserTab,
   resolveStagedWebRuntimeBrowserTabGroupId,
   StagedWebRuntimeBrowserTabCancelledError
 } from './web-runtime-browser-tab-staging'
@@ -67,7 +68,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
-  let stagedPageId: string | undefined
+  let staged: StagedWebRuntimeBrowserTab | null = null
   let materializedPageId: string | undefined
   try {
     assertCurrentNavigationRequest(args)
@@ -76,7 +77,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       throw new Error('This host does not support browser panes.')
     }
     stageWebRuntimeBrowserCreation(context)
-    stagedPageId = context.staged?.pageId
+    staged = context.staged
     const placementPreference = args.placementPreference ?? 'auto'
     let placement: BrowserPageCreationPlacement = { kind: 'server' }
     // Always probe live placement: cached pre-upgrade capabilities can pin capable pairs to server placement for a catalog TTL. Incapable/unreachable hosts pay an extra round-trip (up to 15s), then create and any non-definitive-failure cleanup.
@@ -137,7 +138,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     context.createdPageId = created.browserPageId
     assertCurrentNavigationRequest(args)
     if (navigateAfterCreate && !args.initialNavigationSignal) {
-      void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
+      void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, staged?.pageId)
     }
     await pauseAfterE2eWebRuntimeBrowserCreate(created.browserPageId)
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
@@ -150,7 +151,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (context.frameDrawn) {
       // Keep the placeholder staged through the initial load so creation owns a close during it.
       if (placement.kind !== 'client' && navigateAfterCreate && args.initialNavigationSignal) {
-        await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
+        await finishCreatedBrowserNavigation(args, context, created.browserPageId, staged?.pageId)
         if (stagedClosedByUser()) {
           throw new StagedWebRuntimeBrowserTabCancelledError()
         }
@@ -164,10 +165,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (context.frameDrawn && placement.kind !== 'client') {
       completeWebRuntimeBrowserCreation(context)
       pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
-        navigateAfterCreate ? undefined : stagedPageId
+        navigateAfterCreate ? undefined : staged?.pageId
       )
-      materializedPageId = created.browserPageId
-      return finishMaterialized(args, materializedPageId)
+      return finishMaterialized(args, created.browserPageId, staged?.workspaceId)
     }
     if (created.browserPageId !== context.provisionalPageId) {
       rehomeWebRuntimeBrowserCreation(context, created.browserPageId)
@@ -232,7 +232,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       throw new Error('The created browser tab did not materialize in the client.')
     }
     if (navigateAfterCreate && args.initialNavigationSignal) {
-      await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
+      await finishCreatedBrowserNavigation(args, context, created.browserPageId, staged?.pageId)
     }
     // Materialization can see a host-owned row after staged X; recheck staged liveness after the wait or success skips required host cleanup.
     if (stagedClosedByUser()) {
@@ -244,11 +244,11 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     }
     completeWebRuntimeBrowserCreation(context)
     pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
-      navigateAfterCreate ? undefined : stagedPageId
+      navigateAfterCreate ? undefined : staged?.pageId
     )
     materializedPageId = created.browserPageId
   } catch (error) {
-    pendingInitialOpen.clearRemoteBrowserPendingInitialOpen(stagedPageId)
+    pendingInitialOpen.clearRemoteBrowserPendingInitialOpen(staged?.pageId)
     const failure = prepareWebRuntimeBrowserCreationFailure(context, error)
     if (failure.cleanupPageId) {
       try {
@@ -304,7 +304,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
   } finally {
     context.releaseDrawn?.()
   }
-  return finishMaterialized(args, materializedPageId)
+  return finishMaterialized(args, materializedPageId, staged?.workspaceId)
 }
 
 registerPairedBrowserTabCreator(createWebRuntimeSessionBrowserTab)

@@ -13,6 +13,36 @@ import {
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 
+/** The CDP bridge tracks the active guest by page ID. */
+export function notifyActiveBrowserTab(
+  state: ReturnType<BrowserSliceGet>,
+  workspace: BrowserWorkspace | null | undefined,
+  worktreeId: string,
+  scopeWorktreeId?: string
+): void {
+  const browserPageId = workspace?.activePageId
+  if (!browserPageId) {
+    return
+  }
+  const activePage = state.browserPagesByWorkspace[workspace.id]?.find(
+    (page) => page.id === browserPageId
+  )
+  if (
+    isDesktopActiveTrackedBrowserPage(
+      state,
+      worktreeId,
+      browserPageId,
+      activePage?.browserRuntimeEnvironmentId,
+      { scopeWorktreeId }
+    ) &&
+    typeof window !== 'undefined' &&
+    window.api?.browser
+  ) {
+    window.api.browser.notifyActiveTabChanged({ browserPageId }).catch(() => {})
+  }
+}
+
+/** Focus the browser’s visible placement while retaining its source-owned page records. */
 export function createBrowserTabFocusActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet
@@ -45,7 +75,9 @@ export function createBrowserTabFocusActions(
       }
       /** The restored record; a layout-owner build's, before main's frame drew it, as proposed. */
       const restoredRecord = (restored: BrowserWorkspace): BrowserWorkspace | null =>
-        get().browserTabsByWorktree[worktreeId]?.find((tab) => tab.id === restored.id) ??
+        Object.values(get().browserTabsByWorktree)
+          .flat()
+          .find((tab) => tab.id === restored.id) ??
         (hasPendingEntityTab(worktreeId, restored.id) ? restored : null)
 
       const snap = entryToRestore.workspace
@@ -54,7 +86,8 @@ export function createBrowserTabFocusActions(
       const sessionPartition = snap.sessionPartition ?? null
 
       if (pages.length === 0) {
-        const restored = get().createBrowserTab(worktreeId, snap.url, {
+        const restored = get().createBrowserTab(snap.worktreeId, snap.url, {
+          placementWorkspaceId: worktreeId,
           title: snap.title,
           activate: true,
           sessionProfileId,
@@ -72,7 +105,8 @@ export function createBrowserTabFocusActions(
 
       // Why: append remaining pages in original order so multi-page workspaces preserve their page sequence.
       const [firstPage, ...restPages] = pages
-      const restored = get().createBrowserTab(worktreeId, firstPage.url, {
+      const restored = get().createBrowserTab(snap.worktreeId, firstPage.url, {
+        placementWorkspaceId: worktreeId,
         title: firstPage.title,
         activate: true,
         sessionProfileId,
@@ -126,37 +160,19 @@ export function createBrowserTabFocusActions(
             : {}),
           activeBrowserTabIdByWorktree: {
             ...s.activeBrowserTabIdByWorktree,
-            [browserTab.worktreeId]: tabId
+            [scopeWorktreeId]: tabId
           },
           activeTabTypeByWorktree: {
             ...s.activeTabTypeByWorktree,
-            [browserTab.worktreeId]: 'browser'
+            [scopeWorktreeId]: 'browser'
           }
         }
       })
 
-      // Why: notify the CDP bridge of the active guest; it keys on page IDs not workspace IDs, so resolve the workspace's active page.
-      const workspace = findWorkspace(get().browserTabsByWorktree, tabId)
-      const activePage = workspace?.activePageId
-        ? (get().browserPagesByWorkspace[workspace.id] ?? []).find(
-            (page) => page.id === workspace.activePageId
-          )
-        : undefined
-      if (
-        workspace?.activePageId &&
-        isDesktopActiveTrackedBrowserPage(
-          get(),
-          workspace.worktreeId,
-          workspace.activePageId,
-          activePage?.browserRuntimeEnvironmentId,
-          { scopeWorktreeId: targetWorktreeId ?? workspace.worktreeId }
-        ) &&
-        typeof window !== 'undefined' &&
-        window.api?.browser
-      ) {
-        window.api.browser
-          .notifyActiveTabChanged({ browserPageId: workspace.activePageId })
-          .catch(() => {})
+      const state = get()
+      const workspace = findWorkspace(state.browserTabsByWorktree, tabId)
+      if (workspace) {
+        notifyActiveBrowserTab(state, workspace, workspace.worktreeId, targetWorktreeId)
       }
 
       const item = Object.values(get().unifiedTabsByWorktree)

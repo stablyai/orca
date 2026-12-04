@@ -41,18 +41,21 @@ export type WebRuntimeBrowserCreationFailureInfo = {
 
 export function finishMaterialized(
   args: CreateWebRuntimeSessionBrowserTabArgs,
-  pageId?: string
+  pageId?: string,
+  browserWorkspaceId?: string
 ): true {
   if (pageId) {
-    args.onMaterialized?.(pageId)
+    args.onMaterialized?.(pageId, browserWorkspaceId)
   }
   return true
 }
 
 export type CreateWebRuntimeSessionBrowserTabArgs = {
   worktreeId: string
+  /** Client-only tab placement; worktreeId remains the host RPC scope. */
+  placementWorkspaceId?: string
   isCurrentRequest?: () => boolean
-  onMaterialized?: (remotePageId: string) => void
+  onMaterialized?: (remotePageId: string, browserWorkspaceId?: string) => void
   environmentId?: string | null
   url?: string
   profileId?: string | null
@@ -96,13 +99,14 @@ export type WebRuntimeBrowserCreationContext = {
   expectedCurrentLocalTabId?: string | null
 }
 
+/** Capture source ownership, placement, and selection policy before staging a runtime browser tab. */
 export function createWebRuntimeBrowserCreationContext(
   args: CreateWebRuntimeSessionBrowserTabArgs,
   environmentId: string
 ): WebRuntimeBrowserCreationContext {
   const intentOwner = captureWebSessionIntentOwner(environmentId)
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
-  const shouldFocusOnCreate = args.focusOnCreate !== false
+  const shouldFocusOnCreate = args.focusOnCreate !== false && !args.placementWorkspaceId
   const provisionalPageId = createBrowserUuid()
   const advertisedCapabilities =
     readRuntimeStatuses()?.get(environmentId)?.status?.capabilities ?? []
@@ -122,7 +126,7 @@ export function createWebRuntimeBrowserCreationContext(
     intentOwner,
     callEnvironment,
     shouldFocusOnCreate,
-    shouldSelectWorktree: args.selectWorktree !== false,
+    shouldSelectWorktree: args.selectWorktree !== false && !args.placementWorkspaceId,
     provisionalPageId,
     hostSupportsKnownPageId,
     expectsClientHosting,
@@ -146,6 +150,7 @@ export function resolveWebRuntimeBrowserClientTargetGroupId(
     : (args.clientTargetGroupId ?? args.targetGroupId)
 }
 
+/** Publish the pending browser view at its requested client placement before the host creates its page. */
 export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreationContext): void {
   const { args, environmentId, intentOwner, provisionalPageId, shouldFocusOnCreate } = context
   throwIfE2eWebRuntimeBrowserCapabilityUnavailable()
@@ -168,7 +173,8 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
     environmentId,
     worktreeId: args.worktreeId,
     remotePageId: provisionalPageId,
-    activate: shouldFocusOnCreate,
+    placementWorkspaceId: args.placementWorkspaceId,
+    activate: args.focusOnCreate !== false,
     ...(args.url !== undefined ? { url: args.url } : {}),
     ...(args.stagedTitle !== undefined ? { title: args.stagedTitle } : {}),
     ...(args.profileId !== undefined ? { profileId: args.profileId } : {}),

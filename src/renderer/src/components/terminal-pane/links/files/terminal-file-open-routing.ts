@@ -42,13 +42,14 @@ import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-des
 import { openDetectedFolder } from './terminal-folder-open'
 import type { TerminalFileOpenDeps } from './terminal-file-open-deps'
 
+/** Resolve a terminal path on its source host before opening the requested surface or reporting failure. */
 export function openDetectedFilePath(
   filePath: string,
   line: number | null,
   column: number | null,
   deps: TerminalFileOpenDeps
 ): void {
-  const { runtimeEnvironmentId } = deps
+  const { runtimeEnvironmentId, explicitDestination, floatingWorkspace } = deps
   const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
   let { worktreeId, worktreePath } = deps
   let mappedFilePath = mapTerminalFilePath(
@@ -68,8 +69,8 @@ export function openDetectedFilePath(
   )
   const refuseExplicitNonEditorRoute = (): boolean =>
     refuseOpenInGroupRequest(mappedFilePath, explicitGroupRequest, isCurrentRequest)
-  const explicitBrowser = deps.explicitDestination === 'orca-browser'
-  const explicitEditor = deps.explicitDestination === 'editor'
+  const explicitBrowser = explicitDestination === 'orca-browser'
+  const allowHtmlBrowserRoute = !floatingWorkspace && explicitDestination !== 'editor'
   const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
   const reportBrowserOpenFailure = (): void => {
     if (isCurrentRequest()) {
@@ -102,7 +103,7 @@ export function openDetectedFilePath(
       })
       return
     }
-    if (!openWithSystemDefault) {
+    if (!openWithSystemDefault && !floatingWorkspace) {
       const worktreeRootLink = resolveKnownWorktreeRootPathLink(
         mappedFilePath,
         useAppStore.getState(),
@@ -183,7 +184,7 @@ export function openDetectedFilePath(
       !clientLocal &&
       hostGrant === null &&
       !explicitGroupRequest &&
-      !explicitEditor &&
+      allowHtmlBrowserRoute &&
       isHtmlFilePath(mappedFilePath)
         ? explicitBrowser
           ? 'orca'
@@ -203,6 +204,13 @@ export function openDetectedFilePath(
     }
 
     if (statResult.isDirectory) {
+      if (floatingWorkspace) {
+        deps.onOpenFailure?.({
+          verdict: 'unavailable',
+          error: new Error('Folders cannot be opened as floating documents')
+        })
+        return
+      }
       if (refuseExplicitNonEditorRoute()) {
         return
       }
@@ -233,8 +241,7 @@ export function openDetectedFilePath(
 
     // Route local HTML to Orca browser, including system-browser opens OS could not launch.
     // Why: a read-only grant comes from a host that re-grants only to the printing terminal, so preview reads would fail.
-    // An explicit editor open skips the page route, so an HTML file really opens as source.
-    if (!explicitEditor && isHtmlFilePath(mappedFilePath) && !hostGrant?.readOnly) {
+    if (allowHtmlBrowserRoute && isHtmlFilePath(mappedFilePath) && !hostGrant?.readOnly) {
       if (deps.openInSourceGroup) {
         refuseExplicitNonEditorRoute()
         return
@@ -269,11 +276,7 @@ export function openDetectedFilePath(
       return
     }
 
-    const {
-      worktreeId: targetWorktreeId,
-      executionHostId: targetExecutionHostId,
-      relativePath
-    } = resolveLinkedFileEditorTarget({
+    const target = resolveLinkedFileEditorTarget({
       filePath: mappedFilePath,
       worktreeId,
       worktreePath,
@@ -286,32 +289,32 @@ export function openDetectedFilePath(
 
     if (
       explicitGroupRequest &&
-      !isExplicitEditorScopeKept(linkIntent, targetWorktreeId, targetExecutionHostId, clientLocal)
+      !isExplicitEditorScopeKept(linkIntent, target.worktreeId, target.executionHostId, clientLocal)
     ) {
       // Why: refuse before activating the destination or touching editor state.
       refuseExplicitNonEditorRoute()
       return
     }
 
-    if (targetWorktreeId) {
+    if (target.worktreeId && !floatingWorkspace) {
       // Route by workspace shape and resolved host: folder keys are valid and worktree ids can repeat across hosts.
-      activateAndRevealWorkspace(targetWorktreeId, {
+      activateAndRevealWorkspace(target.worktreeId, {
         providesInitialSurface: true,
-        executionHostId: targetExecutionHostId
+        executionHostId: target.executionHostId
       })
     }
 
     const opened = openLinkedFile(
       {
         filePath: mappedFilePath,
-        relativePath,
-        worktreeId: targetWorktreeId || '',
+        relativePath: target.relativePath,
+        worktreeId: target.worktreeId || '',
         runtimeEnvironmentId: clientLocal ? null : runtimeEnvironmentId,
         // Why: a tab's owner must match its workspace's to be editable; this one is this computer's.
-        ...(clientLocal && targetWorktreeId === worktreeId ? { readOnly: true } : {}),
+        ...(clientLocal && target.worktreeId === worktreeId ? { readOnly: true } : {}),
         ...hostGrant,
         // Retain SSH owner or restored absolute remote paths become indistinguishable from client-local external files.
-        ...(relativePath === filePath &&
+        ...(target.relativePath === filePath &&
         fileContext.target.kind === 'local' &&
         fileContext.connectionId
           ? { externalSshTargetId: fileContext.connectionId }
@@ -320,7 +323,8 @@ export function openDetectedFilePath(
       linkIntent,
       { line, column },
       isCurrentRequest,
-      deps.explicitDestination === 'markdown-preview'
+      explicitDestination === 'markdown-preview',
+      floatingWorkspace ? target.executionHostId : undefined
     )
     if (!opened) {
       refuseExplicitNonEditorRoute()

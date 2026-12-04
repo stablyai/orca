@@ -7,14 +7,13 @@ import type {
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
 import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { workspaceBrowserTabs } from '../tabs/workspace-browser-tabs'
 import { findWorkspace } from '../pages/browser-page-records'
 import { pickNeighbor } from '../../tabs/tab-selection-history'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
-import {
-  getFallbackTabTypeForWorktree,
-  isDesktopActiveTrackedBrowserPage
-} from '../hosts/browser-host-state'
+import { getFallbackTabTypeForWorktree } from '../hosts/browser-host-state'
+import { notifyActiveBrowserTab } from '../tabs/browser-tab-focus-actions'
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
@@ -32,6 +31,7 @@ import {
   type DrawnBrowserTab
 } from '../tabs/browser-tab-close-through-layout-owner'
 
+/** Close browser resources on their owning host and select surviving views in their placement workspace. */
 export function createBrowserCloseActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet
@@ -67,6 +67,11 @@ export function createBrowserCloseActions(
             return current
           }
 
+          owningWorktreeId =
+            Object.values(s.unifiedTabsByWorktree)
+              .flat()
+              .find((tab) => tab.contentType === 'browser' && tab.entityId === tabId)?.worktreeId ??
+            owningWorktreeId
           const closedPages = s.browserPagesByWorkspace[tabId] ?? []
           for (const page of closedPages) {
             discardKagiPrivateInitialNavigation(page.id)
@@ -100,7 +105,11 @@ export function createBrowserCloseActions(
             delete nextRemoteBrowserPageHandlesByPageId[page.id]
           }
 
-          const remainingBrowserTabs = nextBrowserTabsByWorktree[owningWorktreeId] ?? []
+          const remainingBrowserTabs = workspaceBrowserTabs(
+            nextBrowserTabsByWorktree,
+            owningWorktreeId,
+            s.unifiedTabsByWorktree[owningWorktreeId]?.filter((tab) => tab.entityId !== tabId)
+          )
           const nextActiveBrowserTabIdByWorktree = { ...s.activeBrowserTabIdByWorktree }
           if (nextActiveBrowserTabIdByWorktree[owningWorktreeId] === tabId) {
             const neighborId = pickNeighbor(s.tabBarOrderByWorktree[owningWorktreeId] ?? [], tabId)
@@ -239,26 +248,7 @@ export function createBrowserCloseActions(
           const activeWorkspace = activeWorkspaceId
             ? findWorkspace(state.browserTabsByWorktree, activeWorkspaceId)
             : null
-          const activePage = activeWorkspace?.activePageId
-            ? (state.browserPagesByWorkspace[activeWorkspace.id] ?? []).find(
-                (page) => page.id === activeWorkspace.activePageId
-              )
-            : undefined
-          if (
-            activeWorkspace?.activePageId &&
-            isDesktopActiveTrackedBrowserPage(
-              state,
-              activeBrowserWorktreeIdToNotify,
-              activeWorkspace.activePageId,
-              activePage?.browserRuntimeEnvironmentId
-            ) &&
-            typeof window !== 'undefined' &&
-            window.api?.browser
-          ) {
-            window.api.browser
-              .notifyActiveTabChanged({ browserPageId: activeWorkspace.activePageId })
-              .catch(() => {})
-          }
+          notifyActiveBrowserTab(state, activeWorkspace, activeBrowserWorktreeIdToNotify)
         }
       }
       // Switch point: main closes the tab first; today's close then runs over the tab as drawn.

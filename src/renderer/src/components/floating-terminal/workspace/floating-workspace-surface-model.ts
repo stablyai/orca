@@ -22,7 +22,7 @@ const EMPTY_MODEL: FloatingWorkspaceSurfaceModel = { kind: 'empty' }
 type FloatingWorkspaceSurfaceModelEntry = {
   layout: FloatingWorkspaceSurfaceState['layoutByWorktree'][string]
   terminalTabs: FloatingWorkspaceSurfaceState['tabsByWorktree'][string] | undefined
-  browserTabs: FloatingWorkspaceSurfaceState['browserTabsByWorktree'][string] | undefined
+  checkedBrowsers: FloatingWorkspaceSurfaceState['browserTabsByWorktree'] | null
   checkedFiles: FloatingWorkspaceSurfaceState['openFiles'] | null
   groups: FloatingWorkspaceSurfaceState['groupsByWorktree'][string] | undefined
   storedFocusId: FloatingWorkspaceSurfaceState['activeGroupIdByWorktree'][string] | undefined
@@ -45,7 +45,6 @@ export function resolveFloatingWorkspaceSurfaceModel(
     return EMPTY_MODEL
   }
   const terminalTabs = state.tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
-  const browserTabs = state.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
   const groups = state.groupsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
   const storedFocusId = state.activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
   const cached = surfaceModelByUnifiedTabs.get(tabs)
@@ -53,7 +52,7 @@ export function resolveFloatingWorkspaceSurfaceModel(
     cached &&
     cached.layout === layout &&
     cached.terminalTabs === terminalTabs &&
-    cached.browserTabs === browserTabs &&
+    (cached.checkedBrowsers === null || cached.checkedBrowsers === state.browserTabsByWorktree) &&
     (cached.checkedFiles === null || cached.checkedFiles === state.openFiles) &&
     cached.groups === groups &&
     cached.storedFocusId === storedFocusId
@@ -70,7 +69,11 @@ export function resolveFloatingWorkspaceSurfaceModel(
       return terminalIds.has(tab.entityId)
     }
     if (tab.contentType === 'browser') {
-      browserIds ??= new Set((browserTabs ?? []).map((entry) => entry.id))
+      browserIds ??= new Set(
+        Object.values(state.browserTabsByWorktree).flatMap((entries) =>
+          entries.map((entry) => entry.id)
+        )
+      )
       return browserIds.has(tab.entityId)
     }
     if (tab.contentType === 'agent-session' || tab.contentType === 'simulator') {
@@ -96,7 +99,7 @@ export function resolveFloatingWorkspaceSurfaceModel(
   surfaceModelByUnifiedTabs.set(tabs, {
     layout,
     terminalTabs,
-    browserTabs,
+    checkedBrowsers: browserIds === null ? null : state.browserTabsByWorktree,
     // Store openFiles only when a file tab actually inspected it; otherwise browser-only panels never pin openFiles.
     checkedFiles: checkedOpenFiles ? state.openFiles : null,
     groups,
