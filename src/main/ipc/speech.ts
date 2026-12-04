@@ -15,23 +15,8 @@ import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
 import { getSupportedSpeechModels } from '../speech/speech-platform-support'
 import { reconcileUnsupportedSpeechSettings } from '../speech/speech-platform-settings'
-import {
-  clearOpenAiSpeechApiKey,
-  getOpenAiSpeechApiKeyProtection,
-  hasOpenAiSpeechApiKey
-} from '../speech/openai-api-key-store'
-import {
-  saveVerifiedOpenAiCompatibleSpeechProvider,
-  saveVerifiedOpenAiSpeechApiKey
-} from '../speech/openai-api-key-verification'
-import {
-  clearOpenAiCompatibleSpeechProvider,
-  summarizeOpenAiCompatibleSpeechProvider
-} from '../speech/openai-compatible-speech-provider-store'
-import type {
-  DictationContext,
-  OpenAiCompatibleSpeechProvider
-} from '../../shared/speech/speech-types'
+import { registerCloudSpeechCredentialHandlers } from './speech-cloud-credentials'
+import type { DictationContext } from '../../shared/speech/speech-types'
 import type { Store } from '../persistence/loading-store/store'
 import type { DictationCleanupResult } from '../../shared/speech/dictation/dictation-cleanup'
 import { cancelDictationCleanup, cleanUpDictatedText } from '../speech/dictation-cleanup-service'
@@ -82,31 +67,7 @@ export function registerSpeechHandlers(
 
   ipc.handle('speech:getCatalog', () => getSupportedSpeechModels(SPEECH_MODEL_CATALOG))
   ipc.handle('speech:getModelStates', () => getSpeechModelManager(store).getModelStates())
-  ipc.handle('speech:getOpenAiApiKeyStatus', async () => ({
-    configured: await hasOpenAiSpeechApiKey(),
-    protection: await getOpenAiSpeechApiKeyProtection()
-  }))
-  ipc.handle('speech:saveOpenAiApiKey', async (_event, apiKey: string) => {
-    await saveVerifiedOpenAiSpeechApiKey(apiKey)
-    return { configured: true, protection: await getOpenAiSpeechApiKeyProtection() }
-  })
-  ipc.handle('speech:clearOpenAiApiKey', async () => {
-    await clearOpenAiSpeechApiKey()
-    return { configured: false, protection: null }
-  })
-  ipc.handle('speech:getOpenAiCompatibleProvider', async () => {
-    try {
-      return await summarizeOpenAiCompatibleSpeechProvider()
-    } catch {
-      return null
-    }
-  })
-  ipc.handle(
-    'speech:saveOpenAiCompatibleProvider',
-    (_event, input: OpenAiCompatibleSpeechProvider) =>
-      saveVerifiedOpenAiCompatibleSpeechProvider(input)
-  )
-  ipc.handle('speech:clearOpenAiCompatibleProvider', () => clearOpenAiCompatibleSpeechProvider())
+  registerCloudSpeechCredentialHandlers(ipc)
 
   ipc.handle('speech:downloadModel', async (event, modelId: string) => {
     const manager = getSpeechModelManager(store)
