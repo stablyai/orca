@@ -87,13 +87,15 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       this.terminalIdentity.replaceTabs(graph.tabs)
       const lifecycleLeaves = this.reconcileMobileSessionRetirementFences(graph.leaves)
       mobileSessionResyncWorktrees = new Set<string>()
+      const absorbedMobileAliases = new Map<string, string[]>()
       const changedMobileWorktrees = this.syncMobileSessionTabs(
         graph.mobileSessionTabs,
         graph.unchangedMobileSessionWorktrees,
         mobileSessionResyncWorktrees,
         rendererGeneration,
         rendererGraph.mobileSessionTabs,
-        scopedTitleAuthority?.record
+        scopedTitleAuthority?.record,
+        absorbedMobileAliases
       )
       const nextLeaves = new Map<string, RuntimeLeafRecord>()
       const boundStatusWorktrees = new Set<string>()
@@ -270,6 +272,9 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         scopedTitleAuthority.republish(changedMobileWorktrees)
       } else if (previousTitleAuthority) {
         this.republishSessionTitleAuthorityChanges(previousTitleAuthority, changedMobileWorktrees)
+      }
+      if (absorbedMobileAliases.size > 0) {
+        this.emitAbsorbedMobileSessionAliases(absorbedMobileAliases, changedMobileWorktrees)
       }
       for (const worktreeId of changedMobileWorktrees) {
         if (this.mobileSessionTabsByWorktree.has(worktreeId)) {

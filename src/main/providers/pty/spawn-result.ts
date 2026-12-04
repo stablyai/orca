@@ -29,7 +29,6 @@ export type PtySpawnResult = TerminalLaunchResult & {
   shellReadyArmed?: boolean
   /** OS shell PID for subtree memory collection; null when the host cannot publish one during spawn. */
   pid?: number | null
-  rootStartedAtMs?: number
   /** Minimal allowlisted launch ownership returned by daemon reattach. */
   launchAgent?: TuiAgent
   /** The unretired launch main armed before a restart, returned by daemon reattach. */

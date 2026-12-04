@@ -5,10 +5,11 @@ import {
   type RuntimeMobileSessionTabsResult
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   forgetClosedClientSessionTabsByWorktree,
   projectWithoutClosedClientSessionTabs,
+  reopenClosedClientSessionTabByWorktree,
+  reopenClosedClientSessionTabsBatch,
   reopenedClientSessionTabIds,
   unpickedClientSessionTabState
 } from './client-session-tab-closed-selection'
@@ -52,9 +53,9 @@ export class ClientSessionTabSelectionStore {
   // Whether a client follows the list's own selection until it picks: only its holder's own devices.
   private followsList: (clientNavigationId: string, worktreeId: string) => boolean = () => true
 
-  setListFollowerResolver(
+  setListFollowerResolver = (
     followsList: (clientNavigationId: string, worktreeId: string) => boolean
-  ): void {
+  ): void => {
     this.followsList = followsList
   }
 
@@ -108,9 +109,7 @@ export class ClientSessionTabSelectionStore {
     return persisted
   }
 
-  private persistNow(): void {
-    this.persistListener?.(this.serialize())
-  }
+  private persistNow = (): void => this.persistListener?.(this.serialize())
 
   private getStatesByWorktree(
     clientNavigationId: string
@@ -231,23 +230,21 @@ export class ClientSessionTabSelectionStore {
 
   /** The host published this tab again (a chat keeps its id), so no client may keep hiding it. */
   reopenForAllClients(worktreeId: string, tabId: string, list: SessionTabListName = 'host'): void {
-    const sees = this.seesList(worktreeId, list)
-    for (const [clientNavigationId, statesByWorktree] of this.statesByClient) {
-      if (!sees(clientNavigationId)) {
-        continue
-      }
-      for (const [key, state] of statesByWorktree) {
-        if (
-          (key !== worktreeId && !worktreeIdsEqual(key, worktreeId)) ||
-          !state.closedTabIds.has(tabId)
-        ) {
-          continue
-        }
-        const closedTabIds = new Set(state.closedTabIds)
-        closedTabIds.delete(tabId)
-        statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
-      }
-    }
+    reopenClosedClientSessionTabByWorktree(
+      this.statesByClient,
+      worktreeId,
+      tabId,
+      this.seesList(worktreeId, list)
+    )
+  }
+
+  reopenManyForAllClients(
+    tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>,
+    list: SessionTabListName = 'host'
+  ): void {
+    reopenClosedClientSessionTabsBatch(this.statesByClient, tabIdsByWorktree, (key, client) =>
+      this.seesList(key, list)(client)
+    )
   }
 
   forgetTabs(
@@ -255,11 +252,15 @@ export class ClientSessionTabSelectionStore {
     tabIds: readonly string[],
     list: SessionTabListName = 'host'
   ): void {
-    if (tabIds.length === 0) {
-      return
-    }
-    const sees = this.seesList(worktreeId, list)
-    if (forgetClosedClientSessionTabsByWorktree(this.statesByClient, worktreeId, tabIds, sees)) {
+    if (
+      tabIds.length > 0 &&
+      forgetClosedClientSessionTabsByWorktree(
+        this.statesByClient,
+        worktreeId,
+        tabIds,
+        this.seesList(worktreeId, list)
+      )
+    ) {
       this.persistNow()
     }
   }

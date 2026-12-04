@@ -1,5 +1,6 @@
 import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   emptyClientSessionTabSelection,
   type ClientSessionTabSelection,
@@ -127,4 +128,74 @@ export function forgetClosedClientSessionTabsByWorktree(
     persistedSelectionChanged ||= state.shouldPersist && closed.selectionChanged
   }
   return persistedSelectionChanged
+}
+
+/** Unhides `tabId` across matching clients of a workspace's list when the host republishes it. */
+export function reopenClosedClientSessionTabByWorktree(
+  statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
+  worktreeId: string,
+  tabId: string,
+  sees: (clientNavigationId: string) => boolean
+): void {
+  for (const [clientNavigationId, statesByWorktree] of statesByClient) {
+    if (!sees(clientNavigationId)) {
+      continue
+    }
+    for (const [key, state] of statesByWorktree) {
+      if (
+        state.closedTabIds.size === 0 ||
+        !state.closedTabIds.has(tabId) ||
+        (key !== worktreeId && !worktreeIdsEqual(key, worktreeId))
+      ) {
+        continue
+      }
+      const closedTabIds = new Set(state.closedTabIds)
+      closedTabIds.delete(tabId)
+      statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
+    }
+  }
+}
+
+/** Batch variant for startup/crash recovery: indexes recovered worktrees once and skips empty hidden sets. */
+export function reopenClosedClientSessionTabsBatch(
+  statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
+  tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>,
+  sees: (worktreeId: string, clientNavigationId: string) => boolean
+): void {
+  if (tabIdsByWorktree.size === 0 || statesByClient.size === 0) {
+    return
+  }
+  const byIdentity = new Map<string, Set<string>>()
+  for (const [worktreeId, tabIds] of tabIdsByWorktree) {
+    const identity = worktreeIdentityKey(worktreeId)
+    let merged = byIdentity.get(identity)
+    if (!merged) {
+      merged = new Set()
+      byIdentity.set(identity, merged)
+    }
+    for (const tabId of tabIds) {
+      merged.add(tabId)
+    }
+  }
+  for (const [clientNavigationId, statesByWorktree] of statesByClient) {
+    for (const [key, state] of statesByWorktree) {
+      if (state.closedTabIds.size === 0 || !sees(key, clientNavigationId)) {
+        continue
+      }
+      const tabIds = byIdentity.get(worktreeIdentityKey(key))
+      if (!tabIds) {
+        continue
+      }
+      let closedTabIds: Set<string> | null = null
+      for (const tabId of tabIds) {
+        if (state.closedTabIds.has(tabId)) {
+          closedTabIds ??= new Set(state.closedTabIds)
+          closedTabIds.delete(tabId)
+        }
+      }
+      if (closedTabIds) {
+        statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
+      }
+    }
+  }
 }

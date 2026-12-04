@@ -24,7 +24,6 @@ import {
   MobileSessionSyncTracker
 } from './mobile-session-sync-tracker'
 import type { OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs as MergePreservedHeadlessMobileSessionTabsMethods } from './mobile-session-preservation'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as StoredMobileSnapshotHasStalePreservedTabMethods } from './mobile-session-publication-preservation'
 import { OrcaRuntimeWithWriteOrchestrationPointerPty } from '../../orchestration/terminal-authority/write-orchestration-pointer-pty'
 import type {
   RuntimeMobileSessionTabsPublication,
@@ -82,12 +81,8 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
   }
 
   protected abstract buildPreservedHeadlessMobileSessionSnapshot(
-    ...args: Parameters<
-      MergePreservedHeadlessMobileSessionTabsMethods['buildPreservedHeadlessMobileSessionSnapshot']
-    >
-  ): ReturnType<
-    MergePreservedHeadlessMobileSessionTabsMethods['buildPreservedHeadlessMobileSessionSnapshot']
-  >
+    existing: RuntimeMobileSessionTabsSnapshot
+  ): RuntimeMobileSessionTabsSnapshot | null
 
   protected abstract mergePreservedHeadlessMobileSessionTabs(
     ...args: Parameters<
@@ -106,12 +101,9 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
   >
 
   protected abstract storedMobileSnapshotHasStalePreservedTab(
-    ...args: Parameters<
-      StoredMobileSnapshotHasStalePreservedTabMethods['storedMobileSnapshotHasStalePreservedTab']
-    >
-  ): ReturnType<
-    StoredMobileSnapshotHasStalePreservedTabMethods['storedMobileSnapshotHasStalePreservedTab']
-  >
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    rendererTabIdentityKeys: ReadonlySet<string>
+  ): boolean
 
   // Returns the worktrees whose stored snapshot object changed during this
   // sync, so the caller can fan out only actually-changed worktrees.
@@ -121,7 +113,8 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     resyncWorktreeIds = new Set<string>(),
     rendererGeneration?: string | null,
     publishedSnapshots?: RuntimeMobileSessionTabsPublication[],
-    onTitleAuthorityMutated?: (worktreeId: string) => void
+    onTitleAuthorityMutated?: (worktreeId: string) => void,
+    absorbedAliases?: Map<string, string[]>
   ): Set<string> {
     const changedWorktreeIds = new Set<string>()
     if (snapshots === undefined) {
@@ -132,13 +125,15 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       onTitleAuthorityMutated?.(worktreeId)
       this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
     }
-    const retireWorktree = (worktreeId: string): void => {
+    const retireWorktree = (worktreeId: string, notify = true): void => {
       onTitleAuthorityMutated?.(worktreeId)
       this.mobileSessionTabsByWorktree.delete(worktreeId)
       this.mobileSessionTabsAgentStatusHeartbeat.removeWorktree(worktreeId)
       deleteAccepted(worktreeId)
       this.cancelScheduledMobileSessionTabsChanged(worktreeId)
-      this.notifyMobileSessionTabsRemoved(worktreeId)
+      if (notify) {
+        this.notifyMobileSessionTabsRemoved(worktreeId)
+      }
     }
     const { acceptedSnapshots, blockedRecreatedWorktreeIds } = filterAcceptedMobileSessionSnapshots(
       {
@@ -254,7 +249,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
         tryGetHostId: (id) => this.workspaceSessions.tryGetHostId(id)
       })
       for (const aliasId of absorbed.absorbedWorktreeIds) {
-        retireWorktree(aliasId)
+        retireWorktree(aliasId, false)
       }
       const nextSnapshot = this.mergePreservedHeadlessMobileSessionTabs(
         fencedSnapshot,
@@ -271,6 +266,9 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
           ? nextSnapshot
           : { ...nextSnapshot, snapshotVersion: storedVersion }
       )
+      if (absorbed.absorbedWorktreeIds.length > 0) {
+        absorbedAliases?.set(snapshot.worktree, absorbed.absorbedWorktreeIds)
+      }
       if (!existing) {
         tracker.noteInserted()
       }

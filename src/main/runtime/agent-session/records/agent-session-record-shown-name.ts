@@ -3,10 +3,12 @@ import {
   agentSessionShownName
 } from '../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
+import { namesSameLocalWorktreePath } from '../../../../shared/worktree/id'
 
 type NamedRecord = Pick<
   AgentSessionRecord,
@@ -38,7 +40,11 @@ export function agentSessionRecordShownNameIn(
   const listed = isPersonWorkspaceKey(workspaceId)
     ? homeOfPersonWorkspace(workspaceId)
     : workspaceId
-  return store && record?.location.workspaceId === listed
+  return store &&
+    record &&
+    (record.location.workspaceId === listed ||
+      (record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+        namesSameLocalWorktreePath(record.location.workspaceId, listed, process.platform)))
     ? agentSessionRecordShownName(store, record)
     : null
 }

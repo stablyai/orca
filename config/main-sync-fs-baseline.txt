@@ -189,7 +189,7 @@
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 1 src/main/daemon/launch/daemon-endpoint-adoption.ts
 1 src/main/daemon/launch/daemon-generation-liveness.ts
-2 src/main/daemon/launch/daemon-launch-paths.ts
+1 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-legacy-process-liveness.ts
 2 src/main/daemon/launch/daemon-protocol-cleanup.ts
 11 src/main/daemon/launch/daemon-spawner.ts
@@ -202,7 +202,6 @@
 2 src/main/daemon/process-scopes/terminal-scopes.ts
 1 src/main/daemon/providers/adapter/daemon-pty-daemon-recovery.ts
 1 src/main/daemon/providers/adapter/daemon-pty-session-inventory.ts
-1 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
 2 src/main/daemon/pty-subprocess/spawn-preflight.ts
 1 src/main/daemon/shell-readiness/shell-ready.ts
 1 src/main/daemon/transport/client/daemon-client-token.ts

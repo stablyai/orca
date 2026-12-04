@@ -26,6 +26,8 @@ export type AgentSessionPendingProviderSwitch = {
   permissionMode?: string
   fromProvider: StructuredAgentId
   requestedAt: number
+  /** The claimed queued send this switch belongs to; dropped once that send is no longer owed. */
+  forSubmission?: string
 }
 
 export type AgentSessionJournalPosition = {
@@ -124,7 +126,11 @@ export function isAgentSessionPendingProviderSwitch(
     (pending.permissionMode === undefined ||
       (typeof pending.permissionMode === 'string' &&
         pending.permissionMode.length > 0 &&
-        pending.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE))
+        pending.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE)) &&
+    (pending.forSubmission === undefined ||
+      (typeof pending.forSubmission === 'string' &&
+        pending.forSubmission.length > 0 &&
+        pending.forSubmission.length <= MAX_DIVIDER_ID_LENGTH))
   )
 }
 
