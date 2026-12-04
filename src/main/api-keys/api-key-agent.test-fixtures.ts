@@ -46,6 +46,8 @@ export function setup(
   entries: () => ApiKeyEntry[] = () => ENTRIES
 ) {
   const audit: ApiKeyAuditRecord[] = []
+  // False once the test breaks the record: a line then never reaches it.
+  let writable = true
   const remembered: string[] = []
   const decide = vi.fn(async () => decision)
   const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('ok', { status: 200 }))
@@ -70,14 +72,24 @@ export function setup(
         return { ok: true, count: today + 1 }
       }
     },
-    audit: { append: async (record) => void audit.push(record) },
+    audit: {
+      append: async (record) => {
+        if (writable) {
+          audit.push(record)
+        }
+        return writable
+      }
+    },
     decide,
     fetch,
     now: () => 42,
     allowLoopbackHttp: false,
     rememberSecret: (value) => void remembered.push(value)
   }
-  return { deps, audit, decide, fetch, remembered, touched, counted }
+  const breakAudit = (): void => {
+    writable = false
+  }
+  return { deps, audit, breakAudit, decide, fetch, remembered, touched, counted }
 }
 
 export const terminalAgent: ApiKeyAgentCaller = {
