@@ -22,7 +22,11 @@ import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install
 import { isRemoteInstallComplete } from '../../managed-server/install/remote-versioned-install'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { resolveOrcadReleaseTarget, type OrcadReleaseTarget } from './orcad-release-source'
+import {
+  resolveOrcadReleaseTarget,
+  stagedOrcadReleaseStands,
+  type OrcadReleaseTarget
+} from './orcad-release-source'
 import {
   defaultOrcadAppVersion,
   probeOrcadRemoteStoreWritable,
@@ -84,7 +88,8 @@ export async function createOrcadRemoteUpdaterController(
       ))
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
   let checkedRelease: OrcadReleaseTarget | null = null
-  let stagedCandidate: StagedOrcadCandidate | null = null
+  /** With the release it was downloaded and verified from. */
+  let stagedCandidate: (StagedOrcadCandidate & { release: OrcadReleaseTarget }) | null = null
   let operation: Operation | null = null
   let intentAccepted = false
 
@@ -144,12 +149,18 @@ export async function createOrcadRemoteUpdaterController(
         status = { state: 'not-available', userInitiated: true }
         return
       }
-      checkedRelease = resolved.release
-      if (stagedCandidate && stagedCandidate.appVersion !== resolved.release.version) {
+      // A copy: the resolver's object is not ours to trust later.
+      checkedRelease = { ...resolved.release }
+      const stands = await stagedOrcadReleaseStands(stagedCandidate, checkedRelease, isSlotComplete)
+      if (stagedCandidate && !stands && !signal.aborted) {
         stagedCandidate = null
         await collectSuperseded([])
       }
-      status = { state: 'available', version: resolved.release.version, changelog: null }
+      // A stop during the slot probe or the collection publishes no answer.
+      signal.throwIfAborted()
+      status = stagedCandidate
+        ? { state: 'downloaded', version: stagedCandidate.appVersion }
+        : { state: 'available', version: checkedRelease.version, changelog: null }
     } catch (error) {
       status = {
         state: 'error',
@@ -177,7 +188,7 @@ export async function createOrcadRemoteUpdaterController(
         }
       })
       signal.throwIfAborted()
-      stagedCandidate = staged
+      stagedCandidate = { ...staged, release }
       await collectSuperseded([staged.remoteDir])
       status = { state: 'downloaded', version: staged.appVersion }
     } catch (error) {

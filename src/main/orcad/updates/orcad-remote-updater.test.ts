@@ -334,6 +334,150 @@ describe('version pins', () => {
   })
 })
 
+describe('checking again after a download', () => {
+  const release = (version: string, expectedSha256: string) => ({
+    tag: `v${version}`,
+    version,
+    assetName: 'orca-server-linux-x64.tar.gz',
+    tarballUrl: `https://example.invalid/v${version}/orca-server-linux-x64.tar.gz`,
+    expectedSha256
+  })
+  const serverOffering = async (first: ReturnType<typeof release>) => {
+    const published = { release: first, probeSlot: async (): Promise<boolean> => true }
+    const server = await makeServer({
+      resolveRelease: async () => ({ available: true, release: published.release }),
+      isSlotComplete: () => published.probeSlot()
+    })
+    await server.download()
+    return { ...server, published }
+  }
+  type Published = Awaited<ReturnType<typeof serverOffering>>['published']
+
+  it('keeps the downloaded build when the same release is found again, and installs it', async () => {
+    const server = await serverOffering(release('1.4.301', 'a'.repeat(64)))
+
+    server.updater.check('runtime')
+    await vi.waitFor(() => expect(server.state()).not.toBe('checking'))
+
+    expect(server.updater.getSnapshot('runtime').status).toEqual({
+      state: 'downloaded',
+      version: '1.4.301'
+    })
+    await expect(server.updater.install('runtime')).resolves.toMatchObject({
+      accepted: true,
+      targetVersion: '1.4.301'
+    })
+  })
+
+  it('publishes no answer for a check the host stopped during its slot probe', async () => {
+    const server = await serverOffering(release('1.4.301', 'a'.repeat(64)))
+    const probe = Promise.withResolvers<boolean>()
+    const probing = Promise.withResolvers<void>()
+    server.published.probeSlot = () => {
+      probing.resolve()
+      return probe.promise
+    }
+
+    server.updater.check('runtime')
+    await probing.promise
+    const closed = server.updater.close()
+    probe.resolve(false)
+    await closed
+
+    expect(server.updater.getSnapshot('runtime').status).toMatchObject({
+      state: 'error',
+      message: expect.stringMatching(/stopping/)
+    })
+  })
+
+  it('publishes no answer for a check the host stopped while it collected a superseded build', async () => {
+    const collecting = Promise.withResolvers<void>()
+    const collected = Promise.withResolvers<{ state: 'collected' }>()
+    const published = { release: release('1.4.301', 'a'.repeat(64)) }
+    const server = await makeServer({
+      resolveRelease: async () => ({ available: true, release: published.release }),
+      gcUnpinnedSlots: ({ keepSlotDirs }) => {
+        if (keepSlotDirs?.length) {
+          return Promise.resolve({ state: 'collected' })
+        }
+        collecting.resolve()
+        return collected.promise
+      }
+    })
+    await server.download()
+    published.release = release('1.4.301', 'b'.repeat(64))
+
+    server.updater.check('runtime')
+    await collecting.promise
+    const closed = server.updater.close()
+    collected.resolve({ state: 'collected' })
+    await closed
+
+    expect(server.updater.getSnapshot('runtime').status).toMatchObject({
+      state: 'error',
+      message: expect.stringMatching(/stopping/)
+    })
+  })
+
+  it('offers and downloads the version it resolved, whatever the resolver does to that object later', async () => {
+    const published = { release: release('1.4.301', 'a'.repeat(64)), probeSlot: async () => true }
+    const probe = Promise.withResolvers<boolean>()
+    const probing = Promise.withResolvers<void>()
+    const server = await makeServer({
+      resolveRelease: async () => ({ available: true, release: published.release }),
+      isSlotComplete: () => published.probeSlot()
+    })
+    await server.download()
+    published.probeSlot = () => {
+      probing.resolve()
+      return probe.promise
+    }
+
+    server.updater.check('runtime')
+    await probing.promise
+    published.release.version = '1.4.302'
+    probe.resolve(false)
+    await vi.waitFor(() => expect(server.state()).toBe('available'))
+
+    expect(server.updater.getSnapshot('runtime').status).toMatchObject({ version: '1.4.301' })
+  })
+
+  it.each<[string, (published: Published) => void]>([
+    [
+      'the same version republished with other bytes',
+      (published) => (published.release = release('1.4.301', 'b'.repeat(64)))
+    ],
+    [
+      'another version that lists the same checksum',
+      (published) => (published.release = release('1.4.302', 'a'.repeat(64)))
+    ],
+    [
+      'a checksum changed on the release object the resolver handed out before',
+      (published) => (published.release.expectedSha256 = 'b'.repeat(64))
+    ],
+    [
+      'the same release once its slot is gone',
+      (published) => (published.probeSlot = async () => false)
+    ],
+    [
+      'the same release when its slot cannot be probed',
+      (published) => (published.probeSlot = () => Promise.reject(new Error('probe failed')))
+    ]
+  ])('discards the downloaded build for %s', async (_name, change) => {
+    const server = await serverOffering(release('1.4.301', 'a'.repeat(64)))
+    change(server.published)
+
+    server.updater.check('runtime')
+    await vi.waitFor(() => expect(server.state()).not.toBe('checking'))
+
+    expect(server.updater.getSnapshot('runtime').status).toMatchObject({
+      state: 'available',
+      version: server.published.release.version
+    })
+    await expect(server.updater.install('runtime')).rejects.toThrow('remote_update_not_downloaded')
+  })
+})
+
 describe('operation ownership', () => {
   it('accepts one of two installs sent together and writes one intent', async () => {
     let writes = 0

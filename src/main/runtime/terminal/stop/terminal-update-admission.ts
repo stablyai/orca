@@ -112,11 +112,17 @@ export class TerminalUpdateAdmission {
       return { release, attachOnly: false }
     }
     // An unanswered daemon never vouches a session alive, so that reattach is refused too.
-    const vouched = reattachSessionId
-      ? this.closeLeases > 0
-        ? (await this.liveSessionIdsAskedFromNow())?.has(reattachSessionId)
-        : (await this.listLiveSessionIds().catch(() => null))?.includes(reattachSessionId)
-      : false
+    let vouched: boolean | undefined
+    if (reattachSessionId && this.closeLeases > 0) {
+      const shared = await this.liveSessionIdsAskedFromNow()
+      if (!this.isClosed()) {
+        // The install let go while this waited: nothing is closed for it to be measured against.
+        return { release, attachOnly: false }
+      }
+      vouched = shared?.has(reattachSessionId)
+    } else if (reattachSessionId) {
+      vouched = (await this.listLiveSessionIds().catch(() => null))?.includes(reattachSessionId)
+    }
     if (!vouched) {
       release()
       throw new TerminalUpdateAdmissionClosedError()
@@ -149,7 +155,8 @@ export class TerminalUpdateAdmission {
     }
     this.inventoryQueued ??= this.inventoryInFlight.then(() => {
       this.inventoryQueued = null
-      return ask()
+      // A lease released meanwhile leaves nobody to answer: no further inventory starts for it.
+      return this.closeLeases > 0 ? ask() : null
     })
     return this.inventoryQueued
   }

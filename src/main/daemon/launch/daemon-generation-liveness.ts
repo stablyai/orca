@@ -133,7 +133,7 @@ export type LiveDaemonGeneration = { protocolVersion: number; entryPath: string 
 /** Live generations with the bundle each was launched from; null when any one is neither identified nor proven dead. */
 export async function listLiveDaemonGenerations(
   runtimeDir: string,
-  /** Checked before each read and probe: a cancelled caller starts no further one. */
+  /** Checked before each directory read and each generation: a cancelled caller starts no further one. */
   signal?: AbortSignal
 ): Promise<LiveDaemonGeneration[] | null> {
   const protocols = await discoverDaemonProtocols(runtimeDir, [], signal)
@@ -144,7 +144,6 @@ export async function listLiveDaemonGenerations(
   for (const protocolVersion of protocols) {
     signal?.throwIfAborted()
     const endpoint = await probeDaemonEndpoint(getDaemonSocketPath(runtimeDir, protocolVersion))
-    signal?.throwIfAborted()
     const { status, record } = await inspectDaemonGeneration(runtimeDir, protocolVersion)
     if (status === 'live' && record) {
       live.push({ protocolVersion, entryPath: record.entryPath })
