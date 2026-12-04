@@ -1,0 +1,247 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { OrchestrationDb } from '../../db/orchestration-db'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { createRuntimeRestoredMailRedrive } from './restored-mail-redrive'
+import { OrchestrationMailboxNotificationCoordinator } from './mailbox-notification-coordinator'
+import { OrchestrationStructuredMailboxPointerDelivery } from '../structured-pointer/structured-mailbox-pointer-delivery'
+import { createStructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host'
+import type { OrchestrationMailboxOwner } from '../routing/mailbox-owner'
+import type { OrchestrationMailboxPointerDelivery } from '../terminal-pointer/mailbox-pointer-delivery'
+import { OrcaRuntimeWithGetPtyRecordForPaneKey } from '../routing/terminal-pane-mail-routing'
+import { STRUCTURED_MAIL_COALESCE_MS } from '../structured-mail/structured-mail-coalesce'
+import { mintAgentSessionOperationId } from '../structured-pointer/structured-pointer-operation-id'
+
+const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000099')
+const MAILBOX = `orca_session_id:${SESSION}`
+
+type HostState = {
+  /** Mirrors structured-agent-session-conversation-reads.ts: startFlights.has(id) || child != null */
+  startFlight: boolean
+  childPhase: 'starting' | 'ready' | null
+  lease: {
+    ownerProcess: number | null
+    claimStatus: 'live' | 'released' | 'stale'
+    unreconciled: boolean
+    handoffStage: string | null
+  } | null
+}
+
+function makeRig(state: HostState) {
+  const db = new OrchestrationDb(':memory:')
+  const admittedOperations: string[] = []
+
+  const agentStarting = () => state.startFlight || state.childPhase === 'starting'
+  const agentRunning = () => state.startFlight || state.childPhase !== null
+
+  const fakeHost = {
+    agentRunning: (id: string) => (id === SESSION ? agentRunning() : false),
+    reads: {
+      agentStarting: (id: string) => (id === SESSION ? agentStarting() : false)
+    },
+    deps: {
+      store: {
+        getRecord: (id: string) =>
+          id === SESSION
+            ? {
+                sessionId: SESSION,
+                provider: 'codex',
+                lease: state.lease ?? {
+                  ownerProcess: null,
+                  claimStatus: 'released',
+                  unreconciled: false,
+                  handoffStage: null
+                }
+              }
+            : undefined,
+        getConversation: (id: string) => (id === SESSION ? { currentFence: 1 } : undefined)
+      }
+    },
+    observeConversationPublications: () => () => {},
+    currentWorkAtRest: async () => ({
+      activeTurnId: () => null,
+      hasActionablePrompt: () => false
+    }),
+    mailObservation: async () => ({
+      epoch: 'epoch-1',
+      state: { kind: 'absent' as const },
+      body: null,
+      withdrawal: 'unknown' as const
+    }),
+    sendAnswer: async () => ({ kind: 'absent' as const }),
+    wakeQueuedMessages: () => {},
+    send: async (
+      _caller: unknown,
+      params: { envelope: { clientOperationId: string }; beforeRun?: () => void | Promise<void> }
+    ) => {
+      await params.beforeRun?.()
+      admittedOperations.push(params.envelope.clientOperationId)
+      return {
+        ok: true as const,
+        value: {
+          clientMessageId: params.envelope.clientOperationId,
+          submission: { dispatchState: 'accepted' as const }
+        }
+      }
+    },
+    waitForSendSettlement: async () => undefined
+  }
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test boundary for StructuredAgentSessionHost.
+  setStructuredAgentSessionHost(fakeHost as unknown as StructuredAgentSessionHost)
+
+  const structuredPointerDelivery = new OrchestrationStructuredMailboxPointerDelivery({
+    getDb: () => db,
+    getMessageWaiters: () => undefined,
+    resolveStructuredTarget: (handle) =>
+      handle === MAILBOX ? { sessionId: SESSION, dispatchId: null } : null,
+    mailboxEnded: () => false,
+    unresolvedCustody: () => 'elsewhere',
+    getCliCommand: () => 'orca',
+    senderSnapshot: () => ({ name: 'coordinator', agent: null }),
+    host: createStructuredMailboxPointerHost()
+  })
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal lane is unused in structured mailbox tests.
+  const mailboxOwner = {} as unknown as OrchestrationMailboxOwner
+  const pty = { deliverForHandle: () => {}, deliver: () => {}, retirePty: () => {} }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PTY pointer delivery is unused in structured mailbox tests.
+  const pointerDelivery = pty as unknown as OrchestrationMailboxPointerDelivery<never>
+
+  const coordinator = new OrchestrationMailboxNotificationCoordinator({
+    mailboxOwner,
+    pointerDelivery,
+    structuredPointerDelivery,
+    getDb: () => db,
+    getTerminalForHandle: () => null,
+    getPaneKeyForHandle: () => undefined,
+    getMessageWaiters: () => undefined,
+    hasTerminalHandle: () => false,
+    deliverForHandle: (handle, reservedTypes) =>
+      coordinator.deliverForHandle(handle, reservedTypes),
+    notifyMessageArrived: () => {},
+    resolveMessageWaiters: () => {}
+  })
+
+  const redrive = createRuntimeRestoredMailRedrive({
+    hasDb: () => true,
+    closedForQuit: () => false,
+    resolveTarget: (handle) => (handle === MAILBOX ? { sessionId: SESSION } : null),
+    deliver: (handle) => coordinator.deliverRestoredForHandle(handle),
+    now: () => Date.now()
+  })
+
+  return {
+    db,
+    structuredPointerDelivery,
+    coordinator,
+    redrive,
+    admittedOperations
+  }
+}
+
+function putMail(db: OrchestrationDb, type: 'status' | 'worker_done') {
+  return db.insertMessage({
+    from: 'orca_session_id:sender',
+    to: MAILBOX,
+    subject: 'worker mail',
+    body: 'worker mail',
+    type
+  })
+}
+
+describe('structured mail after restart', () => {
+  let rig: ReturnType<typeof makeRig>
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  })
+
+  afterEach(() => {
+    rig?.redrive.stop()
+    rig?.db.close()
+    setStructuredAgentSessionHost(null)
+    vi.useRealTimers()
+  })
+
+  it('keeps a saved card unread when resending would start a stopped agent', async () => {
+    rig = makeRig({ startFlight: false, childPhase: null, lease: null })
+    const message = putMail(rig.db, 'worker_done')
+    const mintedAt = Date.now()
+    rig.db.reserveStructuredMailSend(
+      {
+        mailbox_handle: MAILBOX,
+        message_id: message.id,
+        session_id: SESSION,
+        operation_id: mintAgentSessionOperationId(mintedAt),
+        minted_at_ms: mintedAt
+      },
+      undefined,
+      false
+    )
+
+    await rig.coordinator.deliverRestoredForHandle(MAILBOX)
+
+    expect(rig.admittedOperations).toEqual([])
+    expect(rig.db.getMessageById(message.id)?.read).toBe(0)
+  })
+
+  it('sends fresh FYIs within their coalescing window when recovery was also offering FYIs', async () => {
+    const state: HostState = { startFlight: false, childPhase: 'ready', lease: null }
+    rig = makeRig(state)
+    putMail(rig.db, 'status')
+    await rig.coordinator.deliverRestoredForHandle(MAILBOX)
+
+    const fresh = putMail(rig.db, 'status')
+    rig.coordinator.deliverForHandle(MAILBOX)
+    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
+    state.childPhase = null
+    await vi.advanceTimersByTimeAsync(STRUCTURED_MAIL_COALESCE_MS)
+    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
+
+    expect(rig.db.getMessageById(fresh.id)?.delivered_at).toBeTruthy()
+  })
+
+  it('keeps unread mail parked on the older idle status retry when the agent is stopped', async () => {
+    rig = makeRig({ startFlight: false, childPhase: null, lease: null })
+    const message = putMail(rig.db, 'worker_done')
+    // Exercise the real idle-edge mailbox discovery, with the same delivery dependencies as the runtime.
+    const runtime: Pick<OrcaRuntimeWithGetPtyRecordForPaneKey, 'redriveStructuredSessionMail'> =
+      Object.assign(Object.create(OrcaRuntimeWithGetPtyRecordForPaneKey.prototype), {
+        orchestrationMailboxNotifications: rig.coordinator,
+        notifyStructuredSessionJournalActivity: (sessionId: string) =>
+          rig.structuredPointerDelivery.onJournalActivity(sessionId),
+        deliverPendingMessagesForHandle: (handle: string) => rig.coordinator.deliverForHandle(handle),
+        getExistingOrchestrationDb: () => rig.db
+      })
+    await rig.coordinator.deliverRestoredForHandle(MAILBOX)
+    runtime.redriveStructuredSessionMail(SESSION)
+    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
+
+    expect(rig.admittedOperations).toEqual([])
+    expect(rig.db.getMessageById(message.id)?.read).toBe(0)
+  })
+
+  it('offers unread mail after a retained agent reconnects to the new host', async () => {
+    const state: HostState = {
+      startFlight: false,
+      childPhase: null,
+      lease: { ownerProcess: 1, claimStatus: 'live', unreconciled: false, handoffStage: null }
+    }
+    rig = makeRig(state)
+    const message = putMail(rig.db, 'worker_done')
+    rig.redrive.start([MAILBOX])
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(rig.admittedOperations).toEqual([])
+    expect(rig.db.getMessageById(message.id)?.read).toBe(0)
+
+    state.childPhase = 'ready'
+    await vi.advanceTimersByTimeAsync(10_000)
+    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
+
+    expect(rig.admittedOperations).toHaveLength(1)
+  })
+})
+
