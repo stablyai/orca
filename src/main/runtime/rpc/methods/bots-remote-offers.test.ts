@@ -330,11 +330,30 @@ describe('paired bot offer acceptance', () => {
     expect(sendToChat).toHaveBeenCalledTimes(2)
   })
 
-  it('durably abandons before any submit and issues a fresh reservation for a later try', async () => {
+  it('publishes the durable reservation and lets a client recover a lost reserve reply and retry', async ({
+    onTestFinished
+  }) => {
     const { source, destination, reserve } = await pairedHosts()
-    const reservation = await reserve()
+    const markers: (string | undefined)[] = []
+    const stop = source.runtime.onClientEvent((event) => {
+      if (event.type === 'botsChanged' && event.botIds?.includes(offer.botId)) {
+        const saved = readPersistedState(join(dirname(source.home), 'orca-data.json'))
+        const proposer = saved.bots?.find(({ id }) => id === offer.botId)
+        markers.push(
+          proposer?.acceptedOffers?.find(({ offerId }) => offerId === offer.offerId)?.botId
+        )
+      }
+    })
+    onTestFinished(stop)
+    await reserve() // The first reply never reaches the client.
+    await vi.waitFor(() => expect(markers[0]).toBeDefined())
+    const { reservation } = z
+      .object({ reservation: BotRemoteOfferReservation })
+      .parse(await source.call('bots.offer.reservation', offer))
+    expect(markers).toEqual([reservation.attemptId])
     const abandoned = await destination.call('bots.offer.abandon', reservation)
     expect(await source.call('bots.offer.settle', abandoned)).toBeNull()
+    await vi.waitFor(() => expect(markers).toEqual([reservation.attemptId, undefined]))
     const next = await reserve()
     expect(next.attemptId).not.toBe(reservation.attemptId)
     await expect(source.call('bots.offer.settle', abandoned)).rejects.toThrow('current reservation')

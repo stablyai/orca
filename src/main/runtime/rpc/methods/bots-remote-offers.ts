@@ -50,12 +50,15 @@ export const BOT_REMOTE_OFFER_METHODS = [
       if (host === destinationInstallationId) {
         throw new InvalidArgumentError('Use bots.create to accept this offer on its own computer.')
       }
-      const { bots } = context.runtime
+      const { runtime } = context
+      const { bots } = runtime
       bots.assertEnabled()
       const digest = botOfferCreateDigest(create)
-      return bots.offers.journal((store) =>
+      const state = await bots.offers.journal((store) =>
         reserveBotOffer(store, offer, host, destinationInstallationId, digest)
       )
+      runtime.notifyBotsChanged({ botIds: [offer.botId], kinds: ['bot'] })
+      return state
     }
   }),
   defineMethod({
@@ -74,7 +77,10 @@ export const BOT_REMOTE_OFFER_METHODS = [
     handler: async (receipt, context) => {
       await offerHost(context, receipt.reservation.sourceInstallationId)
       // The authenticated owner relays this receipt over their own connections to both hosts.
-      return context.runtime.bots.offers.journal((store) => settleBotOffer(store, receipt))
+      const { runtime } = context
+      const state = await runtime.bots.offers.journal((store) => settleBotOffer(store, receipt))
+      runtime.notifyBotsChanged({ botIds: [receipt.reservation.offer.botId], kinds: ['bot'] })
+      return state
     }
   }),
   defineMethod({
