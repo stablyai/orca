@@ -59,7 +59,7 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
     await relinkBotSkills(bot, context.runtime.listRepos())
   }
   if (params.updates.agent !== undefined) {
-    void linkBotOwnSkills(botHomeFolder(bot)).catch(() => {})
+    void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})
   }
   if (params.updates.paused === true) {
     await dropUnreadBotRequests(context.runtime, bot.id, 'paused')

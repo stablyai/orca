@@ -1,0 +1,84 @@
+{
+  "id": "mistral-vibe",
+  "engineVersion": 1,
+  "profile": { "screenSource": "trusted" },
+  "anchors": [],
+  "rules": [
+    {
+      "id": "composer_ready",
+      "why": "Vibe 3.x on Windows sends no OSC 7501 (mistralai/mistral-vibe#1677) and Orca does not classify its `>> Vibe` working title. Its empty composer (lone `>` between rules, over the `ctx` gauge footer) stays painted mid-turn, so the six rows above it decide: a turn paints its snake spinner, a `◷ Waiting…` line, an elapsed `(12s` and `Esc/Ctrl+C to interrupt` (or the narrator's `to stop`) there, and a failed start or crashed app server leaves its error there. The banner cat's braille rows never read as a spinner. The painted caret blinks, so quiet is not required.",
+      "priority": 500,
+      "when": {
+        "region": "screen",
+        "rows": [
+          {
+            "none": [
+              { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
+              { "regex": "^◷ \\S[^…]*…" },
+              { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
+              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "^failed to initialize:", "ignoreCase": true },
+              { "regex": "app server closed unexpectedly", "ignoreCase": true }
+            ]
+          },
+          {
+            "none": [
+              { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
+              { "regex": "^◷ \\S[^…]*…" },
+              { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
+              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "^failed to initialize:", "ignoreCase": true },
+              { "regex": "app server closed unexpectedly", "ignoreCase": true }
+            ]
+          },
+          {
+            "none": [
+              { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
+              { "regex": "^◷ \\S[^…]*…" },
+              { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
+              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "^failed to initialize:", "ignoreCase": true },
+              { "regex": "app server closed unexpectedly", "ignoreCase": true }
+            ]
+          },
+          {
+            "none": [
+              { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
+              { "regex": "^◷ \\S[^…]*…" },
+              { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
+              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "^failed to initialize:", "ignoreCase": true },
+              { "regex": "app server closed unexpectedly", "ignoreCase": true }
+            ]
+          },
+          {
+            "none": [
+              { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
+              { "regex": "^◷ \\S[^…]*…" },
+              { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
+              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "^failed to initialize:", "ignoreCase": true },
+              { "regex": "app server closed unexpectedly", "ignoreCase": true }
+            ]
+          },
+          {
+            "none": [
+              { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
+              { "regex": "^◷ \\S[^…]*…" },
+              { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
+              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "^failed to initialize:", "ignoreCase": true },
+              { "regex": "app server closed unexpectedly", "ignoreCase": true }
+            ]
+          },
+          { "regex": "^─+ " },
+          { "regex": "^>$" },
+          { "regex": "^─(?: INSERT )?─{8,}(?: Ctrl\\+(?:X navigate|S restore stash) ─)?$" },
+          { "regex": "\\bctx [ ▀-▟0-9./%kmbt]*$", "ignoreCase": true }
+        ],
+        "endsWithinBottom": 3
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": false }
+    }
+  ]
+}
