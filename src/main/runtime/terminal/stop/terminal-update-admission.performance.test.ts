@@ -4,75 +4,63 @@ import {
   TerminalUpdateAdmissionClosedError
 } from './terminal-update-admission'
 
-/** A daemon whose inventory answers only when the test lets it, with the sessions alive when asked. */
+/** A daemon hosting `sessionIds` that answers as the real one does: the named sessions, or all of them. */
 function makeDaemon(sessionIds: string[]) {
   const live = new Set(sessionIds)
-  const unanswered: (() => void)[] = []
-  const work = { idsRead: 0 }
+  const work = { requests: 0, rowsSent: 0 }
   return {
     live,
-    unanswered,
     work,
-    list: (): Promise<string[]> => {
-      const aliveWhenAsked: string[] = []
-      for (const [index, id] of [...live].entries()) {
-        Object.defineProperty(aliveWhenAsked, index, {
-          enumerable: true,
-          get: () => {
-            work.idsRead += 1
-            return id
-          }
-        })
-      }
-      return new Promise((resolve) => unanswered.push(() => resolve(aliveWhenAsked)))
+    list: async (among?: readonly string[]): Promise<string[]> => {
+      const rows = among ? among.filter((id) => live.has(id)) : [...live]
+      work.requests += 1
+      work.rowsSent += rows.length
+      return rows
     }
   }
 }
-const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 // Guards the #55805 perf-scan finding: under an install's hold each reattachment ran its own full
-// daemon inventory (300 reattachments x 300 terminals = 90,000 rows listed and transferred), and then
-// each caller sharing an inventory walked it for its own id (45,150 id reads for those 300).
+// daemon inventory (300 reattachments x 300 terminals = 90,000 rows listed and transferred),
+// whether they arrived together or one after another.
 describe('reattachments while an install holds terminal admission closed', () => {
-  it('asks the daemon twice and reads each answer once for 300 reattachments that arrive together', async () => {
-    const ids = Array.from({ length: 300 }, (_, index) => `session-${index}`)
+  const ids = Array.from({ length: 300 }, (_, index) => `session-${index}`)
+
+  it('asks the daemon about one terminal each, for 300 that arrive one after another', async () => {
     const daemon = makeDaemon(ids)
     const admission = new TerminalUpdateAdmission(daemon.list)
     admission.acquireCloseLease()
 
-    const admitted = Promise.all(ids.map((id) => admission.admit(id)))
-    await settle()
-    expect(daemon.unanswered).toHaveLength(1)
-    daemon.unanswered[0]()
-    await settle()
-    expect(daemon.unanswered).toHaveLength(2)
-    daemon.unanswered[1]()
+    for (const id of ids) {
+      expect((await admission.admit(id)).attachOnly).toBe(true)
+    }
 
-    expect((await admitted).every((spawn) => spawn.attachOnly)).toBe(true)
-    await settle()
-    expect(daemon.unanswered).toHaveLength(2)
-    expect(daemon.work.idsRead).toBe(600)
+    expect(daemon.work).toEqual({ requests: 300, rowsSent: 300 })
   })
 
-  it('never admits a session that exited before its reattachment arrived, whatever an older inventory says', async () => {
-    const daemon = makeDaemon(['exits', 'starts-late'])
-    daemon.live.delete('starts-late')
+  it('asks the daemon about one terminal each, for 300 that arrive together', async () => {
+    const daemon = makeDaemon(ids)
     const admission = new TerminalUpdateAdmission(daemon.list)
     admission.acquireCloseLease()
 
-    const early = admission.admit('exits')
-    await settle()
+    const admitted = await Promise.all(ids.map((id) => admission.admit(id)))
+
+    expect(admitted.every((spawn) => spawn.attachOnly)).toBe(true)
+    expect(daemon.work).toEqual({ requests: 300, rowsSent: 300 })
+  })
+
+  it('refuses a session that has exited and admits one that has since started', async () => {
+    const daemon = makeDaemon(['exits'])
+    const admission = new TerminalUpdateAdmission(daemon.list)
+    admission.acquireCloseLease()
+    await expect(admission.admit('exits')).resolves.toMatchObject({ attachOnly: true })
+
     daemon.live.delete('exits')
     daemon.live.add('starts-late')
-    const afterExit = admission.admit('exits')
-    const afterStart = admission.admit('starts-late')
-    await settle()
-    daemon.unanswered[0]()
-    await settle()
-    daemon.unanswered[1]()
 
-    await expect(early).resolves.toMatchObject({ attachOnly: true })
-    await expect(afterExit).rejects.toBeInstanceOf(TerminalUpdateAdmissionClosedError)
-    await expect(afterStart).resolves.toMatchObject({ attachOnly: true })
+    await expect(admission.admit('exits')).rejects.toBeInstanceOf(
+      TerminalUpdateAdmissionClosedError
+    )
+    await expect(admission.admit('starts-late')).resolves.toMatchObject({ attachOnly: true })
   })
 })

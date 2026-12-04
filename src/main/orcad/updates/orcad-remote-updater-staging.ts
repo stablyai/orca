@@ -71,10 +71,13 @@ async function slotVersionOwning(path: string, remoteRoot: string): Promise<Slot
 
 async function readSlotRuntimePins(
   userDataPath: string,
-  versions: readonly string[]
+  versions: readonly string[],
+  signal: AbortSignal | undefined
 ): Promise<string[]> {
   const pins = new Set<string>()
   for (const version of versions) {
+    // A cancelled collection reads no further slot.
+    signal?.throwIfAborted()
     const slotDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, userDataPath, version, 'posix')
     const sha = await readFile(join(slotDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), 'utf8').catch(
       () => ''
@@ -172,7 +175,7 @@ export async function gcStandaloneOrcadSlots(options: {
     }
   }
   const extraPinnedVersions = [...pinnedVersions]
-  const nodeRuntimePins = await readSlotRuntimePins(userDataPath, extraPinnedVersions)
+  const nodeRuntimePins = await readSlotRuntimePins(userDataPath, extraPinnedVersions, signal)
   await gcOldOrcadVersions({
     conn,
     host,

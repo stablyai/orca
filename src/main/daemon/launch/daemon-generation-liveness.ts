@@ -44,7 +44,9 @@ export function listDaemonPidFileProtocols(runtimeDir: string): number[] {
 }
 
 async function probeDaemonEndpoint(
-  socketPath: string
+  socketPath: string,
+  /** A cancelled caller gets no second probe. */
+  signal?: AbortSignal
 ): Promise<Awaited<ReturnType<typeof probeSocketConnect>>> {
   const outcome = await probeSocketConnect(socketPath)
   if (outcome !== 'unknown') {
@@ -52,6 +54,7 @@ async function probeDaemonEndpoint(
   }
   // A stalled main loop can fire timeout before the dead socket's refusal arrives.
   await new Promise<void>((resolve) => setImmediate(resolve))
+  signal?.throwIfAborted()
   return probeSocketConnect(socketPath)
 }
 
@@ -143,7 +146,10 @@ export async function listLiveDaemonGenerations(
   const live: LiveDaemonGeneration[] = []
   for (const protocolVersion of protocols) {
     signal?.throwIfAborted()
-    const endpoint = await probeDaemonEndpoint(getDaemonSocketPath(runtimeDir, protocolVersion))
+    const endpoint = await probeDaemonEndpoint(
+      getDaemonSocketPath(runtimeDir, protocolVersion),
+      signal
+    )
     const { status, record } = await inspectDaemonGeneration(runtimeDir, protocolVersion)
     if (status === 'live' && record) {
       live.push({ protocolVersion, entryPath: record.entryPath })

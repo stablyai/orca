@@ -11,15 +11,9 @@ import {
   type RemoteServerUpdaterSnapshot,
   type RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import {
-  ORCAD_TARBALL_CORE_ARTIFACTS,
-  orcadUpdateNoticePath
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
-import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
-import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install-model'
-import { isRemoteInstallComplete } from '../../managed-server/install/remote-versioned-install'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
@@ -39,6 +33,7 @@ import {
   stageAndPreflightOrcadRelease,
   type StagedOrcadCandidate
 } from './orcad-remote-updater-staging'
+import { createSupersededSlotCollection, probeOrcadSlotComplete } from './orcad-staged-slots'
 import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-safety'
 
 // P12 turns this on together with the supervisor's cutover; until then no client is told to call here.
@@ -77,15 +72,7 @@ export async function createOrcadRemoteUpdaterController(
   const { signal } = lifetime
   const isSlotComplete =
     options.isSlotComplete ??
-    ((remoteDir: string) =>
-      isRemoteInstallComplete(
-        // Bound to the host's lifetime: a stop ends the probe's process group instead of waiting on it.
-        createLocalOrcadHostTransport({ signal }),
-        { ...ORCAD_INSTALL_MODEL, requiredArtifacts: () => [...ORCAD_TARBALL_CORE_ARTIFACTS] },
-        remoteDir,
-        host,
-        { signal }
-      ))
+    ((remoteDir: string) => probeOrcadSlotComplete(remoteDir, host, signal))
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
   let checkedRelease: OrcadReleaseTarget | null = null
   /** With the release it was downloaded and verified from. */
@@ -127,9 +114,14 @@ export async function createOrcadRemoteUpdaterController(
       }
     })
   }
-  const collectSuperseded = (keepSlotDirs: readonly string[]): Promise<unknown> =>
-    gcSlots({ userDataPath, host, installRoot, keepSlotDirs, signal }).catch(() => undefined)
-  const assertStoreWritable = async (): Promise<void> => {
+  const collection = createSupersededSlotCollection(
+    (keepSlotDirs, stop) =>
+      gcSlots({ userDataPath, host, installRoot, keepSlotDirs, signal: stop }),
+    signal
+  )
+  /** Every operation starts here: a collection still running behind an earlier answer lets go. */
+  const takeStore = async (): Promise<void> => {
+    await collection.yield()
     if (!(await probeOrcadRemoteStoreWritable(userDataPath, signal))) {
       throw new Error('Update storage directory is not writable.')
     }
@@ -138,7 +130,7 @@ export async function createOrcadRemoteUpdaterController(
   const runCheck = async (checkOptions?: UpdateCheckOptions): Promise<void> => {
     try {
       await rm(orcadUpdateNoticePath(userDataPath), { force: true }).catch(() => undefined)
-      await assertStoreWritable()
+      await takeStore()
       const resolved = await resolveRelease({ arch, targetTag: checkOptions?.targetTag, signal })
       signal.throwIfAborted()
       if (
@@ -152,12 +144,13 @@ export async function createOrcadRemoteUpdaterController(
       // A copy: the resolver's object is not ours to trust later.
       checkedRelease = { ...resolved.release }
       const stands = await stagedOrcadReleaseStands(stagedCandidate, checkedRelease, isSlotComplete)
-      if (stagedCandidate && !stands && !signal.aborted) {
-        stagedCandidate = null
-        await collectSuperseded([])
-      }
-      // A stop during the slot probe or the collection publishes no answer.
+      // A stop during the slot probe publishes no answer.
       signal.throwIfAborted()
+      if (stagedCandidate && !stands) {
+        stagedCandidate = null
+        // Behind the answer: the release is offered without waiting for the old slot to go.
+        collection.start([])
+      }
       status = stagedCandidate
         ? { state: 'downloaded', version: stagedCandidate.appVersion }
         : { state: 'available', version: checkedRelease.version, changelog: null }
@@ -173,6 +166,7 @@ export async function createOrcadRemoteUpdaterController(
 
   const runDownload = async (release: OrcadReleaseTarget): Promise<void> => {
     try {
+      await collection.yield()
       const staged = await stageRelease({
         userDataPath,
         installRoot,
@@ -189,8 +183,9 @@ export async function createOrcadRemoteUpdaterController(
       })
       signal.throwIfAborted()
       stagedCandidate = { ...staged, release }
-      await collectSuperseded([staged.remoteDir])
       status = { state: 'downloaded', version: staged.appVersion }
+      // Behind the answer: the build is installable without waiting for superseded slots to go.
+      collection.start([staged.remoteDir])
     } catch (error) {
       stagedCandidate = null
       status = {
@@ -210,7 +205,7 @@ export async function createOrcadRemoteUpdaterController(
   ): Promise<void> => {
     let admission: { release: () => void } | null = null
     try {
-      await assertStoreWritable()
+      await takeStore()
       if (!(await isSlotComplete(candidate.remoteDir))) {
         stagedCandidate = null
         throw new Error('Staged update slot is incomplete. Download the update again.')
@@ -306,6 +301,7 @@ export async function createOrcadRemoteUpdaterController(
     close: async () => {
       lifetime.abort(new Error('This server is stopping.'))
       await operation?.settled
+      await collection.settled()
     }
   }
 }

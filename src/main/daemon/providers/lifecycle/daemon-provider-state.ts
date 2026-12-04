@@ -143,6 +143,17 @@ export async function listLiveDaemonPtyIds(): Promise<string[] | null> {
     : null
 }
 
+/** Which of these terminals are live: each generation is asked about them alone, not for its inventory. */
+export async function listLiveDaemonPtyIdsAmong(
+  ptyIds: readonly string[]
+): Promise<string[] | null> {
+  return adapter
+    ? listEveryDaemonGeneration(adapter, async (a) =>
+        (await a.listProcesses({ ptyIds, targetOwnerOnly: true })).map((p) => p.id)
+      )
+    : null
+}
+
 /** Returns null unless every daemon generation supplied an authoritative session inventory. */
 export async function listLiveDaemonSessions(): Promise<SessionInfo[] | null> {
   const sessions = await listLiveDaemonSessionsWithProtocol()

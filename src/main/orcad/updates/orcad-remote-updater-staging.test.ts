@@ -1,10 +1,11 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync } from 'node:fs'
+import { constants, existsSync } from 'node:fs'
 import {
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   realpath,
@@ -322,6 +323,32 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     await expect(
       listLiveDaemonGenerations(profile.runtimeDir, AbortSignal.abort(new Error('stopping')))
     ).rejects.toThrow(/stopping/)
+  })
+
+  it('reads no further slot marker once it is cancelled', async () => {
+    const profile = await profileAfterTwoUpdates()
+    // Markers that answer only when written to: the pass reads C's first, then B's.
+    const [markerC, markerB] = [C, B].map((slot) => join(profile.slotDir(slot), '.runtime-node'))
+    for (const marker of [markerC, markerB]) {
+      await rm(marker)
+      execFileSync('mkfifo', [marker])
+    }
+    cleanups.push(async () => {
+      // Releases a read still waiting on B's marker; with no reader there is nothing to release.
+      const waiting = await open(markerB, constants.O_WRONLY | constants.O_NONBLOCK).catch(
+        () => null
+      )
+      await waiting?.close()
+    })
+    const stop = new AbortController()
+    const pass = profile.gc({ signal: stop.signal })
+    pass.catch(() => {})
+
+    const answerC = await open(markerC, 'w')
+    stop.abort(new Error('stopping'))
+    await answerC.close()
+
+    await expect(pass).rejects.toThrow(/stopping/)
   })
 
   it('collects a partial slot no installer holds and leaves a locked one', async () => {
