@@ -251,6 +251,18 @@ describe('update notice episode (rendered session hook)', () => {
     expect(banner).toEqual(UPDATE_BANNER)
   })
 
+  it('shows a new failure in the same document after the last one was dismissed and recovered', async () => {
+    await shownPage()
+    const document = sessionId()
+    await failed(reads[0])
+    act(() => dismissBanner())
+    await recovered()
+    await resumed()
+    await failed(reads.at(-1))
+    expect(sessionId()).toBe(document)
+    expect(banner).toEqual(UPDATE_BANNER)
+  })
+
   it.each(['Client suspended', 'Not connected: mobileWeb.bundle'])(
     'shows nothing for a read refused with "%s"',
     async (message) => {
@@ -324,6 +336,18 @@ describe('banner slot (session and slot composed as on the screen)', () => {
     expect(banner).toEqual({ message: 'another notice', tone: 'notice' })
   })
 
+  it('holds back a route notice that arrives under a dismissed update, then shows it on recovery in the same document', async () => {
+    await shownPage()
+    const document = sessionId()
+    await failed(reads[0])
+    act(() => dismissBanner())
+    shown('h1', ROUTE_NOTICE)
+    expect(banner).toBeNull()
+    await recovered()
+    expect(sessionId()).toBe(document)
+    expect(banner).toEqual(ROUTE_BANNER)
+  })
+
   it('shows the route notice once an undismissed update clears', async () => {
     await shownPage(ROUTE_NOTICE)
     await failed(reads[0])
@@ -354,6 +378,19 @@ describe('banner slot (session and slot composed as on the screen)', () => {
     act(() => dismissBanner())
     expect(banner).toBeNull()
     act(() => stale())
+    expect(banner).toBeNull()
+  })
+
+  it('keeps the new host’s remembered route notice when the old host’s callback runs after it', async () => {
+    await shownPage(ROUTE_NOTICE)
+    await failed(reads[0])
+    const stale = dismissBanner
+    shown('h2', ROUTE_NOTICE)
+    await ready(2)
+    await failed(reads[1])
+    act(() => dismissBanner())
+    act(() => stale())
+    await recovered()
     expect(banner).toBeNull()
   })
 
