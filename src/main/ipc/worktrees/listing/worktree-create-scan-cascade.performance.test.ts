@@ -1,6 +1,7 @@
 // Perf contracts from the internal desktop-catalog storm report, following #55593's shared catalog
-// owner: an Orca create costs one `git worktree list`, not one per trailing watcher echo (the .git
-// watcher mid-add and at add end, then the base marker poller a poll later); workspace-cleanup
+// owner and #56368: an Orca create's trailing watcher echoes (the .git watcher mid-add and at add
+// end, then the base marker poller a poll later) collapse into one `git worktree list`, plus one for
+// the create's own immediate notice; a prepared burst's rearm joins that release; workspace-cleanup
 // listings share the sidebar's owner instead of running their own.
 import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
@@ -34,7 +35,7 @@ vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOrig
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { listDetectedGitWorktrees } from './detected-worktree-scan-cache'
 import { registerDetectedWorktreeScanInvalidation } from './register-detected-worktree-scan-invalidation'
-import { runOrcaWorktreeMutation } from './orca-worktree-mutation-echo'
+import { extendOrcaWorktreeSettle, runOrcaWorktreeMutation } from './orca-worktree-mutation-echo'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 import {
   scheduleWorktreeBaseNotification,
@@ -45,6 +46,12 @@ import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/rep
 import { markLocalWorktreeMetadataPruneStarted } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { listCleanupGitWorktrees } from '../../workspace-cleanup/workspace-cleanup-worktree-listing'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import {
+  _resetWorktreeCreatePreparationsForTests,
+  consumePreparedWorktreeCreate,
+  prepareWorktreeCreateForRepo
+} from '../../../workspaces/creation/preparation/worktree-create-preparation'
+import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../paths/worktree-logic'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -62,7 +69,7 @@ beforeEach(async () => {
   scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-create-cascade-')))
   const repoPath = join(scratchDir, 'repo')
   await mkdir(repoPath, { recursive: true })
-  await git(['init', '-q'], repoPath)
+  await git(['init', '-q', '-b', 'main'], repoPath)
   await git(['config', 'user.email', 'cascade@example.invalid'], repoPath)
   await git(['config', 'user.name', 'Cascade'], repoPath)
   await writeFile(join(repoPath, 'seed.txt'), 'seed\n')
@@ -80,11 +87,17 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  await _resetWorktreeCreatePreparationsForTests()
   vi.useRealTimers()
   await removeTree(scratchDir)
 })
 
-const minimalStore = { getSettings: () => ({}), getRepos: () => [repo] }
+const minimalStore = {
+  // Preparations live under the scratch directory, never the user's workspace root.
+  getSettings: () => ({ workspaceDir: join(scratchDir, 'ws'), nestWorkspaces: false }),
+  getRepos: () => [repo],
+  getRepo: (id: string) => (id === repo.id ? repo : undefined)
+}
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these listings read only optional store methods.
 const store = minimalStore as unknown as Store & RuntimeStore
 
@@ -100,6 +113,8 @@ function rendererHarness() {
           relists.push(
             listDetectedGitWorktrees(store, repo).then(({ gitWorktrees }) => {
               rendererLists.push(gitWorktrees.map((worktree) => worktree.branch))
+              // Each listing's hygiene pass completes, as it does in the app.
+              markLocalWorktreeMetadataPruneStarted(repo.id)
             })
           )
         }
@@ -138,12 +153,24 @@ function rendererHarness() {
     watches.set(path, target)
     scheduleWorktreeBaseNotification(target, { structureRepoIds: [repo.id] })
   }
-  // The desktop create's own `notifyWorktreesChanged` once its checkout is ready.
-  const notifyCreated = (): void => {
+  // An immediate full catalog notice, as a folder create or a rename sends.
+  const notifyChangedNow = (): void => {
     runWorktreeChangeInvalidators(repo.id)
     rendererWindow.webContents.send('worktrees:changed')
   }
-  return { gitCommon: join(repo.path, '.git'), notice, notifyCreated, settle, rendererLists }
+  // Desktop and runtime creates send their full notice at once and keep the repo settling for the rearm.
+  const notifyCreated = (): void => {
+    extendOrcaWorktreeSettle(repo.id)
+    notifyChangedNow()
+  }
+  return {
+    gitCommon: join(repo.path, '.git'),
+    notice,
+    notifyChangedNow,
+    notifyCreated,
+    settle,
+    rendererLists
+  }
 }
 
 it('lists once per Orca create while watcher echoes of the add arrive', async () => {
@@ -185,8 +212,8 @@ it('lists once per Orca create while watcher echoes of the add arrive', async ()
   expect(worktreeListRuns.count - before).toBe(1)
 })
 
-it('releases echoes already covered by the create notice without another list', async () => {
-  const { gitCommon, notice, notifyCreated, settle, rendererLists } = rendererHarness()
+it('releases echoes already covered by a later full notice without another list', async () => {
+  const { gitCommon, notice, notifyChangedNow, settle, rendererLists } = rendererHarness()
   await listDetectedGitWorktrees(store, repo)
   const before = worktreeListRuns.count
   await runOrcaWorktreeMutation(repo.id, async () => {
@@ -197,8 +224,8 @@ it('releases echoes already covered by the create notice without another list', 
   notice(gitCommon)
   notice(scratchDir)
   await settle()
-  // Startup terminals spawned; the create invalidates and the renderer re-lists after every echo arrived.
-  notifyCreated()
+  // A full notice invalidates and the renderer re-lists after every echo arrived.
+  notifyChangedNow()
   // That listing's hygiene pass completes, as it does in the app.
   await settle()
   markLocalWorktreeMetadataPruneStarted(repo.id)
@@ -206,6 +233,117 @@ it('releases echoes already covered by the create notice without another list', 
 
   expect(rendererLists.at(-1)).toContain('refs/heads/feature')
   expect(worktreeListRuns.count - before).toBe(1)
+})
+
+it('lists twice for a desktop create whose immediate notice lands among its echoes', async () => {
+  const { gitCommon, notice, notifyCreated, settle, rendererLists } = rendererHarness()
+  await listDetectedGitWorktrees(store, repo)
+  const before = worktreeListRuns.count
+  await runOrcaWorktreeMutation(repo.id, async () => {
+    const result = await addWorktree(repo.path, join(scratchDir, 'feature'), 'feature', 'HEAD')
+    notice(gitCommon)
+    return result
+  })
+  notice(gitCommon)
+  await settle()
+  // Startup terminals spawned; the create notifies before the base poller's echo.
+  notifyCreated()
+  await settle()
+  await vi.advanceTimersByTimeAsync(1_200)
+  notice(scratchDir)
+  await settle(5_000)
+
+  expect(rendererLists.at(-1)).toContain('refs/heads/feature')
+  // The notice must reach the renderer at once; echoes after it cost the one held listing.
+  expect(worktreeListRuns.count - before).toBe(2)
+})
+
+it('lists twice for a runtime create that notifies before any echo', async () => {
+  const { gitCommon, notice, notifyCreated, settle, rendererLists } = rendererHarness()
+  await listDetectedGitWorktrees(store, repo)
+  const before = worktreeListRuns.count
+  await runOrcaWorktreeMutation(repo.id, () =>
+    addWorktree(repo.path, join(scratchDir, 'feature'), 'feature', 'HEAD')
+  )
+  notifyCreated()
+  await settle()
+  notice(gitCommon)
+  await vi.advanceTimersByTimeAsync(1_200)
+  notice(scratchDir)
+  await settle(5_000)
+
+  expect(rendererLists.at(-1)).toContain('refs/heads/feature')
+  // Activation needs the row now; the echoes after the notice cost the one held listing.
+  expect(worktreeListRuns.count - before).toBe(2)
+})
+
+async function armPreparation(): Promise<void> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: preparation reads settings, repos and one repo.
+  await prepareWorktreeCreateForRepo(minimalStore as never, repo, 'main')
+}
+
+async function listedPreparations(): Promise<number> {
+  const { stdout } = await execFileAsync('git', ['worktree', 'list', '--porcelain'], {
+    cwd: repo.path
+  })
+  return stdout.match(/^locked orca-create-preparation/gm)?.length ?? 0
+}
+
+async function preparedDesktopCreate(name: string, harness: ReturnType<typeof rendererHarness>) {
+  const { gitCommon, notice, notifyCreated, settle } = harness
+  const workspaceRoot = await computeWorkspaceRootAsync(
+    repo.path,
+    getWorktreePathSettings(repo, minimalStore.getSettings(), undefined)
+  )
+  const attempt = await runOrcaWorktreeMutation(repo.id, async () => {
+    const consumed = await consumePreparedWorktreeCreate({
+      repoPath: repo.path,
+      workspaceRoot,
+      worktreePath: join(workspaceRoot, name),
+      branch: name,
+      baseBranch: 'main'
+    })
+    // The preparation's admin entry moved and unlocked mid-create.
+    notice(gitCommon)
+    return consumed
+  })
+  expect(attempt.status).toBe('hit')
+  notice(gitCommon)
+  await settle(1_000)
+  notice(join(scratchDir, 'ws'))
+  // Setup and startup terminals run before the create notifies and rearms.
+  await settle(1_500)
+  notifyCreated()
+  await settle()
+  // createLocalWorktree rearms once the create finishes; a burst arms a replacement at once.
+  const preparations = await listedPreparations()
+  attempt.rearm?.()
+  for (let poll = 0; poll < 100 && (await listedPreparations()) === preparations; poll += 1) {
+    await settle(10)
+  }
+  if ((await listedPreparations()) !== preparations) {
+    notice(gitCommon)
+    await settle(1_000)
+    notice(join(scratchDir, 'ws'))
+  }
+  await settle(5_000)
+}
+
+it('lists once for a prepared create, and a burst rearm joins its echoes', async () => {
+  const harness = rendererHarness()
+  await listDetectedGitWorktrees(store, repo)
+  await armPreparation()
+  const single = worktreeListRuns.count
+  await preparedDesktopCreate('feature-a', harness)
+  const singleRuns = worktreeListRuns.count - single
+  await armPreparation()
+  const burst = worktreeListRuns.count
+  await preparedDesktopCreate('feature-b', harness)
+
+  expect(harness.rendererLists.at(-1)).toContain('refs/heads/feature-b')
+  expect(singleRuns).toBe(1)
+  // The burst rearms: notice, held echoes with the rearm's, and the pool's stale-preparation sweep.
+  expect(worktreeListRuns.count - burst).toBe(3)
 })
 
 it('delivers an external add that lands among the echoes of an Orca create', async () => {
