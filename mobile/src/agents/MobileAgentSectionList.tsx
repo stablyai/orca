@@ -177,7 +177,7 @@ export function MobileAgentSectionList(props: {
           onPress={actions.onShowMoreGroups}
         />
       </View>
-    ) : null
+    ) : undefined
 
   return (
     <Animated.SectionList<AgentListWindowItem, AgentListWindowSection>
@@ -189,7 +189,7 @@ export function MobileAgentSectionList(props: {
       renderSectionFooter={renderSectionFooter}
       ItemSeparatorComponent={AgentSeparator}
       ListHeaderComponent={props.header}
-      ListEmptyComponent={props.empty}
+      ListEmptyComponent={props.empty ?? undefined}
       ListFooterComponent={groupsMore}
       initialNumToRender={12}
       maxToRenderPerBatch={12}
