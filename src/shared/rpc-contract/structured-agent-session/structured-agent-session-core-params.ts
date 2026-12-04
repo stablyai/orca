@@ -191,6 +191,20 @@ export const QueuedMessagesResumeParams = lazyZodSchema(() =>
   z.object({ envelope: MutationEnvelope }).strict()
 )
 
+export const QueuedMessagesSendAllParams = lazyZodSchema(() =>
+  z
+    .object({
+      envelope: MutationEnvelope,
+      batch: z
+        .object({
+          revision: z.string().min(1).max(1024),
+          messageIds: z.array(Identifier('Invalid queued message id')).min(2).max(16384)
+        })
+        .strict()
+    })
+    .strict()
+)
+
 export const RespondParams = lazyZodSchema(() =>
   z
     .object({

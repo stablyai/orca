@@ -24,6 +24,7 @@ import { getProviderAccountRuntime } from '../../../provider-accounts/provider-a
 import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { SavedAccountList } from '../provider-account-list'
+import { orderedAccountList } from '../accounts-pane-order'
 
 export function renderCodexAccountsSection(
   model: AccountsPaneSectionModel,
@@ -225,7 +226,13 @@ export function renderCodexAccountsSection(
           <div className="space-y-2">
             {renderCodexSystemDefaultButton(model, t)}
             <SavedAccountList
-              accounts={visibleCodexAccounts}
+              {...orderedAccountList(
+                model.accountOrder,
+                'codex',
+                model.codexAccounts.accounts,
+                visibleCodexAccounts,
+                codexAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading
+              )}
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
               getSearchText={(account) => {
@@ -260,7 +267,9 @@ export function renderCodexAccountsSection(
                       )}
                 </AccountCardPlaceholder>
               }
-              renderAccount={(account) => renderCodexAccountRow(account, model, t, intlLocale)}
+              renderAccount={(account, handle) =>
+                renderCodexAccountRow(account, model, t, intlLocale, handle)
+              }
             />
           </div>
         </SearchableSetting>

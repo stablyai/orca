@@ -1,3 +1,4 @@
+import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
 import type { DaemonAuditObservation } from '../../observability/daemon-audit-classifier'
@@ -105,6 +106,36 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     scrollbackRows?: number
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>>
 
+  protected recoverCachedColdRestore(
+    sessionId: string,
+    result: CreateOrAttachResult,
+    historyRecovery: HistoryRecoveryContext
+  ) {
+    const cached = this.coldRestoreCache.resolveSpawn(
+      sessionId,
+      result,
+      this.sleepRestoreSessionIds.delete(sessionId)
+    )
+    if (!cached) {
+      return null
+    }
+    this.activeSessionIds.add(sessionId)
+    if (this.historyManager && !historyRecovery.identityChanged) {
+      const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
+      if (historyRecovery.unreadableSessionId === sessionId) {
+        this.historyManager.suspendSession(sessionId, recoveryFreeze)
+      } else {
+        this.historyManager.reopenSession(sessionId, recoveryFreeze)
+        if (result.isNew) {
+          // Commit the replacement's full screen before appending incremental output.
+          this.sessionsNeedingFullCheckpoint.add(sessionId)
+          this.lastFullCheckpointAt.delete(sessionId)
+        }
+      }
+    }
+    return cached
+  }
+
   protected async createOrAttachSpawn(
     context: DaemonPtySpawnContext,
     historySeedSegments: readonly string[] | null
@@ -117,10 +148,10 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
             context.opts.terminalWindowsPowerShellImplementation,
           env: context.opts.env
         })
-    const requestCreateOrAttach = (
+    const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
-    ) => {
+    ): Promise<CreateOrAttachResult> => {
       const { opts } = context
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
@@ -129,9 +160,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         sessionId: context.sessionId,
         cols: context.effectiveCols,
         rows: context.effectiveRows,
-        cwd: context.attachOnly ? undefined : context.effectiveCwd,
-        env: context.attachOnly ? undefined : opts.env,
-        envToDelete: context.attachOnly ? undefined : opts.envToDelete,
+        cwd: context.effectiveCwd,
+        env: opts.env,
+        envToDelete: opts.envToDelete,
         command: context.attachOnly ? undefined : opts.command,
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
@@ -139,7 +170,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: shellRequest?.shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,
-        terminalWindowsWslDistro: context.attachOnly ? undefined : opts.terminalWindowsWslDistro,
+        terminalWindowsWslDistro: context.attachOnly
+          ? undefined
+          : (context.wslDistro ?? opts.terminalWindowsWslDistro),
         terminalWindowsPowerShellImplementation:
           shellRequest?.terminalWindowsPowerShellImplementation,
         shellReadySupported: context.attachOnly ? false : context.shellReadySupported,
@@ -148,6 +181,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           : {}),
         ...(historySeed ? { historySeed } : {}),
         ...(historySeedTransferId ? { historySeedTransferId } : {}),
+        ...(process.platform !== 'win32' && (historySeed || historySeedTransferId)
+          ? { historySeedAfterContent: true }
+          : {}),
         ...(this.supportsStartupIngress && !context.attachOnly && opts.startupIngress
           ? { startupIngress: opts.startupIngress }
           : {}),
@@ -158,14 +194,15 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           ? { agentSessionEnsure: opts.agentSessionEnsure }
           : {})
       }
-      return opts.signal
+      const created = await (opts.signal
         ? this.client.request<CreateOrAttachResult>(
             'createOrAttach',
             payload,
             undefined,
             opts.signal
           )
-        : this.client.request<CreateOrAttachResult>('createOrAttach', payload)
+        : this.client.request<CreateOrAttachResult>('createOrAttach', payload))
+      return created
     }
 
     let historySeedUnavailable = false

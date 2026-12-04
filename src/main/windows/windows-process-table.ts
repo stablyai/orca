@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import type { WindowsJobObjectApi } from './windows-job-object'
+import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
 import {
   createProcessTableSnapshotReader,
   readProcessSnapshot
@@ -51,7 +51,7 @@ type WindowsProcessTreeModule = Partial<WindowsJobObjectApi> & {
   getAllProcesses: (callback: (processes: NativeProcessSnapshot) => void, flags?: number) => void
 }
 
-const requireFromMain = createRequire(__filename)
+const requireFromMain = installSiblingRequire(__filename)
 
 /** `resolve` is optional so a test can inject a bare function for the require alone. */
 type NativeRequire = ((specifier: string) => unknown) & {
@@ -95,6 +95,7 @@ function stagedRelayAddonIsUnpatched(): boolean {
 let warnedAboutCimFallback = false
 
 let cachedModule: WindowsProcessTreeModule | null | undefined
+let cachedPackageModule: WindowsProcessTreeModule | null | undefined
 let moduleLoader: () => WindowsProcessTreeModule | null = loadWindowsProcessTree
 let cimScan: () => Promise<WindowsProcessRow[]> = readWindowsProcessRowsWithCim
 
@@ -110,6 +111,19 @@ function adaptAddon(addon: WindowsProcessTreeAddon): WindowsProcessTreeModule {
   }
 }
 
+function loadWindowsProcessTreePackage(): WindowsProcessTreeModule | null {
+  if (cachedPackageModule === undefined) {
+    try {
+      cachedPackageModule = requireNative(
+        '@vscode/windows-process-tree'
+      ) as WindowsProcessTreeModule
+    } catch {
+      cachedPackageModule = null
+    }
+  }
+  return cachedPackageModule
+}
+
 /** Load the desktop npm package or staged bare relay addon. Both remain optional across platforms/older deployments; null selects CIM on Windows and remains unavailable elsewhere. */
 function loadWindowsProcessTree(): WindowsProcessTreeModule | null {
   if (cachedModule !== undefined) {
@@ -119,11 +133,10 @@ function loadWindowsProcessTree(): WindowsProcessTreeModule | null {
     cachedModule = null
     return cachedModule
   }
-  try {
-    cachedModule = requireNative('@vscode/windows-process-tree') as WindowsProcessTreeModule
-    return cachedModule
-  } catch {
-    // Relays lack the npm package; try their staged addon.
+  const packaged = loadWindowsProcessTreePackage()
+  if (packaged) {
+    cachedModule = packaged
+    return packaged
   }
   try {
     const addon = requireNative(RELAY_ADDON_FILENAME) as WindowsProcessTreeAddon
@@ -324,11 +337,20 @@ export function isWindowsProcessStartTimeAvailable(): boolean {
 
 /** Fresh identity for synchronous profile admission; opens one PID without taking a table snapshot. */
 export function readWindowsProcessCreationTime(pid: number): number | null {
+  return readCreationTime(pid, moduleLoader)
+}
+
+/** PTY diagnostics can skip the relay add-on's on-disk probe when it has not already been loaded. */
+export function readWindowsPtyRootCreationTime(pid: number): number | null {
+  return readCreationTime(pid, () => cachedModule ?? loadWindowsProcessTreePackage())
+}
+
+function readCreationTime(pid: number, load: () => WindowsProcessTreeModule | null): number | null {
   if (process.platform !== 'win32' || !Number.isSafeInteger(pid) || pid <= 0 || pid > 0xffffffff) {
     return null
   }
   try {
-    const value = moduleLoader()?.getProcessCreationTime?.(pid)
+    const value = load()?.getProcessCreationTime?.(pid)
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
   } catch {
     return null

@@ -193,6 +193,14 @@ export function buildDaemonHostManifest(
     kind: 'dir',
     filter: isRuntimeNodePtyPath
   })
+  // Mirror the thin Rust PTY bridge beside the relocated daemon so it stays off the install root.
+  const rustPtyBin = join(resourcesPath, 'bin', 'orca-terminal-host.exe')
+  ops.push({
+    sourcePath: rustPtyBin,
+    destRel: toPosixRelative(appDir, rustPtyBin),
+    kind: 'file',
+    optional: true
+  })
 
   return ops
 }

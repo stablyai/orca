@@ -23,8 +23,10 @@ export type FakeServer = {
   readingPaused: boolean
   /** Server requests Orca answered with an error. */
   refused: (number | string)[]
+  hasWriter: (threadId: string) => boolean
   /** Answers the thread/start held by `holdOpen`. */
   releaseOpen: () => void
+  finishUnload: (threadId: string) => void
   crash: () => void
   /** The server goes unusable without its exit being proven yet. */
   closeTransport: () => void
@@ -40,6 +42,8 @@ export function fakeCodex(
   codex: {
     listUnsupported?: boolean
     unsubscribeFails?: boolean
+    deferUnloads?: boolean
+    rejectOtherWriters?: boolean
     interruptRefused?: boolean
     windowsJob?: () => CodexSharedServerWindowsJob
   } = {}
@@ -55,6 +59,7 @@ export function fakeCodex(
     const held: (() => void)[] = []
     const loadedThreads = new Set<string>()
     const materializedThreads = new Set<string>()
+    const closingThreads = new Set<string>()
     const server: FakeServer = {
       pid: 5000 + servers.length,
       handlers,
@@ -62,7 +67,12 @@ export function fakeCodex(
       terminals: new Map(),
       readingPaused: false,
       refused: [],
+      hasWriter: (threadId) => loadedThreads.has(threadId) || closingThreads.has(threadId),
       releaseOpen: () => {},
+      finishUnload: (threadId) => {
+        closingThreads.delete(threadId)
+        handlers.onNotification?.('thread/closed', { threadId })
+      },
       crash: () => {
         closed = true
         handlers.onClose?.(new Error('codex crashed'))
@@ -95,8 +105,19 @@ export function fakeCodex(
           throw new CodexAppServerTimeoutError('codex app-server turn/start exceeded 30000ms')
         }
         if (method === 'turn/start' && params?.hang === true) {
-          // A send Codex has not answered yet.
-          return new Promise(() => {})
+          return new Promise((_, reject) => {
+            const timeoutMs = options?.timeoutMs
+            if (typeof timeoutMs === 'number') {
+              setTimeout(() => {
+                options?.onReply?.()
+                reject(
+                  new CodexAppServerTimeoutError(
+                    `codex app-server ${method} exceeded ${timeoutMs}ms`
+                  )
+                )
+              }, timeoutMs)
+            }
+          })
         }
         if (
           (method === 'thread/start' || method === 'thread/resume') &&
@@ -116,6 +137,22 @@ export function fakeCodex(
         if (method === 'thread/resume' && params?.gone === true) {
           throw new Error('codex app-server thread/resume failed: no rollout found')
         }
+        if (method === 'thread/resume' && closingThreads.has(threadId)) {
+          throw toCodexAppServerResponseError(method, {
+            code: -32600,
+            message: `thread ${threadId} is closing; retry thread/resume after the thread is closed`
+          })
+        }
+        if (
+          method === 'thread/resume' &&
+          codex.rejectOtherWriters &&
+          servers.some((other) => other !== server && other.hasWriter(threadId))
+        ) {
+          throw toCodexAppServerResponseError(method, {
+            code: -32600,
+            message: `thread ${threadId} already has an active writer`
+          })
+        }
         if (method === 'thread/backgroundTerminals/list' && codex.listUnsupported) {
           throw new CodexAppServerUnsupportedError('codex app-server does not support list')
         }
@@ -126,7 +163,17 @@ export function fakeCodex(
           throw new Error('codex app-server thread/unsubscribe failed')
         }
         if (method === 'thread/unsubscribe') {
-          loadedThreads.delete(threadId)
+          const loaded = loadedThreads.delete(threadId)
+          const result = { status: loaded ? 'unsubscribed' : 'notLoaded' }
+          options?.onReply?.(result)
+          if (loaded) {
+            if (codex.deferUnloads) {
+              closingThreads.add(threadId)
+            } else {
+              server.finishUnload(threadId)
+            }
+          }
+          return result
         }
         if (method === 'thread/loaded/list') {
           const result = { data: [...loadedThreads], nextCursor: null }
@@ -222,6 +269,7 @@ export function fakeCodex(
   // The host sweep finds nothing left of a chat unless a test leaves something running.
   const sweep = { leftovers: false }
   return {
+    connect,
     servers,
     sweep,
     pool: withKnownVersion(

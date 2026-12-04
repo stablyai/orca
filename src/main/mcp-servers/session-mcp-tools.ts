@@ -120,14 +120,18 @@ export class SessionMcpTools {
       transport: 'http',
       headers: { authorization }
     })
+    // Antigravity (Gemini) rejects array tool parameters without `items`; relayed servers normalize them.
+    const normalize = launch.agent === 'antigravity'
     const throughRelay =
       (scope: keyof RelayFolders) =>
       (server: BotToolServer): BotToolServer => {
         if (relayed(server)) {
-          return viaRelay(server, relayToolUrl(origin, scope, server.credential))
+          return viaRelay(server, relayToolUrl(origin, scope, server.credential, normalize))
         }
         const process = scope === 'host' ? sharedId(server) : undefined
-        return process === undefined ? server : viaRelay(server, relayProcessUrl(origin, process))
+        return process === undefined
+          ? server
+          : viaRelay(server, relayProcessUrl(origin, process, normalize))
       }
     // Codex saves its own env into shell snapshots on disk, so only the commands it runs get the token.
     const commandsOnly = launch.agent === 'codex' && launch.terminal !== true
@@ -203,6 +207,16 @@ const hasHeaders = (server: BotToolServer): boolean =>
 
 const ENV_REFERENCING_AGENTS: ReadonlySet<string> = new Set(['claude', 'pi'])
 
+/** Ensures loopback hosts are listed in both NO_PROXY spellings so relayed MCP calls bypass proxies. */
+export function withLoopbackNoProxy(env: Readonly<Record<string, string>>): Record<string, string> {
+  const existing = [env.NO_PROXY, env.no_proxy]
+    .flatMap((value) => (value ?? '').split(','))
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+  const noProxy = [...new Set([...existing, ...LOOPBACK_HOSTS])].join(',')
+  return { ...env, NO_PROXY: noProxy, no_proxy: noProxy }
+}
+
 /** `env` with the tools' additions, and loopback added to both NO_PROXY spellings when needed. */
 export function withSessionMcpToolsEnv(
   env: Record<string, string>,
@@ -212,10 +226,5 @@ export function withSessionMcpToolsEnv(
     return Object.keys(tools.env).length > 0 ? { ...env, ...tools.env } : env
   }
   // Both CLIs send loopback calls into HTTP(S)_PROXY unless NO_PROXY names loopback.
-  const existing = [env.NO_PROXY, env.no_proxy]
-    .flatMap((value) => (value ?? '').split(','))
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-  const noProxy = [...new Set([...existing, ...LOOPBACK_HOSTS])].join(',')
-  return { ...env, ...tools.env, NO_PROXY: noProxy, no_proxy: noProxy }
+  return withLoopbackNoProxy({ ...env, ...tools.env })
 }
