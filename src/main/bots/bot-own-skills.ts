@@ -12,12 +12,13 @@ import {
 } from '../../shared/bots/bot-package'
 import type { BotOwnSkillsView } from '../../shared/bots/bot-skill-projects'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
-import { pruneOrphanedSkillCopies, syncManagedAgentSkillsFolder } from './bot-own-skill-copies'
 import {
   normalizeManagedAgentSkills,
-  readManagedSkillCopies,
-  writeManagedSkillCopies
-} from './bot-skill-copy-manifest'
+  pruneOrphanedSkillCopies,
+  recoverPendingSkillCopyBackups,
+  syncManagedAgentSkillsFolder
+} from './bot-own-skill-copies'
+import { readManagedSkillCopies, writeManagedSkillCopies } from './bot-skill-copy-manifest'
 import { normalizeSkillEntryKey } from './bot-skill-copy-tree'
 import { admittedSkill, type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
@@ -26,25 +27,53 @@ export type LinkBotOwnSkillsOptions = {
   platform?: NodeJS.Platform
 }
 
-const activeLinks = new Map<string, { copy: boolean; promise: Promise<void> }>()
+type ActiveLinkState = {
+  running: Promise<void>
+  pending: { copy: boolean; promise: Promise<void> } | null
+}
 
-/** Serializes per bot home and coalesces equivalent in-flight runs so overlapping launches never
- *  re-hash unchanged skill trees. */
-function coalescedLink(key: string, copy: boolean, run: () => Promise<void>): Promise<void> {
+const activeLinks = new Map<string, ActiveLinkState>()
+
+/** Serializes per bot home without reusing a run whose source snapshot already started; callers
+ *  arriving mid-run share one queued follow-up pass that snapshots fresh after the active run. */
+function coalescedLink(
+  key: string,
+  copy: boolean,
+  run: (copy: boolean) => Promise<void>
+): Promise<void> {
   const existing = activeLinks.get(key)
-  if (existing && existing.copy === copy) {
-    return existing.promise
-  }
-  const previous = existing?.promise ?? Promise.resolve()
-  const promise = previous
-    .catch(() => {})
-    .then(run)
-    .finally(() => {
-      if (activeLinks.get(key)?.promise === promise) {
+  if (!existing) {
+    const state: ActiveLinkState = { running: Promise.resolve(), pending: null }
+    const promise = run(copy).finally(() => {
+      if (activeLinks.get(key) === state && state.running === promise && !state.pending) {
         activeLinks.delete(key)
       }
     })
-  activeLinks.set(key, { copy, promise })
+    state.running = promise
+    activeLinks.set(key, state)
+    return promise
+  }
+  if (existing.pending) {
+    if (copy) {
+      existing.pending.copy = true
+    }
+    return existing.pending.promise
+  }
+  const pending = { copy, promise: Promise.resolve() }
+  const promise = existing.running
+    .catch(() => {})
+    .then(() => {
+      existing.running = promise
+      existing.pending = null
+      return run(pending.copy)
+    })
+    .finally(() => {
+      if (activeLinks.get(key) === existing && existing.running === promise && !existing.pending) {
+        activeLinks.delete(key)
+      }
+    })
+  pending.promise = promise
+  existing.pending = pending
   return promise
 }
 
@@ -178,8 +207,8 @@ export async function linkBotOwnSkills(
   const platform = options.platform ?? process.platform
   const copyAgentsFolder = platform === 'win32' && options.agent === 'antigravity'
   const realHome = await realpath(home)
-  const lockKey = platform === 'win32' ? realHome.toLowerCase() : realHome
-  return coalescedLink(lockKey, copyAgentsFolder, async () => {
+  const lockKey = `${platform}:${platform === 'win32' ? realHome.toLowerCase() : realHome}`
+  return coalescedLink(lockKey, copyAgentsFolder, async (shouldCopyAgentsFolder) => {
     const skills = await ownSkillEntries(home, realHome)
     const manifest = await readManagedSkillCopies(home, realHome)
     const recorded = manifest.status === 'ok' ? manifest.entries : null
@@ -190,17 +219,32 @@ export async function linkBotOwnSkills(
     for (const [found, folder] of AGENT_FOLDERS) {
       const segments = folder.split('/')
       const targetDir = join(realHome, ...segments)
-      const manifestDirty =
-        found === 'agents' && recorded && recorded.size > 0
-          ? await pruneOrphanedSkillCopies({
-              home,
-              realHome,
-              agentSkillsDir: targetDir,
-              recorded,
-              activeKeys,
-              platform
-            })
-          : false
+      let manifestDirty = false
+      if (found === 'agents' && recorded && recorded.size > 0) {
+        if (
+          await recoverPendingSkillCopyBackups({
+            home,
+            realHome,
+            agentSkillsDir: targetDir,
+            recorded,
+            platform
+          })
+        ) {
+          manifestDirty = true
+        }
+        if (
+          await pruneOrphanedSkillCopies({
+            home,
+            realHome,
+            agentSkillsDir: targetDir,
+            recorded,
+            activeKeys,
+            platform
+          })
+        ) {
+          manifestDirty = true
+        }
+      }
       const state =
         skills.length > 0 ? await realFolderUnderRoot(home, realHome, segments) : 'other'
       if (skills.length === 0 || state === 'other') {
@@ -223,7 +267,7 @@ export async function linkBotOwnSkills(
           skills,
           recorded,
           manifestDirty,
-          copyAgentsFolder,
+          copyAgentsFolder: shouldCopyAgentsFolder,
           platform,
           createLink: (source, target, entry) =>
             createSkillLink(source, target, folder, entry, platform)

@@ -6,8 +6,10 @@ import { renameWithWindowsRetry } from '../filesystem/windows-rename-retry'
 import {
   isSourceSkillConfirmedAbsent,
   matchesManagedCopyDigest,
-  skillCopyStagingPath,
+  skillCopyBackupName,
   verifyPristineSkillTree,
+  writeManagedSkillCopies,
+  type ManagedSkillCopyEntry,
   type ManagedSkillCopyMap
 } from './bot-skill-copy-manifest'
 import { invalidateVerifiedTreeCache, readSkillTreeDigestFast } from './bot-skill-copy-stat-cache'
@@ -60,8 +62,15 @@ export async function removeStagedDirContained(
   await rm(staged, { recursive: true, force: true }).catch(() => {})
 }
 
+type PruneCandidate = {
+  entry: string
+  record: ManagedSkillCopyEntry
+  dest: string
+  backupName: string
+}
+
 /** Removes tracked managed copies whose source skill is confirmed absent from `skills/`. Retains
- *  tracking on unreadable parents, locked folders, or failed deletes so later launches retry. */
+ *  tracking on unreadable parents, locked folders, or failed deletes/restores so later launches retry. */
 export async function pruneOrphanedSkillCopies(args: {
   home: string
   realHome: string
@@ -86,8 +95,9 @@ export async function pruneOrphanedSkillCopies(args: {
     parentStat?.isDirectory() && !parentStat.isSymbolicLink()
       ? { dev: parentStat.dev, ino: parentStat.ino }
       : null
+  const candidates: PruneCandidate[] = []
   for (const [entry, record] of recorded.entries()) {
-    if (activeKeys.has(normalizeSkillEntryKey(entry, platform))) {
+    if (record.pendingBackup || activeKeys.has(normalizeSkillEntryKey(entry, platform))) {
       continue
     }
     if (!(await isSourceSkillConfirmedAbsent(realHome, entry))) {
@@ -130,35 +140,76 @@ export async function pruneOrphanedSkillCopies(args: {
         continue
       }
       if (current.status === 'ok' && matchesManagedCopyDigest(record, current.digest)) {
-        const trash = skillCopyStagingPath(agentSkillsDir, entry, 'old')
-        try {
-          await renameWithWindowsRetry(dest, trash)
-        } catch {
-          continue
-        }
-        const displaced = await verifyPristineSkillTree(trash, record)
-        if (displaced === 'pristine') {
-          if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
-            break
-          }
-          try {
-            await rm(trash, { recursive: true, force: true })
-            invalidateVerifiedTreeCache(dest, platform)
-          } catch {
-            // If trash cannot be deleted (locked), put it back and keep tracking for clean retry.
-            await renameWithWindowsRetry(trash, dest).catch(() => {})
-            continue
-          }
-        } else {
-          await renameWithWindowsRetry(trash, dest).catch(() => {})
-          if (displaced === 'unreadable') {
-            continue
-          }
-        }
+        candidates.push({ entry, record, dest, backupName: skillCopyBackupName(entry) })
+        continue
       }
     }
     recorded.delete(entry)
     changed = true
+  }
+  if (candidates.length === 0 || !parentIdentity) {
+    return changed
+  }
+  const writeAhead = new Map(recorded)
+  for (const candidate of candidates) {
+    writeAhead.set(candidate.entry, { ...candidate.record, pendingBackup: candidate.backupName })
+  }
+  try {
+    await writeManagedSkillCopies(home, realHome, writeAhead)
+  } catch (error) {
+    console.warn('[bots] skill copy manifest could not record prune backup', error)
+    return changed
+  }
+  for (const candidate of candidates) {
+    recorded.set(candidate.entry, writeAhead.get(candidate.entry)!)
+  }
+  for (const { entry, record, dest, backupName } of candidates) {
+    if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
+      break
+    }
+    const trash = join(agentSkillsDir, backupName)
+    try {
+      await renameWithWindowsRetry(dest, trash)
+    } catch {
+      recorded.set(entry, record)
+      changed = true
+      continue
+    }
+    const displaced = await verifyPristineSkillTree(trash, record)
+    if (displaced === 'pristine') {
+      if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
+        break
+      }
+      try {
+        await rm(trash, { recursive: true, force: true })
+        invalidateVerifiedTreeCache(dest, platform)
+        recorded.delete(entry)
+        changed = true
+      } catch {
+        const restored = await renameWithWindowsRetry(trash, dest)
+          .then(() => true)
+          .catch(() => false)
+        if (restored) {
+          invalidateVerifiedTreeCache(dest, platform)
+          recorded.set(entry, record)
+          changed = true
+        }
+      }
+    } else {
+      const restored = await renameWithWindowsRetry(trash, dest)
+        .then(() => true)
+        .catch(() => false)
+      if (!restored) {
+        continue
+      }
+      invalidateVerifiedTreeCache(dest, platform)
+      if (displaced === 'unreadable') {
+        recorded.set(entry, record)
+      } else {
+        recorded.delete(entry)
+      }
+      changed = true
+    }
   }
   return changed
 }

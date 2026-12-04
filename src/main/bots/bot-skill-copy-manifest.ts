@@ -1,31 +1,24 @@
-// Manifest persistence and read-side normalization for Orca-managed bot skill copies.
+// Manifest persistence and digest verification for Orca-managed bot skill copies.
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, realpath, rm } from 'node:fs/promises'
-import { join, sep } from 'node:path'
+import { lstat, mkdir, readFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
-import type { ScannedSkill } from './bot-skill-projects'
-import { readSkillTreeDigestFast, type RecordedSkillTreeStat } from './bot-skill-copy-stat-cache'
-import {
-  compareCodeUnits,
-  digestSkillTree,
-  inspectPathState,
-  normalizeSkillEntryKey,
-  relativeWithinSkillFolder,
-  sameSkillPath
-} from './bot-skill-copy-tree'
+import type { RecordedSkillTreeStat } from './bot-skill-copy-stat-cache'
+import { compareCodeUnits, digestSkillTree, inspectPathState } from './bot-skill-copy-tree'
 
 const COPIES_MANIFEST_DIR = '.orca'
 const COPIES_MANIFEST_FILE = 'bot-skill-copies.json'
 const COPIES_MANIFEST_VERSION = 1
 const SHA256_HEX = /^[a-f0-9]{64}$/u
 
-/** Recorded pristine digest(s) and optional stat fingerprints for one copy. */
+/** Recorded pristine digest(s), optional pending backup name, and stat fingerprints for one copy. */
 export type ManagedSkillCopyEntry = {
   digest: string
   previousDigest?: string
+  pendingBackup?: string
   destStat?: RecordedSkillTreeStat
   sourceStat?: RecordedSkillTreeStat
 }
@@ -40,13 +33,22 @@ export function matchesManagedCopyDigest(record: ManagedSkillCopyEntry, digest: 
   return digest === record.digest || digest === record.previousDigest
 }
 
+export function skillCopyBackupName(entry: string): string {
+  return `.${entry}.orca-old-${process.pid}-${randomUUID()}`
+}
+
 export function skillCopyStagingPath(
   agentSkillsDir: string,
   entry: string,
   role: 'stage' | 'old'
 ): string {
   // Matches `isSkillStagingEntryName` (`.*.orca-*`) so skill walkers ignore in-flight directories.
-  return join(agentSkillsDir, `.${entry}.orca-${role}-${process.pid}-${randomUUID()}`)
+  return join(
+    agentSkillsDir,
+    role === 'old'
+      ? skillCopyBackupName(entry)
+      : `.${entry}.orca-stage-${process.pid}-${randomUUID()}`
+  )
 }
 
 export async function isSourceSkillConfirmedAbsent(
@@ -122,14 +124,28 @@ function parseTreeStat(value: unknown): RecordedSkillTreeStat | undefined {
   return { fingerprint, fileCount, totalBytes, maxTimestampMs, verifiedAtMs }
 }
 
-function parseCopyEntry(value: unknown): ManagedSkillCopyEntry | null {
+const PENDING_BACKUP_SUFFIX = /^\d+-[a-zA-Z0-9-]+$/u
+
+function isValidPendingBackupName(backupName: string, entry: string): boolean {
+  const prefix = `.${entry}.orca-old-`
+  return (
+    backupName.startsWith(prefix) &&
+    !backupName.includes('/') &&
+    !backupName.includes('\\') &&
+    !backupName.includes(':') &&
+    !backupName.includes('\0') &&
+    PENDING_BACKUP_SUFFIX.test(backupName.slice(prefix.length))
+  )
+}
+
+function parseCopyEntry(name: string, value: unknown): ManagedSkillCopyEntry | null {
   if (typeof value === 'string' && SHA256_HEX.test(value)) {
     return { digest: value }
   }
   if (!isRecord(value)) {
     return null
   }
-  const { digest, previousDigest } = value
+  const { digest, previousDigest, pendingBackup } = value
   if (typeof digest !== 'string' || !SHA256_HEX.test(digest)) {
     return null
   }
@@ -139,6 +155,12 @@ function parseCopyEntry(value: unknown): ManagedSkillCopyEntry | null {
       return null
     }
     entry.previousDigest = previousDigest
+  }
+  if (pendingBackup !== undefined) {
+    if (typeof pendingBackup !== 'string' || !isValidPendingBackupName(pendingBackup, name)) {
+      return null
+    }
+    entry.pendingBackup = pendingBackup
   }
   const destStat = parseTreeStat(value.destStat)
   if (destStat) {
@@ -199,7 +221,7 @@ export async function readManagedSkillCopies(
   }
   const entries: ManagedSkillCopyMap = new Map()
   for (const [name, value] of Object.entries(record)) {
-    const entry = isValidSkillEntryName(name) ? parseCopyEntry(value) : null
+    const entry = isValidSkillEntryName(name) ? parseCopyEntry(name, value) : null
     if (entry) {
       entries.set(name, entry)
     }
@@ -235,87 +257,4 @@ export async function writeManagedSkillCopies(
   )
   const payload = `${JSON.stringify({ version: COPIES_MANIFEST_VERSION, entries: sortedEntries }, null, 2)}\n`
   await writeFileDurable(durableWriteTempPath(manifestPath), manifestPath, payload)
-}
-
-/** Maps skills discovered inside pristine managed copies under `.agents/skills` back to their
- *  canonical `skills/<entry>` folders (and hides orphaned pristine copies) for Settings and Share. */
-export async function normalizeManagedAgentSkills(args: {
-  home: string
-  realHome: string
-  ownSkills: readonly (ScannedSkill & { entry: string })[]
-  scanned: readonly ScannedSkill[]
-  platform: NodeJS.Platform
-  signal?: AbortSignal
-}): Promise<ScannedSkill[]> {
-  const { home, realHome, ownSkills, scanned, platform, signal } = args
-  if (scanned.length === 0) {
-    return []
-  }
-  const manifest = await readManagedSkillCopies(home, realHome)
-  if (manifest.status !== 'ok' || manifest.entries.size === 0) {
-    return [...scanned]
-  }
-  if ((await realFolderUnderRoot(home, realHome, ['.agents', 'skills'])) !== 'real') {
-    return [...scanned]
-  }
-  const agentSkillsDir = join(realHome, '.agents', 'skills')
-  const manifestByKey = new Map(
-    [...manifest.entries.entries()].map(([entry, record]) => [
-      normalizeSkillEntryKey(entry, platform),
-      { entry, record }
-    ])
-  )
-  const ownByKey = new Map(
-    ownSkills.map((skill) => [normalizeSkillEntryKey(skill.entry, platform), skill])
-  )
-  const pristineCache = new Map<string, boolean>()
-  const isPristineCopy = async (entry: string, record: ManagedSkillCopyEntry): Promise<boolean> => {
-    const cached = pristineCache.get(entry)
-    if (cached !== undefined) {
-      return cached
-    }
-    const copyDir = join(agentSkillsDir, entry)
-    const entryStat = await lstat(copyDir).catch(() => null)
-    let ok = false
-    if (
-      entryStat !== null &&
-      entryStat.isDirectory() &&
-      !entryStat.isSymbolicLink() &&
-      sameSkillPath(await realpath(copyDir).catch(() => null), copyDir, platform)
-    ) {
-      const result = await readSkillTreeDigestFast({
-        dir: copyDir,
-        allowSkippedLinks: false,
-        expectedDigest: record.previousDigest === undefined ? record.digest : undefined,
-        recordedStat: record.previousDigest === undefined ? record.destStat : undefined,
-        platform,
-        signal
-      })
-      ok = result.status === 'ok' && matchesManagedCopyDigest(record, result.digest)
-    }
-    pristineCache.set(entry, ok)
-    return ok
-  }
-
-  const result: ScannedSkill[] = []
-  for (const skill of scanned) {
-    signal?.throwIfAborted()
-    const relFromAgentDir = relativeWithinSkillFolder(agentSkillsDir, skill.folder, platform)
-    if (relFromAgentDir) {
-      const sepIndex = relFromAgentDir.indexOf(sep)
-      const topEntry = sepIndex === -1 ? relFromAgentDir : relFromAgentDir.slice(0, sepIndex)
-      const nestedRel = sepIndex === -1 ? '' : relFromAgentDir.slice(sepIndex + 1)
-      const hit = manifestByKey.get(normalizeSkillEntryKey(topEntry, platform))
-      if (hit && (await isPristineCopy(hit.entry, hit.record))) {
-        const source = ownByKey.get(normalizeSkillEntryKey(hit.entry, platform))
-        if (source) {
-          const folder = nestedRel ? join(source.folder, nestedRel) : source.folder
-          result.push({ ...skill, folder, skillFile: join(folder, 'SKILL.md') })
-        }
-        continue
-      }
-    }
-    result.push(skill)
-  }
-  return result
 }

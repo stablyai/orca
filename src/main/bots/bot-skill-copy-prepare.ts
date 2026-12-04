@@ -77,7 +77,8 @@ export async function prepareManagedSkillCopy(args: {
     if (!recorded || !sameSkillPath(await realpath(dest).catch(() => null), dest, platform)) {
       return { status: 'user-owned' }
     }
-    const cleanRecord = recorded.previousDigest === undefined
+    const cleanRecord =
+      recorded.previousDigest === undefined && recorded.pendingBackup === undefined
     const current = await readSkillTreeDigestFast({
       dir: dest,
       allowSkippedLinks: false,

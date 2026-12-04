@@ -1,15 +1,29 @@
-// Coordinates batched staging, O(1) manifest persistence, and fallback linking for Orca-managed
-// real directory copies of a bot's own skills under `.agents/skills` on Windows Antigravity.
-import { lstat } from 'node:fs/promises'
-import { join } from 'node:path'
+// Coordinates batched staging, O(1) manifest persistence, read normalization, and fallback linking
+// for Orca-managed real directory copies of a bot's own skills under `.agents/skills`.
+import { lstat, realpath } from 'node:fs/promises'
+import { join, sep } from 'node:path'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
+import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { commitManagedSkillCopies, type StagedManagedSkillCopy } from './bot-skill-copy-commit'
-import type { ManagedSkillCopyMap } from './bot-skill-copy-manifest'
+import {
+  matchesManagedCopyDigest,
+  readManagedSkillCopies,
+  type ManagedSkillCopyEntry,
+  type ManagedSkillCopyMap
+} from './bot-skill-copy-manifest'
 import { prepareManagedSkillCopy } from './bot-skill-copy-prepare'
 import { removeStagedDirContained } from './bot-skill-copy-staging-guard'
-import { normalizeSkillEntryKey, SKILL_COPY_LIMITS } from './bot-skill-copy-tree'
+import { readSkillTreeDigestFast } from './bot-skill-copy-stat-cache'
+import {
+  normalizeSkillEntryKey,
+  relativeWithinSkillFolder,
+  sameSkillPath,
+  SKILL_COPY_LIMITS
+} from './bot-skill-copy-tree'
+import type { ScannedSkill } from './bot-skill-projects'
 
 export { prepareManagedSkillCopy, type PrepareManagedCopyResult } from './bot-skill-copy-prepare'
+export { recoverPendingSkillCopyBackups } from './bot-skill-copy-recovery'
 export { pruneOrphanedSkillCopies } from './bot-skill-copy-staging-guard'
 
 // Flushing once staged bytes reach 32 MiB keeps peak scratch <= 64 MiB (each valid skill <= 32 MiB)
@@ -71,6 +85,9 @@ export async function syncManagedAgentSkillsFolder(args: {
       const source = join(realHome, BOT_OWN_SKILLS_FOLDER, skill.entry)
       const target = join(targetDir, skill.entry)
       const existingRecord = recordedByKey?.get(normalizeSkillEntryKey(skill.entry, platform))
+      if (existingRecord?.record.pendingBackup) {
+        continue
+      }
       if (!copyAgentsFolder && existingRecord === undefined) {
         await args.createLink(source, target, skill.entry)
         continue
@@ -146,4 +163,88 @@ export async function syncManagedAgentSkillsFolder(args: {
       }
     }
   }
+}
+
+/** Maps skills discovered inside pristine managed copies under `.agents/skills` back to their
+ *  canonical `skills/<entry>` folders (and hides orphaned pristine copies) for Settings and Share. */
+export async function normalizeManagedAgentSkills(args: {
+  home: string
+  realHome: string
+  ownSkills: readonly (ScannedSkill & { entry: string })[]
+  scanned: readonly ScannedSkill[]
+  platform: NodeJS.Platform
+  signal?: AbortSignal
+}): Promise<ScannedSkill[]> {
+  const { home, realHome, ownSkills, scanned, platform, signal } = args
+  if (scanned.length === 0) {
+    return []
+  }
+  const manifest = await readManagedSkillCopies(home, realHome)
+  if (manifest.status !== 'ok' || manifest.entries.size === 0) {
+    return [...scanned]
+  }
+  if ((await realFolderUnderRoot(home, realHome, ['.agents', 'skills'])) !== 'real') {
+    return [...scanned]
+  }
+  const agentSkillsDir = join(realHome, '.agents', 'skills')
+  const manifestByKey = new Map(
+    [...manifest.entries.entries()].map(([entry, record]) => [
+      normalizeSkillEntryKey(entry, platform),
+      { entry, record }
+    ])
+  )
+  const ownByKey = new Map(
+    ownSkills.map((skill) => [normalizeSkillEntryKey(skill.entry, platform), skill])
+  )
+  const pristineCache = new Map<string, boolean>()
+  const isPristineCopy = async (entry: string, record: ManagedSkillCopyEntry): Promise<boolean> => {
+    const cached = pristineCache.get(entry)
+    if (cached !== undefined) {
+      return cached
+    }
+    const copyDir = join(agentSkillsDir, entry)
+    const entryStat = await lstat(copyDir).catch(() => null)
+    let ok = false
+    if (
+      entryStat !== null &&
+      entryStat.isDirectory() &&
+      !entryStat.isSymbolicLink() &&
+      sameSkillPath(await realpath(copyDir).catch(() => null), copyDir, platform)
+    ) {
+      const cleanRecord = record.previousDigest === undefined && record.pendingBackup === undefined
+      const result = await readSkillTreeDigestFast({
+        dir: copyDir,
+        allowSkippedLinks: false,
+        expectedDigest: cleanRecord ? record.digest : undefined,
+        recordedStat: cleanRecord ? record.destStat : undefined,
+        platform,
+        signal
+      })
+      ok = result.status === 'ok' && matchesManagedCopyDigest(record, result.digest)
+    }
+    pristineCache.set(entry, ok)
+    return ok
+  }
+
+  const result: ScannedSkill[] = []
+  for (const skill of scanned) {
+    signal?.throwIfAborted()
+    const relFromAgentDir = relativeWithinSkillFolder(agentSkillsDir, skill.folder, platform)
+    if (relFromAgentDir) {
+      const sepIndex = relFromAgentDir.indexOf(sep)
+      const topEntry = sepIndex === -1 ? relFromAgentDir : relFromAgentDir.slice(0, sepIndex)
+      const nestedRel = sepIndex === -1 ? '' : relFromAgentDir.slice(sepIndex + 1)
+      const hit = manifestByKey.get(normalizeSkillEntryKey(topEntry, platform))
+      if (hit && (await isPristineCopy(hit.entry, hit.record))) {
+        const source = ownByKey.get(normalizeSkillEntryKey(hit.entry, platform))
+        if (source) {
+          const folder = nestedRel ? join(source.folder, nestedRel) : source.folder
+          result.push({ ...skill, folder, skillFile: join(folder, 'SKILL.md') })
+        }
+        continue
+      }
+    }
+    result.push(skill)
+  }
+  return result
 }
