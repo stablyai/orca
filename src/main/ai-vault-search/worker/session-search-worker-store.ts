@@ -183,6 +183,7 @@ export class SessionSearchWorkerStore extends SessionSearchWorkerStoreBase {
           byteOffset: outcome.byteOffset,
           prefixHash: outcome.prefixHash ?? null,
           agent: old?.agent ?? candidate.agent,
+          cwdMissing: outcome.session !== null && !outcome.session.cwd,
           contentHash: hash
         }
         this.speculative.set(candidate.file.path, speculative)

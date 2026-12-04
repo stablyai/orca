@@ -203,6 +203,17 @@ export function botItemsNeedingOwner(
   return items.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you').length
 }
 
+/** Per-bot earliest non-stale activity timestamp for SQL covering-index range seeks; null means never stale. */
+export function botNeedsYouCutoffs(
+  bots: readonly { id: string; itemsStale?: BotItemsStale }[],
+  now: number
+): { botId: string; minActivityAt: number | null }[] {
+  return bots.map((bot) => {
+    const days = botItemStaleDays(bot.itemsStale)
+    return { botId: bot.id, minActivityAt: days === null ? null : now - days * 86_400_000 }
+  })
+}
+
 /** The same count for every bot at once, from each Needs you item's bot, last activity and snooze: what
  *  the bot list carries so a phone shows it before reading any items; and when the count next changes,
  *  as a counted item goes stale or a snoozed one comes back (`staleInMs`, named for the first).
