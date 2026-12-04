@@ -11,6 +11,7 @@ import {
 import { DeviceRegistry } from '../server/pairing/device-registry'
 import { isSupersededMobileTokenRow } from '../server/pairing/device-entry'
 import { RuntimeRpcMobileDevices } from '../server/runtime-rpc-mobile-devices'
+import { RuntimeRpcPairing } from '../server/runtime-rpc-pairing'
 import { DEVICE_REGISTRY_FILENAME } from '../server/pairing/mobile-pairing-files'
 import { SimulatedMobileE2EEV2Peer } from '../../mobile-cloud-relay/testing/simulated-mobile-e2ee-v2-peer'
 import { registerSocketDeviceKey } from '../server/runtime-rpc-device-key-registration'
@@ -349,5 +350,51 @@ describe('device-key authentication (host)', () => {
     expect(registry.getDevice(legacy.deviceId)).toBeNull()
     expect(revokedRelayBindings).toEqual([legacy.deviceId])
     expect(terminatedIds).toContain(legacy.deviceId)
+  })
+
+  it('keeps a still-authorized bearer anchor in the delegated relay roster until its ticket is retired on keyed sign-in', () => {
+    const registry = freshRegistry()
+    const legacy = registry.addDevice('Mobile Device', 'mobile')
+    expect(harness(registry).connect(() => ({ deviceToken: legacy.token })).reply).toMatchObject({
+      type: 'e2ee_authenticated'
+    })
+    const key = nacl.sign.keyPair()
+    const fork = registry.forkDeviceKey(
+      legacy.deviceId,
+      Buffer.from(key.publicKey).toString('base64'),
+      'iPhone'
+    )
+
+    class TestPairing extends RuntimeRpcPairing {
+      constructor(reg: DeviceRegistry, userDataPath: string) {
+        super({
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only exercises listRelayedPhones.
+          runtime: {
+            readMachineName: () => 'MacBook',
+            configureNotificationDismissalStore: vi.fn()
+          } as never,
+          userDataPath,
+          methods: []
+        })
+        this.deviceRegistry = reg
+      }
+      relayedKeys(): string[] {
+        return (this.listRelayedPhones() ?? []).map((phone) => phone.phoneKey).sort()
+      }
+    }
+
+    const pairing = new TestPairing(registry, mkdtempSync(join(tmpdir(), 'orca-relay-roster-')))
+
+    // Immediately after registering the fork, the phone still uses its bearer socket so both IDs stay relayed.
+    expect(pairing.relayedKeys()).toEqual([fork.deviceId, legacy.deviceId].sort())
+
+    // Once the phone reconnects with its device key, the single-use ticket anchor retires and leaves the roster.
+    const keyed = harness(registry).connect((hash) => ({
+      deviceId: fork.deviceId,
+      deviceProofB64: sign(key, 'auth', hash)
+    }))
+    expect(keyed.reply).toMatchObject({ type: 'e2ee_authenticated' })
+    expect(registry.getDevice(legacy.deviceId)?.bearerRetired).toBe(true)
+    expect(pairing.relayedKeys()).toEqual([fork.deviceId])
   })
 })

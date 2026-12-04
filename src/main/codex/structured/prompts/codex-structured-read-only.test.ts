@@ -7,7 +7,7 @@ import {
   CODEX_USER_INPUT_METHOD,
   CodexPromptRegistry
 } from './codex-prompt-registry'
-import { codexReadOnlyMcpOff } from './codex-structured-read-only'
+import { codexReadOnlyMcpOff, codexReadOnlyThreadConfig } from './codex-structured-read-only'
 
 const ids = { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-1' }
 
@@ -92,9 +92,9 @@ describe('a read-only Codex session', () => {
 
     // Codex shlex-joins its PowerShell argv: a path with backslashes is double-quoted (#56562).
     it.each([
-      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command 'orca bot chats'`,
+      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command 'orca bot chats'`,
       String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'orca bot chats 2>&1'`,
-      String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command "orca bot suggest --title 'Review it' --why 'It waits' --ask 'Review it'"`
+      String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command "orca bot suggest --title 'Review it' --why 'It waits' --ask 'Review it'"`
     ])('accepts an escalated read in Codex PowerShell wrapper %s', (command) => {
       expect(
         answer(CODEX_COMMAND_APPROVAL_METHOD, { command }).connection.respond
@@ -102,25 +102,32 @@ describe('a read-only Codex session', () => {
     })
 
     it.each([
-      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command 'gh pr merge 12'`,
-      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command 'gh pr view @args'`,
-      String.raw`"C:\\repo\\tools\\powershell.exe" -Command 'orca bot chats'`,
-      String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command 'orca bot chats' -File x.ps1`,
-      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -EncodedCommand 'b3JjYQ=='`,
+      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command 'orca bot chats'`,
+      String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command 'orca bot chats'`,
+      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command 'gh pr merge 12'`,
+      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command 'gh pr view @args'`,
+      String.raw`"C:\\repo\\tools\\powershell.exe" -NoProfile -Command 'orca bot chats'`,
+      String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'orca bot chats' -File x.ps1`,
+      String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -EncodedCommand 'b3JjYQ=='`,
       String.raw`"C:\\WINDOWS\\system32\\cmd.exe" /c 'orca bot chats'`
     ])('declines %s', (command) => {
       expect(
         answer(CODEX_COMMAND_APPROVAL_METHOD, { command }).connection.respond
       ).toHaveBeenCalledWith(7, { decision: 'decline' })
     })
+
+    it('disables login shells in thread config so Codex passes -NoProfile on Windows', () => {
+      expect(codexReadOnlyThreadConfig('look-around')).toMatchObject({ allow_login_shell: false })
+    })
   })
 
   it('leaves the Codex PowerShell wrapper wrapped off Windows', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin' })
-    const command = String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command 'orca bot chats'`
+    const command = String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command 'orca bot chats'`
     expect(
       answer(CODEX_COMMAND_APPROVAL_METHOD, { command }).connection.respond
     ).toHaveBeenCalledWith(7, { decision: 'decline' })
+    expect(codexReadOnlyThreadConfig('look-around')).not.toHaveProperty('allow_login_shell')
   })
 
   it('declines an argv array, whose words could hide a flag inside one argument', () => {
