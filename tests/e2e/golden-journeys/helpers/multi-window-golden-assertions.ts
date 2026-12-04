@@ -43,7 +43,9 @@ export async function findPageByWindowKey(
             continue
           }
           const key = await page
-            .evaluate(() => window.api?.ownership?.windowKey ?? 'main')
+            .evaluate(() =>
+              window.api?.ownership ? (window.api.ownership.windowKey ?? 'main') : null
+            )
             .catch(() => null)
           if (key === windowKey) {
             matched = page
@@ -272,7 +274,14 @@ export async function assertNothingShownTwice(
   await expect
     .poll(
       async () => {
-        const livePages = app.windows().filter((page) => !page.isClosed())
+        // Playwright includes <webview> guest WebContents in app.windows(); inspect only Orca app windows.
+        const openPages = app.windows().filter((page) => !page.isClosed())
+        const isAppWindow = await Promise.all(
+          openPages.map((page) =>
+            page.evaluate(() => Boolean(window.api?.ownership)).catch(() => false)
+          )
+        )
+        const livePages = openPages.filter((_, index) => isAppWindow[index])
         if (livePages.length !== expectedWindowCount) {
           return [`expected ${expectedWindowCount} open windows, found ${livePages.length}`]
         }
