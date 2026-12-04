@@ -24,8 +24,10 @@ const FUSE_NAMES = [
 const ORCA_ELECTRON_FUSES = [
   // The `orca` CLI and plugin workers run Orca's binary with ELECTRON_RUN_AS_NODE.
   { index: 0, enabled: true },
-  // Another program could otherwise start Orca with its own code preloaded or a debugger attached.
-  { index: 2, enabled: false },
+  // NODE_OPTIONS stays on: with it off, Electron also drops NODE_EXTRA_CA_CERTS from Orca and every
+  // process it starts, so agents behind a corporate TLS proxy fail. Close it together with RunAsNode.
+  { index: 2, enabled: true },
+  // Another program could otherwise attach a debugger to Orca, at launch or through SIGUSR1.
   { index: 3, enabled: false },
   // macOS and Windows check app.asar against the hash builder writes; Linux ignores this fuse.
   { index: 4, enabled: true },

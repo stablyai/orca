@@ -39,7 +39,6 @@ afterEach(() => rmSync(directory, { recursive: true, force: true }))
 describe('electronFuseProblems', () => {
   it('names every fuse stock Electron leaves open', () => {
     expect(electronFuseProblems(binaryWith(STOCK_WIRE))).toEqual([
-      'EnableNodeOptionsEnvironmentVariable is Enabled, expected Disabled',
       'EnableNodeCliInspectArguments is Enabled, expected Disabled',
       'EnableEmbeddedAsarIntegrityValidation is Disabled, expected Enabled',
       'OnlyLoadAppFromAsar is Disabled, expected Enabled'
@@ -53,13 +52,12 @@ describe('electronFuseProblems', () => {
     const binary = readFileSync(binaryPath)
     expect(electronFuseProblems(binary)).toEqual([])
     expect(Buffer.from(readElectronFuseWires(binary)[0].states).toString('latin1')).toBe(
-      '100011011'
+      '101011011'
     )
   })
 
   it('checks each slice of a universal binary', () => {
-    expect(electronFuseProblems(binaryWith('100011011', '101111011'))).toEqual([
-      'slice 1: EnableNodeOptionsEnvironmentVariable is Enabled, expected Disabled',
+    expect(electronFuseProblems(binaryWith('101011011', '101111011'))).toEqual([
       'slice 1: EnableNodeCliInspectArguments is Enabled, expected Disabled'
     ])
   })
@@ -68,18 +66,24 @@ describe('electronFuseProblems', () => {
     expect(electronFuseProblems(Buffer.from('not electron'))).toEqual([
       'no Electron fuse wire found'
     ])
-    const version2 = binaryWith('100011011')
+    const version2 = binaryWith('101011011')
     version2[version2.indexOf(SENTINEL) + SENTINEL.length] = 2
     expect(electronFuseProblems(version2)).toEqual(['fuse wire version is 2, expected 1'])
-    expect(electronFuseProblems(binaryWith('1000'))).toEqual([
+    expect(electronFuseProblems(binaryWith('1010'))).toEqual([
       'EnableEmbeddedAsarIntegrityValidation is missing, expected Enabled',
       'OnlyLoadAppFromAsar is missing, expected Enabled'
     ])
   })
 
   it('fails when RunAsNode, which the orca CLI needs, is off', () => {
-    expect(electronFuseProblems(binaryWith('000011011'))).toEqual([
+    expect(electronFuseProblems(binaryWith('001011011'))).toEqual([
       'RunAsNode is Disabled, expected Enabled'
+    ])
+  })
+
+  it('fails when NODE_OPTIONS, which also carries NODE_EXTRA_CA_CERTS to agents, is off', () => {
+    expect(electronFuseProblems(binaryWith('100011011'))).toEqual([
+      'EnableNodeOptionsEnvironmentVariable is Disabled, expected Enabled'
     ])
   })
 })
@@ -96,8 +100,8 @@ describe('packagedElectronFuseProblems', () => {
 
   it('reads a macOS app through its Electron framework and needs the asar hash in Info.plist', () => {
     const plist = '<plist><dict><key>ElectronAsarIntegrity</key><dict/></dict></plist>'
-    expect(packagedElectronFuseProblems(writeMacApp('100011011', plist))).toEqual([])
-    expect(packagedElectronFuseProblems(writeMacApp('100011011', '<plist/>'))).toEqual([
+    expect(packagedElectronFuseProblems(writeMacApp('101011011', plist))).toEqual([])
+    expect(packagedElectronFuseProblems(writeMacApp('101011011', '<plist/>'))).toEqual([
       'Info.plist has no ElectronAsarIntegrity entry'
     ])
   })
@@ -105,9 +109,9 @@ describe('packagedElectronFuseProblems', () => {
   it('needs the asar integrity resource builder writes into Orca.exe', () => {
     const exe = join(directory, 'Orca.exe')
     const resource = JSON.stringify([{ file: 'resources\\app.asar', alg: 'SHA256', value: 'abc' }])
-    writeFileSync(exe, Buffer.concat([binaryWith('100011011'), Buffer.from(resource)]))
+    writeFileSync(exe, Buffer.concat([binaryWith('101011011'), Buffer.from(resource)]))
     expect(packagedElectronFuseProblems(exe)).toEqual([])
-    writeFileSync(exe, binaryWith('100011011'))
+    writeFileSync(exe, binaryWith('101011011'))
     expect(packagedElectronFuseProblems(exe)).toEqual([
       'the executable has no ElectronAsar integrity resource'
     ])
@@ -138,7 +142,7 @@ describe('applyElectronFuses', () => {
 
   it('fails packaging when the flip did not reach the binary', async () => {
     await expect(applyElectronFuses(linuxContext(async () => {}))).rejects.toThrow(
-      'EnableNodeOptionsEnvironmentVariable is Enabled, expected Disabled'
+      'EnableNodeCliInspectArguments is Enabled, expected Disabled'
     )
   })
 })
