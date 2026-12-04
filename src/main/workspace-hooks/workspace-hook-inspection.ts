@@ -92,16 +92,9 @@ export function getHookInspectionQueueStats(): { pending: number; activeScopes: 
   return { pending: hookInspectionSlots.pendingCount, activeScopes: activeInspectionScopes.size }
 }
 
-export async function readWorkspaceHookText(
-  repoPath: string,
-  signal?: AbortSignal
-): Promise<string> {
-  const release = await hookInspectionSlots.acquire(0, signal)
-  try {
-    return await readOrcaYamlText(orcaYamlPath(repoPath), signal)
-  } finally {
-    release()
-  }
+/** Direct bounded read for removal/headless checks so stalled Settings inspections never block unrelated removals. */
+export function readWorkspaceHookText(repoPath: string, signal?: AbortSignal): Promise<string> {
+  return readOrcaYamlText(orcaYamlPath(repoPath), signal)
 }
 
 async function readOrcaYamlText(yamlPath: string, signal?: AbortSignal): Promise<string> {

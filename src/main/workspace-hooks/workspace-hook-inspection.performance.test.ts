@@ -33,6 +33,8 @@ import {
   inspectWorkspaceHooks,
   resolveHookInspectionSignal
 } from './workspace-hook-inspection'
+import { archiveTrustHash, loadArchiveHooksForRemoval } from './archive-hook-trust-content'
+import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
 
 let dir = ''
 
@@ -106,5 +108,49 @@ it('evicts N expired queued approval inspections before disk reads and admits a 
   expect(liveResult.hooks?.scripts.archive).toBe('echo live')
   expect(readCalls.filter((p) => p.includes('expired-repo'))).toHaveLength(0)
   expect(readCalls.filter((p) => p.includes('live-repo'))).toHaveLength(1)
+  expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
+})
+
+it('does not let two stalled active inspections block unrelated local removal hook loading', async () => {
+  const blockerA = join(dir, 'blocker-stalled-a')
+  const blockerB = join(dir, 'blocker-stalled-b')
+  const unrelatedRepo = join(dir, 'unrelated-local-repo')
+  await Promise.all([blockerA, blockerB, unrelatedRepo].map((p) => mkdir(p)))
+  const yaml = 'scripts:\n  archive: echo cleanup\nworktree:\n  sharedDirectories:\n    - .cache\n'
+  await writeFile(join(unrelatedRepo, 'orca.yaml'), yaml)
+
+  // Hold both active inspection permits inside stalled filesystem reads, then expire their scopes.
+  const scopeA = beginHookInspectionScope()
+  const scopeB = beginHookInspectionScope()
+  const holdA = inspectWorkspaceHooks({ path: blockerA, kind: 'git' }, false, scopeA.signal)
+  const holdB = inspectWorkspaceHooks({ path: blockerB, kind: 'git' }, false, scopeB.signal)
+  await vi.waitFor(() => expect(blockers).toHaveLength(2))
+  scopeA.dispose()
+  scopeB.dispose()
+
+  const owner = {
+    id: 'repo-unrelated',
+    path: unrelatedRepo,
+    displayName: 'unrelated',
+    kind: 'git' as const
+  }
+  const approvedArchiveHash = archiveTrustHash(owner, parseOrcaYaml(yaml))
+
+  // Removal hook loading (both pinned-run and skip modes) must finish while both blockers stay stalled.
+  const [pinned, skipped] = await Promise.all([
+    loadArchiveHooksForRemoval(owner, { runHooks: true, approvedArchiveHash }),
+    loadArchiveHooksForRemoval(owner, { runHooks: false })
+  ])
+
+  expect(blockers).toHaveLength(2)
+  expect(pinned.hooks?.scripts.archive).toBe('echo cleanup')
+  expect(pinned.sharedDirectories).toEqual(['.cache'])
+  expect(skipped.sharedDirectories).toEqual(['.cache'])
+
+  // Clean up stalled reads after proving unrelated removal progressed without releasing them.
+  while (blockers.length > 0) {
+    blockers.shift()?.()
+  }
+  await Promise.all([holdA, holdB])
   expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
 })

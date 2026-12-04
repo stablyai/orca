@@ -140,6 +140,8 @@ export function printArchiveHookWarning(report: ArchiveHookReport, json: boolean
   }
 }
 
+const LEGACY_ARCHIVE_SKIP_WARNING_PREFIX = 'orca.yaml archive hook skipped '
+
 /** The host's own skip warning predates --archive and repeats the CLI's with an outdated flag. */
 export function printRemovalHookWarnings(
   result: Parameters<typeof printHookWarning>[0],
@@ -147,7 +149,11 @@ export function printRemovalHookWarnings(
   json: boolean
 ): void {
   printArchiveHookWarning(report, json)
-  printHookWarning(report.decision === 'skip' ? { ...result, warning: undefined } : result, json)
+  const suppressLegacySkipWarning =
+    report.decision === 'skip' &&
+    typeof result.warning === 'string' &&
+    result.warning.startsWith(LEGACY_ARCHIVE_SKIP_WARNING_PREFIX)
+  printHookWarning(suppressLegacySkipWarning ? { ...result, warning: undefined } : result, json)
 }
 
 export function formatArchiveHookLine(report: ArchiveHookReport): string {
