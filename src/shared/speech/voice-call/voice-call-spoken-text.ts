@@ -67,13 +67,17 @@ export function voiceCallSpokenText(markdown: string): string {
   return sentences.join(' ')
 }
 
-/** Splits spoken text at sentence ends into pieces no longer than `maxLength`, since engines cut long utterances short. */
-export function voiceCallSpeechChunks(text: string, maxLength = 220): string[] {
+/**
+ * Splits spoken text at sentence ends into pieces no longer than `maxLength`, since engines cut long
+ * utterances short. `pack` joins short sentences into one piece; without it each sentence is its own,
+ * so a pause can resume at the sentence it stopped in.
+ */
+export function voiceCallSpeechChunks(text: string, maxLength = 220, pack = true): string[] {
   const sentences = text.match(/[^.!?…。！？]+[.!?…。！？]*\s*/gu) ?? []
   const chunks: string[] = []
   let current = ''
   for (const sentence of sentences) {
-    if (current && current.length + sentence.length > maxLength) {
+    if (current && (!pack || current.length + sentence.length > maxLength)) {
       chunks.push(current.trim())
       current = ''
     }

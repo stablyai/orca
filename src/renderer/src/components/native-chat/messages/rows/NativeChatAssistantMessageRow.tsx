@@ -141,6 +141,7 @@ export function NativeChatAssistantMessageRow({
         <NativeChatAgentControls
           markdown={words}
           messageId={message.role === 'assistant' ? message.id : undefined}
+          readAloud={inBotChat && message.role === 'assistant'}
           timestamp={message.timestamp}
           onScrollToTop={scrollToTop}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}

@@ -23925,7 +23925,14 @@
         "dictationOff": "Voice calls need dictation. Turn it on in Settings > Voice.",
         "noModel": "Voice calls need a speech model. Choose one in Settings > Voice.",
         "chatNotReady": "A voice call can start once this chat can take messages.",
-        "endCall": "End voice call"
+        "endCall": "End voice call",
+        "paused": "Paused"
+      },
+      "readAloud": {
+        "play": "Read aloud",
+        "pause": "Pause reading",
+        "resume": "Resume reading",
+        "stop": "Stop reading"
       }
     },
     "tab": {
