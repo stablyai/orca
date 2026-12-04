@@ -104,7 +104,6 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       dispose()
       return
     }
-    void ctx.runtime.getSlackMirror(params.sessionId)?.restoreDisplay(params.sessionId)
     recordMobileViewOpened(ctx, {
       surface: 'chat',
       viewKey: `agentSession:${params.sessionId}`,

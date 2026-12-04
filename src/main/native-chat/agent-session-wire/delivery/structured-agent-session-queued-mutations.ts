@@ -28,7 +28,6 @@ import {
 } from './structured-agent-session-queued-gate'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
-import { firstQueuedMessageAdmission } from './structured-agent-session-queued-messages'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
 import {
   mutateStructuredAgentSession,
@@ -221,22 +220,6 @@ export function sendQueuedStructuredAgentMessage(
       const submission = await ctx.journal.reads.submission(submissionId)
       if (!submission) {
         throw new Error('agent_session_submission_lost')
-      }
-      if (record && context.deps.onMessageAdmitted && !row.body.from) {
-        const firstAdmittedAs = await firstQueuedMessageAdmission(ctx.journal, {
-          messageId,
-          clientMessageId: submissionId
-        })
-        if (firstAdmittedAs) {
-          context.deps.onMessageAdmitted({
-            sessionId: ctx.sessionId,
-            workspaceId: record.location.workspaceId,
-            clientMessageId: submissionId,
-            body: row.body,
-            joinsRunningTurn: work.activeTurnId() !== null,
-            firstAdmittedAs
-          })
-        }
       }
       return { ok: true, value: { clientMessageId: submissionId, submission } }
     },

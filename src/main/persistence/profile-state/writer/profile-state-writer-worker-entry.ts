@@ -13,7 +13,6 @@ import {
   type ProfileStateWriterResponse
 } from './profile-state-writer-protocol'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
-import { writeProfileSlackMirror } from './profile-state-slack-mirror-writer'
 import {
   forgetCommittedProfileStateDomains,
   profileStateWriterPatching
@@ -176,9 +175,6 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
       break
     case 'assert-revision':
       authority.assertCurrentRevision()
-      break
-    case 'write-slack-mirror':
-      writeProfileSlackMirror(authority.openDatabase, authority.revision, request.write)
       break
     case 'export-json':
       authority.assertCurrentRevision()

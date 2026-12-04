@@ -22,7 +22,6 @@ import { moveChatsToSelectedAccount } from '../structured-agent-session-saved-ac
 import { readAgentAccountSwitchFrame } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AdmittedMessage } from '../structured-agent-session-host-types'
 import type { StructuredAgentSessionAccountMoveEdge } from '../../recovery/structured-agent-session-account-move-holds'
 
 let rig: QueuedMessageTestRig | undefined
@@ -199,19 +198,15 @@ it('sends a fresh message once on the selected account after a failed worker dis
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
 })
 
-it('keeps a send that races new work and reports its original admission with the edited send', async () => {
+it('keeps a send that races new work and delivers the edited text once on the selected account', async () => {
   const chat = await idleClaudeChat()
   await chat.hitUsageLimit()
   chat.select('/homes/b')
   let dispatchOpen = false
-  const admitted: AdmittedMessage[] = []
   const { host } = chat.rig
   host.deps.hasOpenDispatch = () => dispatchOpen
-  host.deps.onMessageAdmitted = (send) => {
-    if (admitted.length === 0) {
-      dispatchOpen = true
-    }
-    admitted.push(send)
+  host.deps.onMessageAdmitted = () => {
+    dispatchOpen = true
   }
   const sent = chat.rig.send('Update staging')
   expect(await sent.result).toMatchObject({ ok: true })
@@ -222,6 +217,9 @@ it('keeps a send that races new work and reports its original admission with the
   const journal = chat.journal()
   const row = await journal.queuedMessages.get(sent.id)
   expect(row?.state).toBe('waiting')
+  expect(
+    chat.rig.dispatch.mock.calls.some(([input]) => JSON.stringify(input.body).includes('Update staging'))
+  ).toBe(false)
   const fields = {
     messageId: sent.id,
     expectedBodyFingerprint: row!.fingerprint,
@@ -239,6 +237,7 @@ it('keeps a send that races new work and reports its original admission with the
   ).toMatchObject({ ok: true, value: { status: 'updated' } })
 
   dispatchOpen = false
+  host.deps.onMessageAdmitted = undefined
   chat.dispatchEnded(SESSION)
   const delivery = () =>
     chat.rig.dispatch.mock.calls
@@ -250,7 +249,6 @@ it('keeps a send that races new work and reports its original admission with the
     body: { blocks: [{ type: 'text', text: 'Update production' }] }
   })
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
-  expect(admitted.map((send) => send.firstAdmittedAs)).toEqual([undefined, sent.id])
   expect(await journal.reads.submissionBody(sent.id)).toMatchObject({
     blocks: [{ type: 'text', text: 'Update staging' }]
   })

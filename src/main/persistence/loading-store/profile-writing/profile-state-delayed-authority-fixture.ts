@@ -19,8 +19,6 @@ import type {
 import { Store } from '../store'
 import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { profileStateWriterPatching } from '../../profile-state/documents/profile-state-patched-domains'
-import type { ProfileSlackMirrorWrite } from '../../profile-state/documents/profile-state-slack-mirror'
-import { writeProfileSlackMirror } from '../../profile-state/writer/profile-state-slack-mirror-writer'
 
 export function deferred<T>() {
   let resolve!: (value: T) => void
@@ -39,7 +37,6 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     | undefined
   readonly captures: ProfileStateDomainReplacement[][] = []
   readonly patchCaptures: ProfileStateDomainPatch[][] = []
-  readonly slackCaptures: ProfileSlackMirrorWrite[] = []
   readonly automationRunPatchCaptures: ProfileStateAutomationRunsPatch[] = []
   private failNext = false
   readonly close = vi.fn(async () => {
@@ -65,13 +62,6 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
   }
   async assertCurrentRevision() {
     await this.dispatch(() => this.inner.assertCurrentRevision())
-  }
-  async writeSlackMirror(write: ProfileSlackMirrorWrite) {
-    this.slackCaptures.push(write)
-    await this.dispatch(
-      () => writeProfileSlackMirror(this.inner.openDatabase, this.inner.revision, write),
-      true
-    )
   }
   async writeSerializedState(payload: Buffer) {
     const captured = Buffer.from(payload)
@@ -230,7 +220,7 @@ export async function fixture(
       reader.close()
     }
   }
-  return { store, authority, readState, path, dataFile: join(directory, 'orca-data.json') }
+  return { store, authority, readState }
 }
 
 export async function withReopenedProfileStore(

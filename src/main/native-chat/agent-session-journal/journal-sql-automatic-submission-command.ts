@@ -12,7 +12,6 @@ import { JournalSqlScope } from './journal-sql-scope'
 import { journalSqlFailure } from './journal-sql-failure'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import type { JournalWriterCommand } from './journal-writer-command'
-import { firstLinkedAdmissionId } from './journal-domain-readmissions'
 
 /** SQL owns the selected card, its sparse intent and its conversion failure policy. */
 export function applyJournalSqlAutomaticSubmissionCommand(
@@ -101,10 +100,6 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   const restoreRequestEvents = checkpointJournalRequestEvents(db)
   db.exec('SAVEPOINT journal_automatic_submission')
   try {
-    const first =
-      operation.includeFirstAdmission && !card.body.from
-        ? firstLinkedAdmissionId(scope, card.messageId, operation.clientMessageId)
-        : undefined
     const result = applyJournalDomainSubmission(
       db,
       stateDirectory,
@@ -141,7 +136,6 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         messageId: card.messageId,
         clientMessageId: operation.clientMessageId,
         body: card.body,
-        ...(first ? { firstAdmittedAs: first } : {}),
         steer: steer === true,
         ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
       } satisfies JournalAutomaticSubmissionResult,

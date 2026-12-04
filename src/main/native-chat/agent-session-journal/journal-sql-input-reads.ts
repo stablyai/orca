@@ -23,10 +23,6 @@ import {
 } from './journal-domain-input-populations'
 import { journalDomainStoppedHistoryInputs } from './journal-domain-stopped-inputs'
 import { readJournalDomainEarliestAcceptedOperationSequence } from './journal-domain-send-and-prompt-reads'
-import {
-  firstLinkedAdmissionId,
-  readJournalDomainReadmittedIds
-} from './journal-domain-readmissions'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Named current-row reads run synchronously inside the caller's ready physical-epoch snapshot. */
@@ -90,16 +86,6 @@ function readInput(
       return {
         kind: operation.kind,
         submissions: [...journalDomainAcceptedInputsAfter(scope, operation.sequence)]
-      }
-    case 'first-linked-id':
-      return {
-        kind: operation.kind,
-        id: firstLinkedAdmissionId(scope, operation.messageId, operation.clientMessageId)
-      }
-    case 'readmitted-ids':
-      return {
-        kind: operation.kind,
-        admissions: readJournalDomainReadmittedIds(scope, operation.clientMessageIds)
       }
     case 'linked-to':
       return {

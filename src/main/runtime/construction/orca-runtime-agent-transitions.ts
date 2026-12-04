@@ -150,8 +150,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   }
 
   /** Posts the owner's Orca-typed messages to their bot chats' Slack threads; null without a store. */
-  getSlackMirror(sessionId?: string): SlackMirror | null {
-    return this.externalConversations.slackMirror(sessionId)
+  getSlackMirror(): SlackMirror | null {
+    return this.externalConversations.slackMirror()
   }
 
   /** A bot's new thread shows in its Activity without waiting for an agent to start. */

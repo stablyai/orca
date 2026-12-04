@@ -29,7 +29,6 @@ import type { JournalStopEvent } from './durable-rows/journal-row-schema'
 import type { JournalSqlReads } from './journal-sql-reads'
 import type { JournalSqlStoreOperation, JournalSqlStorePrepare } from './journal-sql-store'
 import type { JournalWriterCommit } from './journal-writer-changes'
-import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalOperationReceipt } from './writing/journal-row-writer'
 import type { JournalWriterStep, JournalStepsResult } from './writing/journal-writer-step'
 import type { StoppedHistoryDelivery } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
@@ -177,10 +176,7 @@ export abstract class SqlJournalAppends {
   }
 
   claimAutomaticSubmission(
-    input: Omit<
-      Extract<JournalWriterCommand['operation'], { kind: 'automatic-submission' }>,
-      'kind'
-    >,
+    input: { clientMessageId: string; fence: number },
     capture: () => JournalAutomaticSelection | Promise<JournalAutomaticSelection>,
     owed: (source: AgentMessageSource) => QueuedMessageOwed,
     receipt?: JournalOperationReceipt,

@@ -50,16 +50,6 @@ export type SlackMirrorPost = {
   state: (typeof SLACK_MIRROR_POST_STATES)[number]
   at: number
   error?: string
-  /** The send it went to Slack under, when the message moved here from an earlier send. */
-  clientMessageId?: string
-  /** Stored on the canonical Slack record when the chat displays it on a different item. */
-  visibleItemId?: string
-  /** The send the message was first admitted as, so a later hand-over finds this post. */
-  firstAdmittedAs?: string
-  /** Its text was edited in place after it posted. */
-  edited?: true
-  replacePending?: true
-  deletePending?: true
 }
 
 export type SlackMirrorHeld = { event: unknown; waiting: string[] }

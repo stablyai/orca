@@ -1,17 +1,5 @@
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 
-/** Only freshly created folders may need a full first save before a keyed external effect. */
-export const folderCreationGenerations = new WeakMap<FolderWorkspace, number>()
-
-export function isDurableFolderWorkspace(
-  folders: readonly FolderWorkspace[],
-  id: string,
-  generation: number
-): boolean {
-  const folder = findFolderWorkspace(folders, id)
-  return Boolean(folder && (folderCreationGenerations.get(folder) ?? -1) <= generation)
-}
-
 const indexes = new WeakMap<
   readonly FolderWorkspace[],
   { length: number; byId: Map<string, FolderWorkspace> }

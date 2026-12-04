@@ -3,7 +3,6 @@ import type { AutomationRun } from '../../../../shared/automations/history/autom
 import type { AutomationRunsPatchInput } from '../../profile-state/automation-runs/profile-state-automation-runs-model'
 import type { ProfileStateDatabaseQuarantine } from '../../profile-state/recovery/profile-state-database-quarantine'
 import type { ProfileStateDomainPatch } from '../../profile-state/documents/profile-state-domain-patches'
-import type { ProfileSlackMirrorWrite } from '../../profile-state/documents/profile-state-slack-mirror'
 
 export type ProfileStateMaintenance = {
   resume(): Promise<void>
@@ -16,7 +15,6 @@ export type ProfileStateAuthority = {
   readSerializedState(): string | undefined
 
   assertCurrentRevision?: () => void
-  writeSlackMirror?: (write: ProfileSlackMirrorWrite) => void
 
   /** Without selective domain writes, callers replace the full document. */
   writeSerializedDomains?: (replacements: readonly ProfileStateDomainReplacement[]) => void
@@ -51,7 +49,6 @@ export type AsyncProfileStateAuthority = Omit<
   ProfileStateAuthority,
   | 'asynchronous'
   | 'assertCurrentRevision'
-  | 'writeSlackMirror'
   | 'writeSerializedDomains'
   | 'writeSerializedAutomationRuns'
   | 'writeSerializedState'
@@ -64,7 +61,6 @@ export type AsyncProfileStateAuthority = Omit<
   assertWritable(): void
   abort(): Promise<void>
   assertCurrentRevision(): Promise<void>
-  writeSlackMirror?: (write: ProfileSlackMirrorWrite) => Promise<void>
   /** Patches carry only changed entries of split domains; the writer applies them to its copy. */
   writeSerializedDomains(
     replacements: readonly ProfileStateDomainReplacement[],

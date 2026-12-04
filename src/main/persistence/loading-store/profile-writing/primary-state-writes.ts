@@ -5,7 +5,6 @@ import {
   type CodexResetCreditAttemptLedger
 } from '../../../../shared/agent-accounts/codex/codex-reset-credit-attempt-ledger'
 import {
-  slackMirrorWriteAuthority,
   stopAfterFailedPrimaryStateMutation,
   type PrimaryStateWriteOperationsRuntime
 } from './primary-state-write-runtime'
@@ -16,8 +15,6 @@ import { writeProfileStateInWorker } from './primary-state-write-worker'
 import type { DurableProfileStateMutation } from '../store-runtime-state'
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import { notifyWorkspaceSessionOperationEnded } from '../workspace-sessions/workspace-session-write-listeners'
-import type { ProfileSlackMirrorWrite } from '../../profile-state/documents/profile-state-slack-mirror'
-import type { WorkspaceScope } from '../../../../shared/workspace/identity/workspace-scope'
 
 const primaryStateWriteOperationsContext = Symbol('PrimaryStateWriteOperations')
 export class PrimaryStateWriteOperations {
@@ -53,22 +50,6 @@ export class PrimaryStateWriteOperations {
       throw new Error('Cannot flush active-view persistence during profile maintenance')
     }
     this[primaryStateWriteOperationsContext].runtime.activeViewPreference.flushOrThrow()
-  }
-
-  async writeSlackMirror(
-    folder: Extract<WorkspaceScope, { type: 'folder' }>,
-    capture: () => ProfileSlackMirrorWrite
-  ): Promise<boolean> {
-    const { runtime } = this[primaryStateWriteOperationsContext]
-    const authority = slackMirrorWriteAuthority(runtime, folder.folderWorkspaceId)
-    if (!authority?.writeSlackMirror) {
-      return false
-    }
-    const completion = enqueuePrimaryStateOperation(this, async () =>
-      authority.writeSlackMirror!(capture())
-    )
-    noteRequestWrite(completion)
-    return completion.then(() => true)
   }
 
   /** Use persist:false for expected refusal; thrown mutations freeze saving to protect partial state. */

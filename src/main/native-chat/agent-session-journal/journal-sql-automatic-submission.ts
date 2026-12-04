@@ -22,7 +22,7 @@ export type JournalAutomaticAnswers = {
 /** The journal lane spans the live capture, finite custody answers and the writer acknowledgement. */
 export async function claimJournalAutomaticSubmission(
   journal: Pick<SqlJournalAppends, 'write'>,
-  input: Omit<Extract<JournalWriterCommand['operation'], { kind: 'automatic-submission' }>, 'kind'>,
+  input: { clientMessageId: string; fence: number },
   capture: () => JournalAutomaticSelection | Promise<JournalAutomaticSelection>,
   owed: (source: AgentMessageSource) => QueuedMessageOwed,
   receipt?: JournalOperationReceipt,

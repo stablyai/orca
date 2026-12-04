@@ -49,15 +49,6 @@ export type QueuedMessageDrainDeps = {
   logger: StructuredAgentSessionLogger
 }
 
-/** The send a claimed card's message was admitted as before: the send the card was kept from, or
- *  the card's first attempt. */
-export async function firstQueuedMessageAdmission(
-  journal: SqlAgentSessionJournal,
-  claimed: { messageId: string; clientMessageId: string }
-): Promise<string | undefined> {
-  return (await journal.reads.input({ kind: 'first-linked-id', ...claimed })).id
-}
-
 /** Re-derive gates per serialized step; consume at most one draft, whose submission gates the next. */
 export class StructuredAgentSessionQueuedMessageDrain {
   private readonly scheduled = new Set<string>()
@@ -173,11 +164,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
         }
       : undefined
     const result = await journal.claimAutomaticSubmission(
-      {
-        clientMessageId: createStructuredAgentSessionOperationId(randomUUID),
-        fence,
-        ...(this.deps.onMessageAdmitted ? { includeFirstAdmission: true } : {})
-      },
+      { clientMessageId: createStructuredAgentSessionOperationId(randomUUID), fence },
       async () => {
         const selection = await this.deps.captureSelection(sessionId, journal)
         if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
@@ -201,15 +188,14 @@ export class StructuredAgentSessionQueuedMessageDrain {
       if (result.targetSelection && this.deps.isProviderSwitchReleased?.()) {
         await this.stageTargetSelection(sessionId, journal, fence, result)
       }
-      const record = this.deps.onMessageAdmitted ? this.deps.getRecord(sessionId) : null
+      const record = this.deps.getRecord(sessionId)
       if (record) {
         this.deps.onMessageAdmitted?.({
           sessionId,
           workspaceId: record.location.workspaceId,
           clientMessageId: result.clientMessageId,
           body: result.body,
-          joinsRunningTurn: result.steer,
-          ...(result.firstAdmittedAs ? { firstAdmittedAs: result.firstAdmittedAs } : {})
+          joinsRunningTurn: result.steer
         })
       }
       this.deps.wakeDelivery(sessionId)

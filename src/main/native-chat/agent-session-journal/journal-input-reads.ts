@@ -21,8 +21,6 @@ export type JournalInputSingleRead =
   | { kind: 'unsettled-submissions' }
   | { kind: 'recovered-unknown-ids' }
   | { kind: 'linked-to'; messageId: string }
-  | { kind: 'first-linked-id'; messageId: string; clientMessageId: string }
-  | { kind: 'readmitted-ids'; clientMessageIds: readonly string[] }
   | { kind: 'latest-accepted-handover' }
   | { kind: 'input-for-item'; itemId: string }
   | { kind: 'input-ordinal'; clientMessageId: string }
@@ -62,8 +60,6 @@ export type JournalInputSingleReadResult =
       submission: AgentJournalSubmission | undefined
     }
   | { kind: SubmissionsKind; submissions: AgentJournalSubmission[] }
-  | { kind: 'first-linked-id'; id: string | undefined }
-  | { kind: 'readmitted-ids'; admissions: JournalReadmittedId[] }
   | {
       kind: 'accepted-submissions'
       submissions: AgentJournalSubmission[]
@@ -83,12 +79,6 @@ export type JournalInputSingleReadResult =
 export type JournalInputReadResult =
   | JournalInputSingleReadResult
   | { kind: 'batch'; results: JournalInputSingleReadResult[] }
-
-export type JournalReadmittedId = {
-  clientMessageId: string
-  firstAdmittedAs: string
-  latestAdmittedAs: string
-}
 
 export type JournalInputAnswer<K extends JournalInputRead['kind']> =
   JournalInputReadResult extends infer R
@@ -176,39 +166,6 @@ function answerSingle(
       }
     case 'recovered-unknown-ids':
       return { kind: operation.kind, ids: order.recoveredUnknownIds() }
-    case 'first-linked-id': {
-      const { messageId, clientMessageId } = operation
-      const direct = order.inputForItem(agentJournalSubmissionKey(messageId))
-      if (direct) {
-        return { kind: operation.kind, id: direct.clientMessageId }
-      }
-      for (const entry of order.linkedTo(messageId)) {
-        if (entry.clientMessageId !== clientMessageId) {
-          return { kind: operation.kind, id: entry.clientMessageId }
-        }
-      }
-      return { kind: operation.kind, id: undefined }
-    }
-    case 'readmitted-ids': {
-      const admissions: JournalReadmittedId[] = []
-      for (const clientMessageId of operation.clientMessageIds) {
-        const source = order.inputForItem(agentJournalSubmissionKey(clientMessageId))
-        if (!source) {
-          continue
-        }
-        const family = source.queuedMessageId ?? clientMessageId
-        let first = order.inputForItem(agentJournalSubmissionKey(family))?.clientMessageId
-        let latest = clientMessageId
-        for (const entry of order.linkedTo(family)) {
-          first ??= entry.clientMessageId
-          latest = entry.clientMessageId
-        }
-        if (first && (latest !== clientMessageId || first !== clientMessageId)) {
-          admissions.push({ clientMessageId, firstAdmittedAs: first, latestAdmittedAs: latest })
-        }
-      }
-      return { kind: operation.kind, admissions }
-    }
     case 'linked-to':
       return { kind: operation.kind, submissions: list(order.linkedTo(operation.messageId)) }
     case 'latest-accepted-handover':

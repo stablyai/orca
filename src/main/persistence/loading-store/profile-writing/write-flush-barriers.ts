@@ -147,7 +147,6 @@ export class WriteFlushBarrierOperations {
       drainToStableGeneration: options.drainToStableGeneration,
       fullCheckpoint: options.fullCheckpoint,
       trackedOnly: options.trackedOnly,
-      profileOnly: options.profileOnly,
       requireInitialGenerationDurable: true
     })
   }
@@ -161,8 +160,7 @@ export async function flushCurrentStateAsync(
     drainToStableGeneration = true,
     requireInitialGenerationDurable = false,
     fullCheckpoint = final,
-    trackedOnly = false,
-    profileOnly = false
+    trackedOnly = false
   }: {
     final?: boolean
     signal?: AbortSignal
@@ -170,7 +168,6 @@ export async function flushCurrentStateAsync(
     requireInitialGenerationDurable?: boolean
     fullCheckpoint?: boolean
     trackedOnly?: boolean
-    profileOnly?: boolean
   }
 ): Promise<void> {
   const { runtime, writes } = owner[writeFlushBarrierOperationsContext]
@@ -195,18 +192,16 @@ export async function flushCurrentStateAsync(
           signal
         })
       } finally {
-        if (!profileOnly) {
-          await (final
-            ? runtime.activeViewPreference.flushAsync()
-            : runtime.activeViewPreference.flushPendingAsync(signal))
-          // Quit and explicit barriers save the cache now; best-effort flushes may wait.
-          persistGithubCache(
-            runtime,
-            final || requireInitialGenerationDurable ? 'barrier' : 'routine'
-          )
-          if (final || runtime.profileMaintenancePending) {
-            await runtime.profileStateAuthority?.drainBackups?.(true)
-          }
+        await (final
+          ? runtime.activeViewPreference.flushAsync()
+          : runtime.activeViewPreference.flushPendingAsync(signal))
+        // Quit and explicit barriers save the cache now; best-effort flushes may wait.
+        persistGithubCache(
+          runtime,
+          final || requireInitialGenerationDurable ? 'barrier' : 'routine'
+        )
+        if (final || runtime.profileMaintenancePending) {
+          await runtime.profileStateAuthority?.drainBackups?.(true)
         }
       }
       if (signal?.aborted) {
