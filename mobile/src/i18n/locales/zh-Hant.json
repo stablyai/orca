@@ -8364,7 +8364,7 @@
     "workspacesAllBut": "{{names}} 以外的所有工作區",
     "workspacesNone": "無",
     "appliesToNew": "將套用至新的工作階段",
-    "restartSessions": "重新啟動 {{count}} 個工作階段",
+    "restartAction": "重新啟動",
     "restarted": "已重新啟動 {{count}} 個工作階段",
     "agentFileTitle": "要為 {{agent}} 開啟 {{server}} 嗎？",
     "agentFileMessage": "Orca 會將你的 MCP 伺服器保存在 {{agent}} 的設定檔（{{file}}）中。你自己的項目會維持原狀。",
