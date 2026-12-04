@@ -14689,6 +14689,11 @@
           "shownPluginCount_other": "{{count}} complementos coincidentes mostrados, incluido este",
           "samePublisher": "Más elementos incluidos como {{value0}}",
           "shownPluginCount_many": "{{count}} complementos coincidentes mostrados, incluido este"
+        },
+        "DeepSeekAccountsSection": {
+          "keySaved": "Clave API de DeepSeek guardada.",
+          "keyStored": "Clave API guardada",
+          "notConfigured": "No hay ninguna clave API de DeepSeek vinculada"
         }
       },
       "right": {

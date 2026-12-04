@@ -15061,6 +15061,11 @@
           "shownPluginCount_other": "{{count}} plugins correspondants affichés, dont celui-ci",
           "samePublisher": "Autres éléments répertoriés sous {{value0}}",
           "shownPluginCount_many": "{{count}} plugins correspondants affichés, dont celui-ci"
+        },
+        "DeepSeekAccountsSection": {
+          "keySaved": "Clé API DeepSeek enregistrée.",
+          "keyStored": "Clé API enregistrée",
+          "notConfigured": "Aucune clé API DeepSeek associée"
         }
       },
       "right": {

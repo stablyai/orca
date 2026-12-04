@@ -15245,6 +15245,11 @@
           "shownPluginCount_one": "{{count}} passendes Plugin angezeigt, einschließlich dieses Plugins",
           "shownPluginCount_other": "{{count}} passende Plugins angezeigt, einschließlich dieses Plugins",
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
+        },
+        "DeepSeekAccountsSection": {
+          "keySaved": "DeepSeek-API-Schlüssel gespeichert.",
+          "keyStored": "API-Schlüssel gespeichert",
+          "notConfigured": "Kein DeepSeek-API-Schlüssel verknüpft"
         }
       },
       "right": {

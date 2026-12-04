@@ -15245,6 +15245,11 @@
             "optional": "içindeki yer tutuculardan biri boşsa bu bölüm gösterilmez",
             "namedUsagePools": "adlandırılmış kullanım havuzları, örn. Antigravity ve Cursor plan havuzları"
           }
+        },
+        "DeepSeekAccountsSection": {
+          "keySaved": "DeepSeek API anahtarı kaydedildi.",
+          "keyStored": "API anahtarı kaydedildi",
+          "notConfigured": "Bağlı DeepSeek API anahtarı yok"
         }
       },
       "right": {

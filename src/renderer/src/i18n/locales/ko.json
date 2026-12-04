@@ -14485,6 +14485,11 @@
           "shownPluginCount_one": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "shownPluginCount_other": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "samePublisher": "{{value0}}(으)로 등록된 다른 플러그인"
+        },
+        "DeepSeekAccountsSection": {
+          "keySaved": "DeepSeek API 키가 저장되었습니다.",
+          "keyStored": "API 키 저장됨",
+          "notConfigured": "연결된 DeepSeek API 키가 없음"
         }
       },
       "right": {
