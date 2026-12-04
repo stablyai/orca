@@ -336,9 +336,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
   reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
-  // Why: coda's clap parser treats prompt-like text as a subcommand; terminate before the prompt.
-  // prettier-ignore
-  coda: { detectCmd: 'coda', promptInjectionMode: 'argv', argvPromptSeparator: '--' }
+  // Why: coda has no positional prompt; `coda -- "text"` fails with "stdin is empty".
+  // Bare `coda` opens its interactive TUI; -p/--prompt is headless and exits, so the
+  // prompt is typed into the running TUI's composer instead of riding the launch.
+  coda: { detectCmd: 'coda', promptInjectionMode: 'stdin-after-start' }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
