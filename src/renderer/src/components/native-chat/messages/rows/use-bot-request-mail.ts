@@ -86,6 +86,6 @@ export function botRequestNotesHidden(t: Translate): string {
 export function botRequestHandoffMeaning(t: Translate): string {
   return t(
     'components.native-chat.agentMessage.botRequest.handoffMeaning',
-    "Handoff: this chat's agent now owns the job."
+    'This chat now owns the job.'
   )
 }
