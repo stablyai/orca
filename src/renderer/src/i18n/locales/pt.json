@@ -11609,6 +11609,9 @@
           "cancel": "Cancelar",
           "confirm": "Remover",
           "unknownHost": "Host desconhecido"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente deste computador. Salve uma chave abaixo para usá-la no lugar da chave do ambiente."
         }
       },
       "right": {

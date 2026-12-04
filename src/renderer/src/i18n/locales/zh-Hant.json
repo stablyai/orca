@@ -15081,6 +15081,9 @@
           "shownPluginCount_one": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "shownPluginCount_other": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "samePublisher": "更多列為 {{value0}} 的外掛"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvHelp": "Orca 會讀取這部電腦環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。"
         }
       },
       "right": {
