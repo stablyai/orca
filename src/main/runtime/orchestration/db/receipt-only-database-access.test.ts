@@ -18,7 +18,10 @@ import { RpcDispatcher } from '../../rpc/dispatcher'
 import type { RpcResponse } from '../../rpc/core'
 import { AGENT_CONVERSATION_METHODS } from '../../rpc/methods/agent-conversations/agent-conversation-methods'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
-import { MAIN_CHECKPOINT_BACKSTOP_PAGES } from './maintenance/orchestration-checkpoint-thread'
+import {
+  MAIN_CHECKPOINT_BACKSTOP_PAGES,
+  type OrchestrationCheckpointThread
+} from './maintenance/orchestration-checkpoint-thread'
 import type { OrchestrationDb } from './orchestration-db'
 
 const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
@@ -32,6 +35,7 @@ type ColdRuntimeFields = {
   _orchestrationDb: OrchestrationDb | null
   orchestrationDbServicesStarted: boolean
   orchestrationDbMaintenance: { stop(): Promise<void> } | undefined
+  orchestrationCheckpoints: OrchestrationCheckpointThread | undefined
   orchestrationDbPath: () => string
 }
 
@@ -61,7 +65,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-it('keeps OrchestrationDbMaintenance stopped across cold agent.send and agent.wait until full orchestration opens', async () => {
+it('keeps OrchestrationDbMaintenance stopped across cold agent.send, chat callbacks, and agent.wait while preserving off-main WAL backstop', async () => {
   directory = mkdtempSync(join(tmpdir(), 'orca-receipt-db-'))
   const dbPath = join(directory, 'orchestration.sqlite')
   const current = await createQueuedMessageTestRig({ sessionId: CHAT })
@@ -97,12 +101,38 @@ it('keeps OrchestrationDbMaintenance stopped across cold agent.send and agent.wa
     const sent = sendResult.receipt
     expect(sent.requestId).toBe(REQUEST_A)
 
-    // Cold receipt-only open must not start OrchestrationDbMaintenance (no 5s WAL stat / 60s timer).
+    // Cold receipt-only open must not start OrchestrationDbMaintenance (no 5s WAL poll / 60s timer),
+    // while keeping off-main WAL checkpointing armed at MAIN_CHECKPOINT_BACKSTOP_PAGES.
     expect(startSpy).not.toHaveBeenCalled()
     expect(coldRuntime.orchestrationDbMaintenance).toBeUndefined()
+    expect(coldRuntime.orchestrationCheckpoints).toBeDefined()
     const receiptDb = runtime.getExistingOrchestrationDbForReceipts()
     expect(receiptDb).not.toBeNull()
-    expect(Number(receiptDb!.db.pragma('wal_autocheckpoint', { simple: true }))).toBe(1000)
+    expect(Number(receiptDb!.db.pragma('wal_autocheckpoint', { simple: true }))).toBe(
+      MAIN_CHECKPOINT_BACKSTOP_PAGES
+    )
+
+    // Real chat callbacks (ChatWorkerModelWait / 5s approval adoption) call getExistingOrchestrationDb()
+    // and must NOT promote a receipt-only database with no orchestration state.
+    expect(runtime.getExistingOrchestrationDb()).toBe(receiptDb)
+    expect(startSpy).not.toHaveBeenCalled()
+    expect(coldRuntime.orchestrationDbMaintenance).toBeUndefined()
+
+    // Sustained receipt writes trigger write-driven checkpoint nudges without idle polling.
+    const nudgeSpy = vi.spyOn(coldRuntime.orchestrationCheckpoints!, 'nudge')
+    const caller = receiptDb!.getOrCreateLocalMutationCallerFingerprint()
+    for (let i = 0; i < 64; i++) {
+      const reqId = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+      receiptDb!.beginMutationReceipt({
+        callerFingerprint: caller,
+        requestId: reqId,
+        method: 'agent.send',
+        payloadHash: `hash-${i}`
+      })
+      receiptDb!.discardPendingMutationReceipt(caller, reqId)
+    }
+    expect(nudgeSpy.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(startSpy).not.toHaveBeenCalled()
 
     await eventually(async () =>
       expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
@@ -121,25 +151,30 @@ it('keeps OrchestrationDbMaintenance stopped across cold agent.send and agent.wa
     expect(waitResult).toMatchObject({ requestId: REQUEST_A })
     expect(startSpy).not.toHaveBeenCalled()
 
-    // Failure proof: a failed maintenance.start() during promotion does not wedge later promotion.
+    // Failure proof: a failed maintenance.start() during promotion does not wedge later promotion
+    // or tear down the shared off-main checkpoint controller.
     startSpy.mockImplementationOnce(() => {
       throw new Error('injected maintenance start failure')
     })
     expect(() => runtime.getOrchestrationDb()).toThrow('injected maintenance start failure')
     expect(coldRuntime.orchestrationDbMaintenance).toBeUndefined()
+    expect(Number(receiptDb!.db.pragma('wal_autocheckpoint', { simple: true }))).toBe(
+      MAIN_CHECKPOINT_BACKSTOP_PAGES
+    )
 
-    // Full orchestration access promotes the same DB handle and starts maintenance once.
+    // Full orchestration access promotes the same DB handle, enables idle WAL watch, and starts maintenance once.
+    const enableWatchSpy = vi.spyOn(coldRuntime.orchestrationCheckpoints!, 'enableIdleWatch')
     const fullDb = runtime.getOrchestrationDb()
     expect(fullDb).toBe(receiptDb)
     expect(startSpy).toHaveBeenCalledTimes(2)
-    expect(Number(fullDb.db.pragma('wal_autocheckpoint', { simple: true }))).toBe(
-      MAIN_CHECKPOINT_BACKSTOP_PAGES
-    )
+    expect(enableWatchSpy).toHaveBeenCalledTimes(1)
     expect(runtime.getOrchestrationDb()).toBe(fullDb)
     expect(startSpy).toHaveBeenCalledTimes(2)
   } finally {
     await coldRuntime.orchestrationDbMaintenance?.stop()
+    await coldRuntime.orchestrationCheckpoints?.stop()
     coldRuntime.orchestrationDbMaintenance = undefined
+    coldRuntime.orchestrationCheckpoints = undefined
     const opened: OrchestrationDb | null = asColdRuntime(runtime)._orchestrationDb
     if (opened && opened !== origDb) {
       opened.close()

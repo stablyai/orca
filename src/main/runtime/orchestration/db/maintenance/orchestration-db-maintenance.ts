@@ -23,6 +23,7 @@ export class OrchestrationDbMaintenance {
   private startupShrinkTimer: NodeJS.Timeout | undefined
   private work = 0
   private checkpoints: OrchestrationCheckpointThread | undefined
+  private ownsCheckpoints = true
   private leftoversRemoved = false
   // This session's last prune, kept even when persisting it fails, so a failed write doesn't rescan every minute.
   private prunedAt = Number.NEGATIVE_INFINITY
@@ -31,11 +32,22 @@ export class OrchestrationDbMaintenance {
     private readonly orchestrationDb: OrchestrationDb,
     private readonly chatIsReadable: (dispatchId: string) => boolean,
     private readonly runPartyLiveness: RunPartyLiveness,
-    private readonly filename?: string
-  ) {}
+    private readonly filename?: string,
+    sharedCheckpoints?: OrchestrationCheckpointThread
+  ) {
+    if (sharedCheckpoints) {
+      this.checkpoints = sharedCheckpoints
+      this.ownsCheckpoints = false
+    }
+  }
 
   start(): void {
-    this.checkpoints ??= checkpointOffMainThread(this.orchestrationDb)
+    if (this.checkpoints) {
+      this.checkpoints.enableIdleWatch()
+    } else {
+      this.checkpoints = checkpointOffMainThread(this.orchestrationDb)
+      this.ownsCheckpoints = true
+    }
     if (!this.startupShrinkTimer && !this.stopped.signal.aborted) {
       this.startupShrinkTimer = setTimeout(() => {
         this.startupShrinkTimer = undefined
@@ -50,7 +62,9 @@ export class OrchestrationDbMaintenance {
 
   /** Resolves once the checkpoint thread, and its connection, are gone. */
   stop(): Promise<void> {
-    const exited = this.checkpoints?.stop() ?? Promise.resolve()
+    const exited = this.ownsCheckpoints
+      ? (this.checkpoints?.stop() ?? Promise.resolve())
+      : Promise.resolve()
     this.checkpoints = undefined
     this.stopped.abort()
     clearTimeout(this.startupShrinkTimer)

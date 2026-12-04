@@ -2,6 +2,10 @@ import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
+import {
+  checkpointOffMainThread,
+  type OrchestrationCheckpointThread
+} from './maintenance/orchestration-checkpoint-thread'
 import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
 import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
@@ -19,6 +23,7 @@ import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persist
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
+  private orchestrationCheckpoints: OrchestrationCheckpointThread | undefined
   private orchestrationDbServicesStarted = false
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
@@ -53,7 +58,17 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       throw new Error('The orchestration database is closed for quit.')
     }
     if (!this._orchestrationDb) {
-      this._orchestrationDb = new OrchestrationDb(this.orchestrationDbPath())
+      const db = new OrchestrationDb(this.orchestrationDbPath())
+      this._orchestrationDb = db
+      // Preserve off-main-thread WAL checkpointing for receipt writes without arming an idle 5s poll timer.
+      const checkpoints = checkpointOffMainThread(db, { pollWhenIdle: false })
+      this.orchestrationCheckpoints = checkpoints
+      let receiptWrites = 0
+      db.receiptWriteListener = () => {
+        if (this._orchestrationDb === db && ++receiptWrites % 64 === 0) {
+          checkpoints.nudge()
+        }
+      }
     }
     return this._orchestrationDb
   }
@@ -83,7 +98,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
           isLivePane: (paneKey) => this.hasLiveTerminalForPaneKey(paneKey),
           waitedMailboxes: () => this.messageWaiters.map.keys()
         },
-        filename
+        filename,
+        this.orchestrationCheckpoints
       )
       this.orchestrationDbMaintenance = maintenance
       try {
@@ -108,12 +124,19 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     return db
   }
 
-  /** The database, opened only if it already exists: a profile without one has no mail to redrive. */
+  /** The database, opened only if it already exists; a receipt-only DB stays unpromoted until orchestration data exists. */
   getExistingOrchestrationDb(): OrchestrationDb | null {
     if (this.orchestrationDbClosedForQuit) {
       return null
     }
-    return this.hasExistingOrchestrationDb() ? this.getOrchestrationDb() : null
+    if (!this.hasExistingOrchestrationDb()) {
+      return null
+    }
+    const db = this.openOrchestrationDbHandle()
+    if (!this.orchestrationDbServicesStarted && hasOrchestrationState(db)) {
+      return this.getOrchestrationDb()
+    }
+    return db
   }
 
   private hasExistingOrchestrationDb(): boolean {
@@ -203,8 +226,10 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.workerTurnStopReportDeps.usageLimitStall?.dispose()
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
+      const checkpointsStopped = this.orchestrationCheckpoints?.stop() ?? Promise.resolve()
       this.orchestrationDbMaintenance = undefined
-      await Promise.all([stopped, closeOrchestrationReader()])
+      this.orchestrationCheckpoints = undefined
+      await Promise.all([stopped, checkpointsStopped, closeOrchestrationReader()])
       // As the last connection its close would checkpoint on main; the process exits with it open instead.
       if (childHoldsFile()) {
         db.close()
@@ -220,7 +245,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   setOrchestrationDb(db: OrchestrationDb): void {
     this.releaseUsageLimitStalls()
     void this.orchestrationDbMaintenance?.stop()
+    void this.orchestrationCheckpoints?.stop()
     this.orchestrationDbMaintenance = undefined
+    this.orchestrationCheckpoints = undefined
     this.orchestrationDbServicesStarted = true
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
@@ -281,6 +308,26 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.mailPointerRepointScheduler.schedule(handBack.mailbox)
     }
   }
+}
+
+/** Whether the database holds any orchestration state beyond receipts and the empty legacy run row. */
+function hasOrchestrationState(db: OrchestrationDb): boolean {
+  const row = db.db
+    .prepare(
+      `SELECT
+        EXISTS(SELECT 1 FROM runs WHERE legacy = 0 LIMIT 1)
+        OR EXISTS(SELECT 1 FROM dispatch_contexts LIMIT 1)
+        OR EXISTS(SELECT 1 FROM messages LIMIT 1)
+        OR EXISTS(SELECT 1 FROM tasks LIMIT 1)
+        OR EXISTS(SELECT 1 FROM worker_terminal_resources LIMIT 1)
+        OR EXISTS(SELECT 1 FROM remote_dispatch_attachments LIMIT 1)
+        OR EXISTS(SELECT 1 FROM federated_dispatches LIMIT 1)
+        OR EXISTS(SELECT 1 FROM peer_mail_conversations LIMIT 1)
+        OR EXISTS(SELECT 1 FROM structured_mail_sends LIMIT 1)
+        OR EXISTS(SELECT 1 FROM coordinator_runs LIMIT 1) AS active`
+    )
+    .get()
+  return Number(row?.active) === 1
 }
 
 /** Whether a released chat worker's reference read would find its chat on this host. */
