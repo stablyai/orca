@@ -61,9 +61,8 @@
 4 src/main/amp/hook-service.ts
 6 src/main/antigravity/hook-service.ts
 1 src/main/antigravity/native-account-host.ts
-4 src/main/antigravity/native-credential-backend.ts
+3 src/main/antigravity/native-credential-backend.ts
 1 src/main/antigravity/native-file-credentials.ts
-12 src/main/antigravity/native-windows-credentials.ts
 1 src/main/antigravity/native-wsl-credentials.ts
 6 src/main/artifacts/artifact-cloud-auth-context.ts
 7 src/main/artifacts/artifact-cloud-service.ts

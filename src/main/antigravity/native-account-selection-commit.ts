@@ -69,7 +69,11 @@ export async function commitAntigravityAccountSelection(
   if (!selected) {
     throw new Error('Antigravity account was not found.')
   }
-  const wrote = () => switched?.(vault.selectedAccountId ?? null)
+  let reported = false
+  const wrote = () => {
+    reported = true
+    switched?.(vault.selectedAccountId ?? null)
+  }
   let beforeWrite: (() => void) | undefined
   let publishing = false
   if (guard) {
@@ -112,10 +116,14 @@ export async function commitAntigravityAccountSelection(
   if (!latest.accounts.some((account) => account.id === id && deps.matches(account, readback))) {
     throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
   }
+  const latestPrevious = latest.selectedAccountId ?? null
   latest.selectedAccountId = id
   delete latest.pendingAutomaticSelection
   deps.updateSnapshot(latest, readback)
   await deps.store.write(latest)
+  if (!reported && latestPrevious !== id) {
+    switched?.(latestPrevious)
+  }
   return { vault: latest, current: readback }
 }
 export function reconcilePendingAntigravitySelection(
