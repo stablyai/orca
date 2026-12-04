@@ -137,17 +137,28 @@ export class ApiKeyGateway {
   }
 
   private listen(): Promise<number> {
-    this.listening ??= new Promise<number>((resolve, reject) => {
+    if (this.listening) {
+      return this.listening
+    }
+    const listening = new Promise<number>((resolve, reject) => {
       const server = createServer((req, res) => {
         void this.handle(req, res)
       })
       server.headersTimeout = 10_000
       server.requestTimeout = BODY_DEADLINE_MS + API_KEY_HTTP_TIMEOUT_MS + 10_000
       server.once('error', (error) => {
-        this.listening = null
+        if (this.listening === listening) {
+          this.listening = null
+        }
         reject(error)
       })
       server.listen(0, '127.0.0.1', () => {
+        // close() ran while this one was still starting: it is no longer the gateway's, so it stops.
+        if (this.listening !== listening) {
+          server.close()
+          reject(new Error('The API key gateway was closed.'))
+          return
+        }
         const address = server.address()
         server.unref()
         this.server = server
@@ -155,7 +166,8 @@ export class ApiKeyGateway {
         resolve(this.port)
       })
     })
-    return this.listening
+    this.listening = listening
+    return listening
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
