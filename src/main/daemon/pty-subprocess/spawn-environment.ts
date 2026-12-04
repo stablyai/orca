@@ -19,6 +19,7 @@ import {
   mergeGitConfigEnvProtocol
 } from '../../../shared/git/commands/git-credential-prompt-env'
 import { TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV } from '../../../shared/shell/launch/terminal-git-credential-guard'
+import { applyWindowsLongPathGitEnv } from '../../../shared/git/compatibility/windows-long-path-git-env'
 import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
 import {
   expandWindowsEnvironmentVariables,
@@ -53,11 +54,12 @@ function composeGuardedDaemonGitConfigEnv(
 ): void {
   const policy = explicitEnv?.[TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV]
   delete env[TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV]
-  if (policy !== 'guard' && launchAgent === undefined) {
-    return
+  if (policy === 'guard' || launchAgent !== undefined) {
+    // Apply the guard after the inherited-env merge so it reflects the pane's final askpass values.
+    Object.assign(env, gitCredentialPromptGuardEnv(env, process.platform))
   }
-  // Apply the guard after the inherited-env merge so it reflects the pane's final askpass values.
-  Object.assign(env, gitCredentialPromptGuardEnv(env, process.platform))
+  // The pane's agent runs Git itself; give it the same long-path setting Orca's own Git calls use.
+  applyWindowsLongPathGitEnv(env, { launchAgent, platform: process.platform })
 }
 
 function deleteRequestedDaemonEnvKeys(

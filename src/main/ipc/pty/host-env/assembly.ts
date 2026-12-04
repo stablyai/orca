@@ -5,6 +5,7 @@ import {
   isPiCompatibleAgentType
 } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 import { applyTerminalGitCredentialPromptGuard } from '../../../../shared/shell/launch/terminal-git-credential-guard'
+import { applyWindowsLongPathGitEnv } from '../../../../shared/git/compatibility/windows-long-path-git-env'
 import { ensureOpenCodeStartupPromptForLaunch } from '../../../opencode/startup-prompts/opencode-startup-prompt-installer'
 import { mimoCodeHookService } from '../../../mimo/hook-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
@@ -67,6 +68,9 @@ export function buildPtyHostEnv(
     isUnattended: opts.launchAgent !== undefined,
     deferGitConfigGuardToHost: opts.deferGitConfigGuardToDaemon
   })
+
+  // Agent CLIs run Git themselves; deep CODEX_HOME paths need Orca's own long-path setting (#50964).
+  applyWindowsLongPathGitEnv(baseEnv, { launchAgent: opts.launchAgent })
 
   const shouldPrepareOmpShadow = piAgentKind === 'omp' || !hasLaunchCommand
   const shouldInstallPiExtensions =

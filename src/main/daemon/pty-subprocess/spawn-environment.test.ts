@@ -42,6 +42,25 @@ it.skipIf(process.platform !== 'win32')(
   }
 )
 
+it.skipIf(process.platform !== 'win32')(
+  'lets a daemon-hosted agent pane run Git past MAX_PATH (#50964)',
+  () => {
+    const spawn = {
+      sessionId: 'pane',
+      cols: 80,
+      rows: 24,
+      env: {}
+    }
+
+    const agentEnv = createDaemonPtyEnvironment({ ...spawn, launchAgent: 'codex' })
+    expect(agentEnv.GIT_CONFIG_PARAMETERS ?? '').toContain("'core.longpaths'='true'")
+
+    // A plain shell keeps the caller's Git configuration untouched.
+    const shellEnv = createDaemonPtyEnvironment(spawn)
+    expect(shellEnv.GIT_CONFIG_PARAMETERS ?? '').not.toContain('core.longpaths')
+  }
+)
+
 it('suppresses the Oh-My-Zsh update prompt only for startup commands, keeping caller overrides', () => {
   vi.stubEnv('DISABLE_AUTO_UPDATE', undefined)
   const launchEnv = (opts: Partial<PtySubprocessOptions>): Record<string, string> => {
