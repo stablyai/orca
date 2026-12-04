@@ -33,13 +33,6 @@ const AFTER_EVENTS = new Set([
   'tool.result',
   'tool_execution_end'
 ])
-function isPiFamilySource(source: AgentHookSource): boolean {
-  return source === 'pi' || source === 'omp' || source === 'prime-agent'
-}
-
-// Pi's end post has no call id, so each pane and tool keeps inputs in start order.
-const REMEMBERED_PI_TOOL_INPUT_LIMIT = 8
-const rememberedPiToolInput = new Map<string, unknown[]>()
 
 /** The hook event status ingestion accepted; plugins see only calls from the pane's owner. */
 export type AgentToolCallOwner = Pick<
@@ -81,34 +74,6 @@ function firstString(source: Record<string, unknown>, keys: readonly string[]): 
 
 function firstValue(source: Record<string, unknown>, keys: readonly string[]): unknown {
   return keys.map((key) => source[key]).find((value) => value !== undefined)
-}
-
-function piToolInputKey(paneKey: string, tool: string): string {
-  return `${paneKey}\0${tool}`
-}
-
-function rememberPiToolInput(paneKey: string, tool: string, input: unknown): void {
-  const key = piToolInputKey(paneKey, tool)
-  const queue = rememberedPiToolInput.get(key) ?? []
-  queue.push(input)
-  if (queue.length > REMEMBERED_PI_TOOL_INPUT_LIMIT) {
-    queue.shift()
-  }
-  rememberedPiToolInput.set(key, queue)
-}
-
-function takeRememberedPiToolInput(paneKey: string, tool: string): unknown {
-  const key = piToolInputKey(paneKey, tool)
-  const queue = rememberedPiToolInput.get(key)
-  if (!queue || queue.length === 0) {
-    rememberedPiToolInput.delete(key)
-    return undefined
-  }
-  const input = queue.shift()
-  if (queue.length === 0) {
-    rememberedPiToolInput.delete(key)
-  }
-  return input
 }
 
 // Field names follow each provider's status parser (agent-hook-listener/providers/*-tool-fields).
@@ -197,15 +162,6 @@ export function readAgentToolCall(
   if (!phase || !tool) {
     return null
   }
-  let resolvedInput = input
-  if (isPiFamilySource(source) && phase === 'before' && input !== undefined) {
-    rememberPiToolInput(owner.paneKey, tool, input)
-  } else if (isPiFamilySource(source) && phase === 'after') {
-    const remembered = takeRememberedPiToolInput(owner.paneKey, tool)
-    if (input === undefined && remembered !== undefined) {
-      resolvedInput = remembered
-    }
-  }
   const terminalId = terminalForPaneKey?.(owner.paneKey) ?? undefined
   const callId = firstString(hook, ['tool_use_id', 'toolUseId', 'tool_call_id', 'call_id'])
   return {
@@ -215,7 +171,7 @@ export function readAgentToolCall(
       workspaceId: owner.worktreeId ?? null,
       ...(terminalId ? { terminalId } : {}),
       tool: tool.slice(0, 256),
-      input: resolvedInput ?? null,
+      input: input ?? null,
       ...(callId ? { callId: callId.slice(0, 256) } : {}),
       ...(phase === 'after' && output !== undefined ? { output } : {})
     }
