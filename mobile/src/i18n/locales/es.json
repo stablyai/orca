@@ -7148,7 +7148,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Inactivos: {{count}}",
       "offlineTitle": "{{desktop}} está sin conexión",
       "offlineMessage": "Vuelve a conectarlo para abrir este agente.",
       "actions": "Acciones para {{title}}",
