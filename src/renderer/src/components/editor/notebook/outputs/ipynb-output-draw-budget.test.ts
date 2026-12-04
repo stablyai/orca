@@ -177,3 +177,19 @@ it('counts escaped strings exactly and stops scanning one past the budget', () =
   const controls = { text: '\u0001'.repeat(1000) }
   expect(prettyJsonLength(controls, 3000)).toBe(Number.POSITIVE_INFINITY)
 })
+
+it('charges number and boolean output as the view draws it', () => {
+  const scalar = (value: number | boolean) => ({
+    output_type: 'execute_result',
+    execution_count: 1,
+    metadata: {},
+    data: { 'text/plain': value }
+  })
+  const { cells } = parseIpynb(notebook([[stream(990), scalar(12345), scalar(-0.5), scalar(true)]]))
+  const drawn = (budget: number) =>
+    cells[0].outputs.map((output) => !selectHiddenNotebookOutputs(cells, budget)?.has(output))
+  // 990 + '12345' + '-0.5' + 'true' = 1003 characters.
+  expect(drawn(1003)).toEqual([true, true, true, true])
+  expect(drawn(1002)).toEqual([true, true, true, false])
+  expect(drawn(994)).toEqual([true, false, true, false])
+})

@@ -1,4 +1,5 @@
 import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '../document/ipynb-parse'
+import { ipynbMimeValueText } from './ipynb-mime-value'
 
 /**
  * Output text, images and HTML a notebook draws at once. Drawn output is normally no larger than
@@ -153,7 +154,11 @@ function mimeValueChars(value: unknown, limit: number): number {
     }
     return chars
   }
-  return value !== null && typeof value === 'object' ? prettyJsonLength(value, limit) : 0
+  if (value !== null && typeof value === 'object') {
+    return prettyJsonLength(value, limit)
+  }
+  // A number or boolean draws as the view writes it; the text is a few characters at most.
+  return ipynbMimeValueText(value).length
 }
 
 function outputDrawChars(output: IpynbOutput, limit: number): number {
