@@ -11,13 +11,17 @@ import { PushUnregisterOutbox } from './push-unregister-outbox'
 import { DeviceRegistry } from '../rpc/server/pairing/device-registry'
 import { loadOrCreateE2EEKeypair } from '../rpc/server/pairing/e2ee-keypair'
 
+const NOW = Date.UTC(2026, 0, 1)
 let dir: string
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   dir = mkdtempSync(join(tmpdir(), 'orca-linked-push-anchor-'))
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   removeTreeSync(dir)
 })
@@ -88,7 +92,7 @@ describe('linked push registration cleanup across device-key migration', () => {
     await service.flushUnregisterOutbox()
     expect(deletedIds).toEqual(['reg-1'])
     expect(registry.getDevice(legacy.deviceId)?.pushRegistration).toBeUndefined()
-    expect(livePushTargets(registry.listDevices(), Date.now())).toEqual([])
+    expect(livePushTargets(registry.listDevices(), NOW)).toEqual([])
   })
 
   it('retires the anchor registration when a migrated fork re-registers the same push token', async () => {
@@ -109,13 +113,13 @@ describe('linked push registration cleanup across device-key migration', () => {
     await service.flushUnregisterOutbox()
     expect(deletedIds).toEqual(['reg-1'])
     expect(registry.getDevice(legacy.deviceId)?.pushRegistration).toBeUndefined()
-    expect(livePushTargets(registry.listDevices(), Date.now()).map((t) => t.deviceId)).toEqual([
+    expect(livePushTargets(registry.listDevices(), NOW).map((t) => t.deviceId)).toEqual([
       fork.deviceId
     ])
 
     expect(await service.unregister(fork.deviceId)).toEqual({ unregistered: true })
     await service.flushUnregisterOutbox()
     expect(deletedIds).toEqual(['reg-1', 'reg-2'])
-    expect(livePushTargets(registry.listDevices(), Date.now())).toEqual([])
+    expect(livePushTargets(registry.listDevices(), NOW)).toEqual([])
   })
 })
