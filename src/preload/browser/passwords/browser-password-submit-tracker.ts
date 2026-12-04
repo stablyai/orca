@@ -26,8 +26,11 @@ export type BrowserPasswordSubmitTracker = {
   onClick: (event: Event) => void
   /** Called after DOM mutations settle while a submitted form is being watched. */
   checkFormGone: () => void
-  /** Orca submitted this form for an agent login; page events for it are untrusted, so say so. */
-  reportAgentSubmit: (form: ScannedPasswordForm) => void
+  /**
+   * Reports Orca's own submit of this form for an agent login, then runs `submit`. The `submit`
+   * event that dispatches is Orca's, though trusted, so it is not reported again as the user's.
+   */
+  reportAgentSubmit: (form: ScannedPasswordForm, submit: () => void) => void
 }
 
 type SubmitTrackerContext = {
@@ -73,6 +76,8 @@ export function createBrowserPasswordSubmitTracker(
   context: SubmitTrackerContext
 ): BrowserPasswordSubmitTracker {
   let lastGesture: { signature: string; values: string; at: number } | null = null
+  // Set while Orca's own submit runs: no user gesture can come in during it.
+  let agentSubmitting = false
   let watched: {
     root: BrowserPasswordFormRoot
     signature: string
@@ -85,9 +90,9 @@ export function createBrowserPasswordSubmitTracker(
     if (!hasTypedValue(capture)) {
       return
     }
-    // Why not for an agent submit, either way: Orca's own click fires no trusted event to double it.
-    // A user submit of the same values just before must not swallow the attempt the agent waits on,
-    // and an agent submit must not swallow the user's own submit just after.
+    // Why not for an agent submit, either way: the `submit` its click dispatches is skipped while it
+    // runs. A user submit of the same values just before must not swallow the attempt the agent
+    // waits on, and an agent submit must not swallow the user's own submit just after.
     if (source !== 'agent') {
       const values = JSON.stringify([capture.username, capture.password, capture.newPassword])
       const now = Date.now()
@@ -122,7 +127,7 @@ export function createBrowserPasswordSubmitTracker(
   return {
     onSubmit(event) {
       const target = event.composedPath()[0]
-      if (event.isTrusted && target instanceof HTMLFormElement) {
+      if (event.isTrusted && !agentSubmitting && target instanceof HTMLFormElement) {
         reportRoot(formRootOf(target), 'submit')
       }
     },
@@ -142,8 +147,14 @@ export function createBrowserPasswordSubmitTracker(
         reportRoot(formRootOf(control), 'button')
       }
     },
-    reportAgentSubmit(form) {
+    reportAgentSubmit(form, submit) {
       report(form, 'agent')
+      agentSubmitting = true
+      try {
+        submit()
+      } finally {
+        agentSubmitting = false
+      }
     },
     checkFormGone() {
       if (!watched) {
