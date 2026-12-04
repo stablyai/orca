@@ -11,6 +11,10 @@ import {
   type pluginWorkspaceContextSchema
 } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
+  PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH,
+  type pluginActiveAgentSchema
+} from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
+import {
   PLUGIN_AGENT_LIST_LIMIT,
   PLUGIN_AGENT_TASK_TITLE_MAX,
   pluginAgentSessionIdSchema
@@ -68,6 +72,13 @@ export type PluginAgentStatusRow = {
 }
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
+export type PluginActiveAgent = z.output<typeof pluginActiveAgentSchema>
+
+/** The tab the desktop window shows in a workspace; undefined from a reader means unknown. */
+export type PluginFocusedTab =
+  | { kind: 'chat'; orcaSessionId: string; agent: string; providerSessionId?: string }
+  | { kind: 'terminal'; paneKey: string; launchAgent?: string }
+  | { kind: 'other' }
 
 type Context = { worktreeId: string; identityKey?: string; branch: string; displayName: string }
 
@@ -120,10 +131,55 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
     : payload
 }
 
+const ORCA_SESSION_ID = /^[A-Za-z0-9_-]{8,128}$/
+
+function pluginAgentName(agent: string | undefined): string | null {
+  return agent ? agent.slice(0, PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH) : null
+}
+
+/** `activeAgent`: the focused chat or terminal; null for another tab, undefined when unknown. */
+export function projectPluginActiveAgent(
+  tab: PluginFocusedTab | undefined,
+  terminals: readonly PluginWorkspaceTerminal[],
+  rows: readonly PluginAgentStatusRow[]
+): PluginActiveAgent | null | undefined {
+  if (!tab) {
+    return undefined
+  }
+  if (tab.kind === 'chat') {
+    return ORCA_SESSION_ID.test(tab.orcaSessionId)
+      ? {
+          surface: 'chat',
+          orcaSessionId: tab.orcaSessionId,
+          providerSessionId: pluginAgentSessionId({ id: tab.providerSessionId ?? '' }) ?? null,
+          terminalId: null,
+          agent: pluginAgentName(tab.agent)
+        }
+      : undefined
+  }
+  if (tab.kind === 'other') {
+    return null
+  }
+  const row = rows.find((candidate) => candidate.paneKey === tab.paneKey)
+  const terminal = terminalForPane(terminals, {
+    paneKey: tab.paneKey,
+    terminalHandle: row?.terminalHandle
+  })
+  return {
+    surface: 'terminal',
+    orcaSessionId: null,
+    providerSessionId: pluginAgentSessionId(row?.providerSession) ?? null,
+    terminalId:
+      terminal && terminal.id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH ? terminal.id : null,
+    agent: pluginAgentName(row?.agentType ?? tab.launchAgent)
+  }
+}
+
 /** Only these public fields reach plugins; the id is the one `workspace.list` gives. */
 export function projectPluginWorkspaceContext(
   context: Context | null,
-  terminals: readonly PluginWorkspaceTerminal[]
+  terminals: readonly PluginWorkspaceTerminal[],
+  activeAgent?: PluginActiveAgent | null
 ): PluginWorkspaceContext {
   if (!context) {
     return null
@@ -139,7 +195,8 @@ export function projectPluginWorkspaceContext(
     terminals: terminals
       .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
       .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
-      .map(({ id, title }) => (title ? { id, title } : { id }))
+      .map(({ id, title }) => (title ? { id, title } : { id })),
+    ...(activeAgent !== undefined ? { activeAgent } : {})
   }
 }
 

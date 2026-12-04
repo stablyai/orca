@@ -261,7 +261,9 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     delegate: pluginDelegate,
     events: pluginService,
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
-    onStateWritten: (listener) => store.onStateWritten(listener)
+    onStateWritten: (listener) => store.onStateWritten(listener),
+    onFocusedTabChanged: (listener) =>
+      runtime.mobileSessionTabsByWorktree.onActiveTabChanged(listener)
   })
   runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
 }

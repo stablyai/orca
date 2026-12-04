@@ -9,8 +9,10 @@ import {
 import {
   projectPluginWorkspaceAgents,
   pluginFrameWorkspaceContext,
+  projectPluginActiveAgent,
   projectPluginWorkspaceContext,
   type PluginAgentStatusRow,
+  type PluginFocusedTab,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
@@ -80,6 +82,8 @@ export type PluginHostServices = {
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<PluginWorkspaceTerminal[]>
   listAgentStatuses(): readonly PluginAgentStatusRow[]
+  /** The tab the desktop window shows in a workspace; undefined when unknown. */
+  readFocusedTab?(worktreeId: string): PluginFocusedTab | undefined
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
    *  where no runtime dispatches tasks. */
   listAgentTaskTitles?(): ReadonlyMap<string, string>
@@ -168,7 +172,14 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       const terminals = context
         ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
         : []
-      const projected = projectPluginWorkspaceContext(context, terminals)
+      const activeAgent = context
+        ? projectPluginActiveAgent(
+            services.readFocusedTab?.(context.worktreeId),
+            terminals,
+            services.listAgentStatuses()
+          )
+        : undefined
+      const projected = projectPluginWorkspaceContext(context, terminals, activeAgent)
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
     }
   ),

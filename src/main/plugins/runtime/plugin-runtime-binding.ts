@@ -17,8 +17,12 @@ import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { pluginFocusedTab } from './plugin-focused-tab'
 import {
   pluginWorkspaceTerminal,
+  projectPluginActiveAgent,
   projectPluginWorkspaceContext,
   terminalForPane,
   type PluginAgentStatusRow,
@@ -34,9 +38,11 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'readFocusedTab'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
+  /** What the desktop window publishes of each workspace's tabs; absent where none publishes. */
+  mobileSessionTabsByWorktree?: Pick<ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>, 'get'>
 }
 
 type PluginAgentTask = Pick<AgentStatusOrchestrationContext, 'taskTitle' | 'dispatchStatus'>
@@ -88,7 +94,12 @@ export function pluginRuntimeDelegate(
     sendTerminal: (...args) => runtime.sendTerminal(...args),
     dispatchPluginNotification: (input) => runtime.dispatchPluginNotification(input),
     listAgentStatuses: agentStatuses,
-    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())
+    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey()),
+    readFocusedTab: (worktreeId) =>
+      pluginFocusedTab(
+        runtime.mobileSessionTabsByWorktree?.get(worktreeId),
+        (orcaSessionId) => readAgentSessionRecordStore()?.getRecord(orcaSessionId) ?? null
+      )
   }
 }
 
@@ -208,15 +219,22 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
   const terminals = context
     ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
     : []
+  const activeAgent = context
+    ? projectPluginActiveAgent(
+        delegate.readFocusedTab?.(context.worktreeId),
+        terminals,
+        delegate.listAgentStatuses?.() ?? []
+      )
+    : undefined
   return {
-    change: { context: projectPluginWorkspaceContext(context, terminals) },
+    change: { context: projectPluginWorkspaceContext(context, terminals, activeAgent) },
     worktreeId: context?.worktreeId ?? null
   }
 }
 
 /**
  * `workspace.changed`: after workspace session writes settle (focus moves, terminals open, close
- * or are renamed), re-read the context and emit when it differs from the last one sent.
+ * or are renamed) or the window switches a workspace's tab, re-read the context and emit when it differs from the last one sent.
  * Why: compare by worktree id too, so focus moving between identical-looking workspaces still emits.
  */
 export function watchPluginWorkspaceContext(input: {
@@ -224,6 +242,8 @@ export function watchPluginWorkspaceContext(input: {
   events: PluginEvents
   onSessionWritten: (listener: () => void) => () => void
   onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
+  /** The desktop window switched the tab a workspace shows. */
+  onFocusedTabChanged?: (listener: () => void) => () => void
   delayMs?: number
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -251,9 +271,11 @@ export function watchPluginWorkspaceContext(input: {
       schedule()
     }
   })
+  const stopFocusedTab = input.onFocusedTabChanged?.(schedule)
   return () => {
     stopSession()
     stopCatalog()
+    stopFocusedTab?.()
     if (timer) {
       clearTimeout(timer)
     }
