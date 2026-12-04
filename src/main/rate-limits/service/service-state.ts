@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import type { AutomaticAccountSwitchProvider } from '../../../shared/settings/host-owned-settings'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
   AntigravityAccountUsage,
@@ -23,6 +24,7 @@ import {
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
+import { AntigravityTargetUsageCoordinator } from './antigravity-target-usage-read'
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
@@ -162,6 +164,7 @@ export abstract class RateLimitServiceState {
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
   protected readonly providerUsageGate = new ProviderUsageGate()
+  protected readonly antigravityTargetUsageReads = new AntigravityTargetUsageCoordinator()
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }
   protected antigravityAccountUsageRecorder: AntigravityAccountUsageRecorder | null = null
   protected antigravityAccounts: AntigravityAccountUsage[] = []
@@ -227,8 +230,36 @@ export abstract class RateLimitServiceState {
           : { home, provenance }
   }
 
+  private readonly switchUsageListeners = new Set<
+    (provider: AutomaticAccountSwitchProvider) => void
+  >()
+
+  onSwitchUsageChanged(listener: (provider: AutomaticAccountSwitchProvider) => void): () => void {
+    this.switchUsageListeners.add(listener)
+    return () => this.switchUsageListeners.delete(listener)
+  }
+
+  protected notifySwitchUsage(provider: AutomaticAccountSwitchProvider): void {
+    for (const listener of this.switchUsageListeners) {
+      listener(provider)
+    }
+  }
+
   protected updateState(next: InternalRateLimitState): void {
+    const previous = this.state
     this.state = next
+    if (this.switchUsageListeners.size) {
+      for (const provider of ['claude', 'codex', 'antigravity'] as const) {
+        const reading = next[provider]
+        if (
+          reading !== previous[provider] &&
+          reading?.status === 'ok' &&
+          reading.usageMetadata?.readingAccount?.runtime === 'host'
+        ) {
+          this.notifySwitchUsage(provider)
+        }
+      }
+    }
     this.pushToRenderer()
   }
 

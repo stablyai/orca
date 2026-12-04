@@ -10,6 +10,12 @@ import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
 import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import type { BotContextChange } from '../../../../../../src/shared/bots/bot-context-note'
+
+const BOT_CONTEXT_WORDS: Record<BotContextChange, (t: Translate) => string> = {
+  soul: (t) => t('chat.botContext.soul', 'Updated soul applied'),
+  memory: (t) => t('chat.botContext.memory', 'Memory edited outside this chat')
+}
 
 // The phone always reads its Orca host as remote.
 export function noticeLineText(
@@ -17,6 +23,16 @@ export function noticeLineText(
   names: MobileNativeChatNoticeView,
   t: Translate
 ): string {
+  if (notice.botContext) {
+    return notice.botContext.changed.map((change) => BOT_CONTEXT_WORDS[change](t)).join(' · ')
+  }
+  if (notice.tidyUp) {
+    const changes = t('chat.tidyUp.changes', '{{count}} changes', {
+      count: notice.tidyUp.changes,
+      defaultValue_one: '{{count}} change'
+    })
+    return `${t('chat.tidyUp.tidiedMemory', 'Tidied memory')} · ${changes}`
+  }
   if (notice.orcaStop) {
     const say = nativeChatOrcaStopSay(t)
     return nativeChatOrcaStopRowText(

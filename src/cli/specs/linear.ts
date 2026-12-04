@@ -178,33 +178,21 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     examples: ['orca linear due-date clear ENG-123 --json']
   },
-  {
-    path: ['linear', 'label', 'add'],
-    summary: 'Add labels to a Linear issue',
-    usage:
-      'orca linear label add [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]',
+  ...(
+    [
+      ['add', 'Add labels to', '--current'],
+      ['remove', 'Remove labels from', '--current'],
+      ['set', 'Replace labels on', 'ENG-123']
+    ] as const
+  ).map(([verb, summary, target]) => ({
+    path: ['linear', 'label', verb],
+    summary: `${summary} a Linear issue`,
+    usage: `orca linear label ${verb} [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, 'current', 'label', 'workspace', 'id'],
+    repeatableFlags: ['label'],
     positionalArgs: ['id'],
-    examples: ['orca linear label add --current --label Bug --json']
-  },
-  {
-    path: ['linear', 'label', 'remove'],
-    summary: 'Remove labels from a Linear issue',
-    usage:
-      'orca linear label remove [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'current', 'label', 'workspace', 'id'],
-    positionalArgs: ['id'],
-    examples: ['orca linear label remove --current --label Bug --json']
-  },
-  {
-    path: ['linear', 'label', 'set'],
-    summary: 'Replace labels on a Linear issue',
-    usage:
-      'orca linear label set [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'current', 'label', 'workspace', 'id'],
-    positionalArgs: ['id'],
-    examples: ['orca linear label set ENG-123 --label Bug --json']
-  },
+    examples: [`orca linear label ${verb} ${target} --label Bug --json`]
+  })),
   {
     path: ['linear', 'comment', 'add'],
     summary: 'Add a comment to a Linear issue',
@@ -291,6 +279,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
       'write-id',
       'workspace'
     ],
+    repeatableFlags: ['label'],
     examples: [
       'orca linear create --title "Investigate flaky login" --team ENG --project "Launch"',
       'orca linear create --title "Follow-up bug" --parent-current --body-file - --json'

@@ -22,7 +22,12 @@ const LEAF = '11111111-1111-4111-8111-111111111111'
 const AGY = 'pty-agy'
 
 let folder: string
+const createdRuntimes: OrcaRuntimeService[] = []
 afterEach(() => {
+  for (const runtime of createdRuntimes.splice(0)) {
+    runtime.onPtyExit(AGY, 0)
+  }
+  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   vi.restoreAllMocks()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -99,6 +104,7 @@ async function runtimeWithAgyTerminal(
     })
   )
   const runtime = new OrcaRuntimeService(store)
+  createdRuntimes.push(runtime)
   const events: string[] = []
   runtime.setPtyController({
     write: () => true,
@@ -360,5 +366,21 @@ it('never lists a terminal whose agy reads another credential authority’s logi
     expect(await listedForWindow(runtime, 'prev', 'next')).toEqual([])
   } finally {
     noteAgyTerminalAuthority(`${TAB}:${LEAF}`, process.env)
+  }
+})
+
+it('signals old logins gone when a kept old-account PTY exits so the selected login can be restored', async () => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  const gone = vi.fn()
+  const unsubscribe = AGY_HOST_SELECTION.onOldLoginsGone(gone)
+  try {
+    expect(await listedForWindow(runtime, 'prev', 'next')).toEqual([
+      { ptyId: AGY, accountId: 'prev' }
+    ])
+    expect(gone).not.toHaveBeenCalled()
+    runtime.onPtyExit(AGY, 0)
+    expect(gone).toHaveBeenCalledTimes(1)
+  } finally {
+    unsubscribe()
   }
 })

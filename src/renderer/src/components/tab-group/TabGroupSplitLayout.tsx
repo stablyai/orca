@@ -2,6 +2,8 @@ import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab
 import { TabGroupSplitNodeTree } from './TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from './WorkspaceTabDragLayer'
 import { BotHomeChat } from '../bots/BotHomeChat'
+import { TeammateViewingRow } from '../bots/people/TeammateViewingRow'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 /** Compose main-window chrome around the shared drag scope/tree; other hosts supply their own chrome. */
 export default function TabGroupSplitLayout({
@@ -23,6 +25,10 @@ export default function TabGroupSplitLayout({
           ref={setDragRootNode}
           className="tab-group-canvas flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden workspace-sidebar-seam"
         >
+          {/* A teammate's workspace: one row across every strip says whose it is, and drags the window. */}
+          {isPersonWorkspaceKey(worktreeId) && isWorktreeActive ? (
+            <TeammateViewingRow view={worktreeId} />
+          ) : null}
           <div className="flex flex-1 min-w-0 min-h-0 overflow-hidden">
             <TabGroupSplitNodeTree
               layout={layout}
@@ -33,7 +39,9 @@ export default function TabGroupSplitLayout({
               hoveredTabInsertion={hoveredTabInsertion}
             />
           </div>
-          {isWorktreeActive ? <BotHomeChat workspaceId={worktreeId} /> : null}
+          {isWorktreeActive && !isPersonWorkspaceKey(worktreeId) ? (
+            <BotHomeChat workspaceId={worktreeId} />
+          ) : null}
         </div>
       )}
     </WorkspaceTabDragLayer>

@@ -11,7 +11,8 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { mobileTerminalTabPaneKey } from './mobile-terminal-tab-pane-key'
+export { mobileTerminalTabPaneKey }
 import { indexAgentStatusRowsByPaneKey } from '../../../agent-hooks/runtime/agent-status-pane-index'
 import {
   demoteRuntimeMobileAgentStatus,
@@ -107,10 +108,7 @@ export function projectRuntimeMobileSessionTabs(
       }
       claimedLivePtyIds.add(resolvedLivePtyId)
     }
-    const legacyPaneId = /^pane:(\d+)$/.exec(tab.leafId)?.[1] ?? null
-    const paneKey = isTerminalLeafId(tab.leafId)
-      ? makePaneKey(tab.parentTabId, tab.leafId)
-      : `${tab.parentTabId}:${legacyPaneId ?? tab.leafId}`
+    const paneKey = mobileTerminalTabPaneKey(tab)
     const replicaStatus = host.getRendererStatus?.(paneKey)
     if (replicaStatus) {
       tab = { ...tab, agentStatus: replicaStatus.row }
