@@ -115,7 +115,7 @@ export class ChatHistorySweepSchedule {
       this.sweeping = false
       this.copied = new Set([...this.copied].filter((id) => this.skipped.has(id)))
       if (this.copied.size > 0) {
-        this.armSettle()
+        this.armCopiedRetry()
       } else if (this.skipped.size === 0) {
         this.stopListening()
       }
@@ -145,11 +145,25 @@ export class ChatHistorySweepSchedule {
         if (deadline.signal.aborted) {
           // Some filesystem calls cannot be cancelled. Keep them from stacking up on retries.
           this.draining.add(work)
-          const settled = () => this.draining.delete(work)
+          const settled = (): void => {
+            this.draining.delete(work)
+            this.armCopiedRetry()
+          }
           void work.then(settled, settled)
         }
       }
     })
+  }
+
+  private armCopiedRetry(): void {
+    if (
+      !this.sweeping &&
+      this.copied.size > 0 &&
+      this.draining.size === 0 &&
+      !this.signal.aborted
+    ) {
+      this.armSettle()
+    }
   }
 
   /** Waits, without polling, for these chats' copies; listens only while some are waiting. */
@@ -173,7 +187,7 @@ export class ChatHistorySweepSchedule {
         this.copied.add(sessionId)
       } else if (this.skipped.has(sessionId)) {
         this.copied.add(sessionId)
-        this.armSettle()
+        this.armCopiedRetry()
       }
     })
   }
@@ -204,6 +218,7 @@ export class ChatHistorySweepSchedule {
     const settings = this.store.getSettings()
     if (
       this.sweeping ||
+      this.draining.size > 0 ||
       this.copied.size === 0 ||
       settings.deleteOrcaChatsWithWorkspace !== true ||
       this.signal.aborted
