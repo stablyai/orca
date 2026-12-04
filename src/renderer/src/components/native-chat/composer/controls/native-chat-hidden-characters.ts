@@ -68,7 +68,10 @@ export function nativeChatAddedSliceProps(scopeKey: string | undefined) {
   return {
     transformPasted: (slice: Slice, view: EditorView): Slice => {
       // A drag within the draft moves its own text as it is; a clean slice is not rebuilt.
-      if (view.dragging || !mayHideCharacters(slice.content.textBetween(0, slice.content.size))) {
+      if (
+        view.dragging ||
+        !mayHideCharacters(slice.content.textBetween(0, slice.content.size, '\n'))
+      ) {
         return slice
       }
       pending = null
