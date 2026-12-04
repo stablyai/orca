@@ -53,23 +53,39 @@ export function botGroupRoomTimeline(
   }
   const placed = [...posted.values()]
     .filter(({ order }) => loaded.has(order.after))
-    .sort((a, b) => a.order.reply - b.order.reply)
+    .sort((a, b) => a.order.after - b.order.after || a.order.reply - b.order.reply)
   const detached = new Set(placed.map(({ turn }) => turn.operationId))
-  const repliesByAnchor = groupedBy(placed, ({ order }) => order.after)
-  return ordered.flatMap((message) => {
+  const handoffTo = (message: BotGroupMessage) =>
+    message.id.startsWith('handoff:') ? message.id.slice(8, message.id.lastIndexOf(':')) : ''
+  const handoffs = groupedBy(
+    ordered.filter((message) => detached.has(handoffTo(message))),
+    handoffTo
+  )
+  const visible = ordered.filter((message) => !handoffs.has(handoffTo(message)))
+  const positions = new Map(visible.map(({ sequence }, index) => [sequence, index]))
+  let position = 0
+  for (const { sequence } of messages) {
+    position = Math.max(position, positions.get(sequence) ?? 0)
+    positions.set(sequence, position)
+  }
+  const repliesAtPosition = groupedBy(placed, ({ order }) => positions.get(order.after))
+  return visible.flatMap((message, index) => {
     const turns = message.turns.filter((turn) => !detached.has(turn.operationId))
-    const followUps: BotGroupRoomRow[] = (repliesByAnchor.get(message.sequence) ?? []).map(
-      ({ turn }) => ({
-        id: `reply:${turn.operationId}`,
-        groupId: message.groupId,
-        threadId: message.threadId,
-        sequence: message.sequence,
-        createdAt: message.createdAt,
-        text: '',
-        author: { kind: 'bot', id: turn.botId, name: turn.botName },
-        turns: [turn],
-        detached: true
-      })
+    const followUps: BotGroupRoomRow[] = (repliesAtPosition.get(index) ?? []).flatMap(
+      ({ order, turn }) => [
+        {
+          id: `reply:${turn.operationId}`,
+          groupId: message.groupId,
+          threadId: message.threadId,
+          sequence: order.after,
+          createdAt: message.createdAt,
+          text: '',
+          author: { kind: 'bot', id: turn.botId, name: turn.botName },
+          turns: [turn],
+          detached: true
+        },
+        ...(handoffs.get(turn.operationId) ?? [])
+      ]
     )
     return [turns.length === message.turns.length ? message : { ...message, turns }, ...followUps]
   })

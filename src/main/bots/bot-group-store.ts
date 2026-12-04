@@ -45,13 +45,7 @@ import {
   reserveBotGroupReplyIntent,
   storedBotGroupReplyOrder
 } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
-import {
-  type botGroupReplyDbMethods,
-  latestBotGroupRoomSequence,
-  latestBotGroupReplyId,
-  listBotGroupRoomReplyWakes,
-  postBotGroupReply
-} from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
+import { botGroupReplyDbMethods } from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
@@ -97,8 +91,9 @@ function isBotGroupStoreBackend(
 }
 
 function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
-  const conn = { db }
+  const conn = { db, ...botGroupReplyDbMethods }
   return {
+    ...conn,
     ensureBotGroupTables: () => ensureBotGroupTables.call(conn),
     listBotGroups: () => listBotGroups.call(conn),
     listBotGroupListing: () => listBotGroupListing.call(conn),
@@ -107,10 +102,7 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
     setBotGroupLatest: (groupId, latest, order) =>
       setBotGroupLatest.call(conn, groupId, latest, order),
     storedBotGroupReplyOrder: () => storedBotGroupReplyOrder.call(conn),
-    reserveBotGroupReplyIntent: (intent) => reserveBotGroupReplyIntent.call(conn, intent),
-    listBotGroupRoomReplyWakes: (...args) => listBotGroupRoomReplyWakes.call(conn, ...args),
-    latestBotGroupReplyId: (...args) => latestBotGroupReplyId.call(conn, ...args),
-    postBotGroupReply: (...args) => postBotGroupReply.call(conn, ...args),
+    reserveBotGroupReplyIntent: (...args) => reserveBotGroupReplyIntent.call(conn, ...args),
     listBotGroupReplyIntents: (...args) => listBotGroupReplyIntents.call(conn, ...args),
     deleteBotGroupReplyIntent: (order) => deleteBotGroupReplyIntent.call(conn, order),
     listLegacyBotGroups: () => listLegacyBotGroups.call(conn),
@@ -119,8 +111,8 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
     deleteBotGroup: (groupId) => deleteBotGroup.call(conn, groupId),
     listBotGroupMessages: (groupId, limit, beforeSequence) =>
       listBotGroupMessages.call(conn, groupId, limit, beforeSequence),
-    listBotGroupRoomMessages: (...args) => listBotGroupRoomMessages.call(conn, ...args),
-    latestBotGroupRoomSequence: (...args) => latestBotGroupRoomSequence.call(conn, ...args),
+    listBotGroupRoomMessages: (groupId, threadId, limit, beforeSequence) =>
+      listBotGroupRoomMessages.call(conn, groupId, threadId, limit, beforeSequence),
     getBotGroupMessage: (id) => getBotGroupMessage.call(conn, id),
     getBotGroupRemoteAskMessage: (requestId) => getBotGroupRemoteAskMessage.call(conn, requestId),
     getBotGroupOperationMessage: (operationId) =>
@@ -256,24 +248,12 @@ export class BotGroupStore {
     return this.backend.listBotGroupRoomMessages(groupId, threadId, limit, beforeSequence)
   }
 
-  roomSequence(...args: Parameters<typeof latestBotGroupRoomSequence>): number {
-    return this.backend.latestBotGroupRoomSequence(...args)
+  get roomReplies(): Pick<BotGroupStoreBackend, keyof typeof botGroupReplyDbMethods> {
+    return this.backend
   }
 
-  latestReplyId(...args: Parameters<typeof latestBotGroupReplyId>): number {
-    return this.backend.latestBotGroupReplyId(...args)
-  }
-
-  roomReplyWakes(...args: Parameters<typeof listBotGroupRoomReplyWakes>) {
-    return this.backend.listBotGroupRoomReplyWakes(...args)
-  }
-
-  postReply(...args: Parameters<typeof postBotGroupReply>): boolean {
-    return this.backend.postBotGroupReply(...args)
-  }
-
-  reserveReplyIntent(intent: Parameters<typeof reserveBotGroupReplyIntent>[0]) {
-    return this.backend.reserveBotGroupReplyIntent(intent)
+  reserveReplyIntent(...args: Parameters<typeof reserveBotGroupReplyIntent>) {
+    return this.backend.reserveBotGroupReplyIntent(...args)
   }
 
   message(id: string): BotGroupMessage | null {

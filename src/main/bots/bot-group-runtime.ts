@@ -33,7 +33,6 @@ import {
 } from './bot-group-delivery'
 import { stopBotGroup } from './bot-group-stop'
 import { readBotGroupReplies } from './bot-group-transcript-read'
-import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { renameBotGroupThread } from './bot-group-thread-rename'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
 import {
@@ -234,14 +233,15 @@ export class BotGroupRuntime {
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
-  read = (params: z.infer<typeof BotGroupRead>): BotGroupTranscript => {
+  read = (params: z.infer<typeof BotGroupRead>) => {
     const { groupId, threadId, includeReplies, replyRange } = params
-    if (!includeReplies) {
-      return readBotGroup(this, params)
+    if (includeReplies && replyRange) {
+      return readBotGroupReplies(this, groupId, threadId, replyRange)
     }
-    return replyRange
-      ? readBotGroupReplies(this, groupId, threadId, replyRange)
-      : { ...readBotGroup(this, params), replyCursor: this.store.latestReplyId(groupId, threadId) }
+    const page = readBotGroup(this, groupId, params.beforeSequence, threadId)
+    return includeReplies
+      ? { ...page, replyCursor: this.store.roomReplies.latestBotGroupReplyId(groupId, threadId) }
+      : page
   }
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)

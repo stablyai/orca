@@ -6,6 +6,7 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
 import {
   readBotGroupTranscript,
+  reduceBotGroupTranscript,
   type BotGroupTranscript
 } from '../../shared/bots/bot-group-transcript'
 import { botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
@@ -163,6 +164,68 @@ function appendReply(
 }
 
 describe("a room worker's follow-up reports", () => {
+  it('keeps a completion that arrives while the earlier page snapshot is in flight', async () => {
+    const { groups } = room()
+    const wake = appendReply(groups.store, 1)
+    for (let index = 0; index < 40; index += 1) {
+      groups.store.append({
+        id: `new-${index}`,
+        groupId: 'room-1',
+        author: { kind: 'owner' },
+        text: 'A later post',
+        createdAt: index + 2,
+        turns: []
+      })
+    }
+    const read = (query: Record<string, unknown>) => readRoom(groups.runtime, query)
+    const current = await readBotGroupTranscript(read, null)
+    const boundary = current.messages[0]!.sequence
+    const snapshot = await read({ beforeSequence: boundary, includeReplies: true })
+    groups.store.roomReplies.postBotGroupReply(wake, { after: wake.sequence, reply: 16 })
+    const recent = await readBotGroupTranscript(read, current)
+    const earlier = await readBotGroupTranscript(() => Promise.resolve(snapshot), null, boundary)
+    const actions = [
+      { kind: 'recent', page: recent },
+      { kind: 'earlier', page: earlier }
+    ] as const
+    for (const [first, second] of [actions, [actions[1], actions[0]]] as const) {
+      const merged = reduceBotGroupTranscript(reduceBotGroupTranscript(current, first), second)!
+      expect(merged.replyCursor).toBe(1)
+      expect(botGroupRoomTimeline(merged.messages, merged.replies)[2]).toMatchObject({
+        detached: true,
+        turns: [{ operationId: 'follow-up-1' }]
+      })
+    }
+  })
+
+  it('emits an exact-budget reply on its own page and advances to the next reply', async () => {
+    const { groups } = room()
+    const rows = [0, 1, 2].map((number) => appendReply(groups.store, number))
+    const sample = { ...rows[1]!.turns[0]!, avatar: '', workerDispatchIds: [] }
+    const order = { after: 1, reply: 2 }
+    const used = Buffer.byteLength(JSON.stringify({ order, turn: sample })) + 1
+    const avatar = 'a'.repeat(512 * 1024 - Buffer.byteLength(',"replies":[]') - used)
+    groups.store.update({ ...rows[1]!, turns: [{ ...rows[1]!.turns[0]!, avatar }] })
+    for (const [index, row] of rows.entries()) {
+      groups.store.roomReplies.postBotGroupReply(groups.store.message(row.id)!, {
+        after: 1,
+        reply: index + 1
+      })
+    }
+    const ids: number[] = []
+    const page = await readBotGroupTranscript(async (query) => {
+      expect(ids.length).toBeLessThan(4)
+      const result = await readRoom(groups.runtime, query)
+      if (result.nextReply) {
+        ids.push(result.nextReply.id)
+      }
+      return result
+    }, null)
+    expect(ids).toEqual([1, 2])
+    expect(page.replies?.map(({ order }) => order.reply)).toEqual([1, 2, 3])
+    expect(page.replies?.[1]?.turn.avatar?.length).toBe(avatar.length)
+  })
+
   it('skips all detached SQL for legacy readers and caps the first opted-in page', async () => {
     const { groups } = room()
     const store = groups.store
@@ -179,7 +242,7 @@ describe("a room worker's follow-up reports", () => {
       }).sequence
     }
     for (const wake of wakes) {
-      store.postReply(wake, { after: anchor, reply: wake.sequence })
+      store.roomReplies.postBotGroupReply(wake, { after: anchor, reply: wake.sequence })
     }
     const sql = vi.spyOn(db.db, 'prepare')
     const legacy = await readRoom(groups.runtime)
@@ -232,7 +295,7 @@ describe("a room worker's follow-up reports", () => {
       }).sequence
     }
     for (const wake of wakes) {
-      store.postReply(wake, { after: anchor, reply: wake.sequence })
+      store.roomReplies.postBotGroupReply(wake, { after: anchor, reply: wake.sequence })
     }
     store.put({ ...store.get('room-1'), members: [] })
     const batches: BotGroupTranscript[] = []
@@ -277,7 +340,7 @@ describe("a room worker's follow-up reports", () => {
     expect(biggest.frozenItems).toBeUndefined()
   })
 
-  it.each(['journal failure', 'missed completion callback'])(
+  it.each(['journal failure', 'missed completion callback', 'startup journal failure'])(
     'recovers a finished follow-up in posting order and hands it off once after a %s',
     async (failure) => {
       const { groups } = room()
@@ -356,16 +419,33 @@ describe("a room worker's follow-up reports", () => {
         createdAt: 21,
         turns: []
       })
-      journal.mockResolvedValueOnce({
-        snapshot: {
-          items,
-          submissions: [
-            { clientMessageId: 'op-report', providerItemId: 'report', dispatchState: 'accepted' }
-          ]
-        }
-      })
+      const snapshot = {
+        items,
+        submissions: [
+          { clientMessageId: 'op-report', providerItemId: 'report', dispatchState: 'accepted' }
+        ]
+      }
       db.close()
-      const { groups: reopened } = open()
+      let { groups: reopened } = open()
+      if (failure === 'startup journal failure') {
+        const attempted = Promise.withResolvers<void>()
+        journal.mockRejectedValueOnce(new Error('closed')).mockImplementationOnce(() => {
+          attempted.resolve()
+          throw new Error('closed')
+        })
+        const owner = { live: true }
+        const draining = resumeBotGroupReplies(reopened, () => owner.live)
+        await attempted.promise
+        owner.live = false
+        await draining
+        expect(reopened.store.pendingReplyIntents(0)).toMatchObject([{ turnId: 'wake:op-report' }])
+        db.close()
+        reopened = open().groups
+        journal.mockResolvedValueOnce({ snapshot })
+        await resumeBotGroupReplies(reopened, () => true, false)
+      } else {
+        journal.mockResolvedValueOnce({ snapshot })
+      }
       await resumeBotGroupReplies(reopened, () => true)
       await resumeBotGroupReplies(reopened, () => true)
 

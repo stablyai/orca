@@ -9,6 +9,7 @@ export type BotGroupTranscript = {
   replies?: BotGroupPostedReply[]
   nextReply?: BotGroupReplyRange['after']
   replyCursor?: number
+  beforeSequence?: number
   hasEarlier: boolean
 }
 
@@ -24,28 +25,29 @@ export async function readBotGroupTranscript(
   beforeSequence?: number,
   isCurrent = () => true
 ): Promise<BotGroupTranscript> {
-  const page = await read({ beforeSequence, includeReplies: true })
-  const first = page.messages[0]?.sequence
-  const last = page.messages.at(-1)?.sequence
+  const page = { ...(await read({ beforeSequence, includeReplies: true })), beforeSequence }
+  const first = page.messages[0]?.sequence ?? 0
+  const last = page.messages.at(-1)?.sequence ?? 0
   const throughId = page.replyCursor
-  if (first === undefined || last === undefined || !throughId) {
+  if (!first || !last || !throughId) {
     return page
   }
   const retained =
-    !beforeSequence &&
+    beforeSequence === undefined &&
     current?.group.hostId === page.group.hostId &&
-    current.group.revision === page.group.revision &&
+    current.group.id === page.group.id &&
+    sameMembers(current.group, page.group) &&
     (current.messages.at(-1)?.sequence ?? 0) >= first
       ? current
       : null
   const range: BotGroupReplyRange = {
     first: retained?.messages[0]?.sequence ?? first,
     last,
-    afterId: retained?.replyCursor ?? 0,
+    afterId: retained?.replyCursor,
     throughId
   }
   const replies: BotGroupPostedReply[] = []
-  while (range.afterId < range.throughId && isCurrent()) {
+  while ((range.afterId ?? 0) < range.throughId && isCurrent()) {
     const batch = await read({ includeReplies: true, replyRange: range })
     replies.push(...(batch.replies ?? []))
     if (!batch.nextReply) {
@@ -149,7 +151,10 @@ export function reduceBotGroupTranscript(
         : page
     }
     case 'earlier':
-      return accepted === 'same'
+      return accepted === 'same' &&
+        action.page.beforeSequence === current.messages[0]?.sequence &&
+        group.id === current.group.id &&
+        group.hostId === current.group.hostId
         ? {
             ...current,
             hasEarlier: action.page.hasEarlier,

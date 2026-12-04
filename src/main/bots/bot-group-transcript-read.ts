@@ -4,7 +4,7 @@ import type { BotGroupPostedReply } from '../../shared/bots/bot-group-schema'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
-const DETACHED_BYTE_LIMIT = 512 * 1024
+const REPLY_BUDGET = 512 * 1024 - Buffer.byteLength(',"replies":[]')
 const DETACHED_ROW_LIMIT = 40
 
 export function readBotGroupReplies(
@@ -15,46 +15,42 @@ export function readBotGroupReplies(
 ): BotGroupTranscript {
   const group = groups.store.room(groupId, threadId)
   const members = new Set(group.members.map((member) => member.sessionId))
-  const page: BotGroupTranscript = { group, messages: [], hasEarlier: false }
-  const replies: BotGroupPostedReply[] = []
-  let remaining = DETACHED_BYTE_LIMIT - Buffer.byteLength(',"replies":[]')
+  const page = { group, messages: [], hasEarlier: false, replies: [] as BotGroupPostedReply[] }
+  let remaining = REPLY_BUDGET
   let visited = 0
-  let more = false
   let position = range.after
-  for (const wake of groups.store.roomReplyWakes(groupId, threadId, range)) {
+  for (const wake of groups.store.roomReplies.listBotGroupRoomReplyWakes(
+    groupId,
+    threadId,
+    range
+  )) {
     if (wake.reply) {
-      const { reply: saved, ...turn } = wake.reply.turn
+      const turn = wake.reply.turn
       const visible: BotGroupPostedReply = {
         order: wake.reply.order,
         turn: {
           ...turn,
           ...(members.has(turn.sessionId) ? {} : { revoked: true }),
-          reply: saved ? stripQuietBotMarker(saved) : undefined,
-          answer: turn.answer?.slice(0, 16_000)
+          reply: turn.reply ? stripQuietBotMarker(turn.reply) : undefined
         }
       }
       let bytes = Buffer.byteLength(JSON.stringify(visible)) + 1
-      if (bytes >= DETACHED_BYTE_LIMIT) {
+      if (bytes > REPLY_BUDGET) {
         visible.turn.workerDispatchIds = undefined
         visible.turn.frozenItems = undefined
         visible.turn.avatar = null
         bytes = Buffer.byteLength(JSON.stringify(visible)) + 1
       }
-      if (bytes >= remaining) {
-        more = true
-        break
+      if (bytes <= REPLY_BUDGET && bytes > remaining) {
+        return { ...page, nextReply: position }
       }
-      remaining -= bytes
-      replies.push(visible)
+      if (bytes <= remaining) {
+        remaining -= bytes
+        page.replies.push(visible)
+      }
     }
     visited += 1
     position = wake.position
   }
-  if (replies.length > 0) {
-    page.replies = replies
-  }
-  if (position && (more || visited === DETACHED_ROW_LIMIT)) {
-    page.nextReply = position
-  }
-  return page
+  return visited === DETACHED_ROW_LIMIT ? { ...page, nextReply: position } : page
 }

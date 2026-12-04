@@ -138,7 +138,7 @@ export function useMobileBotGroupTranscript(
     let pendingRead = false
     let rosterLoaded = false
     let loadedBotIds: ReadonlySet<string> = new Set()
-    let lastRecentJson = ''
+    let lastPageJson = ''
     const runRead = (includeRoster: boolean): void => {
       if (reading) {
         pendingRead = true
@@ -161,12 +161,12 @@ export function useMobileBotGroupTranscript(
           if (closed) {
             return
           }
-          const recent = { kind: 'recent', page } as const
-          const recentJson = relayed ? JSON.stringify(recent) : ''
-          if (!relayed || fetchRoster || recentJson !== lastRecentJson) {
-            apply(recent)
+          const pageJson = relayed ? JSON.stringify(page) : ''
+          const changed = !relayed || pageJson !== lastPageJson
+          if (!relayed || fetchRoster || changed) {
+            apply({ kind: 'recent', page })
           }
-          lastRecentJson = recentJson
+          lastPageJson = pageJson
           if (botsRead?.kind === 'bots') {
             rosterLoaded = true
             loadedBotIds = new Set(botsRead.bots.map((bot) => bot.id))

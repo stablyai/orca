@@ -8,7 +8,6 @@ export type BotGroupReplyIntent = {
   after: number
   reply: number
   endedAt: number
-  operationId?: string
 }
 
 export function ensureBotGroupReplyIntents({ db }: OrchestrationDbConnection): void {
@@ -32,8 +31,7 @@ function intentFromRow(row: Record<string, unknown>): BotGroupReplyIntent {
     threadId: typeof row.thread_id === 'string' ? row.thread_id : undefined,
     after: Number(row.after_sequence),
     reply: Number(row.reply_order),
-    endedAt: Number(row.ended_at),
-    ...(typeof row.operation_id === 'string' ? { operationId: row.operation_id } : {})
+    endedAt: Number(row.ended_at)
   }
 }
 
@@ -42,25 +40,12 @@ export function reserveBotGroupReplyIntent(
   intent: BotGroupReplyIntent
 ): BotGroupReplyIntent | undefined {
   const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
-  if (
-    !this.db
-      .prepare('SELECT 1 FROM bot_group_mail_reply_wakes WHERE session_id = ? LIMIT 1')
-      .get(sessionId)
-  ) {
-    return undefined
-  }
-  const inserted = this.db
-    .prepare(`INSERT INTO bot_group_reply_intents(${INTENT_COLUMNS})
-    VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id, turn_id) DO NOTHING`)
-    .run(sessionId, turnId, groupId, threadId ?? null, after, reply, endedAt)
-  if (Number(inserted.changes) > 0) {
-    return intent
-  }
   const row = this.db
-    .prepare(`SELECT ${INTENT_COLUMNS} FROM bot_group_reply_intents
-    WHERE session_id = ? AND turn_id = ?`)
-    .get(sessionId, turnId)
-  return row ? intentFromRow(row) : intent
+    .prepare(`INSERT INTO bot_group_reply_intents(${INTENT_COLUMNS})
+    SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM bot_group_mail_reply_wakes WHERE session_id = ?)
+    ON CONFLICT(session_id, turn_id) DO UPDATE SET turn_id = excluded.turn_id RETURNING ${INTENT_COLUMNS}`)
+    .get(sessionId, turnId, groupId, threadId ?? null, after, reply, endedAt, sessionId)
+  return row && intentFromRow(row)
 }
 
 export function listBotGroupReplyIntents(
@@ -69,11 +54,13 @@ export function listBotGroupReplyIntents(
   recoverWake = false
 ): BotGroupReplyIntent[] {
   const select = recoverWake
-    ? `SELECT w.rowid AS reply_order, w.session_id, '' AS turn_id,
+    ? `SELECT w.rowid AS reply_order, w.session_id, 'wake:' || o.operation_id AS turn_id,
         m.group_id, m.sequence AS after_sequence, json_extract(m.record, '$.threadId') AS thread_id,
-        json_extract(m.record, '$.turns[0].operationId') AS operation_id, 0 AS ended_at
+        0 AS ended_at
       FROM bot_group_mail_reply_wakes w JOIN bot_group_messages m ON m.id = w.message_id
-      WHERE w.rowid > ? AND NOT EXISTS (SELECT 1 FROM bot_group_reply_intents i WHERE i.session_id = w.session_id)
+      JOIN bot_group_operations o ON o.operation_id = json_extract(m.record, '$.turns[0].operationId')
+      WHERE w.rowid > ? AND NOT EXISTS (SELECT 1 FROM bot_group_reply_intents i
+        WHERE i.session_id = w.session_id AND i.turn_id = 'wake:' || o.operation_id)
       ORDER BY w.rowid LIMIT 32`
     : `SELECT ${INTENT_COLUMNS} FROM bot_group_reply_intents WHERE reply_order > ? ORDER BY reply_order LIMIT 32`
   return this.db.prepare(select).all(afterOrder).map(intentFromRow)
@@ -86,7 +73,6 @@ export function deleteBotGroupReplyIntent(this: OrchestrationDbConnection, order
 export function storedBotGroupReplyOrder(this: OrchestrationDbConnection): number {
   const row = this.db
     .prepare(`SELECT max(
-    coalesce((SELECT max(reply_order) FROM bot_group_posted_replies), 0),
     coalesce((SELECT max(reply_order) FROM bot_group_reply_intents), 0),
     coalesce((SELECT max(json_extract(latest, '$.tie')) FROM bot_group_sidebar WHERE json_valid(latest)), 0)
   ) AS reply_order`)

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 // A room's newest post, for its sidebar row, when a member finishes a reply; the owner's send stamps its own.
 import {
   botGroupCompletedReply,
@@ -12,6 +13,13 @@ import { requireStructuredHost } from './bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 
+const owners = new WeakMap<BotGroupRuntime, () => boolean>()
+const drains = new WeakMap<BotGroupRuntime, { retry: boolean }>()
+
+function current(groups: BotGroupRuntime): boolean {
+  return !isHostShuttingDown() && (owners.get(groups)?.() ?? true)
+}
+
 /** A member's turn `turnId` ended: if it finished with a reply, that reply is the room's newest
  *  post, unless a post saved after the turn ended is newer. */
 export async function noteBotGroupMemberReply(
@@ -24,8 +32,6 @@ export async function noteBotGroupMemberReply(
   if (!groups || !owner) {
     return
   }
-  // Taken before the await: the reply follows every post already stored and precedes any later one,
-  // and follows any reply whose turn ended earlier.
   const intent: BotGroupReplyIntent = {
     sessionId,
     turnId,
@@ -35,34 +41,19 @@ export async function noteBotGroupMemberReply(
     reply: groups.store.reserveReplyOrder(),
     endedAt: Date.now()
   }
-  const reserved = groups.store.reserveReplyIntent(intent)
-  await settleReply(groups, reserved ?? intent, {
-    saved: reserved !== undefined,
-    restoring: false
-  }).catch((error: unknown) => {
-    const isCurrent = replyOwners.get(groups)
-    if (reserved && isCurrent) {
-      retryBotGroupReplies(groups, isCurrent)
+  const saved = groups.store.reserveReplyIntent(intent)
+  try {
+    await settleReply(groups, saved ?? intent, !!saved, false)
+    if (saved && current(groups)) {
+      groups.store.deleteReplyIntent(saved.reply)
+    }
+  } catch (error) {
+    const owner = owners.get(groups)
+    if (saved && owner) {
+      void resumeBotGroupReplies(groups, owner, false).catch(console.warn)
     }
     throw error
-  })
-  if (reserved) {
-    groups.store.deleteReplyIntent(reserved.reply)
   }
-}
-
-const retries = new WeakSet<BotGroupRuntime>()
-const replyOwners = new WeakMap<BotGroupRuntime, () => boolean>()
-
-function retryBotGroupReplies(groups: BotGroupRuntime, isCurrent: () => boolean): void {
-  if (retries.has(groups) || !isCurrent() || isHostShuttingDown()) {
-    return
-  }
-  retries.add(groups)
-  setTimeout(() => {
-    retries.delete(groups)
-    void resumeBotGroupReplies(groups, isCurrent, false).catch(console.warn)
-  }, 30_000).unref()
 }
 
 export async function resumeBotGroupReplies(
@@ -70,44 +61,72 @@ export async function resumeBotGroupReplies(
   isCurrent: () => boolean,
   recoverWakes = true
 ): Promise<void> {
-  replyOwners.set(groups, isCurrent)
+  owners.set(groups, isCurrent)
+  const active = drains.get(groups)
+  if (active) {
+    active.retry = true
+    return
+  }
+  const drain = { retry: false }
+  drains.set(groups, drain)
+  try {
+    let failed = await drainReplies(groups, false)
+    if (recoverWakes) {
+      failed = (await drainReplies(groups, true)) || failed
+    }
+    for (
+      let delay = 30_000;
+      (failed || drain.retry) && current(groups);
+      delay = Math.min(delay * 2, 300_000)
+    ) {
+      await sleep(delay, undefined, { ref: false })
+      drain.retry = false
+      failed = await drainReplies(groups, false)
+    }
+  } finally {
+    drains.delete(groups)
+  }
+}
+
+async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promise<boolean> {
+  let afterOrder = 0
   let failed = false
-  for (const fromWakes of recoverWakes ? [false, true] : [false]) {
-    let afterOrder = 0
-    while (isCurrent() && !isHostShuttingDown()) {
-      const intents = groups.store.pendingReplyIntents(afterOrder, fromWakes)
-      if (intents.length === 0) {
-        break
+  while (current(groups)) {
+    const intents = groups.store.pendingReplyIntents(afterOrder, fromWakes)
+    if (intents.length === 0) {
+      break
+    }
+    for (const candidate of intents) {
+      if (!current(groups)) {
+        return failed
       }
-      for (const intent of intents) {
-        if (!isCurrent() || isHostShuttingDown()) {
-          return
-        }
-        try {
-          await settleReply(groups, intent, { saved: true, restoring: true })
-          if (!fromWakes) {
+      const intent = fromWakes
+        ? groups.store.reserveReplyIntent({ ...candidate, reply: groups.store.reserveReplyOrder() })
+        : candidate
+      try {
+        if (intent) {
+          await settleReply(groups, intent, true, true)
+          if (current(groups)) {
             groups.store.deleteReplyIntent(intent.reply)
           }
-        } catch (error) {
-          failed = true
-          console.warn('[bot-groups] could not recover a reply', error)
         }
-        afterOrder = intent.reply
+      } catch (error) {
+        failed = true
+        console.warn('[bot-groups] could not recover a reply', error)
       }
+      afterOrder = candidate.reply
     }
   }
-  if (failed) {
-    retryBotGroupReplies(groups, isCurrent)
-  }
+  return failed
 }
 
 async function settleReply(
   groups: BotGroupRuntime,
-  intent: BotGroupReplyIntent,
-  { saved, restoring }: { saved: boolean; restoring: boolean }
+  { sessionId, turnId, groupId, threadId, after, reply, endedAt }: BotGroupReplyIntent,
+  saved: boolean,
+  restoring: boolean
 ): Promise<void> {
-  const { sessionId, turnId, groupId, threadId, operationId: wakeOperation } = intent
-  let { after, reply, endedAt } = intent
+  const wakeOperation = endedAt === 0 ? turnId.slice(5) : undefined
   // The turn this end names, and the rows that place it: a later turn may have ended since.
   const read = async () =>
     (await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)).operationWindow({
@@ -127,11 +146,10 @@ async function settleReply(
         ? botGroupTurnOperation(snapshot, item.itemId) === wakeOperation
         : item.body.turnId === turnId)
   )
-  const ended =
-    row?.body.kind === 'turn' && row.body.state !== 'running'
-      ? { itemId: row.itemId, completed: row.body.state === 'completed' }
-      : null
-  const operationId = ended ? botGroupTurnOperation(snapshot, ended.itemId) : null
+  if (row?.body.kind !== 'turn' || row.body.state === 'running' || !current(groups)) {
+    return
+  }
+  const operationId = botGroupTurnOperation(snapshot, row.itemId)
   // Found by its operation, however far back in the room its post is.
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
@@ -147,64 +165,52 @@ async function settleReply(
   ) {
     return
   }
-  const finished = ended?.completed
-    ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
-    : null
-  let recovered: BotGroupReplyIntent | undefined
-  if (wakeOperation && row?.body.kind === 'turn') {
-    endedAt = finished?.completedAt ?? row.observedAt
-    after = Math.max(after, groups.store.roomSequence(groupId, threadId, undefined, endedAt))
-    reply = groups.store.reserveReplyOrder()
-    recovered = groups.store.reserveReplyIntent({
-      sessionId,
-      turnId: row.body.turnId,
-      groupId,
-      threadId,
-      after,
-      reply,
-      endedAt
-    })
+  const finished =
+    row.body.state === 'completed'
+      ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
+      : null
+  const at = Math.max(1, finished?.completedAt ?? row.observedAt ?? endedAt)
+  const anchor =
+    finished && message.mailFollowUp
+      ? await groups.store.roomReplies.findBotGroupReplyAnchor(groupId, threadId, at, () =>
+          current(groups)
+        )
+      : undefined
+  if (!current(groups)) {
+    return
   }
   const place =
-    finished && message.mailFollowUp
-      ? {
-          after: groups.store.roomSequence(groupId, threadId, after + 1),
-          reply: wakeOperation ? endedAt : reply
-        }
-      : null
+    anchor === undefined ? null : { after: Math.max(message.sequence, anchor), reply: at }
   let changed = false
-  const write = () => {
-    const settled = {
-      ...message,
-      turns: message.turns.map((candidate) =>
-        candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
-      )
-    }
-    if (place && !groups.store.postReply(settled, place)) {
+  groups.store.transaction(() => {
+    const source = place ? groups.store.operationMessage(operationId) : message
+    if (
+      !source?.turns.some((candidate) => candidate.operationId === operationId) ||
+      (place && !groups.store.roomReplies.postBotGroupReply(source, place, finished?.text))
+    ) {
       return
     }
-    groups.store.update(settled)
+    groups.store.update({
+      ...source,
+      turns: source.turns.map((candidate) =>
+        candidate.operationId === operationId
+          ? { ...candidate, reply: finished?.text ?? null }
+          : candidate
+      )
+    })
     if (finished) {
       changed =
         groups.store.setLatest(
           groupId,
-          { authorName: turn.botName, text: finished.text, at: finished.completedAt ?? endedAt },
-          { after, reply }
-        ) || place !== null
+          { authorName: turn.botName, text: finished.text, at },
+          place ?? { after, reply }
+        ) || !!place
     }
-  }
-  if (place) {
-    groups.store.transaction(write)
-  } else {
-    write()
-  }
+  })
   if (changed) {
     groups.changed(groupId)
   }
   if (finished) {
     await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
-  }
-  if (recovered) {
-    groups.store.deleteReplyIntent(recovered.reply)
   }
 }

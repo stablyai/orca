@@ -258,24 +258,24 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
   })
 }
 
-export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods &
-  typeof botGroupReplyDbMethods & {
-    ensureBotGroupTables: typeof ensureBotGroupTables
-    listBotGroups: typeof listBotGroups
-    listBotGroupListing: typeof listBotGroupListing
-    setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
-    setBotGroupLatest: typeof setBotGroupLatest
-    storedBotGroupReplyOrder: typeof storedBotGroupReplyOrder
-    reserveBotGroupReplyIntent: typeof reserveBotGroupReplyIntent
-    listBotGroupReplyIntents: typeof listBotGroupReplyIntents
-    deleteBotGroupReplyIntent: typeof deleteBotGroupReplyIntent
-    listLegacyBotGroups: typeof listLegacyBotGroups
-    getBotGroup: typeof getBotGroup
-    botGroupExists: typeof botGroupExists
-    putBotGroup: typeof putBotGroup
-    runBotGroupTransaction: typeof runBotGroupTransaction
-    deleteBotGroup: typeof deleteBotGroup
-  }
+type BotGroupReadDbMethods = BotGroupMessagesDbMethods & typeof botGroupReplyDbMethods
+export type BotGroupStoreDbMethods = BotGroupReadDbMethods & {
+  ensureBotGroupTables: typeof ensureBotGroupTables
+  listBotGroups: typeof listBotGroups
+  listBotGroupListing: typeof listBotGroupListing
+  setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
+  setBotGroupLatest: typeof setBotGroupLatest
+  storedBotGroupReplyOrder: typeof storedBotGroupReplyOrder
+  reserveBotGroupReplyIntent: typeof reserveBotGroupReplyIntent
+  listBotGroupReplyIntents: typeof listBotGroupReplyIntents
+  deleteBotGroupReplyIntent: typeof deleteBotGroupReplyIntent
+  listLegacyBotGroups: typeof listLegacyBotGroups
+  getBotGroup: typeof getBotGroup
+  botGroupExists: typeof botGroupExists
+  putBotGroup: typeof putBotGroup
+  runBotGroupTransaction: typeof runBotGroupTransaction
+  deleteBotGroup: typeof deleteBotGroup
+}
 
 export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {

@@ -28,7 +28,7 @@ const BotGroupReplyRangeSchema = lazyZodSchema(() =>
   z.object({
     first: z.number().int().positive(),
     last: z.number().int().positive(),
-    afterId: z.number().int().nonnegative(),
+    afterId: z.number().int().nonnegative().optional(),
     throughId: z.number().int().nonnegative(),
     after: BotGroupReplyPosition.optional()
   })
