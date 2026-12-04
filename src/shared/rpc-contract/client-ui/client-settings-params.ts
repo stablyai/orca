@@ -3,7 +3,6 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTaskProvider } from '../../work-items/task-providers'
 import type { TaskProvider } from '../../work-items/task-providers'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import { AGENT_HOOK_TARGETS } from '../../agent-hook-listener/configuration/agent-hook-types'
 import { normalizeDisabledTuiAgents } from '../../agent-launch/catalog/tui-agent-selection'
 import {
   normalizeTuiAgentArgsRecord,
@@ -151,9 +150,6 @@ export const SettingsUpdate = lazyZodSchema(() =>
       botsEnabled: z.boolean().optional(),
       artifactSharingEnabled: z.boolean().optional(),
       agentStatusHooksEnabled: z.boolean().optional(),
-      agentHookConsent: z
-        .partialRecord(z.enum(AGENT_HOOK_TARGETS), z.enum(['granted', 'declined']))
-        .optional(),
       claudeSubagentNavigationEnabled: z.boolean().optional(),
       defaultRepoSelection: z.array(z.string()).nullable().optional(),
       defaultLinearTeamSelection: z.array(z.string()).nullable().optional(),
@@ -171,7 +167,6 @@ export const SettingsUpdate = lazyZodSchema(() =>
       nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),
       nativeChatCiResultLines: z.boolean().optional(),
-      nativeChatAutoName: z.boolean().optional(),
       antigravityChatNaming: z.boolean().optional(),
       /** This host's own notification switches; see HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY. */
       hostNotifications: HostNotificationSettingsUpdate.optional(),

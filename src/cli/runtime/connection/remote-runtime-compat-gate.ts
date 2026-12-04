@@ -46,7 +46,6 @@ export class RemoteRuntimeCompatGate {
     signal?: AbortSignal
     envelope?: RuntimeOrchestrationEnvelope
     requestSelection?: RuntimeRequestSelection
-    recordUsage?: false
   }): Promise<RuntimeRpcResponse<TResult>> {
     // A recipe VM's server is gone while the VM sleeps; only the desktop that owns it can wake it.
     if (
@@ -85,19 +84,16 @@ export class RemoteRuntimeCompatGate {
           throw new RuntimeRpcFailureError(response)
         }
         this.noteVerifiedStatus(response.result)
-        this.recordUsage(response._meta.runtimeId, args.recordUsage)
+        if (this.environmentSelector) {
+          recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
+            runtimeId: response._meta.runtimeId
+          })
+        }
       },
       args.envelope,
       args.requestSelection,
       args.signal
     )
-  }
-
-  /** Notes that this saved server was just used; a sweep over every server passes `false` to skip it. */
-  recordUsage(runtimeId: string | null, record?: false): void {
-    if (this.environmentSelector && record !== false) {
-      recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, { runtimeId })
-    }
   }
 
   noteVerifiedStatus(status: RuntimeStatus): void {

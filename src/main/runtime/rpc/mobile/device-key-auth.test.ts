@@ -9,6 +9,8 @@ import {
   type DeviceProofPurpose
 } from '../../../../shared/remote-runtime/pairing/device-key-proof'
 import { DeviceRegistry } from '../server/pairing/device-registry'
+import { isSupersededMobileTokenRow } from '../server/pairing/device-entry'
+import { RuntimeRpcMobileDevices } from '../server/runtime-rpc-mobile-devices'
 import { DEVICE_REGISTRY_FILENAME } from '../server/pairing/mobile-pairing-files'
 import { SimulatedMobileE2EEV2Peer } from '../../mobile-cloud-relay/testing/simulated-mobile-e2ee-v2-peer'
 import { registerSocketDeviceKey } from '../server/runtime-rpc-device-key-registration'
@@ -256,5 +258,96 @@ describe('device-key authentication (host)', () => {
         error: { code: 'unauthorized' }
       })
     }
+  })
+
+  it('hides a superseded mobile token anchor and cascades revocation only when its last mobile fork is revoked', async () => {
+    const registry = freshRegistry()
+    const legacy = registry.addDevice('Mobile Device', 'mobile')
+    expect(harness(registry).connect(() => ({ deviceToken: legacy.token })).reply).toMatchObject({
+      type: 'e2ee_authenticated'
+    })
+    registry.setRelayBinding(legacy.deviceId, {
+      relayHostId: 'host-1',
+      relayDeviceId: legacy.deviceId,
+      ownerIdentityKey: 'owner-1'
+    })
+    const keyA = nacl.sign.keyPair()
+    const keyB = nacl.sign.keyPair()
+    const forkA = registry.forkDeviceKey(
+      legacy.deviceId,
+      Buffer.from(keyA.publicKey).toString('base64'),
+      'iPhone A'
+    )
+    const forkB = registry.forkDeviceKey(
+      legacy.deviceId,
+      Buffer.from(keyB.publicKey).toString('base64'),
+      'iPhone B'
+    )
+    const allBefore = registry.listDevices()
+    expect(isSupersededMobileTokenRow(registry.getDevice(legacy.deviceId)!, allBefore)).toBe(true)
+    expect(isSupersededMobileTokenRow(forkA, allBefore)).toBe(false)
+
+    // Ephemeral and runtime forks must not hide their parent anchor.
+    const runtimeAnchor = registry.addDevice('Web', 'runtime')
+    registry.forkDeviceKey(
+      runtimeAnchor.deviceId,
+      Buffer.from(nacl.sign.keyPair().publicKey).toString('base64'),
+      'Web browser'
+    )
+    expect(
+      isSupersededMobileTokenRow(
+        registry.getDevice(runtimeAnchor.deviceId)!,
+        registry.listDevices()
+      )
+    ).toBe(false)
+
+    const revokedRelayBindings: string[] = []
+    const terminatedIds: string[] = []
+    class TestMobileDevices extends RuntimeRpcMobileDevices {
+      constructor(reg: DeviceRegistry, userDataPath: string) {
+        super({
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only exercises mobile device listing/revocation.
+          runtime: {
+            forgetClientNavigationState: vi.fn(),
+            configureNotificationDismissalStore: vi.fn()
+          } as never,
+          userDataPath,
+          methods: []
+        })
+        this.deviceRegistry = reg
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal socket wiring stub for terminateDeviceConnections.
+        this.mobileSocketWiring = {
+          terminateDeviceConnections: (id: string) => terminatedIds.push(id)
+        } as never
+      }
+      override queueRelayDeviceRevoke(binding: { relayDeviceId: string }): boolean {
+        revokedRelayBindings.push(binding.relayDeviceId)
+        return true
+      }
+      listPublic() {
+        return this.listPairingDevices()
+      }
+    }
+
+    const devices = new TestMobileDevices(
+      registry,
+      mkdtempSync(join(tmpdir(), 'orca-device-key-revoke-'))
+    )
+    const listed = devices.listPublic().devices.filter((d) => d.scope === 'mobile')
+    expect(listed.map((d) => d.deviceId).sort()).toEqual([forkA.deviceId, forkB.deviceId].sort())
+
+    // Revoking one of two forks keeps the anchor and second fork intact.
+    expect(await devices.revokeMobileDevice(forkA.deviceId)).toBe(true)
+    expect(registry.getDevice(forkA.deviceId)).toBeNull()
+    expect(registry.getDevice(forkB.deviceId)).not.toBeNull()
+    expect(registry.getDevice(legacy.deviceId)).not.toBeNull()
+    expect(revokedRelayBindings).toEqual([])
+
+    // Revoking the final fork cleans up the hidden mobile anchor and its Relay binding.
+    expect(await devices.revokeMobileDevice(forkB.deviceId)).toBe(true)
+    expect(registry.getDevice(forkB.deviceId)).toBeNull()
+    expect(registry.getDevice(legacy.deviceId)).toBeNull()
+    expect(revokedRelayBindings).toEqual([legacy.deviceId])
+    expect(terminatedIds).toContain(legacy.deviceId)
   })
 })
