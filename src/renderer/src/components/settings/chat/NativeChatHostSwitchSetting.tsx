@@ -1,28 +1,38 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { HostOwnedSettings } from '../../../../../shared/settings/host-owned-settings'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { useHostSetting, useSettingsHostLabel } from '../host-scope/use-host-setting'
 
-/** The host that runs a chat continues it, so the switch reads and writes the host picked in Settings. */
-export function NativeChatUsageLimitContinueSetting({
+type BooleanHostSettingKey = {
+  [K in keyof HostOwnedSettings]: HostOwnedSettings[K] extends boolean ? K : never
+}[keyof HostOwnedSettings]
+
+/** A chat behaviour the host that runs a chat carries out, so the switch reads and writes the host
+ *  picked in Settings. */
+export function NativeChatHostSwitchSetting({
   settings,
   hostScope,
+  settingKey,
   label,
-  description
+  description,
+  ariaLabel
 }: {
   settings: GlobalSettings
   hostScope: SettingsHostScope
+  settingKey: BooleanHostSettingKey
   label: string
   description: string
+  ariaLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
   const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update } = useHostSetting({
     owner: hostScope.target,
-    settingKey: 'nativeChatAutoContinueAfterUsageLimit',
+    settingKey,
     localSettings: settings,
     // The throwing variant, so a failed local save shows the toast instead of only logging.
     updateLocalSettings: updateSettingsOrThrow,
@@ -50,13 +60,9 @@ export function NativeChatUsageLimitContinueSetting({
       disabled={
         setting.state !== 'ready' ||
         !hostScope.available ||
-        (hostScope.target.kind === 'local' &&
-          settings.nativeChatAutoContinueAfterUsageLimit === undefined)
+        (hostScope.target.kind === 'local' && settings[settingKey] === undefined)
       }
-      ariaLabel={t(
-        'components.settings.nativeChat.usageLimitContinueToggleLabel',
-        'Toggle continuing chats when a usage limit resets'
-      )}
+      ariaLabel={ariaLabel}
       onChange={() => void update(!enabled)}
     />
   )

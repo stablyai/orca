@@ -1,0 +1,54 @@
+import type { AgentSessionPromptCacheClock } from '../../../shared/agent-session/conversation-context/agent-session-prompt-cache'
+import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
+
+const ONE_HOUR_MS = 60 * 60_000
+const FIVE_MINUTES_MS = 5 * 60_000
+
+function tokens(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/** The main thread's prompt cache as its last request left it: the cache lives from the request's
+ *  start, and Claude reports which lifetime it wrote on that request's `message_start`. */
+export class ClaudePromptCacheClock {
+  private clock: AgentSessionPromptCacheClock | null = null
+
+  get current(): AgentSessionPromptCacheClock | null {
+    return this.clock
+  }
+
+  observe(message: Record<string, unknown>, observedAt: number): void {
+    const event = message.event as Record<string, unknown> | undefined
+    if (message.type !== 'stream_event' || event?.type !== 'message_start') {
+      return
+    }
+    if (!isRootClaudeFrame(message)) {
+      return
+    }
+    const usage = (event.message as Record<string, unknown> | undefined)?.usage as
+      | Record<string, unknown>
+      | undefined
+    if (!usage) {
+      return
+    }
+    const written = usage.cache_creation as Record<string, unknown> | undefined
+    // A request served wholly from cache writes nothing but still renews the lifetime it read.
+    const ttlMs =
+      tokens(written?.ephemeral_1h_input_tokens) > 0
+        ? ONE_HOUR_MS
+        : tokens(written?.ephemeral_5m_input_tokens) > 0
+          ? FIVE_MINUTES_MS
+          : (this.clock?.ttlMs ?? null)
+    if (ttlMs === null) {
+      return
+    }
+    this.clock = {
+      requestedAt: observedAt,
+      ttlMs,
+      contextTokens:
+        tokens(usage.input_tokens) +
+        tokens(usage.cache_read_input_tokens) +
+        tokens(usage.cache_creation_input_tokens)
+    }
+  }
+}

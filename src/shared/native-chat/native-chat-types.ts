@@ -83,6 +83,8 @@ export type NativeChatTextBlock = {
   forkedFrom?: AgentSessionForkedFromMark
   /** On a harness-switched divider: which harnesses the chat switched between. */
   harnessSwitch?: AgentSessionHarnessSwitchRow
+  /** On a compaction divider. */
+  compaction?: { idle?: true }
   /** On a usage-limit line: the turn the limit ended, which its Continue picks up. */
   usageLimitTurnItemId?: string
   /** On an automation's result note: the run and its result. */

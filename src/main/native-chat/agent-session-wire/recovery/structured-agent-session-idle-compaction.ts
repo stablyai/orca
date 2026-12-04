@@ -1,0 +1,231 @@
+// Compact a long chat that went idle while its prompt cache is still warm, so the next message
+// re-caches a summary instead of the whole conversation. Same rules as Claude Code's own idle
+// compaction in a terminal: one-hour caches only, from 200k tokens, at 90% of the cache's life.
+
+import type { AgentSessionPromptCacheClock } from '../../../../shared/agent-session/conversation-context/agent-session-prompt-cache'
+import type { StructuredAgentSessionTurnCompletionSubscriber } from '../observations/structured-agent-session-turn-completion-feed'
+import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
+import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
+import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
+import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
+import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
+import { agentSessionConversationCommandFields } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
+import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { randomUUID } from 'node:crypto'
+
+export const IDLE_COMPACTION_MIN_CONTEXT_TOKENS = 200_000
+const ONE_HOUR_CACHE_MS = 60 * 60_000
+const DUE_SHARE_OF_CACHE_LIFE = 0.9
+// A timer that wakes late (after sleep) must still leave time to resume a stopped agent.
+const LATEST_START_BEFORE_EXPIRY_MS = 2 * 60_000
+
+export type StructuredAgentSessionIdleCompactionDeps = {
+  subscribe: (subscriber: StructuredAgentSessionTurnCompletionSubscriber) => () => void
+  clock: (sessionId: string) => AgentSessionPromptCacheClock | null
+  enabled: () => boolean
+  /** Nothing ran, waits, or was queued in the chat since this turn ended. */
+  stillIdle: (sessionId: string, turnId: string) => Promise<boolean>
+  /** Sends the compaction; true when it had to start the chat's agent to do so. */
+  compact: (sessionId: string) => Promise<{ startedAgent: boolean }>
+  /** Stops an agent nobody is viewing, as idle stop would. */
+  release: (sessionId: string) => Promise<void>
+  now: () => number
+  logger: StructuredAgentSessionLogger
+}
+
+/** When an idle compaction for a turn that left this cache should run, or null when it shouldn't. */
+export function idleCompactionDue(
+  clock: AgentSessionPromptCacheClock | null
+): { dueAt: number; expiresAt: number } | null {
+  if (
+    !clock ||
+    clock.ttlMs !== ONE_HOUR_CACHE_MS ||
+    clock.contextTokens < IDLE_COMPACTION_MIN_CONTEXT_TOKENS
+  ) {
+    return null
+  }
+  return {
+    dueAt: clock.requestedAt + clock.ttlMs * DUE_SHARE_OF_CACHE_LIFE,
+    expiresAt: clock.requestedAt + clock.ttlMs
+  }
+}
+
+export class StructuredAgentSessionIdleCompaction {
+  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Agents started only to compact: let go once that compaction has run. */
+  private readonly releaseAfter = new Map<string, 'sent' | 'running'>()
+  private unsubscribe: (() => void) | null = null
+
+  constructor(private readonly deps: StructuredAgentSessionIdleCompactionDeps) {}
+
+  start(): void {
+    this.unsubscribe = this.deps.subscribe({
+      id: 'host-idle-compaction',
+      emit: (event) => {
+        if (event.type !== 'completion') {
+          return
+        }
+        const { sessionId, turnId, outcome, awaitingUser } = event.completion
+        this.cancel(sessionId)
+        if (outcome === 'success' && !awaitingUser) {
+          this.arm(sessionId, turnId)
+        }
+      },
+      onObserved: (sessionId, running) => {
+        if (running) {
+          this.cancel(sessionId)
+        }
+        this.observeReleased(sessionId, running)
+      }
+    })
+  }
+
+  dispose(): void {
+    this.unsubscribe?.()
+    this.unsubscribe = null
+    for (const timer of this.timers.values()) {
+      clearTimeout(timer)
+    }
+    this.timers.clear()
+    this.releaseAfter.clear()
+  }
+
+  private cancel(sessionId: string): void {
+    clearTimeout(this.timers.get(sessionId))
+    this.timers.delete(sessionId)
+  }
+
+  private arm(sessionId: string, turnId: string): void {
+    if (!this.deps.enabled()) {
+      return
+    }
+    const due = idleCompactionDue(this.deps.clock(sessionId))
+    if (!due) {
+      return
+    }
+    const timer = setTimeout(
+      () => void this.fire(sessionId, turnId, due.expiresAt),
+      Math.max(0, due.dueAt - this.deps.now())
+    )
+    timer.unref?.()
+    this.timers.set(sessionId, timer)
+  }
+
+  private async fire(sessionId: string, turnId: string, expiresAt: number): Promise<void> {
+    this.timers.delete(sessionId)
+    try {
+      if (
+        !this.deps.enabled() ||
+        this.deps.now() > expiresAt - LATEST_START_BEFORE_EXPIRY_MS ||
+        !(await this.deps.stillIdle(sessionId, turnId))
+      ) {
+        return
+      }
+      const { startedAgent } = await this.deps.compact(sessionId)
+      if (startedAgent) {
+        this.releaseAfter.set(sessionId, 'sent')
+      }
+    } catch (error) {
+      this.deps.logger.warn('idle compaction was not sent', {
+        scope: 'idle-compaction',
+        sessionId,
+        error
+      })
+    }
+  }
+
+  private observeReleased(sessionId: string, running: boolean): void {
+    const state = this.releaseAfter.get(sessionId)
+    if (state === 'sent' && running) {
+      this.releaseAfter.set(sessionId, 'running')
+    } else if (state === 'running' && !running) {
+      this.releaseAfter.delete(sessionId)
+      void this.deps.release(sessionId).catch((error: unknown) =>
+        this.deps.logger.warn('idle compaction could not release the agent', {
+          scope: 'idle-compaction',
+          sessionId,
+          error
+        })
+      )
+    }
+  }
+}
+
+const IDLE_COMPACTION_CALLER = { callerKey: 'trusted-local:idle-compaction' }
+
+/** Reads the host lazily: it starts while the host is still being built. */
+export function startStructuredAgentSessionIdleCompaction(
+  hostContext: () => StructuredAgentSessionMutationContext,
+  host: Pick<
+    StructuredAgentSessionHost,
+    'subscribeTurnCompletions' | 'conversationCommand' | 'releaseIdleSession'
+  >
+): StructuredAgentSessionIdleCompaction {
+  const deps = () => hostContext().deps
+  const compaction = new StructuredAgentSessionIdleCompaction({
+    subscribe: host.subscribeTurnCompletions,
+    clock: (sessionId) => deps().adapter.promptCacheClock?.(sessionId) ?? null,
+    enabled: () => deps().idleCompaction?.enabled() === true,
+    stillIdle: async (sessionId, turnId) => {
+      const context = hostContext()
+      const { store } = context.deps
+      if (!store.getConversation(sessionId) || store.isSessionExplicitlyClosed(sessionId)) {
+        return false
+      }
+      const { journal } = await context.conversation(sessionId)
+      const [turn, pending, queued] = await Promise.all([
+        journal.reads.newestTurn(),
+        journal.reads.pendingSubmissions(),
+        journal.queuedMessages.list()
+      ])
+      const used = turn?.contextUsage?.used
+      if (
+        turn?.turnId !== turnId ||
+        turn.state !== 'completed' ||
+        pending.length > 0 ||
+        queued.length > 0 ||
+        // Claude's own auto-compact is off: this person doesn't want compaction they didn't ask for.
+        (used?.kind === 'report' && used.autoCompactAtTokens === undefined)
+      ) {
+        return false
+      }
+      const work = retainedStructuredAgentSessionWork(context, sessionId)
+      return !structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
+    },
+    compact: async (sessionId) => {
+      const context = hostContext()
+      const startedAgent = !context.sessions.get(sessionId)?.child
+      const fields = agentSessionConversationCommandFields('compact')
+      const result = await host.conversationCommand(IDLE_COMPACTION_CALLER, {
+        envelope: {
+          sessionId,
+          clientOperationId: `${Date.now().toString().padStart(13, '0')}-idle-compact-${randomUUID().slice(0, 8)}`,
+          expectedRuntimeFence: structuredAgentSessionConversationFence(
+            context.deps.store,
+            sessionId
+          ),
+          payloadFingerprint: computeAgentSessionPayloadFingerprint({
+            method: 'agentSession.conversationCommand',
+            sessionId,
+            fields
+          })
+        },
+        command: 'compact',
+        idle: true
+      })
+      if (!result.ok) {
+        throw new Error(result.refusal.message)
+      }
+      return { startedAgent }
+    },
+    release: (sessionId) => host.releaseIdleSession(sessionId),
+    now: () => hostContext().now(),
+    logger: {
+      warn: (...args) => deps().logger.warn(...args),
+      error: (...args) => deps().logger.error(...args)
+    }
+  })
+  compaction.start()
+  return compaction
+}
