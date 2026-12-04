@@ -832,7 +832,8 @@
       "textAttachment": "テキスト添付ファイル",
       "byteSize": "{{size}} バイト",
       "saveUpdate": "保存はスマートフォンのアップデートで利用可能になります。",
-      "fullCopySaveUpdate": "この添付ファイルの全内容のコピーと保存は、スマートフォンのアップデートで利用可能になります。"
+      "fullCopySaveUpdate": "この添付ファイルの全内容のコピーと保存は、スマートフォンのアップデートで利用可能になります。",
+      "hostUpdateFeature": "テキスト添付ファイルを使用するには新しいバージョンが必要です。"
     },
     "agentMessage": {
       "open": "{{name}} を開く",
@@ -1466,6 +1467,7 @@
     "dictationSetupSheet": {
       "description": "ここからモデルをダウンロードまたは選択し、ペアリング済みのコンピュータでディクテーションを有効にできます。",
       "download": "ダウンロード",
+      "hostUpdateFeature": "音声ディクテーションを使用するには新しいバージョンが必要です。",
       "downloadFailed": "ダウンロードに失敗しました",
       "downloadModel": "{{model}} をダウンロード",
       "enabled": "ディクテーションを有効にする",
@@ -1701,6 +1703,7 @@
       "openGitHubReleases": "GitHub Releases を開く",
       "refreshRecoveryNote": "このメッセージが表示され続ける場合は、このホストを削除して、再度ペアリングしてください。",
       "refreshWorkspaceBody": "このホスト用にキャッシュされたワークスペースは、ホストが必要とするバージョンより古くなっています。このホストに再接続して、最新のワークスペースをダウンロードしてください。",
+      "desktopUpdateFeature": "このスマートフォンで使用するには、そのコンピュータに新しいバージョンの Orca が必要です。コンピュータで Orca を開き、アップデートを確認してください。",
       "refreshWorkspaceTitle": "モバイルワークスペースを更新",
       "updateMobileTitle": "Orca Mobile を更新",
       "updateRecoveryNote": "すでに更新済みですか？「ホスト」に戻り、接続を更新してください。このメッセージが表示され続ける場合は、このホストを削除して、再度ペアリングしてください。",
@@ -2195,6 +2198,7 @@
     "setup": {
       "alreadyActive": "コンピュータまたは別のスマートフォンで、すでにディクテーションを使用中です。複数のデバイスから同時にディクテーションするには、コンピュータの Orca をアップデートしてください。",
       "cloudModelNeedsKey": "OpenAI キーが必要",
+      "inUseNeedsUpdate": "別のデバイスで、すでにディクテーションを使用中です。両方のデバイスでディクテーションするには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",
       "desktopUpdateRequired": "モバイルの音声設定を使用するには、ペアリング済みのデスクトップの Orca アプリを更新してください。",
       "downloadFailed": "ダウンロードの開始に失敗しました。",
@@ -2625,6 +2629,12 @@
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
       "alreadyCurrent": "Orca は最新バージョンです",
+      "serverUpdateAnyway": "それでも {{server}} を更新しますか？",
+      "updateAnyway": "それでも更新",
+      "notNow": "後で",
+      "updateAnywayUncounted": "Orca はこのホスト上のターミナルを数えられませんでした。更新は、そこでターミナルデーモンが動作していない場合にのみ実行され、Orca のサーバー自体が実行しているターミナルは終了します。",
+      "updateAnywayCounted": "このホストでターミナルが実行中です。更新中も実行は続き、Orca のサーバーが再起動するとペインが再接続されます。",
+      "serverUpdatedTo": "{{server}} を {{version}} に更新しました",
       "updateComputerFirst": "先に {{computer}} をアップデート"
     },
     "updateNotice": {
@@ -4329,6 +4339,7 @@
       "runsOn": "{{name}} で実行",
       "dictationOffFooter": "チャットやターミナルで、文字を入力する代わりに話せます。",
       "swipeToDelete": "ダウンロード済みのモデルは、左にスワイプすると削除できます。",
+      "hostUpdateFeature": "音声設定を使用するには新しいバージョンが必要です。",
       "title": "音声",
       "toggleMode": "トグル",
       "updateFailed": "更新できませんでした"
@@ -5567,7 +5578,8 @@
       "updateMessage": "この画面を表示するには、スマートフォンまたは {{host}} の Orca を更新する必要があります。",
       "updateMessageNoHost": "この画面を表示するには、Orca を更新する必要があります。",
       "serverTitle": "このサーバーに接続できません",
-      "serverMessage": "スマートフォンから {{host}} 経由でこのワークスペースのサーバーに接続できません。"
+      "serverMessage": "スマートフォンから {{host}} 経由でこのワークスペースのサーバーに接続できません。",
+      "updateFeature": "この画面を表示するには新しいバージョンが必要です。"
     },
     "iosTooOld": {
       "update": "Orca には iOS {{version}} 以降が必要です。「設定」>「一般」>「ソフトウェアアップデート」から更新してください。",
