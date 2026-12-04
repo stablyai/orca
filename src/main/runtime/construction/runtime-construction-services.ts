@@ -267,6 +267,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     reservedByMailbox?: ReadonlyMap<string, ReadonlySet<string> | undefined>
   ): boolean
   protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
+  protected abstract isPtyAwaitingUserInputBeforeEnter(ptyId: string): Promise<boolean>
   abstract getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
   protected abstract resolveOrchestrationPointerSubmitTarget(
     ptyId: string

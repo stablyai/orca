@@ -33,7 +33,8 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
     ptyId: string,
     reservedByMailbox?: DeferredReservedTypesByMailbox
   ) => boolean
-  isPtyAwaitingUserInput: (ptyId: string) => boolean
+  /** Read after the output already received, right before a notice's Enter. */
+  isPtyAwaitingUserInputBeforeEnter: (ptyId: string) => Promise<boolean>
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   getCliCommand: (terminalHandle: string) => OrchestrationCliCommand
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null

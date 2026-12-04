@@ -32,7 +32,7 @@ type PointerSubmitDependencies = {
   getDb: () => OrchestrationDb | null
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
-  isPtyAwaitingUserInput: (ptyId: string) => boolean
+  isPtyAwaitingUserInputBeforeEnter: (ptyId: string) => Promise<boolean>
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
@@ -79,6 +79,11 @@ export function submitOrchestrationMailboxPointer(
         finalizeReservation = false
         return
       }
+      const awaitingUserInput = await deps.isPtyAwaitingUserInputBeforeEnter(input.ptyId)
+      if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
+        finalizeReservation = false
+        return
+      }
       const target = deps.resolveSubmitTarget(input.ptyId)
       const terminal =
         target?.terminal.handle === input.expectedTarget.terminal.handle &&
@@ -92,7 +97,7 @@ export function submitOrchestrationMailboxPointer(
         clearAndRedrive = true
       } else if (
         (terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||
-        deps.isPtyAwaitingUserInput(input.ptyId)
+        awaitingUserInput
       ) {
         // A neutral title can outlive the foreground check, and an open dialog would take the
         // Enter as its answer; no Enter has been attempted yet.

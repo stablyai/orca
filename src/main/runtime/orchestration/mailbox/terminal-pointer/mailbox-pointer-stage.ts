@@ -152,7 +152,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           getDb: args.deps.getDb,
           resolveSubmitTarget: args.deps.resolveSubmitTarget,
           isLeafPtyProvenAbsent: args.deps.isLeafPtyProvenAbsent,
-          isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
+          isPtyAwaitingUserInputBeforeEnter: args.deps.isPtyAwaitingUserInputBeforeEnter,
           writePty: args.deps.writePty,
           armSubmitCheck: args.deps.armSubmitCheck,
           reportHeldNotice: args.deps.reportHeldNotice,

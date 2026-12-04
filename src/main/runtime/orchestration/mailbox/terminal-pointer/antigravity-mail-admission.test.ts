@@ -345,6 +345,39 @@ it('presses no notice Enter into an agy permission prompt that opened after the 
   }
 })
 
+it('presses no notice Enter while the agy screen cannot be read', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-agy-mail-unreadable-enter-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'antigravity',
+    foregroundProcess: 'agy',
+    size: { cols: 120, rows: 40 }
+  })
+  runtime.terminalRunFacts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
+  write.mockImplementation(() => true)
+  let unreadable: { mockRestore: () => void } | undefined
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    unreadable = vi
+      .spyOn(Object.getPrototypeOf(runtime), 'readCurrentTerminalWaitScreen')
+      .mockResolvedValue(null)
+
+    const run = createBoundRun(db, 'Unreadable before the Enter')
+    insertDirectRunMessage(db, run.id, 'Approved: ok')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(pointerCount(write)).toBe(1)
+    expect(write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(0)
+  } finally {
+    unreadable?.mockRestore()
+    db.close()
+  }
+})
+
 it('detects drafts only on captured Antigravity draft fixtures', async () => {
   const cases = [
     ['antigravity-1-4-11-draft-with-background-task.txt', true],

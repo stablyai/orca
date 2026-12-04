@@ -198,6 +198,19 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     return lines !== null && showsAntigravityPermissionPrompt(lines)
   }
 
+  /** Why a caught-up read: the live grid can lag a prompt agy already sent, and that prompt would
+   *  take the Enter as its answer. An unreadable agy screen cannot rule one out either. */
+  protected async isPtyAwaitingUserInputBeforeEnter(ptyId: string): Promise<boolean> {
+    if (this.isPtyAwaitingUserInput(ptyId)) {
+      return true
+    }
+    if (this.getPaneAgentForTuiIdle(ptyId) !== 'antigravity') {
+      return false
+    }
+    const screen = await this.readCurrentTerminalWaitScreen(ptyId)
+    return !screen || showsAntigravityPermissionPrompt(screen.lines)
+  }
+
   private resolveTuiIdleHookBlockedText(
     ptyId: string,
     handles: readonly string[],
