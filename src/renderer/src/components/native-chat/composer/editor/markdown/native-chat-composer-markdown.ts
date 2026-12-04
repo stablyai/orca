@@ -117,7 +117,16 @@ export const NativeChatComposerMarkdown = Extension.create({
           handleDOMEvents: {
             focus: (target) => setFocused(target, true),
             blur: (target) => setFocused(target, false),
-            mousedown: (target, event) => handleStylingClick(target, event, settings())
+            mousedown: (target, event) => handleStylingClick(target, event, settings()),
+            // Styling held still through the composition; redraw it for the committed text.
+            compositionend: (target) => {
+              setTimeout(() => {
+                if (!target.isDestroyed) {
+                  target.dispatch(target.state.tr.setMeta(stylingKey, true))
+                }
+              })
+              return false
+            }
           }
         }
       }),

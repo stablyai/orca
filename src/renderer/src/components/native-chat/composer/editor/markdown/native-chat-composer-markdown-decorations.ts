@@ -42,14 +42,10 @@ export function styleDecorations(
     opens.add(block.open)
     const last = block.close ?? index.line(block.body.to)
     for (let number = block.open; number <= last; number++) {
-      const edge =
-        number === block.open
-          ? ' nc-md-code-fence nc-md-code-first'
-          : number === block.close
-            ? ' nc-md-code-fence nc-md-code-last'
-            : number === last
-              ? ' nc-md-code-last'
-              : ''
+      const fence = number === block.open || number === block.close ? ' nc-md-code-fence' : ''
+      const first = number === block.open ? ' nc-md-code-first' : ''
+      const end = number === last ? ' nc-md-code-last' : ''
+      const edge = fence + first + end
       line(number, `nc-md-code-line${edge}`)
     }
     decorations.push(
