@@ -24,22 +24,6 @@ export function botHomeSessionId(
     : null
 }
 
-/** Why a pin edit on an agent-session chat on a bot's page is refused; null when allowed. */
-export function botHomeChatPinRefusal(
-  homeSessionId: string | null,
-  sessionId: string,
-  isPinned: boolean | undefined
-): string | null {
-  if (isPinned === undefined || !homeSessionId) {
-    return null
-  }
-  const home = sessionId === homeSessionId
-  if (home === isPinned) {
-    return null
-  }
-  return home ? "A bot's Home chat stays pinned" : "A bot's side chats can't be pinned"
-}
-
 /** Why a pin edit on a bot's page is refused; null when allowed. Home stays pinned, side chats never pin. */
 export function botHomePinRefusal(
   snapshot: Pick<RuntimeMobileSessionTabsSnapshot, 'tabs'> | undefined,
@@ -48,10 +32,14 @@ export function botHomePinRefusal(
   isPinned: boolean | undefined
 ): string | null {
   const row = snapshot?.tabs.find((tab) => tab.id === tabId)
-  if (row?.type !== 'agent-session') {
+  if (isPinned === undefined || !homeSessionId || row?.type !== 'agent-session') {
     return null
   }
-  return botHomeChatPinRefusal(homeSessionId, row.sessionId, isPinned)
+  const home = row.sessionId === homeSessionId
+  if (home === isPinned) {
+    return null
+  }
+  return home ? "A bot's Home chat stays pinned" : "A bot's side chats can't be pinned"
 }
 
 type PinnableRow = { type: string; id: string; isPinned?: boolean; sessionId?: string }

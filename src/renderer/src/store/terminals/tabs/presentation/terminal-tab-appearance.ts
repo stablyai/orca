@@ -1,4 +1,3 @@
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
 import { getTerminalTabOwnerWorktreeIds } from '../../ownership/terminal-tab-owner-index'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
@@ -6,34 +5,6 @@ import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
 import { findRenamableUnifiedTab } from './renamable-unified-tab'
 import { captureStructuredChatRename } from '@/runtime/native-chat/naming/structured-chat-rename-action'
-
-function patchTerminalTabAppearance(
-  set: TerminalStoreSet,
-  tabId: string,
-  patch: Partial<Pick<TerminalTab, 'customTitle' | 'color'>>
-): boolean {
-  let patched = false
-  set((s) => {
-    const owners = [...getTerminalTabOwnerWorktreeIds(s.tabsByWorktree, tabId)]
-    if (owners.length === 0) {
-      return s
-    }
-    patched = true
-    return {
-      tabsByWorktree: replaceTabBuckets(
-        s.tabsByWorktree,
-        owners.map(
-          (wId) =>
-            [
-              wId,
-              s.tabsByWorktree[wId].map((t) => (t.id === tabId ? { ...t, ...patch } : t))
-            ] as const
-        )
-      )
-    }
-  })
-  return patched
-}
 
 export function createTerminalTabAppearanceActions(
   set: TerminalStoreSet,
@@ -46,9 +17,21 @@ export function createTerminalTabAppearanceActions(
       void import('@/runtime/hosted-terminals/actions/web-runtime-terminal-rename').then(
         ({ renameHostTerminalTab }) => renameHostTerminalTab(state, tabId, title)
       )
-      if (patchTerminalTabAppearance(set, tabId, { customTitle: title })) {
+      set((s) => {
+        const owners = [...getTerminalTabOwnerWorktreeIds(s.tabsByWorktree, tabId)]
+        if (owners.length === 0) {
+          return s
+        }
+        const replacements = owners.map(
+          (wId) =>
+            [
+              wId,
+              s.tabsByWorktree[wId].map((t) => (t.id === tabId ? { ...t, customTitle: title } : t))
+            ] as const
+        )
         scheduleRuntimeGraphSync()
-      }
+        return { tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, replacements) }
+      })
       const item = findRenamableUnifiedTab(get().unifiedTabsByWorktree, tabId)
       if (item?.contentType === 'agent-session') {
         const action = captureStructuredChatRename(get, item)
@@ -69,7 +52,24 @@ export function createTerminalTabAppearanceActions(
       }
     },
     setTabColor: (tabId, color, opts) => {
-      patchTerminalTabAppearance(set, tabId, { color })
+      set((s) => {
+        const owners = [...getTerminalTabOwnerWorktreeIds(s.tabsByWorktree, tabId)]
+        if (owners.length === 0) {
+          return s
+        }
+        return {
+          tabsByWorktree: replaceTabBuckets(
+            s.tabsByWorktree,
+            owners.map(
+              (wId) =>
+                [
+                  wId,
+                  s.tabsByWorktree[wId].map((t) => (t.id === tabId ? { ...t, color } : t))
+                ] as const
+            )
+          )
+        }
+      })
       const item = findRenamableUnifiedTab(get().unifiedTabsByWorktree, tabId)
       if (item) {
         get().setUnifiedTabColor(item.id, color, opts)

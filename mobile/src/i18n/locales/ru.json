@@ -582,9 +582,7 @@
       "pausedState": "Приостановлено",
       "queuedState": "В очереди",
       "resume": "Продолжить",
-      "resumeSending": "Возобновить отправку сообщений из очереди",
-      "foldedNextFrom": "{{summary}}, следующее от {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, следующее: {{message}}"
+      "resumeSending": "Возобновить отправку сообщений из очереди"
     },
     "offlineQueue": {
       "failed": "Не отправлено — нажмите «Отправить», чтобы повторить",

@@ -12,9 +12,9 @@ import type {
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import {
-  keepPartitionHeldLayout,
-  partitionHeldLayoutOf
-} from '../../loading-store/workspace-sessions/held-layouts'
+  keepPartitionEditorViews,
+  partitionEditorViewsOf
+} from '../../loading-store/workspace-sessions/layout-editor-views'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import {
   applyCommandToSession,
@@ -94,11 +94,10 @@ export function commitLayoutCommand(
 ): DurableProfileStateMutation<LayoutApplyOutcome> {
   const changes = hostIds.map((hostId) => changeIn(hostId, command, context, run.live))
   const routed = changes[0]?.change.value
-  // A refusal writes nothing and names no workspace, so readers reload nothing.
-  if (!routed?.ok) {
-    return { value: routed ?? { ok: false, code: 'workspace_not_found' }, persist: false }
+  if (!routed) {
+    return { value: { ok: false, code: 'workspace_not_found' }, persist: false }
   }
-  const effects = changes[0]!.change.effects
+  const effects = routed.ok ? changes[0]!.change.effects : undefined
   // Stop first so refusal retains the pane; failed writes restore bindings for the next spawn to replace.
   if (effects?.stopPtyIds.length && run.stopBeforeWrite?.(effects.stopPtyIds) === false) {
     return { value: { ok: false, code: 'pane_already_bound' }, persist: false }
@@ -106,11 +105,7 @@ export function commitLayoutCommand(
   if (effects) {
     run.noteEffects?.(effects)
   }
-  return written(
-    routed,
-    changes.filter(({ change }) => change.value.ok),
-    context
-  )
+  return written(routed, routed.ok ? changes.filter(({ change }) => change.value.ok) : [], context)
 }
 
 /** Any partition refusal prevents the whole write. */
@@ -142,7 +137,7 @@ function changeIn(
       hostId,
       context.getSession(hostId),
       command,
-      editorViews && partitionHeldLayoutOf(editorViews, hostId),
+      editorViews && partitionEditorViewsOf(editorViews, hostId),
       live
     )
   }
@@ -157,7 +152,7 @@ function written(
   const { editorViews } = context
   // View-only changes still need publication even without a durable session write.
   const viewRestores = applied.flatMap(({ hostId, change }) =>
-    editorViews && change.views ? [keepPartitionHeldLayout(editorViews, hostId, change.views)] : []
+    editorViews && change.views ? [keepPartitionEditorViews(editorViews, hostId, change.views)] : []
   )
   const sessionRestores = applied.flatMap(({ hostId, change }) =>
     change.session
@@ -176,10 +171,6 @@ function written(
       change.workspaces ? [[hostId, change.workspaces] as const] : []
     )
   )
-  // A command that changed nothing (a pane's same grid again) names no workspace, so readers reload nothing.
-  if (sessionRestores.length === 0 && viewRestores.length === 0) {
-    return { value, persist: false }
-  }
   if (sessionRestores.length === 0) {
     return { value, persist: false, writtenWorkspaces }
   }
