@@ -283,7 +283,9 @@ export type AcpDialect = {
   promptFailure?(
     error: AcpAgentError,
     at: number
-  ): Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure'> | undefined
+  ):
+    | Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure' | 'failureFrame'>
+    | undefined
   authenticationRequired?(error: AcpAgentError): boolean
   /** The agent dropped this session; only a new child can reopen it. */
   sessionLost?(error: AcpAgentError, sessionId: string): boolean

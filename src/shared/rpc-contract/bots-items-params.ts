@@ -98,7 +98,7 @@ export const BotItemsCancel = lazyZodSchema(() =>
   z.object({
     ...Caller,
     item: Item,
-    reason: requiredString('Canceling needs a reason: --reason "..."'),
+    reason: requiredString("Canceling needs a reason: --reason '...'"),
     force: OptionalBoolean
   })
 )
