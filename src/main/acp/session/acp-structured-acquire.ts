@@ -30,7 +30,7 @@ import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
 } from '../timeline/acp-session-event-routing'
-import { AcpSessionTitleTracker } from '../timeline/acp-session-title'
+import { AcpSessionTitleTracker, type AcpSessionTitleStore } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -52,6 +52,7 @@ export async function acquireAcpStructuredSession(input: {
   /** Protocol loss may precede process exit; null means startup has not produced a session. */
   onConnectionLost: (session: childState.AcpStructuredChild | null, error: Error) => void
   poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
+  observedTitles?: AcpSessionTitleStore
   onSettled: AcpStructuredTurnsDeps['settle']
   forceClose: (sessionId: string, reason: string) => void
   /** Like `forceClose`, and its running turn ends interrupted at once. */
@@ -85,7 +86,7 @@ export async function acquireAcpStructuredSession(input: {
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
-  const titleTracker = new AcpSessionTitleTracker()
+  const titleTracker = new AcpSessionTitleTracker(input.observedTitles)
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
@@ -138,7 +139,11 @@ export async function acquireAcpStructuredSession(input: {
               !session.ended &&
               !slot.reattaching &&
               !isReplay
-            const changedTitle = titleTracker.observe(event.notification.update, { live })
+            const changedTitle = titleTracker.observe(
+              slot.lane.translator.providerSessionId,
+              event.notification.update,
+              { live }
+            )
             if (changedTitle !== null) {
               deps.onTitleChanged?.(sessionId, changedTitle)
             }
@@ -248,10 +253,7 @@ export async function acquireAcpStructuredSession(input: {
         abandoned: () => signal.aborted,
         lanes: {
           create: makeLane,
-          clear: () => {
-            titleTracker.reset()
-            slot.clear()
-          },
+          clear: () => slot.clear(),
           finishLoad: () => slot.finishLoad(),
           setReadingPaused: (paused) => slot.setReadingPaused(paused)
         },

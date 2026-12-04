@@ -205,4 +205,27 @@ describe('ACP session_info_update title sync', () => {
       expect(observedTitles).toEqual([{ sessionId: HOST_TEST_SESSION, name: 'Fresh Rename' }])
     })
   })
+
+  it('preserves the observed title baseline across a title-less session/load reattach', async () => {
+    const { adapter, observedTitles, notifyTitle, sendAndAccept, getLoadCount } =
+      await openAcpChat()
+
+    notifyTitle({ title: 'Original Title' })
+    await vi.waitFor(() => {
+      expect(observedTitles).toEqual([{ sessionId: HOST_TEST_SESSION, name: 'Original Title' }])
+    })
+
+    await adapter.closeAll()
+    await sendAndAccept('continue after title-less reload')
+    expect(getLoadCount()).toBe(1)
+
+    notifyTitle({ title: 'Original Title' })
+    notifyTitle({ title: 'Renamed After Reload' })
+    await vi.waitFor(() => {
+      expect(observedTitles).toEqual([
+        { sessionId: HOST_TEST_SESSION, name: 'Original Title' },
+        { sessionId: HOST_TEST_SESSION, name: 'Renamed After Reload' }
+      ])
+    })
+  })
 })

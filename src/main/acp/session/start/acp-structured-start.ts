@@ -109,6 +109,12 @@ export async function startAcpStructuredSession(
       },
       onConnectionLost: (session, error) => children.connectionLost(session, error),
       poisoned: { has: children.isPoisonedSession, clear: children.clearPoisonedSession },
+      observedTitles: {
+        get: (providerSessionId) =>
+          children.observedTitles.get(`${sessionId}:${providerSessionId}`),
+        set: (providerSessionId, title) =>
+          children.observedTitles.set(`${sessionId}:${providerSessionId}`, title)
+      },
       onSettled: (settlement) => deps.onDispatchSettledLate?.({ sessionId, ...settlement }),
       forceClose: (id, reason) => children.stopAfterFailure(id, reason),
       interrupt: (id, reason) => children.interrupt(id, reason),
