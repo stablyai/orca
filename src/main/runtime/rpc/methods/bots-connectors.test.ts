@@ -48,7 +48,7 @@ async function connectorsText(
   }
   const cloud = new ConnectorCloud({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with no seam, reconciliation cannot start the poll client.
-    machine: machine as ConnectorMachine,
+    machine: machine as unknown as ConnectorMachine,
     userDataPath,
     origin: 'https://example.test',
     account: () => account,
