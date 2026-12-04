@@ -28,6 +28,7 @@ const RESUME_HOST_AUTHORITY_CAPABILITY_BY_AGENT = {
   'qoder-cn': AGENT_SESSION_QODER_CN_RESUME_RUNTIME_CAPABILITY,
   'qwen-code': AGENT_SESSION_QWEN_CODE_RESUME_RUNTIME_CAPABILITY,
   antigravity: undefined,
+  gemini: undefined,
   opencode: undefined,
   opencode2: AGENT_SESSION_OPENCODE2_RESUME_RUNTIME_CAPABILITY,
   pi: undefined,

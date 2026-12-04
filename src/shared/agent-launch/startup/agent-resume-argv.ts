@@ -82,6 +82,8 @@ export function getAgentResumeArgv(
         : null
     case 'jcode':
       return providerSession.key === 'session_id' ? ['jcode', '--resume', id] : null
+    case 'gemini':
+      return providerSession.key === 'session_id' ? ['gemini', '--resume', id] : null
     case 'kiro':
       return providerSession.key === 'session_id' ? ['kiro-cli', '--resume-id', id] : null
     case 'hermes':
@@ -97,6 +99,7 @@ const FORK_ARGV: Partial<
 > = {
   claude: ({ id }) => ['claude', '--resume', id, '--fork-session'],
   codex: ({ id }) => ['codex', 'fork', id],
+  gemini: ({ id }) => ['gemini', '--resume', id],
   grok: ({ id }) => ['grok', '--resume', id, '--fork-session'],
   pi: ({ transcriptPath }) => (transcriptPath ? ['pi', '--fork', transcriptPath] : null)
 }

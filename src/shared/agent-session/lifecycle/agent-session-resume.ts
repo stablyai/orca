@@ -18,6 +18,7 @@ export const RESUMABLE_TUI_AGENTS = [
   'qoder-cn',
   'qwen-code',
   'antigravity',
+  'gemini',
   'opencode',
   'opencode2',
   'pi',
