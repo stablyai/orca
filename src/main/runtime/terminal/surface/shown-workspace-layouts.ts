@@ -36,11 +36,14 @@ function liveRefsOf({ layout }: ProjectedLayout): string[] {
 
 type ShownLayouts = ReverseIndexedMap<string, ShownLayout, string>
 
+const sameProjected = (left: ProjectedLayout, right: ProjectedLayout): boolean =>
+  left === right || left.json === right.json
+
 /** Shown layouts by workspace key, resolving a changed terminal or pane key to the workspaces showing it. */
 export function shownLayouts(): ShownLayouts {
   return new ReverseIndexedMap(
     (shown) => liveRefsOf(shown.projected),
-    (previous, next) => previous.projected.json === next.projected.json
+    (previous, next) => sameProjected(previous.projected, next.projected)
   )
 }
 
@@ -69,7 +72,11 @@ function layLiveFacts(
 ): ShownLayout | null {
   const facts = liveFactsOf(projected.layout, sources)
   const liveTitles = JSON.stringify(facts.starts ? [facts.titles, facts.starts] : facts.titles)
-  if (previous?.projected.json === projected.json && previous.liveTitles === liveTitles) {
+  if (
+    previous !== undefined &&
+    sameProjected(previous.projected, projected) &&
+    previous.liveTitles === liveTitles
+  ) {
     return null
   }
   return { projected, liveTitles, layout: laid(projected.layout, facts) }
@@ -105,7 +112,12 @@ export function updateShownLayouts(
   const changed = new Map<string, { previous?: ShownLayout; current: ShownLayout }>()
   const recheck = (key: string, projected: ProjectedLayout): void => {
     const previous = shown.get(key)
-    if (!recheckAll && !titled.has(key) && previous?.projected.json === projected.json) {
+    if (
+      !recheckAll &&
+      !titled.has(key) &&
+      previous !== undefined &&
+      sameProjected(previous.projected, projected)
+    ) {
       // The same layout under a newer projection object; its panes and live state are unchanged.
       previous.projected = projected
       return

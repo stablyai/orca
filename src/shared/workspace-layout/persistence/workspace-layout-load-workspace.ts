@@ -83,6 +83,9 @@ function loadTabs(args: WorkspaceReadArgs): {
 } {
   const { session, key } = args
   const resolved = resolveStoredWorkspaceTabs(session, key, takeRows(args), args.context)
+  if (resolved.prunedTransientTabs) {
+    args.onTransientTabPruned?.()
+  }
   const tabs: LayoutTab[] = []
   const candidates: OrderCandidate[] = []
   const tabIds = new Set<string>()

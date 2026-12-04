@@ -45,14 +45,18 @@ export function loadWholePartition(
   session: WorkspaceSessionState,
   context: WorkspaceLayoutLoadContext
 ): PartitionLoad {
-  const { loaded, subsumedByKey } = loadWorkspaceLayoutParts(hostId, session, context)
+  const { loaded, subsumedByKey, prunedTransientTabs } = loadWorkspaceLayoutParts(
+    hostId,
+    session,
+    context
+  )
   // Window-owned builds, legacy surface tombstones and rows saved before pane layouts keep whole loads.
   if (
     !ORCA_LAYOUT_OWNER_IS_MAIN ||
     hasEntries(session.terminalSurfaceTombstonesByPaneKey) ||
     hasRowWithoutLayout(session)
   ) {
-    return { loaded }
+    return { loaded, prunedTransientTabs }
   }
   const membership = new Map<string, number>()
   const refs: PartitionRefs = {
@@ -65,12 +69,12 @@ export function loadWholePartition(
     const stored = storedShareRefs(session, key)
     const workspace = loaded.layout.workspaces[key]
     if (!stored || !workspace) {
-      return { loaded }
+      return { loaded, prunedTransientTabs }
     }
     refs.byKey.set(key, new Set([...stored.refs, ...loadedShareRefs(workspace)]))
     membership.set(key, workspaceMembership(session, key))
   }
-  return { loaded, refs }
+  return { loaded, refs, prunedTransientTabs }
 }
 
 /** The reloaded partition and the workspaces it reloaded; null when only a whole load is exact. */

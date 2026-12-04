@@ -15,7 +15,9 @@ import {
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { heldLayoutLoadContext } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
-import type { PartitionLoad } from './workspace-layout-partition-reload'
+import { loadWorkspaceLayoutParts } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { seedSavedPartitionRead } from './saved-partition-layout-cache'
+import { loadWholePartition, type PartitionLoad } from './workspace-layout-partition-reload'
 
 export type ProjectedLayout = { layout: PublishedWorkspaceLayout; json: string }
 
@@ -42,7 +44,13 @@ export function runtimeLayoutLoadContext(
 
 function publish(workspace: WorkspaceLayout, hostId: ExecutionHostId): ProjectedLayout {
   const layout = publishWorkspaceLayout(workspace, hostId)
-  return { layout, json: stableJson(layout) }
+  let cachedJson: string | undefined
+  return {
+    layout,
+    get json(): string {
+      return (cachedJson ??= stableJson(layout))
+    }
+  }
 }
 
 export class ProjectedPartition {
@@ -118,4 +126,37 @@ export function scopedRoutesMatchPublished(
     }
   }
   return true
+}
+
+/** Load one host partition and seed the saved-partition cache when the runtime context matches it. */
+export function loadProjectedPartition(
+  store: Pick<
+    RuntimeStore,
+    | 'getWorkspaceSession'
+    | 'getPtyBindingGeneration'
+    | 'getPtyBindingGenerationVersion'
+    | 'getHeldLayouts'
+  > | null,
+  hostId: ExecutionHostId,
+  indexed: boolean
+): ProjectedPartition {
+  const session = store?.getWorkspaceSession?.(hostId)
+  if (!session) {
+    return new ProjectedPartition(hostId, null)
+  }
+  const views = store?.getHeldLayouts?.(hostId)
+  const bindingVersion = store?.getPtyBindingGenerationVersion?.()
+  const matchesSavedContext =
+    ORCA_LAYOUT_OWNER_IS_MAIN && (!views || Object.keys(views).length === 0) && bindingVersion === 0
+  const context = runtimeLayoutLoadContext(store, hostId)
+  const load: PartitionLoad = indexed
+    ? loadWholePartition(hostId, session, context)
+    : (() => {
+        const { loaded, prunedTransientTabs } = loadWorkspaceLayoutParts(hostId, session, context)
+        return { loaded, prunedTransientTabs }
+      })()
+  if (matchesSavedContext && load.refs && !load.prunedTransientTabs) {
+    seedSavedPartitionRead(hostId, session, load, store)
+  }
+  return new ProjectedPartition(hostId, load)
 }
