@@ -287,6 +287,13 @@ export class AcpTimelineTranslator {
     )
   }
 
+  /** The running prompt whose end abandons this request, when the agent never withdraws it. */
+  abandoningPrompt(method: string, params: unknown): string | undefined {
+    return this.dialect.requestEndsWithPrompt?.(method, params)
+      ? this.prompts.current?.clientMessageId
+      : undefined
+  }
+
   // Write failure reasons before ending the turn so their rows join it.
   private endTurn(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
     const events = this.prompts.endCompaction(turn, ending, this.failures) ?? [

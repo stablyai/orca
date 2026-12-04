@@ -49,3 +49,57 @@ export function validateSparsePresetName(
       return null
   }
 }
+
+export type SparsePresetDraftState = 'idle' | 'editing' | 'unsaved'
+
+export function resolveSparsePresetDraftState(
+  draft: { mode: 'new' | 'edit'; presetId?: string; name: string; directoriesText: string } | null,
+  presets: readonly { id: string; name: string; directories: readonly string[] }[],
+  submitting: boolean
+): SparsePresetDraftState {
+  if (!draft) {
+    return 'idle'
+  }
+  if (submitting) {
+    return 'unsaved'
+  }
+  if (draft.mode === 'new') {
+    return draft.name.trim().length > 0 || draft.directoriesText.trim().length > 0
+      ? 'unsaved'
+      : 'editing'
+  }
+  const original = draft.presetId ? presets.find((preset) => preset.id === draft.presetId) : null
+  if (!original) {
+    return 'unsaved'
+  }
+  return draft.name !== original.name || draft.directoriesText !== original.directories.join('\n')
+    ? 'unsaved'
+    : 'editing'
+}
+
+export function dismissVisibleSparsePresetEditor(container: HTMLElement | null): boolean {
+  const editor = container?.querySelector('[data-sparse-preset-editor]')
+  if (
+    editor instanceof HTMLElement &&
+    editor.offsetParent !== null &&
+    !editor.closest('[inert]') &&
+    !editor.closest('.hidden')
+  ) {
+    editor.dispatchEvent(new CustomEvent('orca:dismiss-sparse-editor'))
+    return true
+  }
+  return false
+}
+
+export function focusSparseSearchIfOwned(
+  content: HTMLElement | null,
+  trigger: HTMLElement | null
+): void {
+  const active = document.activeElement
+  if (
+    content &&
+    (!active || active === document.body || active === trigger || content.contains(active))
+  ) {
+    content.querySelector<HTMLInputElement>('[data-slot="command-input"]')?.focus()
+  }
+}

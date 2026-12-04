@@ -26,15 +26,13 @@ import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
-import { usageLimitAccountSources } from './usage-limit-account-usage'
+import { switchUsageEvidence, usageLimitAccountSources } from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import {
   automaticAccountSwitchAfter,
   automaticAccountSwitchHistoryWrites
 } from '../../../../shared/settings/host-owned-settings'
-import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
-import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
@@ -127,29 +125,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         hostId === undefined
           ? this.isWorktreeTerminalSleepHeld(workspaceId)
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
-      automaticSwitchAfter: (provider) => {
-        const after = automaticAccountSwitchAfter(settings(), provider)
-        if (after === Infinity) {
-          return after
-        }
-        if (provider === 'antigravity') {
-          return agyHost && this.accounts.usageRateLimits()?.antigravityAutomaticReading()
-            ? after
-            : Infinity
-        }
-        const selection = this.accounts.hostAccountSelection(provider)
-        if (!selection?.accountMutationIdle()) {
-          return Infinity
-        }
-        const reading = this.accounts.usageRateLimits()?.usageReading(provider)
-        const now = Date.now()
-        return reading?.usageMetadata?.readingAccount?.runtime === 'host' &&
-          now - reading.updatedAt <= STALE_THRESHOLD_MS &&
-          reading.updatedAt <= now &&
-          subscriptionSpentUntil(reading, undefined, now) !== undefined
-          ? after
-          : Infinity
-      },
+      automaticSwitchAfter: (provider) =>
+        provider === 'antigravity' && !agyHost
+          ? Infinity
+          : automaticAccountSwitchAfter(settings(), provider),
       switchAccountAfterLimit: async (input) => {
         if (settings().experimentalAccountSwitching !== true) {
           return
@@ -241,6 +220,14 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           now: Date.now()
         })
       },
+      ...switchUsageEvidence({
+        settings,
+        accounts: this.accounts,
+        accountUsage: sources.accountUsage,
+        isAntigravityHost: () => agyHost,
+        resolveLaunchHome: (record) =>
+          this.resolveStructuredAgentLaunchAccountHome(record, 'identity')
+      }),
       ...withSavedAccounts(sources, () => settings().antigravityChatAuth)
     }
   }

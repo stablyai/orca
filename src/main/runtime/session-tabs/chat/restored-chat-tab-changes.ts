@@ -1,6 +1,8 @@
 import { OrcaRuntimeWithCloseMobileSessionTab } from '../../session-lifecycle/close/close-mobile-session-tab'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { resolveLocalStructuredSessionSnapshotKey } from '../restoration/mobile-session-structured-alias-merge'
@@ -82,7 +84,7 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
   }
 
   private readonly localStructuredTabs = new WeakMap<
-    RuntimeMobileSessionTabsSnapshot,
+    readonly RuntimeMobileSessionSnapshotTab[],
     ReadonlyMap<string, string>
   >()
 
@@ -92,6 +94,50 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     } catch {
       return false
     }
+  }
+
+  private sessionTabIdsOfSnapshot(
+    snapshot: RuntimeMobileSessionTabsSnapshot
+  ): ReadonlyMap<string, string> {
+    let ids = this.localStructuredTabs.get(snapshot.tabs)
+    if (!ids) {
+      const next = new Map<string, string>()
+      for (const tab of snapshot.tabs) {
+        if (tab.type === 'agent-session') {
+          next.set(tab.sessionId, tab.id)
+        }
+      }
+      this.localStructuredTabs.set(snapshot.tabs, next)
+      ids = next
+    }
+    return ids
+  }
+
+  hasPublishedStructuredAgentSessionTab(
+    workspaceId: string,
+    sessionId: string,
+    expectedTabId?: string | null
+  ): boolean {
+    if (
+      !this.mobileSessionTabsByWorktree.has(workspaceId) &&
+      this.mobileSessionTabsByWorktree.worktreeIdsForIdentity(workspaceId).size === 0
+    ) {
+      return false
+    }
+    const snapshotWorktreeId = resolveLocalStructuredSessionSnapshotKey(
+      this.mobileSessionTabsByWorktree,
+      (id) => this.workspaceSessions.tryGetHostId(id),
+      workspaceId
+    )
+    const snapshot = this.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
+    const publishedTabId = snapshot ? this.sessionTabIdsOfSnapshot(snapshot).get(sessionId) : null
+    if (!publishedTabId) {
+      return false
+    }
+    return expectedTabId &&
+      (isReopenedChatTabId(expectedTabId) || isReopenedChatTabId(publishedTabId))
+      ? publishedTabId === expectedTabId
+      : true
   }
 
   currentLocalStructuredSessionPresentation(
@@ -114,16 +160,7 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     if (!snapshot) {
       return null
     }
-    let ids = this.localStructuredTabs.get(snapshot)
-    if (!ids) {
-      ids = new Map(
-        snapshot.tabs.flatMap((tab) =>
-          tab.type === 'agent-session' ? [[tab.sessionId, tab.id] as const] : []
-        )
-      )
-      this.localStructuredTabs.set(snapshot, ids)
-    }
-    const tabId = ids.get(sessionId)
+    const tabId = this.sessionTabIdsOfSnapshot(snapshot).get(sessionId)
     return tabId ? { worktreeId: snapshotWorktreeId, tabId } : null
   }
 }
