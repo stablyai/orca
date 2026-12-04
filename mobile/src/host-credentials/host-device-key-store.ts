@@ -40,6 +40,16 @@ export type MobileDeviceKeyRecord = z.infer<typeof MobileDeviceKeyRecordSchema>
 // Cache keychain lookups per host; undefined means not yet loaded, null means confirmed absent.
 const keyCache = new Map<string, MobileDeviceKeyRecord | null>()
 const pendingLoads = new Map<string, Promise<MobileDeviceKeyRecord | null>>()
+const keyMutationListeners = new Set<(hostId: string) => void>()
+
+export function onHostDeviceKeyMutated(listener: (hostId: string) => void): () => void {
+  keyMutationListeners.add(listener)
+  return () => keyMutationListeners.delete(listener)
+}
+
+export function hasLoadedHostDeviceKey(hostId: string): boolean {
+  return Platform.OS === 'web' || keyCache.has(hostId)
+}
 
 function storageKey(hostId: string): string {
   return `${DEVICE_KEY_PREFIX}${hostId}`
@@ -140,11 +150,13 @@ export async function activateHostDeviceKey(
   }
   await writePairingKeychainItem(storageKey(hostId), JSON.stringify(active))
   keyCache.set(hostId, active)
+  keyMutationListeners.forEach((listener) => listener(hostId))
   return active
 }
 
 export async function deleteHostDeviceKey(hostId: string): Promise<void> {
   keyCache.delete(hostId)
+  keyMutationListeners.forEach((listener) => listener(hostId))
   if (Platform.OS === 'web') {
     return
   }

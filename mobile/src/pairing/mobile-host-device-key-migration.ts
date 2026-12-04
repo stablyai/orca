@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import { DEVICE_KEY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/pairing/device-key-capability'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { readActiveHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { migratePairedHostDeviceKey } from './mobile-device-key-registration'
@@ -64,8 +65,11 @@ export function watchHostDeviceKeyMigration(
         client,
         capabilities
       })
-      if (registered || capabilities !== undefined) {
-        // Settled whether registered or host lacks capability; avoid repeating every reconnect in this session.
+      if (
+        registered ||
+        (capabilities !== undefined && !capabilities.includes(DEVICE_KEY_RUNTIME_CAPABILITY))
+      ) {
+        // Settle once registered or host explicitly lacks capability; keep transient registration failures retryable.
         settled = true
       }
     } catch {

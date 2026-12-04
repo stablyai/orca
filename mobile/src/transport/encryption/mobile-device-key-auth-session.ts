@@ -1,5 +1,7 @@
 import {
   deleteHostDeviceKey,
+  hasLoadedHostDeviceKey,
+  onHostDeviceKeyMutated,
   peekActiveHostDeviceKey,
   readHostDeviceKey
 } from '../../host-credentials/host-device-key-store'
@@ -20,15 +22,34 @@ export type {
   PrepareMobileDeviceKeyAuth
 } from './mobile-device-key-auth-contract'
 
+// Shared across Direct and Relay dials for a host when a downgraded desktop rejects a key while a live bearer token remains.
+const bearerFallbackHosts = new Set<string>()
+onHostDeviceKeyMutated((hostId) => bearerFallbackHosts.delete(hostId))
+
+export function clearMobileDeviceKeyBearerFallback(hostId?: string): void {
+  if (hostId === undefined) {
+    bearerFallbackHosts.clear()
+  } else {
+    bearerFallbackHosts.delete(hostId)
+  }
+}
+
 export function prepareMobileDeviceKeyAuthSession(args: {
   hostId?: string
   allowDeviceKey: boolean
   deviceToken: string
 }): MobileDeviceKeyAuthSession {
-  const activeKey = args.allowDeviceKey && args.hostId ? peekActiveHostDeviceKey(args.hostId) : null
-  if (!activeKey && args.allowDeviceKey && args.hostId) {
+  const fallbackLatched = args.hostId !== undefined && bearerFallbackHosts.has(args.hostId)
+  const useDeviceKey = args.allowDeviceKey && !fallbackLatched
+  const activeKey = useDeviceKey && args.hostId ? peekActiveHostDeviceKey(args.hostId) : null
+  if (!activeKey && useDeviceKey && args.hostId) {
     void readHostDeviceKey(args.hostId).catch(() => null)
   }
+  const credentialNotReady =
+    !activeKey &&
+    isMigratedDeviceToken(args.deviceToken) &&
+    args.hostId !== undefined &&
+    !hasLoadedHostDeviceKey(args.hostId)
   const authCredential: MobileE2EEV2AuthCredential | undefined = activeKey
     ? {
         kind: 'device-key',
@@ -41,6 +62,7 @@ export function prepareMobileDeviceKeyAuthSession(args: {
   return {
     authCredential,
     deviceKeyId: activeKey?.deviceId ?? null,
+    credentialNotReady,
     onAuthenticated: () => {
       if (activeKey && args.hostId) {
         void scrubMigratedHostDeviceToken(args.hostId, activeKey.deviceId)
@@ -63,7 +85,10 @@ export function prepareMobileDeviceKeyAuthSession(args: {
         return 'reject'
       }
       if (authError?.code !== 'device_revoked' && !isMigratedDeviceToken(args.deviceToken)) {
-        // Downgraded desktop or unsynced key: fall back to the live bearer token without locking the user out.
+        // Downgraded desktop or unsynced key: fall back to the live bearer token across Direct and Relay without locking the user out.
+        if (args.hostId) {
+          bearerFallbackHosts.add(args.hostId)
+        }
         return 'fallback-to-token'
       }
       return 'reject'

@@ -16,6 +16,14 @@ export type ActiveMobileDeviceKeyRecord = {
 
 export type MobileDeviceKeyRecord = PendingMobileDeviceKeyRecord | ActiveMobileDeviceKeyRecord
 
+export function hasLoadedHostDeviceKey(_hostId: string): boolean {
+  return true
+}
+
+export function onHostDeviceKeyMutated(_listener: (hostId: string) => void): () => void {
+  return () => {}
+}
+
 export function peekActiveHostDeviceKey(_hostId: string): ActiveMobileDeviceKeyRecord | null {
   return null
 }

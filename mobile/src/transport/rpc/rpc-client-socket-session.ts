@@ -192,6 +192,11 @@ export class RpcClientSocketSession {
     const keyAuth = this.options.prepareDeviceKeyAuth?.(
       this.framingKind === 'v2' && !this.options.shouldPreferBearerToken?.()
     )
+    if (keyAuth?.credentialNotReady) {
+      // Wait for Keychain load instead of sending a migrated sentinel as a bearer token.
+      this.options.onForcedClose(this)
+      return
+    }
     this.authenticatedDeviceKeyId = keyAuth?.deviceKeyId ?? null
     this.framing = createDirectSocketFraming({
       framing: this.framingKind,

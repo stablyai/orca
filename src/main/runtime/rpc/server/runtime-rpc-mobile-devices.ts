@@ -128,7 +128,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
       }
     }
     expandRevocations()
-    // When every persistent mobile fork of a hidden mobile bearer anchor is revoked, revoke the anchor too.
+    // Hidden mobile bearer anchors have no separate UI row; revoking their last fork cleans up the anchor, Relay binding, and push registration.
     for (const device of allDevices) {
       if (
         !revokedIds.has(device.deviceId) &&

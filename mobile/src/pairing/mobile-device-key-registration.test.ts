@@ -10,6 +10,14 @@ vi.mock('expo-crypto', () => ({
     Uint8Array.from({ length }, (_, index) => (index * 37 + 11) & 0xff)
 }))
 
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: vi.fn(async () => null),
+    setItem: vi.fn(async () => {}),
+    removeItem: vi.fn(async () => {})
+  }
+}))
+
 vi.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
   getItemAsync: vi.fn(async () => null),
@@ -34,6 +42,15 @@ import {
 import { resolveMobileDeviceLabel } from '../host-credentials/mobile-device-label'
 import { registerFreshMobileDeviceKey } from './mobile-device-key-registration'
 import { formatHostKeyFingerprint, resolvePairingPeerIdentity } from './pairing-peer-identity'
+import {
+  activateHostDeviceKey,
+  evictHostDeviceKeyCache
+} from '../host-credentials/host-device-key-store'
+import {
+  clearMobileDeviceKeyBearerFallback,
+  prepareMobileDeviceKeyAuthSession
+} from '../transport/encryption/mobile-device-key-auth-session'
+import { MobileE2EEAuthenticationError } from '../transport/encryption/mobile-e2ee-v2-physical-channel'
 
 const TRANSCRIPT_HASH_B64 = Buffer.alloc(32, 0x42).toString('base64')
 const OTHER_TRANSCRIPT_HASH_B64 = Buffer.alloc(32, 0x99).toString('base64')
@@ -144,5 +161,55 @@ describe('mobile Ed25519 device key proofs and peer identity', () => {
       fingerprint,
       usesRelay: false
     })
+  })
+
+  it('latches bearer fallback across dials on key rejection, retries on registry_unavailable, and guards unloaded migrated keys', async () => {
+    const hostId = 'host-fallback-test'
+    clearMobileDeviceKeyBearerFallback(hostId)
+    evictHostDeviceKeyCache(hostId)
+
+    // Unloaded key with an already-scrubbed token must not dial with the migrated sentinel.
+    const cold = prepareMobileDeviceKeyAuthSession({
+      hostId,
+      allowDeviceKey: true,
+      deviceToken: migratedDeviceTokenFor('fork-1')
+    })
+    expect(cold.credentialNotReady).toBe(true)
+    expect(cold.authCredential).toBeUndefined()
+
+    const pair = generateMobileDeviceKeyPair()
+    await activateHostDeviceKey(hostId, pair, 'fork-1')
+
+    const active = prepareMobileDeviceKeyAuthSession({
+      hostId,
+      allowDeviceKey: true,
+      deviceToken: 'live-bearer-token'
+    })
+    expect(active.credentialNotReady).toBe(false)
+    expect(active.authCredential?.kind).toBe('device-key')
+    expect(active.onAuthRejected(new MobileE2EEAuthenticationError('registry_unavailable'))).toBe(
+      'retry'
+    )
+    expect(active.onAuthRejected(new MobileE2EEAuthenticationError('bad_auth'))).toBe(
+      'fallback-to-token'
+    )
+
+    // Next dial (Direct or Relay) must fall back to the live bearer token until a new key is activated.
+    const nextDial = prepareMobileDeviceKeyAuthSession({
+      hostId,
+      allowDeviceKey: true,
+      deviceToken: 'live-bearer-token'
+    })
+    expect(nextDial.authCredential).toBeUndefined()
+    expect(nextDial.deviceKeyId).toBeNull()
+
+    await activateHostDeviceKey(hostId, pair, 'fork-2')
+    const afterReActivate = prepareMobileDeviceKeyAuthSession({
+      hostId,
+      allowDeviceKey: true,
+      deviceToken: 'live-bearer-token'
+    })
+    expect(afterReActivate.authCredential?.kind).toBe('device-key')
+    expect(afterReActivate.deviceKeyId).toBe('fork-2')
   })
 })

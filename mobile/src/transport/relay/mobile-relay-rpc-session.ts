@@ -123,7 +123,15 @@ export function connectMobileRelayRpcSession(args: {
       streams.handleBinary(plaintext)
     },
     onError: (error) => {
-      keyAuth?.onAuthRejected(error)
+      const disposition = keyAuth?.onAuthRejected(error) ?? 'reject'
+      if (disposition === 'fallback-to-token') {
+        fail(new Error('E2EE device key rejected; falling back to bearer token'))
+        return
+      }
+      if (disposition === 'retry') {
+        fail(new Error('E2EE device registry temporarily unavailable'))
+        return
+      }
       fail(error)
     }
   })
@@ -209,6 +217,10 @@ export function connectMobileRelayRpcSession(args: {
     onLog: args.onLog,
     onTerminate: () => fail(new Error('relay session liveness timeout'))
   })
+  if (keyAuth?.credentialNotReady) {
+    // Wait for Keychain load instead of dialing Relay with a migrated sentinel as a bearer token.
+    queueMicrotask(() => fail(new Error('E2EE device key not yet loaded from keychain')))
+  }
   return client
 
   function noteInbound(): void {
