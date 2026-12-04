@@ -23673,6 +23673,8 @@
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity signs in with {{method}}. Change",
+        "verifyGoogleAccount": "Verify Google account",
+        "googleVerificationHelp": "Google verification help",
         "chipTitle": "Antigravity signs in with {{method}}",
         "menuTitle": "Antigravity signs in with",
         "detected": "Detected",
