@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { createIndexedDbNativeChatComposerDraftStorage } from './native-chat-composer-draft-indexeddb'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export type NativeChatComposerDraftImage = {
@@ -199,7 +200,10 @@ export function parseStoredNativeChatComposerDraft(
       )
     : undefined
   const owner = parseOwner(value.owner)
-  const targetSelection = parseTargetSelection(value.targetSelection)
+  // Unreleased, a pick saved by a build with switching on is dropped, as builds before picks did.
+  const targetSelection = isAgentSessionProviderSwitchReleased()
+    ? parseTargetSelection(value.targetSelection)
+    : undefined
   return {
     text,
     ...(pastedTextFiles ? { pastedTextFiles } : {}),

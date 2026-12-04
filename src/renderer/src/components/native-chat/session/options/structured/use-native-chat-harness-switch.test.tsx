@@ -173,3 +173,28 @@ it('keeps switching unavailable when the gate is off', async () => {
   })
   expect(hook.result.current?.targetSelection).toBeUndefined()
 })
+
+it('drops a pick saved with switching on once it is off, so a cleared draft is deleted as before', async () => {
+  ;(await pickCodex()).unmount()
+  updateNativeChatComposerDraft(scope, { text: 'Hello' }, 'immediate')
+  await nativeChatComposerDraftWritesSettled()
+  const saved = new Map(disk.drafts)
+  released.mockReturnValue(false)
+  vi.resetModules()
+  const storage = await import('../../../drafts/native-chat-composer-draft-storage')
+  const restarted = storage.createMemoryNativeChatComposerDraftStorage()
+  for (const [key, value] of saved) {
+    restarted.drafts.set(key, value)
+  }
+  storage.setNativeChatComposerDraftStorageForTests(restarted)
+  const load = await import('../../../drafts/native-chat-composer-draft-load')
+  await load.hydrateNativeChatComposerDrafts()
+  const store = await import('../../../drafts/native-chat-composer-draft-store')
+  const draft = store.readNativeChatComposerDraft(scope)
+  expect(draft).toMatchObject({ text: 'Hello' })
+  expect(draft.targetSelection).toBeUndefined()
+  expect(store.clearNativeChatComposerDraftIfUnchanged(scope, draft)).toBe(true)
+  const persistence = await import('../../../drafts/native-chat-composer-draft-persistence')
+  await persistence.nativeChatComposerDraftWritesSettled()
+  expect(restarted.drafts.has(scope)).toBe(false)
+})
