@@ -25,7 +25,7 @@ import { createPairingDirectEndpointsReader } from './pairing/network/pairing-di
 import { socketPairingRpcContext } from './runtime-rpc-socket-pairing-context'
 
 export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
-  private readonly stagedReplies = new RuntimeRpcStagedReplies(() => this.runtime.getRuntimeId())
+  protected readonly stagedReplies = new RuntimeRpcStagedReplies(() => this.runtime.getRuntimeId())
   private readonly readPairingDirectEndpoints = createPairingDirectEndpointsReader(
     () => this.transports.find((transport) => transport.kind === 'websocket')?.endpoint ?? null
   )
@@ -175,9 +175,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       return
     }
     const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
-    if (this.stagedReplies.answerRead(request, device.deviceId, reply)) {
+    // Part reads are answered here; a request sent through `rpc.callInParts` continues as the one it wraps.
+    const admitted = this.stagedReplies.admit(request, rawMessage, device.deviceId, reply)
+    if (!admitted) {
       return
     }
+    request = admitted.request
     // Use authenticated scope for dispatcher permissions, never request scope.
     const transport = authenticatedSocket?.transport
     const callerScope = callerScopeOf(
@@ -191,7 +194,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       if (authenticatedSocket && request.method === 'runtime.clientCapabilities.update') {
         this.mobileDesktopRelay?.forwardClientCapabilities(
           authenticatedSocket.connectionId,
-          rawMessage
+          admitted.rawMessage
         )
       }
       // A phone relayed in from another desktop already got that desktop's default host.
@@ -200,7 +203,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       }
       const localRequest = this.relayMobileRequest(
         request,
-        rawMessage,
+        admitted.rawMessage,
         reply,
         sendBinary,
         authenticatedSocket
@@ -233,7 +236,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       request.id,
       reply,
       (id, code, message) => this.buildError(id, code, message),
-      this.stagedReplies.stagerFor(caps, request.id, device.deviceId, abortRegistration?.signal)
+      admitted.stager(caps, relayed, abortRegistration?.signal, ws)
     )
     const replyForRequest =
       request.method === 'status.get'
