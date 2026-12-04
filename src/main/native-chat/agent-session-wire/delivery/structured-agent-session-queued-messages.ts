@@ -174,7 +174,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
       })
     try {
       // A transient journal failure retries, so the parked send never waits on a Stop or reopen.
-      for (let attempt = 1; ; attempt++) {
+      for (let attempt = 1; !this.disposed && mine(); attempt++) {
         try {
           await settle()
           break
@@ -187,7 +187,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
             })
             break
           }
-          await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt))
+          // Unref'd, and the loop rechecks disposal, so a quit never waits on or runs after it.
+          await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt).unref())
         }
       }
     } finally {

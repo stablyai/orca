@@ -196,7 +196,7 @@ export async function pickStillResolving(
     takenBack = await pickedSendTakenBack(session.journal, { forSubmission })
   } catch {
     // Unreadable stays parked and looks again soon, so the failure never lands on a later send.
-    setTimeout(retry, PICK_REREAD_MS)
+    setTimeout(retry, PICK_REREAD_MS).unref()
     return true
   }
   if (takenBack) {

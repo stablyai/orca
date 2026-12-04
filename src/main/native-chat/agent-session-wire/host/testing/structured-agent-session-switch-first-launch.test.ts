@@ -154,28 +154,45 @@ it('holds a pick whose account fails and never reports its send as admitted', as
   expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
 })
 
-it('retries a pick whose claim read fails once, so it still switches and sends', async () => {
-  let release: (home: typeof codexHome) => void = () => {}
-  const resolving = new Promise<typeof codexHome>((resolve) => (release = resolve))
-  const resolveSwitchAccountHome = vi.fn(() => resolving)
+it('retries taking back a failed pick after a transient write failure, so the chat never stays parked', async () => {
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
-    hostDeps: { isProviderSwitchReleased: () => true, resolveSwitchAccountHome }
+    hostDeps: {
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: async () => {
+        throw new Error('no key')
+      }
+    }
   })
   const current = rig
   const running = await current.workingSend()
+  const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
+  const write = session.journal.write.bind(session.journal)
+  let failures = 0
+  vi.spyOn(session.journal, 'write').mockImplementation((command, ...rest) => {
+    // Only the take-back of the failed pick, never a restart or close hold.
+    if (
+      command.kind === 'hold-unsent' &&
+      command.hold.cause === 'chatClosed' &&
+      command.hold.select !== undefined &&
+      'only' in command.hold.select &&
+      failures === 0
+    ) {
+      failures++
+      return Promise.reject(new Error('busy'))
+    }
+    return write(command, ...rest)
+  })
   const picked = current.send('On Codex', 'queue-if-active', {
     targetSelection: { agent: 'codex' }
   })
   expect(await picked.result).toMatchObject({ ok: true })
   await current.settleAccepted(running, 'running')
-  await eventually(() => expect(resolveSwitchAccountHome).toHaveBeenCalled())
-  const before = current.dispatch.mock.calls.length
-
-  const { journal } = current.host.collaboratorsForTests().sessions.get(SESSION)!
-  vi.spyOn(journal.reads, 'submission').mockRejectedValueOnce(new Error('busy'))
-  release(codexHome)
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  await eventually(async () => {
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    expect(page.ok && page.page.queuedMessages?.[0]).toMatchObject({ paused: true })
+  })
+  expect(failures).toBe(1)
+  expect(session.pickResolving).toBeUndefined()
 })
