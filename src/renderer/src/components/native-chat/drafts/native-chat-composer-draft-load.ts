@@ -13,10 +13,6 @@ import {
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
 import {
-  adoptSavedNativeChatComposerPick,
-  rememberSavedPick
-} from './native-chat-composer-draft-pick-merge'
-import {
   flushNativeChatComposerDrafts,
   installNativeChatComposerDraftBroadcast
 } from './native-chat-composer-draft-persistence'
@@ -112,14 +108,6 @@ function applyLoaded(
   }
   for (const [scopeKey, stored] of drafts) {
     if (load.editedBeforeLoad.has(scopeKey)) {
-      // Typing before the load keeps its text and takes the saved pick, which its own early write
-      // already kept in storage; a draft deleted meanwhile is written out once more, to remove it.
-      if (stored && load.deletionsBeforeLoad.some((matches) => matches(scopeKey, stored))) {
-        dirtyScopes.add(scopeKey)
-      } else if (stored) {
-        rememberSavedPick(scopeKey, stored.targetSelection, stored.savedAt)
-        adoptSavedNativeChatComposerPick(scopeKey, stored.targetSelection)
-      }
       continue
     }
     if (!stored || load.deletionsBeforeLoad.some((matches) => matches(scopeKey, stored))) {
@@ -134,7 +122,6 @@ function applyLoaded(
       draft,
       position ?? (changed ? undefined : { at: 'start', pending: true })
     )
-    rememberSavedPick(scopeKey, stored.targetSelection, stored.savedAt)
     if (changed) {
       dirtyScopes.add(scopeKey)
     }

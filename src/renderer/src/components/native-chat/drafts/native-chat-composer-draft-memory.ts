@@ -27,10 +27,6 @@ export type DraftRecord = StoredNativeChatComposerDraft & { readonly unsavedText
 export type UnconfirmedDraftChange = {
   readonly draft: StoredNativeChatComposerDraft | null
   readonly at: number
-  /** A whole-draft write while switching is released: it saves exactly this draft's pick. */
-  readonly savesPick?: true
-  /** A write before the load: storage keeps the pick it already holds. */
-  readonly keepsSavedPick?: true
 }
 
 export const records = new Map<string, DraftRecord>()

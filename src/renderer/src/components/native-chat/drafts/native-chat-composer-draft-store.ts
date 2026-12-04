@@ -28,7 +28,6 @@ import {
   type DraftSubmission,
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
-import { sameNativeChatComposerTargetSelection } from './native-chat-composer-draft-pick-merge'
 
 import {
   captureLaunchDraftDestination,
@@ -42,6 +41,7 @@ import {
   sameNativeChatComposerDraftImages
 } from './native-chat-composer-draft-comparison'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
+import { sameNativeChatComposerTargetSelection } from './native-chat-composer-draft-pick-merge'
 import {
   type DraftAppend,
   hydrateNativeChatComposerDrafts

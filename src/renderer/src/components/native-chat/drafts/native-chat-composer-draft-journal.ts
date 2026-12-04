@@ -9,7 +9,6 @@ import {
   parseStoredNativeChatComposerDraft,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
-import { withSavedNativeChatComposerPick } from './native-chat-composer-draft-saved-form'
 
 const JOURNAL_KEY = 'orca:nativeChatComposerDraftJournal:v1'
 // Cap whole drafts and additions separately to protect localStorage quota; always retain tiny removal entries to prevent sent drafts returning.
@@ -20,11 +19,7 @@ export const MAX_JOURNAL_ADDITIONS_CHARS = 800_000
 const THIS_RUN = `${Date.now()}-${Math.random()}`
 
 type EntryBase = { readonly scopeKey: string; readonly at: number; readonly run?: string }
-type DraftEntry = EntryBase & {
-  readonly draft: StoredNativeChatComposerDraft | null
-  /** Written before the load: the stored pick stays, as the write it stands in for kept it. */
-  readonly keepsSavedPick?: true
-}
+type DraftEntry = EntryBase & { readonly draft: StoredNativeChatComposerDraft | null }
 type AdditionEntry = EntryBase & { readonly addition: NativeChatComposerDraftAddition }
 type JournalEntry = DraftEntry | AdditionEntry
 
@@ -46,15 +41,7 @@ function parseEntry(entry: unknown): JournalEntry[] {
   }
   const run = typeof entry.run === 'string' ? entry.run : undefined
   if (!isRecord(addition)) {
-    return [
-      {
-        scopeKey,
-        draft: parseStoredNativeChatComposerDraft(draft),
-        at,
-        run,
-        ...(entry.keepsSavedPick === true ? { keepsSavedPick: true as const } : {})
-      }
-    ]
+    return [{ scopeKey, draft: parseStoredNativeChatComposerDraft(draft), at, run }]
   }
   const parsed = parseStoredNativeChatComposerDraft({
     text: typeof addition.text === 'string' ? addition.text : '',
@@ -132,12 +119,8 @@ export function replayNativeChatComposerDraftJournal(
       pruneNativeChatComposerDraftJournal(entry.scopeKey, entry.at)
       continue
     }
-    // Replayed as it was written: before the load, keeping the pick storage held.
-    const draft = entry.keepsSavedPick
-      ? withSavedNativeChatComposerPick(entry.draft, stored, entry.at)
-      : entry.draft
-    drafts.set(entry.scopeKey, draft)
-    if (!draft) {
+    drafts.set(entry.scopeKey, entry.draft)
+    if (!entry.draft) {
       removedAt.set(entry.scopeKey, entry.at)
     }
     changed.add(entry.scopeKey)

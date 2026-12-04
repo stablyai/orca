@@ -1,27 +1,27 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
+import { basename } from '@/lib/path'
+import { isNativeChatKeptPastePath } from '../paste/native-chat-image-paste'
+import { isNativeChatPastedImagePath } from '../../../../../shared/native-chat/attachments/native-chat-image-label'
+import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
 import {
   dirtyScopes,
   deferredRemovals,
   isNativeChatSetupDraft,
+  hasLocalChange,
   load,
   nextSavedAt,
   notifyScope,
   records,
+  installNativeChatDraftRecord,
   refusedScopes,
   unconfirmed,
+  reconcileRestoredImageChecks,
+  type DraftRecord,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
-import {
-  broadcastNativeChatComposerDraftSaved,
-  installNativeChatComposerDraftChannel
-} from './native-chat-composer-draft-broadcast'
+import { withKeptPickIdentity } from './native-chat-composer-draft-pick-merge'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
-import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import {
-  savedNativeChatComposerDraftForm,
-  withSavedNativeChatComposerPick
-} from './native-chat-composer-draft-saved-form'
 import {
   journalNativeChatComposerDraftChanges,
   pruneNativeChatComposerDraftJournal
@@ -29,16 +29,19 @@ import {
 import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft,
+  type NativeChatComposerDraftImage,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 
 const PERSIST_DEBOUNCE_MS = 250
+const CHANNEL_NAME = 'orca-native-chat-composer-drafts'
 
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let flushOnHideInstalled = false
 const inFlight = new Set<Promise<boolean>>()
 // Per scope, the writes not yet settled: each resolves true once committed, false when refused.
 const scopeWrites = new Map<string, Set<Promise<boolean>>>()
+let channel: BroadcastChannel | null = null
 
 function completeDeferredRemovals(destinationScope: string, savedAt: number): void {
   let released = false
@@ -54,6 +57,36 @@ function completeDeferredRemovals(destinationScope: string, savedAt: number): vo
 }
 
 /** An image the draft names but can no longer send, so the user can attach it again. */
+export function unavailableNativeChatComposerDraftImage(
+  image: NativeChatComposerDraftImage
+): NativeChatComposerDraftImage {
+  return image.unavailableName === undefined
+    ? { id: image.id, path: '', unavailableName: basename(image.path) }
+    : image
+}
+
+/** A local paste in Orca's paste folder: it outlives the run, so a restore can show and send it. */
+export function isKeptLocalPaste(image: NativeChatComposerDraftImage): boolean {
+  return !image.connectionId && isNativeChatKeptPastePath(image.path)
+}
+
+/** Omit launch seeds; retain durable local/server pastes, reduce other pastes to unavailable names, and drop empty records. */
+function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
+  const { unsavedText, ...saved } = record
+  const images = saved.images.map((image) =>
+    isNativeChatPastedImagePath(image.path) &&
+    !isKeptLocalPaste(image) &&
+    !isAgentSessionAttachmentStorePath(image.path)
+      ? unavailableNativeChatComposerDraftImage(image)
+      : image
+  )
+  const text = saved.text === unsavedText ? '' : saved.text
+  if (text === '' && images.length === 0 && !saved.targetSelection) {
+    return null
+  }
+  return { ...saved, text, images }
+}
+
 function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
   if (unconfirmed.get(scopeKey) === change) {
     unconfirmed.delete(scopeKey)
@@ -62,7 +95,7 @@ function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
     }
   }
   pruneNativeChatComposerDraftJournal(scopeKey, change.at)
-  broadcastNativeChatComposerDraftSaved(scopeKey, change)
+  channel?.postMessage({ scopeKey })
   completeDeferredRemovals(scopeKey, change.at)
 }
 
@@ -82,25 +115,11 @@ function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown
 function persist(scopeKey: string): void {
   // A refused deliberate setup removal retries only null, even beside new live input.
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
-  const draft = record ? savedNativeChatComposerDraftForm(record) : null
-  const released = isAgentSessionProviderSwitchReleased()
-  // No pick can be made before the load, so a write then keeps storage's pick (none while off).
-  const keepsSavedPick = !load.hydrated && !record?.targetSelection && released
-  const change: UnconfirmedDraftChange = {
-    draft,
-    at: draft?.savedAt ?? nextSavedAt(),
-    ...(keepsSavedPick ? { keepsSavedPick: true } : released ? { savesPick: true } : {})
-  }
+  const draft = record ? savedForm(record) : null
+  const change: UnconfirmedDraftChange = { draft, at: draft?.savedAt ?? nextSavedAt() }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
-  const write = keepsSavedPick
-    ? storage.update(scopeKey, (stored) =>
-        withSavedNativeChatComposerPick(draft, stored, change.at)
-      )
-    : draft
-      ? storage.write(scopeKey, draft)
-      : storage.remove([scopeKey])
-  const written = write.then(
+  const written = (draft ? storage.write(scopeKey, draft) : storage.remove([scopeKey])).then(
     () => {
       confirm(scopeKey, change)
       return true
@@ -179,7 +198,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
   const written = nativeChatComposerDraftStorage()
     .update(scopeKey, (stored) => {
       const base = parseStoredNativeChatComposerDraft(stored) ?? empty
-      return savedNativeChatComposerDraftForm({
+      return savedForm({
         ...append({ ...base, ...(base.owner || !owner ? {} : { owner }) }),
         savedAt: nextSavedAt()
       })
@@ -188,7 +207,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
       () => {
         entry.committed = true
         pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
-        broadcastNativeChatComposerDraftSaved(scopeKey)
+        channel?.postMessage({ scopeKey })
         completeDeferredRemovals(scopeKey, appendedAt)
         return true
       },
@@ -232,10 +251,50 @@ export function persistNativeChatComposerDraft(
   flushTimer ??= setTimeout(flushNativeChatComposerDrafts, PERSIST_DEBOUNCE_MS)
 }
 
+// Adopt another window’s write only while this window has no unsaved local change.
+function adoptForeignChange(message: unknown): void {
+  const scopeKey =
+    typeof message === 'object' && message !== null && 'scopeKey' in message
+      ? message.scopeKey
+      : null
+  if (typeof scopeKey !== 'string' || hasLocalChange(scopeKey)) {
+    return
+  }
+  void nativeChatComposerDraftStorage()
+    .read(scopeKey)
+    .then((value) => {
+      if (hasLocalChange(scopeKey)) {
+        return
+      }
+      if (isNativeChatSetupDraft(scopeKey) && value != null) {
+        return
+      }
+      const draft = withKeptPickIdentity(
+        records.get(scopeKey)?.targetSelection,
+        parseStoredNativeChatComposerDraft(value)
+      )
+      if (draft) {
+        reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
+        installNativeChatDraftRecord(scopeKey, draft)
+      } else {
+        installNativeChatDraftRecord(scopeKey)
+        reconcileRestoredImageChecks(scopeKey, [])
+      }
+      notifyScope(scopeKey)
+    })
+    .catch(() => {})
+}
+
 export function installNativeChatComposerDraftBroadcast(): void {
-  installNativeChatComposerDraftChannel((scopeKey) =>
-    persistNativeChatComposerDraft(scopeKey, 'deferred')
-  )
+  if (channel || typeof BroadcastChannel === 'undefined') {
+    return
+  }
+  channel = new BroadcastChannel(CHANNEL_NAME)
+  channel.onmessage = (event) => adoptForeignChange(event.data)
+  // Why: Node's channel (unit tests) would otherwise keep the process alive.
+  if ('unref' in channel && typeof channel.unref === 'function') {
+    channel.unref()
+  }
 }
 
 /** Flush deferred changes and await every already-issued scope write; true requires commits, false means refusal/failure, and never treat a timeout as success. */
@@ -259,6 +318,8 @@ export function resetNativeChatComposerDraftPersistenceForTests(): void {
     clearTimeout(flushTimer)
     flushTimer = null
   }
+  channel?.close()
+  channel = null
   if (flushOnHideInstalled) {
     flushOnHideInstalled = false
     window.removeEventListener('pagehide', journalUnconfirmed)
