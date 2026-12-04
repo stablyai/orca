@@ -1,5 +1,5 @@
 import React from 'react'
-import { GitBranch, Moon, Pause } from 'lucide-react'
+import { GitBranch, List, Moon, Pause } from 'lucide-react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
@@ -108,6 +108,12 @@ export function BotSidebarOptionsMenu({
         choices={choices}
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
+      />
+      <FilterToggleRow
+        icon={<List className="size-3.5" />}
+        label={t('bots.options.compactRows', 'Compact view')}
+        checked={view.compactRows === true}
+        onChange={(compactRows) => setView({ compactRows })}
       />
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />

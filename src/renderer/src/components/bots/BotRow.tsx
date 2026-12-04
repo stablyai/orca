@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from './bot-presentation'
@@ -59,12 +60,13 @@ export function BotRow({
 }: BotRowProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const compact = useAppStore((state) => state.botSidebarView.compactRows === true)
   const details = useBotRowDetails(bot, home)
   const { workspaceId, status, hostLabel, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(bot)
-  const age = offline ? null : botRowLineAge(line, now)
-  const hostPill = hostLabel ? <BotRowHostIcon label={hostLabel} /> : null
+  const age = offline || compact ? null : botRowLineAge(line, now)
+  const hostPill = !compact && hostLabel ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -78,9 +80,19 @@ export function BotRow({
       openBotFromSidebar(bot, onOpen)
     }
   }
+  const revealUpNext = (): void => {
+    if (openBotFromSidebar(bot, onOpen)) {
+      revealBotUpNext(bot.id)
+    }
+  }
   return (
     <BotSidebarRow
-      avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+      avatar={
+        <BotAvatar
+          bot={bot}
+          className={compact ? 'size-5 rounded text-xs' : 'size-8 rounded-md text-sm'}
+        />
+      }
       name={bot.name}
       workspaceId={workspaceId}
       hostId={bot.hostId}
@@ -91,6 +103,8 @@ export function BotRow({
       isActive={isActive}
       expanded={fold ? !fold.folded : undefined}
       dimmed={bot.paused || offline}
+      // The compact row drops its Disconnected line, so the corner badge carries it instead.
+      offline={compact && offline}
       actionsDisabled={offline}
       dragHandle={dragHandle}
       beginRename={beginRename}
@@ -105,8 +119,9 @@ export function BotRow({
       }}
       age={age}
       line={
-        // Time by the name, Up next count under it; both end where the fold strip starts.
-        line || description || fold || upNextNew > 0 || hostPill || offline ? (
+        // Time by the name, Up next count under it; both end where the fold strip starts. A compact
+        // row keeps only the Up next count, so its unseen suggestions stay visible and revealable.
+        !compact && (line || description || fold || upNextNew > 0 || hostPill || offline) ? (
           <BotRowLineView
             line={line}
             fallback={description}
@@ -116,17 +131,14 @@ export function BotRow({
             leading={hostPill}
             trailing={
               upNextNew > 0 && !offline ? (
-                <BotUpNextCount
-                  count={upNextNew}
-                  onReveal={() => {
-                    if (openBotFromSidebar(bot, onOpen)) {
-                      revealBotUpNext(bot.id)
-                    }
-                  }}
-                />
+                <BotUpNextCount count={upNextNew} onReveal={revealUpNext} />
               ) : null
             }
           />
+        ) : compact && upNextNew > 0 && !offline ? (
+          <div className="flex min-w-0 items-center">
+            <BotUpNextCount count={upNextNew} onReveal={revealUpNext} />
+          </div>
         ) : null
       }
       trailing={

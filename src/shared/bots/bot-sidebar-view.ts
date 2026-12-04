@@ -22,13 +22,15 @@ export type BotSidebarView = {
   hideSleepingBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
+  compactRows?: boolean
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   sortBy: 'manual',
   hidePausedBots: false,
   hideSleepingBots: false,
-  hideSleepingWorkers: false
+  hideSleepingWorkers: false,
+  compactRows: false
 }
 
 /** Saved or relayed options, any missing or unknown field at its default. */
@@ -40,7 +42,8 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
-    hideSleepingWorkers: saved.hideSleepingWorkers === true
+    hideSleepingWorkers: saved.hideSleepingWorkers === true,
+    compactRows: saved.compactRows === true
   }
 }
 
