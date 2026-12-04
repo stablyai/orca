@@ -142,7 +142,7 @@ it.each(['first mint', '401 response', 'renewal', 'session revocation'] as const
         }
         return {
           ok: true,
-          value: { connectorToken: `seeded-${mints}`, expiresAt: Date.now() + 120_000 }
+          value: { connectorToken: `seeded-${mints}`, expiresAt: Number.MAX_SAFE_INTEGER }
         }
       },
       fetchImpl: async () => {
