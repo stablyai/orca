@@ -49,6 +49,7 @@ export const API_KEYS_METHODS = [
   defineMethod({
     name: 'apiKeys.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: ApiKeysList,
     handler: async (_params, context) => {
       const keys = await agentKeys()
@@ -63,6 +64,7 @@ export const API_KEYS_METHODS = [
   defineMethod({
     name: 'apiKeys.http',
     permission: 'workspace',
+    share: 'not-shared',
     params: ApiKeysHttp,
     handler: async ({ botToken, ...params }, context) => {
       const keys = await agentKeys()
@@ -81,6 +83,7 @@ export const API_KEYS_METHODS = [
   defineMethod({
     name: 'apiKeys.runStart',
     permission: 'workspace',
+    share: 'not-shared',
     params: ApiKeysRunStart,
     handler: async ({ botToken, ...params }, context) => {
       const keys = await agentKeys()
@@ -93,6 +96,7 @@ export const API_KEYS_METHODS = [
   defineMethod({
     name: 'apiKeys.runRenew',
     permission: 'workspace',
+    share: 'not-shared',
     params: ApiKeysRunLease,
     handler: async ({ runId }) => {
       const keys = await agentKeys()
@@ -102,6 +106,7 @@ export const API_KEYS_METHODS = [
   defineMethod({
     name: 'apiKeys.runEnd',
     permission: 'workspace',
+    share: 'not-shared',
     params: ApiKeysRunLease,
     handler: async ({ runId }) => {
       const keys = await agentKeys()
