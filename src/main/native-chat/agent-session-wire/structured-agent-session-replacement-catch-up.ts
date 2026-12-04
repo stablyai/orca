@@ -87,6 +87,9 @@ function withoutLaterSends(context: JournalContinuationContext): JournalContinua
       .filter((submission) => submission.dispatchState === 'pending')
       .map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
   )
+  if (!context.items.some((item) => later.has(item.itemId))) {
+    return context
+  }
   const indexes = new Map<number, number>()
   const items = context.items.filter((item, index) => {
     if (later.has(item.itemId)) {

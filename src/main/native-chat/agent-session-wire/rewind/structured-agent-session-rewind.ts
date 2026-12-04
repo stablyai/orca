@@ -28,6 +28,9 @@ import {
 } from './structured-rewind-cut'
 import { recoverStructuredRewind } from './structured-rewind-recovery'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/provider-relay-launch-inventory'
+import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
+
+const KEPT_AGENT_WAIT_MS = 1_500
 import { persistRewindRecord } from './structured-rewind-record'
 
 import {
@@ -124,6 +127,17 @@ export async function rewindStructuredAgentSession(
           }
           if (rewindInDoubt(record)) {
             return rewindRefusal('outcome-unknown')
+          }
+          // A kept agent not yet attached still holds the turns a portable rewind drops; its stop can't reach it.
+          if (
+            portable &&
+            !context.sessions.get(sessionId)?.child &&
+            (await providerRelayRunLiveness(record, {
+              waitMs: KEPT_AGENT_WAIT_MS,
+              observe: true
+            })) !== 'gone'
+          ) {
+            return rewindRefusal('busy')
           }
           const childWork = { views: readChildWork(sessionId), open: childWorkOpen(sessionId) }
           if (await conversationCommandBlocked(ctx, record, childWork, 'handover')) {

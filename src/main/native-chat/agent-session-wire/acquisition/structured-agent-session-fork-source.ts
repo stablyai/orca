@@ -215,12 +215,6 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         launchEnv
       })
     }
-    if (portable && !selected.checkpoint.settled) {
-      fail(
-        `${name} can only fork a finished response. Wait for it to finish, then try again.`,
-        'turnActive'
-      )
-    }
     if (capability === 'tip' && (!selected.latest || !selected.checkpoint.settled)) {
       fail(
         `${name} can only fork its latest finished response. Wait for it to finish, then try again.`,
