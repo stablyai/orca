@@ -53,7 +53,8 @@ export type StructuredAgentSessionContinuationHost = {
   awaitSendSettlement: (
     sessionId: string,
     clientMessageId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    budgetMs?: number
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   awaitSendHandedOver: (
     sessionId: string,
@@ -62,7 +63,8 @@ export type StructuredAgentSessionContinuationHost = {
   awaitSendDispatched: (
     sessionId: string,
     clientMessageId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    budgetMs?: number
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   logger: StructuredAgentSessionLogger
   now: () => number
@@ -73,7 +75,11 @@ export type StructuredAgentSessionContinuationHost = {
 /** Bind serialized acceptance checks, settlement waits and attribution notes to the host. */
 export function continuationDeps(
   host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'>,
-  stillWanted: () => Promise<boolean>
+  stillWanted: () => Promise<boolean>,
+  options?: {
+    answerWaitMs?: number
+    boundSettlement?: <T>(task: () => Promise<T>) => Promise<T>
+  }
 ): StructuredAgentSessionContinuationDeps {
   return {
     currentFence: host.conversationFence,
@@ -87,39 +93,43 @@ export function continuationDeps(
           }
         }
       }),
-    awaitSettlement: async (sessionId, clientMessageId, signal) =>
+    awaitSettlement: async (sessionId, clientMessageId, signal, budgetMs) =>
       agentSessionSendSubmission(
-        (await host.awaitSendSettlement(sessionId, clientMessageId, signal))?.value
+        (await host.awaitSendSettlement(sessionId, clientMessageId, signal, budgetMs))?.value
       ),
     awaitHandedOver: async (sessionId, clientMessageId) =>
       agentSessionSendSubmission(
         (await host.awaitSendHandedOver(sessionId, clientMessageId))?.value
       ),
-    awaitDispatched: async (sessionId, clientMessageId, signal) =>
+    awaitDispatched: async (sessionId, clientMessageId, signal, budgetMs) =>
       agentSessionSendSubmission(
-        (await host.awaitSendDispatched(sessionId, clientMessageId, signal))?.value
+        (await host.awaitSendDispatched(sessionId, clientMessageId, signal, budgetMs))?.value
       ),
     settleUnanswered: async (sessionId, clientMessageId) => {
-      const session = host.sessions.get(sessionId)
-      const fence = host.conversationFence(sessionId)
-      if (!session || fence === null) {
-        return undefined
+      const settle = async (): Promise<ContinuationSubmission | undefined> => {
+        const session = host.sessions.get(sessionId)
+        const fence = host.conversationFence(sessionId)
+        if (!session || fence === null) {
+          return undefined
+        }
+        const submission = await session.journal.reads.submission(clientMessageId)
+        if (submission?.dispatchState === 'accepted' || submission?.dispatchState === 'rejected') {
+          return submission
+        }
+        if (submission?.dispatchState !== 'pending' || submission.handedOverAt === undefined) {
+          return undefined
+        }
+        await session.journal.resolveDispatch({
+          clientMessageId,
+          state: 'unknown',
+          reason: RESTART_CONTINUATION_UNANSWERED,
+          fence
+        })
+        return session.journal.reads.submission(clientMessageId)
       }
-      const submission = await session.journal.reads.submission(clientMessageId)
-      if (submission?.dispatchState === 'accepted' || submission?.dispatchState === 'rejected') {
-        return submission
-      }
-      if (submission?.dispatchState !== 'pending' || submission.handedOverAt === undefined) {
-        return undefined
-      }
-      await session.journal.resolveDispatch({
-        clientMessageId,
-        state: 'unknown',
-        reason: RESTART_CONTINUATION_UNANSWERED,
-        fence
-      })
-      return undefined
+      return options?.boundSettlement ? options.boundSettlement(settle) : settle()
     },
+    ...(options?.answerWaitMs === undefined ? {} : { answerWaitMs: options.answerWaitMs }),
     logger: host.logger,
     note: restartNoteWriter(host),
     liftRestartHold: async (sessionId) => {
@@ -157,7 +167,8 @@ export type StructuredAgentSessionContinuationDeps = {
   awaitSettlement: (
     sessionId: string,
     clientMessageId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    budgetMs?: number
   ) => Promise<ContinuationSubmission | undefined>
   /** Wait for handover/rejection; undefined means the wait ended without proof. */
   awaitHandedOver: (
@@ -168,8 +179,11 @@ export type StructuredAgentSessionContinuationDeps = {
   awaitDispatched: (
     sessionId: string,
     clientMessageId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    budgetMs?: number
   ) => Promise<ContinuationSubmission | undefined>
+  /** Per-chat post-handover verdict budget; bounds waits even while sibling chats are still handing over. */
+  answerWaitMs?: number
   /** Move a still-pending handed-over continuation to unknown; return an already-terminal submission if observed. */
   settleUnanswered: (
     sessionId: string,
@@ -299,7 +313,14 @@ async function sendContinuation(
   const clientMessageId = envelope.clientOperationId
   const handOver = () => deps.awaitHandedOver(sessionId, clientMessageId).catch(() => undefined)
   const settle = (handedOver: ContinuationSubmission | undefined, signal?: AbortSignal) =>
-    settledVerdict(deps, sessionId, clientMessageId, handedOver ?? sent.value?.submission, signal)
+    settledVerdict(
+      deps,
+      sessionId,
+      clientMessageId,
+      handedOver ?? sent.value?.submission,
+      signal,
+      deps.answerWaitMs
+    )
   if (deps.answerAtAcceptance) {
     // Startup may outlast the client’s wait; verdict notes report later refusal.
     return { clientMessageId, verdict: async (signal) => settle(await handOver(), signal) }

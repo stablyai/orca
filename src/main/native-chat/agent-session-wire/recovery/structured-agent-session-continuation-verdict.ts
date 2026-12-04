@@ -68,7 +68,8 @@ export function verdictOf(
 type SubmissionWait = (
   sessionId: string,
   clientMessageId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  budgetMs?: number
 ) => Promise<ContinuationSubmission | undefined>
 
 function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | undefined> {
@@ -103,22 +104,28 @@ export async function settledVerdict(
   sessionId: string,
   clientMessageId: string,
   fallback: ContinuationSubmission | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  budgetMs?: number
 ): Promise<StructuredAgentSessionContinuationOutcome> {
   if (signal?.aborted) {
     return verdictOf(sessionId, fallback)
   }
+  const deadlineAt = budgetMs === undefined ? undefined : Date.now() + budgetMs
   const settled = await awaitWithSignal(
-    deps.awaitSettlement(sessionId, clientMessageId, signal),
+    deps.awaitSettlement(sessionId, clientMessageId, signal, budgetMs),
     signal
   )
   const verdict = verdictOf(sessionId, settled ?? fallback)
   if (verdict.outcome !== 'unknown' || !settled || signal?.aborted) {
     return verdict
   }
+  const remainingMs = deadlineAt === undefined ? undefined : Math.max(0, deadlineAt - Date.now())
+  if (remainingMs === 0) {
+    return verdict
+  }
   // Handed over during a turn that ended without it (Claude's post-restart startup turn); the next turn may still take it.
   const dispatched = await awaitWithSignal(
-    deps.awaitDispatched(sessionId, clientMessageId, signal),
+    deps.awaitDispatched(sessionId, clientMessageId, signal, remainingMs),
     signal
   )
   return dispatched ? verdictOf(sessionId, dispatched) : verdict

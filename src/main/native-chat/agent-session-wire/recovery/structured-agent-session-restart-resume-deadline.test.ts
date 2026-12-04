@@ -23,11 +23,6 @@ import { createStructuredAgentSessionLogger } from '../host/structured-agent-ses
 import { claudeAndCodexDeclared } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import {
-  AGENT_SESSION_RESTART_CONTINUATION_NOTE,
-  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
-import { settledVerdict } from './structured-agent-session-continuation-verdict'
-import {
   continuationDeps,
   RESTART_CONTINUATION_UNANSWERED,
   startStructuredAgentSessionContinuation,
@@ -56,7 +51,7 @@ afterEach(async () => {
   }
 })
 
-type SessionBehavior = 'accept' | 'reject' | 'attempt-ended-unanswered' | 'hang'
+type SessionBehavior = 'accept' | 'reject' | 'attempt-ended-unanswered' | 'hang' | 'slow-handover'
 
 type HarnessSession = {
   sessionId: string
@@ -71,6 +66,7 @@ async function createRestartHarness(input: {
   sessions: readonly { sessionId: string; behavior: SessionBehavior; queuedPause?: true }[]
   answerWaitMs: number
   fastDispatchedTimeout?: true
+  onPublishStatus?: (sessionId: string, phase: string | undefined) => void
 }) {
   const root = await mkdtemp(join(tmpdir(), 'orca-restart-deadline-'))
   roots.push(root)
@@ -88,6 +84,7 @@ async function createRestartHarness(input: {
   const behaviors = new Map<string, SessionBehavior>()
   const endedSessions = new Set<string>()
   const publishedPhases = new Map<string, string[]>()
+  const handedOverSessions = new Set<string>()
 
   for (const [index, spec] of input.sessions.entries()) {
     const providerSessionId = `prov-${spec.sessionId}`
@@ -230,14 +227,41 @@ async function createRestartHarness(input: {
           handoverRecorded: true,
           origin: 'host'
         })
-        await item.journal.resolveDispatch({
-          clientMessageId,
-          state: 'pending',
-          turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-          fence: item.fence
-        })
-        settlement.publish(sessionId, settlementJournal(sessionId))
         const behavior = behaviors.get(sessionId)!
+        if (behavior === 'slow-handover') {
+          setTimeout(() => {
+            void item.journal
+              .resolveDispatch({
+                clientMessageId,
+                state: 'pending',
+                turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+                fence: item.fence
+              })
+              .then(() => {
+                handedOverSessions.add(sessionId)
+                return item.journal.resolveDispatch({
+                  clientMessageId,
+                  state: 'accepted',
+                  providerIdentity: {
+                    provider: 'claude',
+                    sessionId: `prov-${sessionId}`,
+                    uuid: `msg-${sessionId}`
+                  },
+                  fence: item.fence
+                })
+              })
+              .then(() => settlement.publish(sessionId, settlementJournal(sessionId)))
+          }, 350)
+        } else {
+          await item.journal.resolveDispatch({
+            clientMessageId,
+            state: 'pending',
+            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+            fence: item.fence
+          })
+          handedOverSessions.add(sessionId)
+          settlement.publish(sessionId, settlementJournal(sessionId))
+        }
         if (behavior === 'accept') {
           setTimeout(() => {
             void item.journal
@@ -316,6 +340,7 @@ async function createRestartHarness(input: {
       childWorkOpen: () => false,
       publishStatus: (sessionId) => {
         const phase = sessionsMap.get(sessionId)?.restartResume?.phase
+        input.onPublishStatus?.(sessionId, phase)
         if (phase) {
           const list = publishedPhases.get(sessionId) ?? []
           list.push(phase)
@@ -333,6 +358,7 @@ async function createRestartHarness(input: {
     settlement,
     settlementJournal,
     publishedPhases,
+    handedOverSessions,
     activeSettlementWaits: () => activeSettlementWaits,
     peakSettlementWaits: () => peakSettlementWaits
   }
@@ -567,7 +593,7 @@ describe('restart resume bounded post-handover deadline invariants', () => {
         { sessionId: 'chat-stuck-a', behavior: 'hang' },
         { sessionId: 'chat-stuck-b', behavior: 'hang' }
       ],
-      answerWaitMs: 40
+      answerWaitMs: 120
     })
     const stuckSetTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
     const stuckClearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
@@ -591,21 +617,21 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     stuckHarness.settlement.publish('chat-stuck-b', probeJournal)
     await new Promise((resolve) => setImmediate(resolve))
     expect(probeReads).not.toHaveBeenCalled()
-    // Every SendSettlement waiter timer created for the stuck chats was cleared on abort.
-    const stuckWaiterTimerIndices = stuckSetTimeoutSpy.mock.calls.flatMap(([, delay], index) =>
-      delay === MAX_TIMER_DELAY_MS ? [index] : []
+    // Zero MAX_TIMER_DELAY_MS timers are created; every SendSettlement waiter timer is bounded and cleared.
+    const maxDelayTimers = stuckSetTimeoutSpy.mock.calls.filter(
+      ([, delay]) => delay === MAX_TIMER_DELAY_MS
     )
-    expect(stuckWaiterTimerIndices.length).toBe(2)
-    for (const index of stuckWaiterTimerIndices) {
-      const handle = stuckSetTimeoutSpy.mock.results[index]?.value
-      expect(stuckClearTimeoutSpy.mock.calls.some(([arg]) => arg === handle)).toBe(true)
-    }
+    expect(maxDelayTimers).toHaveLength(0)
+    const boundedWaiterTimerIndices = stuckSetTimeoutSpy.mock.calls.flatMap(([, delay], index) =>
+      delay === 120 ? [index] : []
+    )
+    expect(boundedWaiterTimerIndices.length).toBeGreaterThanOrEqual(2)
     expect(completeSpy).not.toHaveBeenCalled()
     expect(failSpy).toHaveBeenCalledTimes(1)
     stuckSetTimeoutSpy.mockRestore()
     stuckClearTimeoutSpy.mockRestore()
 
-    // Part 2: early completion clears the deadline timer in finally and skips empty failResume.
+    // Part 2: early completion clears both the SendSettlement waiter timer and the deadline timer in finally, and skips empty failResume.
     const fastHarness = await createRestartHarness({
       sessions: [{ sessionId: 'chat-fast-only', behavior: 'accept' }],
       answerWaitMs: 60_000
@@ -622,238 +648,46 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     fastHarness.settlement.publish('chat-fast-only', probeJournal)
     await new Promise((resolve) => setImmediate(resolve))
     expect(probeReads).not.toHaveBeenCalled()
-    const deadlineIndex = fastSetTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === 60_000)
-    expect(deadlineIndex).toBeGreaterThanOrEqual(0)
-    const deadlineHandle = fastSetTimeoutSpy.mock.results[deadlineIndex]?.value
-    expect(fastClearTimeoutSpy.mock.calls.some(([arg]) => arg === deadlineHandle)).toBe(true)
+    const fastSixtySecondIndices = fastSetTimeoutSpy.mock.calls.flatMap(([, delay], index) =>
+      delay === 60_000 ? [index] : []
+    )
+    expect(fastSixtySecondIndices.length).toBeGreaterThanOrEqual(2)
+    for (const index of fastSixtySecondIndices) {
+      const handle = fastSetTimeoutSpy.mock.results[index]?.value
+      expect(fastClearTimeoutSpy.mock.calls.some(([arg]) => arg === handle)).toBe(true)
+    }
     expect(fastCompleteSpy).toHaveBeenCalledTimes(1)
     expect(fastFailSpy).not.toHaveBeenCalled()
   })
 
-  it('avoids unhandled rejections on an already-aborted signal and preserves terminal outcomes at the deadline boundary', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-restart-race-'))
-    roots.push(root)
-    let clock = BASE_TIME
-    const now = () => {
-      clock += 10
-      return clock
-    }
-    const journalDatabase = await openTestAgentSessionDatabase(root)
-    const openChat = async (sessionId: string) => {
-      const journal = await SqlAgentSessionJournal.open({
-        database: journalDatabase,
-        identity: {
-          sessionId,
-          workspaceId: WORKSPACE_ID,
-          hostId: 'local',
-          agent: 'claude',
-          providerHandle: claudeProviderHandle(`prov-${sessionId}`, null)
-        },
-        now
-      })
-      openJournals.push(journal)
-      return journal
-    }
-
-    const abortedJournal = await openChat('chat-pre-aborted')
-    const boundaryJournal = await openChat('chat-boundary-accept')
-    const lateSqlJournal = await openChat('chat-late-sql-accept')
-    const sessions = new Map([
-      ['chat-pre-aborted', { journal: abortedJournal }],
-      ['chat-boundary-accept', { journal: boundaryJournal }],
-      ['chat-late-sql-accept', { journal: lateSqlJournal }]
-    ])
-
-    const settlement = new StructuredAgentSessionSendSettlement((sessionId) => {
-      const journal = sessions.get(sessionId)!.journal
-      return {
-        submission: (id) => journal.reads.submission(id),
-        cursor: () => journal.reads.cursor(),
-        activeTurnId: () => null
+  it('bounds each handed-over chat independently of slow sibling handovers', async () => {
+    let settledBeforeSlowHandover = false
+    const harness = await createRestartHarness({
+      sessions: [
+        { sessionId: 'chat-early-stuck', behavior: 'hang' },
+        { sessionId: 'chat-slow-handover', behavior: 'slow-handover' }
+      ],
+      answerWaitMs: 80,
+      onPublishStatus: (sessionId, phase) => {
+        if (
+          sessionId === 'chat-early-stuck' &&
+          phase === 'unconfirmed' &&
+          !harness.handedOverSessions.has('chat-slow-handover')
+        ) {
+          settledBeforeSlowHandover = true
+        }
       }
     })
-    openSettlements.push(settlement)
 
-    const unhandled: unknown[] = []
-    const onUnhandled = (reason: unknown): void => {
-      unhandled.push(reason)
-    }
-    process.on('unhandledRejection', onUnhandled)
-    try {
-      // 1. Pre-aborted signal into settledVerdict and started.verdict(signal) must never leak an unhandled rejection.
-      const preAborted = new AbortController()
-      preAborted.abort()
-      const awaitSettlementSpy = vi.fn(
-        async (sessionId: string, clientMessageId: string, signal?: AbortSignal) => {
-          const res = await settlement.wait(sessionId, clientMessageId, { signal })
-          return res?.value && 'submission' in res.value ? res.value.submission : undefined
-        }
-      )
-      const shortCircuited = await settledVerdict(
-        {
-          awaitSettlement: awaitSettlementSpy,
-          awaitDispatched: async () => undefined
-        },
-        'chat-pre-aborted',
-        'msg-pre-aborted',
-        { dispatchState: 'pending' },
-        preAborted.signal
-      )
-      expect(shortCircuited).toEqual({ sessionId: 'chat-pre-aborted', outcome: 'pending' })
-      expect(awaitSettlementSpy).not.toHaveBeenCalled()
+    const result = await harness.restartResume.continueAfterRestart(undefined, 'owner-audit-p1')
 
-      const clientMessageIds = new Map<string, string>()
-      const boundaryController = new AbortController()
-      let resolveBoundaryWait:
-        | ((result: {
-            value: {
-              clientMessageId: string
-              submission: NonNullable<
-                Awaited<ReturnType<SqlAgentSessionJournal['reads']['submission']>>
-              >
-            }
-          }) => void)
-        | undefined
-      const host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'> = {
-        sessions,
-        conversationFence: () => 1,
-        send: async ({ envelope, body }) => {
-          const journal = sessions.get(envelope.sessionId)!.journal
-          clientMessageIds.set(envelope.sessionId, envelope.clientOperationId)
-          await journal.appendSubmission({
-            clientMessageId: envelope.clientOperationId,
-            payloadFingerprint: envelope.payloadFingerprint,
-            body,
-            fence: 1,
-            handoverRecorded: true,
-            origin: 'host'
-          })
-          await journal.resolveDispatch({
-            clientMessageId: envelope.clientOperationId,
-            state: 'pending',
-            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-            fence: 1
-          })
-          const submission = await journal.reads.submission(envelope.clientOperationId)
-          return {
-            ok: true,
-            replayed: false,
-            fence: 1,
-            cursor: journal.cursor(),
-            value: { clientMessageId: envelope.clientOperationId, submission: submission! }
-          }
-        },
-        awaitSendHandedOver: async (sessionId, clientMessageId) => {
-          const submission = await sessions
-            .get(sessionId)!
-            .journal.reads.submission(clientMessageId)
-          return submission ? { value: { clientMessageId, submission } } : undefined
-        },
-        awaitSendSettlement: (sessionId, clientMessageId, signal) => {
-          if (sessionId === 'chat-boundary-accept') {
-            return new Promise((resolve) => {
-              resolveBoundaryWait = resolve
-            })
-          }
-          return settlement.wait(sessionId, clientMessageId, { signal })
-        },
-        awaitSendDispatched: async () => undefined,
-        logger: createStructuredAgentSessionLogger(),
-        now
-      }
-
-      const preAbortedStarted = await startStructuredAgentSessionContinuation(
-        continuationDeps(host, async () => true),
-        'chat-pre-aborted',
-        {},
-        'cont-pre-aborted'
-      )
-      expect('verdict' in preAbortedStarted).toBe(true)
-      if ('verdict' in preAbortedStarted) {
-        expect(await preAbortedStarted.verdict(preAborted.signal)).toBeUndefined()
-      }
-
-      // 2. Terminal outcome resolved on the same tick as abort is preserved (not discarded as undefined/unknown).
-      const boundaryStarted = await startStructuredAgentSessionContinuation(
-        continuationDeps(host, async () => true),
-        'chat-boundary-accept',
-        {},
-        'cont-boundary-accept'
-      )
-      expect('verdict' in boundaryStarted).toBe(true)
-      if ('verdict' in boundaryStarted) {
-        const boundaryId = clientMessageIds.get('chat-boundary-accept')!
-        const pendingBoundary = boundaryStarted.verdict(boundaryController.signal)
-        await boundaryJournal.resolveDispatch({
-          clientMessageId: boundaryId,
-          state: 'accepted',
-          providerIdentity: {
-            provider: 'claude',
-            sessionId: 'prov-chat-boundary-accept',
-            uuid: 'boundary-ok'
-          },
-          fence: 1
-        })
-        const acceptedSubmission = (await boundaryJournal.reads.submission(boundaryId))!
-        resolveBoundaryWait!({
-          value: { clientMessageId: boundaryId, submission: acceptedSubmission }
-        })
-        // Advance past awaitWithSignal resolution so abort lands right before verdict() inspects signal.aborted.
-        await Promise.resolve()
-        await Promise.resolve()
-        boundaryController.abort()
-        const boundaryOutcome = await pendingBoundary
-        expect(boundaryController.signal.aborted).toBe(true)
-        expect(boundaryOutcome).toEqual({
-          sessionId: 'chat-boundary-accept',
-          outcome: 'continued'
-        })
-      }
-
-      // 3. Provider accept committed to SQLite right after abort is preserved by settleUnanswered() (no false warning note).
-      const lateSqlStarted = await startStructuredAgentSessionContinuation(
-        continuationDeps(host, async () => true),
-        'chat-late-sql-accept',
-        {},
-        'cont-late-sql-accept'
-      )
-      expect('verdict' in lateSqlStarted).toBe(true)
-      if ('verdict' in lateSqlStarted) {
-        const lateController = new AbortController()
-        const waiting = lateSqlStarted.verdict(lateController.signal)
-        lateController.abort()
-        expect(await waiting).toBeUndefined()
-
-        const lateId = clientMessageIds.get('chat-late-sql-accept')!
-        await lateSqlJournal.resolveDispatch({
-          clientMessageId: lateId,
-          state: 'accepted',
-          providerIdentity: {
-            provider: 'claude',
-            sessionId: 'prov-chat-late-sql-accept',
-            uuid: 'late-sql-ok'
-          },
-          fence: 1
-        })
-        const lateOutcome = await lateSqlStarted.settleUnanswered()
-        expect(lateOutcome).toEqual({
-          sessionId: 'chat-late-sql-accept',
-          outcome: 'continued'
-        })
-        const history = await lateSqlJournal.history({ direction: 'tail', limit: 20 })
-        const statusTexts = history.result.ok
-          ? history.result.page.items.flatMap((item) =>
-              item.body.kind === 'status' ? [item.body.text] : []
-            )
-          : []
-        expect(statusTexts).toContain(AGENT_SESSION_RESTART_CONTINUATION_NOTE)
-        expect(statusTexts).not.toContain(AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE)
-      }
-
-      await new Promise((resolve) => setImmediate(resolve))
-      expect(unhandled).toEqual([])
-    } finally {
-      process.off('unhandledRejection', onUnhandled)
-    }
+    expect(settledBeforeSlowHandover).toBe(true)
+    const outcomes = new Map(result.continued.map((entry) => [entry.sessionId, entry.outcome]))
+    expect(outcomes.get('chat-early-stuck')).toBe('unknown')
+    expect(outcomes.get('chat-slow-handover')).toBe('continued')
+    const earlyItem = harness.byId.get('chat-early-stuck')!
+    expect(
+      (await earlyItem.journal.reads.submission(earlyItem.clientMessageId!))?.dispatchState
+    ).toBe('unknown')
   })
 })

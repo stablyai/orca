@@ -6,7 +6,6 @@ import type {
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import { MAX_TIMER_DELAY_MS } from '../../../../shared/concurrency/timer-delay'
 import {
   STRUCTURED_AGENT_SESSION_START_WAIT_MS,
   type SendSettlementWaitOptions
@@ -25,7 +24,8 @@ export type StructuredAgentSessionRestartResumeSurfaces = {
   awaitSendSettlement: (
     sessionId: string,
     clientMessageId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    budgetMs?: number
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   awaitSendHandedOver: (
     sessionId: string,
@@ -34,7 +34,8 @@ export type StructuredAgentSessionRestartResumeSurfaces = {
   awaitSendDispatched: (
     sessionId: string,
     clientMessageId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    budgetMs?: number
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   readChildWork: (sessionId: string) => readonly AgentChildWorkView[] | undefined
   childWorkOpen: (sessionId: string) => boolean
@@ -72,10 +73,10 @@ export function structuredAgentSessionRestartResumeSurfaces(
     revealSession: host.revealSession,
     send: (params) =>
       host.send({ callerKey: STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER }, params),
-    // Bounded by the action's AbortSignal during restart resume, or by start-wait budget without one.
-    awaitSendSettlement: (sessionId, clientMessageId, signal) =>
+    // Bound every post-handover verdict wait independently so slow sibling handovers never extend it.
+    awaitSendSettlement: (sessionId, clientMessageId, signal, budgetMs) =>
       host.waitForSendSettlement(sessionId, clientMessageId, {
-        budgetMs: signal ? MAX_TIMER_DELAY_MS : STRUCTURED_AGENT_SESSION_START_WAIT_MS,
+        budgetMs: budgetMs ?? STRUCTURED_AGENT_SESSION_START_WAIT_MS,
         ...(signal ? { signal } : {})
       }),
     // Match the startup ceiling so a wedged start cannot permanently hold a batch slot.
@@ -85,10 +86,10 @@ export function structuredAgentSessionRestartResumeSurfaces(
         budgetMs: STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS
       }),
     // Bounded: a provider that never takes the send must not hold the restart action open.
-    awaitSendDispatched: (sessionId, clientMessageId, signal) =>
+    awaitSendDispatched: (sessionId, clientMessageId, signal, budgetMs) =>
       host.waitForSendSettlement(sessionId, clientMessageId, {
         until: 'dispatched',
-        budgetMs: STRUCTURED_AGENT_SESSION_START_WAIT_MS,
+        budgetMs: budgetMs ?? STRUCTURED_AGENT_SESSION_START_WAIT_MS,
         ...(signal ? { signal } : {})
       }),
     now

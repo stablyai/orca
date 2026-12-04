@@ -242,7 +242,11 @@ export function createStructuredAgentSessionRestartResume(
         audience,
         async (marker, continuationId) => {
           const started = await startStructuredAgentSessionContinuation(
-            continuationDeps(continuationHost, () => continuationHost.stillResumable(marker)),
+            continuationDeps(
+              continuationHost,
+              () => continuationHost.stillResumable(marker),
+              verdictTracker
+            ),
             marker.sessionId,
             marker,
             continuationId
