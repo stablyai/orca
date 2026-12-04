@@ -37,7 +37,7 @@ import {
 import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
-export type BotGroupLatestOrder = { post: number } | { after: number; reply: number }
+export type BotGroupLatestOrder = { post: number } | { after: number; reply: number; tie?: number }
 
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
@@ -188,15 +188,17 @@ export function setBotGroupLatest(
   const text = latest.text.replace(/\s+/g, ' ').trim().slice(0, 500)
   const sequence = 'post' in order ? order.post : order.after
   const tie = 'post' in order ? -1 : order.reply
+  const replyTie = 'post' in order ? undefined : order.tie
   const result = this.db
     .prepare(
       `INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?) ON CONFLICT(group_id) DO UPDATE SET latest = excluded.latest
        WHERE latest IS NULL
          OR coalesce(json_extract(latest, '$.sequence'), -1) < json_extract(excluded.latest, '$.sequence')
          OR (coalesce(json_extract(latest, '$.sequence'), -1) = json_extract(excluded.latest, '$.sequence')
-             AND coalesce(json_extract(latest, '$.tie'), -1) < json_extract(excluded.latest, '$.tie'))`
+             AND (coalesce(json_extract(latest, '$.tie'), -1), coalesce(json_extract(latest, '$.replyTie'), 0))
+              < (json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0)))`
     )
-    .run(groupId, JSON.stringify({ ...latest, text, sequence, tie }))
+    .run(groupId, JSON.stringify({ ...latest, text, sequence, tie, replyTie }))
   return Number(result.changes) > 0
 }
 

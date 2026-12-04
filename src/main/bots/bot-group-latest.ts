@@ -8,13 +8,14 @@ import {
 } from '../../shared/bots/bot-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
+import { isTransientSqliteContention } from '../sqlite/sqlite-read-failure'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { requireStructuredHost } from './bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
-const drains = new WeakMap<BotGroupRuntime, { retry: boolean }>()
+const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
 
 function current(groups: BotGroupRuntime): boolean {
   return !isHostShuttingDown() && (owners.get(groups)?.() ?? true)
@@ -65,21 +66,33 @@ export async function resumeBotGroupReplies(
   const active = drains.get(groups)
   if (active) {
     active.retry = true
+    active.wakes ||= recoverWakes
     return
   }
-  const drain = { retry: false }
+  const drain = { retry: true, wakes: recoverWakes }
   drains.set(groups, drain)
   try {
-    let failed = await drainReplies(groups, false)
-    if (recoverWakes) {
-      failed = (await drainReplies(groups, true)) || failed
-    }
     let delay = 30_000
-    while ((failed || drain.retry) && current(groups)) {
-      await sleep(delay, undefined, { ref: false })
-      drain.retry = false
-      failed = await drainReplies(groups, false)
-      delay = Math.min(delay * 2, 300_000)
+    while (drain.retry && current(groups)) {
+      const wakes = drain.wakes
+      drain.retry = drain.wakes = false
+      try {
+        for (const discover of wakes ? [false, true] : [false]) {
+          const failed = await drainReplies(groups, discover)
+          drain.retry ||= failed
+        }
+      } catch (error) {
+        if (!isTransientSqliteContention(error)) {
+          throw error
+        }
+        drain.retry = true
+        drain.wakes ||= wakes
+        console.warn('[bot-groups] could not drain reply recovery', error)
+      }
+      if (drain.retry && current(groups)) {
+        await sleep(delay, undefined, { ref: false })
+        delay = Math.min(delay * 2, 300_000)
+      }
     }
   } finally {
     drains.delete(groups)
@@ -181,7 +194,9 @@ async function settleReply(
     return
   }
   const place =
-    anchor === undefined ? null : { after: Math.max(message.sequence, anchor), reply: at }
+    anchor === undefined
+      ? null
+      : { after: Math.max(message.sequence, anchor), reply: at, tie: reply }
   let changed = false
   groups.store.transaction(() => {
     const source = place ? groups.store.operationMessage(operationId) : message

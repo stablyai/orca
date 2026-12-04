@@ -96,7 +96,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     (item) => item.clientMessageId === turn.operationId || item.queuedMessageId === turn.operationId
   )
   const queued = session?.queuedMessages.holds(turn.operationId)
-  const working = !turn.revoked && lifecycle?.state === 'running'
+  const finished = turn.reply != null
+  const working = !finished && !turn.revoked && lifecycle?.state === 'running'
   const rejection =
     (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
     (submission?.dispatchState === 'rejected' ? submission.reason : null)
@@ -225,8 +226,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     onRevealDiff: () => {},
     actionablePromptIds: session?.hostWork?.actionablePromptIds
   }
-  const waiting = !lifecycle && !rejection
-  const membershipEnded = turn.revoked && lifecycle?.state !== 'completed'
+  const waiting = !finished && !lifecycle && !rejection
+  const membershipEnded = !finished && turn.revoked && lifecycle?.state !== 'completed'
   const pendingLabel = membershipEnded
     ? t('bots.groups.memberRemoved', 'Member removed')
     : waiting

@@ -46,13 +46,18 @@ export function botGroupRoomTimeline(
     for (const turn of message.turns) {
       const reply = posted.get(turn.operationId)
       if (reply) {
-        posted.set(turn.operationId, { order: reply.order, turn })
+        posted.set(turn.operationId, { ...reply, turn: { ...turn, reply: reply.turn.reply } })
       }
     }
   }
   const placed = [...posted.values()]
     .filter(({ order }) => loaded.has(order.after))
-    .sort((a, b) => a.order.after - b.order.after || a.order.reply - b.order.reply)
+    .sort(
+      (a, b) =>
+        a.order.after - b.order.after ||
+        a.order.reply - b.order.reply ||
+        (a.order.tie ?? 0) - (b.order.tie ?? 0)
+    )
   const detached = new Set(placed.map(({ turn }) => turn.operationId))
   const handoffTo = (message: BotGroupMessage) =>
     message.id.startsWith('handoff:') ? message.id.slice(8, message.id.lastIndexOf(':')) : ''

@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import type * as Timers from 'node:timers/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -21,7 +22,15 @@ import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 
-const { journal } = vi.hoisted(() => ({ journal: vi.fn() }))
+const { journal, retryDelay } = vi.hoisted(() => ({ journal: vi.fn(), retryDelay: vi.fn() }))
+vi.mock('node:timers/promises', async (load) => {
+  const timers = await load<typeof Timers>()
+  return {
+    ...timers,
+    setTimeout: (ms: number, value: undefined, options: { ref: boolean }) =>
+      retryDelay() ?? timers.setTimeout(ms, value, options)
+  }
+})
 vi.mock('./bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
@@ -87,6 +96,7 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'orca-room-follow-up-'))
 })
 afterEach(() => {
+  retryDelay.mockReset()
   db.close()
   rmSync(directory, { recursive: true, force: true })
 })
@@ -168,6 +178,7 @@ describe("a room worker's follow-up reports", () => {
   it('keeps a completion that arrives while the earlier page snapshot is in flight', async () => {
     const { groups } = room()
     const wake = appendReply(groups.store, 1)
+    groups.store.update({ ...wake, turns: [{ ...wake.turns[0]!, reply: undefined }] })
     for (let index = 0; index < 40; index += 1) {
       groups.store.append({
         id: `new-${index}`,
@@ -182,7 +193,12 @@ describe("a room worker's follow-up reports", () => {
     const current = await readBotGroupTranscript(read, null)
     const boundary = current.messages[0]!.sequence
     const snapshot = await read({ beforeSequence: boundary, includeReplies: true })
-    groups.store.roomReplies.postBotGroupReply(wake, { after: wake.sequence, reply: 16 })
+    groups.store.roomReplies.postBotGroupReply(
+      wake,
+      { after: wake.sequence, reply: 16 },
+      'Finished 1'
+    )
+    groups.store.update(wake)
     const recent = await readBotGroupTranscript(read, current)
     const earlier = await readBotGroupTranscript(() => Promise.resolve(snapshot), null, boundary)
     const actions = [
@@ -194,9 +210,89 @@ describe("a room worker's follow-up reports", () => {
       expect(merged.replyCursor).toBe(1)
       expect(botGroupRoomTimeline(merged.messages, merged.replies)[2]).toMatchObject({
         detached: true,
-        turns: [{ operationId: 'follow-up-1' }]
+        turns: [{ operationId: 'follow-up-1', reply: 'Finished 1' }]
       })
     }
+  })
+
+  it('keeps new wake rows ahead of the recovery cursor after settling the previous wake', () => {
+    let { store } = room().groups
+    const appendWake = (id: string) =>
+      store.append({
+        id: `mail:${id}`,
+        groupId: 'room-1',
+        author: { kind: 'bot', id: TURN.botId, name: TURN.botName },
+        text: 'Worker done',
+        createdAt: 5,
+        mailFollowUp: true,
+        turns: [{ ...TURN, operationId: id, mailbox: true }]
+      })
+    const first = appendWake('first')
+    db.db.exec(`DROP TABLE bot_group_mail_reply_wakes;
+      CREATE TABLE bot_group_mail_reply_wakes (message_id TEXT PRIMARY KEY, session_id TEXT NOT NULL);
+      INSERT INTO bot_group_mail_reply_wakes VALUES ('mail:first', '${SESSION}');`)
+    db.close()
+    store = open().store
+    const [read] = store.pendingReplyIntents(0, true)
+    store.update({ ...first, turns: [{ ...first.turns[0]!, reply: 'Finished first' }] })
+    appendWake('second')
+    expect(store.pendingReplyIntents(read!.reply, true)).toMatchObject([{ turnId: 'wake:second' }])
+  })
+
+  it('uses the latest eligible posting sequence after a backward clock step', async () => {
+    const { store } = room().groups
+    for (const createdAt of [20, 10, 40]) {
+      store.append({
+        id: `p-${createdAt}`,
+        groupId: 'room-1',
+        author: { kind: 'owner' },
+        text: 'A post',
+        createdAt,
+        turns: []
+      })
+    }
+    const anchor = (at: number) =>
+      store.roomReplies.findBotGroupReplyAnchor('room-1', undefined, at, () => true)
+    expect(await anchor(30)).toBe(3)
+    expect(await anchor(15)).toBe(3)
+    expect(await anchor(5)).toBe(1)
+  })
+
+  it('orders equal-timestamp replies by their durable reservation in the timeline and sidebar', async () => {
+    const { groups } = room()
+    const { store } = groups
+    const first = appendReply(store, 1)
+    const second = appendReply(store, 2)
+    const order = { after: second.sequence, reply: 10 }
+    store.roomReplies.postBotGroupReply(second, { ...order, tie: 2 })
+    store.roomReplies.postBotGroupReply(first, { ...order, tie: 1 })
+    expect(
+      store.setLatest(
+        'room-1',
+        { authorName: 'Scout', text: 'First', at: 10 },
+        { ...order, tie: 1 }
+      )
+    ).toBe(true)
+    expect(
+      store.setLatest(
+        'room-1',
+        { authorName: 'Scout', text: 'Second', at: 10 },
+        { ...order, tie: 2 }
+      )
+    ).toBe(true)
+    expect(
+      store.setLatest(
+        'room-1',
+        { authorName: 'Scout', text: 'First', at: 10 },
+        { ...order, tie: 1 }
+      )
+    ).toBe(false)
+    const page = await readBotGroupTranscript((query) => readRoom(groups.runtime, query), null)
+    const timeline = botGroupRoomTimeline(page.messages, page.replies)
+    expect(timeline.filter((row) => row.detached).map((row) => row.turns[0]?.reply)).toEqual([
+      'Finished 1',
+      'Finished 2'
+    ])
   })
 
   it('drops duplicate earlier loads and stops continuation when the room closes', async () => {
@@ -388,7 +484,9 @@ describe("a room worker's follow-up reports", () => {
     'journal failure',
     'missed completion callback',
     'startup journal failure',
-    'crash after placement'
+    'crash after placement',
+    'wake reservation failure',
+    'intent read failure with concurrent wake request'
   ])(
     'recovers a finished follow-up in posting order and hands it off once after a %s',
     async (failure) => {
@@ -492,6 +590,40 @@ describe("a room worker's follow-up reports", () => {
         reopened = open().groups
         journal.mockResolvedValueOnce({ snapshot })
         await resumeBotGroupReplies(reopened, () => true, false)
+      } else if (
+        failure.endsWith('reservation failure') ||
+        failure.includes('concurrent wake request')
+      ) {
+        const reserveFailed = failure === 'wake reservation failure'
+        const backingOff = Promise.withResolvers<void>()
+        const retry = Promise.withResolvers<void>()
+        retryDelay.mockImplementationOnce(() => {
+          backingOff.resolve()
+          return retry.promise
+        })
+        if (reserveFailed) {
+          vi.spyOn(reopened.store, 'reserveReplyIntent').mockImplementationOnce(() => {
+            throw new Error('database is busy')
+          })
+        } else {
+          vi.spyOn(reopened.store, 'pendingReplyIntents').mockImplementationOnce(() => {
+            throw new Error('database is busy')
+          })
+        }
+        const drain = resumeBotGroupReplies(reopened, () => true, reserveFailed)
+        await backingOff.promise
+        expect(reopened.store.pendingReplyIntents(0, true)).toMatchObject([
+          { turnId: 'wake:op-report' }
+        ])
+        if (!reserveFailed) {
+          await resumeBotGroupReplies(reopened, () => true)
+        }
+        journal.mockResolvedValueOnce({ snapshot })
+        retry.resolve()
+        await drain
+        expect(
+          reopened.store.messages(group.id).filter((message) => message.mentioned)
+        ).toHaveLength(1)
       } else if (failure === 'crash after placement') {
         const owner = { live: true }
         vi.spyOn(reopened, 'changed').mockImplementationOnce(() => {
@@ -522,11 +654,15 @@ describe("a room worker's follow-up reports", () => {
       expect(handoffs.map((message) => message.turns[0]?.botId)).toEqual(['bot-1'])
       expect(reopened.store.pendingReplyIntents(0)).toEqual([])
       const page = await readBotGroupTranscript((query) => readRoom(reopened.runtime, query), null)
-      expect(
-        botGroupRoomTimeline(page.messages, page.replies).map((row) =>
-          row.detached ? row.turns[0]?.operationId : row.id
-        )
-      ).toEqual(['post-1', 'mail:report', 'op-report', handoffs[0]?.id, 'later-post'])
+      const timeline = botGroupRoomTimeline(page.messages, page.replies)
+      expect(timeline.find((row) => row.detached)?.turns[0]?.reply).toBe('@Writer finish')
+      expect(timeline.map((row) => (row.detached ? row.turns[0]?.operationId : row.id))).toEqual([
+        'post-1',
+        'mail:report',
+        'op-report',
+        handoffs[0]?.id,
+        'later-post'
+      ])
     }
   )
 

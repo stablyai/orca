@@ -72,14 +72,14 @@ export function listBotGroupReplyIntents(
   recoverWake = false
 ): BotGroupReplyIntent[] {
   const select = recoverWake
-    ? `SELECT w.rowid AS reply_order, w.session_id, 'wake:' || o.operation_id AS turn_id,
+    ? `SELECT w.id AS reply_order, w.session_id, 'wake:' || o.operation_id AS turn_id,
         m.group_id, m.sequence AS after_sequence, json_extract(m.record, '$.threadId') AS thread_id,
         0 AS ended_at
       FROM bot_group_mail_reply_wakes w JOIN bot_group_messages m ON m.id = w.message_id
       JOIN bot_group_operations o ON o.operation_id = json_extract(m.record, '$.turns[0].operationId')
-      WHERE w.rowid > ? AND NOT EXISTS (SELECT 1 FROM bot_group_reply_intents i
+      WHERE w.id > ? AND NOT EXISTS (SELECT 1 FROM bot_group_reply_intents i
         WHERE i.session_id = w.session_id AND i.turn_id = 'wake:' || o.operation_id)
-      ORDER BY w.rowid LIMIT 32`
+      ORDER BY w.id LIMIT 32`
     : `SELECT ${INTENT_COLUMNS} FROM bot_group_reply_intents WHERE reply_order > ? ORDER BY reply_order LIMIT 32`
   return this.db.prepare(select).all(afterOrder).map(intentFromRow)
 }
@@ -91,7 +91,7 @@ export function deleteBotGroupReplyIntent(this: OrchestrationDbConnection, order
 export function storedBotGroupReplyOrder(this: OrchestrationDbConnection): number {
   const sidebar = this.db
     .prepare(
-      "SELECT max(json_extract(latest, '$.tie')) AS reply_order FROM bot_group_sidebar WHERE json_valid(latest)"
+      "SELECT max(max(coalesce(json_extract(latest, '$.tie'), 0), coalesce(json_extract(latest, '$.replyTie'), 0))) AS reply_order FROM bot_group_sidebar WHERE json_valid(latest)"
     )
     .get()
   const intents = hasReplyIntents(this)

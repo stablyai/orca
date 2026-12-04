@@ -64,7 +64,11 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
 
 export const BotGroupPostedReplySchema = lazyZodSchema(() =>
   z.object({
-    order: z.object({ after: z.number().int().nonnegative(), reply: z.number().int().positive() }),
+    order: z.object({
+      after: z.number().int().nonnegative(),
+      reply: z.number().int().positive(),
+      tie: z.number().int().nonnegative().optional()
+    }),
     turn: BotGroupTurnSchema
   })
 )
