@@ -260,7 +260,8 @@ export async function registerFilesystemGitStatusHandlers(
               admissionTier: 'interactive',
               ...getGitDiffEncodingOptions(
                 args.encoding?.fileEncoding,
-                args.encoding?.guessFileEncoding
+                args.encoding?.guessFileEncoding,
+                args.encoding?.previewEncoding
               ),
               ...(args.oldPath
                 ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }

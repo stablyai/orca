@@ -1,3 +1,4 @@
+import { isAscii, isUtf8 } from 'node:buffer'
 import { readFile, stat } from 'node:fs/promises'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
@@ -11,7 +12,12 @@ import { gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { literalPathspec } from '../git-pathspec'
-import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
+import {
+  type DiffAttributes,
+  readDiffAttributes,
+  readBlobStoresUtf8,
+  isImageOrPdfPreviewPath
+} from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
@@ -40,17 +46,17 @@ const TOO_LARGE_BLOB: GitBlobReadResult = {
  * How a path with a textconv driver is shown: `textconv` is the text `git diff` shows (read-only
  * sides); `checkout` is what checkout writes, so reverts into an editable side restore real bytes.
  */
-export type BlobConversion = { mode: 'textconv' | 'checkout'; hasDriver: Promise<boolean> }
+export type BlobConversion = { mode: 'textconv' | 'checkout'; attributes: Promise<DiffAttributes> }
 type GitBlobConversion = BlobConversion | { mode: 'raw' }
 
-/** Start one driver lookup to share between both sides of a diff. */
+/** Share checkout attributes across both sides of a diff. */
 export function blobConversion(
   worktreePath: string,
   filePath: string,
-  options: GitRuntimeOptions,
+  options: GitDiffReadOptions,
   mode: BlobConversion['mode'] = 'textconv'
 ): BlobConversion {
-  return { mode, hasDriver: hasTextconvDriver(worktreePath, filePath, options) }
+  return { mode, attributes: readDiffAttributes(worktreePath, filePath, options) }
 }
 
 export async function readUnstagedLeftBlob(
@@ -120,23 +126,85 @@ async function readGitBlob(
   if (selectedConversion.mode === 'raw') {
     return bufferToBlob(raw, filePath, undefined)
   }
-  const { mode, hasDriver } = selectedConversion
+  const { mode, attributes } = selectedConversion
+  const { hasTextconv, storesUtf8 } = await attributes
   const retainUtf8DiskSignature = mode === 'checkout'
-  if (!(await hasDriver)) {
-    return bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
+  const rawIsUtf8 =
+    options.previewEncoding === 'gb18030' &&
+    !isAscii(raw) &&
+    isUtf8(raw) &&
+    ((await readBlobStoresUtf8(worktreePath, gitPath, oid, options)) ?? storesUtf8)
+  const rawOptions = rawIsUtf8 ? undefined : options
+  if (!hasTextconv) {
+    return bufferToBlob(raw, filePath, rawOptions, retainUtf8DiskSignature)
   }
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
       ['cat-file', mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
       readOptions
     )
+    if (options.previewEncoding) {
+      if (stdout.equals(raw)) {
+        return await bufferToBlob(raw, filePath, rawOptions, retainUtf8DiskSignature)
+      }
+      // Checkout can add CRLF to a UTF-8 blob after its encoding attribute is removed.
+      const mayKeepUtf8 = mode === 'textconv' || (rawIsUtf8 && !storesUtf8)
+      if (mayKeepUtf8 && !isBinaryBuffer(stdout) && isUtf8(stdout)) {
+        return {
+          content: decodeChangedFilterOutput(raw, stdout, rawIsUtf8),
+          isBinary: false,
+          exists: true
+        }
+      }
+    }
     return await bufferToBlob(stdout, filePath, options, retainUtf8DiskSignature)
   } catch (error) {
     if (isMaxBufferOverflowError(error)) {
       return TOO_LARGE_BLOB
     }
     // A driver or filter missing from this host's PATH, or failing, must not hide the stored blob.
-    return bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
+    return bufferToBlob(raw, filePath, rawOptions, retainUtf8DiskSignature)
+  }
+}
+
+function decodeChangedFilterOutput(raw: Buffer, output: Buffer, rawIsUtf8: boolean): string {
+  const utf8 = output.toString('utf8')
+  const gb18030 = tryDecodeGb18030(output)
+  if (gb18030 === undefined || gb18030 === utf8) {
+    return utf8
+  }
+  const original = rawIsUtf8 ? raw.toString('utf8') : tryDecodeGb18030(raw)
+  return original !== undefined && sameTextIgnoringCrlf(original, utf8) ? utf8 : gb18030
+}
+
+// A driver can transcode and normalize line endings in one pass. Compare without copying either diff.
+function sameTextIgnoringCrlf(left: string, right: string): boolean {
+  if (left === right) {
+    return true
+  }
+  let i = 0
+  let j = 0
+  while (i < left.length && j < right.length) {
+    if (left.startsWith('\r\n', i)) {
+      i++
+    }
+    if (right.startsWith('\r\n', j)) {
+      j++
+    }
+    if (left[i] !== right[j]) {
+      return false
+    }
+    i++
+    j++
+  }
+  return i === left.length && j === right.length
+}
+
+function tryDecodeGb18030(bytes: Buffer): string | undefined {
+  try {
+    return new TextDecoder('gb18030', { fatal: true }).decode(bytes)
+  } catch {
+    return undefined
   }
 }
 
@@ -210,6 +278,13 @@ async function bufferToBlob(
   retainUtf8DiskSignature = false
 ): Promise<GitBlobReadResult> {
   const isBinary = isBinaryBuffer(buffer)
+  if (!isBinary && options?.previewEncoding) {
+    return {
+      content: new TextDecoder(options.previewEncoding).decode(buffer),
+      isBinary,
+      exists: true
+    }
+  }
   // Encode previewable binaries for the renderer.
   const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
   const inspectLegacy =

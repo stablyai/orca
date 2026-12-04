@@ -88,9 +88,14 @@ export function useEditorPanelActiveTabContentLoad({
       ? ''
       : conflictOverviewViewsKey(state, overviewWorktreeId, overviewPaths)
   )
+  const previewEncoding = (selectedConflictReviewFile ?? activeFile)?.diffEncoding
   const encodingKey = useAppStore(({ settings }) =>
     gitDiffEncodingKey(
-      getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
+      getGitDiffEncodingOptions(
+        settings?.diffFileEncoding,
+        settings?.diffGuessFileEncoding,
+        previewEncoding
+      )
     )
   )
   const selectedDiff = diffContents[selectedConflictReviewFile?.id ?? activeFile?.id ?? '']
@@ -105,7 +110,10 @@ export function useEditorPanelActiveTabContentLoad({
   const needsDiffRead = (fileId: string, isDirty: boolean | undefined): boolean => {
     const cached = diffContents[fileId]
     const needsEncodingReload =
-      cached && !isDirty && !cached.loadError && cached.encodingKey !== encodingKey
+      cached &&
+      !isDirty &&
+      cached.encodingKey !== encodingKey &&
+      (!cached.loadError || cached.requestedEncoding !== previewEncoding)
     const pending = outstandingDiffReadsRef.current[fileId]
     const pendingCurrentEncoding =
       pending !== undefined &&

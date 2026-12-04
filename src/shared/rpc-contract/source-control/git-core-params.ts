@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 import { CONFLICT_RESOLUTIONS } from '../../source-control/listing/source-control-entry-actions'
-import { GIT_DIFF_ENCODINGS } from '../../git/diff/git-diff-encoding'
+import { GIT_DIFF_ENCODINGS, getGitDiffEncodingOptions } from '../../git/diff/git-diff-encoding'
 
 export const WorktreeSelector = lazyZodSchema(() =>
   z.object({
@@ -65,10 +65,15 @@ export const GitResolveConflict = lazyZodSchema(() =>
 )
 
 const GitDiffEncoding = lazyZodSchema(() =>
-  z.object({
-    fileEncoding: z.enum(GIT_DIFF_ENCODINGS).optional(),
-    guessFileEncoding: z.boolean().optional()
-  })
+  z
+    .object({
+      previewEncoding: z.literal('gb18030').optional(),
+      fileEncoding: z.enum(GIT_DIFF_ENCODINGS).optional(),
+      guessFileEncoding: z.boolean().optional()
+    })
+    .overwrite(({ fileEncoding, guessFileEncoding, previewEncoding }) =>
+      getGitDiffEncodingOptions(fileEncoding, guessFileEncoding, previewEncoding)
+    )
 )
 
 export const GitDiff = lazyZodSchema(() =>
