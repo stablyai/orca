@@ -8550,25 +8550,18 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git 已保留 {{count}} 個本機分支，因為其中可能含有未合併的提交。保留分支不會一併保留工作區資料夾；提交仍會留在存放庫中。Orca 可能會繼續在背景釋放工作區的磁碟空間。",
-                "a3cdd9d9e6_other": "Git 已保留 {{count}} 個本機分支，因為其中可能含有未合併的提交。保留分支不會一併保留工作區資料夾；提交仍會留在存放庫中。Orca 可能會繼續在背景釋放工作區的磁碟空間。",
-                "6310412304_one": "審查 {{count}} 個分支",
-                "6310412304_other": "審查 {{count}} 個分支",
                 "cea24c2b7d_one": "已移除 {{count}} 個工作區",
                 "cea24c2b7d_other": "已移除 {{count}} 個工作區",
-                "0e0379f24a_one": "已保留 {{count}} 個分支",
-                "0e0379f24a_other": "已保留 {{count}} 個分支",
-                "4cf75caab7": "{{value0}}，{{value1}}",
                 "e61d78054f": "刪除本機分支：{{value0}}",
                 "1e1a5f6763": "已刪除本機分支：{{value0}}",
                 "43d9395605": "{{value0}} 已刪除，{{value1}} 未刪除",
                 "d42f1f14e0_one": "重試刪除 {{count}} 個分支",
                 "d42f1f14e0_other": "重試刪除 {{count}} 個分支",
-                "0e0379f24a": "已保留 {{count}} 個分支",
-                "6310412304": "審查 {{count}} 個分支",
-                "a3cdd9d9e6": "Git 已保留 {{count}} 個本機分支，因為其中可能含有未合併的提交。保留分支不會一併保留工作區資料夾；提交仍會留在存放庫中。Orca 可能會繼續在背景釋放工作區的磁碟空間。",
                 "cea24c2b7d": "已移除 {{count}} 個工作區",
-                "d42f1f14e0": "重試刪除 {{count}} 個分支"
+                "d42f1f14e0": "重試刪除 {{count}} 個分支",
+                "0e0379f24a_one": "已保留 {{count}} 個分支",
+                "0e0379f24a_other": "已保留 {{count}} 個分支",
+                "0e0379f24a": "已保留 {{count}} 個分支"
               }
             }
           }
@@ -22004,7 +21997,9 @@
         "couldNotSend": "無法傳送",
         "retry": "重試",
         "showLessRows": "收合",
-        "moreRows": "還有 {{value0}} 則"
+        "moreRows": "還有 {{value0}} 則",
+        "tooLongToSave": "內容太長，無法儲存。請縮短內容。",
+        "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -22909,6 +22904,20 @@
           "session": "工作階段"
         },
         "stillFailing": "重新連線後仍然失敗。"
+      },
+      "reply": {
+        "action": "回覆",
+        "showOriginal": "顯示原始訊息",
+        "originalUnavailable": "訊息無法使用",
+        "cancel": "取消回覆",
+        "replyingToLabel": "正在回覆 {{name}}",
+        "replyingToName": "正在回覆 <name>{{name}}</name>",
+        "repliedTo": "已回覆 {{name}}",
+        "repliedToYou": "已回覆你的訊息",
+        "agentFallback": "代理程式",
+        "cancelled": "已取消回覆",
+        "replyingToYouLabel": "正在回覆你的訊息",
+        "replyingToYouName": "正在回覆<name>你的訊息</name>"
       }
     },
     "tab": {
@@ -25625,7 +25634,6 @@
         "localOnlyOnly": "僅本機檔案將被刪除",
         "uncommittedShort": "{{count}} 未提交",
         "uncountedShort": "未提交",
-        "unsavedShort": "{{count}} 未儲存",
         "uncommittedPlusShort_one": "{{count}}+ 未提交",
         "uncommittedPlusShort_other": "{{count}}+ 未提交"
       },

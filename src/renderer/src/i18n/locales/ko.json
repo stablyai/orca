@@ -7976,25 +7976,18 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git에는 병합되지 않은 커밋이 포함될 수 있으므로 {{count}} 로컬 브랜치를 유지했습니다. 유지된 브랜치에는 워크스페이스 폴더가 유지되지 않습니다. 해당 커밋은 저장소에 남아 있습니다. Orca는 백그라운드에서 워크스페이스 디스크 공간을 계속 확보할 수 있습니다.",
-                "a3cdd9d9e6_other": "Git은 병합되지 않은 커밋을 포함할 수 있으므로 {{count}} 로컬 브랜치를 유지했습니다. 유지된 브랜치에는 워크스페이스 폴더가 유지되지 않습니다. 해당 커밋은 저장소에 남아 있습니다. Orca는 백그라운드에서 워크스페이스 디스크 공간을 계속 확보할 수 있습니다.",
-                "6310412304_one": "{{count}} 브랜치 검토",
-                "6310412304_other": "{{count}} 브랜치 검토",
                 "cea24c2b7d_one": "{{count}} 워크스페이스가 제거되었습니다.",
                 "cea24c2b7d_other": "{{count}} 워크스페이스가 제거되었습니다.",
-                "0e0379f24a_one": "{{count}} 브랜치 유지",
-                "0e0379f24a_other": "{{count}}개 브랜치 유지",
-                "4cf75caab7": "{{value0}}, {{value1}}",
                 "e61d78054f": "로컬 브랜치 삭제 중: {{value0}}",
                 "1e1a5f6763": "삭제된 로컬 브랜치: {{value0}}",
                 "43d9395605": "{{value0}} 삭제됨, {{value1}} 삭제되지 않음",
                 "d42f1f14e0_one": "브랜치 {{count}}개 다시 시도",
                 "d42f1f14e0_other": "브랜치 {{count}}개 다시 시도",
-                "0e0379f24a": "{{count}}개 브랜치 유지",
-                "6310412304": "{{count}} 브랜치 검토",
-                "a3cdd9d9e6": "Git은 병합되지 않은 커밋을 포함할 수 있으므로 {{count}} 로컬 브랜치를 유지했습니다. 유지된 브랜치에는 워크스페이스 폴더가 유지되지 않습니다. 해당 커밋은 저장소에 남아 있습니다. Orca는 백그라운드에서 워크스페이스 디스크 공간을 계속 확보할 수 있습니다.",
                 "cea24c2b7d": "{{count}} 워크스페이스가 제거되었습니다.",
-                "d42f1f14e0": "브랜치 {{count}}개 다시 시도"
+                "d42f1f14e0": "브랜치 {{count}}개 다시 시도",
+                "0e0379f24a_one": "{{count}} 브랜치 유지",
+                "0e0379f24a_other": "{{count}}개 브랜치 유지",
+                "0e0379f24a": "{{count}}개 브랜치 유지"
               }
             }
           }
@@ -21530,7 +21523,9 @@
         "couldNotSend": "보내지 못함",
         "retry": "다시 시도",
         "showLessRows": "간단히 보기",
-        "moreRows": "+{{value0}}개 더"
+        "moreRows": "+{{value0}}개 더",
+        "tooLongToSave": "너무 길어서 저장할 수 없습니다. 줄이세요.",
+        "tooLongToSaveQuoted": "너무 길어서 저장할 수 없습니다. 줄이거나 인용을 삭제하세요."
       },
       "thought": "생각함",
       "thoughtForDuration": "{{duration}} 동안 생각함",
@@ -22469,6 +22464,20 @@
           "session": "세션"
         },
         "stillFailing": "다시 연결한 후에도 실패합니다."
+      },
+      "reply": {
+        "action": "답장",
+        "showOriginal": "원본 메시지 보기",
+        "originalUnavailable": "메시지를 사용할 수 없음",
+        "cancel": "답장 취소",
+        "replyingToLabel": "{{name}}에게 답장 중",
+        "replyingToName": "<name>{{name}}</name>에게 답장 중",
+        "repliedTo": "{{name}}에게 답장함",
+        "repliedToYou": "내 메시지에 답장함",
+        "agentFallback": "에이전트",
+        "cancelled": "답장이 취소됨",
+        "replyingToYouLabel": "내 메시지에 답장 중",
+        "replyingToYouName": "<name>내 메시지</name>에 답장 중"
       }
     },
     "tab": {
@@ -25943,7 +25952,6 @@
         "localOnlyOnly": "로컬 전용 파일이 삭제됩니다",
         "uncommittedShort": "미커밋 {{count}}",
         "uncountedShort": "미커밋",
-        "unsavedShort": "미저장 {{count}}",
         "uncommittedPlusShort_one": "미커밋 {{count}}+",
         "uncommittedPlusShort_other": "미커밋 {{count}}+"
       },

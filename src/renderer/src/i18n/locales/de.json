@@ -8708,25 +8708,18 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git hat {{count}} lokalen Branch beibehalten, da er möglicherweise nicht gemergte Commits enthält. Beibehaltene Branches behalten keine Arbeitsbereichsordner; ihre Commits bleiben im Repository. Orca gibt möglicherweise weiterhin im Hintergrund Speicherplatz von Arbeitsbereichen frei.",
-                "a3cdd9d9e6_other": "Git hat {{count}} lokale Branches beibehalten, da sie möglicherweise nicht gemergte Commits enthalten. Beibehaltene Branches behalten keine Arbeitsbereichsordner; ihre Commits bleiben im Repository. Orca gibt möglicherweise weiterhin im Hintergrund Speicherplatz von Arbeitsbereichen frei.",
-                "6310412304_one": "{{count}} Branch prüfen",
-                "6310412304_other": "{{count}} Branches prüfen",
                 "cea24c2b7d_one": "{{count}} Arbeitsbereich entfernt",
                 "cea24c2b7d_other": "{{count}} Arbeitsbereiche entfernt",
-                "0e0379f24a_one": "{{count}} Branch beibehalten",
-                "0e0379f24a_other": "{{count}} Branches beibehalten",
-                "4cf75caab7": "{{value0}}, {{value1}}",
                 "e61d78054f": "Lokale Branches werden gelöscht: {{value0}}",
                 "1e1a5f6763": "Lokale Branches gelöscht: {{value0}}",
                 "43d9395605": "{{value0}} gelöscht, {{value1}} nicht gelöscht",
                 "d42f1f14e0_one": "Für {{count}} Branch erneut versuchen",
                 "d42f1f14e0_other": "Für {{count}} Branches erneut versuchen",
-                "0e0379f24a": "{{count}} Branches beibehalten",
-                "6310412304": "{{count}} Branches prüfen",
-                "a3cdd9d9e6": "Git hat {{count}} lokale Branches beibehalten, da sie möglicherweise nicht gemergte Commits enthalten. Beibehaltene Branches behalten keine Arbeitsbereichsordner; ihre Commits bleiben im Repository. Orca gibt möglicherweise weiterhin im Hintergrund Speicherplatz von Arbeitsbereichen frei.",
                 "cea24c2b7d": "{{count}} Arbeitsbereiche entfernt",
-                "d42f1f14e0": "Für {{count}} Branches erneut versuchen"
+                "d42f1f14e0": "Für {{count}} Branches erneut versuchen",
+                "0e0379f24a_one": "{{count}} Branch beibehalten",
+                "0e0379f24a_other": "{{count}} Branches beibehalten",
+                "0e0379f24a": "{{count}} Branches beibehalten"
               }
             }
           }
@@ -22309,7 +22302,9 @@
         "couldNotSend": "Senden fehlgeschlagen",
         "retry": "Wiederholen",
         "showLessRows": "Weniger anzeigen",
-        "moreRows": "+{{value0}} weitere"
+        "moreRows": "+{{value0}} weitere",
+        "tooLongToSave": "Zu lang zum Speichern. Den Text kürzen.",
+        "tooLongToSaveQuoted": "Zu lang zum Speichern. Den Text kürzen oder das Zitat entfernen."
       },
       "thought": "Gedanke",
       "thoughtForDuration": "{{duration}} nachgedacht",
@@ -23227,6 +23222,20 @@
           "session": "Sitzung"
         },
         "stillFailing": "Nach dem erneuten Verbinden weiterhin fehlerhaft."
+      },
+      "reply": {
+        "action": "Antworten",
+        "showOriginal": "Ursprüngliche Nachricht anzeigen",
+        "originalUnavailable": "Nachricht nicht verfügbar",
+        "cancel": "Antwort abbrechen",
+        "replyingToLabel": "Antwort an {{name}}",
+        "replyingToName": "Antwort an <name>{{name}}</name>",
+        "repliedTo": "Antwort an {{name}}",
+        "repliedToYou": "Antwort auf deine Nachricht",
+        "agentFallback": "Agent",
+        "cancelled": "Antwort abgebrochen",
+        "replyingToYouLabel": "Antwort auf deine Nachricht",
+        "replyingToYouName": "Antwort auf <name>deine Nachricht</name>"
       }
     },
     "tab": {
@@ -25986,7 +25995,6 @@
         "localOnlyOnly": "Rein lokale Dateien werden gelöscht",
         "uncommittedShort": "{{count}} nicht committet",
         "uncountedShort": "Nicht committet",
-        "unsavedShort": "{{count}} ungespeichert",
         "uncommittedPlusShort_one": "{{count}}+ nicht committet",
         "uncommittedPlusShort_other": "{{count}}+ nicht committet"
       },

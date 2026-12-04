@@ -217,9 +217,11 @@ import {
   BotItemsOwnerList,
   BotItemsOwnerMark,
   BotItemsOwnerOpened,
+  BotItemsOwnerReassign,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus,
+  BotItemsReassign,
   BotItemsSet,
   BotItemsShow
 } from './bots-items-params'
@@ -757,6 +759,7 @@ import {
 } from './orchestration/orchestration-gates-params'
 import {
   AskParams,
+  BriefParams,
   CheckParams,
   DispatchParams,
   DispatchShowParams,
@@ -1440,9 +1443,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.owner.list': BotItemsOwnerList,
   'bots.items.owner.mark': BotItemsOwnerMark,
   'bots.items.owner.opened': BotItemsOwnerOpened,
+  'bots.items.owner.reassign': BotItemsOwnerReassign,
   'bots.items.owner.show': BotItemsOwnerShow,
   'bots.items.owner.snooze': BotItemsOwnerSnooze,
   'bots.items.owner.status': BotItemsOwnerStatus,
+  'bots.items.reassign': BotItemsReassign,
   'bots.items.set': BotItemsSet,
   'bots.items.show': BotItemsShow,
   'bots.kickoff.retry': BotChat,
@@ -2091,6 +2096,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orcad.terminalCensus': OrcadTerminalCensusParamsSchema,
   'orchestration.approvalAnswer': ApprovalAnswerParams,
   'orchestration.ask': AskParams,
+  'orchestration.brief': BriefParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
   'orchestration.dispatch': DispatchParams,

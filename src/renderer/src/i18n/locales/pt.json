@@ -13781,30 +13781,21 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "O Git manteve {{count}} branch local porque pode conter commits não mesclados. As branches mantidas não retêm as pastas de espaço de trabalho; seus commits permanecem no repositório. O Orca pode continuar liberando espaço em disco do espaço de trabalho em segundo plano.",
-                "a3cdd9d9e6_other": "O Git manteve {{count}} branches locais porque podem conter commits não mesclados. As branches mantidas não retêm as pastas de espaço de trabalho; seus commits permanecem no repositório. O Orca pode continuar liberando espaço em disco do espaço de trabalho em segundo plano.",
-                "a3cdd9d9e6_many": "O Git manteve {{count}} branches locais porque podem conter commits não mesclados. As branches mantidas não retêm as pastas de espaço de trabalho; seus commits permanecem no repositório. O Orca pode continuar liberando espaço em disco do espaço de trabalho em segundo plano.",
-                "6310412304_one": "Revisar {{count}} Branch",
-                "6310412304_other": "Revisar {{count}} Branches",
-                "6310412304_many": "Revisar {{count}} Branches",
                 "cea24c2b7d_one": "{{count}} espaço de trabalho removido",
                 "cea24c2b7d_other": "{{count}} espaços de trabalho removidos",
                 "cea24c2b7d_many": "{{count}} espaços de trabalho removidos",
-                "0e0379f24a_one": "{{count}} branch mantida",
-                "0e0379f24a_other": "{{count}} branches mantidas",
-                "0e0379f24a_many": "{{count}} branches mantidas",
-                "4cf75caab7": "{{value0}}, {{value1}}",
                 "e61d78054f": "Excluindo branches locais: {{value0}}",
                 "1e1a5f6763": "Branches locais excluídas: {{value0}}",
                 "43d9395605": "{{value0}} excluída(s), {{value1}} não excluída(s)",
                 "d42f1f14e0_one": "Tentar Novamente {{count}} Branch",
                 "d42f1f14e0_other": "Tentar Novamente {{count}} Branches",
-                "0e0379f24a": "{{count}} branches mantidas",
-                "6310412304": "Revisar {{count}} Branches",
-                "a3cdd9d9e6": "O Git manteve {{count}} branches locais porque elas podem conter commits sem merge. As branches mantidas não preservam as pastas dos espaços de trabalho; os commits delas continuam no repositório. O Orca pode continuar liberando espaço em disco dos espaços de trabalho em segundo plano.",
                 "cea24c2b7d": "{{count}} espaços de trabalho removidos",
                 "d42f1f14e0": "Tentar {{count}} Branches Novamente",
-                "d42f1f14e0_many": "Tentar Novamente {{count}} Branches"
+                "d42f1f14e0_many": "Tentar Novamente {{count}} Branches",
+                "0e0379f24a_one": "{{count}} branch mantida",
+                "0e0379f24a_other": "{{count}} branches mantidas",
+                "0e0379f24a_many": "{{count}} branches mantidas",
+                "0e0379f24a": "{{count}} branches mantidas"
               }
             }
           }
@@ -23432,7 +23423,9 @@
         "couldNotSend": "Não foi possível enviar",
         "retry": "Tentar novamente",
         "showLessRows": "Mostrar menos",
-        "moreRows": "+{{value0}} mais"
+        "moreRows": "+{{value0}} mais",
+        "tooLongToSave": "Longo demais para salvar. Encurte o texto.",
+        "tooLongToSaveQuoted": "Longo demais para salvar. Encurte o texto ou remova a citação."
       },
       "thought": "Raciocínio",
       "thoughtForDuration": "Pensou por {{duration}}",
@@ -24339,6 +24332,20 @@
           "session": "Sessão"
         },
         "stillFailing": "Continua falhando após reconectar."
+      },
+      "reply": {
+        "action": "Responder",
+        "showOriginal": "Mostrar a mensagem original",
+        "originalUnavailable": "Mensagem indisponível",
+        "cancel": "Cancelar resposta",
+        "replyingToLabel": "Respondendo a {{name}}",
+        "replyingToName": "Respondendo a <name>{{name}}</name>",
+        "repliedTo": "Resposta a {{name}}",
+        "repliedToYou": "Resposta à sua mensagem",
+        "agentFallback": "Agente",
+        "cancelled": "Resposta cancelada",
+        "replyingToYouLabel": "Respondendo à sua mensagem",
+        "replyingToYouName": "Respondendo à <name>sua mensagem</name>"
       },
       "botContext": {
         "soul": "Alma atualizada aplicada",
@@ -26427,7 +26434,6 @@
         "localOnlyOnly": "Arquivos somente locais serão excluídos",
         "uncommittedShort": "{{count}} não confirmadas",
         "uncountedShort": "Não confirmadas",
-        "unsavedShort": "{{count}} não salvos",
         "uncommittedPlusShort_one": "{{count}}+ não confirmadas",
         "uncommittedPlusShort_other": "{{count}}+ não confirmadas",
         "uncommittedPlusShort_many": "{{count}}+ não confirmadas"
