@@ -52,7 +52,6 @@ export function isPendingTeamRestart(status: UpdateStatus): boolean {
 export type PendingUserInitiatedCheck = {
   options: UpdateCheckOptions
   remoteCheck?: boolean
-  onlyOnReleaseNotReady?: true
 }
 
 // Typed preflight context keeps UI routing independent of error-text matching.
@@ -114,6 +113,7 @@ export abstract class UpdaterState {
     remote: boolean
     pinned: boolean
     variant: UpdateCheckVariant
+    localJoined?: boolean
   } | null = null
   protected activeUpdateCheckLaunchAttemptId: number | null = null
   protected activeUpdateCheckEventAttemptId: number | null = null

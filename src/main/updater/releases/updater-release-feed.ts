@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
 import { holdForDaemonProtocol } from './updater-daemon-protocol-hold'
-import { getReleaseDownloadUrl } from './updater-release-readiness'
+import { getPlatformManifestStatus, getReleaseDownloadUrl } from './updater-release-readiness'
 import { toDelayedUpdate } from './updater-release-delay'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import { createPrereleaseFallbackContext, isMissingUpdateManifestFailure } from './updater-fallback'
@@ -25,50 +25,38 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     }
   }
 
+  private getActivePrereleaseFallback() {
+    const fb = this.pendingPrereleaseFallback
+    return fb?.retryLaunched && !fb.fallbackResultHandled ? fb : null
+  }
+
   protected getMissingManifestPrereleaseFallbackUserInitiated(): boolean | null {
-    if (
-      !this.pendingPrereleaseFallback?.retryLaunched ||
-      this.pendingPrereleaseFallback.fallbackResultHandled
-    ) {
-      return null
-    }
-    return this.pendingPrereleaseFallback.userInitiated
+    return this.getActivePrereleaseFallback()?.userInitiated ?? null
   }
 
   protected markMissingManifestPrereleaseFallbackChecking(): void {
-    if (
-      !this.pendingPrereleaseFallback?.retryLaunched ||
-      this.pendingPrereleaseFallback.fallbackResultHandled
-    ) {
-      return
+    const fb = this.getActivePrereleaseFallback()
+    if (fb) {
+      fb.fallbackCheckingForUpdateSeen = true
     }
-    this.pendingPrereleaseFallback.fallbackCheckingForUpdateSeen = true
   }
 
   protected consumeMissingManifestPrereleaseFallbackResult(): { userInitiated: boolean } | null {
-    if (
-      !this.pendingPrereleaseFallback?.retryLaunched ||
-      this.pendingPrereleaseFallback.fallbackResultHandled
-    ) {
+    const fb = this.getActivePrereleaseFallback()
+    if (!fb) {
       return null
     }
-    const result = { userInitiated: this.pendingPrereleaseFallback.userInitiated }
-    this.pendingPrereleaseFallback.fallbackResultHandled = true
+    const result = { userInitiated: fb.userInitiated }
+    fb.fallbackResultHandled = true
     this.clearPrereleaseFallbackContextIfSettled()
     return result
   }
 
   protected suppressMissingManifestPrereleaseFallbackPromiseFailure(message: string): void {
-    if (
-      !this.pendingPrereleaseFallback?.retryLaunched ||
-      this.pendingPrereleaseFallback.fallbackResultHandled
-    ) {
-      return
+    const fb = this.getActivePrereleaseFallback()
+    if (fb) {
+      fb.suppressedFallbackPromiseFailureKey = this.getCheckFailureKey(message, fb.userInitiated)
     }
-    this.pendingPrereleaseFallback.suppressedFallbackPromiseFailureKey = this.getCheckFailureKey(
-      message,
-      this.pendingPrereleaseFallback.userInitiated
-    )
   }
 
   protected shouldSuppressMissingManifestPrereleaseFallbackEvent(
@@ -101,16 +89,10 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
   }
 
   protected markMissingManifestPrereleaseFallbackPromiseHandled(message: string): void {
-    if (
-      !this.pendingPrereleaseFallback?.retryLaunched ||
-      this.pendingPrereleaseFallback.fallbackResultHandled
-    ) {
-      return
+    const fb = this.getActivePrereleaseFallback()
+    if (fb) {
+      fb.suppressedFallbackEventFailureKey = this.getCheckFailureKey(message, fb.userInitiated)
     }
-    this.pendingPrereleaseFallback.suppressedFallbackEventFailureKey = this.getCheckFailureKey(
-      message,
-      this.pendingPrereleaseFallback.userInitiated
-    )
   }
 
   protected async pinDefaultReleaseFeed(
@@ -170,14 +152,30 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     }
     if (releaseTagsResult.state === 'not-ready') {
       this.clearPrereleaseFallbackContext()
-      if (releaseTagsResult.lastGoodTag) {
+      let lastGoodTag = releaseTagsResult.lastGoodTag
+      if (
+        !lastGoodTag &&
+        !includePublishingWindowFallback &&
+        !minimumVersion &&
+        this.activeCheckContext?.localJoined
+      ) {
+        const currentTag = `v${currentVersion}`
+        const currentManifest = await getPlatformManifestStatus(currentTag)
+        if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+          return 'not-available'
+        }
+        if (currentManifest.readiness === 'ready') {
+          lastGoodTag = currentTag
+        }
+      }
+      if (lastGoodTag) {
         // While the newest tag publishes, a verified last-good feed lets electron-updater emit a real result.
-        const url = getReleaseDownloadUrl(releaseTagsResult.lastGoodTag)
+        const url = getReleaseDownloadUrl(lastGoodTag)
         console.info(
           `[updater] release feed pinned to last-good: current=${currentVersion} includePrerelease=${includePrerelease} → ${url}`
         )
-        this.publishingWindowLastGoodCheck = { lastGoodTag: releaseTagsResult.lastGoodTag }
-        this.pinTeamApprovedReleaseFeed(url, team, [releaseTagsResult.lastGoodTag])
+        this.publishingWindowLastGoodCheck = { lastGoodTag }
+        this.pinTeamApprovedReleaseFeed(url, team, [lastGoodTag])
         return 'ready'
       }
       this.clearPublishingWindowLastGoodCheck()

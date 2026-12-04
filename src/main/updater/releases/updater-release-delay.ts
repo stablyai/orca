@@ -120,8 +120,10 @@ export async function fetchOlderReleaseTags(
     return null
   }
   const targetPlatform = options.platform ?? process.platform
-  // Never fall back to the local relayer's architecture when checking a remote host that omitted arch.
-  const targetArch = options.arch ?? (options.platform === undefined ? process.arch : undefined)
+  // Narrow by local process.arch only for local Windows checks; Linux and omitted-arch remote hosts keep all platform manifests in cache.
+  const targetArch =
+    options.arch ??
+    (options.platform === undefined && targetPlatform === 'win32' ? process.arch : undefined)
   const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)

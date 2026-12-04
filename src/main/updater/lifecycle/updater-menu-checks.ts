@@ -100,18 +100,18 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
         checkVariant !== 'default' ||
         options?.ignoreUpdateDelay !== undefined ||
         targetTag !== undefined
-      const shouldQueueLocalBehindRemote =
+      if (
         !remoteCheck &&
         !hasExplicitCheckOptions &&
         this.activeCheckContext?.remote === true &&
         this.activeCheckContext.variant === checkVariant &&
         !hasPinnedTarget &&
         !this.pendingUserInitiatedCheckAfterInFlight
-      if (
-        !shouldIgnoreUnpinnedDuringPin &&
-        (hasExplicitCheckOptions || shouldQueueLocalBehindRemote)
       ) {
-        // Queue explicit channel, delay-bypass, pinned targetTag, or local publishing-window fallback behind an unpinned remote check.
+        this.activeCheckContext.localJoined = true
+      }
+      if (!shouldIgnoreUnpinnedDuringPin && hasExplicitCheckOptions) {
+        // Queue explicit channel, delay-bypass, or pinned targetTag requests after the active check settles.
         this.pendingUserInitiatedCheckAfterInFlight = {
           options: {
             ...this.getOptionsForUpdateCheckVariant(checkVariant),
@@ -120,8 +120,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
               : {}),
             ...(targetTag !== undefined ? { targetTag } : {})
           },
-          ...(remoteCheck ? { remoteCheck: true } : {}),
-          ...(shouldQueueLocalBehindRemote ? { onlyOnReleaseNotReady: true } : {})
+          ...(remoteCheck ? { remoteCheck: true } : {})
         }
       }
       return

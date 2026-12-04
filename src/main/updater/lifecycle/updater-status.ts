@@ -156,27 +156,19 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
 
   /** `force` re-delivers a status the renderer must not miss even when it repeats the current one. */
   protected sendStatus(status: UpdateStatus, options?: { force?: boolean }): void {
-    const isTerminalCheckStatus =
-      status.state === 'idle' ||
-      status.state === 'not-available' ||
-      status.state === 'available' ||
-      status.state === 'error'
     const pendingUserInitiatedCheckOptions = this.pendingUserInitiatedCheckAfterInFlight
     const shouldLaunchPendingUserInitiatedCheck =
       pendingUserInitiatedCheckOptions !== null &&
-      isTerminalCheckStatus &&
-      (!pendingUserInitiatedCheckOptions.onlyOnReleaseNotReady ||
-        (status.state === 'error' && status.messageCode === 'releaseNotReady'))
-    if (
-      isTerminalCheckStatus &&
-      pendingUserInitiatedCheckOptions?.onlyOnReleaseNotReady &&
-      !shouldLaunchPendingUserInitiatedCheck
-    ) {
-      // Discard a local publishing-window fallback once the active remote check settles normally.
-      this.pendingUserInitiatedCheckAfterInFlight = null
-    }
+      (status.state === 'idle' ||
+        status.state === 'not-available' ||
+        status.state === 'available' ||
+        status.state === 'error')
     const shouldPreserveNudgeForPublishingWindow =
-      this.publishingWindowLastGoodCheck !== null && isTerminalCheckStatus
+      this.publishingWindowLastGoodCheck !== null &&
+      (status.state === 'idle' ||
+        status.state === 'not-available' ||
+        status.state === 'available' ||
+        status.state === 'error')
     if (this.awaitingNudgeCheckOutcome) {
       if (status.state === 'available') {
         if (shouldPreserveNudgeForPublishingWindow) {
