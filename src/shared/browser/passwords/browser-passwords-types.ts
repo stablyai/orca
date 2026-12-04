@@ -214,7 +214,7 @@ export type BrowserPasswordsStatus = {
   reauthMethod: BrowserPasswordReauthMethod
 }
 
-export type BrowserPasswordCopyResult =
+export type BrowserPasswordProtectedActionResult =
   | { ok: true }
   | { ok: false; reason: 'auth-failed' | 'not-found' | 'unavailable' }
 

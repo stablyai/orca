@@ -45,9 +45,13 @@ export const OrcadTemplateManifestSchema = lazyZodSchema(() =>
         manifest.schemaVersion === 6,
       { message: 'packagedCommonPaths requires schemaVersion 5 or 6' }
     )
-    .refine((manifest) => manifest.runtime !== 'standalone-bun' || manifest.schemaVersion === 6, {
-      message: 'standalone-bun runtime requires schemaVersion 6'
-    })
+    .refine(
+      (manifest) => (manifest.runtime === 'standalone-bun') === (manifest.schemaVersion === 6),
+      {
+        message:
+          'schemaVersion 6 and runtime "standalone-bun" must either both be set or both be absent'
+      }
+    )
     .refine(
       (manifest) =>
         manifest.packagedCommonPaths === undefined ||

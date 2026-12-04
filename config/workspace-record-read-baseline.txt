@@ -9,7 +9,6 @@
 3 src/renderer/src/components/dashboard/snapshot/dashboard-card-terminal-input.ts # P5b-2 must clear: optional state fields default to empty
 1 src/renderer/src/components/dashboard/snapshot/dashboard-snapshot-workspaces.ts # P5b-2 must clear: optional state field defaults to empty
 1 src/renderer/src/components/editor/markdown/documents/markdown-document-worktree-path-selector.ts # P5b-2 must clear: optional state field
-2 src/renderer/src/components/right-sidebar/file-explorer/watching/useFileExplorerWatch.ts # P5b-2 must clear: optional state fields default to empty
 1 src/renderer/src/components/sidebar/worktree-list/drag/worktree-manual-order-catalog.ts # reads a passed-in copy
 1 src/renderer/src/components/sidebar/worktree-list/listing/imported-worktrees-card-candidates.ts # reads a passed-in copy
 1 src/renderer/src/components/sidebar/worktree-list/listing/new-external-worktrees-inbox-candidates.ts # reads a passed-in copy

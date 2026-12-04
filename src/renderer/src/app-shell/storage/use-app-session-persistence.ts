@@ -56,7 +56,9 @@ export function useAppSessionPersistence(): void {
   useEffect(() => {
     // A remount starts from whole fields again.
     windowAcknowledgedSessionEntries.forget()
-    forgetWindowLayoutCopies()
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      forgetWindowLayoutCopies()
+    }
     forgetAcknowledgedDesktopRelays()
     probeDesktopRelays(window.api.session)
     return createSessionWriteSubscriber({
