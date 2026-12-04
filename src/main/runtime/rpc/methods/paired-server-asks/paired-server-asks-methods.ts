@@ -21,6 +21,7 @@ import {
   PairedServerAskDecideParams,
   PairedServerAskIntroduceParams,
   PairedServerAskListParams,
+  PairedServerAskServersParams,
   PairedServerDisallowParams
 } from '../../../../../shared/rpc-contract/paired-server-asks-params'
 
@@ -153,6 +154,24 @@ export const PAIRED_SERVER_ASKS_METHODS = [
           serverName: names.get(server.environmentId) ?? null
         }))
       }
+    }
+  }),
+  defineMethod({
+    // Read here, so a window paired to this host can allow one of its servers for a bot here.
+    name: 'pairedServerAsks.servers',
+    permission: 'workspace',
+    params: PairedServerAskServersParams,
+    handler: async (_params, ctx) => {
+      const paired = await ctx.runtime.listOrchestrationWorkerServers().catch(() => [])
+      const db = ctx.runtime.getOrchestrationDb()
+      const servers = await Promise.all(
+        paired.map(async ({ environmentId, name }) =>
+          (await pairedServerAsksFor(ctx.runtime, db, environmentId).catch(() => null))
+            ? [{ environmentId, serverName: name }]
+            : []
+        )
+      )
+      return { servers: servers.flat() }
     }
   }),
   defineMethod({

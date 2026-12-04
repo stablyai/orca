@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import {
   ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_CONTRACT_VERSION
+  ORCHESTRATION_CONTRACT_VERSION,
+  ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY as PERSON
 } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -233,15 +234,19 @@ describe('agents on a paired server messaging an agent on this computer', () => 
   })
 
   let callCount = 0
-  /** A paired-server-asks call on this computer, from a person in its window unless `asAgent`. */
-  async function call(name: string, params: Record<string, unknown>, asAgent = false) {
+  // A window paired to this computer; only one that says it is a person's may allow.
+  const PAIRED = { caller: { kind: 'paired-device', deviceId: 'window' } } as const
+  const PAIRED_PERSON = { ...PAIRED, clientCapabilities: [PERSON] }
+  /** A paired-server-asks call on this computer, from a person in its window, an agent (`true`), or
+   *  a window paired to it. */
+  async function call(name: string, params: object, from: boolean | object = false) {
     callCount += 1
     const response = await new RpcDispatcher({
       runtime: computer.runtime,
       methods: PAIRED_SERVER_ASKS_METHODS
     }).dispatch(
       { id: `${name}_${callCount}`, authToken: 'local', method: name, params },
-      asAgent ? {} : { caller: { kind: 'desktop' } }
+      from === true ? {} : from || { caller: { kind: 'desktop' } }
     )
     if (!response.ok) {
       throw new Error(response.error.message)
@@ -383,14 +388,18 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     expect(await cards()).toEqual([])
   })
 
-  it('admits every ask from an allowed server with no card', async () => {
-    await call('pairedServerAsks.allow', { environmentId: 'env_s', botId: 'docs' })
-    await listening()
+  it('lets a person in a paired window allow a server no one introduced: its pull starts and asks get in', async () => {
+    const allow = { environmentId: 'env_s', botId: 'docs' }
+    const listed = await call('pairedServerAsks.servers', {}, PAIRED_PERSON)
+    expect(listed).toEqual({ servers: [{ environmentId: 'env_s', serverName: 'Build Box' }] })
+    await expect(call('pairedServerAsks.allow', allow, PAIRED)).rejects.toThrow('Only a person')
+    // Nothing else gives this computer a reason to pull from the server: the allowance alone does.
+    await call('pairedServerAsks.allow', allow, PAIRED_PERSON)
+    await vi.waitFor(() => expect(listeningClients(server.runtime, 'install_a')).toHaveLength(1))
     await ask({ type: 'status', subject: 'Heads up' })
-    await ask({ type: 'status', subject: 'Second note' })
 
-    await vi.waitFor(() => expect(computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(2))
-    expect(await cards()).toEqual([])
+    // Admitted, not held on a card.
+    await vi.waitFor(() => expect(computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
   })
 
   it("names this computer and only the agents it always lets the server ask, for the server's bot list", async () => {

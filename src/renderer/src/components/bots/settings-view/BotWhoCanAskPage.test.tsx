@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotWhoCanAskPage } from './BotWhoCanAskPage'
+import type * as PairedServersWhoCanAsk from './BotPairedServersWhoCanAsk'
 
 const feature = vi.hoisted(() => ({ on: false }))
 vi.mock('../paired-server-asks-on', () => ({ pairedServerAsksOn: () => feature.on }))
@@ -10,7 +11,8 @@ vi.mock('../bot-connector-entries', () => ({ useBotConnectorEntries: () => [] })
 vi.mock('../../settings/bots/BotConnectorsSection', () => ({
   BotNoConnectors: () => <p>No connectors</p>
 }))
-vi.mock('./BotPairedServersWhoCanAsk', () => ({
+vi.mock('./BotPairedServersWhoCanAsk', async (importOriginal) => ({
+  ...(await importOriginal<typeof PairedServersWhoCanAsk>()),
   BotPairedServersWhoCanAsk: () => <h3>Paired servers</h3>
 }))
 

@@ -1,6 +1,6 @@
-// Who can ask the bot from paired servers without a card each time: servers this computer always
-// allows, each removable, and a + that picks another from the paired servers that can ask.
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+// Who can ask the bot from paired servers without a card each time: servers the bot's host always
+// allows, each removable, and a + that picks another from the servers paired to that host.
+import { useCallback, useEffect, useState } from 'react'
 import { Info, Plus, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -18,16 +18,25 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { readBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type { Bot } from '../../../../../shared/bot-types'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { ORCHESTRATION_PAIRED_SERVER_ASK_SERVERS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { botMentionServer } from '../bot-mention-server'
+import { pairedServerAsksOn } from '../paired-server-asks-on'
 import { useBotHostLabels } from '../use-bot-host-label'
 
 const Allowances = z.object({
-  servers: z.array(z.object({ serverKey: z.string(), environmentId: z.string() }))
+  servers: z.array(
+    z.object({
+      serverKey: z.string(),
+      environmentId: z.string(),
+      serverName: z.string().nullish()
+    })
+  )
 })
 type Allowance = z.infer<typeof Allowances>['servers'][number]
 
@@ -58,46 +67,85 @@ function useAllowances(bot: Bot): { servers: Allowance[] | null; reread: () => v
   return { servers, reread }
 }
 
-/** Paired servers whose agents can message agents here, by environment id. */
-function useAskingServers(): string[] {
-  const hostIds = useSyncExternalStore(subscribeToBotChanges, readBotHostIds, readBotHostIds)
-  const key = hostIds.flatMap((hostId) => botMentionServer(hostId) ?? []).join('\n')
-  const [capable, setCapable] = useState<{ key: string; ids: string[] }>({ key: '', ids: [] })
+const AskingServers = z.object({
+  servers: z.array(z.object({ environmentId: z.string(), serverName: z.string() }))
+})
+type AskingServer = z.infer<typeof AskingServers>['servers'][number]
+
+/** Servers paired to the bot's host whose agents can ask it, by that host's environment ids; read
+ *  again each time the picker opens. */
+function useAskingServers(bot: Bot, pickerOpen: boolean): AskingServer[] {
+  const [servers, setServers] = useState<AskingServer[]>([])
   useEffect(() => {
-    const ids = key ? key.split('\n') : []
     let live = true
-    void Promise.all(
-      ids.map((id) =>
-        runtimeEnvironmentSupportsCapability(id, ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY)
-          .then((supported) => (supported ? id : null))
-          .catch(() => null)
-      )
-    ).then((found) => {
-      if (live) {
-        setCapable({ key, ids: found.filter((id): id is string => id !== null) })
-      }
-    })
+    callBotRpc(bot, 'pairedServerAsks.servers', {})
+      .then((read) => {
+        if (live) {
+          setServers(AskingServers.parse(read).servers)
+        }
+      })
+      .catch(() => (live ? setServers([]) : undefined))
     return () => {
       live = false
     }
-  }, [key])
-  return capable.key === key ? capable.ids : []
+  }, [bot, pickerOpen])
+  return servers
+}
+
+/** Whether the bot's host takes asks from its paired servers: this computer, or a paired host
+ *  that lists them for a window here. */
+export function usePairedServersWhoCanAskShown(bot: Bot): boolean {
+  const environmentId = botMentionServer(bot.hostId)
+  const [remote, setRemote] = useState<{ environmentId: string; shown: boolean } | null>(null)
+  useEffect(() => {
+    if (!environmentId) {
+      return
+    }
+    let live = true
+    runtimeEnvironmentSupportsCapability(
+      environmentId,
+      ORCHESTRATION_PAIRED_SERVER_ASK_SERVERS_RUNTIME_CAPABILITY
+    )
+      .catch(() => false)
+      .then((shown) => (live ? setRemote({ environmentId, shown }) : undefined))
+    return () => {
+      live = false
+    }
+  }, [environmentId])
+  if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return pairedServerAsksOn()
+  }
+  return remote?.environmentId === environmentId && remote.shown
 }
 
 export function BotPairedServersWhoCanAsk({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const { servers, reread } = useAllowances(bot)
-  const asking = useAskingServers()
   const [pickerOpen, setPickerOpen] = useState(false)
+  const asking = useAskingServers(bot, pickerOpen)
   const allowedEnvironments = new Set((servers ?? []).map((server) => server.environmentId))
-  const addable = asking.filter((id) => !allowedEnvironments.has(id))
+  const addable = asking
+    .map((server) => server.environmentId)
+    .filter((id) => !allowedEnvironments.has(id))
+  // Ids are the bot host's own; this window's labels name only this computer's.
+  const local = bot.hostId === LOCAL_EXECUTION_HOST_ID
   const labels = useBotHostLabels(
-    [...(servers ?? []).map((server) => server.environmentId), ...asking].map((id) =>
-      toRuntimeExecutionHostId(id)
-    )
+    local
+      ? [...(servers ?? []).map((server) => server.environmentId), ...addable].map((id) =>
+          toRuntimeExecutionHostId(id)
+        )
+      : []
   )
+  const hostNames = new Map<string, string>()
+  for (const server of [...asking, ...(servers ?? [])]) {
+    if (server.serverName) {
+      hostNames.set(server.environmentId, server.serverName)
+    }
+  }
   const nameOf = (environmentId: string): string =>
-    labels.get(toRuntimeExecutionHostId(environmentId)) || environmentId
+    (local ? labels.get(toRuntimeExecutionHostId(environmentId)) : undefined) ||
+    hostNames.get(environmentId) ||
+    environmentId
   const change = (method: string, params: Record<string, string>): void => {
     callBotRpc(bot, method, { botId: bot.id, ...params })
       .catch((error: unknown) =>

@@ -809,6 +809,7 @@ import {
   PairedServerAskDecideParams,
   PairedServerAskIntroduceParams,
   PairedServerAskListParams,
+  PairedServerAskServersParams,
   PairedServerDisallowParams
 } from './paired-server-asks-params'
 import {
@@ -2165,6 +2166,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairedServerAsks.disallow': PairedServerDisallowParams,
   'pairedServerAsks.introduce': PairedServerAskIntroduceParams,
   'pairedServerAsks.list': PairedServerAskListParams,
+  'pairedServerAsks.servers': PairedServerAskServersParams,
   'pairing.createOffer': PairingCreateOfferParamsSchema,
   'pairing.delegatedMobileDevice.createOffer': DelegatedPhoneServerOfferParamsSchema,
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,

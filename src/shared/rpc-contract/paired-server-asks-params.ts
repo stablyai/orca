@@ -24,6 +24,8 @@ export const PairedServerAskDecideParams = lazyZodSchema(() =>
 
 export const PairedServerAllowancesParams = lazyZodSchema(() => z.object({ botId: ID }))
 
+export const PairedServerAskServersParams = lazyZodSchema(() => z.object({}))
+
 export const PairedServerAllowParams = lazyZodSchema(() =>
   z.object({ botId: ID, environmentId: ID })
 )
