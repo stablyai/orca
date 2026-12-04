@@ -1,0 +1,95 @@
+import { useId, useState } from 'react'
+import { BatteryLow } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { useTranslate } from '@/i18n/use-translate'
+import type { Bot } from '../../../../../shared/bot-types'
+import {
+  BotQuotaPausePercentSchema,
+  DEFAULT_BOT_QUOTA_PAUSE_PERCENT
+} from '../../../../../shared/bots/bot-quota-pause-settings'
+import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import { BotSettingsSwitch, SettingsInsetRow } from './BotSettingsRows'
+
+export function BotQuotaPauseRow({
+  bot,
+  update
+}: {
+  bot: Bot
+  update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const enabled = bot.quotaPauseEnabled !== false
+  const percent = bot.quotaPausePercent ?? DEFAULT_BOT_QUOTA_PAUSE_PERCENT
+  const [draft, setDraft] = useState<string | null>(null)
+  const errorId = useId()
+  const invalid = draft !== null && !BotQuotaPausePercentSchema.safeParse(Number(draft)).success
+  const title = t('bots.settingsView.quotaPause.title', 'Pause on low quota')
+  function save(): void {
+    if (draft === null || invalid) {
+      return
+    }
+    if (Number(draft) !== percent) {
+      void update({ quotaPausePercent: Number(draft) })
+    }
+    setDraft(null)
+  }
+  return (
+    <SettingsInsetRow
+      icon={<BatteryLow />}
+      title={title}
+      detail={
+        invalid ? (
+          <span id={errorId}>
+            {t('bots.settingsView.quotaPause.invalid', 'Enter a whole number from 1 to 100.')}
+          </span>
+        ) : (
+          t(
+            'bots.settingsView.quotaPause.detail',
+            'Uses the remaining quota Orca can read for this agent.'
+          )
+        )
+      }
+      wrapDetail
+      wrapEnd
+      end={
+        <>
+          <span className="inline-flex items-center gap-1 pr-1.5">
+            <Input
+              aria-label={t(
+                'bots.settingsView.quotaPause.percent',
+                'Remaining quota threshold (%)'
+              )}
+              aria-invalid={invalid}
+              aria-describedby={invalid ? errorId : undefined}
+              type="number"
+              density="compact"
+              className="w-16"
+              min={1}
+              max={100}
+              step={1}
+              value={draft ?? percent}
+              onChange={(event) => setDraft(event.currentTarget.value)}
+              onBlur={save}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !invalid) {
+                  event.currentTarget.blur()
+                }
+              }}
+            />
+            <span aria-hidden className="text-xs text-muted-foreground">
+              %
+            </span>
+          </span>
+          <BotSettingsSwitch
+            checked={enabled}
+            aria-label={title}
+            onCheckedChange={(checked) => {
+              setDraft(null)
+              void update({ quotaPauseEnabled: checked })
+            }}
+          />
+        </>
+      }
+    />
+  )
+}

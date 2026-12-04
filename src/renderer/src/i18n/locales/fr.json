@@ -30350,7 +30350,6 @@
       "quotaPause": {
         "title": "Suspendre si le quota est faible",
         "detail": "Utilise le quota restant qu’Orca peut lire pour cet agent.",
-        "threshold": "Suspendre en dessous de",
         "invalid": "Saisissez un nombre entier de 1 à 100.",
         "percent": "Seuil de quota restant (%)"
       },

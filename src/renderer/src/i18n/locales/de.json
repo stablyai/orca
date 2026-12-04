@@ -30311,7 +30311,6 @@
       "quotaPause": {
         "title": "Bei niedrigem Kontingent pausieren",
         "detail": "Verwendet das verbleibende Kontingent, das Orca für diesen Agenten auslesen kann.",
-        "threshold": "Pausieren unter",
         "invalid": "Eine ganze Zahl von 1 bis 100 eingeben.",
         "percent": "Grenzwert für verbleibendes Kontingent (%)"
       },

@@ -29784,7 +29784,6 @@
       "quotaPause": {
         "title": "额度不足时暂停",
         "detail": "仅在 Orca 能读取剩余额度时生效。",
-        "threshold": "剩余额度低于",
         "invalid": "请输入 1 到 100 之间的整数。",
         "percent": "剩余额度阈值（%）"
       },

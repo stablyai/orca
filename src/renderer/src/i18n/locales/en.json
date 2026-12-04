@@ -31354,7 +31354,6 @@
       "quotaPause": {
         "title": "Pause on low quota",
         "detail": "Uses the remaining quota Orca can read for this agent.",
-        "threshold": "Pause below",
         "invalid": "Enter a whole number from 1 to 100.",
         "percent": "Remaining quota threshold (%)"
       },

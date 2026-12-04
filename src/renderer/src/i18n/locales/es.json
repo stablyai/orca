@@ -30938,7 +30938,6 @@
       "quotaPause": {
         "title": "Pausar si queda poca cuota",
         "detail": "Usa la cuota restante que Orca puede leer para este agente.",
-        "threshold": "Pausar por debajo de",
         "invalid": "Introduce un número entero del 1 al 100.",
         "percent": "Umbral de cuota restante (%)"
       },

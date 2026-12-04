@@ -62,7 +62,7 @@ import {
   SettingsInsetGroup,
   SettingsInsetRow
 } from './BotSettingsRows'
-import { BotQuotaPauseRows } from './BotQuotaPauseRows'
+import { BotQuotaPauseRow } from './BotQuotaPauseRow'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -379,7 +379,7 @@ export function BotSettingsRoot({
             />
           }
         />
-        <BotQuotaPauseRows key={bot.id} bot={bot} update={update} />
+        <BotQuotaPauseRow key={bot.id} bot={bot} update={update} />
       </SettingsInsetGroup>
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
       <BotItemsSettingsGroup bot={bot} update={update} />

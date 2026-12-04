@@ -30576,7 +30576,6 @@
       "quotaPause": {
         "title": "Pausar quando a cota estiver baixa",
         "detail": "Usa a cota restante que o Orca consegue ler para este agente.",
-        "threshold": "Pausar abaixo de",
         "invalid": "Insira um número inteiro de 1 a 100.",
         "percent": "Limite de cota restante (%)"
       },
