@@ -62,6 +62,8 @@ export type MobileBotGroupRowFacts = {
   group: BotGroup
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
   dot: ReturnType<typeof botGroupStatusOf>
+  /** A server's room: the computer it runs on, and that computer's word while it is down. */
+  host?: { id: ExecutionHostId; label: string; word?: string }
 }
 
 /** What a bot's chat row draws: the shared tree's chat, and where its fold is kept. */
@@ -75,13 +77,13 @@ export type MobileBotChatRowFacts = {
   trailing: BotSidebarChatTrailing | null
 }
 
-/** The paging control for a chat's workers or the separate Workspaces list. */
+/** A chat's worker paging: "Show N more workers" for its next step, and "Show fewer" after a step. */
 export type MobileBotChatPagingFacts = {
+  /** `botChatFoldKey` of the chat, which its steps are kept under. */
   stepsKey: string
-} & (
-  | { steps: number; paging: BotSidebarWorkerPaging | null }
-  | { hiddenWorkspaces: number; expanded: boolean }
-)
+  steps: number
+  paging: BotSidebarWorkerPaging | null
+}
 
 /** A worker's workspace under its chat: how deep it sits, and its note. */
 export type MobileBotChatLineFacts = {

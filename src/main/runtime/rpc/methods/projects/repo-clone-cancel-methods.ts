@@ -40,11 +40,13 @@ export const REPO_CLONE_CANCEL_METHODS = [
       if (!context.pairedDeviceId) {
         throw new Error('authenticated_device_identity_missing')
       }
+      const outcome = await context.runtime.cancelRepoCloneForDeviceWithOutcome(
+        context.pairedDeviceId,
+        params.operationId
+      )
       return {
-        cancelled: await context.runtime.cancelRepoCloneForDevice(
-          context.pairedDeviceId,
-          params.operationId
-        )
+        cancelled: outcome === 'cancelled',
+        outcome
       }
     }
   })

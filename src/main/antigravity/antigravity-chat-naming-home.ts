@@ -31,6 +31,8 @@ export function antigravityChatNamingHome(
     home,
     spec: {
       ...orcaHomeSpec,
+      sharedServer: undefined,
+      sharedToolProcess: undefined,
       account: antigravityAgyNamingAccount(folder),
       args: (options) => [...orcaHomeSpec.args(options), ...agyOrcaHomeArgs(home)]
     },

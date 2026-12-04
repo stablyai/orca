@@ -7,7 +7,6 @@ import {
   spawnProcessOnWorkerThread,
   spawnWorkerReadyNow,
   whenSpawnWorkerReady,
-  type ProcessWorkerRoute,
   WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 
@@ -32,14 +31,10 @@ type CaptureCallback = (
  * On POSIX, main keeps what only its launch does: canStart rechecked at creation, and a probed CLI selection run under its own name. */
 export async function capturesOnWorker(
   command: string,
-  options: {
-    canStart?: () => boolean
-    spawnOnWorkerThread?: boolean
-    workerRoute?: ProcessWorkerRoute
-  }
+  options: { canStart?: () => boolean; spawnOnWorkerThread?: boolean }
 ): Promise<boolean> {
   if (process.platform === 'win32') {
-    return options.spawnOnWorkerThread !== false && whenSpawnWorkerReady(options.workerRoute)
+    return options.spawnOnWorkerThread !== false && whenSpawnWorkerReady()
   }
   if (options.canStart || hasLocalCommandSelection(command)) {
     return false
@@ -70,21 +65,17 @@ export function workerExecFile(
   command: string,
   args: string[],
   options: CaptureOptions,
-  callback: CaptureCallback,
-  route?: ProcessWorkerRoute
+  callback: CaptureCallback
 ): WorkerThreadChildProcess {
   return spawnedExecFile(command, options, callback, () =>
-    spawnProcessOnWorkerThread(
-      {
-        program: command,
-        args,
-        cwd: options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd,
-        // The worker's env is a copy from its start; send main's current one (PATH refreshes after launch).
-        env: options.env ?? process.env,
-        ...(options.ownedPosixGroup ? { terminationBarrier: true as const } : {})
-      },
-      route
-    )
+    spawnProcessOnWorkerThread({
+      program: command,
+      args,
+      cwd: options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd,
+      // The worker's env is a copy from its start; send main's current one (PATH refreshes after launch).
+      env: options.env ?? process.env,
+      ...(options.ownedPosixGroup ? { terminationBarrier: true as const } : {})
+    })
   )
 }
 

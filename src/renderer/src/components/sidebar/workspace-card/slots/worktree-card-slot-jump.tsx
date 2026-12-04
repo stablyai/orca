@@ -38,7 +38,11 @@ export function SlotKindGlyph({
       return <CircleX className="size-2.5 shrink-0 text-destructive" aria-hidden />
     case 'working':
       return monitoring ? (
-        <Activity className="size-2.5 shrink-0 text-agent-working" aria-hidden />
+        <Activity
+          className="size-2.5 shrink-0 text-agent-working-text"
+          strokeWidth={2.4}
+          aria-hidden
+        />
       ) : (
         <AgentWorkingSpinner className={cn(spinnerClassName, 'border-[1.5px]')} />
       )

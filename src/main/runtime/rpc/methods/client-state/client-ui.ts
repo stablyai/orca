@@ -11,7 +11,7 @@ import {
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
-import { defineMethod, type RpcContext } from '../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
@@ -108,7 +108,14 @@ export const CLIENT_UI_METHODS = [
     name: 'settings.update',
     permission: 'settings-write',
     params: SettingsUpdate,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, callerScope }) => {
+      if (
+        params.artifactSharingEnabled !== undefined &&
+        (callerScope?.kind === 'mobile' ||
+          (callerScope?.kind === 'runtime-paired' && callerScope.browser))
+      ) {
+        throw new InvalidArgumentError('Change artifact publishing from the Orca desktop app.')
+      }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()
       }
