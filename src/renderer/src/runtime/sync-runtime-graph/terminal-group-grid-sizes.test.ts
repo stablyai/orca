@@ -53,10 +53,10 @@ function mountMeasurablePane(
   body.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
 
   // Mirrors terminal.css: the pane root insets its card, the card's border sits outside the host,
-  // and a header replaces the host's top padding with its own height.
+  // and a header sits above the host's top padding.
   const inset = chrome?.cardInset ?? 0
   const border = chrome?.cardBorder ?? 0
-  const top = chrome ? (chrome.headerHeight ?? chrome.paddingY) : 0
+  const top = chrome ? (chrome.headerHeight ?? 0) + chrome.paddingY : 0
   const root = document.createElement('div')
   root.className = 'terminal-pane-root'
   root.style.padding = `${inset}px`

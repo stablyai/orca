@@ -27,6 +27,7 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
+import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
 
 const TerminalContextMenu = lazy(() => import('../context-menu/TerminalContextMenu'))
@@ -119,6 +120,20 @@ export function TerminalPaneSurface({
     activePaneRuntimeEnvironmentId
   )
   const isSplit = showsSplitPaneHeaders({ paneCount, expandedPaneId, isolatedPaneKey })
+  const chatMatchesTerminal = useAppStore(
+    (state) => state.settings?.nativeChatAppearance?.matchTerminalInterface === true
+  )
+  const documentDark = useDocumentDarkTheme()
+  const chatPaneHeader =
+    effectiveChatViewMode && chatPane
+      ? {
+          paneId: chatPane.id,
+          surface: (chatMatchesTerminal ? titleUsesLightSurface : !documentDark)
+            ? ('light' as const)
+            : ('dark' as const),
+          titleBg: chatMatchesTerminal ? undefined : 'var(--chat-canvas)'
+        }
+      : null
   const [hasOpenedSearch, setHasOpenedSearch] = useState(searchOpen)
   if (searchOpen && !hasOpenedSearch) {
     setHasOpenedSearch(true)
@@ -275,6 +290,7 @@ export function TerminalPaneSurface({
           paneCount={paneCount}
           isSplit={isSplit}
           activePaneId={activePane?.id}
+          chatPaneHeader={chatPaneHeader}
           panes={managedPanes}
           paneTitles={paneTitles}
           sessionRestoredBannerPaneIds={sessionRestoredBannerPaneIds}

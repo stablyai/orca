@@ -1,10 +1,26 @@
 import { useCallback, useLayoutEffect } from 'react'
+import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
 import {
   arePaneTitleOverlayRectsEqual,
-  clearPaneTitleOverlayRects
+  clearPaneTitleOverlayRects,
+  computePaneTitleOverlayRect,
+  type PaneBorderInsets,
+  type PaneTitleOverlayRect
 } from './pane-title-overlay-rects'
-import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import type { TerminalPaneMountedController } from '../mounting/use-terminal-pane-lifecycle-stage'
+
+function readPaneBorderInsets(paneContainer: HTMLElement): PaneBorderInsets {
+  // clientTop/clientLeft round to integers and overshoot Chromium's DPR-snapped 1px border.
+  const style = paneContainer.ownerDocument.defaultView?.getComputedStyle(paneContainer)
+  const left = style ? Number.parseFloat(style.borderLeftWidth) : Number.NaN
+  const right = style ? Number.parseFloat(style.borderRightWidth) : Number.NaN
+  const top = style ? Number.parseFloat(style.borderTopWidth) : Number.NaN
+  return {
+    left: Number.isFinite(left) ? left : paneContainer.clientLeft,
+    right: Number.isFinite(right) ? right : paneContainer.clientLeft,
+    top: Number.isFinite(top) ? top : paneContainer.clientTop
+  }
+}
 
 export function usePaneTitleOverlayGeometry({
   containerRef,
@@ -50,13 +66,11 @@ export function usePaneTitleOverlayGeometry({
       if (paneRect.width <= 0 || paneRect.height <= 0) {
         continue
       }
-      // A card pane's header sits inside its border.
-      const { clientLeft: borderX, clientTop: borderY } = pane.container
-      nextRects[pane.id] = {
-        left: paneRect.left - containerRect.left + borderX,
-        top: paneRect.top - containerRect.top + borderY,
-        width: paneRect.width - 2 * borderX
-      }
+      nextRects[pane.id] = computePaneTitleOverlayRect(
+        paneRect,
+        containerRect,
+        readPaneBorderInsets(pane.container)
+      )
     }
     setPaneTitleOverlayRects((previous) =>
       arePaneTitleOverlayRectsEqual(previous, nextRects) ? previous : nextRects
@@ -90,7 +104,9 @@ export function usePaneTitleOverlayGeometry({
     for (const pane of manager.getPanes()) {
       resizeObserver.observe(pane.container)
     }
+    const stopWatchingDpr = watchDevicePixelRatio(scheduleSync)
     return () => {
+      stopWatchingDpr()
       resizeObserver.disconnect()
       if (frame !== null) {
         cancelAnimationFrame(frame)

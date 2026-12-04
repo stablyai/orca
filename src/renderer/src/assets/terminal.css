@@ -327,7 +327,7 @@
 
 [data-pane-title-surface='light'] {
   --orca-pane-title-fg: var(--terminal-pane-title-on-light-fg);
-  --orca-pane-title-active-fg: var(--terminal-pane-title-on-light-button-fg);
+  --orca-pane-title-active-fg: var(--terminal-pane-title-on-light-active-fg);
   --orca-pane-title-sub-label: var(--terminal-pane-title-on-light-placeholder);
   --orca-pane-title-input-fg: var(--terminal-pane-title-on-light-input-fg);
   --orca-pane-title-placeholder: var(--terminal-pane-title-on-light-placeholder);
@@ -356,35 +356,25 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  padding: 0 8px;
-  font-size: 12px;
+  padding: 0 8px 0 var(--pane-padding-x, 4px);
+  font-size: var(--text-2xs);
   font-weight: 500;
+  letter-spacing: 0.01em;
   font-family: var(--font-sans);
-  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.6));
-  background: var(--orca-pane-title-bg, #000);
-  border-bottom: 1px solid var(--orca-pane-title-separator, rgb(255 255 255 / 0.06));
+  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.36));
   pointer-events: auto;
   user-select: none;
   /* Narrow panes drop the sub-label and actions first, then the title (kept in its tooltip). */
   container-type: inline-size;
 }
 
-/* A card's header sits inside its border, so its top corners follow the card's radius: split headers,
-   and a single pane's title or rename header. */
-.pane-title-bar[data-split],
-.terminal-pane-root:not([data-pane-zoomed])
-  ~ .pane-title-overlay-layer
-  .pane-title-bar:not([data-chromeless]) {
-  border-radius: calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0;
-}
-
 .pane-title-bar[data-split] {
-  padding: 0 calc(var(--spacing) * 2.5) 0 calc(var(--spacing) * 3);
+  --orca-pane-title-button-fg: var(--orca-pane-title-fg);
 }
 
 .pane-title-bar[data-split] .pane-title-main {
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   overflow: hidden;
 }
 
@@ -422,6 +412,7 @@
   flex-shrink: 0;
   align-items: center;
   gap: 5px;
+  opacity: 0.78;
 }
 
 .pane-title-sub {
@@ -446,7 +437,8 @@
 }
 
 @container (max-width: 64px) {
-  .pane-title-bar[data-split] :is(.pane-title-labels, .pane-title-text, .pane-title-drag-handle) {
+  .pane-title-bar[data-split] .pane-title-lead + .pane-title-labels,
+  .pane-title-bar[data-split] .pane-title-drag-handle {
     display: none;
   }
 
@@ -545,8 +537,6 @@
 }
 
 .pane-title-bar[data-chromeless] {
-  background: transparent;
-  border-bottom: none;
   padding: 0 2px;
   pointer-events: none;
 }
@@ -656,6 +646,7 @@
 /* Remove title padding while editing; the input supplies edge-to-edge padding. */
 .pane-title-bar[data-editing] {
   padding: 0;
+  border-radius: calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0;
 }
 
 .pane-title-input {
@@ -664,16 +655,17 @@
   width: 100%;
   height: var(--orca-pane-title-height);
   box-sizing: border-box;
-  padding: 0 8px;
+  padding: 0 var(--pane-padding-x, 4px);
   margin: 0;
   border: 1px solid transparent;
   /* Follows a card header's rounded top corners. */
   border-radius: inherit;
   background: var(--orca-pane-title-input-bg, rgb(255 255 255 / 0.04));
   outline: none;
-  font-size: 12px;
+  font-size: var(--text-2xs);
   font-weight: 500;
-  line-height: 20px;
+  letter-spacing: 0.01em;
+  line-height: calc(var(--orca-pane-title-height) - 2px);
   font-family: var(--font-sans);
   color: var(--orca-pane-title-input-fg, rgb(255 255 255 / 0.7));
   caret-color: var(--orca-pane-title-input-fg, rgb(255 255 255 / 0.7));
@@ -701,15 +693,18 @@
   contain: paint;
 }
 
-/* Reserve the header row for titles, image chips, and every pane of an unzoomed split. */
+/* Reserve the header row plus vertical padding (at least 1px so subpixel header rounding never clips row 0). */
 :is(
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
   )
   .xterm-container {
-  margin-top: var(--orca-pane-title-height);
-  height: calc(100% - var(--orca-pane-title-height) - var(--pane-padding-y, 4px));
+  margin-top: calc(var(--orca-pane-title-height) + max(var(--pane-padding-y, 4px), 1px));
+  height: calc(
+    100% - var(--orca-pane-title-height) - max(var(--pane-padding-y, 4px), 1px) -
+      var(--pane-padding-y, 4px)
+  );
 }
 
 /* A pane-top banner takes real height: the terminal starts below it and refits. */
@@ -762,10 +757,13 @@
     .has-multiple-panes .pane:not([data-pane-zoomed])
   ):has(> .pane-top-banner)
   .xterm-container {
-  margin-top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px));
+  margin-top: calc(
+    var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px) +
+      max(var(--pane-padding-y, 4px), 1px)
+  );
   height: calc(
     100% - var(--orca-pane-title-height) - var(--orca-pane-top-banner-height, 0px) -
-      var(--pane-padding-y, 4px)
+      max(var(--pane-padding-y, 4px), 1px) - var(--pane-padding-y, 4px)
   );
 }
 

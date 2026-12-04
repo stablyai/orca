@@ -14,6 +14,7 @@ import {
 } from '../../sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { readAgentAttentionUnreadReason } from '@/attention/agent-attention-contract'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { terminalTabActivityToAgentDotState } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
 import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-state'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -35,7 +36,6 @@ export type PaneHeaderTabSources = {
 
 export type PaneHeaderTitleView = PaneHeaderTitleResult & {
   agentType: AgentType | null
-  shell: string | undefined
   /** Null while idle: the header shows a glyph only for live or settled agent states. */
   dotState: AgentDotState | null
   unread: boolean
@@ -47,10 +47,6 @@ const subscribeNothing = (): (() => void) => () => {}
 
 function samePaneHeaderTitle(a: PaneHeaderTitleResult, b: PaneHeaderTitleResult): boolean {
   return a.title === b.title && a.subLabel === b.subLabel && a.source === b.source
-}
-
-function headerDotState(state: AgentDotState): AgentDotState | null {
-  return state === 'idle' || state === 'unverifiable' ? null : state
 }
 
 export function usePaneHeaderTabSources(tabId: string, worktreeId: string): PaneHeaderTabSources {
@@ -154,8 +150,7 @@ export function usePaneHeaderTitle({
   return {
     ...resolved,
     agentType,
-    shell: tabSources.shell,
-    dotState: row ? headerDotState(agentRowDisplayDotState(row)) : null,
+    dotState: row ? terminalTabActivityToAgentDotState(agentRowDisplayDotState(row)) : null,
     unread
   }
 }
