@@ -196,7 +196,7 @@ export function useEditorPanelDiffContentLoader({
             }
             setDiffContents((prev) => ({
               ...prev,
-              [file.id]: { ...result, encodingKey }
+              [file.id]: { ...result, encodingKey, readWithOldPath: file.branchOldPath }
             }))
             // Why: an unstaged diff saves its modified side to the working-tree file, so that side is its baseline.
             if (
