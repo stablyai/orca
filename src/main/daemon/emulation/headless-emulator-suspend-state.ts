@@ -20,7 +20,6 @@ type SavedAttrDataCore = {
   fg?: number
   bg?: number
   extended?: ExtendedAttrCore
-  updateExtended?(): void
 }
 
 type BufferInternals = {
@@ -154,6 +153,7 @@ function applyAttrData(
     return
   }
   target.fg = saved.fg
+  // Keep saved.bg verbatim (do not call updateExtended): DECSC/DECRC tracks HAS_EXTENDED independently of extended._ext.
   target.bg = saved.bg
   if (target.extended) {
     if (typeof target.extended.clone === 'function') {
@@ -161,7 +161,6 @@ function applyAttrData(
     }
     target.extended._ext = saved.ext
   }
-  target.updateExtended?.()
 }
 
 function applySavedCursor(
@@ -222,7 +221,7 @@ export function readHeadlessExtraSuspendState(
     state.activeCursor = { x: active.x, y: active.y }
   }
   const cs = core?._charsetService
-  if (cs && (cs.charset || cs.glevel || cs._charsets?.some(Boolean))) {
+  if (cs && (cs.charset || cs.glevel || Boolean(cs._charsets?.length))) {
     state.charset = {
       glevel: typeof cs.glevel === 'number' ? cs.glevel : 0,
       charset: cloneCharset(cs.charset),

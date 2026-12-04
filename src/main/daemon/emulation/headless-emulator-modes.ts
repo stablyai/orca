@@ -4,6 +4,7 @@ import type { TerminalModes } from '../protocol/terminal-modes'
 
 type BufferCellLike = {
   getChars(): string
+  getWidth(): number
   isAttributeDefault(): boolean | number
   isProtected?(): number | boolean
 }
@@ -15,6 +16,7 @@ type BufferLineLike = {
 
 type SuspendGuardBuffer = {
   lines?: { length: number; get(index: number): BufferLineLike | undefined }
+  savedCurAttrData?: { isProtected?(): number | boolean }
 }
 
 type TerminalCoreForModes = {
@@ -112,7 +114,7 @@ function bufferHasClippedColumns(
     }
     for (let x = cols; x < line.length; x += 1) {
       const cell = line.getCell(x, scratchCell)
-      if (cell && (cell.getChars() !== '' || !cell.isAttributeDefault())) {
+      if (cell && (cell.getChars() !== '' || cell.getWidth() === 0 || !cell.isAttributeDefault())) {
         return true
       }
     }
@@ -172,6 +174,8 @@ export function canSuspendHeadlessTerminal(
   }
   if (
     inputHandler?._curAttrData?.isProtected?.() ||
+    core.buffers?.normal?.savedCurAttrData?.isProtected?.() ||
+    core.buffers?.alt?.savedCurAttrData?.isProtected?.() ||
     Boolean(
       inputHandler?._curAttrData?.extended?.urlId || inputHandler?._curAttrData?.extended?._urlId
     )
