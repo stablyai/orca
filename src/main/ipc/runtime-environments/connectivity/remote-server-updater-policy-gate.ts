@@ -144,6 +144,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
 
   const hostReadinessTarget = {
     hostPlatform: hostStatus.hostPlatform,
+    hostArch: hostStatus.remoteUpdateSupport?.hostArch,
     installMode: hostStatus.remoteUpdateSupport?.installMode,
     releaseArtifact: hostStatus.remoteUpdateSupport?.releaseArtifact,
     desktopWindowStatus: hostStatus.desktopWindowStatus

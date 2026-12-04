@@ -68,19 +68,26 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
 
     const targetTag = options?.targetTag?.trim() || undefined
     const checkVariant = this.getUpdateCheckVariant(options)
-    if (checkVariant === 'prerelease') {
-      this.clearPrereleaseFallbackContext()
-      if (team?.updateChannel === undefined) {
-        this.enableIncludePrerelease()
-      }
-    } else if (checkVariant === 'perf') {
-      this.clearPrereleaseFallbackContext()
-      // Perf checks need prerelease manifests without changing future default/background channels.
-      this.enablePrereleaseManifestChecks()
-    }
-
     const checkAlreadyInFlight =
       this.backgroundCheckLaunchPending || this.currentStatus.state === 'checking'
+    const hasPinnedTarget =
+      this.activeCheckHasPinnedTarget ||
+      this.pendingUserInitiatedCheckAfterInFlight?.options.targetTag !== undefined
+    const shouldIgnoreUnpinnedDuringPin =
+      checkAlreadyInFlight && targetTag === undefined && hasPinnedTarget
+    if (!shouldIgnoreUnpinnedDuringPin) {
+      if (checkVariant === 'prerelease') {
+        this.clearPrereleaseFallbackContext()
+        if (team?.updateChannel === undefined) {
+          this.enableIncludePrerelease()
+        }
+      } else if (checkVariant === 'perf') {
+        this.clearPrereleaseFallbackContext()
+        // Perf checks need prerelease manifests without changing future default/background channels.
+        this.enablePrereleaseManifestChecks()
+      }
+    }
+
     this.userInitiatedCheck = true
     // Manual checks are campaign-independent; clear the marker so dismiss cannot consume a nudge.
     this.activeUpdateNudgeId = null
@@ -89,19 +96,13 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     if (checkAlreadyInFlight) {
       this.backgroundCheckPromotedToUserInitiated = true
       this.rearmActiveUpdateCheckStallTimer()
-      const hasExplicitCheckOptions =
-        checkVariant !== 'default' ||
-        options?.ignoreUpdateDelay !== undefined ||
-        targetTag !== undefined
-      const hasQueuedPinnedTarget =
-        this.pendingUserInitiatedCheckAfterInFlight?.options.targetTag !== undefined
-      const shouldQueueBareRemoteCheck =
-        remoteCheck && !this.activeCheckIsRemote && !this.pendingUserInitiatedCheckAfterInFlight
       if (
-        (hasExplicitCheckOptions && (targetTag !== undefined || !hasQueuedPinnedTarget)) ||
-        shouldQueueBareRemoteCheck
+        !shouldIgnoreUnpinnedDuringPin &&
+        (checkVariant !== 'default' ||
+          options?.ignoreUpdateDelay !== undefined ||
+          targetTag !== undefined)
       ) {
-        // Queue explicit channel, delay-bypass, pinned targetTag, or a remote check behind a local in-flight check.
+        // Queue explicit channel, delay-bypass, or pinned targetTag requests after the active check settles.
         this.pendingUserInitiatedCheckAfterInFlight = {
           options: {
             ...this.getOptionsForUpdateCheckVariant(checkVariant),
@@ -119,7 +120,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     // Set only for a fresh launch so an unconsumed bypass cannot leak into a later background check.
     this.ignoreUpdateDelayOnce = Boolean(options?.ignoreUpdateDelay)
     const attemptId = this.beginUpdateCheckAttempt()
-    this.activeCheckIsRemote = remoteCheck
+    this.activeCheckHasPinnedTarget = targetTag !== undefined
     const autoUpdater = this.getAutoUpdater()
     const launch = (): Promise<unknown> | undefined => {
       if (

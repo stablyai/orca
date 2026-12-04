@@ -176,6 +176,7 @@ export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
 
 export type RemoteServerReadinessTarget = {
   hostPlatform?: NodeJS.Platform
+  hostArch?: NodeJS.Architecture
   installMode?: RemoteServerUpdateInstallMode
   releaseArtifact?: RemoteServerUpdateReleaseArtifact
   desktopWindowStatus?: RuntimeDesktopWindowStatus
@@ -201,11 +202,15 @@ export async function probeRemoteServerTagReadiness(
 ): Promise<PlatformManifestStatus> {
   const assetNames = isLinuxHeadlessServerTarget(target)
     ? [ORCA_SERVER_SHA256SUMS_ASSET]
-    : target.hostPlatform === 'win32'
-      ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
-      : target.hostPlatform
-        ? getUpdateManifestNamesForPlatform(target.hostPlatform)
-        : []
+    : target.hostPlatform === 'linux' && target.hostArch
+      ? [target.hostArch === 'x64' ? 'latest-linux.yml' : `latest-linux-${target.hostArch}.yml`]
+      : target.hostPlatform === 'win32'
+        ? target.hostArch
+          ? [target.hostArch === 'arm64' ? `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml` : 'latest.yml']
+          : ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+        : target.hostPlatform
+          ? getUpdateManifestNamesForPlatform(target.hostPlatform, target.hostArch)
+          : []
   if (assetNames.length === 0) {
     return { readiness: 'ready', daemonProtocolVersion: null }
   }

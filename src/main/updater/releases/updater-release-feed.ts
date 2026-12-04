@@ -240,8 +240,9 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       return 'not-available'
     }
     if (!latest.tag) {
-      const reason = latest.notReady ? 'release-not-ready' : 'manifest-unavailable'
-      const msg = latest.notReady
+      const remoteNotReady = !includePublishingWindowFallback && latest.notReady
+      const reason = remoteNotReady ? 'release-not-ready' : 'manifest-unavailable'
+      const msg = remoteNotReady
         ? 'Latest release artifacts are not ready'
         : 'Unable to resolve a ready stable release on GitHub'
       throw new ReleaseFeedPreflightError(reason, 'default', msg, !includePublishingWindowFallback)

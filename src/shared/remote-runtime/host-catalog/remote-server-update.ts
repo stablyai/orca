@@ -26,6 +26,8 @@ export type RemoteServerUpdateSupport = {
     | 'updates-disabled-by-policy'
   /** Optional for older hosts; Electron reports 'electron' and standalone orcad reports 'orcad-server'. */
   releaseArtifact?: RemoteServerUpdateReleaseArtifact
+  /** Optional for older hosts; lets remote readiness probes match the host's exact architecture manifest. */
+  hostArch?: NodeJS.Architecture
 }
 
 export type RemoteServerUpdateInstallOptions = {

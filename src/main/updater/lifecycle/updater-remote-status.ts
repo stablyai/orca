@@ -19,21 +19,16 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   }
 
   protected getRemoteServerUpdateSupport(): RemoteServerUpdateSupport {
+    const base = {
+      installMode: this.updateInstallMode,
+      releaseArtifact: 'electron' as const,
+      hostArch: process.arch
+    }
     if (!app.isPackaged) {
-      return {
-        installMode: this.updateInstallMode,
-        automatic: false,
-        reason: 'unpackaged-build',
-        releaseArtifact: 'electron'
-      }
+      return { ...base, automatic: false, reason: 'unpackaged-build' }
     }
     if (!this.autoUpdaterInitialized) {
-      return {
-        installMode: this.updateInstallMode,
-        automatic: false,
-        reason: 'updater-unavailable',
-        releaseArtifact: 'electron'
-      }
+      return { ...base, automatic: false, reason: 'updater-unavailable' }
     }
     const linuxPackageType = getLinuxPackageType()
     if (
@@ -42,19 +37,9 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       linuxPackageType === 'rpm' ||
       linuxPackageType === 'unusable'
     ) {
-      return {
-        installMode: this.updateInstallMode,
-        automatic: false,
-        reason: 'manual-service-update-required',
-        releaseArtifact: 'electron'
-      }
+      return { ...base, automatic: false, reason: 'manual-service-update-required' }
     }
-    return {
-      installMode: this.updateInstallMode,
-      automatic: true,
-      reason: 'available',
-      releaseArtifact: 'electron'
-    }
+    return { ...base, automatic: true, reason: 'available' }
   }
 
   protected getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {

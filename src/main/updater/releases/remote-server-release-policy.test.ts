@@ -495,7 +495,8 @@ describe('resolveRemoteServerReleaseTarget', () => {
     })
 
     it('probes Electron Linux manifests for supervised Linux Electron hosts even when server checksums are missing', async () => {
-      const probedUrls = serveFeedAndAssets(['v2.1.0', 'v2.0.0'], {
+      const probedUrls = serveFeedAndAssets(['v2.2.0', 'v2.1.0', 'v2.0.0'], {
+        'v2.2.0': ['latest-linux-arm64.yml'],
         'v2.1.0': ['latest-linux.yml'],
         'v2.0.0': [ORCA_SERVER_SHA256SUMS_ASSET, 'latest-linux.yml']
       })
@@ -518,7 +519,8 @@ describe('resolveRemoteServerReleaseTarget', () => {
               installMode: 'supervised-headless-serve',
               automatic: true,
               reason: 'available',
-              releaseArtifact: 'electron'
+              releaseArtifact: 'electron',
+              hostArch: 'x64'
             }
           })
       })
@@ -528,10 +530,10 @@ describe('resolveRemoteServerReleaseTarget', () => {
         params: { targetTag: 'v2.1.0' },
         validatedRuntimeId: 'rt_1'
       })
-      expect(probedUrls).toContain(`${RELEASES}/download/v2.1.0/latest-linux.yml`)
-      expect(probedUrls).not.toContain(
-        `${RELEASES}/download/v2.1.0/${ORCA_SERVER_SHA256SUMS_ASSET}`
-      )
+      expect(probedUrls).toEqual([
+        `${RELEASES}/download/v2.2.0/latest-linux.yml`,
+        `${RELEASES}/download/v2.1.0/latest-linux.yml`
+      ])
     })
 
     it('reports releaseNotReady on /releases/latest fallback when Atom fails and newer asset returns 404', async () => {
@@ -592,21 +594,24 @@ describe('resolveRemoteServerReleaseTarget', () => {
     function createRemoteUpdaterHarness() {
       const setFeedURL = vi.fn()
       const checkForUpdates = vi.fn(async () => undefined)
+      const autoUpdater = {
+        setFeedURL,
+        checkForUpdates,
+        allowDowngrade: false,
+        disableDifferentialDownload: false,
+        allowPrerelease: false
+      }
       class TestRemoteUpdater extends UpdaterSetup {
+        channelOverride: 'rc' | null = null
         constructor() {
           super()
           this.autoUpdaterInitialized = true
           this.updateInstallMode = 'interactive'
+          this.getReleaseChannelOverride = () => this.channelOverride
         }
         protected override getAutoUpdater() {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests feed pinning before electron-updater runs.
-          return {
-            setFeedURL,
-            checkForUpdates,
-            allowDowngrade: false,
-            disableDifferentialDownload: false,
-            allowPrerelease: false
-          } as unknown as ReturnType<UpdaterSetup['getAutoUpdater']>
+          return autoUpdater as unknown as ReturnType<UpdaterSetup['getAutoUpdater']>
         }
         protected override scheduleAutomaticUpdateCheck(): void {}
         override getRemoteServerUpdateSupport() {
@@ -627,7 +632,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
           this.sendStatus({ state: 'available', version, changelog: null })
         }
       }
-      return { updater: new TestRemoteUpdater(), setFeedURL, checkForUpdates }
+      return { updater: new TestRemoteUpdater(), autoUpdater, setFeedURL, checkForUpdates }
     }
 
     it('reports releaseNotReady on direct remote updater.check without targetTag when newer assets are missing', async () => {
@@ -649,23 +654,28 @@ describe('resolveRemoteServerReleaseTarget', () => {
     })
 
     it('preserves a queued or in-flight policy-pinned targetTag when an unpinned remote check arrives', async () => {
-      const manifestAssets = (tag: string) => [
+      const tags = ['v2.2.0', 'v2.1.0', 'v2.0.0']
+      const manifests = [
         'latest-mac.yml',
         'latest.yml',
         'latest-linux.yml',
-        'latest-linux-arm64.yml',
-        `Orca-${tag}.zip`
+        'latest-linux-arm64.yml'
       ]
-      serveFeedAndAssets(['v2.2.0', 'v2.1.0', 'v2.0.0'], {
-        'v2.2.0': manifestAssets('v2.2.0'),
-        'v2.1.0': manifestAssets('v2.1.0'),
-        'v2.0.0': manifestAssets('v2.0.0')
-      })
-      const { updater, setFeedURL } = createRemoteUpdaterHarness()
+      serveFeedAndAssets(
+        tags,
+        Object.fromEntries(tags.map((t) => [t, [...manifests, `Orca-${t}.zip`]]))
+      )
+      const { updater, autoUpdater, setFeedURL } = createRemoteUpdaterHarness()
+      // A bare remote check behind an in-flight local check must not suppress the local result.
+      updater.startInFlightLocalCheck()
+      updater.checkForRemoteServerUpdate('rt_1', {})
+      updater.finishInFlightCheck()
+      expect(updater.getUpdateStatus()).toEqual({ state: 'not-available' })
+
       updater.startInFlightLocalCheck()
       updater.checkForRemoteServerUpdate('rt_1', { targetTag: 'v2.1.0' })
-      // Unpinned direct check arriving while v2.1.0 is queued must not overwrite targetTag.
-      updater.checkForRemoteServerUpdate('rt_1', {})
+      // Unpinned checks arriving while v2.1.0 is queued must not overwrite targetTag or toggle prerelease.
+      updater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
       updater.finishInFlightCheck()
 
       await vi.waitFor(() => {
@@ -677,11 +687,15 @@ describe('resolveRemoteServerReleaseTarget', () => {
           url: `${RELEASES}/download/v2.1.0`
         })
       )
+      expect(autoUpdater.allowPrerelease).toBe(false)
 
-      // Unpinned direct check arriving while the pinned v2.1.0 check is in flight must not swallow its result.
+      // Unpinned checks (explicit prerelease or bare check on an RC-channel host) during an in-flight pin must not swallow it.
+      updater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
+      updater.channelOverride = 'rc'
       updater.checkForRemoteServerUpdate('rt_1', {})
       updater.finishPinnedAvailable('2.1.0')
       expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '2.1.0' })
+      expect(autoUpdater.allowPrerelease).toBe(false)
       expect(setFeedURL).toHaveBeenCalledTimes(1)
     })
   })

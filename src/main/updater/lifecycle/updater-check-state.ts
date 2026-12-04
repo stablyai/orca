@@ -80,7 +80,7 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
 
   protected finishActiveUpdateCheckAttempt(): void {
     this.activeUpdateCheckAttemptId = null
-    this.activeCheckIsRemote = false
+    this.activeCheckHasPinnedTarget = false
     this.activeUpdateCheckLaunchAttemptId = null
     this.activeUpdateCheckEventAttemptId = null
     this.clearUpdateCheckTimers()
