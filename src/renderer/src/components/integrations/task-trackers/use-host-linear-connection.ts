@@ -47,8 +47,8 @@ type HostRequestOrder = {
   visit: MutableRefObject<number>
   /** Aborted on leaving the host, so a read not yet sent to it never is. */
   left: MutableRefObject<AbortController>
-  /** Reads of this visit still out, and whether contact returned while one was. */
-  pending: MutableRefObject<{ count: number; contactReturned: boolean }>
+  /** Reads of this visit still out. */
+  pending: MutableRefObject<{ count: number }>
 }
 
 // Same fence as the host-setting hook's `generation`: only the latest-issued read is shown, and
@@ -68,12 +68,6 @@ function readHostStatus(
       return
     }
     pending.count -= 1
-    if (read.state === 'error' && pending.contactReturned && pending.count === 0) {
-      // This read went out before contact returned, so its failure says nothing about the host now.
-      pending.contactReturned = false
-      void readHostStatus(target, hostKey, order, show)
-      return
-    }
     if (issued === order.issued.current) {
       show({ hostKey, read })
     }
@@ -140,13 +134,13 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
   const issued = useRef(0)
   const visit = useRef(0)
   const left = useRef(new AbortController())
-  const pending = useRef({ count: 0, contactReturned: false })
+  const pending = useRef({ count: 0 })
   const order = { issued, visit, left, pending }
 
   useLayoutEffect(() => {
     const leaving = new AbortController()
     left.current = leaving
-    pending.current = { count: 0, contactReturned: false }
+    pending.current = { count: 0 }
     // Leaving the host (or the page) drops every answer still on its way: no update, no re-read.
     return () => {
       visit.current += 1
@@ -159,7 +153,6 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     }
     // The first ready snapshot of a host just opened is not a return: its opening read is still out.
     if (pending.current.count > 0) {
-      pending.current.contactReturned = true
       return
     }
     void readHostStatus(
@@ -203,13 +196,11 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     }
     return { pin: environmentId ? linearHostWritePin(environmentId) : undefined }
   }
-  // The one read after a change the host made, unless the card has left that host since. The
-  // change's own answer is not held back for it.
-  const refreshAfterChange = (startedVisit: number): void => {
-    if (visit.current === startedVisit) {
-      void readHostStatus(target, hostKey, order, setRead)
-    }
-  }
+  // The one read after a change the host made, unless the card has left that host since.
+  const refreshAfterChange = (startedVisit: number): Promise<void> =>
+    visit.current === startedVisit
+      ? readHostStatus(target, hostKey, order, setRead)
+      : Promise.resolve()
   return {
     hostKey,
     hostLabel,
@@ -248,7 +239,7 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
       try {
         const result = await linearConnectForTarget(target, apiKey, admission.pin)
         if (result.ok) {
-          refreshAfterChange(startedVisit)
+          void refreshAfterChange(startedVisit)
         }
         return result
       } catch (error) {
@@ -271,7 +262,7 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
           looksLikeAuthError(result.error) ||
           isIntegrationCredentialDecryptionError(result.error)
         ) {
-          refreshAfterChange(startedVisit)
+          void refreshAfterChange(startedVisit)
         }
         return result
       } catch (error) {
@@ -285,7 +276,8 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
       }
       const startedVisit = visit.current
       await linearDisconnectForTarget(target, workspaceId, admission.pin)
-      refreshAfterChange(startedVisit)
+      // The row stays busy until the host's answer is shown, so it cannot be removed twice.
+      await refreshAfterChange(startedVisit)
     }
   }
 }
