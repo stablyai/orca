@@ -27,6 +27,7 @@ import { useBotTranscriptFollow } from './use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../native-chat/native-chat-markdown-mentions'
 import { botGroupRoomOrder } from '../../../../shared/bots/bot-group-room-order'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { nativeChatTranscriptOuterClass } from '../native-chat/appearance/native-chat-appearance-style'
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
 import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
@@ -296,66 +297,65 @@ export function BotGroupChat({
               tabId={tabId}
               isVisible={isVisible}
             >
-              <NativeChatTranscriptColumn
-                ref={follow.contentRef}
-                className="space-y-6 overflow-x-clip py-6"
-              >
-                {data?.hasEarlier ? (
-                  <Button variant="ghost" size="sm" onClick={loadEarlier}>
-                    {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
-                  </Button>
-                ) : null}
-                {!data ? (
-                  <p className="text-sm text-chat-foreground-faint">
-                    {t('bots.groups.loadingGroup', 'Loading group…')}
-                  </p>
-                ) : messages.length === 0 ? (
-                  <div className="py-12 text-center">
-                    <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
-                    <p className="mt-2 text-sm text-chat-foreground-faint">
-                      {t(
-                        'bots.groups.startAConversationWithThisGroupMentionBots',
-                        'Start a conversation with this group. Mention bots with @Name or @everyone.'
-                      )}
+              <div className={nativeChatTranscriptOuterClass(false)}>
+                <NativeChatTranscriptColumn ref={follow.contentRef}>
+                  {data?.hasEarlier ? (
+                    <Button variant="ghost" size="sm" onClick={loadEarlier}>
+                      {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
+                    </Button>
+                  ) : null}
+                  {!data ? (
+                    <p className="text-sm text-chat-foreground-faint">
+                      {t('bots.groups.loadingGroup', 'Loading group…')}
                     </p>
-                  </div>
-                ) : (
-                  messages.map((message) => (
-                    <div key={message.id} className="space-y-5">
-                      {ownerRows.has(message.id) ? (
-                        <MessageRow
-                          message={ownerRows.get(message.id)!}
-                          expandSignal={false}
-                          structuredAttachments
-                          runtimeContext={roomContext?.runtimeContext ?? null}
-                          onScrollMessageToTop={follow.scrollMessageToTop}
-                        />
-                      ) : (
-                        <BotGroupPeerRequestLine message={message} />
-                      )}
-                      {message.turns.map((turn) => (
-                        <BotGroupTurn
-                          key={turn.operationId}
-                          hostId={data.group.hostId}
-                          turn={turn}
-                          tabId={tabId}
-                          isVisible={isVisible}
-                          files={fileContexts.get(turn.botId) ?? null}
-                          roomLinks={roomLinks}
-                          roomRows={rows}
-                          session={sessions.get(turn.sessionId)}
-                          onStop={stop}
-                          onReply={reply}
-                          scrollMessageToTop={follow.scrollMessageToTop}
-                        />
-                      ))}
-                      {message.remoteAsks?.map((ask) => (
-                        <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
-                      ))}
+                  ) : messages.length === 0 ? (
+                    <div className="py-12 text-center">
+                      <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
+                      <p className="mt-2 text-sm text-chat-foreground-faint">
+                        {t(
+                          'bots.groups.startAConversationWithThisGroupMentionBots',
+                          'Start a conversation with this group. Mention bots with @Name or @everyone.'
+                        )}
+                      </p>
                     </div>
-                  ))
-                )}
-              </NativeChatTranscriptColumn>
+                  ) : (
+                    messages.map((message) => (
+                      <div key={message.id} className="space-y-5">
+                        {ownerRows.has(message.id) ? (
+                          <MessageRow
+                            message={ownerRows.get(message.id)!}
+                            expandSignal={false}
+                            structuredAttachments
+                            runtimeContext={roomContext?.runtimeContext ?? null}
+                            onScrollMessageToTop={follow.scrollMessageToTop}
+                          />
+                        ) : (
+                          <BotGroupPeerRequestLine message={message} />
+                        )}
+                        {message.turns.map((turn) => (
+                          <BotGroupTurn
+                            key={turn.operationId}
+                            hostId={data.group.hostId}
+                            turn={turn}
+                            tabId={tabId}
+                            isVisible={isVisible}
+                            files={fileContexts.get(turn.botId) ?? null}
+                            roomLinks={roomLinks}
+                            roomRows={rows}
+                            session={sessions.get(turn.sessionId)}
+                            onStop={stop}
+                            onReply={reply}
+                            scrollMessageToTop={follow.scrollMessageToTop}
+                          />
+                        ))}
+                        {message.remoteAsks?.map((ask) => (
+                          <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
+                        ))}
+                      </div>
+                    ))
+                  )}
+                </NativeChatTranscriptColumn>
+              </div>
             </BotGroupTranscriptOwner>
           </NativeChatTranscriptViewport>
         </NativeChatMentionNamesContext.Provider>
