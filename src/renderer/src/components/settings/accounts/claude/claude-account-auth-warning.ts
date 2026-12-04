@@ -29,8 +29,9 @@ function getClaudeSystemDefaultWarningActiveAccountId(args: {
   }
 
   const wslSelection = args.accounts.activeAccountIdsByRuntime?.wsl ?? {}
-  if (Object.hasOwn(wslSelection, WSL_DEFAULT_DISTRO_KEY)) {
-    return wslSelection[WSL_DEFAULT_DISTRO_KEY] ?? null
+  const defaultLaneAccountId = wslSelection[WSL_DEFAULT_DISTRO_KEY]
+  if (defaultLaneAccountId) {
+    return defaultLaneAccountId
   }
 
   const defaultDistro = args.defaultWslDistro?.trim() || null

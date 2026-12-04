@@ -213,6 +213,24 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
     ).toBeNull()
   })
 
+  it('falls back to the resolved default distro when the explicit WSL default lane is empty', () => {
+    expect(
+      getClaudeSystemDefaultSignInWarning({
+        limits: claudeLimits({ usageMetadata: { failureKind: 'missing-credentials' } }),
+        target: { runtime: 'wsl', wslDistro: 'Debian' },
+        runtime: { runtime: 'wsl', wslDistro: null },
+        defaultWslDistro: 'Debian',
+        accounts: {
+          activeAccountId: null,
+          activeAccountIdsByRuntime: {
+            host: null,
+            wsl: { __default__: null, Debian: 'debian-account' }
+          }
+        }
+      })
+    ).toBeNull()
+  })
+
   it('matches an explicit runtime to the same explicit WSL poll', () => {
     expect(
       getClaudeSystemDefaultSignInWarning({
