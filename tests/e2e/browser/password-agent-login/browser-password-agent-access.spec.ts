@@ -170,7 +170,8 @@ test('agent access per saved login: allow-listed bots, ask, never, and the seale
     )
     expect(auditFiles).toHaveLength(1)
     const raw = readFileSync(auditFiles[0]).toString('latin1')
-    expect(raw.split('\n').filter(Boolean)).toHaveLength(5)
+    // Five calls, and the two that went ahead wrote a started line before the fill.
+    expect(raw.split('\n').filter(Boolean)).toHaveLength(7)
     const usernameHits = raw.split(USERNAME).length - 1
     console.log(
       `[agent-access-e2e] audit bytes=${raw.length} secretHits=${countSecrets(raw)} usernameHits=${usernameHits} plainJson=${raw.includes('"approval"')}`
