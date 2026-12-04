@@ -28,7 +28,6 @@ export type RuntimeStore = {
   setProjectGroupParents?: Store['setProjectGroupParents']
   deleteProjectGroup?: Store['deleteProjectGroup']
   moveProjectToGroup?: Store['moveProjectToGroup']
-  getProjectGroup?: Store['getProjectGroup']
   getFolderWorkspace?: Store['getFolderWorkspace']
   getFolderWorkspaces?: Store['getFolderWorkspaces']
   createFolderWorkspace?: Store['createFolderWorkspace']

@@ -64,16 +64,6 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
 
   protected readonly relaySessions = new RelaySessionGenerations()
 
-  protected override clearAllTranscriptPolls(): void {
-    this.claudeOwedNotificationExpiry.clearAll()
-    super.clearAllTranscriptPolls()
-  }
-
-  protected override clearTranscriptPoll(paneKey: string): void {
-    this.claudeOwedNotificationExpiry.cancel(paneKey)
-    super.clearTranscriptPoll(paneKey)
-  }
-
   // Every row mutation passes here, including cancellation and pane moves.
   protected override commitStatusRowMutation(
     before: EnrichedAgentHookEventPayload | null | undefined,
