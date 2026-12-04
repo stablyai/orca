@@ -6,21 +6,13 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
-import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
 type AccountUsageReader = NonNullable<
   NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>['accountUsage']
 >
-
-/** Billing that bypasses the account's subscription windows, so its reading says nothing. */
-const CLAUDE_NON_SUBSCRIPTION_ENV = [
-  ...CLAUDE_AUTH_ENV_VARS,
-  'ANTHROPIC_BASE_URL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX'
-]
 
 /** Orca's managed account behind a reading; a different login in the same home changes it. Null
  *  for System Default, where nothing on main names the login a reading saw. */

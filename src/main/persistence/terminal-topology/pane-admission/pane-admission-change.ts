@@ -2,12 +2,22 @@
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  loadWorkspaceLayoutWithoutReport,
+  workspaceKeys
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { patchStoredSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import {
+  patchStoredSession,
+  type TouchedSessionRecords
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { loadPaneCommandLayout, type PaneCommandIds } from './pane-admission-slice-load'
 import { rewriteSliceRecords } from './pane-admission-slice-records'
+import { isReplayingFullSlicedOracle, noteSliceUsedForOracle } from './sliced-command-load-oracle'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -16,7 +26,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function patchSlicedSession(
   stored: WorkspaceSessionState,
   before: WorkspaceSessionState,
-  after: WorkspaceSessionState
+  after: WorkspaceSessionState,
+  touched?: TouchedSessionRecords
 ): WorkspaceSessionState {
   const sides: [Record<string, unknown>, Record<string, unknown>] = [{ ...before }, { ...after }]
   const emptied: string[] = []
@@ -35,20 +46,24 @@ export function patchSlicedSession(
   const workspaces = [
     ...new Set([...Object.keys(from.tabsByWorktree ?? {}), ...Object.keys(to.tabsByWorktree ?? {})])
   ]
-  const patched = patchStoredSession(stored, from, to, undefined, workspaces)
+  const patched = patchStoredSession(stored, from, to, touched, workspaces)
   // The whole save drops an emptied map only once no workspace holds an entry.
   const fields: Record<string, unknown> = patched
   const dropped = emptied.filter((field) => {
     const map = fields[field]
     return isRecord(map) && Object.keys(map).length === 0
   })
+  const sliceKeys = [...new Set([...workspaceKeys(from), ...workspaceKeys(to)])]
   if (dropped.length === 0) {
+    noteSlicedSessionPatch(stored, patched, sliceKeys)
     return patched
   }
   const trimmed: Record<string, unknown> = { ...patched }
   dropped.forEach((field) => delete trimmed[field])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the patched session minus empty maps.
-  return trimmed as unknown as WorkspaceSessionState
+  const result = trimmed as unknown as WorkspaceSessionState
+  noteSlicedSessionPatch(stored, result, sliceKeys)
+  return result
 }
 
 /**
@@ -62,14 +77,27 @@ export function loadPaneChange(
   ids: PaneCommandIds
 ): {
   loaded: LoadedWorkspaceLayout
+  sliced: boolean
   write?: (after: WorkspaceSessionState) => WorkspaceSessionState | null
 } {
-  const { loaded, slice } = loadPaneCommandLayout(hostId, session, ids)
+  const { loaded, slice } =
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isReplayingFullSlicedOracle()
+      ? {
+          loaded: loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext()),
+          slice: undefined
+        }
+      : loadPaneCommandLayout(hostId, session, ids)
+  if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice !== undefined) {
+    noteSliceUsedForOracle()
+  }
+  const sliced = slice !== undefined
   if (!slice && !ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { loaded }
+    return { loaded, sliced }
   }
   return {
     loaded,
+    sliced,
     write: (after) => {
       const before = saveWorkspaceLayout(loaded)
       const patched = !slice

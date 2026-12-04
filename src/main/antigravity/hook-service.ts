@@ -42,8 +42,6 @@ import {
 import { refreshAntigravityHookEntries } from './hook-entry-refresh'
 import { installAntigravityHooksRemote } from './remote-hook-install'
 
-export { getConfigPath as getAntigravityHookConfigPath }
-
 function getConfigPath(): string {
   return join(homedir(), '.gemini', 'config', 'hooks.json')
 }
@@ -79,17 +77,12 @@ function getManagedCommand(scriptPath: string, event: AntigravityEvent): string 
 
 const MAX_INSTALL_CAS_ATTEMPTS = 3
 
-function antigravityErrorStatus(
-  configPath: string,
-  detail: string,
-  failureKind?: AgentHookInstallStatus['failureKind']
-): AgentHookInstallStatus {
+function antigravityErrorStatus(configPath: string, detail: string): AgentHookInstallStatus {
   return {
     agent: 'antigravity',
     state: 'error',
     configPath,
     managedHooksPresent: false,
-    ...(failureKind ? { failureKind } : {}),
     detail
   }
 }
@@ -250,11 +243,7 @@ export class AntigravityHookService {
       }
       const snapshot = readHooksJsonWithRaw(configPath)
       if (!snapshot.config) {
-        return antigravityErrorStatus(
-          configPath,
-          'Could not parse Antigravity hooks.json',
-          snapshot.failureKind
-        )
+        return antigravityErrorStatus(configPath, 'Could not parse Antigravity hooks.json')
       }
       if (!scriptsWritten) {
         this.writeLocalManagedScripts(scriptPath, runtimePath)
@@ -278,7 +267,7 @@ export class AntigravityHookService {
           throw error
         }
         if (attempt + 1 >= MAX_INSTALL_CAS_ATTEMPTS) {
-          return antigravityErrorStatus(configPath, error.message, 'race')
+          return antigravityErrorStatus(configPath, error.message)
         }
       }
     }
@@ -295,11 +284,7 @@ export class AntigravityHookService {
       for (let attempt = 0; attempt < MAX_INSTALL_CAS_ATTEMPTS; attempt++) {
         const snapshot = readHooksJsonWithRaw(configPath)
         if (!snapshot.config) {
-          return antigravityErrorStatus(
-            configPath,
-            'Could not parse Antigravity hooks.json',
-            snapshot.failureKind
-          )
+          return antigravityErrorStatus(configPath, 'Could not parse Antigravity hooks.json')
         }
         if (snapshot.raw === null || !removeInstalledConfig(snapshot.config, snapshot.raw)) {
           return this.getStatus()
@@ -312,7 +297,7 @@ export class AntigravityHookService {
             if (attempt + 1 < MAX_INSTALL_CAS_ATTEMPTS) {
               continue
             }
-            return antigravityErrorStatus(configPath, error.message, 'race')
+            return antigravityErrorStatus(configPath, error.message)
           }
           throw error
         }

@@ -1,5 +1,12 @@
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
+import type { AccountOrderAdvance } from '../agent-accounts/next-account-in-order'
+import {
+  ProviderAccountOrderSchema,
+  ProviderAccountOrderUpdateSchema
+} from './provider-account-order-schema'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
@@ -11,6 +18,40 @@ import {
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'
 
+export const AutomaticAccountSwitchingSchema = lazyZodSchema(() =>
+  z.strictObject({ acceptedAt: z.number().int().positive() }).nullable()
+)
+export type AutomaticAccountSwitching = z.output<typeof AutomaticAccountSwitchingSchema>
+export type AutomaticAccountSwitchProvider = OrderedAccountProvider | 'antigravity'
+export type AutomaticAccountSwitchHistory = Partial<
+  Record<
+    AutomaticAccountSwitchProvider,
+    { through: number; advances: (AccountOrderAdvance & { exhaustedAt: number })[] }
+  >
+>
+export type AutomaticAccountSwitchSettings = {
+  experimentalAccountSwitching?: boolean
+  automaticAccountSwitching?: AutomaticAccountSwitching
+  automaticAccountSwitchHistory?: AutomaticAccountSwitchHistory
+}
+export const automaticAccountSwitchHistoryWrites = new WeakSet<object>()
+export function automaticAccountSwitchAcceptedAt(settings?: AutomaticAccountSwitching) {
+  const timestamp = settings?.acceptedAt
+  return timestamp && Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : undefined
+}
+export function automaticAccountSwitchAfter(
+  settings: AutomaticAccountSwitchSettings,
+  provider: AutomaticAccountSwitchProvider
+): number {
+  if (settings.experimentalAccountSwitching !== true) {
+    return Infinity
+  }
+  const acceptedAt = automaticAccountSwitchAcceptedAt(settings.automaticAccountSwitching)
+  return acceptedAt === undefined
+    ? Infinity
+    : Math.max(acceptedAt - 1, settings.automaticAccountSwitchHistory?.[provider]?.through ?? 0)
+}
+
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */
 const HostOwnedSettingsSchema = z.object({
   branchPrefix: z.enum(['git-username', 'custom', 'none']),
@@ -19,9 +60,13 @@ const HostOwnedSettingsSchema = z.object({
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
+  experimentalAccountSwitching: z.boolean(),
+  providerAccountOrder: ProviderAccountOrderSchema,
+  automaticAccountSwitching: AutomaticAccountSwitchingSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
+  nativeChatAutoName: z.boolean(),
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatInheritShellEnvironment: z.boolean(),
@@ -40,7 +85,7 @@ const HostOwnedSettingsSchema = z.object({
   agentSkillSharingEnabled: z.boolean(),
   nestedWorkerMaxDepth: z.number().int().min(1),
   orchestrationWorkerAutoReleaseEnabled: z.boolean()
-} satisfies { [K in keyof GlobalSettings]?: z.ZodType<NonNullable<GlobalSettings[K]>> })
+} satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
 export type HostOwnedSettingKey = keyof HostOwnedSettings
@@ -53,9 +98,13 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   refreshLocalBaseRefOnWorktreeCreate: false,
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
+  experimentalAccountSwitching: false,
+  providerAccountOrder: {},
+  automaticAccountSwitching: null,
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
+  nativeChatAutoName: true,
   nativeChatAutoContinueAfterUsageLimit: false,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatInheritShellEnvironment: true,
@@ -111,7 +160,10 @@ const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOw
   'terminalThemeLight',
   'terminalUseSeparateLightTheme',
   'antigravityGoogleSignIn',
-  'antigravityServerAutoUpdateEnabled'
+  'antigravityServerAutoUpdateEnabled',
+  'experimentalAccountSwitching',
+  'providerAccountOrder',
+  'nativeChatAutoName'
 ])
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
@@ -132,7 +184,10 @@ export function hostAcceptsSettingWrite(
 }
 
 /** Optional fields for the strict settings.update schema. */
-export const HOST_OWNED_SETTING_UPDATE_SHAPE = HostOwnedSettingsSchema.partial().shape
+export const HOST_OWNED_SETTING_UPDATE_SHAPE = {
+  ...HostOwnedSettingsSchema.partial().shape,
+  providerAccountOrder: lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional())
+}
 
 /** A host's reported value, or undefined when an older host neither reports nor accepts the key. */
 export function readHostOwnedSetting<K extends HostOwnedSettingKey>(

@@ -3,7 +3,13 @@ import { Maximize2 } from 'lucide-react'
 import type mermaidNamespace from 'mermaid'
 import { readableMermaidFlowchartSvg } from '../../../../../shared/document-preview/mermaid-flowchart-contrast'
 import { getMermaidConfig } from './mermaid-config'
+import {
+  readMermaidDiagramSize,
+  rememberMermaidDiagramSize,
+  type MermaidDiagramSize
+} from './mermaid-diagram-size-cache'
 import { sanitizeMermaidSvg } from './mermaid-sanitize'
+import { bumpMermaidViewEpoch } from './mermaid-view-epoch'
 import { readMermaidThemeColors } from './mermaid-theme-colors'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -95,14 +101,13 @@ export default function MermaidBlock({
         if (!cancelled) {
           // Sanitize explicitly against XSS even if Mermaid’s internal sanitization changes.
           const sanitized = sanitizeMermaidSvg(svg)
+          const themedSvg = colors
+            ? readableMermaidFlowchartSvg(sanitized, colors.foreground, colors.background)
+            : sanitized
+          rememberMermaidDiagramSize(content, isDark, themedSvg)
           setRendered({
             content,
-            result: {
-              svg: colors
-                ? readableMermaidFlowchartSvg(sanitized, colors.foreground, colors.background)
-                : sanitized,
-              background: colors?.background
-            }
+            result: { svg: themedSvg, background: colors?.background }
           })
         }
       } catch (err) {
@@ -137,29 +142,59 @@ export default function MermaidBlock({
     }
   }, [content, rendered, renderEnabled, onRenderComplete])
 
-  if ((!renderEnabled || result === null) && pendingContent !== undefined) {
+  const reservedSize =
+    renderEnabled && result === null ? readMermaidDiagramSize(content, isDark) : null
+  const showsPendingContent =
+    !reservedSize && (!renderEnabled || result === null) && pendingContent !== undefined
+  const view = reservedSize
+    ? 'placeholder'
+    : showsPendingContent || result === null
+      ? 'source'
+      : 'error' in result
+        ? 'error'
+        : 'diagram'
+  useLayoutEffect(() => {
+    bumpMermaidViewEpoch()
+    return bumpMermaidViewEpoch
+  }, [view])
+
+  if (showsPendingContent) {
     return <>{pendingContent}</>
   }
 
-  const diagram =
-    result && 'error' in result ? (
-      <div className="mermaid-block">
-        <div className="mermaid-error">
-          {t('auto.components.editor.MermaidBlock.dcc132e691', 'Diagram error:')} {result.error}
-        </div>
-        <pre>
-          <code>{content}</code>
-        </pre>
+  const diagram = reservedSize ? (
+    <MermaidSizePlaceholder size={reservedSize} />
+  ) : result && 'error' in result ? (
+    <div className="mermaid-block">
+      <div className="mermaid-error">
+        {t('auto.components.editor.MermaidBlock.dcc132e691', 'Diagram error:')} {result.error}
       </div>
-    ) : result && onExpand ? (
-      <ExpandableDiagram diagram={result} onExpand={onExpand} />
-    ) : (
-      <div
-        className="mermaid-block"
-        dangerouslySetInnerHTML={result ? { __html: result.svg } : undefined}
-      />
-    )
+      <pre>
+        <code>{content}</code>
+      </pre>
+    </div>
+  ) : result && onExpand ? (
+    <ExpandableDiagram diagram={result} onExpand={onExpand} />
+  ) : (
+    <div
+      className="mermaid-block"
+      dangerouslySetInnerHTML={result ? { __html: result.svg } : undefined}
+    />
+  )
   return className ? <div className={className}>{diagram}</div> : diagram
+}
+
+// Mirrors Mermaid's root SVG attributes so each surface's `.mermaid-block svg` rules size it like the real diagram.
+function MermaidSizePlaceholder({ size }: { size: MermaidDiagramSize }): React.JSX.Element {
+  return (
+    <div className="mermaid-block" aria-hidden="true">
+      <svg
+        viewBox={`0 0 ${size.width} ${size.height}`}
+        width="100%"
+        style={{ maxWidth: size.width }}
+      />
+    </div>
+  )
 }
 
 function ExpandableDiagram({

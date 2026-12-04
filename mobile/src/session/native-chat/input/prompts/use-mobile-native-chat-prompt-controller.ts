@@ -1,6 +1,9 @@
 import { useMobileAsyncQuestionHides } from './use-mobile-native-chat-prompt-dismiss'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
-import type { AskAnswerSelection } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
+import type {
+  AskAnswerSelection,
+  NativeChatAnswerSendHooks
+} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 import type { useMobileBridgeChatPromptWrites } from './use-mobile-bridge-chat-prompt-writes'
@@ -98,10 +101,10 @@ export function useMobileNativeChatPromptController({
     async (
       prompt: AskPrompt,
       selections: AskAnswerSelection[],
-      onCreated?: (id: string) => void
+      hooks?: NativeChatAnswerSendHooks
     ) => {
       const hide = asyncHides.capture(prompt.occurrenceIds ?? [])
-      const accepted = await (structuredAnswer ?? terminal.answerAsk)(prompt, selections, onCreated)
+      const accepted = await (structuredAnswer ?? terminal.answerAsk)(prompt, selections, hooks)
       // Only terminal writes acknowledge delivery; structured admission leaves retirement to rows.
       if (accepted && prompt.replyAsMessage && !structuredAnswer) {
         hide()
@@ -138,7 +141,11 @@ export function useMobileNativeChatPromptController({
     nativeChatAsk: askDismissal.showAsk || askDismissal.collapsedAsk ? nativeChatAskPrompt : null,
     nativeChatAskPending: answerPending,
     nativeChatAskSendSource: structured
-      ? { messages: session.messages, submissions: structured.submissions }
+      ? {
+          submissions: structured.submissions,
+          queuedCards: structured.queued.cards,
+          working: structured.isWorking
+        }
       : undefined,
     nativeChatAskKey: askDismissal.askKey,
     dismissNativeChatAsk: askDismissal.dismissAsk,

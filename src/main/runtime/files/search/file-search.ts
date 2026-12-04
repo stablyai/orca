@@ -1,7 +1,8 @@
 import {
   QUICK_OPEN_SEARCH_VERSION,
-  QuickOpenPathRanker,
-  isQuickOpenQueryTooLarge
+  getPreparedQuickOpenFiles,
+  isQuickOpenQueryTooLarge,
+  rankQuickOpenFilesWithTotalCount
 } from '../../../../shared/quick-open/quick-open-path-search'
 import type { RuntimeFileListResult } from '../../../../shared/file-listing/runtime-file-list'
 import type { SearchOptions, SearchResult } from '../../../../shared/file-search/code-search-types'
@@ -116,16 +117,16 @@ export class RuntimeFileSearch {
         truncated: safePaths.length > MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT
       }
     })
-    // Rank the cached inventory with desktop's Quick Open rule, so every phone version gets it without a walk per query.
-    const ranker = new QuickOpenPathRanker(query, limit)
-    for (const path of inventory.paths) {
-      ranker.consider(path)
-    }
-    const matches = ranker.result()
+    // The prepared index and prefix narrowing are keyed by this cached array, so a reloaded inventory starts fresh.
+    const matches = rankQuickOpenFilesWithTotalCount(
+      query,
+      getPreparedQuickOpenFiles(inventory.paths),
+      limit
+    )
     return {
       worktree: worktree.id,
       rootPath: worktree.path,
-      files: matches.paths.map((relativePath) => ({
+      files: matches.results.map(({ path: relativePath }) => ({
         relativePath,
         basename: basenameFromRelativePath(relativePath),
         kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)

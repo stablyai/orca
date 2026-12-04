@@ -97,6 +97,7 @@ export class DirectRpcClient implements RpcClient {
       endpoint,
       deviceToken,
       serverPublicKeyB64,
+      prepareDeviceKeyAuth: options.prepareDeviceKeyAuth,
       getCurrentSocket: () => this.socketSession?.socket ?? null,
       getState: () => this.getState(),
       getReconnectAttempt: () => this.getReconnectAttempt(),
@@ -163,6 +164,10 @@ export class DirectRpcClient implements RpcClient {
   getLastConnectedAt = (): number | null => this.connectionState.getLastConnectedAt()
 
   getLastInboundAt = (): number | null => this.liveness.getLastInboundAt() || null
+
+  getTranscriptHashB64 = (): string | null => this.socketSession?.getTranscriptHashB64() ?? null
+
+  isDeviceKeyAuthenticated = (): boolean => this.socketSession?.isDeviceKeyAuthenticated() ?? false
 
   onStateChange = (listener: (state: ConnectionState) => void): (() => void) =>
     this.connectionState.addListener(listener)
@@ -303,9 +308,8 @@ export class DirectRpcClient implements RpcClient {
 
   // The one place a direct request gains its credential and its caller's envelope.
   private sendFrame(frame: RpcRequestFrame): boolean {
-    return (
-      this.socketSession?.sendEncrypted(buildDirectRpcWireRequest(frame, this.deviceToken)) ?? false
-    )
+    const wireToken = this.socketSession?.isDeviceKeyAuthenticated() ? undefined : this.deviceToken
+    return this.socketSession?.sendEncrypted(buildDirectRpcWireRequest(frame, wireToken)) ?? false
   }
 
   private sendLivenessProbe(id: string): boolean {

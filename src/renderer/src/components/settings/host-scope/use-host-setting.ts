@@ -46,12 +46,11 @@ type SharedHostSettingsRead = {
 // Rows of one pane mount together; they share one settings.get per host.
 const inFlightReads = new Map<string, SharedHostSettingsRead>()
 
+type HostSettingsRead = { result: Promise<HostSettings>; release: () => void }
+
 /** Joins the host's pending settings.get or starts one. `release` (call once) stops a read that
  *  no row waits for any more from reaching the host, unless it was already sent. */
-function readHostSettings(environmentId: string): {
-  result: Promise<HostSettings>
-  release: () => void
-} {
+function joinHostSettingsRead(environmentId: string): HostSettingsRead {
   let read = inFlightReads.get(environmentId)
   if (!read) {
     const started: SharedHostSettingsRead = {
@@ -96,6 +95,29 @@ function readHostSettings(environmentId: string): {
   }
 }
 
+/** `afterPending`: a retry wants an answer newer than the read already under way. */
+function readHostSettings(environmentId: string, afterPending = false): HostSettingsRead {
+  if (!afterPending || !inFlightReads.has(environmentId)) {
+    return joinHostSettingsRead(environmentId)
+  }
+  let held = joinHostSettingsRead(environmentId)
+  let released = false
+  const reread = (): Promise<HostSettings> => {
+    if (released) {
+      return Promise.reject(new Error('Host settings read released'))
+    }
+    held = joinHostSettingsRead(environmentId)
+    return held.result
+  }
+  return {
+    result: held.result.then(reread, reread),
+    release: () => {
+      released = true
+      held.release()
+    }
+  }
+}
+
 /** Reads one value from a server's settings and writes updates back. `read` must be stable and
  *  returns undefined for an older host; settings.update is strict, so such a host would refuse the write. */
 export function useServerSettingValue<T>(args: {
@@ -105,7 +127,7 @@ export function useServerSettingValue<T>(args: {
 }): {
   setting: HostSetting<T>
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
-  update: (updates: Record<string, unknown>, shown?: T) => Promise<void>
+  update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<void>
   retry: () => void
 } {
   const { environmentId, read, updateFailedMessage } = args
@@ -162,7 +184,7 @@ export function useServerSettingValue<T>(args: {
       return
     }
     let current = true
-    const read = readHostSettings(environmentId)
+    const read = readHostSettings(environmentId, attempt > 0)
     void read.result.then(
       (result) => {
         if (current && loaded === generation.current) {
@@ -189,7 +211,7 @@ export function useServerSettingValue<T>(args: {
         ? { state: 'ready', value: selected.optimistic }
         : (selected?.confirmed ?? { state: 'loading' }),
     retry,
-    update: async (updates, shown) => {
+    update: async (updates, shown, onFailure) => {
       if (!environmentId) {
         return
       }
@@ -217,6 +239,7 @@ export function useServerSettingValue<T>(args: {
           id: `host-setting:${environmentId}`,
           description: errorMessage(error)
         })
+        onFailure?.()
         // Put back what the host really has, unless a later edit or another host took over.
         // The effect does the read, so closing Settings or switching host starts none.
         if (written === generation.current) {

@@ -3,6 +3,7 @@
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import {
   NODE_RUNTIME_ASSETS,
   type ServerTarget
@@ -174,9 +175,14 @@ async function placeSlotRuntime(
 }
 
 async function runNativePreflight(runtime: string, entry: string): Promise<string> {
+  const env = entry ? undefined : { ...process.env }
+  if (env) {
+    deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
+  }
   const result = await runProcess({
     program: runtime,
     args: entry ? [entry, ORCAD_NATIVE_PREFLIGHT_FLAG] : [ORCAD_NATIVE_PREFLIGHT_FLAG],
+    ...(env ? { env } : {}),
     timeoutMs: NATIVE_PREFLIGHT_TIMEOUT_MS
   })
   return result.stdout

@@ -6,21 +6,14 @@ import {
   type NativeChatTranscriptAgent
 } from '../../shared/native-chat/native-chat-agent-support'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
-import { forEachSessionFile } from '../ai-vault/discovery/session-scanner-discovery'
 import {
   claudeProjectsHostDirs,
   codexHomeSessionsDir,
+  copilotSessionsHostDirs,
   ompSessionsRootDirs,
   uniqueDirs
 } from '../ai-vault/discovery/session-scanner-roots'
 import { resolveOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
-import {
-  COMPRESSED_ROLLOUT_SUFFIX,
-  preferPlainRolloutTwin,
-  rolloutTwinPath
-} from '../codex/history/rollouts/codex-rollout-compressed-twin'
-import { findGrokChatHistoryBySessionId } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { findGrokAgentHostTranscriptBySessionId } from '../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
 import { resolveGrokSessionTiers } from './transcript-discovery/session-file-resolver-grok-tiers'
 import {
   hostAdditionalCodexHomePaths,
@@ -28,12 +21,12 @@ import {
   toHostReadableTranscriptPath,
   wslAgentSessionsDirs
 } from './transcript-discovery/host-readable-transcript-path'
-import {
-  SESSION_FILE_ID_LAYOUTS,
-  type SessionIdLookupAgent
-} from './transcript-discovery/session-file-id-layouts'
+import type { SessionIdLookupAgent } from './transcript-discovery/session-file-id-layouts'
 import { findWslSessionPath } from './transcript-discovery/wsl-session-path-scan'
-import { findClaudeSessionFile } from './transcript-discovery/session-file-resolver-claude-probe'
+import {
+  findHostSessionFile,
+  type HostSessionLookupOptions
+} from './transcript-discovery/session-file-host-lookup'
 import { parseSshTranscriptPath } from './transcript-filesystem/ssh-transcript-path'
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
 import type { WslTranscriptFsError } from './transcript-filesystem/wsl-transcript-fs-error'
@@ -66,6 +59,7 @@ export function hostCodexSessionsDirs(): string[] {
 
 export type ResolveSessionFileOptions = {
   strictErrors?: boolean
+  assertCurrent?: () => void
   claudeProjectsDir?: string
   /** Claude only: probe this cwd's project bucket first in each root. */
   cwd?: string
@@ -73,6 +67,7 @@ export type ResolveSessionFileOptions = {
   codexSessionsDirs?: string[]
   /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
   includeCompressedCodex?: boolean
+  copilotSessionsDir?: string
   grokSessionsDir?: string
   ompSessionsDir?: string
   /** Hook paths are authoritative: Claude filenames may differ from its reported session ID. */
@@ -169,6 +164,7 @@ async function resolveSessionFileById(
       wslTier: wslTier && !override,
       cwd: options.cwd,
       signal,
+      assertCurrent: options.assertCurrent,
       strictErrors: options.strictErrors
     })
   }
@@ -178,8 +174,17 @@ async function resolveSessionFileById(
       wslTier: wslTier && !override,
       ...(override ? {} : { accountDirs: codexAccountSessionsDirs }),
       signal,
+      assertCurrent: options.assertCurrent,
       strictErrors: options.strictErrors,
       includeCompressed: options.includeCompressedCodex
+    })
+  }
+  if (transcriptAgent === 'copilot') {
+    const override = options.copilotSessionsDir
+    return resolveTiered('copilot', trimmedId, override ? [override] : copilotSessionsHostDirs(), {
+      wslTier: wslTier && !override,
+      signal,
+      strictErrors: options.strictErrors
     })
   }
   if (transcriptAgent === 'grok') {
@@ -208,13 +213,9 @@ async function resolveTiered(
   agent: SessionIdLookupAgent,
   sessionId: string,
   hostDirs: readonly string[],
-  options: {
+  options: HostSessionLookupOptions & {
     wslTier: boolean
     accountDirs?: () => readonly string[]
-    cwd?: string
-    signal?: AbortSignal
-    strictErrors?: boolean
-    includeCompressed?: boolean
   }
 ): Promise<string | null> {
   const { signal } = options
@@ -234,19 +235,12 @@ async function resolveTiered(
   return findFirstInDirs(agent, sessionId, wslDirs, options)
 }
 
-type HostLookupOptions = {
-  cwd?: string
-  signal?: AbortSignal
-  strictErrors?: boolean
-  includeCompressed?: boolean
-}
-
 // Each root finishes (cwd bucket, then every bucket) before the next, so account order still wins.
 async function findFirstInDirs(
   agent: SessionIdLookupAgent,
   sessionId: string,
   dirs: readonly string[],
-  options: HostLookupOptions
+  options: HostSessionLookupOptions
 ): Promise<string | null> {
   const { signal, strictErrors } = options
   let unavailable: WslTranscriptFsError | undefined
@@ -271,62 +265,4 @@ async function findFirstInDirs(
     throw unavailable
   }
   return null
-}
-
-async function findHostSessionFile(
-  agent: SessionIdLookupAgent,
-  root: string,
-  sessionId: string,
-  options: HostLookupOptions
-): Promise<string | null> {
-  const { signal, strictErrors } = options
-  if (agent === 'grok-agent-host' || (agent === 'grok' && !strictErrors)) {
-    // Bound main-thread work with direct-layout async lookup rather than a recursive scan.
-    signal?.throwIfAborted()
-    const findBySessionId =
-      agent === 'grok' ? findGrokChatHistoryBySessionId : findGrokAgentHostTranscriptBySessionId
-    const history = await findBySessionId(root, sessionId)
-    signal?.throwIfAborted()
-    return history
-  }
-  if (agent === 'claude') {
-    return findClaudeSessionFile(root, sessionId, options)
-  }
-  const { fileMatchesId, directoryPredicate } = SESSION_FILE_ID_LAYOUTS[agent]
-  const wanted = (id: string): boolean => id === sessionId
-  const compressed = agent === 'codex' && options.includeCompressed === true
-  // An id names one file, so the walk stops at the first match through its own abort reason.
-  const found = new AbortController()
-  let hit: string | null = null
-  try {
-    // The walk handles missing roots; synchronous existence probes would block the main thread.
-    await forEachSessionFile(
-      root,
-      agent,
-      [],
-      {
-        extensions: new Set(compressed ? ['.jsonl', COMPRESSED_ROLLOUT_SUFFIX] : ['.jsonl']),
-        filePredicate: (path) =>
-          path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
-            ? path.endsWith(`.jsonl${COMPRESSED_ROLLOUT_SUFFIX}`) &&
-              fileMatchesId(rolloutTwinPath(path), sessionId)
-            : fileMatchesId(path, sessionId),
-        directoryPredicate: directoryPredicate
-          ? (name, depth) => directoryPredicate(name, depth, wanted)
-          : undefined,
-        signal: signal ? AbortSignal.any([signal, found.signal]) : found.signal,
-        strictErrors
-      },
-      (path) => {
-        hit ??= path
-        found.abort()
-      }
-    )
-  } catch (error) {
-    if (hit === null || signal?.aborted) {
-      throw error
-    }
-  }
-  signal?.throwIfAborted()
-  return hit && preferPlainRolloutTwin(hit)
 }
