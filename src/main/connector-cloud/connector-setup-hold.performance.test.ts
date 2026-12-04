@@ -7,6 +7,7 @@ import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
 import { ConnectorCloud } from './connector-cloud'
 import { fakeMachine, fakeSeam } from './fake-connector-seam.test-fixture'
 
+// Perf contract: guards PR #56449 (idle connector released after refused setup).
 it('releases an idle connector after setup is refused while hello is retrying', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'slack-failed-setup-'))
   vi.useFakeTimers()
@@ -33,7 +34,10 @@ it('releases an idle connector after setup is refused while hello is retrying', 
       fetchImpl: async (url) => {
         if (String(url).endsWith(CONNECTOR_PATHS.hello)) {
           helloRequests++
-          return Response.json({ error: 'unavailable' }, { status: 503 })
+          return Response.json(
+            { error: 'unavailable' },
+            { status: 503, headers: { 'retry-after': '60' } }
+          )
         }
         return Response.json({ error: 'grant_expired' }, { status: 400 })
       }
@@ -45,11 +49,10 @@ it('releases an idle connector after setup is refused while hello is retrying', 
     })
     await vi.advanceTimersByTimeAsync(10_000)
     await expect(result).resolves.toMatchObject({ ok: false, error: 'grant_expired' })
-    expect(helloRequests).toBeGreaterThan(0)
-    const atRelease = helloRequests
+    expect(helloRequests).toBe(1)
     await vi.advanceTimersByTimeAsync(10 * 60_000)
 
-    expect(helloRequests).toBe(atRelease)
+    expect(helloRequests).toBe(1)
   } finally {
     vi.restoreAllMocks()
     vi.useRealTimers()
