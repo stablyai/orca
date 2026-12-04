@@ -27,6 +27,7 @@ const COMPLETION_QUEUE_DEADLINE_MS = 12_000
 type CompletionRead = {
   version: unknown
   revision: unknown
+  acknowledgedRevision: unknown
   zone: string
   now: number
 }
@@ -45,6 +46,7 @@ export class OrchestrationProjectionFacts {
   private readonly owned = new Map<string, Set<string>>()
   private owner: string | undefined
   private version: unknown
+  private acknowledgedRevision: unknown
   private zone: string | undefined
   private readonly readerLifetime: AbortController | undefined
   private reading = false
@@ -165,6 +167,8 @@ export class OrchestrationProjectionFacts {
 
   private refreshSnapshot(now: number): void {
     const { version, revision, queued, rebuild } = readProjectionDebt(this.db)
+    const ready = this.ready
+    this.ready = undefined
     const zone = timeZone()
     const cold =
       this.cold ||
@@ -175,13 +179,14 @@ export class OrchestrationProjectionFacts {
     const previousSize = this.candidates.size
     let dirty: string[] = []
     if (cold) {
-      const ready = this.ready
-      this.ready = undefined
+      // Replay local commits when their keys are still tracked. Another connection or an overflow
+      // can change rows without leaving enough keys to repair a worker snapshot.
+      const replay = ready && ready.revision !== revision
       if (
         this.readerLifetime &&
         (!ready ||
           ready.version !== version ||
-          ready.revision !== revision ||
+          (replay && (rebuild || ready.acknowledgedRevision !== this.acknowledgedRevision)) ||
           ready.zone !== zone ||
           now < ready.now)
       ) {
@@ -190,7 +195,14 @@ export class OrchestrationProjectionFacts {
           this.candidates.seed(readActivePresentationDispatches(this.db), now)
           this.activeSeeded = true
         }
-        this.requestCompletionRead({ version, revision, zone, now }, this.readerLifetime.signal)
+        if (ready) {
+          this.scheduleCompletionRetry()
+        } else {
+          this.requestCompletionRead(
+            { version, revision, acknowledgedRevision: this.acknowledgedRevision, zone, now },
+            this.readerLifetime.signal
+          )
+        }
         this.candidates.refresh(now, [])
         return
       }
@@ -198,6 +210,9 @@ export class OrchestrationProjectionFacts {
       this.candidates.seed(readActivePresentationDispatches(this.db), now)
       this.candidates.seed(ready?.rows ?? readPresentationCompletions(this.db, now), now)
       this.activeSeeded = true
+      if (replay) {
+        dirty = projectionDirtyKeys(this.db)
+      }
     } else if (queued) {
       dirty = projectionDirtyKeys(this.db)
       this.releaseDirtyFacts(dirty)
@@ -205,6 +220,7 @@ export class OrchestrationProjectionFacts {
     this.candidates.refresh(now, dirty)
     if (cold || dirty.length > 0 || this.candidates.size !== previousSize) {
       acknowledgeProjectionDebt(this.db, this.candidates.size)
+      this.acknowledgedRevision = revision
     }
     this.changes += cold || dirty.length > 0 ? 1 : 0
     this.cold = false
@@ -247,14 +263,18 @@ export class OrchestrationProjectionFacts {
         () => {
           this.reading = false
           if (!lifetime.aborted) {
-            this.retry = setTimeout(() => {
-              this.retry = undefined
-              this.db.crewChanges.notify()
-            }, COMPLETION_RETRY_MS)
-            this.retry.unref?.()
+            this.scheduleCompletionRetry()
           }
         }
       )
+  }
+
+  private scheduleCompletionRetry(): void {
+    this.retry = setTimeout(() => {
+      this.retry = undefined
+      this.db.crewChanges.notify()
+    }, COMPLETION_RETRY_MS)
+    this.retry.unref?.()
   }
 
   /** Unread invalidations, or another connection's commit, that the next refresh would consume. */

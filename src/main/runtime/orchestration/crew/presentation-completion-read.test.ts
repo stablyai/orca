@@ -30,12 +30,13 @@ class ControlledReader extends EventEmitter {
   terminate(): Promise<number> {
     return Promise.resolve(0)
   }
-  reply(): void {
+  capture(): () => void {
     const request = this.requests.shift()
     if (!request) {
       throw new Error('Expected a completion read')
     }
-    this.emit('message', handleOrchestrationRead(request))
+    const response = handleOrchestrationRead(request)
+    return () => this.emit('message', response)
   }
 }
 
@@ -73,7 +74,7 @@ it('keeps the last completion snapshot while a reply is missing and refreshes af
 
   const read = () => db.listSessionDispatchesForPresentation(now).map(({ dispatch }) => dispatch.id)
   expect(read()).toEqual([])
-  workers[0].reply()
+  workers[0].capture()()
   await vi.advanceTimersByTimeAsync(0)
   expect(read()).toEqual(['first'])
 
@@ -95,7 +96,13 @@ it('keeps the last completion snapshot while a reply is missing and refreshes af
   await vi.advanceTimersByTimeAsync(1_250)
   expect(read()).toEqual(['first'])
   expect(workers).toHaveLength(2)
-  workers[1].reply()
+  const deliver = workers[1].capture()
+  db.db
+    .prepare(`INSERT INTO dispatch_contexts
+    (id, run_id, task_id, assignee_orca_session_id, status, completed_at, created_at)
+    VALUES ('third', ?, 'task_third', 'session_third', 'completed', ?, ?)`)
+    .run(run.id, stamp, stamp)
+  deliver()
   await vi.advanceTimersByTimeAsync(0)
-  expect(read().sort()).toEqual(['first', 'second'])
+  expect(read().sort()).toEqual(['first', 'second', 'third'])
 })
