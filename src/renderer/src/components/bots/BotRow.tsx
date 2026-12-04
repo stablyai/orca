@@ -80,6 +80,11 @@ export function BotRow({
       openBotFromSidebar(bot, onOpen)
     }
   }
+  const revealUpNext = (): void => {
+    if (openBotFromSidebar(bot, onOpen)) {
+      revealBotUpNext(bot.id)
+    }
+  }
   return (
     <BotSidebarRow
       avatar={
@@ -98,6 +103,8 @@ export function BotRow({
       isActive={isActive}
       expanded={fold ? !fold.folded : undefined}
       dimmed={bot.paused || offline}
+      // The compact row drops its Disconnected line, so the corner badge carries it instead.
+      offline={compact && offline}
       actionsDisabled={offline}
       dragHandle={dragHandle}
       beginRename={beginRename}
@@ -112,7 +119,8 @@ export function BotRow({
       }}
       age={age}
       line={
-        // Time by the name, Up next count under it; both end where the fold strip starts.
+        // Time by the name, Up next count under it; both end where the fold strip starts. A compact
+        // row keeps only the Up next count, so its unseen suggestions stay visible and revealable.
         !compact && (line || description || fold || upNextNew > 0 || hostPill || offline) ? (
           <BotRowLineView
             line={line}
@@ -123,17 +131,14 @@ export function BotRow({
             leading={hostPill}
             trailing={
               upNextNew > 0 && !offline ? (
-                <BotUpNextCount
-                  count={upNextNew}
-                  onReveal={() => {
-                    if (openBotFromSidebar(bot, onOpen)) {
-                      revealBotUpNext(bot.id)
-                    }
-                  }}
-                />
+                <BotUpNextCount count={upNextNew} onReveal={revealUpNext} />
               ) : null
             }
           />
+        ) : compact && upNextNew > 0 && !offline ? (
+          <div className="flex min-w-0 items-center">
+            <BotUpNextCount count={upNextNew} onReveal={revealUpNext} />
+          </div>
         ) : null
       }
       trailing={

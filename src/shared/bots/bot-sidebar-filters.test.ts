@@ -70,13 +70,48 @@ describe('Bots host filter', () => {
 describe('Bot options saved and relayed values', () => {
   it('reads a value saved before Hide sleeping bots, and junk, as defaults', () => {
     const old = { sortBy: 'recent', hidePausedBots: true, hideSleepingWorkers: false }
-    expect(normalizeBotSidebarView(old)).toEqual({ ...old, hideSleepingBots: false })
+    expect(normalizeBotSidebarView(old)).toEqual({
+      ...old,
+      hideSleepingBots: false,
+      compactRows: false
+    })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
     )
     expect(normalizeBotSidebarView(undefined)).toEqual(DEFAULT_BOT_SIDEBAR_VIEW)
     // A client from before the field still writes its options.
     expect(BotSidebarViewParam.safeParse(old).success).toBe(true)
+  })
+
+  it('keeps Compact view saved and relayed, reading it off older values', () => {
+    const compact = {
+      sortBy: 'manual',
+      hidePausedBots: false,
+      hideSleepingBots: false,
+      hideSleepingWorkers: false,
+      compactRows: true
+    }
+    expect(normalizeBotSidebarView(compact)).toEqual(compact)
+    expect(
+      normalizeBotSidebarView({
+        sortBy: 'name',
+        hidePausedBots: false,
+        hideSleepingBots: true,
+        hideSleepingWorkers: true
+      })
+    ).toEqual({
+      sortBy: 'name',
+      hidePausedBots: false,
+      hideSleepingBots: true,
+      hideSleepingWorkers: true,
+      compactRows: false
+    })
+    expect(normalizeBotSidebarView({ ...compact, compactRows: 'yes' })).toEqual({
+      ...compact,
+      compactRows: false
+    })
+    // The field relays to a paired client instead of failing validation.
+    expect(BotSidebarViewParam.safeParse(compact).success).toBe(true)
   })
 
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {
