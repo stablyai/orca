@@ -91,15 +91,14 @@ export { KeptProviderRelayEndedError, KeptProviderRelayUnreachableError }
 export { withProviderRelayRebind } from './provider-relay-kept-rebind'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
-import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
-import { RelayedProviderChild } from './relayed-provider-child'
-import { providerRelayChatDurable } from './provider-relay-durability'
+import { providerRelayChannel } from './provider-relay-channel'
+import type { RelayedProviderChild } from './relayed-provider-child'
+import { relayedChild } from './provider-relay-launch-child'
 export {
   installProviderRelayDurability,
   providerRelayChatDurable
 } from './provider-relay-durability'
 import { daemonMayRelayIn, providerRelaySpawnSpec } from './provider-relay-spawn-request'
-import { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import { relayedManagedProcess } from './relayed-managed-process'
 import {
   endUnattachedProviderRelaySpawn,
@@ -160,29 +159,6 @@ async function attachSharedRelay(
   carriedFor.get(child)?.take(child.attachResult?.openWork)
   track(launch.chatKey, child, launch.markers)
   return { managed: relayedManagedProcess(child), child, reattached: true }
-}
-
-function relayedChild(
-  channel: ProviderRelayChannel,
-  relayId: string,
-  pid: number,
-  launch: ProviderRelayLaunch,
-  passWhileHeld?: (line: string) => boolean
-): RelayedProviderChild {
-  const carried = new ProviderRelayCarriedWork(launch.markers.markers)
-  const child = new RelayedProviderChild({
-    channel,
-    relayId,
-    pid,
-    policy: () => policyFor(launch.markers),
-    quitting: providerRelayQuitting,
-    durable: launch.durable ?? ((force) => providerRelayChatDurable(launch.chatKey, force)),
-    ackFloor: carried.withFloor(launch.markers.ackFloor?.()),
-    ...(launch.markers.continuation ? { continuation: launch.markers.continuation } : {}),
-    ...(passWhileHeld ? { passWhileHeld } : {})
-  })
-  carriedFor.set(child, carried)
-  return child
 }
 
 /**
