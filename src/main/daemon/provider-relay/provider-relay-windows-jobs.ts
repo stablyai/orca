@@ -23,6 +23,7 @@ type RelayView = {
   readonly live: boolean
   readonly attachedClientId: string | null
   readonly closeRequested: boolean
+  readonly closeState?: { readonly closing: boolean; waitForClose(): Promise<void> }
   close(grace?: 'brief'): Promise<unknown>
 }
 
@@ -117,8 +118,13 @@ export class ProviderRelayWindowsJobs {
     if (this.held.get(relayId) !== held) {
       return
     }
-    this.held.delete(relayId)
     const relay = held.relay ?? this.relays.get(relayId)
+    // Let an in-flight explicit close finish taskkill before TerminateJobObject races it.
+    if (relay?.closeRequested !== false && relay?.closeState?.closing) {
+      void relay.closeState.waitForClose().then(() => this.settleExitedJob(relayId, held))
+      return
+    }
+    this.held.delete(relayId)
     if (relay?.closeRequested !== false) {
       held.job.terminate()
     } else if (!held.job.release()) {

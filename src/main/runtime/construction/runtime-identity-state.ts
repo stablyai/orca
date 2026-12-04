@@ -1,5 +1,5 @@
 import type { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
-import * as savedChatOpen from '../agent-session/records/local-agent-session-record-store-startup-open'
+import type * as savedChatOpen from '../agent-session/records/local-agent-session-record-store-startup-open'
 import type { MainSessionTabRows } from '../session-tabs/layout/main-session-tab-rows'
 import type * as SessionState from './runtime-session-state-types'
 import { randomUUID } from 'node:crypto'
@@ -163,16 +163,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected structuredAgentSessionStartupOpen?: savedChatOpen.AgentSessionRecordStoreStartupOpen
 
-  /** Starts the saved-chat open early; the next startup restoration consumes this attempt. */
-  beginStructuredAgentSessionStartupOpen(
-    maintenanceAfter: Promise<void>,
-    open?: savedChatOpen.AgentSessionRecordStoreStartupOpen
-  ): void {
-    const legacyTabIds = this.legacyStructuredSessionTabIds
-    this.structuredAgentSessionStartupOpen =
-      open ?? savedChatOpen.startLocalAgentSessionRecordStoreOpen(legacyTabIds, maintenanceAfter)
-  }
-
   protected mobileSessionTabsChangeSequence = 0
 
   protected sessionTabsInventoryPublicationEpoch: number | null = null
@@ -264,7 +254,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected readonly mobileSessionTabsAgentStatusHeartbeat =
     createMobileSessionTabsAgentStatusHeartbeat(
       (ptyId) => this.mobileSessionTabsByWorktree.worktreeIdsForPty(ptyId),
-      (worktreeId) => this.touchMobileSessionTabsForWorktree(worktreeId)
+      // Agent status is shown in the host's list alone (`scheduleSessionTabListAgentStatusHeartbeat`).
+      (worktreeId) => this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
     )
 
   // Concurrent focus requests share one host reveal; the latest pane wins.

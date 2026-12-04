@@ -755,4 +755,49 @@ describe('RemoteBrowserStreamLifecycle fast startup and binary control', () => {
     expect(harness.streams).toHaveLength(1)
     expect(harness.syncViewportLog).toEqual(['page-1'])
   })
+
+  it('surfaces real forbidden refusals without masking them as unreachable or retrying', async () => {
+    const refusalMessage = 'A teammate only uses their own computer.'
+    const callRpc = async (_target: unknown, method: string): Promise<unknown> => {
+      if (method === 'status.get') {
+        return { capabilities: ['browser.screencast.v1'] }
+      }
+      if (method === 'browser.tabShow') {
+        throw rpcError('forbidden', refusalMessage)
+      }
+      return {}
+    }
+    const openHarness = createHarness({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub answers each method with the reply shape its caller reads.
+      callRpc: callRpc as NonNullable<Parameters<typeof createHarness>[0]>['callRpc']
+    })
+    openHarness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    openHarness.lifecycle.open()
+    await settle()
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(openHarness.currentStatusKind).toBe('stopped')
+    expect(openHarness.currentError).toBe(refusalMessage)
+    expect(openHarness.subscribeAttempts).toBe(0)
+
+    const restartHarness = createHarness()
+    await openStreamAndConfirmReady(restartHarness)
+    restartHarness.failEverySubscribe(rpcError('forbidden', refusalMessage))
+    const attemptsBeforeDrop = restartHarness.subscribeAttempts
+    restartHarness.streams[0]!.emitEnd()
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(restartHarness.currentStatusKind).toBe('stopped')
+    expect(restartHarness.currentError).toBe(refusalMessage)
+    expect(restartHarness.subscribeAttempts - attemptsBeforeDrop).toBe(1)
+
+    const streamErrorHarness = createHarness()
+    await openStreamAndConfirmReady(streamErrorHarness)
+    streamErrorHarness.streams[0]!.emitTransportError('forbidden', refusalMessage)
+    await settle()
+
+    expect(streamErrorHarness.currentStatusKind).toBe('stopped')
+    expect(streamErrorHarness.currentError).toBe(refusalMessage)
+  })
 })

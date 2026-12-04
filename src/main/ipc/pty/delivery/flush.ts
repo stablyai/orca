@@ -140,6 +140,7 @@ export function flushPendingData(session: PtyIpcSession): void {
             'hidden-drop',
             session.runtime?.getPtyOutputSequence(id),
             drop.hiddenDropEpisode,
+            undefined,
             slot
           )
         }

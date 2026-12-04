@@ -15,7 +15,10 @@ import {
 import { createFloatingWorkspaceTourInteractionSnapshot } from '@/components/floating-terminal/workspace/floating-workspace-tour-interaction-snapshot'
 import { persistFloatingTerminalPanelOpen } from '../state/floating-terminal-panel-view-state'
 import { useAppStore } from '../../../store/index'
-import { selectFloatingVisibleTabCount } from '../../../store/workspaces/floating/floating-workspace-panel-selector'
+import {
+  selectFloatingVisibleTabCount,
+  selectFloatingWorkspaceEnabled
+} from '../../../store/workspaces/floating/floating-workspace-panel-selector'
 import {
   claimFloatingTerminalForThisWindow,
   isFloatingTerminalOwnedByThisWindow,
@@ -38,7 +41,8 @@ export function useFloatingWorkspacePanel() {
     recordFeatureInteractionForTour: boolean
   } | null>(null)
 
-  const enabled = useAppStore((s) => s.settings?.floatingTerminalEnabled === true)
+  const enabled = useAppStore(selectFloatingWorkspaceEnabled)
+  const enabledInSettings = useAppStore((s) => s.settings?.floatingTerminalEnabled === true)
   // Unhydrated null settings are not a user disable; wait for the atomic settings replacement.
   const settingsHydrated = useAppStore((s) => s.settings != null)
   const triggerLocation = useAppStore(
@@ -121,7 +125,7 @@ export function useFloatingWorkspacePanel() {
             )
             rememberReturnFocus()
             setOpen(true)
-            if (enabled) {
+            if (enabledInSettings) {
               persistFloatingTerminalPanelOpen(true)
             }
           })
@@ -147,11 +151,11 @@ export function useFloatingWorkspacePanel() {
       }
       setOpen(resolvedOpen)
       // Persist only an enabled panel; an unhydrated flag must not overwrite restored open state.
-      if (enabled) {
+      if (enabledInSettings) {
         persistFloatingTerminalPanelOpen(resolvedOpen)
       }
     },
-    [enabled, effectiveOpen, setOpen, rememberReturnFocus, restoreReturnFocus]
+    [enabledInSettings, effectiveOpen, setOpen, rememberReturnFocus, restoreReturnFocus]
   )
 
   // W11: close locally (without persisting closed) when another window claims the floating terminal.
@@ -184,8 +188,11 @@ export function useFloatingWorkspacePanel() {
     }
   }, [settingsHydrated, enabled, setOpenWithFocus])
 
-  const shouldMountPanel = enabled && isOwnedByThisWindow && (effectiveOpen || visibleTabCount > 0)
-  const showToggleButton = enabled && (triggerLocation === 'floating-button' || !statusBarVisible)
+  const shouldMountPanel =
+    enabled && isOwnedByThisWindow && (effectiveOpen || (enabledInSettings && visibleTabCount > 0))
+  // The status bar has no launcher when the saved setting is off.
+  const showToggleButton =
+    enabled && (!enabledInSettings || triggerLocation === 'floating-button' || !statusBarVisible)
   // Stable identity lets memoized root surfaces skip the App render each workspace switch causes.
   return useMemo(
     () => ({

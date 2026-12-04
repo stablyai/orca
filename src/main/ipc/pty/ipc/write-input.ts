@@ -17,6 +17,7 @@ import {
   isSettledWrite,
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export type PtyWritePayload = {
   id: string
@@ -43,7 +44,7 @@ export function createPtyWriteInput(deps: {
 
   const sendPtyWriteUnavailable = (id: string): void => {
     const slot = ptyWindowHolders.resolveLiveSlot(id)
-    if (!slot) {
+    if (!slot || !windowHearsPty(id)) {
       return
     }
     slot.webContents.send('pty:writeUnavailable', { id })

@@ -106,7 +106,7 @@ impl HostHarness {
         stdin.flush().expect("flush");
     }
 
-    fn call(&mut self, mut cmd: Value) -> Value {
+    fn send_cmd_async(&mut self, mut cmd: Value) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
         cmd.as_object_mut()
@@ -114,19 +114,42 @@ impl HostHarness {
             .insert("id".to_string(), json!(id));
         let bytes = serde_json::to_vec(&cmd).expect("encode cmd");
         self.send_frame(KIND_CMD_JSON, &bytes);
+        id
+    }
 
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
+    fn wait_for_replies(&mut self, expected_ids: &[u64], timeout: Duration) -> HashMap<u64, Value> {
+        let mut replies = HashMap::with_capacity(expected_ids.len());
+        let deadline = Instant::now() + timeout;
+        while replies.len() < expected_ids.len() {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            assert!(!remaining.is_zero(), "timed out waiting for reply id={id}");
+            assert!(
+                !remaining.is_zero(),
+                "timed out waiting for replies; received {}/{} replies",
+                replies.len(),
+                expected_ids.len()
+            );
             let msg = self.rx.recv_timeout(remaining).expect("recv reply");
             match msg {
-                Incoming::Json(val) if val.get("id").and_then(|v| v.as_u64()) == Some(id) => {
-                    return val;
+                Incoming::Json(val) => {
+                    if let Some(id) = val.get("id").and_then(|v| v.as_u64()) {
+                        if expected_ids.contains(&id) {
+                            replies.insert(id, val);
+                            continue;
+                        }
+                    }
+                    self.record(Incoming::Json(val));
                 }
                 other => self.record(other),
             }
         }
+        replies
+    }
+
+    fn call(&mut self, cmd: Value) -> Value {
+        let id = self.send_cmd_async(cmd);
+        self.wait_for_replies(&[id], Duration::from_secs(10))
+            .remove(&id)
+            .expect("reply present")
     }
 
     #[cfg(unix)]
@@ -153,7 +176,10 @@ impl HostHarness {
                 fg_pgid,
                 bytes,
             } => {
-                self.output.entry(pty_id).or_default().extend_from_slice(&bytes);
+                self.output
+                    .entry(pty_id)
+                    .or_default()
+                    .extend_from_slice(&bytes);
                 if fg_pgid > 0 {
                     self.last_fg_pgid.insert(pty_id, fg_pgid);
                 }
@@ -180,10 +206,9 @@ impl HostHarness {
     ) -> String {
         let deadline = Instant::now() + timeout;
         loop {
-            let current = String::from_utf8_lossy(
-                self.output.get(&pty_id).map(Vec::as_slice).unwrap_or(&[]),
-            )
-            .to_string();
+            let current =
+                String::from_utf8_lossy(self.output.get(&pty_id).map(Vec::as_slice).unwrap_or(&[]))
+                    .to_string();
             if let Some(pos) = current.find(first) {
                 if current[pos + first.len()..].contains(second) {
                     return current;
@@ -203,14 +228,12 @@ impl HostHarness {
         }
     }
 
-    #[cfg(unix)]
     fn wait_for_output(&mut self, pty_id: u32, needle: &str, timeout: Duration) -> String {
         let deadline = Instant::now() + timeout;
         loop {
-            let current = String::from_utf8_lossy(
-                self.output.get(&pty_id).map(Vec::as_slice).unwrap_or(&[]),
-            )
-            .to_string();
+            let current =
+                String::from_utf8_lossy(self.output.get(&pty_id).map(Vec::as_slice).unwrap_or(&[]))
+                    .to_string();
             if current.contains(needle) {
                 return current;
             }
@@ -231,7 +254,6 @@ impl HostHarness {
         }
     }
 
-    #[cfg(unix)]
     fn wait_for_exit(&mut self, pty_id: u32, timeout: Duration) -> (u32, Option<u32>) {
         let deadline = Instant::now() + timeout;
         loop {
@@ -239,7 +261,10 @@ impl HostHarness {
                 return info;
             }
             let remaining = deadline.saturating_duration_since(Instant::now());
-            assert!(!remaining.is_zero(), "timed out waiting for pty {pty_id} exit");
+            assert!(
+                !remaining.is_zero(),
+                "timed out waiting for pty {pty_id} exit"
+            );
             match self.rx.recv_timeout(remaining) {
                 Ok(msg) => self.record(msg),
                 Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -269,10 +294,16 @@ impl Drop for HostHarness {
 #[test]
 fn ping_and_version_work() {
     let bin = env!("CARGO_BIN_EXE_orca-terminal-host");
-    let out = Command::new(bin).arg("--version").output().expect("version");
+    let out = Command::new(bin)
+        .arg("--version")
+        .output()
+        .expect("version");
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("orca-terminal-host 0.2.0"), "stdout={stdout}");
+    assert!(
+        stdout.contains("orca-terminal-host 0.2.0"),
+        "stdout={stdout}"
+    );
 
     let mut host = HostHarness::start();
     let pong = host.call(json!({ "op": "ping" }));
@@ -315,7 +346,10 @@ fn spawn_write_fenced_write_resize_inspect_and_exit_work() {
     // Verify env + write + live fgPgid stamped on EVT_DATA.
     host.write_pty(1, b"echo ENV=$ORCA_TEST_TOKEN\n");
     host.wait_for_output(1, "ENV=BRIDGE_OK_42", Duration::from_secs(5));
-    let fg_pgid = *host.last_fg_pgid.get(&1).expect("fgPgid stamped on EVT_DATA");
+    let fg_pgid = *host
+        .last_fg_pgid
+        .get(&1)
+        .expect("fgPgid stamped on EVT_DATA");
     assert!(fg_pgid > 0);
 
     // Verify fenced write skips when expectedFgPgid mismatches and succeeds when it matches.
@@ -323,8 +357,12 @@ fn spawn_write_fenced_write_resize_inspect_and_exit_work() {
     host.fenced_write_pty(1, fg_pgid, b"echo FENCED_$ORCA_TEST_TOKEN\n");
     // Wait until the shell returns to PROMPT> (ignoring intervening ANSI sequences such as Bash
     // 5.1+ bracketed paste mode) so readline does not restore its prior winsize.
-    let out = host.wait_for_output_sequence(1, "FENCED_BRIDGE_OK_42", "PROMPT>", Duration::from_secs(5));
-    assert!(!out.contains("SHOULD_NOT_RUN"), "mismatched fenced write executed:\n{out}");
+    let out =
+        host.wait_for_output_sequence(1, "FENCED_BRIDGE_OK_42", "PROMPT>", Duration::from_secs(5));
+    assert!(
+        !out.contains("SHOULD_NOT_RUN"),
+        "mismatched fenced write executed:\n{out}"
+    );
 
     // Verify resize propagates to kernel PTY winsize.
     let resized = host.call(json!({ "op": "resize", "ptyId": 1, "cols": 132, "rows": 41 }));
@@ -399,4 +437,79 @@ fn multiplexes_ten_concurrent_ptys_and_cleans_up_on_stdin_eof() {
         );
         std::thread::sleep(Duration::from_millis(25));
     }
+}
+
+#[test]
+fn rapid_spawn_cancellations_never_wedge_spawn_workers() {
+    let mut host = HostHarness::start();
+    #[cfg(unix)]
+    let (file, args) = ("/bin/sh", vec!["-c", "echo READY; sleep 30"]);
+    #[cfg(windows)]
+    let (file, args) = (
+        "cmd.exe",
+        vec!["/C", "echo READY & ping -n 30 127.0.0.1 >nul"],
+    );
+
+    // Exceed the 8-worker spawn pool by 3x, interleaving immediate and slightly-delayed disposes
+    // to exercise queued cancellation, in-flight cancellation, and post-publish dispose races.
+    let mut expected_ids = Vec::with_capacity(48);
+    let mut dispose_ids = Vec::with_capacity(24);
+    for wave in 0..3u32 {
+        let base = wave * 8 + 1;
+        let mut wave_ptys = Vec::with_capacity(8);
+        for offset in 0..8u32 {
+            let pty_id = base + offset;
+            let spawn_id = host.send_cmd_async(json!({
+                "op": "spawn",
+                "ptyId": pty_id,
+                "file": file,
+                "args": args,
+                "cols": 80,
+                "rows": 24
+            }));
+            expected_ids.push(spawn_id);
+            wave_ptys.push(pty_id);
+        }
+        if wave == 1 {
+            std::thread::sleep(Duration::from_millis(2));
+        } else if wave == 2 {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        for pty_id in wave_ptys {
+            let dispose_id = host.send_cmd_async(json!({ "op": "dispose", "ptyId": pty_id }));
+            expected_ids.push(dispose_id);
+            dispose_ids.push(dispose_id);
+        }
+    }
+
+    let replies = host.wait_for_replies(&expected_ids, Duration::from_secs(15));
+    for dispose_id in dispose_ids {
+        assert_eq!(
+            replies[&dispose_id]["ok"], true,
+            "dispose reply {dispose_id} failed: {}",
+            replies[&dispose_id]
+        );
+    }
+
+    // Confirm all workers remain healthy by spawning and completing a fresh PTY afterward.
+    #[cfg(unix)]
+    let (verify_file, verify_args) = ("/bin/sh", vec!["-c", "echo POOL_HEALTHY; exit 0"]);
+    #[cfg(windows)]
+    let (verify_file, verify_args) = ("cmd.exe", vec!["/C", "echo POOL_HEALTHY & exit /b 0"]);
+    let fresh = host.call(json!({
+        "op": "spawn",
+        "ptyId": 200,
+        "file": verify_file,
+        "args": verify_args,
+        "cols": 80,
+        "rows": 24
+    }));
+    assert_eq!(fresh["ok"], true, "fresh spawn failed: {fresh}");
+    host.wait_for_output(200, "POOL_HEALTHY", Duration::from_secs(10));
+    let (code, _) = host.wait_for_exit(200, Duration::from_secs(10));
+    assert_eq!(code, 0);
+
+    let shut = host.call(json!({ "op": "shutdown" }));
+    assert_eq!(shut["ok"], true);
+    assert!(host.close_stdin_and_wait().success());
 }

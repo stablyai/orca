@@ -281,7 +281,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   private runtimeBrowserPageIds(worktreeId: string): ReadonlySet<string> {
     return collectRuntimeBrowserPageIds({
       worktreeId,
-      registryPages: getRuntimeBrowserPageRegistry(this).listPages(worktreeId),
+      registryPages: getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId),
       backend: this.offscreenBrowserBackend,
       bridgeTabs: this.agentBrowserBridge?.getRegisteredTabs(worktreeId),
       unstartedServeTabs: this.serveBrowserTabs.listUnstarted(worktreeId)

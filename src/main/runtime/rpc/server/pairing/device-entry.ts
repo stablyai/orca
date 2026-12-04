@@ -5,11 +5,7 @@ import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/p
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
-import {
-  hasDeviceTokenCredential,
-  matchesDeviceToken,
-  matchesExchangeToken
-} from './device-token-hash'
+import { createPairingTokenMatcher, hasDeviceTokenCredential } from './device-token-hash'
 
 export type DeviceOrcaAccount = { id: string; name: string; computer?: string }
 
@@ -39,6 +35,8 @@ export type DeviceEntry = {
   pairingReach?: RuntimePairingReach
   // Persist push across desktop restart; older registries have none.
   pushRegistration?: MobilePushRegistration
+  // True once a forked mobile row stored its own push registration; stops repeated opt-outs from clearing a distinct-token anchor.
+  hasRegisteredOwnPush?: true
   // Relayed phones lose access with their parent desktop grant.
   parentDeviceId?: string
   // The Orca account a paired desktop says it is signed in to (a plain claim, set on each connect);
@@ -56,6 +54,8 @@ export type DeviceEntry = {
   devicePublicKeyB64?: string
   // The token row this installation migrated from; that row stays for its other holders.
   forkedFrom?: string
+  // True once a forked device key's first sign-in retired this row's single-use bearer token.
+  bearerRetired?: true
   // Session-only browser key (memory only); the row is dropped on host restart and after idling.
   ephemeral?: true
   // A never-seen offer stops authenticating here; absent (older rows, headless offers) never expires.
@@ -97,6 +97,24 @@ export type DeviceKeyLookup =
 // Never-scanned QR tokens are not paired devices.
 export function isPairedMobileDevice(device: DeviceEntry): boolean {
   return device.scope === 'mobile' && device.lastSeenAt > 0
+}
+
+// Hide a mobile bearer anchor once one or more persistent mobile key forks replace it.
+export function isSupersededMobileTokenRow(
+  device: DeviceEntry,
+  devices: readonly DeviceEntry[]
+): boolean {
+  return (
+    device.scope === 'mobile' &&
+    device.credentialKind === undefined &&
+    devices.some(
+      (candidate) =>
+        candidate.scope === 'mobile' &&
+        candidate.credentialKind === 'device-key' &&
+        candidate.ephemeral !== true &&
+        candidate.forkedFrom === device.deviceId
+    )
+  )
 }
 
 // Only unscanned token rows are rotatable pairing offers; keyed rows never are.
@@ -145,15 +163,16 @@ export function isStillAuthenticated(
   device: DeviceEntry,
   principal: AuthenticatedPrincipalBinding
 ): boolean {
-  return (
-    (device.credentialRevision ?? 0) === principal.credentialRevision &&
-    (principal.deviceToken === undefined ||
-      matchesDeviceToken(device, principal.deviceToken) ||
-      // Signed in with the replacement while retiring the pairing token failed to persist.
-      matchesExchangeToken(device, principal.deviceToken)) &&
+  if ((device.credentialRevision ?? 0) !== principal.credentialRevision) {
+    return false
+  }
+  if (principal.deviceToken === undefined) {
     // A keyed socket cannot survive replacement by a bearer row.
-    (principal.deviceToken !== undefined || device.credentialKind === 'device-key')
-  )
+    return device.credentialKind === 'device-key'
+  }
+  const matcher = createPairingTokenMatcher(principal.deviceToken)
+  // Signed in with the replacement while retiring the pairing token failed to persist.
+  return matcher.matchesDevice(device) || matcher.matchesExchange(device)
 }
 
 // Forks and delegated phones lose authority with any ancestor pairing.
@@ -184,13 +203,14 @@ export function findTokenDevice(
   seen: ReadonlySet<string> = new Set(),
   now = Date.now()
 ): DeviceEntry | null {
-  const device =
-    token &&
-    devices.find(
-      (d) =>
-        d.credentialKind === undefined &&
-        (matchesDeviceToken(d, token) || matchesExchangeToken(d, token))
-    )
+  if (!token) {
+    return null
+  }
+  const matcher = createPairingTokenMatcher(token)
+  const device = devices.find(
+    (d) =>
+      d.credentialKind === undefined && (matcher.matchesDevice(d) || matcher.matchesExchange(d))
+  )
   if (!device || (isExpiredPairingOffer(device, now) && !seen.has(device.deviceId))) {
     return null
   }
@@ -215,4 +235,18 @@ export function mobilePairingConnectionModeOf(
   }
   // Legacy pairings used automatic direct-first Relay fallback.
   return device.mobilePairingConnectionMode === 'local-only' ? 'local-only' : 'automatic'
+}
+
+export function withPushRegistration(
+  device: DeviceEntry,
+  registration: MobilePushRegistration | null
+): DeviceEntry {
+  const { pushRegistration: _dropped, ...rest } = device
+  return registration
+    ? {
+        ...rest,
+        pushRegistration: registration,
+        ...(device.forkedFrom !== undefined ? { hasRegisteredOwnPush: true as const } : {})
+      }
+    : rest
 }

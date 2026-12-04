@@ -17,6 +17,29 @@ export type StatusBarUsageSection = {
   labelFirst?: boolean
 }
 
+function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
+  // Why 'all': the status bar keeps its original headline, Fable included.
+  const headline = getUsageHeadlineSection(p, t, 'all')
+  if (!headline) {
+    return []
+  }
+  // Why: named pools read "Cursor Models 64%" in Detailed, so Compact keeps that order.
+  const isNamedBucket = p.buckets?.some((bucket) => bucket === headline.window) ?? false
+  // Why: Compact shows the percent only; names (Fable, pools) stay, reset countdowns live in the tooltip.
+  const isTimeWindow =
+    !isNamedBucket &&
+    !isScopedUsageWindow(p, headline.window) &&
+    [p.session, p.weekly, p.monthly].includes(headline.window)
+  return [
+    {
+      key: 'headline',
+      ...headline,
+      label: isTimeWindow ? '' : headline.label,
+      labelFirst: isNamedBucket
+    }
+  ]
+}
+
 export function getStatusBarUsageSections(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
@@ -26,26 +49,7 @@ export function getStatusBarUsageSections(
     return []
   }
   if (mode === 'compact') {
-    // Why 'all': the status bar keeps its original headline, Fable included.
-    const headline = getUsageHeadlineSection(p, t, 'all')
-    if (!headline) {
-      return []
-    }
-    // Why: named pools read "Cursor Models 64%" in Detailed, so Compact keeps that order.
-    const isNamedBucket = p.buckets?.some((bucket) => bucket === headline.window) ?? false
-    // Why: Compact shows the percent only; names (Fable, pools) stay, reset countdowns live in the tooltip.
-    const isTimeWindow =
-      !isNamedBucket &&
-      !isScopedUsageWindow(p, headline.window) &&
-      [p.session, p.weekly, p.monthly].includes(headline.window)
-    return [
-      {
-        key: 'headline',
-        ...headline,
-        label: isTimeWindow ? '' : headline.label,
-        labelFirst: isNamedBucket
-      }
-    ]
+    return getHeadlineSections(p, t)
   }
   if (p.buckets?.length) {
     // Antigravity pool names vary by account tier.
@@ -64,9 +68,10 @@ export function getStatusBarUsageSections(
       }))
     }
     const fallback = p.session ?? p.monthly ?? p.weekly
+    // Why: Copilot Free has no AIC bucket, so show its Chat/Completions headline, not an unlabeled bar.
     return fallback
       ? [{ key: 'fallback', window: fallback, label: formatRateLimitWindowChipLabel(fallback) }]
-      : []
+      : getHeadlineSections(p, t)
   }
   return [
     p.session

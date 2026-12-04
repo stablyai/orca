@@ -51,7 +51,8 @@ export type StructuredAgentSessionChildWorkReads = {
   currentWork: () => Promise<JournalWorkAnswer<'child-work'> | null>
   /** Provider evidence; bounded stores may have refused a record. */
   childWorkOpen: () => boolean
-  hasOpenDispatch: () => boolean
+  /** Orchestration dispatch custody; omitted when only live child-process work blocks eviction. */
+  hasOpenDispatch?: () => boolean
   providerHoldsDispatch: () => boolean
 }
 
@@ -63,7 +64,7 @@ export function structuredAgentSessionChildHasOpenWork(
   return (
     work?.activeTurn === true ||
     reads.childWorkOpen() ||
-    reads.hasOpenDispatch() ||
+    reads.hasOpenDispatch?.() === true ||
     reads.providerHoldsDispatch() ||
     work?.actionablePrompt === true
   )

@@ -231,7 +231,7 @@ export function ensureProcessRuntimeNotifier(
         event
       ),
 
-    renameTerminal: (tabId, title, options) =>
+    renameTerminal: (tabId, title, _worktreeId, options) =>
       targets.sendToTabOwner(tabId, 'ui:renameTerminal', { tabId, title, ...options }),
     setPaneTitle: (tabId, leafId, title) =>
       targets.sendToTabOwner(tabId, 'ui:setPaneTitle', { tabId, leafId, title }),
@@ -239,7 +239,7 @@ export function ensureProcessRuntimeNotifier(
       targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'tab', tabId }),
     closeTerminalPane: (tabId, leafId) =>
       targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'pane', tabId, leafId }),
-    closeTerminalTab: (tabId, options) => {
+    closeTerminalTab: (tabId, _worktreeId, options) => {
       const ownerWindow = targets.resolveWindowForTab(tabId)
       return ownerWindow
         ? requestTerminalTabCloseFromRenderer(ownerWindow, tabId, options)
@@ -269,8 +269,12 @@ export function ensureProcessRuntimeNotifier(
         browserPageId,
         hasRemoteViewers
       }),
-    emulatorAutoAttach: (worktreeId, info) =>
-      targets.sendToWorktreeOwner(worktreeId, 'ui:emulatorAutoAttach', { worktreeId, info }),
+    emulatorAutoAttach: (worktreeId, info, openTab) =>
+      targets.sendToWorktreeOwner(worktreeId, 'ui:emulatorAutoAttach', {
+        worktreeId,
+        info,
+        ...(openTab === false ? { openTab } : {})
+      }),
     emulatorPaneFocus: (worktreeId) =>
       targets.sendToWorktreeOwner(worktreeId, 'emulator:pane-focus', { worktreeId }),
     applyAgentPaneActivity: (change) => {

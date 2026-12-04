@@ -12,6 +12,7 @@ import { makeDroppedOutputPayload } from './pending'
 import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
 import type { PtyIpcSession } from '../session'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function rememberSyntheticKillExit(
   session: PtyIpcSession,
@@ -184,6 +185,9 @@ export function sendPtyExitToRenderer(
   payload: { id: string; code: number; incarnationId?: string }
 ): void {
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())
+  if (!windowHearsPty(payload.id)) {
+    return
+  }
   const release = preparePtyExitForRenderer(session, payload)
   if (!release) {
     return
@@ -210,7 +214,7 @@ export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): vo
     }
   }
   const slot = session.ptyWindowHolders.resolveLiveSlot(id)
-  if (slot) {
+  if (slot && windowHearsPty(id)) {
     slot.webContents.send('pty:spawned', {
       id,
       incarnationId: ptyIncarnationById.get(id),

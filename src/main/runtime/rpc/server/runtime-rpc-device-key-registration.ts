@@ -13,7 +13,8 @@ import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 export function registerSocketDeviceKey(
   registry: DeviceRegistry,
   socket: AuthenticatedMobileSocket,
-  params: RegisterDeviceKeyParams
+  params: RegisterDeviceKeyParams,
+  onMobileRegistered?: () => void
 ): RegisterDeviceKeyResult {
   if (!socket.transcriptHashB64) {
     throw new Error('device_key_requires_e2ee_v2')
@@ -38,5 +39,8 @@ export function registerSocketDeviceKey(
     sanitizeDeviceLabel(params.deviceLabel, legacy.name),
     { ephemeral: params.ephemeral === true }
   )
+  if (legacy.scope === 'mobile') {
+    onMobileRegistered?.()
+  }
   return { deviceId: entry.deviceId, credentialRevision: entry.credentialRevision ?? 0 }
 }
