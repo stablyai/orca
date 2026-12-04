@@ -4906,6 +4906,7 @@
             "pairingRefusedBody": "Orca は SSH 経由で再ペアリングできませんでした。ホスト上では何も停止していません。再接続してもう一度お試しください。",
             "disconnectedTitle": "リモートランタイムが切断されました",
             "disconnectedBody": "自動再試行が停止しました。このターミナルセッションを再開するには再接続してください。",
+            "disconnectedRetryingBody": "Orca は確認を続け、ホストが戻るとこのターミナルセッションを再開します。今すぐ試すには再接続してください。",
             "reconnectButton": "再接続",
             "signInTitle": "SSH のサインインを待っています",
             "signInBody": "ホストにサインインすると、このターミナルは自動的に続行します。",

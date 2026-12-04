@@ -5723,6 +5723,7 @@
             "pairingRefusedBody": "Orca, SSH üzerinden yeniden eşleştirme yapamadı. Ana makinede hiçbir şey durdurulmadı. Tekrar denemek için yeniden bağlanın.",
             "disconnectedTitle": "Uzak çalışma zamanı bağlantısı kesildi",
             "disconnectedBody": "Otomatik yeniden denemeler durdu. Bu terminal oturumuna devam etmek için yeniden bağlanın.",
+            "disconnectedRetryingBody": "Orca denetlemeyi sürdürür ve ana makine döndüğünde bu terminal oturumunu sürdürür. Şimdi denemek için yeniden bağlanın.",
             "reconnectButton": "Yeniden bağlan",
             "signInTitle": "SSH oturumu açılması bekleniyor",
             "signInBody": "Sunucuda oturum açtığınızda bu terminal kendiliğinden devam eder.",

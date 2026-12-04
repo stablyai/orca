@@ -4,6 +4,7 @@ import {
   REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS,
   REMOTE_RUNTIME_RECOVERY_DELAYS_MS
 } from './remote-runtime-pty-recovery-limits'
+import { RemoteRuntimePtyOwnerRefresh } from './remote-runtime-pty-owner-refresh'
 
 import './remote-runtime-pty-control-ready-revivers'
 
@@ -29,23 +30,27 @@ export function retryAllRemoteRuntimePtyRecoveriesNow(): number {
 }
 
 export class RemoteRuntimePtyRecoveryState {
-  // Caller settlement does not restore this epoch's spent owner-refresh allowance.
-  private ownerRefresh: {
-    promise: Promise<PtyConnectResult | undefined>
-    settle: ((result?: PtyConnectResult) => void) | null
-    retry: (epoch: number) => void
-  } | null = null
-  private phase: RemoteRuntimePtyRecoveryPhase = 'idle'
+  private readonly ownerRefresh = new RemoteRuntimePtyOwnerRefresh()
+  protected phase: RemoteRuntimePtyRecoveryPhase = 'idle'
   private epoch = 0
   private attempt = 0
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private deadlineTimer: ReturnType<typeof setTimeout> | null = null
-  private pendingRetry: ((epoch: number) => void) | null = null
+  protected pendingRetry: ((epoch: number) => void) | null = null
   private pendingEpoch: number | null = null
   // Only wall-clock expiry proves spent recovery time; a UI latch cannot authorize fenced-handle reuse (#12683).
-  private deadlineExpired = false
+  protected deadlineExpired = false
+  // One attempt after the cutoff: its failure re-latches instead of running the fast ladder again.
+  protected probing = false
+  protected settledHealthy = false
+  // A probe must not leave a parked retry the latch did not have, or a later wake would fire them all at once.
+  protected parkable = true
 
-  constructor(private readonly onChange?: () => void) {}
+  constructor(protected readonly onChange?: () => void) {}
+
+  protected changed(): void {
+    this.onChange?.()
+  }
 
   get isActive(): boolean {
     return this.phase === 'recovering' || this.phase === 'backoff'
@@ -73,45 +78,33 @@ export class RemoteRuntimePtyRecoveryState {
   }
 
   get hasOwnerRefresh(): boolean {
-    return this.ownerRefresh !== null
+    return this.ownerRefresh.retry !== null
   }
 
   claimOwnerRefresh(epoch: number, retry: (epoch: number) => void) {
-    if (!this.isCurrent(epoch)) {
-      return null
-    }
-    if (this.ownerRefresh) {
-      return { started: false, promise: this.ownerRefresh.promise }
-    }
-    const { promise, resolve } = Promise.withResolvers<PtyConnectResult | undefined>()
-    this.ownerRefresh = { promise, settle: resolve, retry }
-    return { started: true, promise }
+    return this.isCurrent(epoch) ? this.ownerRefresh.claim(retry) : null
   }
 
   parkOwnerRefresh(epoch: number): void {
-    if (!this.ownsEpoch(epoch) || !this.ownerRefresh) {
+    const retry = this.ownerRefresh.retry
+    if (!this.ownsEpoch(epoch) || !retry) {
       return
     }
-    this.settleOwnerRefresh()
+    this.ownerRefresh.settle()
     if (this.isActive) {
-      this.parkRetryForExternalTrigger(epoch, this.ownerRefresh.retry)
+      this.parkRetryForExternalTrigger(epoch, retry)
     } else {
-      this.parkRetryAfterDeadline(this.ownerRefresh.retry)
+      this.parkRetryAfterDeadline(retry)
     }
   }
 
-  private settleOwnerRefresh(result?: PtyConnectResult): void {
-    const refresh = this.ownerRefresh
-    if (refresh?.settle) {
-      const settle = refresh.settle
-      refresh.settle = null
-      settle(result)
-    }
-  }
-
-  private clearOwnerRefresh(result?: PtyConnectResult): void {
-    this.settleOwnerRefresh(result)
-    this.ownerRefresh = null
+  protected openEpoch(timeoutMs?: number): number {
+    this.parkable = true
+    this.ownerRefresh.clear()
+    this.epoch += 1
+    this.attempt = 0
+    this.armDeadline(this.epoch, timeoutMs)
+    return this.epoch
   }
 
   begin(): number {
@@ -119,14 +112,13 @@ export class RemoteRuntimePtyRecoveryState {
       return this.epoch
     }
     if (!this.isActive) {
-      this.clearOwnerRefresh()
-      this.epoch += 1
-      this.attempt = 0
-      this.armDeadline(this.epoch)
+      this.probing = false
+      this.openEpoch()
     }
+    this.settledHealthy = false
     this.clearRetryTimer()
     this.phase = 'recovering'
-    this.onChange?.()
+    this.changed()
     return this.epoch
   }
 
@@ -144,6 +136,11 @@ export class RemoteRuntimePtyRecoveryState {
       return false
     }
     this.clearRetryTimer()
+    if (this.probing) {
+      this.parkRetry(retry)
+      this.markDisconnected()
+      return true
+    }
     this.phase = 'backoff'
     const delayMs =
       delayOverrideMs ??
@@ -162,13 +159,13 @@ export class RemoteRuntimePtyRecoveryState {
       this.pendingEpoch = null
       scheduledRecoveries.delete(this)
       this.phase = 'recovering'
-      this.onChange?.()
+      this.changed()
       retry(epoch)
     }, delayMs)
     timer.unref?.()
     this.retryTimer = timer
     scheduledRecoveries.add(this)
-    this.onChange?.()
+    this.changed()
     return true
   }
 
@@ -178,7 +175,7 @@ export class RemoteRuntimePtyRecoveryState {
       return false
     }
     // Why: the phase stays 'recovering', but the pane must now say it waits rather than retries.
-    this.onChange?.()
+    this.changed()
     return true
   }
 
@@ -188,7 +185,7 @@ export class RemoteRuntimePtyRecoveryState {
   }
 
   private parkRetry(retry: (epoch: number) => void): boolean {
-    if (this.pendingRetry !== null) {
+    if (this.pendingRetry !== null || !this.parkable) {
       return false
     }
     this.pendingRetry = retry
@@ -219,14 +216,11 @@ export class RemoteRuntimePtyRecoveryState {
     this.clearRetryTimer()
     if (latched) {
       // Why: the deadline only stops auto-retry; an explicit trigger opens a fresh recovery window.
-      this.clearOwnerRefresh()
-      this.epoch += 1
-      this.attempt = 0
-      this.armDeadline(this.epoch)
+      this.openEpoch()
     }
     const epoch = this.epoch
     this.phase = 'recovering'
-    this.onChange?.()
+    this.changed()
     retry(epoch)
     return true
   }
@@ -235,12 +229,14 @@ export class RemoteRuntimePtyRecoveryState {
     if (this.phase === 'disposed') {
       return
     }
-    this.clearOwnerRefresh(result)
+    this.ownerRefresh.clear(result)
     this.deadlineExpired = false
+    this.probing = false
+    this.settledHealthy = true
     this.clearTimers()
     this.phase = 'idle'
     this.attempt = 0
-    this.onChange?.()
+    this.changed()
   }
 
   markDisconnected(): void {
@@ -250,37 +246,44 @@ export class RemoteRuntimePtyRecoveryState {
     // Fatal latching stops automatic work but preserves parked retry registration for online/resume/Reconnect, like deadline expiry.
     this.stopRetryTimer()
     this.clearDeadlineTimer()
-    this.phase = 'disconnected'
-    if (this.ownerRefresh) {
-      this.settleOwnerRefresh()
-      this.clearRetryTimer()
-      this.parkRetry(this.ownerRefresh.retry)
+    this.probing = false
+    if (this.pendingRetry === null) {
+      scheduledRecoveries.delete(this)
     }
-    this.onChange?.()
+    this.phase = 'disconnected'
+    const ownerRetry = this.ownerRefresh.retry
+    if (ownerRetry) {
+      this.ownerRefresh.settle()
+      this.clearRetryTimer()
+      this.parkRetry(ownerRetry)
+    }
+    this.changed()
   }
 
   cancel(): void {
     if (this.phase === 'disposed') {
       return
     }
-    this.clearOwnerRefresh()
+    this.ownerRefresh.clear()
     this.deadlineExpired = false
+    this.probing = false
+    this.settledHealthy = false
     this.epoch += 1
     this.clearTimers()
     this.phase = 'idle'
     this.attempt = 0
-    this.onChange?.()
+    this.changed()
   }
 
   dispose(): void {
-    this.clearOwnerRefresh()
+    this.ownerRefresh.clear()
     this.epoch += 1
     this.clearTimers()
     this.phase = 'disposed'
-    this.onChange?.()
+    this.changed()
   }
 
-  private armDeadline(epoch: number): void {
+  protected armDeadline(epoch: number, timeoutMs = REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS): void {
     this.clearDeadlineTimer()
     this.deadlineExpired = false
     const timer = setTimeout(() => {
@@ -291,7 +294,7 @@ export class RemoteRuntimePtyRecoveryState {
       this.deadlineExpired = true
       // Why: the cutoff stops self-initiated retries but must keep the pane revivable by online/resume/reconnect.
       this.markDisconnected()
-    }, REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS)
+    }, timeoutMs)
     timer.unref?.()
     this.deadlineTimer = timer
   }
@@ -308,7 +311,12 @@ export class RemoteRuntimePtyRecoveryState {
     }
   }
 
-  private clearRetryTimer(): void {
+  /** Online and resume reach only registered states; a probe in flight has nothing parked to register it. */
+  protected awaitWakeEvidence(): void {
+    scheduledRecoveries.add(this)
+  }
+
+  protected clearRetryTimer(): void {
     this.stopRetryTimer()
     this.pendingRetry = null
     this.pendingEpoch = null

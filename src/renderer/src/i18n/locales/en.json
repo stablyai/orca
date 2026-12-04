@@ -6058,6 +6058,7 @@
             "pairingRefusedBody": "Orca couldn't pair with it again over SSH. Nothing on the host was stopped. Reconnect to try again.",
             "disconnectedTitle": "Remote runtime disconnected",
             "disconnectedBody": "Automatic retries stopped. Reconnect to resume this terminal session.",
+            "disconnectedRetryingBody": "Orca keeps checking and resumes this terminal session when the host is back. Reconnect to try now.",
             "reconnectButton": "Reconnect",
             "signInTitle": "Waiting for SSH sign-in",
             "signInBody": "This terminal continues by itself once you sign in to the host.",

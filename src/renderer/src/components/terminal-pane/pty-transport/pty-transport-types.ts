@@ -163,6 +163,8 @@ export type PtyTransportRecoveryState = {
   cause?: PtyRecoveryCause
   /** A retry is parked for an outside trigger; nothing retries on its own until then. */
   waiting?: true
+  /** Latched after the cutoff, but the host's slow retry still probes; Reconnect only makes it immediate. */
+  autoRetry?: true
   phase:
     | 'connecting'
     | 'connected'
