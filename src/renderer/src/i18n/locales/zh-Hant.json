@@ -25243,7 +25243,9 @@
       "searchTextFor": "在文字中搜尋「{{query}}」",
       "searchFailed": "搜尋失敗",
       "fileOptionCollapsed_other": "{{name}}，{{count}} 個相符項目，已摺疊",
+      "fileOptionCollapsedWithFolder_other": "{{name}}，{{folder}}，{{count}} 個相符項目，已摺疊",
       "fileOptionExpanded_other": "{{name}}，{{count}} 個相符項目，已展開",
+      "fileOptionExpandedWithFolder_other": "{{name}}，{{folder}}，{{count}} 個相符項目，已展開",
       "matchOption": "第 {{line}} 行：{{preview}}"
     }
   },

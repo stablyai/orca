@@ -25377,8 +25377,12 @@
       "searchFailed": "검색에 실패했습니다",
       "fileOptionCollapsed_one": "{{name}}, 일치 {{count}}개, 접힘",
       "fileOptionCollapsed_other": "{{name}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, 일치 {{count}}개, 접힘",
       "fileOptionExpanded_one": "{{name}}, 일치 {{count}}개, 펼쳐짐",
       "fileOptionExpanded_other": "{{name}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
       "matchOption": "{{line}}번째 줄: {{preview}}"
     }
   },

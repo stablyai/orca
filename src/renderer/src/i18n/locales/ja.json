@@ -25048,7 +25048,9 @@
       "searchTextFor": "テキストで「{{query}}」を検索",
       "searchFailed": "検索に失敗しました",
       "fileOptionCollapsed_other": "{{name}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionCollapsedWithFolder_other": "{{name}}、{{folder}}、一致 {{count}} 件、折りたたみ",
       "fileOptionExpanded_other": "{{name}}、一致 {{count}} 件、展開",
+      "fileOptionExpandedWithFolder_other": "{{name}}、{{folder}}、一致 {{count}} 件、展開",
       "matchOption": "{{line}} 行目: {{preview}}"
     }
   },

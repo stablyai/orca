@@ -26029,9 +26029,15 @@
       "fileOptionCollapsed_one": "{{name}}, {{count}} correspondência, recolhido",
       "fileOptionCollapsed_many": "{{name}}, {{count}} correspondências, recolhido",
       "fileOptionCollapsed_other": "{{name}}, {{count}} correspondências, recolhido",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} correspondência, recolhido",
+      "fileOptionCollapsedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondências, recolhido",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondências, recolhido",
       "fileOptionExpanded_one": "{{name}}, {{count}} correspondência, expandido",
       "fileOptionExpanded_many": "{{name}}, {{count}} correspondências, expandido",
       "fileOptionExpanded_other": "{{name}}, {{count}} correspondências, expandido",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} correspondência, expandido",
+      "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondências, expandido",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondências, expandido",
       "matchOption": "Linha {{line}}: {{preview}}"
     }
   },

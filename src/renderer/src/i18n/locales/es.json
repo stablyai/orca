@@ -25031,9 +25031,15 @@
       "fileOptionCollapsed_one": "{{name}}, {{count}} coincidencia, contraído",
       "fileOptionCollapsed_many": "{{name}}, {{count}} coincidencias, contraído",
       "fileOptionCollapsed_other": "{{name}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} coincidencia, contraído",
+      "fileOptionCollapsedWithFolder_many": "{{name}}, {{folder}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, contraído",
       "fileOptionExpanded_one": "{{name}}, {{count}} coincidencia, expandido",
       "fileOptionExpanded_many": "{{name}}, {{count}} coincidencias, expandido",
       "fileOptionExpanded_other": "{{name}}, {{count}} coincidencias, expandido",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} coincidencia, expandido",
+      "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
       "matchOption": "Línea {{line}}: {{preview}}"
     }
   },

@@ -26280,8 +26280,12 @@
       "searchFailed": "Search failed",
       "fileOptionCollapsed_one": "{{name}}, {{count}} match, collapsed",
       "fileOptionCollapsed_other": "{{name}}, {{count}} matches, collapsed",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, collapsed",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, collapsed",
       "fileOptionExpanded_one": "{{name}}, {{count}} match, expanded",
       "fileOptionExpanded_other": "{{name}}, {{count}} matches, expanded",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, expanded",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, expanded",
       "matchOption": "Line {{line}}: {{preview}}"
     }
   },

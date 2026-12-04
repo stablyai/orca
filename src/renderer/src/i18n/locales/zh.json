@@ -25182,7 +25182,9 @@
       "searchTextFor": "在文本中搜索“{{query}}”",
       "searchFailed": "搜索失败",
       "fileOptionCollapsed_other": "{{name}}，{{count}} 个匹配项，已折叠",
+      "fileOptionCollapsedWithFolder_other": "{{name}}，{{folder}}，{{count}} 个匹配项，已折叠",
       "fileOptionExpanded_other": "{{name}}，{{count}} 个匹配项，已展开",
+      "fileOptionExpandedWithFolder_other": "{{name}}，{{folder}}，{{count}} 个匹配项，已展开",
       "matchOption": "第 {{line}} 行：{{preview}}"
     }
   },

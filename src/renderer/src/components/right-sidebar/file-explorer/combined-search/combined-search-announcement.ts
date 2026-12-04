@@ -1,5 +1,55 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import type { CombinedSearchRowModel } from './combined-search-rows'
+
+export function formatFileOptionAriaLabel(
+  t: Translate,
+  {
+    name,
+    folder,
+    count,
+    collapsed
+  }: { name: string; folder: string; count: number; collapsed: boolean }
+): string {
+  if (folder) {
+    return collapsed
+      ? t(
+          'fileExplorer.combinedSearch.fileOptionCollapsedWithFolder',
+          '{{name}}, {{folder}}, {{count}} matches, collapsed',
+          {
+            name,
+            folder,
+            count,
+            defaultValue_one: '{{name}}, {{folder}}, {{count}} match, collapsed'
+          }
+        )
+      : t(
+          'fileExplorer.combinedSearch.fileOptionExpandedWithFolder',
+          '{{name}}, {{folder}}, {{count}} matches, expanded',
+          {
+            name,
+            folder,
+            count,
+            defaultValue_one: '{{name}}, {{folder}}, {{count}} match, expanded'
+          }
+        )
+  }
+  return collapsed
+    ? t(
+        'fileExplorer.combinedSearch.fileOptionCollapsed',
+        '{{name}}, {{count}} matches, collapsed',
+        {
+          name,
+          count,
+          defaultValue_one: '{{name}}, {{count}} match, collapsed'
+        }
+      )
+    : t('fileExplorer.combinedSearch.fileOptionExpanded', '{{name}}, {{count}} matches, expanded', {
+        name,
+        count,
+        defaultValue_one: '{{name}}, {{count}} match, expanded'
+      })
+}
 
 export type CombinedSearchAnnouncement = {
   /** One per settled scan and outcome, so equal text from two scans is still announced. */

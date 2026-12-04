@@ -25823,9 +25823,15 @@
       "fileOptionCollapsed_one": "{{name}}, {{count}} correspondance, réduit",
       "fileOptionCollapsed_many": "{{name}}, {{count}} correspondances, réduit",
       "fileOptionCollapsed_other": "{{name}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} correspondance, réduit",
+      "fileOptionCollapsedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, réduit",
       "fileOptionExpanded_one": "{{name}}, {{count}} correspondance, développé",
       "fileOptionExpanded_many": "{{name}}, {{count}} correspondances, développé",
       "fileOptionExpanded_other": "{{name}}, {{count}} correspondances, développé",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} correspondance, développé",
+      "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondances, développé",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, développé",
       "matchOption": "Ligne {{line}} : {{preview}}"
     }
   },

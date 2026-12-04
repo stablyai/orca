@@ -17,6 +17,7 @@ import { FileExplorerRowContextMenu } from '../panel/file-explorer-row-context-m
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
+import { formatFileOptionAriaLabel } from './combined-search-announcement'
 import {
   formatScopeHeadingPath,
   getCombinedSearchOptionId,
@@ -317,26 +318,14 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
     case 'file': {
       const fileName = basename(row.fileResult.relativePath)
       const parentDir = dirname(row.fileResult.relativePath)
+      const folder = parentDir === '.' ? '' : parentDir
       const matchCount = normalizeSearchFileMatchCount(row.fileResult)
-      const fileAriaLabel = row.collapsed
-        ? t(
-            'fileExplorer.combinedSearch.fileOptionCollapsed',
-            '{{name}}, {{count}} matches, collapsed',
-            {
-              name: fileName,
-              count: matchCount,
-              defaultValue_one: '{{name}}, {{count}} match, collapsed'
-            }
-          )
-        : t(
-            'fileExplorer.combinedSearch.fileOptionExpanded',
-            '{{name}}, {{count}} matches, expanded',
-            {
-              name: fileName,
-              count: matchCount,
-              defaultValue_one: '{{name}}, {{count}} match, expanded'
-            }
-          )
+      const fileAriaLabel = formatFileOptionAriaLabel(t, {
+        name: fileName,
+        folder,
+        count: matchCount,
+        collapsed: row.collapsed
+      })
       return (
         <div className="pt-1">
           <CopyPathMenu copyValue={row.fileResult.relativePath} label={copyPathLabel}>
@@ -352,7 +341,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
               />
               <span className="min-w-0 shrink truncate text-foreground">{fileName}</span>
               <span className="min-w-0 flex-1 basis-0 truncate text-2xs text-muted-foreground">
-                {parentDir === '.' ? '' : parentDir}
+                {folder}
               </span>
               <span className="shrink-0 pl-1.5 text-2xs tabular-nums text-muted-foreground">
                 {matchCount}

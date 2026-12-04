@@ -26459,10 +26459,18 @@
       "fileOptionCollapsed_few": "{{name}}, {{count}} совпадения, свёрнуто",
       "fileOptionCollapsed_many": "{{name}}, {{count}} совпадений, свёрнуто",
       "fileOptionCollapsed_other": "{{name}}, {{count}} совпадения, свёрнуто",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} совпадение, свёрнуто",
+      "fileOptionCollapsedWithFolder_few": "{{name}}, {{folder}}, {{count}} совпадения, свёрнуто",
+      "fileOptionCollapsedWithFolder_many": "{{name}}, {{folder}}, {{count}} совпадений, свёрнуто",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} совпадения, свёрнуто",
       "fileOptionExpanded_one": "{{name}}, {{count}} совпадение, развёрнуто",
       "fileOptionExpanded_few": "{{name}}, {{count}} совпадения, развёрнуто",
       "fileOptionExpanded_many": "{{name}}, {{count}} совпадений, развёрнуто",
       "fileOptionExpanded_other": "{{name}}, {{count}} совпадения, развёрнуто",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} совпадение, развёрнуто",
+      "fileOptionExpandedWithFolder_few": "{{name}}, {{folder}}, {{count}} совпадения, развёрнуто",
+      "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} совпадений, развёрнуто",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} совпадения, развёрнуто",
       "matchOption": "Строка {{line}}: {{preview}}"
     }
   },

@@ -339,7 +339,7 @@ describe('combined search row presentation and accessibility', () => {
     expect(labelEl?.getAttribute('title')).toBe(rawDetail)
   })
 
-  it('conveys file expansion state in the option accessible name without aria-expanded', () => {
+  it('conveys file folder and expansion state in the option accessible name without aria-expanded', () => {
     const fileResult = {
       filePath: '/repo/src/cart/CartDrawer.tsx',
       relativePath: 'src/cart/CartDrawer.tsx',
@@ -364,7 +364,9 @@ describe('combined search row presentation and accessibility', () => {
     )
     const expandedOption = container.querySelector('[role="option"]')
     expect(expandedOption?.getAttribute('aria-expanded')).toBeNull()
-    expect(expandedOption?.getAttribute('aria-label')).toBe('CartDrawer.tsx, 3 matches, expanded')
+    expect(expandedOption?.getAttribute('aria-label')).toBe(
+      'CartDrawer.tsx, src/cart, 3 matches, expanded'
+    )
 
     rerender(
       <CombinedSearchRowView
@@ -381,7 +383,77 @@ describe('combined search row presentation and accessibility', () => {
     )
     const collapsedOption = container.querySelector('[role="option"]')
     expect(collapsedOption?.getAttribute('aria-expanded')).toBeNull()
-    expect(collapsedOption?.getAttribute('aria-label')).toBe('CartDrawer.tsx, 3 matches, collapsed')
+    expect(collapsedOption?.getAttribute('aria-label')).toBe(
+      'CartDrawer.tsx, src/cart, 3 matches, collapsed'
+    )
+  })
+
+  it('distinguishes duplicate basenames by parent folder and omits folder separator at root', () => {
+    const fileA = {
+      filePath: '/repo/src/a/index.ts',
+      relativePath: 'src/a/index.ts',
+      matches: [{ line: 1, column: 1, matchLength: 4, lineContent: 'cart' }]
+    }
+    const fileB = {
+      filePath: '/repo/src/b/index.ts',
+      relativePath: 'src/b/index.ts',
+      matches: [{ line: 1, column: 1, matchLength: 4, lineContent: 'cart' }]
+    }
+    const rootFile = {
+      filePath: '/repo/index.ts',
+      relativePath: 'index.ts',
+      matches: [{ line: 1, column: 1, matchLength: 4, lineContent: 'cart' }]
+    }
+    const { container } = render(
+      <>
+        <CombinedSearchRowView
+          row={{ type: 'file', fileResult: fileA, collapsed: false }}
+          index={0}
+          active={false}
+          onActivate={() => undefined}
+          query="cart"
+          rowActions={ROW_ACTIONS_STUB}
+          toNode={() => null}
+          workspaceId={null}
+          onMenuClosed={() => undefined}
+        />
+        <CombinedSearchRowView
+          row={{ type: 'file', fileResult: fileB, collapsed: false }}
+          index={1}
+          active={false}
+          onActivate={() => undefined}
+          query="cart"
+          rowActions={ROW_ACTIONS_STUB}
+          toNode={() => null}
+          workspaceId={null}
+          onMenuClosed={() => undefined}
+        />
+        <CombinedSearchRowView
+          row={{ type: 'file', fileResult: rootFile, collapsed: true }}
+          index={2}
+          active={false}
+          onActivate={() => undefined}
+          query="cart"
+          rowActions={ROW_ACTIONS_STUB}
+          toNode={() => null}
+          workspaceId={null}
+          onMenuClosed={() => undefined}
+        />
+      </>
+    )
+    const options = Array.from(container.querySelectorAll('[role="option"]'))
+    expect(options).toHaveLength(3)
+    for (const option of options) {
+      expect(option.getAttribute('aria-expanded')).toBeNull()
+    }
+    const labelA = options[0].getAttribute('aria-label')
+    const labelB = options[1].getAttribute('aria-label')
+    const rootLabel = options[2].getAttribute('aria-label')
+    expect(labelA).toBe('index.ts, src/a, 1 match, expanded')
+    expect(labelB).toBe('index.ts, src/b, 1 match, expanded')
+    expect(labelA).not.toBe(labelB)
+    expect(rootLabel).toBe('index.ts, 1 match, collapsed')
+    expect(rootLabel).not.toContain(', ,')
   })
 
   it('aligns match line numbers to the file max digit width and exposes accessible match labels', () => {

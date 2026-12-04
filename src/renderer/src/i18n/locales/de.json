@@ -25599,8 +25599,12 @@
       "searchFailed": "Suche fehlgeschlagen",
       "fileOptionCollapsed_one": "{{name}}, {{count}} Treffer, eingeklappt",
       "fileOptionCollapsed_other": "{{name}}, {{count}} Treffer, eingeklappt",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} Treffer, eingeklappt",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} Treffer, eingeklappt",
       "fileOptionExpanded_one": "{{name}}, {{count}} Treffer, ausgeklappt",
       "fileOptionExpanded_other": "{{name}}, {{count}} Treffer, ausgeklappt",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} Treffer, ausgeklappt",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} Treffer, ausgeklappt",
       "matchOption": "Zeile {{line}}: {{preview}}"
     }
   },
