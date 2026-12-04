@@ -77,6 +77,10 @@ export class ProviderRelayChannel {
     return this.sinks.size > 0
   }
 
+  isBound(relayId: string): boolean {
+    return this.sinks.has(relayId)
+  }
+
   get daemonPid(): number | null {
     return this.rememberDaemon()
   }

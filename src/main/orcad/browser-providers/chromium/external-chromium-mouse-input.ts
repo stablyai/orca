@@ -21,6 +21,7 @@ export type ExternalChromiumCdpContext = {
   withPageCdp: <T>(run: (send: CdpCommandSender) => Promise<T>) => Promise<T>
   verifyExpectedUrl?: () => Promise<void>
   heldButtons?: ExternalChromiumHeldButtonsState
+  childFrameScoped?: boolean
 }
 
 function assertStepSucceeded(step: AgentBrowserStep | undefined): void {

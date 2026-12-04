@@ -162,6 +162,7 @@ async function launchWorkerAgent(
         target: existing
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
+        ...(args.launch.preferences ? { sessionOptions: args.launch.preferences } : {}),
         launchSource: 'orchestration'
       },
       decidedMode: args.mode,
