@@ -80,7 +80,8 @@ export function useNativeChatHarnessSwitch(args: {
       options?: Readonly<Record<string, string>>,
       modelLabel?: string
     ): Promise<boolean> => {
-      if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
+      // A pick back to the running agent only drops another pick, so it never waits for a launch.
+      if (!isAgentSessionProviderSwitchReleased() || (!transportEnabled && agent !== activeAgent)) {
         return false
       }
       // A pick of the chat's own agent is kept too: a card queued behind another pick must come back.
@@ -90,7 +91,7 @@ export function useNativeChatHarnessSwitch(args: {
         ...(modelLabel ? { modelLabel } : {})
       })
     },
-    [scopeKey, transportEnabled]
+    [activeAgent, scopeKey, transportEnabled]
   )
 
   return useMemo(() => {

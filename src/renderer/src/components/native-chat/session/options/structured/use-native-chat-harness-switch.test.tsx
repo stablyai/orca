@@ -267,3 +267,12 @@ it("keeps an unchanged pick's identity when another window saves only text", asy
   )
   expect(readNativeChatComposerDraft(scope).targetSelection).toBe(before)
 })
+
+it('drops a pick for the running agent even while a launch holds sends', async () => {
+  ;(await pickCodex()).unmount()
+  const hook = renderHook(() => useNativeChatHarnessSwitch({ ...args, transportEnabled: false }))
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('claude')).toBe(true)
+  })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toEqual({ agent: 'claude' })
+})
