@@ -32,31 +32,29 @@ internal enum class WindowChoice(val stored: String) {
   }
 }
 
-// Below this a wide row can't fit its title and a limit with "Resets in 2d 23h", so agents stack.
+// Below this a row can't fit an icon tile beside "5h · Resets in 2d 23h", so the icon moves onto the title line.
 internal const val WIDE_MIN_WIDTH_DP = 250
-// Two limits side by side from here; between the two, one limit per row.
-internal const val TWO_COLUMN_MIN_WIDTH_DP = 300
-private const val WIDE_CHROME_DP = 56
-private const val WIDE_ROW_DP = 50
-private const val STACKED_CHROME_DP = 68
-private const val STACKED_ROW_DP = 66
+// From here the caption line has room for the agent's other limit at its end.
+internal const val SECOND_LIMIT_MIN_WIDTH_DP = 300
+private const val WIDE_CHROME_DP = 50
+private const val WIDE_ROW_DP = 56
+private const val STACKED_CHROME_DP = 62
+private const val STACKED_ROW_DP = 58
 
-/** A layout and how many agents it has room for; rows are as tall as the layouts draw them. */
-internal data class WidgetSize(val stacked: Boolean, val maxProviders: Int, val twoColumns: Boolean = !stacked) {
-  /** Two limits per agent where they fit: side by side, or stacked under a lone agent. */
-  fun meters(providerCount: Int): Int =
-    when {
-      stacked -> if (providerCount > 1 || maxProviders < 2) 1 else 2
-      twoColumns -> 2
-      else -> 1
-    }
+/** A layout and how many rows it has room for; rows are as tall as the layouts draw them, plus the least air between them. */
+internal data class WidgetSize(val stacked: Boolean, val maxProviders: Int, val fitsSecond: Boolean = !stacked) {
+  /** With room to spare, each of an agent's two limits gets a row and a bar of its own. */
+  fun splits(providerCount: Int): Boolean = providerCount * 2 <= maxProviders
+
+  /** Two limits per agent where they fit: a row each, or the second at the end of the first's caption. */
+  fun meters(providerCount: Int): Int = if (fitsSecond || splits(providerCount)) 2 else 1
 
   /** The narrowest widget, in dp, this layout fits. */
   val minWidthDp: Int
     get() =
       when {
         stacked -> 110
-        twoColumns -> TWO_COLUMN_MIN_WIDTH_DP
+        fitsSecond -> SECOND_LIMIT_MIN_WIDTH_DP
         else -> WIDE_MIN_WIDTH_DP
       }
 
@@ -70,10 +68,10 @@ internal data class WidgetSize(val stacked: Boolean, val maxProviders: Int, val 
       }
 
   companion object {
-    /** Every layout a resizable widget can take: up to 4 stacked agents when narrow, 5 rows when wide. */
+    /** Every layout a resizable widget can take: up to 4 rows when narrow, 5 when wide. */
     val ALL: List<WidgetSize> =
       (1..4).map { WidgetSize(true, it) } +
-        listOf(false, true).flatMap { two -> (1..5).map { WidgetSize(false, it, twoColumns = two) } }
+        listOf(false, true).flatMap { second -> (1..5).map { WidgetSize(false, it, fitsSecond = second) } }
 
     fun forDp(widthDp: Int, heightDp: Int): WidgetSize =
       if (widthDp < WIDE_MIN_WIDTH_DP) {
@@ -82,7 +80,7 @@ internal data class WidgetSize(val stacked: Boolean, val maxProviders: Int, val 
         WidgetSize(
           stacked = false,
           maxProviders = ((heightDp - WIDE_CHROME_DP) / WIDE_ROW_DP).coerceIn(1, 5),
-          twoColumns = widthDp >= TWO_COLUMN_MIN_WIDTH_DP
+          fitsSecond = widthDp >= SECOND_LIMIT_MIN_WIDTH_DP
         )
       }
   }
@@ -235,12 +233,12 @@ internal fun orderWindows(windows: List<UsageWindow>, choice: WindowChoice, now:
   }
 }
 
+/** The limit closest to running out leads, since the first one gets the bar; a pinned 5h or 7d keeps its place. */
 internal fun pickWindows(windows: List<UsageWindow>, choice: WindowChoice, count: Int, now: Long): List<UsageWindow> =
-  if (count == 1 && choice == WindowChoice.AUTOMATIC) {
-    // One slot shows the limit closest to running out.
-    listOfNotNull(windows.maxByOrNull { activeUsed(it, now) })
-  } else {
-    orderWindows(windows, choice, now).take(count)
+  when {
+    choice != WindowChoice.AUTOMATIC -> orderWindows(windows, choice, now).take(count)
+    count == 1 -> listOfNotNull(windows.maxByOrNull { activeUsed(it, now) })
+    else -> orderWindows(windows, choice, now).take(count).sortedByDescending { activeUsed(it, now) }
   }
 
 internal fun usageTone(usedPercent: Int): UsageTone =

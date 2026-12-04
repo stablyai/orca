@@ -29,7 +29,7 @@ private val PROVIDER_ICONS =
     "zcode" to R.drawable.orca_usage_widget_zcode
   )
 
-// Static clip drawables per tone: tinting a bar remotely needs API 31.
+// Static scale drawables per tone: tinting a bar remotely needs API 31.
 private val TONE_FILLS =
   mapOf(
     UsageTone.GREEN to R.drawable.orca_usage_widget_fill_green,
@@ -63,7 +63,7 @@ internal object UsageWidgetRenderer {
   private fun sizeFor(options: Bundle, widthKey: String, heightKey: String): WidgetSize {
     val width = options.getInt(widthKey)
     // Unknown before the launcher reports a size: the widget's default 4x2.
-    return if (width == 0) WidgetSize.forDp(TWO_COLUMN_MIN_WIDTH_DP, 180) else WidgetSize.forDp(width, options.getInt(heightKey))
+    return if (width == 0) WidgetSize.forDp(SECOND_LIMIT_MIN_WIDTH_DP, 180) else WidgetSize.forDp(width, options.getInt(heightKey))
   }
 
   private fun build(context: Context, widgetId: Int, payload: UsagePayload?, size: WidgetSize, now: Long): RemoteViews {
@@ -106,13 +106,17 @@ internal object UsageWidgetRenderer {
     // A launcher re-applies an update onto the views it already shows, where addView would append.
     views.removeAllViews(R.id.orca_usage_widget_rows)
     views.removeAllViews(R.id.orca_usage_widget_rows_dim)
+    val split = size.splits(model.providers.size)
     for (provider in model.providers) {
-      views.addView(rows, rowViews(context, provider, size))
+      for (meter in if (split) provider.meters else provider.meters.take(1)) {
+        views.addView(rows, rowViews(context, provider, meter, provider.meters.getOrNull(1).takeUnless { split }, size))
+      }
     }
     return views
   }
 
-  private fun rowViews(context: Context, provider: ProviderModel, size: WidgetSize): RemoteViews {
+  /** One limit of one agent: its bar, and the agent's other limit as quiet text where the caption has room. */
+  private fun rowViews(context: Context, provider: ProviderModel, meter: MeterModel, second: MeterModel?, size: WidgetSize): RemoteViews {
     val layout = if (size.stacked) R.layout.orca_usage_widget_row_stacked else R.layout.orca_usage_widget_row
     return RemoteViews(context.packageName, layout).apply {
       setTextViewText(R.id.orca_usage_widget_title, provider.title)
@@ -124,25 +128,17 @@ internal object UsageWidgetRenderer {
         setViewVisibility(R.id.orca_usage_widget_icon, View.GONE)
         setTextViewText(R.id.orca_usage_widget_letter, provider.title.take(1).uppercase())
       }
-      removeAllViews(R.id.orca_usage_widget_meters)
-      for (meter in provider.meters) {
-        addView(R.id.orca_usage_widget_meters, meterViews(context, meter))
-      }
-    }
-  }
-
-  private fun meterViews(context: Context, meter: MeterModel): RemoteViews =
-    RemoteViews(context.packageName, R.layout.orca_usage_widget_meter).apply {
-      setTextViewText(R.id.orca_usage_widget_label, meter.label)
       setTextViewText(R.id.orca_usage_widget_value, meter.value)
       setImageViewResource(R.id.orca_usage_widget_fill, TONE_FILLS.getValue(meter.tone))
       setInt(R.id.orca_usage_widget_fill, "setImageLevel", meter.level)
-      if (meter.resets == null) {
-        setViewVisibility(R.id.orca_usage_widget_resets, View.GONE)
-      } else {
-        setTextViewText(R.id.orca_usage_widget_resets, meter.resets)
+      setTextViewText(R.id.orca_usage_widget_caption, listOfNotNull(meter.label.ifEmpty { null }, meter.resets).joinToString(" · "))
+      if (second != null) {
+        setTextViewText(R.id.orca_usage_widget_second_label, second.label)
+        setTextViewText(R.id.orca_usage_widget_second_value, second.value)
+        setViewVisibility(R.id.orca_usage_widget_second, View.VISIBLE)
       }
     }
+  }
 
   // One request code per widget, so each keeps its own desktop in the link.
   private fun openUsage(context: Context, widgetId: Int, hostId: String?): PendingIntent {

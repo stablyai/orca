@@ -6,53 +6,47 @@
     android:background="@drawable/orca_usage_widget_bg"
     android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingStart="16dp"
+    android:paddingTop="16dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="10dp">
 
   <LinearLayout
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:gravity="center_vertical"
       android:orientation="horizontal">
 
     <TextView
         android:id="@+id/orca_usage_widget_host"
+        style="@style/OrcaUsageWidgetHeader"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:fontFamily="sans-serif-medium"
-        android:singleLine="true"
-        android:textColor="@color/orca_usage_widget_text_primary"
-        android:textSize="13sp" />
+        android:layout_weight="1" />
 
     <TextView
         android:id="@+id/orca_usage_widget_offline"
+        style="@style/OrcaUsageWidgetCaption"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="8dp"
         android:drawablePadding="4dp"
         android:drawableStart="@drawable/orca_usage_widget_dot"
-        android:singleLine="true"
-        android:textColor="@color/orca_usage_widget_text_muted"
-        android:textSize="11sp"
         android:visibility="gone" />
 
     <TextView
         android:id="@+id/orca_usage_widget_updated"
+        style="@style/OrcaUsageWidgetCaption"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:ellipsize="end"
-        android:singleLine="true"
-        android:textColor="@color/orca_usage_widget_text_muted"
-        android:textSize="11sp" />
+        android:layout_marginStart="8dp" />
   </LinearLayout>
 
+  <!-- Rows share the height left over, so the space around them stays even at every size. -->
   <LinearLayout
       android:id="@+id/orca_usage_widget_rows"
       android:layout_width="match_parent"
       android:layout_height="0dp"
-      android:layout_marginTop="8dp"
+      android:layout_marginTop="6dp"
       android:layout_weight="1"
       android:orientation="vertical" />
 
@@ -61,7 +55,7 @@
       android:id="@+id/orca_usage_widget_rows_dim"
       android:layout_width="match_parent"
       android:layout_height="0dp"
-      android:layout_marginTop="8dp"
+      android:layout_marginTop="6dp"
       android:layout_weight="1"
       android:alpha="0.45"
       android:orientation="vertical"

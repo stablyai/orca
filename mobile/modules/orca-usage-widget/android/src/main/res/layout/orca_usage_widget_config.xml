@@ -7,44 +7,45 @@
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:orientation="vertical"
-      android:paddingStart="24dp"
-      android:paddingEnd="24dp"
-      android:paddingTop="20dp"
-      android:paddingBottom="8dp">
+      android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium"
+        android:paddingStart="16dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="16dp"
+        android:text="@string/orca_usage_widget_label"
+        android:textColor="@color/orca_usage_widget_text_primary"
+        android:textSize="17sp" />
 
     <TextView
         android:id="@+id/orca_usage_widget_config_desktop_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:fontFamily="sans-serif-medium"
-        android:textAppearance="?android:attr/textAppearanceMedium" />
+        style="@style/OrcaUsageWidgetConfigSection" />
 
     <RadioGroup
         android:id="@+id/orca_usage_widget_config_desktops"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" />
+        style="@style/OrcaUsageWidgetConfigGroup" />
 
     <TextView
         android:id="@+id/orca_usage_widget_config_limit_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:fontFamily="sans-serif-medium"
-        android:textAppearance="?android:attr/textAppearanceMedium" />
+        style="@style/OrcaUsageWidgetConfigSection" />
 
     <RadioGroup
         android:id="@+id/orca_usage_widget_config_limits"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" />
+        style="@style/OrcaUsageWidgetConfigGroup" />
 
     <Button
         android:id="@+id/orca_usage_widget_config_done"
-        style="?android:attr/buttonBarButtonStyle"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="end"
-        android:layout_marginTop="8dp" />
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="20dp"
+        android:background="@drawable/orca_usage_widget_config_done"
+        android:fontFamily="sans-serif-medium"
+        android:stateListAnimator="@null"
+        android:textAllCaps="false"
+        android:textColor="@color/orca_usage_widget_on_primary"
+        android:textSize="15sp" />
   </LinearLayout>
 </ScrollView>

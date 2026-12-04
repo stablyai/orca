@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's bundled favicon as a mask in textPrimary: its white ground would sit on a dark card as a box. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/orca_usage_widget_copilot_mask" android:tint="@color/orca_usage_widget_text_primary" />

@@ -53,6 +53,8 @@ class UsageWidgetModelTest {
     val weeklyPool = UsageWindow("bucket", "Pro · 7d", 45.0, null, windowMinutes = 10_080)
     assertEquals(listOf(fiveHourPool), pickWindows(listOf(weeklyPool, fiveHourPool), WindowChoice.SESSION, 1, now))
     assertEquals(listOf(fable), pickWindows(listOf(session, weekly, fable), WindowChoice.AUTOMATIC, 1, now))
+    // With two slots the one closest to running out leads, since only the first gets the bar.
+    assertEquals(listOf(fable, session), pickWindows(listOf(session, weekly, fable), WindowChoice.AUTOMATIC, 2, now))
   }
 
   @Test

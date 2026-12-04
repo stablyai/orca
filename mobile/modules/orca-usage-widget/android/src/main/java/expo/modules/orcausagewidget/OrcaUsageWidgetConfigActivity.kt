@@ -4,6 +4,8 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -23,6 +25,10 @@ class OrcaUsageWidgetConfigActivity : Activity() {
       return
     }
     setContentView(R.layout.orca_usage_widget_config)
+    // The dialog theme dims the home screen and closes on a tap outside; this docks its card at the foot.
+    val maxWidth = (MAX_WIDTH_DP * resources.displayMetrics.density).toInt()
+    window.setLayout(minOf(resources.displayMetrics.widthPixels, maxWidth), WRAP_CONTENT)
+    window.setGravity(Gravity.BOTTOM)
     val payload = UsageWidgetStore.payload(this)
     val labels = payload?.labels ?: UsageLabels(null)
 
@@ -55,8 +61,10 @@ class OrcaUsageWidgetConfigActivity : Activity() {
     val group = findViewById<RadioGroup>(groupId)
     // Ids stable across recreation, so a rotation restores the pick not yet saved.
     val firstId = if (groupId == R.id.orca_usage_widget_config_desktops) DESKTOP_IDS else LIMIT_IDS
+    // Ripples stop at the group's round corners.
+    group.clipToOutline = true
     val buttons = options.mapIndexed { index, (_, label) ->
-      RadioButton(this).apply {
+      (layoutInflater.inflate(R.layout.orca_usage_widget_config_option, group, false) as RadioButton).apply {
         id = firstId + index
         text = label
         group.addView(this)
@@ -70,5 +78,6 @@ class OrcaUsageWidgetConfigActivity : Activity() {
     // Below the 0x7f… range aapt gives resource ids.
     const val DESKTOP_IDS = 0x00100000
     const val LIMIT_IDS = 0x00200000
+    const val MAX_WIDTH_DP = 480
   }
 }

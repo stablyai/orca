@@ -6,35 +6,28 @@
     android:background="@drawable/orca_usage_widget_bg"
     android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="14dp">
 
   <LinearLayout
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:gravity="center_vertical"
       android:orientation="horizontal">
 
     <TextView
         android:id="@+id/orca_usage_widget_host"
+        style="@style/OrcaUsageWidgetHeader"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:fontFamily="sans-serif-medium"
-        android:singleLine="true"
-        android:textColor="@color/orca_usage_widget_text_primary"
-        android:textSize="13sp" />
+        android:layout_weight="1" />
 
     <TextView
         android:id="@+id/orca_usage_widget_offline"
+        style="@style/OrcaUsageWidgetCaption"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
         android:drawablePadding="4dp"
         android:drawableStart="@drawable/orca_usage_widget_dot"
-        android:singleLine="true"
-        android:textColor="@color/orca_usage_widget_text_muted"
-        android:textSize="11sp"
         android:visibility="gone" />
   </LinearLayout>
 
@@ -43,6 +36,7 @@
       android:layout_width="match_parent"
       android:layout_height="0dp"
       android:layout_marginTop="6dp"
+      android:layout_marginBottom="6dp"
       android:layout_weight="1"
       android:orientation="vertical" />
 
@@ -52,18 +46,15 @@
       android:layout_width="match_parent"
       android:layout_height="0dp"
       android:layout_marginTop="6dp"
+      android:layout_marginBottom="6dp"
       android:layout_weight="1"
       android:alpha="0.45"
       android:orientation="vertical"
       android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/orca_usage_widget_updated"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:singleLine="true"
-        android:textColor="@color/orca_usage_widget_text_muted"
-        android:textSize="11sp" />
+  <TextView
+      android:id="@+id/orca_usage_widget_updated"
+      style="@style/OrcaUsageWidgetCaption"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content" />
 </LinearLayout>
