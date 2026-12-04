@@ -32,6 +32,7 @@ export function InheritMainCheckoutTrustSetting({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update, readOnly } = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'inheritMainCheckoutTrustOnWorktreeCreate',
     localSettings: settings,
     updateLocalSettings: updateSettings,
