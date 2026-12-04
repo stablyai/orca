@@ -17,6 +17,8 @@ export type StructuredAgentSessionOptionsArgs = {
   providerRunning?: boolean
   hostOptionStamp?: string
   fence: number | null
+  /** Reads the committed transport fence at the moment an option write is dispatched. */
+  fenceRef: { current: { fence: number | null } }
   turnId: string | null
   /** The chat has a turn or a send: its value picks keep the remembered new-chat model. */
   hasTurn?: boolean

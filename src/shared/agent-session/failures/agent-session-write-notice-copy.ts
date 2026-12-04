@@ -27,6 +27,7 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   notDoneStopTasks: "The background tasks weren't stopped.",
   notDoneAnswer: 'Your answer was not sent.',
   notDoneOption: "The setting wasn't changed.",
+  optionChangedBeforeSave: 'The chat changed before this setting could be saved. Pick it again.',
   notDoneCommand: "The command didn't run.",
   notDoneGoalChangeIncomplete: "Couldn't finish changing the goal. Check the chat.",
   notDoneQueuedEdit: "Your edit wasn't saved.",

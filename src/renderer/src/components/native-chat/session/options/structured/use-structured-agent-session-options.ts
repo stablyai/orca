@@ -116,25 +116,27 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   })
 
   const readWriteContext = () => {
+    const currentFence = args.fenceRef.current.fence
+    const canWrite = (!transportEnabled || currentFence !== null) && launch?.seedPending !== true
     const view = optionView(optionStateRef.current, launchSeedOptions, launch?.explicitOptions)
     return {
       controller,
       record: optionStateRef.current.record,
       view,
       snapshot: lockSnapshotRef.current(structuredAgentSessionOptionSnapshot(view)),
-      ready: acceptsPicks && interactionReadyRef.current,
+      ready: canWrite,
       providerStarting,
       existingChat: !newLaunch || args.hasTurn === true,
       isCurrentContext,
-      ...(!transportEnabled || fence === null
+      ...(!transportEnabled || currentFence === null
         ? {
             hold: (id: string, encoded: string, view: typeof optionState) =>
               holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view)
           }
         : {}),
       flush: () => {
-        if (fence !== null) {
-          void flushStructuredSessionSelectionOptions(target, sessionId, fence, controller)
+        if (currentFence !== null) {
+          void flushStructuredSessionSelectionOptions(target, sessionId, currentFence, controller)
         }
       },
       capturePresentation,
