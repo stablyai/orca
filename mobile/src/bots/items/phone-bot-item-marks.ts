@@ -201,6 +201,11 @@ export function sendPhoneBotItemMark(
 ): Promise<void> {
   const key = botKey(hostKey, botId)
   const life = captureHostBotsLifetime(hostKey, client)
+  // A connection since replaced, or a host that refused marks, sends nothing and touches nothing: the current
+  // connection's pending marks and sends are its own.
+  if (unsupported.has(hostKey) || !isHostBotsLifetimeCurrent(life, client)) {
+    return Promise.resolve()
+  }
   intentClient ??= createNonSecureContextUuid()
   const intent = { client: intentClient, seq: ++lastIntentSeq }
   const sent = pending.get(key) ?? new Map<string, BotItemActivityMark | null>()

@@ -269,6 +269,32 @@ describe('phone item marks', () => {
     expect(fresh.sent.at(-1)?.params).toMatchObject({ marks: { d: { seen: 8 } } })
   })
 
+  it("a send through a replaced connection leaves the current one's pending mark of the item alone", async () => {
+    const old = await connected({ itemsWatermark: true })
+    const fresh = wire()
+    registerHostBotsClient('mac-1', fresh.client)
+    await list(
+      fresh,
+      { itemsSeen: 3, itemActivityMarks: { a: { seen: 4 } } },
+      { itemsWatermark: true }
+    )
+    const current = sendPhoneBotItemMark(fresh.client, KEY, 'bot-1', 'c', { seen: 9 })
+    await flushed()
+    const sentBefore = old.sent.length
+    // The old connection's send, made after: it would write the same item's pending mark, then delete it.
+    void sendPhoneBotItemMark(old.client, KEY, 'bot-1', 'c', { seen: 7 })
+    await flushed()
+    expect(old.sent).toHaveLength(sentBefore)
+    expect(readPhoneBotItemMarks(KEY, listed())?.c).toEqual({ seen: 9 })
+    fresh.sent.at(-1)?.resolve({
+      id: 'm',
+      ok: true,
+      result: { marks: { a: { seen: 4 }, c: { seen: 9 } } }
+    })
+    await current
+    expect(readPhoneBotItemMarks(KEY, listed())?.c).toEqual({ seen: 9 })
+  })
+
   it('item_changed reads the host with a list of its own, not one already on its way', async () => {
     const link = await connected({ itemsWatermark: true })
     const lists = () => link.sent.filter((request) => request.method === 'bots.list')
