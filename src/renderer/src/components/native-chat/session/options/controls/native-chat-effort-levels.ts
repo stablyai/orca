@@ -1,7 +1,4 @@
-import type {
-  SessionOptionDescriptor,
-  SessionOptionSelectChoice
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionSelectChoice } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import { orderEffortLevels } from '../../../../../../../shared/agent-session/options/view/effort-level-order'
 
@@ -45,29 +42,4 @@ export function effortLevelUnderUltracode(
     return remembered
   }
   return has('xhigh') ? 'xhigh' : stops[0]?.value
-}
-
-/** Drops the agent-default level for a live session that has no way to reset to it. */
-export function liveSessionEffortRows<T extends SessionOptionDescriptor>(
-  rows: readonly T[],
-  live: { levelDefaultResettable: boolean } | undefined
-): readonly T[] {
-  if (!live || live.levelDefaultResettable) {
-    return rows
-  }
-  return rows.map((row) =>
-    row.category === 'thought_level' && row.kind.type === 'select'
-      ? {
-          ...row,
-          kind: {
-            ...row.kind,
-            choices: row.kind.choices.filter(
-              (choice) =>
-                choice.value !== TEXT_ACTION_DEFAULT_MODEL &&
-                choice.value.toLowerCase() !== 'default'
-            )
-          }
-        }
-      : row
-  )
 }
