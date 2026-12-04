@@ -61,8 +61,9 @@ export const BotItemsSet = lazyZodSchema(() =>
     doneMeans: OptionalPlainString,
     status: z.enum(BOT_ITEM_STATUSES).optional(),
     note: OptionalString,
-    /** With `--status canceled`, which needs it. */
+    /** With `--status canceled`, or `--status done --force`. */
     reason: OptionalString,
+    force: OptionalBoolean,
     /** With any `--status`, written as a comment. With `ask`, a readable copy of it that this host does not keep. */
     comment: OptionalString,
     /** With needs-you: the comment's body (`--comment`), its question lines (`--ask`) and quick replies (`--option`). */
@@ -84,14 +85,21 @@ export const BotItemsComment = lazyZodSchema(() =>
 )
 
 export const BotItemsDone = lazyZodSchema(() =>
-  z.object({ ...Caller, item: Item, note: OptionalString })
+  z.object({
+    ...Caller,
+    item: Item,
+    note: OptionalString,
+    force: OptionalBoolean,
+    reason: OptionalString
+  })
 )
 
 export const BotItemsCancel = lazyZodSchema(() =>
   z.object({
     ...Caller,
     item: Item,
-    reason: requiredString('Canceling needs a reason: --reason "..."')
+    reason: requiredString('Canceling needs a reason: --reason "..."'),
+    force: OptionalBoolean
   })
 )
 
