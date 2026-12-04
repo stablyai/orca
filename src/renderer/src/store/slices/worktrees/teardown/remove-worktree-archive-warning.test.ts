@@ -26,7 +26,12 @@ function setupStore(options: {
   repoOverrides?: Partial<Repo>
   trustedOrcaHooks?: PersistedTrustedOrcaHooks
   hooksCheckResult?:
-    | { status: 'ok'; hasHooks: boolean; hooks: { scripts: { archive?: string } } | null; mayNeedUpdate: boolean }
+    | {
+        status: 'ok'
+        hasHooks: boolean
+        hooks: { scripts: { archive?: string } } | null
+        mayNeedUpdate: boolean
+      }
     | { status: 'error'; hasHooks: boolean; hooks: null; mayNeedUpdate: boolean }
   removeResult?: RemoveWorktreeResult
   onTrustModal?: (resolve: (decision: 'run' | 'trust' | 'skip') => void) => void
@@ -289,5 +294,109 @@ describe('removeWorktree archive hook warning', () => {
       .removeWorktree({ id: WORKTREE_ID, executionHostId: 'local' }, false)
 
     expect(toastWarningSpy).not.toHaveBeenCalled()
+  })
+
+  it('does not warn on disabled local archive text when commandSourcePolicy is shared-only and host reports no archive hook', async () => {
+    const { store } = setupStore({
+      repoOverrides: {
+        hookSettings: {
+          mode: 'auto',
+          commandSourcePolicy: 'shared-only',
+          scripts: { setup: '', archive: 'echo stale-local-script' }
+        }
+      },
+      hooksCheckResult: { status: 'error', hasHooks: false, hooks: null, mayNeedUpdate: false },
+      removeResult: {}
+    })
+
+    const result = await store
+      .getState()
+      .removeWorktree({ id: WORKTREE_ID, executionHostId: 'local' }, false)
+
+    expect(result).toEqual({ ok: true })
+    expect(toastWarningSpy).not.toHaveBeenCalled()
+  })
+
+  it('warns when local folder workspace deletion finishes with a waived archive hook failure', async () => {
+    const folderWorkspaceId = 'fw-1'
+    const groupId = 'group-1'
+    const deleteFolderWorkspaceIpc = vi.fn(async () => ({
+      deleted: true,
+      archiveHookOverride: {
+        worktreePath: '/tmp/group-root',
+        outcome: 'exited' as const,
+        exitCode: 9,
+        output: 'failed cleanup',
+        overridden: true as const
+      }
+    }))
+
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        api: {
+          folderWorkspaces: {
+            delete: deleteFolderWorkspaceIpc
+          },
+          projectGroups: {
+            checkHooks: vi.fn(async () => ({
+              status: 'ok',
+              hasHooks: false,
+              hooks: null,
+              mayNeedUpdate: false
+            }))
+          }
+        }
+      },
+      configurable: true,
+      writable: true
+    })
+
+    const store = createTestStore()
+    seedStore(store, {
+      projectGroups: [
+        {
+          id: groupId,
+          name: 'group-1',
+          folderPath: '/tmp/group-root',
+          repoIds: [],
+          createdAt: 0,
+          hookSettings: {
+            mode: 'auto',
+            scripts: { setup: '', archive: 'exit 9' }
+          }
+        }
+      ],
+      folderWorkspaces: [
+        {
+          id: folderWorkspaceId,
+          projectGroupId: groupId,
+          name: 'workspace-1',
+          folderPath: '/tmp/group-root',
+          createdAt: 0
+        }
+      ],
+      shutdownWorktreeBrowsers: vi.fn().mockResolvedValue(undefined),
+      deleteManagedBrowserSessionProfile: vi.fn().mockResolvedValue(undefined),
+      purgeWorktreeTerminalState: vi.fn()
+    })
+
+    const deleted = await store.getState().deleteFolderWorkspace(folderWorkspaceId, {
+      executionHostId: 'local',
+      allowFailedArchiveHook: true
+    })
+
+    expect(deleted).toBe(true)
+    expect(deleteFolderWorkspaceIpc).toHaveBeenCalledWith({
+      folderWorkspaceId,
+      runHooks: true,
+      allowFailedArchiveHook: true
+    })
+    expect(toastWarningSpy).toHaveBeenCalledWith(
+      'Archive script failed (exit 9) before deletion.',
+      expect.objectContaining({
+        description:
+          'Deletion continued anyway. Run the archive script manually from the repository, or check Project Settings › Hooks.'
+      })
+    )
   })
 })

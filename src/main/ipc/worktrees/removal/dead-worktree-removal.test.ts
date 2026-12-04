@@ -495,7 +495,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       'local'
     )
 
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
     expect(metadataRemoved).toBe(true)
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('keep me\n')
   })

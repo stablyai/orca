@@ -176,7 +176,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           Boolean(removedMeta)
         )
         if (!registeredWorktree) {
-          return mods.removeRuntimeUnregisteredWorktree({
+          const result = await mods.removeRuntimeUnregisteredWorktree({
             repo: repo!,
             target: removalTarget,
             registeredWorktrees,
@@ -198,6 +198,10 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
               this.notifyWorktreesChanged(repo!.id)
             }
           })
+          const archiveHookSkipped = getEffectiveHooks(repo!)?.scripts.archive
+            ? ({ reason: 'checkout-missing' } as const)
+            : undefined
+          return archiveHookSkipped ? { ...result, archiveHookSkipped } : result
         }
         const canonicalWorktreePath = registeredWorktree.path
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true

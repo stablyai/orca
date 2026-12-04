@@ -129,10 +129,7 @@ describe.skipIf(process.platform === 'win32')(
       const repoPath = join(scratchDir, 'repo')
       const worktreePath = join(scratchDir, 'wt-skip')
       const markerPath = join(scratchDir, 'should-not-exist.txt')
-      await initRepo(
-        repoPath,
-        `scripts:\n  archive: |\n    touch "${markerPath}"\n`
-      )
+      await initRepo(repoPath, `scripts:\n  archive: |\n    touch "${markerPath}"\n`)
       await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/skip'], repoPath)
 
       const repo: Repo = {
@@ -213,6 +210,34 @@ describe.skipIf(process.platform === 'win32')(
         overridden: true
       })
       expect(existsSync(worktreePath)).toBe(false)
+    })
+
+    it('reports archiveHookSkipped checkout-missing when removing an already-unregistered worktree', async () => {
+      const repoPath = join(scratchDir, 'repo')
+      const worktreePath = join(scratchDir, 'wt-unregistered')
+      await initRepo(repoPath, 'scripts:\n  archive: |\n    echo should-not-run\n')
+      await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/unreg'], repoPath)
+      await removeTree(worktreePath)
+      await git(['worktree', 'prune'], repoPath)
+
+      const repo: Repo = {
+        id: 'repo',
+        path: repoPath,
+        displayName: 'repo',
+        badgeColor: '',
+        addedAt: 0
+      }
+      const worktreeId = `repo::${worktreePath}`
+      const result = await executeWorktreeRemoval(
+        createTestContext(repo),
+        { worktreeId, force: true, skipArchive: false },
+        repo,
+        'repo',
+        worktreePath,
+        'local'
+      )
+
+      expect(result.archiveHookSkipped).toEqual({ reason: 'checkout-missing' })
     })
   }
 )

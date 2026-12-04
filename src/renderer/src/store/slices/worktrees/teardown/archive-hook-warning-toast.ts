@@ -7,7 +7,24 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspace-setup/hooks/hook-command-source-policy'
+import type { WorkspaceHookOwner } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+
+/** True only when a local archive script is saved and not excluded by `shared-only` source policy. */
+export function hasEffectiveLocalArchiveScript(
+  hookSettings: WorkspaceHookOwner['hookSettings']
+): boolean {
+  const localArchive = hookSettings?.scripts?.archive?.trim()
+  if (!localArchive) {
+    return false
+  }
+  return (
+    resolveHookCommandSourcePolicy(hookSettings?.commandSourcePolicy, {
+      hasLocalScript: true
+    }) !== 'shared-only'
+  )
+}
 
 export type ArchiveHookWarningInput = {
   forgetLocalOnly: boolean

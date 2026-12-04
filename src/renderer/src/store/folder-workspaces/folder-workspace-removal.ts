@@ -24,7 +24,10 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 import type { HookTrustApproval } from '@/runtime/repo-hooks/hook-script-confirmation'
-import { warnIfArchiveHookDidNotRun } from '../slices/worktrees/teardown/archive-hook-warning-toast'
+import {
+  hasEffectiveLocalArchiveScript,
+  warnIfArchiveHookDidNotRun
+} from '../slices/worktrees/teardown/archive-hook-warning-toast'
 import {
   findFolderWorkspaceOwner,
   getExecutionHostIdForFolderWorkspace
@@ -186,17 +189,25 @@ async function deleteFolderWorkspaceOnOwner(
         }
       : {})
   }
-  const hasLocalArchiveScript = Boolean(owner?.hookSettings?.scripts?.archive?.trim())
+  const hasLocalArchiveScript = hasEffectiveLocalArchiveScript(owner?.hookSettings)
   if (target.kind === 'local') {
-    const deleted = await window.api.folderWorkspaces.delete(request)
+    const rawReply = await window.api.folderWorkspaces.delete(request)
+    const reply = typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
     return {
-      deleted,
+      deleted: reply.deleted,
       ...(owner
         ? {
             archiveWarning: {
               forgetLocalOnly: false,
               archiveApproval,
-              removalResult: {},
+              removalResult: {
+                ...(reply.archiveHookOverride
+                  ? { archiveHookOverride: reply.archiveHookOverride }
+                  : {}),
+                ...(reply.archiveHookSkipped
+                  ? { archiveHookSkipped: reply.archiveHookSkipped }
+                  : {})
+              },
               hasLocalArchiveScript,
               hostUnsupported: !supported
             }

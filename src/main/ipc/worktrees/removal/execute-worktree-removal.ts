@@ -101,7 +101,7 @@ export async function executeWorktreeRemoval(
     Boolean(removedMeta)
   )
   if (!registeredWorktree) {
-    return removeUnregisteredWorktree(
+    const result = await removeUnregisteredWorktree(
       context,
       args,
       repo,
@@ -113,6 +113,11 @@ export async function executeWorktreeRemoval(
       removedPushTarget,
       localWorktreeGitOptions
     )
+    const archiveHookSkipped: ArchiveHookSkipped | undefined = getEffectiveHooks(repo)?.scripts
+      .archive
+      ? { reason: 'checkout-missing' }
+      : undefined
+    return archiveHookSkipped ? { ...result, archiveHookSkipped } : result
   }
   const canonicalWorktreePath = registeredWorktree.path
 

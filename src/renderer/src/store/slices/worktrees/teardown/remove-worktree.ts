@@ -48,6 +48,7 @@ import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import {
   buildOpenProjectHooksAction,
+  hasEffectiveLocalArchiveScript,
   warnIfArchiveHookDidNotRun
 } from './archive-hook-warning-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
@@ -186,7 +187,7 @@ export function createRemoveWorktree(
           forgetLocalOnly: policy.forgetLocalOnly,
           archiveApproval,
           removalResult,
-          hasLocalArchiveScript: Boolean(repo?.hookSettings?.scripts?.archive?.trim()),
+          hasLocalArchiveScript: hasEffectiveLocalArchiveScript(repo?.hookSettings),
           onOpenProjectHooks: buildOpenProjectHooksAction(get, repoId, hostId)
         })
       }
