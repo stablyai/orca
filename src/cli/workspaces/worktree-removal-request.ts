@@ -14,7 +14,12 @@ import { printHookWarning, printPreservedBranchWarning } from './worktree-remova
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { WorktreeRemovalCaller } from '../../shared/worktree/removal/worktree-removal-caller'
-import { assertWorktreeRemovalCallerOutside } from './worktree-removal-caller-terminal-refusal'
+import { mayNameFolderWorkspace } from '../workspace-selection/folder-workspace-selector'
+import {
+  assertWorktreeRemovalCallerOutside,
+  refuseRemovalFromOwnTerminal,
+  resolveWorktreeRemovalCaller
+} from './worktree-removal-caller-terminal-refusal'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export type WorktreeRemovalReceipt = RuntimeWorktreeRemoveResult & {
@@ -29,6 +34,33 @@ export type WorktreeRemovalRequest = {
   deleteBranch?: boolean
   runHooks: boolean
   allowFailedArchiveHook: boolean
+}
+
+async function selectWorktreeRemovalHost(client: RuntimeClient, selector: string) {
+  const { worktree } = (
+    await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', { worktree: selector })
+  ).result
+  const { hostId } = worktree
+  if (!hostId) {
+    throw new RuntimeClientError(
+      'worktree_host_unresolved',
+      'Orca cannot tell which host owns this workspace. Refresh projects and try again.'
+    )
+  }
+  return { ...worktree, hostId }
+}
+
+export async function prepareWorktreeRemovalCaller(
+  client: RuntimeClient,
+  selector: string
+): Promise<Pick<WorktreeRemovalRequest, 'hostId' | 'removalCaller'>> {
+  // Name and path selectors have already passed the folder-aware catalog check.
+  if (mayNameFolderWorkspace(selector)) {
+    return { removalCaller: await resolveWorktreeRemovalCaller(client) }
+  }
+  const worktree = await selectWorktreeRemovalHost(client, selector)
+  await refuseRemovalFromOwnTerminal(client, worktree)
+  return { hostId: worktree.hostId }
 }
 
 export function childWorkerGuardForHost(
@@ -100,17 +132,7 @@ export async function requestWorktreeRemoval(
       error instanceof RuntimeClientError &&
       error.code === 'worktree_removal_needs_legacy_host'
     ) {
-      const { worktree } = (
-        await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
-          worktree: request.worktree
-        })
-      ).result
-      if (!worktree.hostId) {
-        throw new RuntimeClientError(
-          'worktree_host_unresolved',
-          'Orca cannot tell which host owns this workspace. Refresh projects and try again.'
-        )
-      }
+      const worktree = await selectWorktreeRemovalHost(client, request.worktree)
       if (removalCaller) {
         assertWorktreeRemovalCallerOutside(removalCaller, worktree)
       }

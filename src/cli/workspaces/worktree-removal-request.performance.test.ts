@@ -50,7 +50,7 @@ it('sends the selector directly to current runtimes without fetching the worktre
 })
 
 it.each([750, 7_500])(
-  'stops a missing name or path before caller presentation with %i worktrees',
+  'rejects missing or ambiguous selectors before caller presentation with %i worktrees',
   async (size) => {
     vi.stubEnv('ORCA_TERMINAL_HANDLE', 'term_caller')
     const catalog = Array.from({ length: size }, (_, i) => ({
@@ -73,6 +73,9 @@ it.each([750, 7_500])(
             capabilities: WORKTREE_RUNTIME_CAPABILITIES
           })
           selections++
+          if (params.worktree === 'branch:ambiguous') {
+            throw new RuntimeClientError('selector_ambiguous', 'More than one matching checkout')
+          }
           const row = catalog.find(
             ({ path, displayName }) =>
               params.worktree === `path:${path}` || params.worktree === `name:${displayName}`
@@ -86,7 +89,16 @@ it.each([750, 7_500])(
       }
     } as unknown as RuntimeClient
 
-    for (const selector of ['name:missing', 'path:/work/missing']) {
+    for (const selector of [
+      'name:missing',
+      'path:/work/missing',
+      'branch:missing',
+      'id:repo::/work/missing',
+      'identity:missing',
+      'issue:missing',
+      'missing',
+      'branch:ambiguous'
+    ]) {
       await expect(
         WORKTREE_HANDLERS['worktree rm']({
           client,
@@ -97,10 +109,12 @@ it.each([750, 7_500])(
             ['force', true]
           ])
         })
-      ).rejects.toMatchObject({ code: 'selector_not_found' })
+      ).rejects.toMatchObject({
+        code: selector === 'branch:ambiguous' ? 'selector_ambiguous' : 'selector_not_found'
+      })
     }
     expect({ selections, terminalPresentations }).toEqual({
-      selections: 2,
+      selections: 8,
       terminalPresentations: 0
     })
   }

@@ -8,7 +8,11 @@ import type {
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning } from './worktree-removal-warnings'
-import { printWorktreeRemovalResult, requestWorktreeRemoval } from './worktree-removal-request'
+import {
+  prepareWorktreeRemovalCaller,
+  printWorktreeRemovalResult,
+  requestWorktreeRemoval
+} from './worktree-removal-request'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
@@ -38,7 +42,6 @@ import { runWorktreePs } from './worktree-ps'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { annotateShown } from './worktree-address-annotation'
 import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
-import { resolveWorktreeRemovalCaller } from './worktree-removal-caller-terminal-refusal'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -272,10 +275,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
       )
     }
-    const removalCaller = await resolveWorktreeRemovalCaller(client)
+    const caller = await prepareWorktreeRemovalCaller(client, worktree)
     const result = await requestWorktreeRemoval(client, {
       worktree,
-      removalCaller,
+      ...caller,
       force,
       deleteBranch: flags.get('delete-branch') === true,
       runHooks: flags.get('run-hooks') === true,
