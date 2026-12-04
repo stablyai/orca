@@ -5,6 +5,7 @@ import {
   resolveCodexHookAnswerForLaunch
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import { getInPlaceCodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import {
   reconcileCodexHookEntriesInHome,
   removeRealHomeCodexHookForOptOut
@@ -18,7 +19,13 @@ export async function reconcileCodexAccountHomeHook(
 ): Promise<void> {
   const home = getInPlaceCodexHookHome(homePath)
   if (!isEnabled()) {
-    await removeRealHomeCodexHookForOptOut(await readEveryKnownCodexHookHashesAsync(), home)
+    await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
+      const codexHashes = await readEveryKnownCodexHookHashesAsync()
+      if (isEnabled()) {
+        return
+      }
+      await removeRealHomeCodexHookForOptOut(codexHashes, home)
+    })
     return
   }
   const answer =

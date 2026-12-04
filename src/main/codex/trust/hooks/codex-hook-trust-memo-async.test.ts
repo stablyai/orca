@@ -49,7 +49,13 @@ import {
   memoizeCodexHookAnswerAsync,
   readEveryMemoizedCodexHookHashesAsync
 } from './codex-hook-trust-memo'
-import { getManagedCodexHookHome, readStopgapOrcaHashesAsync } from './codex-hook-orca-approvals'
+import {
+  getInPlaceCodexHookHome,
+  getManagedCodexHookHome,
+  readStopgapOrcaHashesAsync
+} from './codex-hook-orca-approvals'
+import { reconcileCodexAccountHomeHook } from '../../hooks/reconciliation/codex-account-home-hook'
+import { reconcileCodexHookEntriesInHome } from '../../hooks/reconciliation/codex-real-home-hook-install'
 import {
   getCodexTrustGrantLedgerPath,
   writeCodexTrustGrantLedgerHome
@@ -78,6 +84,8 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     await mkdir(home, { recursive: true })
     vi.stubEnv('HOME', home)
     vi.stubEnv('USERPROFILE', home)
+    vi.stubEnv('CODEX_HOME', join(root, 'codex-home'))
+    vi.stubEnv('CLAUDE_CONFIG_DIR', join(root, 'claude-home'))
     vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
     await mkdir(join(root, 'user-data'), { recursive: true })
     hooks.grantDirAclAsync.mockClear()
@@ -203,5 +211,49 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     await Promise.resolve()
     expect(completed).toBe(false)
     expect((await pending).session_start).toBe(ledgerHash)
+  })
+
+  it('does not let an older Off account-home pass remove hooks after a newer On launch succeeds', async () => {
+    const accountHome = join(root, 'account-home')
+    await mkdir(accountHome, { recursive: true })
+    const home = getInPlaceCodexHookHome(accountHome)
+    const memoPath = getCodexHookTrustMemoPath()
+    await writeFile(
+      memoPath,
+      JSON.stringify({
+        versions: {
+          'codex-cli 0.172.0': { command: '/tmp/hook.sh', hashes: { session_start: 'hash-a' } }
+        }
+      })
+    )
+
+    const offPaused = Promise.withResolvers<void>()
+    const allowOff = Promise.withResolvers<void>()
+    hooks.onRead = async (path) => {
+      if (path !== memoPath) {
+        return
+      }
+      hooks.onRead = undefined
+      offPaused.resolve()
+      await allowOff.promise
+    }
+
+    let enabled = false
+    const offPass = reconcileCodexAccountHomeHook(accountHome, () => enabled, false)
+    await offPaused.promise
+
+    enabled = true
+    const onPass = reconcileCodexHookEntriesInHome(home, {
+      hashes: { session_start: 'hash-on' },
+      isEnabled: () => enabled,
+      convertOlderForms: false
+    })
+    await flushAsyncTurns()
+
+    allowOff.resolve()
+    await Promise.all([offPass, onPass])
+
+    const hooksJson = JSON.parse(await readFile(home.hooksJsonPath, 'utf-8'))
+    expect(hooksJson.hooks?.SessionStart?.length).toBeGreaterThan(0)
   })
 })

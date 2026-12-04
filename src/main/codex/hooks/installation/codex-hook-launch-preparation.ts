@@ -137,12 +137,16 @@ export class CodexHookLaunchPreparation {
           return status
         }
         // Why: Off landed while the worker installed; take this home's hooks back out before launch.
+        const codexHashes = await readEveryKnownCodexHookHashesAsync()
+        if (isHooksEnabled()) {
+          return status
+        }
         return finishCodexHookPass(
           runtimeHomePath,
           await runCodexHookPassEffectsOffMain({
             mode: 'strip',
             runtimeHomePath,
-            codexHashes: await readEveryKnownCodexHookHashesAsync()
+            codexHashes
           }),
           getStatus
         )
