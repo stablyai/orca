@@ -39,6 +39,16 @@ export type WebRuntimeBrowserCreationFailureInfo = {
   code: string | null
 }
 
+export function finishMaterialized(
+  args: CreateWebRuntimeSessionBrowserTabArgs,
+  pageId?: string
+): true {
+  if (pageId) {
+    args.onMaterialized?.(pageId)
+  }
+  return true
+}
+
 export type CreateWebRuntimeSessionBrowserTabArgs = {
   worktreeId: string
   isCurrentRequest?: () => boolean
@@ -54,6 +64,7 @@ export type CreateWebRuntimeSessionBrowserTabArgs = {
   focusOnCreate?: boolean
   /** Wait until a renderer-backed host can publish the new page in its session snapshot. */
   waitForRegistration?: boolean
+  initialNavigationSignal?: AbortSignal
   selectWorktree?: boolean
   stagedTitle?: string
   stagedFocusAddressBar?: boolean
