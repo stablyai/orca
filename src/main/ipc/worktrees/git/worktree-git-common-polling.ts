@@ -1,11 +1,12 @@
+import { join } from 'node:path'
 import { createOnDemandScanGate } from './worktree-git-common-on-demand-scan-gate'
-import { diffGitCommon } from './worktree-git-common-snapshot-diff'
+import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
+import { readWorktreeStats, WORKTREE_STAT_RETRY_MS } from '../stat-worker/worktree-stat-client'
 import type {
   WorktreeBasePollEvent,
   WorktreeBaseSubscription,
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
-import { RECONCILIATION_POKE_SLICE, snapshotGitCommon } from './worktree-git-common-snapshot'
 
 // Ungated backstops bound missed same-granule index writes on coarse-timestamp filesystems.
 const INDEX_BACKSTOP_TICKS = 15
@@ -49,16 +50,36 @@ export async function startGitCommonPolling(
   const onDemand = createOnDemandScanGate(options.minOnDemandScanIntervalMs, visibility)
   let pokeAfterScan = false
   let timerDueAt = 0
-  let snapshot = await snapshotGitCommon(
-    commonDirPath,
-    undefined,
-    includePrimary,
-    false,
-    new Set(getStatusRefPaths()),
-    false,
-    undefined,
-    () => options.onRootMissing?.(true)
-  )
+  let snapshot: Uint8Array | undefined
+  let rootWasMissing = false
+  const stop = new AbortController()
+  const read = async (forceFullScan: boolean, reconcile: boolean, cursor?: number) => {
+    const result = await readWorktreeStats(
+      {
+        type: 'git-common',
+        commonDirPath,
+        previous: snapshot,
+        includePrimary,
+        forceFullScan,
+        statusRefPaths: getStatusRefPaths(),
+        reconcile,
+        pokeCursor: cursor
+      },
+      stop.signal
+    )
+    if (result.type !== 'git-common') {
+      throw new Error('Unexpected Git common stat reply')
+    }
+    return result
+  }
+  const initial = await read(false, false).catch(() => undefined)
+  if (initial) {
+    snapshot = initial.snapshot
+    rootWasMissing = initial.rootMissing
+    if (initial.rootStatMissing) {
+      options.onRootMissing?.(true)
+    }
+  }
   let timer: ReturnType<typeof setTimeout> | null = null
   let parkedWhileHidden = false
 
@@ -97,50 +118,45 @@ export async function startGitCommonPolling(
       (isReconciliation && !entryDirGateTrusted) ||
       forceFullScan ||
       (!poked && tickCount % (reconciliationFullScanEveryTicks ?? INDEX_BACKSTOP_TICKS) === 0)
-    let dirGateMissed = false
+    let failed = false
     try {
-      const next = await snapshotGitCommon(
-        commonDirPath,
-        snapshot,
-        includePrimary,
+      const next = await read(
         shouldForceFullScan,
-        new Set(getStatusRefPaths()),
         isReconciliation,
-        isReconciliation
-          ? () => {
-              dirGateMissed = true
-            }
-          : undefined,
-        // A present-to-missing edge already retires through the normal diff.
-        snapshot.worktreesDirSignature === 'missing'
-          ? () => options.onRootMissing?.(false)
-          : undefined,
-        poked && isReconciliation && !shouldForceFullScan
-          ? {
-              limit: RECONCILIATION_POKE_SLICE,
-              cursor: pokeSliceCursor,
-              onNextCursor: (nextCursor) => {
-                pokeSliceCursor = nextCursor
-              }
-            }
-          : undefined
+        poked && isReconciliation && !shouldForceFullScan ? pokeSliceCursor : undefined
       )
       if (disposed) {
         return
       }
-      if (dirGateMissed && ++dirGateMissTicks >= DIR_GATE_MISS_TICKS_TO_DISTRUST) {
+      const recoveringBaseline = snapshot === undefined
+      // A present-to-missing edge already retires through the normal diff.
+      if (next.rootStatMissing && (recoveringBaseline || rootWasMissing)) {
+        options.onRootMissing?.(recoveringBaseline)
+      }
+      rootWasMissing = next.rootMissing
+      snapshot = next.snapshot
+      pokeSliceCursor = next.pokeCursor ?? pokeSliceCursor
+      if (next.dirGateMissed && ++dirGateMissTicks >= DIR_GATE_MISS_TICKS_TO_DISTRUST) {
         entryDirGateTrusted = false
       }
       if (next.didFullScan) {
         onFullScan?.()
       }
-      const events = diffGitCommon(commonDirPath, snapshot, next)
-      snapshot = next
+      const events = recoveringBaseline
+        ? [
+            join(commonDirPath, 'worktrees'),
+            ...(includePrimary
+              ? PRIMARY_CHECKOUT_METADATA_FILES.map((name) => join(commonDirPath, name))
+              : []),
+            ...getStatusRefPaths()
+          ].map((path) => ({ type: 'update' as const, path }))
+        : next.events
       if (events.length > 0) {
         onEvents(events)
       }
     } catch {
-      // Transient fs error: keep the previous snapshot and retry next tick.
+      // Keep the last accepted snapshot and retry after a read or helper failure.
+      failed = true
     } finally {
       ticking = false
     }
@@ -153,6 +169,16 @@ export async function startGitCommonPolling(
     }
     const deferred = deferredTimedTick
     deferredTimedTick = null
+    if (failed) {
+      if (timer) {
+        clearTimeout(timer)
+      }
+      const delay = Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
+      timerDueAt = performance.now() + delay
+      timer = setTimeout(() => void tick(shouldForceFullScan || !!deferred?.forceFullScan), delay)
+      timer.unref?.()
+      return
+    }
     if (poked) {
       if (!deferred || timer) {
         return
@@ -192,8 +218,9 @@ export async function startGitCommonPolling(
     void tick(true)
   })
 
-  timerDueAt = performance.now() + pollIntervalMs
-  timer = setTimeout(() => void tick(), pollIntervalMs)
+  const initialDelay = snapshot ? pollIntervalMs : Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
+  timerDueAt = performance.now() + initialDelay
+  timer = setTimeout(() => void tick(), initialDelay)
   timer.unref?.()
 
   function poke(): boolean {
@@ -229,6 +256,7 @@ export async function startGitCommonPolling(
     poke,
     unsubscribe: async () => {
       disposed = true
+      stop.abort()
       if (timer) {
         clearTimeout(timer)
       }

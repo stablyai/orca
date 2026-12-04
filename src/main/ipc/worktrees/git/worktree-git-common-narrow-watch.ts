@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
 import { join } from 'node:path'
 import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
 import { isWatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
@@ -182,8 +182,8 @@ export async function startGitCommonNarrowWatch(
 
   const trySubscribe = async (): Promise<boolean> => {
     try {
-      const s = await stat(worktreesDir)
-      if (!s.isDirectory()) {
+      const result = await readWorktreeStats({ type: 'directory', path: worktreesDir })
+      if (disposed || result.type !== 'directory' || !result.exists) {
         return false
       }
     } catch {

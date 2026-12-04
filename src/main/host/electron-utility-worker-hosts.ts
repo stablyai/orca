@@ -23,6 +23,7 @@ import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
+import { installWorktreeStatWorker } from '../ipc/worktrees/stat-worker/worktree-stat-client'
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
@@ -75,6 +76,21 @@ export function installElectronJournalReaderHost(): void {
       workerData,
       ...(inProcessWorkerData ? { inProcessWorkerData } : {}),
       ...largeSendLog()
+    })
+  )
+}
+
+export function installElectronWorktreeStatHost(): void {
+  const host = new UtilityWorkerHost('Orca worktree stat worker', hostEntry, ({ filename, name }) =>
+    spawnWorkerThread(filename, { name })
+  )
+  installWorktreeStatWorker(() =>
+    host.spawn({
+      filename: resolveWorkerThreadEntryPath(
+        currentWorkerEntryLayout(__dirname),
+        'worktree-stat-worker-entry.js'
+      ),
+      name: 'orca-worktree-stat'
     })
   )
 }
