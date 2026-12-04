@@ -28,6 +28,7 @@ export const LINEAR_MCP_COMMAND_SPECS: CommandSpec[] = [
       'id'
     ],
     positionalArgs: ['id'],
+    repeatableFlags: ['label'],
     examples: [
       'orca linear save-issue --team ENG --title "Fix auth" --priority high --json',
       'orca linear save-issue ENG-123 --title "Fix OAuth callback" --assignee me --json',

@@ -6,7 +6,8 @@ import type {
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { listRegisteredPtys } from './pty-registry'
+import { partitionRegisteredPtys } from './pty-registry'
+import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
 import { enumerateHostProcesses } from './host-process-index'
@@ -101,12 +102,18 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     hasBrowserProcesses
   } = readElectronAppMetrics(getAppEnvironment(), processIndex)
   const claimed = new Set<number>()
-  const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
+  const registered = partitionRegisteredPtys()
+  const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed)
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
     ...root,
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
     rows: claimProcessTree(processIndex, root.pid, claimed, true)
   }))
+  // Claimed last, so a process the owner's terminals or agents also reach stays theirs.
+  const teammates = new TeammateUsage(hasPrivateMemory)
+  for (const { pty, rows } of claimPtyProcessTrees(processIndex, registered.teammates, claimed)) {
+    teammates.addTerminal(pty, sumRows(rows))
+  }
 
   const orphan = createEmptyWorktreeMemoryBucket(
     ORPHAN_WORKTREE_ID,
@@ -181,9 +188,14 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   let hasChatOnlyRows = false
   let hasChats = false
   for (const { agentSessionId, rows } of agentTrees) {
-    const usage = usageOf(sumRows(rows), hasPrivateMemory)
-    addUsage(agents, usage)
+    const rowTotals = sumRows(rows)
     const chat = agentSessionId === null ? null : readAgentProcessChat(agentSessionId)
+    // A teammate's chat in a shared Home is theirs, never the owner's Home row or Agents figure.
+    if (agentSessionId !== null && chat && teammates.takeChat(agentSessionId, chat, rowTotals)) {
+      continue
+    }
+    const usage = usageOf(rowTotals, hasPrivateMemory)
+    addUsage(agents, usage)
     if (agentSessionId !== null && chat) {
       const bucket = bucketFor(chat.worktreeId)
       if (bucket.sessions.length === 0) {
@@ -213,6 +225,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
   pushAppMemoryHistory(appBuckets.memory, now)
+  const teammateRows = teammates.finish(registered.teammates, () => store.getBots?.() ?? [], now)
+  // Teammates' usage counts in every total, as the owner's terminals do.
+  addUsage(terminals, teammates.totals)
   const terminalSeries = recordWorkspaceMemorySeries(bucketList, terminalUsage, now, hasChats)
 
   // Without chats or a chat series still drawn, every row draws its terminal history, as it always did.
@@ -237,6 +252,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     app: { ...appBuckets, history: readAppMemoryHistory() },
     worktrees,
     ...(asPaired ? {} : { agentProcesses }),
+    ...(teammateRows ? { teammates: teammateRows } : {}),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),
     host,
     processMemoryMetric: processIndex.memoryMetric,

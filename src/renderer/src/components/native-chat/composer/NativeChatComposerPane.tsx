@@ -10,7 +10,6 @@ import { useNativeChatDraftEvents } from './editor/use-native-chat-draft-events'
 import { useNativeChatComposerRecall } from '../drafts/use-native-chat-composer-recall'
 import { useNativeChatLaunchDraftAdoption } from '../drafts/use-native-chat-launch-draft-adoption'
 import { useNativeChatComposerMentions } from '../native-chat-composer-room'
-import { useNativeChatRoomSend } from '../native-chat-room-send'
 import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvider'
 import { NativeChatComposerDetails } from './controls/NativeChatComposerDetails'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
@@ -230,17 +229,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     // What every send does to the box once it takes the draft.
     const draftEdits = { setDraft, setCaret, clearSkillOrigin }
-    const sendStructured = useNativeChatRoomSend(
-      useNativeChatStructuredComposerSend({
-        agent,
-        draftScopeKey,
-        imageAttachments,
-        structuredTransport,
-        isComposing: imeEnterGesture.isComposing,
-        classifySend,
-        ...draftEdits
-      })
-    )
+    const sendStructured = useNativeChatStructuredComposerSend({
+      agent,
+      draftScopeKey,
+      imageAttachments,
+      structuredTransport,
+      isComposing: imeEnterGesture.isComposing,
+      classifySend,
+      ...draftEdits
+    })
 
     const ptyCommandRouting = {
       ...ptyCommandTarget,
