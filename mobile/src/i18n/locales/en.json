@@ -2471,7 +2471,17 @@
       "updateRequired": "Update Orca Mobile to open PDFs",
       "opening": "Opening PDF...",
       "open": "Open PDF",
-      "needsNewerOrca": "Opening PDFs needs a newer version."
+      "needsNewerOrca": "Opening PDFs needs a newer version.",
+      "noViewer": "No app on this phone can open PDFs"
+    },
+    "documentPreview": {
+      "openFailed": "Unable to open this document",
+      "updateRequired": "Update Orca Mobile to open Office documents",
+      "opening": "Opening document...",
+      "open": "Open document",
+      "needsNewerOrca": "Opening Office documents needs a newer version.",
+      "noViewer": "No app on this phone can open this document",
+      "tooLarge": "Files larger than 256 MB can’t be opened on the phone"
     },
     "fileExplorerRow": {
       "loading": "Loading…",
@@ -3711,6 +3721,7 @@
       "thinking": "Thinking",
       "working": "Working…",
       "stopping": "Stopping…",
+      "waitingFor": "Waiting for {{agent}}…",
       "queueAfterStop": "Queue a message to run after the stop",
       "sendAfterStop": "Send a message to run after the stop",
       "workingFor": "Working for {{value0}}",
@@ -3753,6 +3764,10 @@
       "notSignedIn": "{{agent}} isn't signed in.",
       "signInAccountHint": "Signs this account in again on the computer running this chat",
       "signedInSendAgain": "Signed in. Send again."
+    },
+    "lookAroundOff": {
+      "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
     },
     "ciResultLine": {
       "failingLead": "CI failing on",
@@ -6698,6 +6713,7 @@
         "setWait": "set wait {{name}}",
         "onPr": "on PR #{{number}}",
         "workerStarted": "Worker started:",
+        "startedAfterActor": "started:",
         "workerFailed": "Worker stopped:",
         "workerFinished": "Worker finished:",
         "noComments": "No comments yet.",

@@ -3,6 +3,7 @@
 // from Items and the work record each time and never stored, so a closed item or a merged PR drops
 // out on its own. An In progress item nothing runs for gets a note to start it or say why it waits.
 import { type BotItem, isBotItemSnoozed, isLiveBotItemWorker } from '../../shared/bots/bot-items'
+import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { BOT_ORCA_CLI } from './bot-preamble'
@@ -57,6 +58,7 @@ export type BotTurnNote = { text: string; given: () => void }
 export type BotTurnNoteRead = (
   sessionId: string,
   botId: string,
+  message: Pick<AgentJournalMessageItem, 'automationRun'>,
   clientMessageId?: string
 ) => Promise<BotTurnNote | null>
 

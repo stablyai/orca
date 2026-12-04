@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   MOBILE_AGENT_PROMPT_RPC_METHODS,
   MOBILE_AGENT_SESSION_RPC_METHODS
@@ -271,6 +272,7 @@ export const EXECUTION_HOST_METHODS = [
   'session.tabs.terminalShellChoices',
   'session.tabs.listAll',
   'session.tabs.move',
+  ...(ORCA_LAYOUT_OWNER_IS_MAIN ? (['session.tabs.reopenClosed'] as const) : []),
   'session.tabs.subscribe',
   'session.tabs.subscribeAll',
   'session.tabs.unsubscribe',

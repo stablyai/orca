@@ -514,7 +514,8 @@
       "openSettings": "Open Settings"
     },
     "request": {
-      "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs."
+      "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs.",
+      "floatingWorkspaceDisabled": "Floating Workspace is disabled on this desktop."
     },
     "newTab": {
       "emptyHint": "Search or enter an address above. Sites you visit, dev servers running in this workspace, and its PR and issue will show up here.",
@@ -1241,6 +1242,7 @@
         "imported_other": "Imported {{count}} passwords",
         "deleteAllConfirmDescription": "All saved passwords, notes, and never-save sites in the {{profile}} profile will be permanently deleted. This can’t be undone.",
         "deletedAll": "Password data deleted",
+        "deleteAllFailed": "Could not delete password data",
         "form": {
           "invalidSite": "Enter a website address, like example.com.",
           "invalidPassword": "Enter a password.",
@@ -2992,6 +2994,7 @@
           "removeProjectFailed": "Failed to remove project",
           "wslFilesystemBoundaryTitle": "This project is stored on a Windows drive",
           "wslFilesystemBoundaryDescription": "Git for this project runs in {{distro}}, which reaches Windows drives over the WSL filesystem bridge. Expect git to be roughly 20x slower than it would be on a copy stored inside {{distro}}.",
+          "moveProjectFailed": "Could not move project",
           "moveToGroupOtherHost": "Could not move project to group",
           "moveToGroupOtherHostDesc": "The computer this project runs on does not have this group. A project can only join groups saved on its own computer.",
           "pendingRemovalRefused": "The server kept a project you removed while it was offline",
@@ -14742,7 +14745,7 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
-            "live": "Not done: terminals on this server are still running. Close them and try again.",
+            "live": "Not done: terminals or kept chats on this server are still active. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
             "deferred": "Not done yet: the server isn’t ready for this. Try again later.",
@@ -14950,7 +14953,8 @@
           "confirm": "Restart",
           "terminalsUnknown": "Orca couldn’t confirm whether terminals are running on this host, so it didn’t restart Orca’s server.",
           "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
-          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server.",
+          "keptChatsRunning": "This host still has kept chats. Close them and any running terminals, then restart Orca’s server."
         },
         "RuntimeRepairDialog": {
           "title": "Re-pair {{name}}",
@@ -15732,6 +15736,7 @@
           "ghMismatch": "GitHub CLI is signed in as @{{ghLogin}}; using Copilot CLI cache for @{{copilotLogin}}.",
           "signedOut": "No GitHub Copilot CLI sign-in found on this computer",
           "signedOutHelp": "Run copilot login in a terminal, then click Refresh usage here.",
+          "statusLoadFailed": "Unable to read Copilot CLI sign-in",
           "refreshUsage": "Refresh usage",
           "usageTitle": "AI credits",
           "usageDescription": "The status bar shows your remaining AI credits. Chat and Completions appear in usage details.",
@@ -19449,7 +19454,8 @@
           "dispatchedAgents_one": "{{agentType}} - dispatched {{count}} agent",
           "dispatchedAgents_other": "{{agentType}} - dispatched {{count}} agents",
           "startedAgo": "started {{time}}",
-          "doneAgo": "done {{time}}"
+          "doneAgo": "done {{time}}",
+          "noUpdateIn": "No update in {{duration}}"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "interrupted",
@@ -22436,6 +22442,7 @@
         "responding": "Agent is responding",
         "working": "Working…",
         "stopping": "Stopping…",
+        "waitingFor": "Waiting for {{agent}}…",
         "queueAfterStop": "Queue a message to run after the stop",
         "sendAfterStop": "Send a message to run after the stop",
         "thinking": "Thinking",
@@ -22818,6 +22825,7 @@
       },
       "contextUsage": {
         "label": "Context {{used}} of {{window}} tokens, {{percent}}% used",
+        "percentLabel": "Context {{percent}}% used",
         "title": "Context",
         "estimated": "Estimated from the last response.",
         "deferredNote": "Loaded on demand. Not counted in the used total."
@@ -22833,7 +22841,6 @@
       "editDeliveryNotice": "Edit",
       "addSelectionToChat": "Add to chat",
       "messageNotSent": "Message not sent",
-      "messageSending": "Sending…",
       "userMessage": {
         "showFull": "Show full message",
         "showLess": "Show less"
@@ -23203,6 +23210,8 @@
         "statusCanContinueAt": "You can continue at {{time}}.",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} is out of quota until {{time}}",
+        "allAccountsSpent": "All {{agent}} accounts are out",
+        "allAccountsSpentUntil": "All {{agent}} accounts are out · first back {{time}}",
         "statusAccountOutOfQuota": "{{account}} is out of quota until {{time}}.",
         "unnamedAccountOutOfQuota": "That account is out of quota until {{time}}",
         "statusUnnamedAccountOutOfQuota": "That account is out of quota until {{time}}.",
@@ -23483,6 +23492,10 @@
         "changes_other": "{{count}} changes",
         "reviewChanges_one": "Review {{count}} change",
         "reviewChanges_other": "Review {{count}} changes"
+      },
+      "lookAround": {
+        "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+        "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
       },
       "tookOver": "Took over {{workspace}}",
       "memoryUpdated": {
@@ -28066,6 +28079,7 @@
     "chatChoicesNote": "{{agent}} model or effort choices without a CLI flag apply to chats.",
     "composedChoicesNote": "{{agent}} effort and speed choices are included in the model argument.",
     "searchAgentModels": "Search {{agent}} models…",
+    "searchAllModelsAndAgents": "Search all models and agents",
     "moreModelsWithCount": "More models ({{total}})",
     "select": "Select agent",
     "promptPlaceholder": "Add a prompt (optional): / for skills, @ for files",
@@ -31411,6 +31425,7 @@
         "workerFinished": "Worker finished:",
         "anotherAgent": "Another agent",
         "workerStarted": "Worker started:",
+        "startedAfterActor": "started:",
         "you": "You",
         "snoozed": "snoozed this until {{when}}",
         "snoozedBare": "snoozed this",

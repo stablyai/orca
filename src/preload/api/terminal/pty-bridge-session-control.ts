@@ -38,6 +38,11 @@ import type {
   RequestKind
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { PreloadApi } from '../../api-types'
+import type { PtyApi } from './pty-api'
+import type {
+  PaneAttachReply,
+  PaneAttachRequest
+} from '../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
 
@@ -102,6 +107,10 @@ export const ptySessionControlApi = {
     shellReadyArmed?: boolean
     effectiveShellOverride?: string
   }> => ipcRenderer.invoke('pty:spawn', opts),
+  attachPane: (
+    request: PaneAttachRequest
+  ): Promise<PaneAttachReply<Awaited<ReturnType<PtyApi['spawn']>>>> =>
+    ipcRenderer.invoke('pty:attachPane', request),
   write: (id: string, data: string, inputKind: TerminalInputKind): void => {
     ipcRenderer.send('pty:write', { id, data, inputKind })
   },
