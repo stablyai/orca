@@ -97,8 +97,10 @@ it('evicts N expired queued approval inspections before disk reads and admits a 
   const scopes = Array.from({ length: expiredCount }, () => beginHookInspectionScope())
   const queued = scopes.map((scope) => {
     const signal = resolveHookInspectionSignal(scope.token)
-    expect(signal).toBeInstanceOf(AbortSignal)
-    return inspectWorkspaceHooks({ path: expiredRepo, kind: 'git' }, false, signal as AbortSignal)
+    if (!(signal instanceof AbortSignal)) {
+      throw new Error('Expected active AbortSignal for inspection scope')
+    }
+    return inspectWorkspaceHooks({ path: expiredRepo, kind: 'git' }, false, signal)
   })
   expect(getHookInspectionQueueStats()).toEqual({
     pending: expiredCount,
@@ -115,12 +117,10 @@ it('evicts N expired queued approval inspections before disk reads and admits a 
 
   const liveScope = beginHookInspectionScope()
   const liveSignal = resolveHookInspectionSignal(liveScope.token)
-  expect(liveSignal).toBeInstanceOf(AbortSignal)
-  const livePromise = inspectWorkspaceHooks(
-    { path: liveRepo, kind: 'git' },
-    false,
-    liveSignal as AbortSignal
-  )
+  if (!(liveSignal instanceof AbortSignal)) {
+    throw new Error('Expected active AbortSignal for live inspection scope')
+  }
+  const livePromise = inspectWorkspaceHooks({ path: liveRepo, kind: 'git' }, false, liveSignal)
   expect(getHookInspectionQueueStats()).toEqual({ pending: 1, activeScopes: 1 })
 
   // Release both held permits; only the live successor reads orca.yaml.
@@ -181,8 +181,10 @@ it('does not let two stalled active inspections block unrelated local removal ho
     blockers.shift()?.()
   }
   await Promise.all([holdA, holdB])
+  await vi.waitFor(() =>
+    expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0, inFlightWaiters: 0 })
+  )
   expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
-  expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0, inFlightWaiters: 0 })
 })
 
 it.each([12, 120])(

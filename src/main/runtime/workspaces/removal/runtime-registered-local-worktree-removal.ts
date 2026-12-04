@@ -46,21 +46,16 @@ export function removeRuntimeRegisteredLocalWorktree(
         return { removing: true }
       }
       // Held from before the archive hook: quitting mid-hook must not strand a half-torn-down checkout.
+      const accept = () => acceptRuntimeRegisteredLocalWorktreeRemoval(args)
       return removesInBackground(args.registeredWorktree.path, args.localOptions) ||
         args.archiveHook.runHooks === true
-        ? worktreeRemovalLifetime.withPreparation(() =>
-            acceptRuntimeRegisteredLocalWorktreeRemoval(args)
-          )
-        : acceptRuntimeRegisteredLocalWorktreeRemoval(args)
+        ? worktreeRemovalLifetime.withPreparation(accept)
+        : accept()
     }
   )
 }
 
-type RegisteredLocalWorktreeRemovalArgs = Parameters<
-  typeof acceptRuntimeRegisteredLocalWorktreeRemoval
->[0]
-
-async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
+type RegisteredLocalWorktreeRemovalArgs = {
   repo: Repo
   target: RuntimeWorktreeRemovalTarget
   registeredWorktree: GitWorktreeInfo
@@ -92,7 +87,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   /** Fired when Git finished, not on acceptance. */
   onRemoved: () => void
   publish: () => void
-}): Promise<RemoveWorktreeResult & { warning?: string }> {
+}
+
+async function acceptRuntimeRegisteredLocalWorktreeRemoval(
+  args: RegisteredLocalWorktreeRemovalArgs
+): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
   const signal = worktreeRemovalLifetime.signal

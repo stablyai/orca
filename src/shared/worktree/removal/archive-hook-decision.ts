@@ -1,10 +1,13 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** Workspace whose archive hook the desktop is asked about; `folderWorkspaceId` selects a group folder workspace. */
-export const ArchiveHookApprovalParams = z.union([
-  z.object({ worktreeId: z.string().min(1), hostId: z.string().min(1) }),
-  z.object({ folderWorkspaceId: z.string().min(1), hostId: z.string().min(1).optional() })
-])
+export const ArchiveHookApprovalParams = lazyZodSchema(() =>
+  z.union([
+    z.object({ worktreeId: z.string().min(1), hostId: z.string().min(1) }),
+    z.object({ folderWorkspaceId: z.string().min(1), hostId: z.string().min(1).optional() })
+  ])
+)
 export type ArchiveHookApprovalQuery = z.infer<typeof ArchiveHookApprovalParams>
 export type ArchiveHookApprovalRequest =
   | { worktreeId: string; hostId: string }

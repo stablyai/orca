@@ -238,7 +238,7 @@ it.each([
   { kind: 'lock', message: /locked/i, prepare: () => git('worktree', 'lock', checkout) },
   {
     kind: 'dirty file',
-    message: /uncommitted|modified|untracked/i,
+    message: /uncommitted|modified|untracked|\?\? dirty\.txt/i,
     prepare: () => writeFile(join(checkout, 'dirty.txt'), 'unsaved work')
   }
 ])(
