@@ -16,12 +16,11 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { nativeChatToolImageReadPath } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
+import { AcpToolBackgroundHandoff } from './acp-tool-background-handoff'
 import { acpToolImagePaths } from './acp-tool-images'
 
 const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
 const rawExitCodeSchema = z.looseObject({ exitCode: z.number().int().safe() })
-const commandInputSchema = z.looseObject({ command: z.string().trim().min(1) })
-const BACKGROUND_REPORT_MAX_CHARS = 500
 
 function outputText(update: ToolCallUpdate): string | undefined {
   const text = update.content?.flatMap((block) =>
@@ -46,7 +45,13 @@ function outputText(update: ToolCallUpdate): string | undefined {
 }
 
 // A pending call is waiting to start, often on a person's approval.
-type ToolSnapshot = { body: AgentJournalToolCallItem; turn?: string; pending?: true }
+type ToolSnapshot = {
+  body: AgentJournalToolCallItem
+  turn?: string
+  pending?: true
+  execute?: true
+  startedAt?: number
+}
 
 // Keep partial-update context until completion or the owning turn ends.
 export class AcpToolTimeline {
@@ -55,10 +60,7 @@ export class AcpToolTimeline {
   private readonly whole = new Map<string, { input?: unknown; output?: string }>()
   /** Running calls whose start a cut replay lost; their saved rows keep what updates omit. */
   private readonly unseen = new Set<string>()
-  // Kept after the task settles: its row is still Orca's inference, and settled reports latch.
-  private readonly backgrounded = new BoundedMap<string, AcpBackgroundTaskUpdate | true>({
-    maxEntries: 128
-  })
+  private readonly backgrounded = new AcpToolBackgroundHandoff()
   // Ownership remembers only the latest ended turn; late updates may name older calls.
   private readonly endedCalls = new BoundedMap<string, true>({ maxEntries: 512 })
 
@@ -70,47 +72,42 @@ export class AcpToolTimeline {
     this.storeImages = false
   }
 
-  /** Close the turn's running calls as launched; each continues as a background task. The call
-   *  row reads completed because the call itself returned (agy answers it with "running as a
-   *  background task"), and a settled call row cannot be revised; the task row carries the run's
-   *  outcome. */
+  /** Close running calls as launched; each continues as a background task. The call row reads
+   *  completed because the call itself returned, and a settled call row cannot be revised; the
+   *  task row carries the run's outcome. */
   background(
     turn: string,
-    join: ProviderTimelineJoin
+    join: ProviderTimelineJoin,
+    options?: { executeOnly?: boolean; excludeCallId?: string; liveInTurn?: boolean; at?: number }
   ): { events: ProviderTimelineEvent[]; tasks: AcpBackgroundTaskUpdate[] } {
     const events: ProviderTimelineEvent[] = []
     const tasks: AcpBackgroundTaskUpdate[] = []
     for (const [callId, snapshot] of this.tools) {
-      if (snapshot.turn !== turn || snapshot.pending) {
+      if (
+        snapshot.turn !== turn ||
+        snapshot.pending ||
+        (options?.executeOnly && !snapshot.execute) ||
+        options?.excludeCallId === callId
+      ) {
         continue
       }
       const input = this.whole.get(callId)?.input ?? snapshot.body.input
       this.tools.delete(callId)
       this.whole.delete(callId)
-      this.backgrounded.set(callId, true)
-      const command = commandInputSchema.safeParse(input).data?.command
-      events.push({
-        type: 'item.close',
-        item: `tool:${callId}`,
-        body: { ...snapshot.body, input, state: 'completed' },
-        join: { ...join, scopeItems: [`tool:${callId}`] }
+      const handoff = this.backgrounded.handoff(callId, snapshot.body, input, join, {
+        turn,
+        liveInTurn: options?.liveInTurn,
+        startedAt: snapshot.startedAt ?? options?.at
       })
-      tasks.push({
-        taskId: callId,
-        state: 'working',
-        parentToolUseId: callId,
-        fallbackLabel: command ?? snapshot.body.name,
-        fallbackKind: command ? 'command' : 'unknown'
-      })
+      events.push(handoff.event)
+      tasks.push(handoff.task)
     }
     return { events, tasks }
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
   restateBackgrounded(task: { taskId: string; parentToolUseId?: string }): void {
-    if (task.parentToolUseId === task.taskId && !this.backgrounded.has(task.taskId)) {
-      this.backgrounded.set(task.taskId, true)
-    }
+    this.backgrounded.restate(task)
   }
 
   /** The call with its whole input; a running journal copy holds only a preview. */
@@ -119,9 +116,28 @@ export class AcpToolTimeline {
     return input === undefined ? body : { ...body, input }
   }
 
-  /** Orca inferred this task from a call still running at its turn's end. */
+  /** Orca inferred this task from a call that continued past its foreground wait. */
   backgrounds(toolCallId: string): boolean {
     return this.backgrounded.has(toolCallId)
+  }
+
+  /** Tasks inferred at turn end (or demoted once idle) stay out of live child work. */
+  hidesBackgroundTaskFromChildWork(taskId: string): boolean {
+    return this.backgrounded.hidesFromChildWork(taskId)
+  }
+
+  /** Settle in-turn background tasks that did not report before an abnormal or cancelled turn end. */
+  settleInTurnBackgrounded(
+    turn: string,
+    state: 'idle' | 'unverifiable',
+    at: number
+  ): AcpBackgroundTaskUpdate[] {
+    return this.backgrounded.settleInTurn(turn, state, at)
+  }
+
+  /** Remove live-dock visibility for in-turn tasks still running when a normal turn ends. */
+  demoteInTurnBackgrounded(turn: string): string[] {
+    return this.backgrounded.demoteInTurn(turn)
   }
 
   /** The call belongs to a turn that already ended. */
@@ -139,25 +155,7 @@ export class AcpToolTimeline {
     dialect: AcpDialect,
     at: number
   ): AcpBackgroundTaskUpdate | undefined {
-    const held = this.backgrounded.get(raw.toolCallId)
-    if (held !== true) {
-      return held
-    }
-    const update = dialect.normalizeToolUpdate?.(raw) ?? raw
-    if (update.status !== 'completed' && update.status !== 'failed') {
-      return { taskId: update.toolCallId, state: 'working' }
-    }
-    const exitCode = rawExitCodeSchema.safeParse(update.rawOutput).data?.exitCode
-    const failed = update.status === 'failed' || (exitCode !== undefined && exitCode !== 0)
-    const report = outputText(update)?.trim().slice(-BACKGROUND_REPORT_MAX_CHARS)
-    const settled: AcpBackgroundTaskUpdate = {
-      taskId: update.toolCallId,
-      state: failed ? 'blocked' : 'done',
-      settledAt: at,
-      ...(report ? (failed ? { error: report } : { summary: report }) : {})
-    }
-    this.backgrounded.set(update.toolCallId, settled)
-    return settled
+    return this.backgrounded.update(raw, dialect, at, outputText)
   }
 
   join(toolCallId: string): ProviderTimelineJoin {
@@ -168,7 +166,8 @@ export class AcpToolTimeline {
   translate(
     raw: ToolCallUpdate,
     dialect: AcpDialect,
-    join: ProviderTimelineJoin
+    join: ProviderTimelineJoin,
+    at?: number
   ): ProviderTimelineEvent[] {
     join = { ...join, ...this.join(raw.toolCallId), ...(join.turn ? { turn: join.turn } : {}) }
     const turn = join.turn
@@ -242,13 +241,16 @@ export class AcpToolTimeline {
     if (turn !== undefined) {
       this.owners.remember(`tool:${update.toolCallId}`, turn)
     }
-    const snapshot = {
+    const pending = update.status === 'pending' || (update.status == null && previous?.pending)
+    const execute = previous?.execute || raw.kind === 'execute' || update.kind === 'execute'
+    const startedAt = pending ? undefined : (previous?.startedAt ?? at)
+    const snapshot: ToolSnapshot = {
       body,
       ...(turn === undefined ? {} : { turn }),
       // Status-less partial updates keep the call's approval wait.
-      ...(update.status === 'pending' || (update.status == null && previous?.pending)
-        ? { pending: true as const }
-        : {})
+      ...(pending ? { pending: true as const } : {}),
+      ...(execute ? { execute: true as const } : {}),
+      ...(startedAt === undefined ? {} : { startedAt })
     }
     if (state === 'running' && retain) {
       this.tools.set(update.toolCallId, snapshot)

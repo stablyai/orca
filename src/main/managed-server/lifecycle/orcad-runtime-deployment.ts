@@ -26,6 +26,9 @@ import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { resolveOrcadRemoteContext, type OrcadRemoteContext } from '../install/orcad-remote-context'
 import { deployOrcad } from '../install/orcad-remote-deploy'
+import { isAgentHookConsentProfile } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof-pending'
+import { isHostFreeOfOrca } from '../host-state/orca-host-trace-probe'
 import { holdWslForSshUpgrade } from '../../wsl/execution/wsl-ssh-upgrade-hold'
 import {
   adoptRunningOrcadVersion,
@@ -98,7 +101,25 @@ export async function createManagedOrcadEnvironment(
     let environmentRegistered = false
     try {
       const connection = await connectionManager.connect(claimed)
-      let context = await resolveOrcadRemoteContext(claimed, connection, args.signal)
+      // Before this deploy's first write: afterwards its own files would pass for an earlier Orca's.
+      // A profile created by this launch may still be getting its record; saved profiles never wait.
+      const pendingRecord = pendingAgentHookBirthProof()
+      if (pendingRecord) {
+        await pendingRecord
+      }
+      // Only a desktop profile that is itself asked first checks; every other deploy sends nothing extra.
+      const freshHost =
+        !registered &&
+        !args.migration &&
+        isAgentHookConsentProfile(targetStore.getOrcadMigrationSource().getSettings())
+          ? await isHostFreeOfOrca(connection, args.signal)
+          : null
+      let context = await resolveOrcadRemoteContext(
+        claimed,
+        connection,
+        args.signal,
+        freshHost ? freshHost.host : undefined
+      )
       const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, args.signal)
       const recovery = await recoverInterruptedOrcadActivation(slot)
       if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
@@ -135,7 +156,16 @@ export async function createManagedOrcadEnvironment(
       }
       const serving: DeployedOrcad | OrcadManagedDeferral =
         adopted ??
-        (await deployOwnOrcad(context, { ...slot, conn: connection }, localOrcadDir, args))
+        (await deployOwnOrcad(
+          context,
+          {
+            ...slot,
+            conn: connection,
+            ...(freshHost?.clean ? { agentHookFreshHost: true as const } : {})
+          },
+          localOrcadDir,
+          args
+        ))
       if ('outcome' in serving) {
         return serving
       }

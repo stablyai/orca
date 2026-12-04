@@ -1,5 +1,6 @@
 import { attachCrewMutationNotifications } from '../crew/crew-mutation-notifications'
 import { attachAttemptObservationStore } from './attempt-observation-store'
+import { attachBotGroupStoreDb } from './bot-groups/bot-group-store-db'
 import { attachBotRequestStore } from './bot-requests/bot-request-store'
 import { attachBotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
 import { attachBotRunResendStore } from './bot-requests/bot-run-resend-store'
@@ -71,6 +72,7 @@ import { attachWorkerTerminalTransfer } from './worker-terminal/worker-terminal-
 
 export function attachOrchestrationDbMethods(ctor: { prototype: object }): void {
   attachAttemptObservationStore(ctor)
+  attachBotGroupStoreDb(ctor)
   attachBotRequestStore(ctor)
   attachBotConversationActsForStore(ctor)
   attachBotRunResendStore(ctor)

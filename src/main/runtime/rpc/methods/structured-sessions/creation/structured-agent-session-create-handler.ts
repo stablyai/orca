@@ -1,3 +1,4 @@
+import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { z } from 'zod'
@@ -164,6 +165,9 @@ export async function handleStructuredAgentSessionCreateSupport(
   const { installation: _installation, ...support } =
     await ctx.runtime.getStructuredAgentSessionCreateSupport(params.worktree, params.agent)
   if (support.supported && params.resumeFrom) {
+    if (!structuredAgentRuntimeMetadata(params.agent)?.transcriptImport) {
+      return { supported: false, reason: 'hostUnsupported' } as const
+    }
     // Create refuses the same writer and folder; asked here, the client refuses before it closes or opens anything.
     await Promise.all([
       ctx.runtime.assertStructuredAdoptionTerminalWritersExited(

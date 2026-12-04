@@ -277,7 +277,7 @@ export function MobileNativeChatNoticeRow({
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
           {notice.presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION
             ? t('chat.notice.stoppedManually', 'Stopped manually')
-            : notice.text}
+            : lineText}
         </Text>
       )
     case 'line': {

@@ -92,7 +92,7 @@ function PairedHostAgentHookRows({
 }
 
 /** One row per detected agent Orca has hooks for: installed or not, with Install or Remove. */
-function AgentHookRowList({
+export function AgentHookRowList({
   source,
   title,
   description,
@@ -105,7 +105,7 @@ function AgentHookRowList({
   description?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { agents, onDisk, consent, statuses, refresh } = source
+  const { agents, onDisk, isWslRemovalUnavailable, consent, statuses, refresh } = source
   const [busy, setBusy] = useState<{ agent: AgentHookTarget; decision: AgentHookDecision } | null>(
     null
   )
@@ -131,7 +131,7 @@ function AgentHookRowList({
   }
 
   const rows = (
-    <SettingsGroupNestedRows flush>
+    <SettingsGroupNestedRows flush className="@container">
       {agents.map((agent) => {
         const status = statuses?.find((entry) => entry.agent === agent)
         // Disk is the truth: a failed removal still shows Installed with Remove.
@@ -141,10 +141,17 @@ function AgentHookRowList({
         const inWsl = onDisk !== null && !onDisk.includes(agent)
         // Codex writes its hooks on its own next start rather than at Install.
         const pending = approved && agent === 'codex' && !inWsl
-        // Approved counts as on: Remove declines it, which also stops the WSL relay adding hooks there.
+        // Approval counts as on even before the agent has installed its hooks.
         const installed = present || approved
         // An unreadable config is unknown, not absent: offer a re-read instead of Install.
         const unreadable = !present && status?.state === 'error'
+        const wslRemovalUnavailable = !unreadable && isWslRemovalUnavailable?.(agent) === true
+        const wslRemovalMessage = wslRemovalUnavailable
+          ? t(
+              'agentHookConsent.settings.removeWslUnavailable',
+              'Remove isn’t available for WSL yet'
+            )
+          : null
         const progress =
           busy?.agent === agent
             ? busy.decision === 'granted'
@@ -152,35 +159,51 @@ function AgentHookRowList({
               : t('agentHookConsent.settings.removing', 'Removing…')
             : null
         return (
-          <div key={agent} className="flex min-h-9 items-center gap-2.5 py-1.5 text-[13px]">
-            <AgentTypeIcon agentType={agent} size={14} />
-            <span className="w-32 shrink-0 truncate">{hookAgentDisplayName(agent)}</span>
-            <span
-              className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-              title={(unreadable ? status?.detail : inWsl ? '' : status?.configPath) || undefined}
-            >
-              {progress
-                ? progress
-                : !status
-                  ? t('agentHookConsent.settings.checking', 'Checking…')
-                  : unreadable
-                    ? t('agentHookConsent.settings.unreadable', 'Couldn’t read its settings')
-                    : present
-                      ? t('agentHookConsent.settings.installed', 'Installed')
-                      : approved && inWsl
-                        ? t('agentHookConsent.settings.inWsl', 'Approved, added inside WSL')
-                        : pending
-                          ? t('agentHookConsent.settings.pending', 'Added when it next starts')
-                          : approved
-                            ? t('agentHookConsent.settings.approved', 'Approved, not added yet')
-                            : t('agentHookConsent.settings.notInstalled', 'Not installed')}
-            </span>
+          // Narrow panes stack the status under the name and wrap the button; one line needs 22rem.
+          <div
+            key={agent}
+            className="flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1.5 py-1.5 text-[13px]"
+          >
+            <div className="flex min-w-28 flex-1 flex-col gap-0.5 @[22rem]:flex-row @[22rem]:items-center @[22rem]:gap-2.5">
+              <span className="flex min-w-0 items-center gap-2.5 @[22rem]:shrink-0">
+                <AgentTypeIcon agentType={agent} size={14} />
+                <span className="min-w-0 truncate @[22rem]:w-32">
+                  {hookAgentDisplayName(agent)}
+                </span>
+              </span>
+              <span
+                className="min-w-0 pl-6 text-xs text-muted-foreground @[22rem]:flex-1 @[22rem]:truncate @[22rem]:pl-0"
+                title={
+                  wslRemovalMessage ??
+                  ((unreadable ? status?.detail : inWsl ? '' : status?.configPath) || undefined)
+                }
+              >
+                {progress
+                  ? progress
+                  : (wslRemovalMessage ??
+                    (!status
+                      ? t('agentHookConsent.settings.checking', 'Checking…')
+                      : unreadable
+                        ? t('agentHookConsent.settings.unreadable', 'Couldn’t read its settings')
+                        : present
+                          ? t('agentHookConsent.settings.installed', 'Installed')
+                          : approved && inWsl
+                            ? t('agentHookConsent.settings.inWsl', 'Approved, added inside WSL')
+                            : pending
+                              ? t('agentHookConsent.settings.pending', 'Added when it next starts')
+                              : approved
+                                ? t('agentHookConsent.settings.approved', 'Approved, not added yet')
+                                : t('agentHookConsent.settings.notInstalled', 'Not installed')))}
+              </span>
+            </div>
             <Button
               type="button"
               variant="outline"
               size="xs"
-              className="w-16"
-              disabled={hostUnavailable || busy !== null || !status}
+              className="w-16 shrink-0"
+              disabled={
+                hostUnavailable || busy !== null || !status || (installed && wslRemovalUnavailable)
+              }
               onClick={
                 unreadable ? refresh : () => void change(agent, installed ? 'declined' : 'granted')
               }
