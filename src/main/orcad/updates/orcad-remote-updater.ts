@@ -22,9 +22,10 @@ import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install
 import { isRemoteInstallComplete } from '../../managed-server/install/remote-versioned-install'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { cleanupStaleOrcadStagingDirs } from './orcad-release-archive'
 import {
-  isSameOrcadRelease,
   resolveOrcadReleaseTarget,
+  stagedOrcadReleaseStands,
   type OrcadReleaseTarget
 } from './orcad-release-source'
 import {
@@ -88,8 +89,8 @@ export async function createOrcadRemoteUpdaterController(
       ))
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
   let checkedRelease: OrcadReleaseTarget | null = null
-  let stagedCandidate: StagedOrcadCandidate | null = null
-  let stagedRelease: OrcadReleaseTarget | null = null
+  /** With the release it was downloaded and verified from. */
+  let stagedCandidate: (StagedOrcadCandidate & { release: OrcadReleaseTarget }) | null = null
   let operation: Operation | null = null
   let intentAccepted = false
 
@@ -139,6 +140,8 @@ export async function createOrcadRemoteUpdaterController(
     try {
       await rm(orcadUpdateNoticePath(userDataPath), { force: true }).catch(() => undefined)
       await assertStoreWritable()
+      // Nothing is staging now, so any scratch here was left by a server killed mid-download.
+      await cleanupStaleOrcadStagingDirs(userDataPath, signal)
       const resolved = await resolveRelease({ arch, targetTag: checkOptions?.targetTag, signal })
       signal.throwIfAborted()
       if (
@@ -149,10 +152,11 @@ export async function createOrcadRemoteUpdaterController(
         status = { state: 'not-available', userInitiated: true }
         return
       }
-      checkedRelease = resolved.release
-      const kept = isSameOrcadRelease(stagedRelease, resolved.release) ? stagedCandidate : null
-      // Only the same published archive, still in its slot, spares the next download its staging.
-      if (stagedCandidate && !(kept && (await isSlotComplete(kept.remoteDir)))) {
+      // A copy: the resolver's object is not ours to trust later.
+      checkedRelease = { ...resolved.release }
+      const stands = await stagedOrcadReleaseStands(stagedCandidate, checkedRelease, isSlotComplete)
+      signal.throwIfAborted()
+      if (stagedCandidate && !stands) {
         stagedCandidate = null
         await collectSuperseded([])
       }
@@ -186,8 +190,7 @@ export async function createOrcadRemoteUpdaterController(
         }
       })
       signal.throwIfAborted()
-      stagedCandidate = staged
-      stagedRelease = { ...release }
+      stagedCandidate = { ...staged, release }
       await collectSuperseded([staged.remoteDir])
       status = { state: 'downloaded', version: staged.appVersion }
     } catch (error) {

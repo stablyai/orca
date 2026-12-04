@@ -30,8 +30,8 @@ export class TerminalUpdateAdmission {
   private fenceId: string | undefined
   private heldUntilExit = false
   private closeLeases = 0
-  private inventoryInFlight: Promise<readonly string[] | null> | null = null
-  private inventoryQueued: Promise<readonly string[] | null> | null = null
+  private inventoryInFlight: Promise<ReadonlySet<string> | null> | null = null
+  private inventoryQueued: Promise<ReadonlySet<string> | null> | null = null
   private spawnsInFlight = 0
   private settledWaiters: (() => void)[] = []
 
@@ -112,12 +112,12 @@ export class TerminalUpdateAdmission {
       return { release, attachOnly: false }
     }
     // An unanswered daemon never vouches a session alive, so that reattach is refused too.
-    const live = reattachSessionId
-      ? await (this.closeLeases > 0
-          ? this.liveSessionIdsAskedFromNow()
-          : this.listLiveSessionIds().catch(() => null))
-      : null
-    if (!reattachSessionId || !live?.includes(reattachSessionId)) {
+    const vouched = reattachSessionId
+      ? this.closeLeases > 0
+        ? (await this.liveSessionIdsAskedFromNow())?.has(reattachSessionId)
+        : (await this.listLiveSessionIds().catch(() => null))?.includes(reattachSessionId)
+      : false
+    if (!vouched) {
       release()
       throw new TerminalUpdateAdmissionClosedError()
     }
@@ -127,11 +127,15 @@ export class TerminalUpdateAdmission {
   /**
    * Under an install's lease: one inventory in flight, and every reattachment arriving meanwhile
    * shares the next one. Each caller's answer is asked after it arrived, so a session that exited
-   * before the reattachment is never vouched for by an older answer.
+   * before the reattachment is never vouched for by an older answer. The answer is a set, so the
+   * callers sharing it do not each walk it.
    */
-  private liveSessionIdsAskedFromNow(): Promise<readonly string[] | null> {
-    const ask = (): Promise<readonly string[] | null> => {
-      const asked = (async () => this.listLiveSessionIds())().catch(() => null)
+  private liveSessionIdsAskedFromNow(): Promise<ReadonlySet<string> | null> {
+    const ask = (): Promise<ReadonlySet<string> | null> => {
+      const asked = (async () => this.listLiveSessionIds())().then(
+        (ids) => ids && new Set(ids),
+        () => null
+      )
       this.inventoryInFlight = asked
       void asked.then(() => {
         if (this.inventoryInFlight === asked) {

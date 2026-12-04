@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { getEventListeners } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -334,6 +334,24 @@ describe('version pins', () => {
   })
 })
 
+describe('a server killed while downloading', () => {
+  it('has its abandoned download scratch removed by the next check, and nothing else', async () => {
+    const server = await makeServer()
+    const remoteRoot = join(server.userDataPath, '.orca-remote')
+    const abandoned = join(remoteRoot, '.staging-killed', 'extracted')
+    const slot = join(remoteRoot, 'orcad-0.1.0+aaaaaaaaaaaa')
+    await mkdir(abandoned, { recursive: true })
+    await mkdir(slot)
+    await writeFile(join(abandoned, 'release.tar'), 'partial')
+
+    server.updater.check('runtime')
+    await vi.waitFor(() => expect(server.state()).toBe('available'))
+
+    expect(existsSync(join(remoteRoot, '.staging-killed'))).toBe(false)
+    expect(existsSync(slot)).toBe(true)
+  })
+})
+
 describe('checking again after a download', () => {
   const release = (version: string, expectedSha256: string) => ({
     tag: `v${version}`,
@@ -343,10 +361,10 @@ describe('checking again after a download', () => {
     expectedSha256
   })
   const serverOffering = async (first: ReturnType<typeof release>) => {
-    const published = { release: first, slotComplete: true }
+    const published = { release: first, probeSlot: async (): Promise<boolean> => true }
     const server = await makeServer({
       resolveRelease: async () => ({ available: true, release: published.release }),
-      isSlotComplete: async () => published.slotComplete
+      isSlotComplete: () => published.probeSlot()
     })
     await server.download()
     return { ...server, published }
@@ -369,6 +387,27 @@ describe('checking again after a download', () => {
     })
   })
 
+  it('publishes no answer for a check the host stopped during its slot probe', async () => {
+    const server = await serverOffering(release('1.4.301', 'a'.repeat(64)))
+    const probe = Promise.withResolvers<boolean>()
+    const probing = Promise.withResolvers<void>()
+    server.published.probeSlot = () => {
+      probing.resolve()
+      return probe.promise
+    }
+
+    server.updater.check('runtime')
+    await probing.promise
+    const closed = server.updater.close()
+    probe.resolve(false)
+    await closed
+
+    expect(server.updater.getSnapshot('runtime').status).toMatchObject({
+      state: 'error',
+      message: expect.stringMatching(/stopping/)
+    })
+  })
+
   it.each<[string, (published: Published) => void]>([
     [
       'the same version republished with other bytes',
@@ -382,7 +421,14 @@ describe('checking again after a download', () => {
       'a checksum changed on the release object the resolver handed out before',
       (published) => (published.release.expectedSha256 = 'b'.repeat(64))
     ],
-    ['the same release once its slot is gone', (published) => (published.slotComplete = false)]
+    [
+      'the same release once its slot is gone',
+      (published) => (published.probeSlot = async () => false)
+    ],
+    [
+      'the same release when its slot cannot be probed',
+      (published) => (published.probeSlot = () => Promise.reject(new Error('probe failed')))
+    ]
   ])('discards the downloaded build for %s', async (_name, change) => {
     const server = await serverOffering(release('1.4.301', 'a'.repeat(64)))
     change(server.published)
