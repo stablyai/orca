@@ -145,6 +145,8 @@ export type AgentHookStatusRowIdentity = {
 export type AgentHookStatusRowMutation = {
   before: AgentHookStatusRowIdentity | null
   after: AgentHookStatusRowIdentity | null
+  /** Only the turn's completion stamp changed (see AgentHookEventPayload.turnCompletionOnly). */
+  turnCompletionOnly?: true
 }
 export type StatusRowMutationListener = (mutation: AgentHookStatusRowMutation) => void
 export type PaneStatusClearListener = (clear: AgentStatusClearIpcPayload) => void
@@ -178,6 +180,7 @@ export type AgentPromptSentDedupeEntry = {
   agentKind: AgentKind
   promptHash: string
   promptInteractionKey?: string
+  providerPromptId?: string
 }
 
 export type NormalizedLocalHook = {

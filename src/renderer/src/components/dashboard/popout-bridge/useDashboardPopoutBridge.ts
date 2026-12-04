@@ -99,10 +99,22 @@ export function watchSnapshotInputs(onChanged: () => void): () => void {
       }
     }
   )
+  // Live hook rows reach the pop-out as patches; only a resume-eligibility change reshapes its cards.
+  const stopStatuses = useAppStore.getState().subscribeAgentStatusChanges((changes) => {
+    if (
+      changes.some(
+        ({ previous, current }) =>
+          previous?.terminalResumeEligible === false || current?.terminalResumeEligible === false
+      )
+    ) {
+      onChanged()
+    }
+  })
   return () => {
     stopNames()
     stopLiveTitles()
     unsubscribeStore()
+    stopStatuses()
   }
 }
 
@@ -195,22 +207,7 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       open = next
       if (open) {
         if (!unsubscribeStore) {
-          const stopInputs = watchSnapshotInputs(publishThrottled)
-          const stopStatuses = useAppStore.getState().subscribeAgentStatusChanges((changes) => {
-            if (
-              changes.some(
-                ({ previous, current }) =>
-                  previous?.terminalResumeEligible === false ||
-                  current?.terminalResumeEligible === false
-              )
-            ) {
-              publishThrottled()
-            }
-          })
-          unsubscribeStore = () => {
-            stopInputs()
-            stopStatuses()
-          }
+          unsubscribeStore = watchSnapshotInputs(publishThrottled)
         }
         publishNow(true)
       } else {

@@ -37,7 +37,8 @@ export function patchDashboardSnapshotFromAgentStatus(
   snapshot: DashboardSnapshot,
   event: AgentStatusIpcPayload
 ): DashboardAgentStatusPatchResult {
-  if (event.providerSessionOnly || event.programStatusOnly) {
+  // A turn's completion stamp alone changes nothing a card shows.
+  if (event.providerSessionOnly || event.programStatusOnly || event.turnCompletionOnly) {
     return { matched: true, snapshot }
   }
   const index = dashboardCardIndex(snapshot.cards, event.paneKey)

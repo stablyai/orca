@@ -28,6 +28,7 @@ import { resolveCancelVerdictLatch } from '../../../shared/agent-hook-listener/s
 
 import { claimsPaneAfterExit } from './agent-exit-evidence'
 import { resolvedHookAgentType } from './pane-agent-turn-continuity'
+import { stampOnlyMark } from './server-stamp-only-mark'
 
 export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusRowMutation {
   protected applyNormalizedStatus(
@@ -269,6 +270,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     const {
       claudeRunningNonAgentTask: _unpaired,
       claudeSettledRequests: _settled,
+      turnCompletionOnly,
       ...unpairedPayload
     } = effectivePayload
     const runningNonAgentTask = pairedClaudeNonAgentWork(previous, effectivePayload)
@@ -301,20 +303,11 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     } else {
       this.runtimeObservedStatusPaneKeys.add(enriched.paneKey)
     }
-    if (!this.writeLegacyStatusRow(enriched)) {
-      return undefined
-    }
-    this.commitAppliedStatusRow(rowBefore, enriched, origin === 'hook' && !restated)
-    // Structured rows serialize nothing; skip the persistence walk for streaming chat updates.
-    if (!enriched.structuredHost) {
-      this.scheduleStatusPersist()
-    }
-    this.notifyStatusChangeListeners()
-    this.emitEnrichedStatus(
-      authorityRestartId && payload.isReplay !== true
-        ? { ...enriched, authorityRestartId }
-        : enriched
-    )
-    return enriched
+    const restartId = payload.isReplay !== true ? authorityRestartId : undefined
+    const mark = stampOnlyMark(turnCompletionOnly, previous, enriched)
+    const fromHook = origin === 'hook' && !restated
+    return this.storeAndPublishStatus(rowBefore, enriched, fromHook, restartId, mark)
+      ? enriched
+      : undefined
   }
 }

@@ -2,7 +2,6 @@ import type { ParsedAgentStatusPayload } from '../../../agent-status/contracts/a
 import { isAskUserQuestionTool } from '../../../agent-status/lifecycle/agent-question-answered-intent'
 import { readClaudeBackgroundAgentTasks } from './background-tasks/claude-background-task-inventory'
 import {
-  claudeRosterHasRestoredSnapshotSubagent,
   claudeRosterHasRuntimeWorkingSubagent,
   foldClaudeBackgroundTasksIntoRoster,
   isClaudeChildTurnEndEvent,
@@ -26,7 +25,7 @@ import {
 } from './lifecycle/claude-roster-state'
 import {
   resolveClaudePaneStatus,
-  claudeRowHasUnlistedLiveWork
+  markClaudeRestoredSnapshotChildrenUnconfirmed
 } from './lifecycle/claude-pane-hold-evidence'
 import { buildClaudeStatusPayload } from './lifecycle/claude-status-build'
 import {
@@ -38,7 +37,7 @@ import { trackClaudeTaskNotificationDelivery } from './background-tasks/claude-t
 import { recordClaudeTeammateSpawn } from './lifecycle/claude-teammate-spawn'
 import { settleLateClaudePromptSubmit } from './lifecycle/claude-late-prompt-submit'
 import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from './lifecycle/claude-prompt-turn-order'
-import { claudeHeldTurnEnd } from './lifecycle/claude-held-turn-end'
+import { claudeLeadTurnFields, claudeTaskWakeupTurn } from './lifecycle/claude-held-turn-end'
 import { normalizeClaudeSessionStart } from './lifecycle/claude-session-start-event'
 import {
   isClaudePluginToolCall,
@@ -55,7 +54,8 @@ export function normalizeClaudeEvent(
   promptText: string,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  opensTurn = false
+  opensTurn = false,
+  committedStatusByPaneKey?: HookListenerState['lastStatusByPaneKey']
 ): ParsedAgentStatusPayload | null {
   const eventAgentId = readString(hookPayload, 'agent_id')
   if (
@@ -268,29 +268,14 @@ export function normalizeClaudeEvent(
     }
   }
 
-  const taskWakeupTurn =
-    eventName === 'UserPromptSubmit'
-      ? isTaskWakeup
-      : !opensTurn &&
-        !isTurnBoundary &&
-        !isManualCompactCompletion &&
-        previousLead?.taskWakeupTurn === true
+  const atTurnBoundary = opensTurn || isTurnBoundary || isManualCompactCompletion
+  const taskWakeupTurn = claudeTaskWakeupTurn(eventName, isTaskWakeup, previousLead, atTurnBoundary)
   const resolvedStatus = resolveClaudePaneStatus(state, paneKey, {
     state: reportedStateName,
     ...(taskWakeupTurn ? { taskWakeupTurn: true as const } : {})
   })
   // Reuse resolved state for compact ownership instead of folding twice (#15202).
   const effectiveState = resolvedStatus.stateName
-  const ownPreviousLead = previousLead?.waitingAgentId ? previousLead.stateBeforeWait : previousLead
-  const heldEnd =
-    eventAgentId === undefined && isTurnBoundary
-      ? claudeHeldTurnEnd(state, paneKey, {
-          resolvedStatus,
-          outcome,
-          selfStarted: ownPreviousLead?.taskWakeupTurn === true
-        })
-      : {}
-
   setClaudeMainAgentTurnState(state, paneKey, {
     state: reportedStateName,
     ...(taskWakeupTurn ? { taskWakeupTurn: true as const } : {}),
@@ -301,21 +286,29 @@ export function normalizeClaudeEvent(
     ...(isWaitingInducing && eventAgentId ? { waitingAgentId: eventAgentId } : {}),
     ...claudeWaitRequest(eventName, isAskUserQuestionWait, eventToolUseId, previousLead),
     ...(stateBeforeWait ? { stateBeforeWait } : {}),
-    ...heldEnd,
+    ...claudeLeadTurnFields(
+      state,
+      paneKey,
+      {
+        eventName,
+        promptId: hookPayload.prompt_id,
+        stopHookActive: hookPayload.stop_hook_active === true,
+        eventAgentId,
+        isTaskWakeup,
+        opensTurn,
+        isWaitingInducing,
+        isTurnBoundary,
+        resolvedStatus,
+        outcome,
+        committedStatusByPaneKey
+      },
+      previousLead
+    ),
     model: leadModel
   })
 
-  const effectiveRoster = state.claudeSubagentRosterByPaneKey.get(paneKey)
-  if (
-    isTurnBoundary &&
-    eventAgentId === undefined &&
-    resolvedStatus.stateName === 'working' &&
-    claudeRosterHasRestoredSnapshotSubagent(effectiveRoster) &&
-    !claudeRosterHasRuntimeWorkingSubagent(effectiveRoster) &&
-    !claudeRowHasUnlistedLiveWork(state, paneKey)
-  ) {
-    // Legacy/partial Stop confirms lead only; snapshot children remain unconfirmed.
-    state.claudeUnconfirmedRestoredStatusPaneKeys.add(paneKey)
+  if (isTurnBoundary && eventAgentId === undefined && resolvedStatus.stateName === 'working') {
+    markClaudeRestoredSnapshotChildrenUnconfirmed(state, paneKey)
   }
 
   if (isManualCompactCompletion && effectiveState !== 'done') {

@@ -107,12 +107,13 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   protected override commitStatusRowMutation(
     before: EnrichedAgentHookEventPayload | null | undefined,
     after: EnrichedAgentHookEventPayload | null | undefined,
-    emit = true
+    emit = true,
+    turnCompletionOnly?: true
   ): boolean {
     if (before && before !== after) {
       this.claudeContinuations.requests.cancel(before.paneKey)
     }
-    const committed = super.commitStatusRowMutation(before, after, emit)
+    const committed = super.commitStatusRowMutation(before, after, emit, turnCompletionOnly)
     // A row moving to another pane is not its Claude ending; the mod keeps its original pane key.
     const replaced =
       before?.payload.agentType === 'claude' && after && after.payload.agentType !== 'claude'

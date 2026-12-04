@@ -14,7 +14,7 @@ import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-s
 import { MainRowStatusMembersCollector } from './main-row-status-members'
 
 export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWithAttachWindow {
-  protected abstract hasTerminalStatusListeners(): boolean
+  protected abstract hasTerminalStatusListeners(worktreeId?: string): boolean
 
   syncRendererAgentStatus(windowId: number, batch: RendererStatusPublication): RendererStatusAck {
     if (windowId !== this.authoritativeWindowId || this.rendererGeneration !== batch.epoch) {
@@ -24,14 +24,13 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
       return { accepted: false, reason: 'not-ready' }
     }
     const { worktrees, ...ack } = rendererStatusReplica(this).apply(batch)
-    // Terminal status: with only chat-scoped listeners, owe the bump and build no frame.
-    const listened = this.hasTerminalStatusListeners()
+    // Terminal status: without a terminal listener for this workspace, owe the bump and build no frame.
     for (const worktreeId of worktrees) {
       const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
       if (!snapshot) {
         continue
       }
-      if (!listened) {
+      if (!this.hasTerminalStatusListeners(worktreeId)) {
         this.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
         continue
       }

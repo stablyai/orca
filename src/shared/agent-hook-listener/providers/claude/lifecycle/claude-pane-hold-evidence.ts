@@ -7,7 +7,11 @@ import {
   claudeLiveOwedTaskNotificationKinds,
   claudeTasksAwaitAgents
 } from '../background-tasks/claude-owed-task-notifications'
-import { claudeRosterHasWorkingSubagent } from './claude-subagent-roster'
+import {
+  claudeRosterHasRestoredSnapshotSubagent,
+  claudeRosterHasRuntimeWorkingSubagent,
+  claudeRosterHasWorkingSubagent
+} from './claude-subagent-roster'
 import type { HookListenerState } from '../../../listener-state'
 import { mainAgentIdleSince, type ClaudeLeadTurnState } from '../../../main-agent-turn-state'
 
@@ -52,6 +56,21 @@ export function claudePaneHoldEvidence(
 export function claudeRowHasUnlistedLiveWork(state: HookListenerState, paneKey: string): boolean {
   const held = claudePaneHoldEvidence(state, paneKey)
   return held.runningNonAgent || held.owedAgent || held.owedShell
+}
+
+/** A lead end still held working only by restored snapshot children confirms the lead alone; those children stay unconfirmed. */
+export function markClaudeRestoredSnapshotChildrenUnconfirmed(
+  state: HookListenerState,
+  paneKey: string
+): void {
+  const roster = state.claudeSubagentRosterByPaneKey.get(paneKey)
+  if (
+    claudeRosterHasRestoredSnapshotSubagent(roster) &&
+    !claudeRosterHasRuntimeWorkingSubagent(roster) &&
+    !claudeRowHasUnlistedLiveWork(state, paneKey)
+  ) {
+    state.claudeUnconfirmedRestoredStatusPaneKeys.add(paneKey)
+  }
 }
 
 /** Only running work earns a held-turn completion announcement; owed notifications will wake the lead shortly. */

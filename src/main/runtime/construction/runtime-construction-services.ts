@@ -49,6 +49,7 @@ import type * as PtyControllerContract from '../terminal/lifecycle/runtime-pty-c
 import type { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { PtyPane, PtyPaneSource } from '../terminal/surface/pty-pane-query'
+import type { MobileSessionTabsTouchOptions } from '../session-tabs/restoration/mobile-session-membership'
 
 export abstract class RuntimeConstructionServices extends RuntimeAgentStatusReadContract {
   abstract getOrchestrationDb(): OrchestrationDb
@@ -101,7 +102,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract flushScheduledMobileSessionTabsChanged(worktreeId: string): void
   abstract touchMobileSessionTabsForWorktree(
     worktreeId: string,
-    options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; terminalOnly?: boolean }
+    options?: MobileSessionTabsTouchOptions
   ): void
   protected abstract readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   protected abstract repointPendingMessagesForHandle(handle: string): void

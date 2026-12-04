@@ -293,6 +293,7 @@ export function normalizeMainAgentStatusField(value: unknown): AgentMainAgentSta
     ...(state === 'done' && isAgentTurnOutcome(obj.outcome) ? { outcome: obj.outcome } : {}),
     ...(failure ? { failure } : {}),
     ...(state === 'working' && obj.stopping === true ? { stopping: true as const } : {}),
+    ...(obj.taskWakeup === true ? { taskWakeup: true as const } : {}),
     stateStartedAt: obj.stateStartedAt
   }
 }

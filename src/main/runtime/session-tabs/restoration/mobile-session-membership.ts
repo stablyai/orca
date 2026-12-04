@@ -15,6 +15,13 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { touchMobileSessionStatus } from './mobile-session-status-touch'
 
+export type MobileSessionTabsTouchOptions = {
+  immediate?: boolean
+  statusPaneKeys?: readonly string[]
+  terminalOnly?: boolean
+  stampOnly?: true
+}
+
 export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal {
   protected abstract createMobileSessionTabsDelivery(): ReturnType<
     SessionTabsPublication['createMobileSessionTabsDelivery']
@@ -63,22 +70,24 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   /** Bump snapshotVersion before emitting (coalesced and owed until a client frame unless immediate); clients discard re-emits at the same version. */
   touchMobileSessionTabsForWorktree(
     worktreeId: string,
-    options: {
-      immediate?: boolean
-      statusPaneKeys?: readonly string[]
-      terminalOnly?: boolean
-    } = {}
+    options: MobileSessionTabsTouchOptions = {}
   ): void {
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     if (!snapshot) {
       return
     }
     if (!options.immediate && snapshot.worktree === worktreeId) {
-      const listened = options.terminalOnly
-        ? this.hasTerminalStatusListeners()
-        : options.statusPaneKeys
-          ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
-          : this.mobileSessionTabListeners.size > 0
+      const listened =
+        (options.terminalOnly
+          ? this.hasTerminalStatusListeners()
+          : options.statusPaneKeys
+            ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
+            : this.mobileSessionTabListeners.size > 0) &&
+        // A terminal's completion stamp alone reaches only clients that watch this workspace's terminals.
+        (!options.stampOnly ||
+          this.selectMobileSessionTabsListeners(worktreeId).some(
+            ({ scope }) => scope !== 'agent-sessions'
+          ))
       touchMobileSessionStatus(worktreeId, listened, {
         heartbeat: this.mobileSessionTabsAgentStatusHeartbeat,
         snapshots: this.mobileSessionTabsByWorktree,

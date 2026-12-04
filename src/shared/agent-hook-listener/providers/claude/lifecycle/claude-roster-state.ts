@@ -15,7 +15,10 @@ import {
 import type { ClaudeSubagentRoster } from './claude-subagent-roster'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { HookListenerState } from '../../../listener-state'
-import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
+import {
+  carriedClaudeLeadTurnFields,
+  type ClaudeLeadTurnState
+} from '../../../main-agent-turn-state'
 import { readString } from '../../../tool-input-preview'
 import { CLAUDE_NEW_SESSION_START_SOURCES } from './claude-session-start-sources'
 import { resolveClaudePaneStatus } from './claude-pane-hold-evidence'
@@ -145,7 +148,8 @@ export function setClaudeMainAgentTurnState(
       { state: nextState, outcome, failure, stateStartedAt },
       now
     ),
-    ...(retainedModel ? { model: retainedModel } : {})
+    ...(retainedModel ? { model: retainedModel } : {}),
+    ...carriedClaudeLeadTurnFields(previous, next, nextState)
   }
   state.claudeLeadStateByPaneKey.set(paneKey, record)
   return record
@@ -162,6 +166,7 @@ export function claudeMainAgentStatusForPayload(
   return {
     state: own.state,
     ...(own.state === 'done' && own.outcome ? { outcome: own.outcome } : {}),
+    ...(own.turnOrigin === 'task-wakeup' ? { taskWakeup: true as const } : {}),
     ...(own.state === 'done' && own.outcome === 'failure' && own.failure
       ? { failure: own.failure }
       : {}),
@@ -245,6 +250,7 @@ export function seedClaudeLeadTurnFromPersistedStatus(
       ...(mainAgent.outcome ? { outcome: mainAgent.outcome } : {}),
       ...(mainAgent.failure ? { failure: mainAgent.failure } : {}),
       stateStartedAt: mainAgent.stateStartedAt,
+      ...(mainAgent.taskWakeup ? { turnOrigin: 'task-wakeup' as const } : {}),
       ...(status.payload.turnCompletedAt !== undefined
         ? { turnCompletedAt: status.payload.turnCompletedAt }
         : {})
@@ -302,7 +308,7 @@ export function clearClaudeAnsweredQuestionWait(
           ...(lead.taskWakeupTurn ? { taskWakeupTurn: true as const } : {})
         })
       : { state: 'working' as const }
-  const restored = setClaudeMainAgentTurnState(state, paneKey, { ...stash })
+  const restored = setClaudeMainAgentTurnState(state, paneKey, stash)
   const publishedMainAgent = claudeMainAgentStatusForPayload(restored)
   const previousTool = state.lastToolByPaneKey.get(paneKey)
   state.lastToolByPaneKey.set(

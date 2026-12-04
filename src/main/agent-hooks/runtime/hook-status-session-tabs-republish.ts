@@ -9,7 +9,7 @@ type SessionTabsRepublisher = {
   ): void
   touchMobileSessionTabsForWorktree(
     worktreeId: string,
-    options: { statusPaneKeys: readonly string[] }
+    options: { statusPaneKeys: readonly string[]; stampOnly?: true }
   ): void
 }
 
@@ -49,7 +49,10 @@ export function installHookStatusSessionTabsRepublish(
       }
     }
     for (const [worktreeId, statusPaneKeys] of paneKeysByWorktree) {
-      runtime.touchMobileSessionTabsForWorktree(worktreeId, { statusPaneKeys })
+      runtime.touchMobileSessionTabsForWorktree(worktreeId, {
+        statusPaneKeys,
+        ...(mutation.turnCompletionOnly ? { stampOnly: true } : {})
+      })
     }
   })
   const unsubscribeFreshness = statusStore.subscribeStatusFreshness((status) => {
