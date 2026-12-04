@@ -74,13 +74,18 @@ export function createSessionScannerCatalog(
       scope = scopeKey(options)
       partialQuery = () => {
         const fullScopes = new Set<string>()
+        const projectScopes = new Set<string>()
         for (const scopePaths of [options.scopePaths, [], undefined]) {
           for (const scopeOnly of [undefined, false]) {
-            fullScopes.add(scopeKey({ ...options, scopePaths, scopeOnly }))
+            const key = scopeKey({ ...options, scopePaths, scopeOnly })
+            fullScopes.add(key)
+            if (scopePaths === options.scopePaths || !options.scopePaths?.length) {
+              projectScopes.add(key)
+            }
           }
         }
         fullScopes.delete(scope)
-        return { ...options, fullScopes: [...fullScopes] }
+        return { ...options, fullScopes: [...fullScopes], projectScopes: [...projectScopes] }
       }
       index = sessionIndex()
       if (mode === 'read') {

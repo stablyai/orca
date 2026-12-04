@@ -129,6 +129,7 @@ export async function saveJournalData(
       // Live snapshots can advance their known epoch; a fetched delta must keep its exact base.
       const liveContinuation =
         storeName === 'windows' &&
+        base.epoch !== undefined &&
         (!previous ||
           (isAgentJournalCursor(previous) &&
             (previous.epoch === cursor?.epoch || previous.epoch === base.epoch)))

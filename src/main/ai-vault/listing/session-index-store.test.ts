@@ -45,15 +45,29 @@ it('resumes an ordered host view across a restart and repairs a missing row from
     )
     expect(sent.sessionDelta?.order).toEqual([-1, 0])
     expect(sent.sessions).toEqual([newRows[0]])
-    expect((await reader('host', {}, read)).sessions).toEqual(newRows)
-    expect(
-      (
-        await repair('host', {}, async (args) => {
-          const reply = await read(args)
-          return reply.sessionDelta ? { ...reply, sessions: [] } : reply
-        })
-      ).sessions
-    ).toEqual(newRows)
+    const incremental = await reader('host', {}, async (args) => {
+      const reply = await read(args)
+      if (!reply.sessionDelta) {
+        throw new Error('Only the delta is available')
+      }
+      return reply
+    })
+    expect(incremental.sessions).toEqual(newRows)
+    let droppedRow = false
+    const repaired = await repair('host', {}, async (args) => {
+      const reply = await read(args)
+      if (reply.sessionDelta) {
+        expect(reply.sessions).toEqual([newRows[0]])
+        droppedRow = true
+        return { ...reply, sessions: [] }
+      }
+      expect(droppedRow).toBe(true)
+      expect(args.force).toBe(true)
+      expect(args.sessionIndex).toBeUndefined()
+      expect(args.afterFingerprint).toBeNull()
+      return reply
+    })
+    expect(repaired.sessions).toEqual(newRows)
     const db = new SyncDatabase(path)
     try {
       db.exec("UPDATE views SET hidden_row_count=1 WHERE scope='project'")
@@ -110,6 +124,7 @@ it('keeps the latest successful observation across scanner connections even when
   const path = join(directory, 'index.sqlite')
   const first = new SessionIndexStore(path)
   const second = new SessionIndexStore(path)
+  const corrupt = new SyncDatabase(path)
   try {
     const original = listResult()
     const intermediate = { ...original, sessions: [historySession({ id: 'transient' })] }
@@ -117,17 +132,12 @@ it('keeps the latest successful observation across scanner connections even when
     const base = first.record('project', original, first.beginScan('project'))
 
     const staleBodyScan = first.beginScan('project')
-    const corrupt = new SyncDatabase(path)
-    try {
-      corrupt.exec("UPDATE rows SET body='{}' WHERE scope='project'")
-      expect(() => first.read('project')).toThrow('Invalid cached session digest')
-      const restored = second.record('project', original, second.beginScan('project'))
-      expect(restored.sessionIndex).toEqual(base.sessionIndex)
-      expect(first.read('project')).toEqual(base)
-      expect(first.record('project', intermediate, staleBodyScan)).toEqual(base)
-    } finally {
-      corrupt.close()
-    }
+    corrupt.exec("UPDATE rows SET body='{}' WHERE scope='project'")
+    expect(() => first.read('project')).toThrow('Invalid cached session digest')
+    const restored = second.record('project', original, second.beginScan('project'))
+    expect(restored.sessionIndex).toEqual(base.sessionIndex)
+    expect(first.read('project')).toEqual(base)
+    expect(first.record('project', intermediate, staleBodyScan)).toEqual(base)
 
     const early = first.beginScan('project')
     second.record('project', latest, second.beginScan('project'))
@@ -147,18 +157,30 @@ it('keeps the latest successful observation across scanner connections even when
     const successful = first.beginScan('project')
     second.record('project', { ...latest, cancelled: true }, second.beginScan('project'))
     first.record('project', intermediate, successful)
+    corrupt.exec("UPDATE meta SET value='4.0' WHERE key='revision'")
     expect(second.read('project')?.sessions).toEqual(intermediate.sessions)
+
+    const abandoned = first.beginScan('other')
+    corrupt.exec("UPDATE meta SET value='broken' WHERE key='revision'")
+    expect(() => first.read('project')).toThrow('Invalid shared session index revision')
+    const rebuilt = second.record('new', original, second.beginScan('new'))
+    expect(rebuilt.sessionIndex).toMatchObject({ hostIndex: 1, projectIndex: 1 })
+    expect(first.read('new')).toEqual(rebuilt)
+    expect(first.read('project')).toBeNull()
+    expect(() => first.record('other', intermediate, abandoned)).toThrow('cancelled')
   } finally {
+    corrupt.close()
     second.close()
     first.close()
     await rm(directory, { recursive: true, force: true })
   }
 })
 
-it('revokes only the evicted or invalidated scope and keeps unrelated cold scans writable', () => {
+it('preserves active scans across view eviction and revokes them on explicit invalidation', () => {
   const store = new SessionIndexStore(':memory:')
   try {
     const result = listResult()
+    const obsolete = store.beginScan('1')
     for (let n = 1; n <= 8; n++) {
       const key = String(n)
       store.record(key, { ...result, scannedAt: `2026-08-0${key}` }, store.beginScan(key))
@@ -166,8 +188,11 @@ it('revokes only the evicted or invalidated scope and keeps unrelated cold scans
     const evicted = store.beginScan('1')
     const cold = store.beginScan('cold')
     store.record('9', result, store.beginScan('9'))
-    expect(() => store.record('1', result, evicted)).toThrow('cancelled')
     expect(store.read('1')).toBeNull()
+    expect(() => store.record('1', result, obsolete)).toThrow('cancelled')
+    store.record('1', { ...result, hiddenRowCount: 3 }, evicted)
+    expect(store.read('1')?.hiddenRowCount).toBe(3)
+    expect(store.read('2')).toBeNull()
     store.record('cold', result, cold)
     expect(store.read('cold')?.sessions).toEqual(result.sessions)
 
