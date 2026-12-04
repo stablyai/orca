@@ -127,6 +127,24 @@ it('restores the selected Windows agy account across PTY, chat, and exit-time re
   expect(await restoreSelectedAntigravityAccount({})).toEqual({ key: b, target: b })
   expect(readNative()).toBe(bTyped)
 
+  // Inherited process.env.AGY_ADC_AUTH=1 skips restore only when the child keeps it; a Google-login
+  // launch that strips AGY_ADC_AUTH via envToDelete still restores the selected account.
+  vi.stubEnv('AGY_ADC_AUTH', '1')
+  writeNative(refreshedA3)
+  expect(await restoreSelectedAntigravityAccount({})).toEqual({ foreign: true })
+  expect(readNative()).toBe(refreshedA3)
+  expect(await restoreSelectedAntigravityAccount({}, ['AGY_ADC_AUTH'])).toEqual({
+    key: b,
+    target: b
+  })
+  expect(readNative()).toBe(bTyped)
+  writeNative(refreshedA3)
+  expect(
+    await prepareAntigravityAccountForLaunch({ command: 'agy.EXE', envToDelete: ['agy_adc_auth'] })
+  ).toBe(b)
+  expect(readNative()).toBe(bTyped)
+  vi.stubEnv('AGY_ADC_AUTH', '')
+
   // Mixed-case Windows UserProfile override is treated as foreign without touching gemini:antigravity.
   writeNative(refreshedA3)
   expect(await restoreSelectedAntigravityAccount({ UserProfile: join(dir, 'other-home') })).toEqual(

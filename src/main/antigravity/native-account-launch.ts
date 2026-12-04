@@ -146,10 +146,13 @@ export function agyLoginAfterFailure(
 /** A chat or listing puts the selected account back when that's safe and raises no keychain
  *  dialog, else starts on agy's current login as before; either way it says which account that is. */
 export async function restoreSelectedAntigravityAccount(
-  env: Readonly<Record<string, string>>
+  env: Readonly<Record<string, string>>,
+  envToDelete?: readonly string[]
 ): Promise<AgyPreparedLogin | { foreign: true }> {
+  const launchEnv = mergeLaunchEnv({ env, envToDelete })
   // Decided first: whether saved accounts name this launch's login at all.
-  if (await agyLaunchIsForeign(mergeLaunchEnv({ env }))) {
+  // agy with AGY_ADC_AUTH uses gcloud credentials and ignores the host Google login.
+  if (envSelectsAgyAdcAuth(launchEnv) || (await agyLaunchIsForeign(launchEnv, { envToDelete }))) {
     return { foreign: true }
   }
   const selected = await AGY_HOST_SELECTION.atLaunch()
@@ -158,6 +161,7 @@ export async function restoreSelectedAntigravityAccount(
     const found = await prepareAntigravityAccountForLaunch({
       launchAgent: 'antigravity',
       env: { ...env },
+      ...(envToDelete?.length ? { envToDelete } : {}),
       mayPrompt: false
     })
     login = { key: found ?? selected, target: found ?? selected }
@@ -175,6 +179,7 @@ export async function restoreSelectedAntigravityAccount(
 AGY_HOST_SELECTION.onOldLoginsGone(() => {
   void prepareAntigravityAccountForLaunch({
     launchAgent: 'antigravity',
+    envToDelete: ['AGY_ADC_AUTH'],
     mayPrompt: false,
     quiet: true
   }).then(
