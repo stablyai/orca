@@ -14363,6 +14363,9 @@
           "shownPluginCount_one": "これを含む {{count}} 件の一致するプラグインを表示",
           "shownPluginCount_other": "これを含む {{count}} 件の一致するプラグインを表示",
           "samePublisher": "{{value0}} として掲載された他のプラグイン"
+        },
+        "DeepSeekAccountsSection": {
+          "keyPlaceholder": "DeepSeek API キーを貼り付け (sk-...)"
         }
       },
       "right": {
