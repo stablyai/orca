@@ -6,7 +6,9 @@ import type {
 } from '../../shared/github/pull-requests/pull-request-types'
 
 export type RawAzureDevOpsStatus = {
+  id?: number
   state?: string | null
+  context?: { genre?: string | null; name?: string | null } | null
 }
 
 export type RawAzureDevOpsPullRequest = {
@@ -20,6 +22,7 @@ export type RawAzureDevOpsPullRequest = {
   mergeStatus?: string | null
   sourceRefName?: string | null
   targetRefName?: string | null
+  forkSource?: { repository?: { id?: string | null } | null } | null
   lastMergeSourceCommit?: {
     commitId?: string | null
   } | null
@@ -92,6 +95,22 @@ function classifyAzureDevOpsStatus(state: string | null | undefined): CheckStatu
     default:
       return 'neutral'
   }
+}
+
+/** Azure DevOps keeps each posted PR status; only the newest one per context is current. */
+export function latestAzureDevOpsStatuses(
+  statuses: readonly RawAzureDevOpsStatus[]
+): RawAzureDevOpsStatus[] {
+  const latest = new Map<string | RawAzureDevOpsStatus, RawAzureDevOpsStatus>()
+  for (const status of statuses) {
+    const { genre, name } = status.context ?? {}
+    const key = name ? JSON.stringify([genre ?? '', name]) : status
+    const known = latest.get(key)
+    if (!known || (status.id ?? 0) >= (known.id ?? 0)) {
+      latest.set(key, status)
+    }
+  }
+  return [...latest.values()]
 }
 
 export function deriveAzureDevOpsStatus(statuses: readonly RawAzureDevOpsStatus[]): CheckStatus {

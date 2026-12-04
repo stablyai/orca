@@ -434,6 +434,9 @@
       "folderItems_other": "{{count}} items"
     },
     "items": {
+      "activity": {
+        "startedAfterActor": "started:"
+      },
       "needYouCount_one": "{{count}} item needs you",
       "needYouCount_other": "{{count}} items need you",
       "pill": {
