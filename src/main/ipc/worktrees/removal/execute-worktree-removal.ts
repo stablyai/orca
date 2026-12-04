@@ -25,7 +25,10 @@ import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import { getEffectiveHooks, runHook } from '../../../workspace-hooks/hooks'
-import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
+import type {
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { cleanupUnusedWorktreePushTargetRemote, notifyWorktreesChanged } from '../worktree-remote'
@@ -160,9 +163,16 @@ export async function executeWorktreeRemoval(
       removalHostId,
       args.snapshotPruneBatchId
     )
+    const archiveHookSkipped: ArchiveHookSkipped | undefined = getEffectiveHooks(repo)?.scripts
+      .archive
+      ? { reason: 'checkout-missing' }
+      : undefined
     invalidateAuthorizedRootsCache()
     notifyWorktreesChanged(mainWindow, repoId)
-    return removalResult ?? {}
+    return {
+      ...(removalResult ?? {}),
+      ...(archiveHookSkipped ? { archiveHookSkipped } : {})
+    }
   }
 
   const hooks = getEffectiveHooks(repo)
@@ -171,27 +181,32 @@ export async function executeWorktreeRemoval(
 
   // Archive failure must refuse before PTY teardown or checkout deletion (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
-  if (
-    archiveScript &&
-    !args.skipArchive &&
-    !(await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions)) &&
-    !(await isCheckoutMarkerAbsentForArchiveHook(canonicalWorktreePath, localWorktreeGitOptions))
-  ) {
-    await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
-      const result = await runHook(
-        'archive',
-        canonicalWorktreePath,
-        repo,
-        undefined,
-        localWorktreeGitOptions,
-        { identity: { worktreeId: args.worktreeId } }
-      )
-      archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
-        worktreePath: canonicalWorktreePath,
-        result,
-        allowFailure: args.allowFailedArchiveHook === true
+  let archiveHookSkipped: ArchiveHookSkipped | undefined
+  if (archiveScript) {
+    if (args.skipArchive) {
+      archiveHookSkipped = { reason: 'skipped' }
+    } else if (
+      (await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions)) ||
+      (await isCheckoutMarkerAbsentForArchiveHook(canonicalWorktreePath, localWorktreeGitOptions))
+    ) {
+      archiveHookSkipped = { reason: 'checkout-missing' }
+    } else {
+      await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
+        const result = await runHook(
+          'archive',
+          canonicalWorktreePath,
+          repo,
+          undefined,
+          localWorktreeGitOptions,
+          { identity: { worktreeId: args.worktreeId }, hooks }
+        )
+        archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
+          worktreePath: canonicalWorktreePath,
+          result,
+          allowFailure: args.allowFailedArchiveHook === true
+        })
       })
-    })
+    }
   }
 
   const result = await removeRegisteredLocalWorktree(
@@ -206,5 +221,9 @@ export async function executeWorktreeRemoval(
     hasLocalWorktreeGitOptions,
     deleteBranch
   )
-  return archiveHookOverride ? { ...result, archiveHookOverride } : result
+  return {
+    ...result,
+    ...(archiveHookOverride ? { archiveHookOverride } : {}),
+    ...(archiveHookSkipped ? { archiveHookSkipped } : {})
+  }
 }

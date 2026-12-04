@@ -20,6 +20,7 @@ import {
   isWslMoveSourceHost
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { getEffectiveHooks } from '../../../workspace-hooks/hooks'
 
 export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorkspaceMetadata {
   abstract removeWorktreeMetadataAndHistory(
@@ -229,10 +230,16 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             registeredWorktree.head,
             removedPushTarget
           )
+          const archiveHookSkipped = getEffectiveHooks(repo!)?.scripts.archive
+            ? ({ reason: 'checkout-missing' } as const)
+            : undefined
           mods.clearFailedWorktreeRemovalRecord(removalTarget.id)
           await purgeRemovedWorktree()
           this.notifyWorktreesChanged(repo!.id)
-          return removalResult ?? {}
+          return {
+            ...(removalResult ?? {}),
+            ...(archiveHookSkipped ? { archiveHookSkipped } : {})
+          }
         }
         return removeRuntimeRegisteredLocalWorktree({
           repo: repo!,

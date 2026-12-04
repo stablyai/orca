@@ -163,6 +163,7 @@ export async function removeOrphanOrFolderWorktree({
       ...(archiveHookOverride ? { archiveHookOverride } : {}),
       ...(archiveSkipped
         ? {
+            archiveHookSkipped: { reason: 'skipped' as const },
             warning:
               'orca.yaml archive hook skipped for this folder workspace; pass --run-hooks to run it.'
           }

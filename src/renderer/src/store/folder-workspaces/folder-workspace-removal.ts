@@ -16,11 +16,15 @@ import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/
 import { PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   worktreeRemovalReplyTimeoutMs,
-  isArchiveHookRemovalError
+  isArchiveHookRemovalError,
+  type ArchiveHookOverride,
+  type ArchiveHookSkipped
 } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
-import { ensureHooksConfirmed } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import type { HookTrustApproval } from '@/runtime/repo-hooks/hook-script-confirmation'
+import { warnIfArchiveHookDidNotRun } from '../slices/worktrees/teardown/archive-hook-warning-toast'
 import {
   findFolderWorkspaceOwner,
   getExecutionHostIdForFolderWorkspace
@@ -55,8 +59,8 @@ export function createFolderWorkspaceDeleteAction(
     ])
     try {
       // Why no Archive prompt for a bot: its host RPC owns the removal and runs no Archive script.
-      const deleted = options?.remove
-        ? await options.remove()
+      const removalOutcome = options?.remove
+        ? { deleted: await options.remove() }
         : await deleteFolderWorkspaceOnOwner(
             state,
             get,
@@ -65,7 +69,7 @@ export function createFolderWorkspaceDeleteAction(
             ownerHostId,
             options
           )
-      if (!deleted) {
+      if (!removalOutcome.deleted) {
         return false
       }
       set((s) => ({
@@ -92,6 +96,9 @@ export function createFolderWorkspaceDeleteAction(
         get().purgeWorktreeTerminalState([workspaceKey])
         forgetNativeChatCliForkOriginsForWorktree(workspaceKey)
         chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys)
+      }
+      if (removalOutcome.archiveWarning) {
+        warnIfArchiveHookDidNotRun(removalOutcome.archiveWarning)
       }
       return true
     } catch (err) {
@@ -131,6 +138,20 @@ export function createFolderWorkspaceDeleteAction(
   }
 }
 
+type FolderWorkspaceOwnerRemovalOutcome = {
+  deleted: boolean
+  archiveWarning?: {
+    forgetLocalOnly: false
+    archiveApproval: HookTrustApproval
+    removalResult: {
+      archiveHookOverride?: ArchiveHookOverride
+      archiveHookSkipped?: ArchiveHookSkipped
+    }
+    hasLocalArchiveScript: boolean
+    hostUnsupported: boolean
+  }
+}
+
 /** Ordinary folder delete: ask about the group's Archive script when it has one, then remove on the owner host. */
 async function deleteFolderWorkspaceOnOwner(
   state: AppState,
@@ -139,7 +160,7 @@ async function deleteFolderWorkspaceOnOwner(
   folderWorkspaceId: string,
   ownerHostId: ExecutionHostId,
   options: FolderWorkspaceDeleteOptions | undefined
-): Promise<boolean> {
+): Promise<FolderWorkspaceOwnerRemovalOutcome> {
   const workspace = findFolderWorkspaceOwner(state, folderWorkspaceId, ownerHostId)
   const group =
     workspace &&
@@ -148,28 +169,65 @@ async function deleteFolderWorkspaceOnOwner(
         entry.id === workspace.projectGroupId && getRepoExecutionHostId(entry) === ownerHostId
     )
   const owner = group && projectGroupHookOwner(group)
-  const supported =
+  const supported = Boolean(
     owner &&
     (await resolveFolderSetupSupported(owner, PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY))
-  const runHooks =
-    supported && (await ensureHooksConfirmed(get, owner.id, 'archive', ownerHostId)) === 'run'
+  )
+  const archiveApproval: HookTrustApproval = supported
+    ? await ensureHooksApproved(get, owner!.id, 'archive', ownerHostId)
+    : { decision: 'skip' }
+  const runHooks = supported && archiveApproval.decision === 'run'
   const request = {
     folderWorkspaceId,
     ...(supported
       ? {
-          runHooks: Boolean(runHooks),
+          runHooks,
           ...(options?.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {})
         }
       : {})
   }
+  const hasLocalArchiveScript = Boolean(owner?.hookSettings?.scripts?.archive?.trim())
   if (target.kind === 'local') {
-    return window.api.folderWorkspaces.delete(request)
+    const deleted = await window.api.folderWorkspaces.delete(request)
+    return {
+      deleted,
+      ...(owner
+        ? {
+            archiveWarning: {
+              forgetLocalOnly: false,
+              archiveApproval,
+              removalResult: {},
+              hasLocalArchiveScript,
+              hostUnsupported: !supported
+            }
+          }
+        : {})
+    }
   }
-  const reply = await callRuntimeRpc<{ deleted: boolean }>(
-    target,
-    'folderWorkspace.delete',
-    request,
-    { timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(Boolean(runHooks)) : 15_000 }
-  )
-  return reply.deleted
+  const reply = await callRuntimeRpc<{
+    deleted: boolean
+    archiveHookOverride?: ArchiveHookOverride
+    archiveHookSkipped?: ArchiveHookSkipped
+  }>(target, 'folderWorkspace.delete', request, {
+    timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
+  })
+  return {
+    deleted: reply.deleted,
+    ...(owner
+      ? {
+          archiveWarning: {
+            forgetLocalOnly: false,
+            archiveApproval,
+            removalResult: {
+              ...(reply.archiveHookOverride
+                ? { archiveHookOverride: reply.archiveHookOverride }
+                : {}),
+              ...(reply.archiveHookSkipped ? { archiveHookSkipped: reply.archiveHookSkipped } : {})
+            },
+            hasLocalArchiveScript,
+            hostUnsupported: !supported
+          }
+        }
+      : {})
+  }
 }
