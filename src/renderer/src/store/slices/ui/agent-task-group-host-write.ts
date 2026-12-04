@@ -28,15 +28,21 @@ type WorkspaceWrites = {
 /** Each workspace with a write in flight, and the newest set queued behind it. */
 const writesByWorkspace = new Map<string, WorkspaceWrites>()
 
-/** `performance.now()` when each workspace's latest write was sent; kept after it settles. */
-const lastSentAt = new Map<string, number>()
+/** `performance.now()` when the host last confirmed saving each workspace's groups. */
+const lastSavedAt = new Map<string, number>()
 
 /**
- * When this device last sent the workspace's groups to its host, if it has.
- * Why: a listing that began before then may carry the host's older set.
+ * Notes that the workspace's host has just confirmed saving a set (an edit's write or the move).
+ * Why: a listing that began before this may have read the host's older set, even when the write
+ * was sent before the listing began, since the host commits a write only by the time it answers.
  */
-export function agentTaskGroupWriteSentAt(workspaceKey: string): number | undefined {
-  return lastSentAt.get(workspaceKey)
+export function noteAgentTaskGroupsSavedOnHost(workspaceKey: string): void {
+  lastSavedAt.set(workspaceKey, performance.now())
+}
+
+/** When the workspace's host last confirmed saving its groups, if it has since this app started. */
+export function agentTaskGroupsSavedOnHostAt(workspaceKey: string): number | undefined {
+  return lastSavedAt.get(workspaceKey)
 }
 
 /** Whether an edit's write to this workspace's host has not settled yet. */
@@ -112,15 +118,18 @@ async function send(
   groups: WorkspaceAgentTaskGroups | null
 ): Promise<WriteResult> {
   const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
-  lastSentAt.set(workspaceKey, performance.now())
   try {
-    return await store
+    const result = await store
       .getState()
       .updateWorktreeMeta(
         getWorktreeIdFromHostIdentity(workspaceKey),
         { agentTaskGroups: groups },
         executionHostId ? { executionHostId } : undefined
       )
+    if (result.ok) {
+      noteAgentTaskGroupsSavedOnHost(workspaceKey)
+    }
+    return result
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
