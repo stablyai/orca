@@ -160,10 +160,11 @@ it.each(['person', 'mail'] as const)(
     await restarted.resumed()
     expect(await restarted.turn()).toEqual({ soulSent: false, named: [] })
 
-    // Legacy record saved before this change (no stored keys) sends once and never crashes.
+    // Legacy record saved before this change (no stored keys) sends once and names nothing it
+    // cannot compare (#57051).
     const legacy = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
     await legacy.resumed()
-    expect(await legacy.turn()).toEqual({ soulSent: true, named: ['soul', 'memory'] })
+    expect(await legacy.turn()).toEqual({ soulSent: true, named: [] })
     expect(await legacy.turn()).toEqual({ soulSent: false, named: [] })
   }
 )

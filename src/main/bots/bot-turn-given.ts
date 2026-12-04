@@ -195,9 +195,13 @@ export function botTurnHomeUpdate(
   // The row names only a file that differs from what the chat last had, not a resume's resend.
   const hadSoul = entry.soul ?? entry.lastHad.soul
   const hadMemory = entry.memory ?? entry.lastHad.memory
+  // Why the unknown guard: a restart forgets what the chat had, so nothing it cannot compare is named
+  // (#57051). memory/ is exempt: the launch reads its baseline again, so a topic change is always known.
   const changed: BotContextChange[] = [
-    ...(soulNow && soul !== hadSoul ? ['soul' as const] : []),
-    ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
+    ...(soulNow && hadSoul !== null && soul !== hadSoul ? ['soul' as const] : []),
+    ...(topicsNow || (hadMemory !== null && memoryNow && memory !== hadMemory)
+      ? ['memory' as const]
+      : [])
   ]
   const contextKeys: AgentSessionBotContextKeys | undefined =
     soul !== entry.soul || memory !== entry.memory
