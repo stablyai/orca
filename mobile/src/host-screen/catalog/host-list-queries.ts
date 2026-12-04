@@ -149,15 +149,25 @@ export function hostServerWorkspacesInput(hostCapabilities: readonly string[] | 
   }
 }
 
+/** The desktop's relayed server rows, on the delta bases every reader of them shares. */
+export async function readHostServerWorkspaces(
+  client: RpcClient,
+  deltas: boolean,
+  previous: ServerWorkspaces | undefined
+): Promise<ServerWorkspaces> {
+  const fetched = await fetchServerWorkspaces(
+    client,
+    deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
+  )
+  const held = previous ?? NO_SERVER_WORKSPACES
+  return fetched ? applyServerWorkspaces(held, fetched) : held
+}
+
 // Workspaces on the servers this desktop relays to; a server whose read fails keeps its rows.
 export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaces>({
   family: 'relayHosts.workspaces',
-  fetch: async (client, _target, input, previous) => {
-    const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
-    const fetched = await fetchServerWorkspaces(client, snapshots)
-    const held = previous ?? NO_SERVER_WORKSPACES
-    return fetched ? applyServerWorkspaces(held, fetched) : held
-  },
+  fetch: (client, _target, input, previous) =>
+    readHostServerWorkspaces(client, input.deltas, previous),
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
   refetchOnWindowFocus: true,
