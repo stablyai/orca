@@ -119,10 +119,10 @@ function ScriptedVisualFrame({
       }
       // The tap inside the visual activates this page too; the cooldown keeps it to one action.
       const now = performance.now()
-      const gestured =
-        navigator.userActivation?.isActive === true && now - lastActionAt >= ACTION_COOLDOWN_MS
+      const gestured = navigator.userActivation?.isActive === true
+      const rested = now - lastActionAt >= ACTION_COOLDOWN_MS
       if (message.kind === 'open-link') {
-        if (gestured) {
+        if (gestured && rested) {
           lastActionAt = now
           void openExternalLink(message.url)
         }
@@ -140,6 +140,9 @@ function ScriptedVisualFrame({
       }
       if (!gestured) {
         return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.noGesture)
+      }
+      if (!rested) {
+        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.tooSoon)
       }
       lastActionAt = now
       void send(message.text).then((sent) =>

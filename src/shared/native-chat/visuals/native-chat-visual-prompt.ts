@@ -5,6 +5,7 @@ export const NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH = 4000
 export const NATIVE_CHAT_VISUAL_PROMPT_REFUSALS = {
   unavailable: 'Follow-up messages are not available here',
   noGesture: 'Follow-up messages need a click or key press in the visual first',
+  tooSoon: 'Wait a few seconds before sending another follow-up',
   invalid: `The message must be 1 to ${NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH} characters of text, not a / command`,
   refused: 'The chat did not take the message'
 } as const

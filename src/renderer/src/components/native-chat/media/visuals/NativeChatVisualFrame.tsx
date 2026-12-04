@@ -147,11 +147,10 @@ export function NativeChatVisualFrame({
       // Require recent input in this focused frame; this blocks load-time actions but cannot prove the gesture named this one.
       const now = performance.now()
       const gestured =
-        window.document.activeElement === frame &&
-        navigator.userActivation?.isActive === true &&
-        now - lastActionAt >= ACTION_COOLDOWN_MS
+        window.document.activeElement === frame && navigator.userActivation?.isActive === true
+      const rested = now - lastActionAt >= ACTION_COOLDOWN_MS
       if (message.kind === 'open-link') {
-        if (gestured) {
+        if (gestured && rested) {
           lastActionAt = now
           openHttpLink(message.url, { forceSystemBrowser: true })
         }
@@ -171,6 +170,9 @@ export function NativeChatVisualFrame({
       }
       if (!gestured) {
         return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.noGesture)
+      }
+      if (!rested) {
+        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.tooSoon)
       }
       lastActionAt = now
       void send(message.text).then((sent) =>
