@@ -21,6 +21,7 @@ export type JournalInputSingleRead =
   | { kind: 'unsettled-submissions' }
   | { kind: 'recovered-unknown-ids' }
   | { kind: 'linked-to'; messageId: string }
+  | { kind: 'first-linked-id'; messageId: string; clientMessageId: string }
   | { kind: 'latest-accepted-handover' }
   | { kind: 'input-for-item'; itemId: string }
   | { kind: 'input-ordinal'; clientMessageId: string }
@@ -60,6 +61,7 @@ export type JournalInputSingleReadResult =
       submission: AgentJournalSubmission | undefined
     }
   | { kind: SubmissionsKind; submissions: AgentJournalSubmission[] }
+  | { kind: 'first-linked-id'; id: string | undefined }
   | {
       kind: 'accepted-submissions'
       submissions: AgentJournalSubmission[]
@@ -166,6 +168,19 @@ function answerSingle(
       }
     case 'recovered-unknown-ids':
       return { kind: operation.kind, ids: order.recoveredUnknownIds() }
+    case 'first-linked-id': {
+      const { messageId, clientMessageId } = operation
+      const direct = order.inputForItem(agentJournalSubmissionKey(messageId))
+      if (direct) {
+        return { kind: operation.kind, id: direct.clientMessageId }
+      }
+      for (const entry of order.linkedTo(messageId)) {
+        if (entry.clientMessageId !== clientMessageId) {
+          return { kind: operation.kind, id: entry.clientMessageId }
+        }
+      }
+      return { kind: operation.kind, id: undefined }
+    }
     case 'linked-to':
       return { kind: operation.kind, submissions: list(order.linkedTo(operation.messageId)) }
     case 'latest-accepted-handover':

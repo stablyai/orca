@@ -165,7 +165,8 @@ export function createStructuredAgentSessionAccountMove(input: {
       })
       if (
         !transition ||
-        (transition.waitsFor === 'dispatch' && passing.get(session) === next.clientMessageId)
+        ((transition.waitsFor === 'dispatch' || transition.waitsFor === 'wake-up') &&
+          passing.get(session) === next.clientMessageId)
       ) {
         keepRetries.settled(sessionId)
         return false
@@ -188,8 +189,6 @@ export function createStructuredAgentSessionAccountMove(input: {
       keepRetries.settled(sessionId)
       holds.closed(sessionId)
     },
-    accountMoveHeld: (sessionId: string): boolean =>
-      holds.heldForPerson(sessions.get(sessionId), sessionId),
     /** Its child work settled: a hold waiting on it is read again. */
     accountMoveEvidence: (sessionId: string) => holds.stale(sessionId, 'work'),
     accountMovePasses: (sessionId: string, clientMessageId: string) => {

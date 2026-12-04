@@ -1,4 +1,3 @@
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -29,24 +28,6 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
-type WaitingCards = { person: boolean; other: boolean }
-const waitingByRevision = new WeakMap<object, { revision: string; waiting: WaitingCards }>()
-
-/** Whose cards wait, the person's or anyone else's; asked again only when the queue changes, and
- *  answered without reading the cards. */
-export async function waitingCards(journal: {
-  queuedMessages: Pick<SqlAgentSessionJournal['queuedMessages'], 'revision' | 'waitingSenders'>
-}): Promise<WaitingCards> {
-  const revision = journal.queuedMessages.revision()
-  const known = waitingByRevision.get(journal)
-  if (known?.revision === revision) {
-    return known.waiting
-  }
-  const waiting = await journal.queuedMessages.waitingSenders()
-  waitingByRevision.set(journal, { revision, waiting })
-  return waiting
-}
-
 /** Read host context lazily during field initialization; session touch renews idle activity. */
 export function wireStructuredAgentSessionQueuedMessages(
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> & {
@@ -73,24 +54,15 @@ export function wireStructuredAgentSessionQueuedMessages(
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     keptAgentPending,
-    // An untouched hold over only the person's cards leaves nothing a selection could take.
-    idle: async (sessionId, journal) => {
-      if (context().accountMove?.accountMoveHeld(sessionId) !== true) {
-        return false
-      }
-      const waiting = await waitingCards(journal)
-      return waiting.person && !waiting.other
-    },
     captureSelection: async (sessionId, journal) => {
       const ctx = context()
       const stopping = await ctx.readStopping(sessionId)
       const child = sessions.get(sessionId)?.child
       const record = ctx.deps.store.getRecord(sessionId)
-      // Only a waiting card from the person needs the account a start would use; with none, a
-      // hold has nothing left to keep.
-      const transition = (await waitingCards(journal)).person
-        ? await ctx.accountMove?.accountTransition(sessionId)
-        : (ctx.accountMove?.accountMoveSettled(sessionId) ?? null)
+      const transition =
+        journal.queuedMessages.waitingCount() !== 0
+          ? await ctx.accountMove?.accountTransition(sessionId)
+          : (ctx.accountMove?.accountMoveSettled(sessionId) ?? null)
       return {
         ...(transition ? { awaitsAccountMove: true as const } : {}),
         authority: captureHostStructuredAgentSessionWork(
@@ -130,7 +102,9 @@ export function wireStructuredAgentSessionQueuedMessages(
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
-    onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
+    get onMessageAdmitted() {
+      return context().deps.onMessageAdmitted
+    },
     commitPendingProviderSwitch: (sessionId) =>
       commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
     stageTargetSelection: (sessionId, target, clientMessageId, closed) =>

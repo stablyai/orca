@@ -10,6 +10,7 @@ import type { SlackMirrorCloud } from './slack-mirror-cloud'
 const workspace = { worktreeId: 'repo-1::/w', sshHostId: null }
 const original = agentJournalSubmissionKey('first-send')
 const visible = agentJournalSubmissionKey('visible-send')
+const final = agentJournalSubmissionKey('final-send')
 const message = (text: string): AgentJournalMessageItem => ({
   kind: 'message',
   role: 'user',
@@ -43,6 +44,8 @@ function thread(failedFirst = false) {
   const calls: { path: string; body: unknown }[] = []
   const deleted = new Set<string>()
   let deleteReply: Promise<void> | undefined
+  let updateReply: Promise<void> | undefined
+  let readReply: Promise<void> | undefined
   const cloud: SlackMirrorCloud = {
     cloudFeatures: () => new Set(['slack.mirror']),
     call: async (path, body, schema) => {
@@ -50,6 +53,9 @@ function thread(failedFirst = false) {
       calls.push({ path: route, body })
       if (failedFirst && calls.length === 1) {
         return { ok: false, status: 409, error: 'transient', retryAfterMs: null }
+      }
+      if (route === '/update') {
+        await updateReply
       }
       if (
         (route === '/delete' || route === '/post') &&
@@ -77,7 +83,10 @@ function thread(failedFirst = false) {
       cloud: () => cloud,
       orcaName: () => 'Sam',
       botSetting: () => undefined,
-      readMessage: async (_sessionId, id) => messages.get(agentJournalSubmissionKey(id)) ?? null,
+      readMessage: async (_sessionId, id) => {
+        await readReply
+        return messages.get(agentJournalSubmissionKey(id)) ?? null
+      },
       emitTurnEnd: () => true,
       signal: new AbortController().signal
     })
@@ -100,18 +109,61 @@ function thread(failedFirst = false) {
       deleteReply = reply.promise
       return reply.resolve
     },
+    deferUpdateReply: () => {
+      const reply = Promise.withResolvers<void>()
+      updateReply = reply.promise
+      return reply.resolve
+    },
+    deferRead: () => {
+      const reply = Promise.withResolvers<void>()
+      readReply = reply.promise
+      return reply.resolve
+    },
     posts: () => readLinks(store, workspace)[0]?.mirrorPosts,
+    link: () => readLinks(store, workspace)[0],
     admit: () => send('first-send', messages.get(original)!),
-    redeliver: (text: string, replace = false) => {
+    redeliver: (text: string, replace = false, id = 'visible-send') => {
       const body: AgentJournalMessageItem = {
         ...message(text),
         ...(replace ? { typedBy: { by: 'device', deviceId: 'phone', account: 'Sam' } } : {})
       }
-      messages.set(visible, body)
-      send('visible-send', body, 'first-send')
+      messages.set(agentJournalSubmissionKey(id), body)
+      send(id, body, 'first-send')
     }
   }
 }
+
+it('keeps mirroring off when it is turned off while Retry reads the failed message', async () => {
+  const chat = thread(true)
+  chat.admit()
+  await expect.poll(() => chat.posts()?.[original]?.state).toBe('failed')
+  const release = chat.deferRead()
+  const retry = chat.mirror.retry('s1', original)
+  chat.mirror.setMirror('s1', false)
+  release()
+
+  expect(await retry).toBe(false)
+  expect(chat.link()?.mirror).toBe(false)
+  expect(chat.calls).toHaveLength(1)
+})
+
+it('applies the latest text when a second handover overtakes a Slack edit', async () => {
+  const chat = thread()
+  chat.admit()
+  await expect.poll(() => chat.posts()?.[original]?.state).toBe('posted')
+  const release = chat.deferUpdateReply()
+  chat.redeliver('Update production')
+  await expect.poll(() => chat.calls.length).toBe(2)
+  chat.redeliver('Update staging', false, 'final-send')
+  release()
+
+  await expect.poll(() => chat.posts()?.[final]?.state).toBe('posted')
+  expect(chat.calls).toMatchObject([
+    { path: '/post', body: { clientMessageId: 'first-send', text: 'Update staging' } },
+    { path: '/update', body: { clientMessageId: 'first-send', text: 'Update production' } },
+    { path: '/update', body: { clientMessageId: 'first-send', text: 'Update staging' } }
+  ])
+})
 
 it('edits one Slack post and keeps Delete on the visible message after redelivery', async () => {
   const chat = thread()

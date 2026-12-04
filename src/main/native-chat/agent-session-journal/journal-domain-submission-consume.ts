@@ -20,6 +20,7 @@ import { queuePauseHoldingInContext } from './queued-messages/queued-message-pau
 import { assertQueuedCardConsumable } from './queued-messages/journal-queue-mail-eligibility'
 import { QueuedMessageNotOwedError } from './queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import { QUEUE_CARD_OTHER_SENDER_SQL } from './database/journal-submission-window-indexes'
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
@@ -67,14 +68,14 @@ export function nextJournalDomainQueueCard(
           AND member.message_id=card.message_id) AS clear_member`
           : ''
       }
-      FROM journal_queue_cards AS card WHERE card.session_id=? AND card.epoch=?
+      FROM journal_queue_cards AS card
+        ${selection.awaitsAccountMove ? 'INDEXED BY journal_queue_other_sender' : ''}
+        WHERE card.session_id=? AND card.epoch=?
         AND card.state IN ('waiting','returned')
         ${
           // A card that waits for the account move is no barrier to the mail behind it, and is
           // left in the table undecoded.
-          selection.awaitsAccountMove
-            ? "AND NOT (json_valid(card.payload_json) AND json_extract(card.payload_json,'$.body.from') IS NULL)"
-            : ''
+          selection.awaitsAccountMove ? `AND ${QUEUE_CARD_OTHER_SENDER_SQL}` : ''
         }
         ${after ? 'AND (card.position,card.message_id)>(?,?)' : ''}
       ORDER BY card.position,card.message_id LIMIT 64`)

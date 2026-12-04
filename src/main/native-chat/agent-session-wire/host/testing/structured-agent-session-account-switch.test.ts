@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
@@ -10,6 +11,7 @@ import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
+  hostTestMessage,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -290,6 +292,34 @@ it('waits for a delayed background wake-up before sending on the selected accoun
     expect((await chat.rig.handoff(sent.id))?.handedOverAt).toBeDefined()
   )
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
+})
+
+it('lets manual Continue settle the old account’s owed wake-up ahead of the held fresh send', async () => {
+  const chat = await idleClaudeChat()
+  await chat.hitUsageLimit()
+  chat.childWork([settledTask()])
+  chat.select('/homes/b')
+  const sent = chat.rig.send('Next task after settlement')
+  expect(await sent.result).toMatchObject({ ok: true, value: { queued: { messageId: sent.id } } })
+  const cut = await chat.journal().reads.usageLimitCut()
+  expect(cut).not.toBeNull()
+  const body = hostTestMessage('Continue the previous turn')
+  const fields = {
+    body: agentSessionMessagePayload(body),
+    usageLimitContinuationOfTurnItemId: cut!.turnItemId
+  }
+  const id = hostTestOperationId()
+  expect(
+    await chat.rig.host.send(QUEUED_RIG_CALLER, {
+      envelope: chat.rig.envelope(fields, 'agentSession.send', id),
+      ...fields,
+      body,
+      userSend: true
+    })
+  ).toMatchObject({ ok: true, value: { clientMessageId: id } })
+  await eventually(async () => expect((await chat.rig.submission(id))?.handedOverAt).toBeDefined())
+  expect(chat.child()?.accountHome).toEqual(home('/homes/a'))
+  expect(await chat.rig.drafts()).toEqual([{ messageId: sent.id, state: 'waiting' }])
 })
 
 it('keeps an agent that owes a wake-up even when a usage limit ended its last turn', async () => {

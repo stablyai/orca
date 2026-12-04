@@ -148,10 +148,19 @@ export class SlackMirror extends SlackMirrorPosts {
       return true
     }
     const body = await this.deps.readMessage(sessionId, clientMessageId)
-    if (!body) {
+    const current = this.linkOfSession(sessionId)
+    const latest = current?.link.mirrorPosts?.[itemId]
+    if (
+      !body ||
+      !current ||
+      current.link.externalId !== linked!.link.externalId ||
+      current.link.mirror !== linked!.link.mirror ||
+      latest?.state !== 'failed' ||
+      latest.clientMessageId
+    ) {
       return false
     }
-    this.record(linked!, itemId, { ...kept, state: 'posting', at: Date.now() })
+    this.record(current, itemId, { state: 'posting', at: Date.now() })
     await this.postOnce(sessionId, itemId, clientMessageId, body)
     return true
   }

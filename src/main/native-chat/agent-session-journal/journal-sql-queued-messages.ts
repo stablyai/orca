@@ -120,12 +120,6 @@ export class SqlJournalQueuedMessages {
     return (await this.read({ kind: 'failure-holds' }, 'failure-holds')).held
   }
 
-  /** Whose cards wait, without reading them: the person's own, and anyone else's. */
-  async waitingSenders(): Promise<{ person: boolean; other: boolean }> {
-    const { person, other } = await this.read({ kind: 'waiting-senders' }, 'waiting-senders')
-    return { person, other }
-  }
-
   /** Whether an editor holds this card now, as the drain's own selection reads it. */
   async editHeld(messageId: string): Promise<boolean> {
     return (await this.read({ kind: 'edit-held', messageId, now: this.now() }, 'edit-held')).held

@@ -124,8 +124,11 @@ export async function admitStructuredAgentSessionSend(
           ctx.sessionId,
           continuation ? { reader: 'sweep' } : undefined
         )) ?? null)
-  // A limited worker's open Dispatch waits on its own continue: holding that would never end.
-  const passes = continuation && move !== null && (automatic || move.waitsFor === 'dispatch')
+  // Continue can settle work for the previous turn on the child that owns it.
+  const passes =
+    continuation &&
+    move !== null &&
+    (automatic || move.waitsFor === 'dispatch' || move.waitsFor === 'wake-up')
   if (passes) {
     context.accountMove?.accountMoveSettled(ctx.sessionId, 'sweep')
     context.accountMove?.accountMovePasses(ctx.sessionId, params.envelope.clientOperationId)

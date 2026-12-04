@@ -87,14 +87,6 @@ export class AccountMoveHolds {
     }
   ) {}
 
-  /** An untouched hold the person's cards wait on: nothing they hold can be sent yet. */
-  heldForPerson(session: HeldSession | undefined, sessionId: string): boolean {
-    return (
-      this.reusable(session, sessionId)?.fresh === true &&
-      this.held.get(sessionId)?.readers.has('person') === true
-    )
-  }
-
   /** The kept move for this child; `fresh` when no edge has touched it since. */
   reusable(
     session: HeldSession | undefined,

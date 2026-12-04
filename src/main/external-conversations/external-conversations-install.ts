@@ -107,7 +107,8 @@ export function installExternalConversations(
           // A returned submission disappears from history but still owns the original Slack post.
           return (await reads?.submissionBody(clientMessageId)) ?? null
         },
-        flush: async () => store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false }),
+        flush: async () =>
+          store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true }),
         emitTurnEnd: (event) => seam?.tellTurnEnd(event) ?? false,
         onLinked: linked,
         signal

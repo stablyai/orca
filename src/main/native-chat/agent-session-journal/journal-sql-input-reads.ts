@@ -87,6 +87,26 @@ function readInput(
         kind: operation.kind,
         submissions: [...journalDomainAcceptedInputsAfter(scope, operation.sequence)]
       }
+    case 'first-linked-id': {
+      const { messageId, clientMessageId } = operation
+      const kept = scope.db
+        .prepare(`SELECT message_id FROM journal_submission_attempts
+          WHERE session_id=? AND epoch=? AND message_id=? AND current=1`)
+        .get(...scope.prefix, messageId)
+      const first =
+        kept ??
+        scope.db
+          .prepare(`SELECT message_id FROM journal_submission_attempts
+          INDEXED BY journal_submission_family
+          WHERE session_id=? AND epoch=? AND admission_family_id=? AND current=1
+            AND message_id<>?
+          ORDER BY attempt_sequence,attempt_index,ordinal LIMIT 1`)
+          .get(...scope.prefix, messageId, clientMessageId)
+      return {
+        kind: operation.kind,
+        id: first ? String(scope.examined(first).message_id) : undefined
+      }
+    }
     case 'linked-to':
       return {
         kind: operation.kind,

@@ -32,8 +32,6 @@ export type QueuedMessageDrainDeps = {
   wakeDelivery: (sessionId: string) => void
   /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
   keptAgentPending?: (sessionId: string) => Promise<boolean>
-  /** Nothing the next selection could take; skips the claim. */
-  idle?: (sessionId: string, journal: SqlAgentSessionJournal) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
@@ -57,12 +55,7 @@ export async function firstQueuedMessageAdmission(
   journal: SqlAgentSessionJournal,
   claimed: { messageId: string; clientMessageId: string }
 ): Promise<string | undefined> {
-  if (await journal.reads.submission(claimed.messageId)) {
-    return claimed.messageId
-  }
-  const attempts = await journal.reads.input({ kind: 'linked-to', messageId: claimed.messageId })
-  return attempts.submissions.find((entry) => entry.clientMessageId !== claimed.clientMessageId)
-    ?.clientMessageId
+  return (await journal.reads.input({ kind: 'first-linked-id', ...claimed })).id
 }
 
 /** Re-derive gates per serialized step; consume at most one draft, whose submission gates the next. */
@@ -164,9 +157,6 @@ export class StructuredAgentSessionQueuedMessageDrain {
       if (switched || this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
         return
       }
-    }
-    if (await this.deps.idle?.(sessionId, journal)) {
-      return
     }
     const fence = this.deps.conversationFence(sessionId)
     // A guarded host claims only the card its guard passed, asked within the claim's lane.

@@ -221,26 +221,36 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
       })
     }
     const change = answer.ok ? slackMirrorChange(sent, current, record.edited === true) : null
-    if (change === 'update') {
-      const text = slackMirrorContent(current).text
-      const update: SlackMirrorUpdateBody = { v: 1, clientMessageId: cloudId, conversation, text }
-      answer = await slackMirrorCall(call, 'update', update)
-    } else if (change === 'replace') {
-      const now = this.linkOfSession(sessionId)
-      const key = now && slackMirrorPostKey(now.link, itemId, cloudId)
-      const pending = key && now?.link.mirrorPosts?.[key]
-      if (
-        now &&
-        key &&
-        pending &&
-        !pending.deletePending &&
-        this.record(now, key, { ...pending, replacePending: true })
-      ) {
-        return this.replace(sessionId, key, { v: 1, clientMessageId: cloudId, conversation }, call)
+    if (!change || change === 'none') {
+      return this.convergeSettled(sessionId, itemId, cloudId, answer)
+    }
+    const now = this.linkOfSession(sessionId)
+    const key = now && slackMirrorPostKey(now.link, itemId, cloudId)
+    const latest = key && now?.link.mirrorPosts?.[key]
+    if (!now || !key || !latest || latest.deletePending) {
+      return
+    }
+    if (key !== itemId) {
+      return this.converge(sessionId, key, true)
+    }
+    const body = { v: 1 as const, clientMessageId: cloudId, conversation }
+    if (change === 'replace') {
+      if (this.record(now, itemId, { ...latest, replacePending: true })) {
+        await this.replace(sessionId, itemId, body, call)
       }
       return
     }
-    this.convergeSettled(sessionId, itemId, cloudId, answer, change === 'update')
+    if (!this.record(now, itemId, { ...latest, edited: true })) {
+      return
+    }
+    try {
+      await this.deps.flush?.()
+    } catch {
+      return this.convergeSettled(sessionId, itemId, cloudId, UNREADABLE)
+    }
+    const update: SlackMirrorUpdateBody = { ...body, text: slackMirrorContent(current).text }
+    answer = await slackMirrorCall(call, 'update', update)
+    this.convergeSettled(sessionId, itemId, cloudId, answer)
   }
 
   private async replace(
@@ -298,8 +308,7 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
     sessionId: string,
     itemId: string,
     cloudId: string,
-    answer: ConnectorResult<unknown>,
-    edited = false
+    answer: ConnectorResult<unknown>
   ): void {
     const linked = this.linkOfSession(sessionId)
     const key = linked && slackMirrorPostKey(linked.link, itemId, cloudId)
@@ -311,16 +320,14 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
       void this.converge(sessionId, key, answer.ok)
       return
     }
-    const post = linked.link.mirrorPosts?.[key]
     if (answer.ok) {
-      const next = settledSlackMirrorPost(post, { state: 'posted' })
-      this.settled(linked, key, edited ? { ...next, edited } : next)
+      const next = settledSlackMirrorPost(linked.link.mirrorPosts?.[key], { state: 'posted' })
+      this.settled(linked, key, next)
     } else if (answer.error === 'deleted') {
       // Deleted from Slack meanwhile: it stays deleted.
       this.settled(linked, key, null)
     } else {
-      this.record(linked, key, { ...post!, ...(edited ? { edited } : {}) })
-      this.failed(this.linkOfSession(sessionId)!, key, answer.error ?? 'transient')
+      this.failed(linked, key, answer.error ?? 'transient')
     }
   }
 }

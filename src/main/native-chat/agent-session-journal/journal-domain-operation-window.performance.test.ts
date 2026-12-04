@@ -11,6 +11,7 @@ import { applyJournalDomainItem } from './journal-domain-item'
 import { readJournalDomainOperationWindow } from './journal-domain-operation-window'
 import { JournalWindowNotIndexed } from './journal-operation-window-sends'
 import { JournalSqlScope } from './journal-sql-scope'
+import { readJournalSqlInput } from './journal-sql-input-reads'
 import { keptSends } from './journal-operation-window-held-sends'
 import { marginBefore } from './journal-operation-window-turn-ahead'
 import type { Send } from './journal-operation-window-sends'
@@ -227,6 +228,25 @@ function openFirstTurn(db: Database, ...operationIds: string[]) {
 
 const turnZero = (items: readonly { itemId: string; sequence: number }[], end: number) =>
   items.filter((item) => item.sequence < end).map((item) => item.itemId)
+
+it('reads one original admission ID at the same cost across large retry families', () => {
+  for (const attempts of [100, 1_000]) {
+    const db = chat(attempts, () => false, undefined, 0, 0, 0, 'card')
+    try {
+      const scope = new JournalSqlScope(db, 'chat', 'epoch')
+      expect(
+        readJournalSqlInput(scope, {
+          kind: 'first-linked-id',
+          messageId: 'card',
+          clientMessageId: `m${attempts - 1}`
+        })
+      ).toEqual({ kind: 'first-linked-id', id: 'm0' })
+      expect(scope.work).toEqual({ rows: 1, decodedBytes: 0 })
+    } finally {
+      db.close()
+    }
+  }
+})
 
 it('opens one old turn with the same work however many turns followed it', () => {
   for (const turns of [10, 100]) {
