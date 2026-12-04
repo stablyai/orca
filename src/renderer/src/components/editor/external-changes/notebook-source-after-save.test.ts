@@ -5,9 +5,12 @@ import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { MAX_NOTEBOOK_SOURCE_VIEW_CHARS } from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
-import { ORCA_EDITOR_FILE_SAVED_EVENT } from '../autosave/editor-autosave'
+import {
+  ORCA_EDITOR_FILE_SAVED_EVENT,
+  notifyEditorFileCacheStale
+} from '../autosave/editor-autosave'
 import type { FileContent } from '../loading/editor-panel-content-types'
-import { admitNotebookRead } from '../loading/notebook-read-admission'
+import { withLoadedFileContent } from '../loading/loaded-file-content'
 import { getEditorPanelRenderModel } from '../panel/editor-panel-render-model'
 import { useEditorPanelExternalContentEvents } from './useEditorPanelExternalContentEvents'
 
@@ -28,7 +31,7 @@ afterEach(() => {
   useAppStore.setState({ markdownViewMode: {} })
 })
 
-function renderModel(fileContents: Record<string, FileContent>) {
+function viewOf(fileContents: Record<string, FileContent>) {
   return getEditorPanelRenderModel({
     activeFile: tab,
     fileContents,
@@ -39,48 +42,82 @@ function renderModel(fileContents: Record<string, FileContent>) {
     markdownRichModeSizeOverridden: false,
     isChangesMode: false,
     canOpenWorkspaceFileBrowser: true
-  })
+  }).mdViewMode
 }
 
-it('keeps a Source tab in Source after saving a draft grown past the limit', () => {
-  useAppStore.getState().setMarkdownViewMode(tab.id, 'source')
-  const { result } = renderHook(() => {
+function renderPanel(initial: string) {
+  const loads: { id: string; force: boolean }[] = []
+  const rendered = renderHook(() => {
     const [fileContents, setFileContents] = useState<Record<string, FileContent>>({
-      [tab.id]: { content: '{"cells":[]}', isBinary: false }
+      [tab.id]: { content: initial, isBinary: false }
     })
     useEditorPanelExternalContentEvents({
       activeContentFileIdRef: { current: tab.id },
       invalidateContent: () => {},
       invalidateDiffContent: () => {},
-      isVisibleRef: { current: true },
+      isVisibleRef: { current: false },
       loadDiffContent: async () => {},
-      loadFileContent: async () => {},
+      loadFileContent: async (_path, id, _worktree, _relative, options) => {
+        loads.push({ id, force: options?.force === true })
+      },
       openFilesRef: { current: [tab] },
       editorViewModeRef: { current: {} },
       setFileContents,
       setDiffContents: () => {}
     })
-    return fileContents
+    return { fileContents, setFileContents }
   })
+  return { rendered, loads }
+}
 
-  // The save rebaselines the tab on the saved text.
+function save(content: string): void {
   act(() => {
     window.dispatchEvent(
-      new CustomEvent(ORCA_EDITOR_FILE_SAVED_EVENT, {
-        detail: { fileId: tab.id, content: grownDraft }
-      })
+      new CustomEvent(ORCA_EDITOR_FILE_SAVED_EVENT, { detail: { fileId: tab.id, content } })
     )
   })
-  expect(result.current[tab.id]?.content === grownDraft).toBe(true)
-  const saved = renderModel(result.current)
-  expect(saved.mdViewMode).toBe('source')
-  expect(saved.availableEditorToggleModes).toContain('source')
+}
 
-  // A reload keeps that view; opening the file again starts in the notebook view, without Source.
-  admitNotebookRead(tab.filePath, tab.id, { content: grownDraft }, false, true)
-  expect(renderModel(result.current).mdViewMode).toBe('source')
-  admitNotebookRead(tab.filePath, tab.id, { content: grownDraft }, false, false)
-  const reopened = renderModel(result.current)
-  expect(reopened.mdViewMode).toBe('rich')
-  expect(reopened.availableEditorToggleModes).not.toContain('source')
+it('keeps a Source tab in Source through the save that rebaselines its grown draft', () => {
+  useAppStore.getState().setMarkdownViewMode(tab.id, 'source')
+  const { rendered } = renderPanel('{"cells":[]}')
+  save(grownDraft)
+  expect(rendered.result.current.fileContents[tab.id]?.content === grownDraft).toBe(true)
+  expect(viewOf(rendered.result.current.fileContents)).toBe('source')
+
+  // A hidden tab revalidating reads the same text back: the session holds.
+  act(() => {
+    rendered.result.current.setFileContents((prev) =>
+      withLoadedFileContent(prev, tab.id, { content: `${grownDraft}`, isBinary: false })
+    )
+  })
+  expect(viewOf(rendered.result.current.fileContents)).toBe('source')
+
+  // A forced refresh, retry or reopen that reads different text ends it.
+  act(() => {
+    rendered.result.current.setFileContents((prev) =>
+      withLoadedFileContent(prev, tab.id, { content: `${grownDraft} `, isBinary: false })
+    )
+  })
+  expect(viewOf(rendered.result.current.fileContents)).toBe('rich')
+})
+
+it('starts no Source session for a save made outside Source', () => {
+  useAppStore.getState().setMarkdownViewMode(tab.id, 'rich')
+  const { rendered } = renderPanel('{"cells":[]}')
+  save(grownDraft)
+  useAppStore.getState().setMarkdownViewMode(tab.id, 'source')
+  expect(viewOf(rendered.result.current.fileContents)).toBe('rich')
+})
+
+it('ends the session when another view of the file saves different text', () => {
+  useAppStore.getState().setMarkdownViewMode(tab.id, 'source')
+  const { rendered, loads } = renderPanel('{"cells":[]}')
+  save(grownDraft)
+  act(() => notifyEditorFileCacheStale(tab.id, grownDraft))
+  expect(viewOf(rendered.result.current.fileContents)).toBe('source')
+  act(() => notifyEditorFileCacheStale(tab.id, `${grownDraft} `))
+  expect(viewOf(rendered.result.current.fileContents)).toBe('rich')
+  // A hidden tab loads lazily on reveal rather than now.
+  expect(loads).toEqual([])
 })

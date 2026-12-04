@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { getWrittenContentDiskSignature } from '../../../shared/file-write/disk-baseline-signature'
 import {
   MAX_NOTEBOOK_FILE_SIZE,
-  parseNotebookTooLargeMessage
+  parseNotebookTooLargeMessage,
+  parseNotebookTooLargeToSaveMessage
 } from '../../../shared/editor/notebooks/notebook-file-size-limit'
 import { serializeNotebookLike } from '../../../shared/editor/notebooks/notebook-json-format'
 import { MAX_TEXT_FILE_SIZE, readLocalFileContent } from './filesystem-file-content-inspection'
@@ -104,4 +105,43 @@ it('saves a notebook edit without reformatting it, so it reopens with its output
     ...notebook,
     cells: [{ ...notebook.cells[0], source: ['train(epochs=2)'] }]
   })
+})
+
+it('refuses to save a notebook past the read limit and leaves the file on disk as it was', async () => {
+  const notebookPath = join(dir, 'train.ipynb')
+  const content = `${JSON.stringify({ cells: [], metadata: {}, nbformat: 4, nbformat_minor: 5 })}\n`
+  await writeFile(notebookPath, content)
+  const opened = await readLocalFileContent(notebookPath)
+
+  // Multibyte: fewer characters than the limit, more UTF-8 bytes.
+  const grown = '€'.repeat(Math.ceil((MAX_NOTEBOOK_FILE_SIZE + 1) / 3))
+  expect(grown.length).toBeLessThan(MAX_NOTEBOOK_FILE_SIZE)
+  const message = await writeLocalTextFileWithDiskPrecondition(notebookPath, grown, {
+    expectedSignature: getWrittenContentDiskSignature(opened.content)
+  }).then(
+    () => null,
+    (caught: unknown) => (caught instanceof Error ? caught.message : null)
+  )
+  expect(message && parseNotebookTooLargeToSaveMessage(message)?.limitMb).toBe('128')
+  expect((await readFile(notebookPath)).equals(Buffer.from(content))).toBe(true)
+})
+
+it('saves an edit of a mixed-format notebook under the limit and reopens it intact', async () => {
+  const rows = JSON.stringify(Array.from({ length: 2000 }, (_, row) => ({ row, ok: true })))
+  const content = `{\n "cells": [\n  {\n   "cell_type": "code",\n   "id": "a",\n   "metadata": {"rows": ${rows}},\n   "execution_count": 1,\n   "source": ["train()"],\n   "outputs": [{"output_type": "display_data", "metadata": {}, "data": {"application/json": {"rows": ${rows}}}}]\n  }\n ],\n "metadata": {"widgets": ${rows}},\n "nbformat": 4,\n "nbformat_minor": 5\n}\n`
+  const notebookPath = join(dir, 'mixed.ipynb')
+  await writeFile(notebookPath, content)
+  const opened = await readLocalFileContent(notebookPath)
+  const root: { cells: { source: string[] }[] } = JSON.parse(opened.content)
+  root.cells[0].source = ['train(epochs=2)']
+  const edited = serializeNotebookLike(root, opened.content)
+
+  const saved = await writeLocalTextFileWithDiskPrecondition(notebookPath, edited, {
+    expectedSignature: getWrittenContentDiskSignature(opened.content)
+  })
+  expect(saved.ok).toBe(true)
+  const reopened = JSON.parse((await readLocalFileContent(notebookPath)).content)
+  const expected = JSON.parse(content)
+  expected.cells[0].source = ['train(epochs=2)']
+  expect(reopened).toEqual(expected)
 })

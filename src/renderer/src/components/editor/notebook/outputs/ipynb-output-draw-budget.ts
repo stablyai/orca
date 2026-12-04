@@ -31,23 +31,56 @@ function isJsonValue(value: unknown): boolean {
   return value !== undefined && typeof value !== 'function' && typeof value !== 'symbol'
 }
 
+/** JSON output nested deeper than this many levels is hidden rather than measured. */
+export const MAX_MEASURED_JSON_DEPTH = 256
+
+/** Characters `JSON.stringify` writes for `text`, or Infinity once that passes `room`. */
+function escapedStringChars(text: string, room: number): number {
+  // Escaping never shortens a string, so one already too long is not scanned.
+  if (text.length + 2 > room) {
+    return Number.POSITIVE_INFINITY
+  }
+  let chars = 2
+  for (let index = 0; index < text.length && chars <= room; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code === 0x22 || code === 0x5c || (code >= 8 && code <= 13 && code !== 11)) {
+      chars += 2
+    } else if (code < 0x20) {
+      chars += 6
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(index + 1)
+      // A surrogate pair is written as is; a lone surrogate as a \u escape.
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        chars += 2
+        index += 1
+      } else {
+        chars += 6
+      }
+    } else {
+      chars += code >= 0xdc00 && code <= 0xdfff ? 6 : 1
+    }
+  }
+  return chars <= room ? chars : Number.POSITIVE_INFINITY
+}
+
 /**
  * `JSON.stringify(value, null, 2).length`, the text the output view draws, measured without
  * building it. Once past `limit` it stops and returns Infinity, so an output far over the
- * budget costs no more than the budget to measure.
+ * budget costs no more than the budget to measure. It walks with its own stack, so deep JSON
+ * cannot overflow the call stack; JSON nested past MAX_MEASURED_JSON_DEPTH also returns Infinity.
  */
 export function prettyJsonLength(value: unknown, limit: number): number {
   let total = 0
   const add = (chars: number): boolean => (total += chars) <= limit
-  // Escaping only lengthens a string, so one already past the limit is not copied to escape it.
-  const addString = (text: string): boolean =>
-    text.length + 2 > limit - total ? add(text.length + 2) : add(JSON.stringify(text).length)
-  const walk = (node: unknown, depth: number): boolean => {
+  // Containers still to measure. Each entry is charged before its container is pushed, so the
+  // stack never holds more containers than the budget has characters.
+  const pending: { node: object; depth: number }[] = []
+  const addValue = (node: unknown, depth: number): boolean => {
     if (node === null || !isJsonValue(node)) {
       return add(4)
     }
     if (typeof node === 'string') {
-      return addString(node)
+      return add(escapedStringChars(node, limit - total))
     }
     if (typeof node === 'number') {
       return add(Number.isFinite(node) ? String(node).length : 4)
@@ -55,36 +88,58 @@ export function prettyJsonLength(value: unknown, limit: number): number {
     if (typeof node === 'boolean') {
       return add(node ? 4 : 5)
     }
-    if (typeof node !== 'object') {
-      return add(4)
+    if (typeof node !== 'object' || depth >= MAX_MEASURED_JSON_DEPTH) {
+      return typeof node === 'object' ? false : add(4)
+    }
+    pending.push({ node, depth })
+    return true
+  }
+  if (!addValue(value, 0)) {
+    return Number.POSITIVE_INFINITY
+  }
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    const { node, depth } = next
+    // Even empty, a container needs its brackets: with no room for them, its keys are never read.
+    if (limit - total < 2) {
+      return Number.POSITIVE_INFINITY
     }
     // Each entry starts on its own indented line, after a comma unless it is the first.
     const pad = (depth + 1) * 2
     let count = 0
     if (Array.isArray(node)) {
-      for (const item of node) {
-        if (!add(1 + pad + (count > 0 ? 1 : 0)) || !walk(item, depth + 1)) {
-          return false
+      for (let index = 0; index < node.length; index += 1) {
+        const item: unknown = node[index]
+        if (!add(1 + pad + (count > 0 ? 1 : 0)) || !addValue(item, depth + 1)) {
+          return Number.POSITIVE_INFINITY
         }
         count += 1
       }
     } else if (isJsonObject(node)) {
-      for (const key of Object.keys(node)) {
-        // Read one value at a time, so measuring stops before the values past the limit.
+      // Read one key and value at a time, so measuring stops before the ones past the limit.
+      for (const key in node) {
+        if (!Object.hasOwn(node, key)) {
+          continue
+        }
         const item = node[key]
         if (!isJsonValue(item)) {
           continue
         }
-        if (!add(1 + pad + (count > 0 ? 1 : 0) + 2) || !addString(key) || !walk(item, depth + 1)) {
-          return false
+        if (
+          !add(1 + pad + (count > 0 ? 1 : 0) + 2) ||
+          !add(escapedStringChars(key, limit - total)) ||
+          !addValue(item, depth + 1)
+        ) {
+          return Number.POSITIVE_INFINITY
         }
         count += 1
       }
     }
     // Brackets, plus the closing line's newline and indent when there were entries.
-    return add(count === 0 ? 2 : 3 + depth * 2)
+    if (!add(count === 0 ? 2 : 3 + depth * 2)) {
+      return Number.POSITIVE_INFINITY
+    }
   }
-  return walk(value, 0) ? total : Number.POSITIVE_INFINITY
+  return total
 }
 
 function mimeValueChars(value: unknown, limit: number): number {

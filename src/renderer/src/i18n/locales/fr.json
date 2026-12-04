@@ -18540,7 +18540,8 @@
             "sectionStale": {
               "notice": "Ce fichier a changé sur le disque depuis le chargement de cette section."
             },
-            "bytesUpdateRequired": "L'enregistrement de fichiers binaires ici nécessite un serveur Orca plus récent. Mettez à jour le serveur Orca et réessayez."
+            "bytesUpdateRequired": "L'enregistrement de fichiers binaires ici nécessite un serveur Orca plus récent. Mettez à jour le serveur Orca et réessayez.",
+            "notebookTooLarge": "Ce notebook ferait {{size}} Mo, au-delà de la limite de {{limit}} Mo d'Orca pour les notebooks, il n'a donc pas été enregistré. Vos modifications sont conservées. Effacez des sorties, puis enregistrez de nouveau."
           }
         },
         "RichMarkdownTableControls": {

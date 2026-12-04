@@ -32,19 +32,6 @@ export function assertReadOnlyNotebookFits(
   }
 }
 
-/**
- * A notebook opened past the Source limit starts in the notebook view, so its raw JSON never
- * reaches a text editor. A reload keeps the tab's view: a Source draft the user grew past the
- * limit and saved stays there to be repaired.
- */
-export function opensNotebookOutOfSource(
-  filePath: string,
-  content: string,
-  reload: boolean
-): boolean {
-  return !reload && isNotebookFilePath(filePath) && content.length > MAX_NOTEBOOK_SOURCE_VIEW_CHARS
-}
-
 export function isNotebookFilePath(filePath: string): boolean {
   return filePath.toLowerCase().endsWith('.ipynb')
 }
@@ -61,5 +48,21 @@ export function parseNotebookTooLargeMessage(
   message: string
 ): { sizeMb: string; limitMb: string } | null {
   const match = NOTEBOOK_TOO_LARGE_PATTERN.exec(message)
+  return match ? { sizeMb: match[1], limitMb: match[2] } : null
+}
+
+const NOTEBOOK_TOO_LARGE_TO_SAVE_PATTERN =
+  /Notebook too large to save: (\d+(?:\.\d)?)MB exceeds (\d+)MB limit$/
+
+/** Orca refuses to write a notebook it would then refuse to open. */
+export function notebookTooLargeToSaveMessage(bytes: number): string {
+  return `Notebook too large to save: ${(bytes / MIB).toFixed(1)}MB exceeds ${MAX_NOTEBOOK_FILE_SIZE / MIB}MB limit`
+}
+
+/** Matches through an IPC or RPC error prefix. */
+export function parseNotebookTooLargeToSaveMessage(
+  message: string
+): { sizeMb: string; limitMb: string } | null {
+  const match = NOTEBOOK_TOO_LARGE_TO_SAVE_PATTERN.exec(message)
   return match ? { sizeMb: match[1], limitMb: match[2] } : null
 }

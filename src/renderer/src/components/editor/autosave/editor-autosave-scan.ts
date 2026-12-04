@@ -9,6 +9,7 @@ import type { AutoSaveHolds } from './editor-autosave-holds'
 import { normalizeAutoSaveDelayMs } from './editor-autosave'
 import { editorAutoSaveDueRecords } from './editor-autosave-due-records'
 import { releaseNonUtf8PausesWithoutDirtyTab } from './editor-non-utf8-autosave-pause'
+import { notifyIfNotebookTooLargeToSave } from '../save/commands/notebook-too-large-save-notice'
 
 export function clearScheduledEditorAutoSave(
   timers: Map<string, number>,
@@ -57,7 +58,11 @@ export function createEditorAutoSaveScan(
         window.setTimeout(() => {
           timers.delete(request.recordId)
           scheduledContent.delete(request.recordId)
-          void enqueue(request).catch((error) => console.error('[editor] autosave failed', error))
+          void enqueue(request).catch((error) => {
+            if (!notifyIfNotebookTooLargeToSave(error, request.fileId)) {
+              console.error('[editor] autosave failed', error)
+            }
+          })
         }, delay)
       )
     }

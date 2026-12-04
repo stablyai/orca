@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import { parseIpynb } from '../document/ipynb-parse'
-import { prettyJsonLength, selectHiddenNotebookOutputs } from './ipynb-output-draw-budget'
+import {
+  MAX_MEASURED_JSON_DEPTH,
+  prettyJsonLength,
+  selectHiddenNotebookOutputs
+} from './ipynb-output-draw-budget'
 
 function notebook(outputs: unknown[][]): string {
   return `${JSON.stringify(
@@ -109,4 +113,67 @@ it('measures JSON output as drawn and stops once it is over the budget', () => {
   }
   const hidden = selectHiddenNotebookOutputs(cells, 1000)
   expect(cells[0].outputs.map((output) => hidden?.has(output))).toEqual([true, false])
+})
+
+const throwsWhenEnumerated = new Proxy(
+  {},
+  {
+    ownKeys: () => {
+      throw new Error('enumerated with no budget left')
+    }
+  }
+)
+
+it('hides JSON output with no budget left without reading its keys', () => {
+  expect(prettyJsonLength(throwsWhenEnumerated, 0)).toBe(Number.POSITIVE_INFINITY)
+  expect(prettyJsonLength(throwsWhenEnumerated, 1)).toBe(Number.POSITIVE_INFINITY)
+  expect(prettyJsonLength({}, 2)).toBe(2)
+})
+
+it('stops measuring a wide object once it is over the budget', () => {
+  const wide: Record<string, unknown> = {}
+  for (let key = 0; key < 100_000; key += 1) {
+    wide[`k${key}`] = key
+  }
+  // Reading on to the last key would throw.
+  Object.defineProperty(wide, 'last', {
+    enumerable: true,
+    get: () => {
+      throw new Error('measured past the budget')
+    }
+  })
+  expect(prettyJsonLength(wide, 1000)).toBe(Number.POSITIVE_INFINITY)
+})
+
+it('measures deep JSON without recursion and hides JSON nested past the depth cap', () => {
+  const nest = (depth: number): unknown => {
+    let node: unknown = 'leaf'
+    for (let level = 0; level < depth; level += 1) {
+      node = level % 2 === 0 ? [node] : { child: node }
+    }
+    return node
+  }
+  const allowed = nest(MAX_MEASURED_JSON_DEPTH)
+  expect(prettyJsonLength(allowed, Number.MAX_SAFE_INTEGER)).toBe(
+    JSON.stringify(allowed, null, 2).length
+  )
+  expect(prettyJsonLength(nest(MAX_MEASURED_JSON_DEPTH + 1), Number.MAX_SAFE_INTEGER)).toBe(
+    Number.POSITIVE_INFINITY
+  )
+  // Far deeper than the call stack allows: JSON.stringify throws here, measuring does not.
+  const tooDeep = nest(1_000_000)
+  expect(() => JSON.stringify(tooDeep)).toThrow(RangeError)
+  expect(prettyJsonLength(tooDeep, Number.MAX_SAFE_INTEGER)).toBe(Number.POSITIVE_INFINITY)
+})
+
+it('counts escaped strings exactly and stops scanning one past the budget', () => {
+  const escapes = 'tab\t "q" \\ \u0001\u001f \u2028 \ud83d\ude00 lone \ud83d end \ude00'
+  for (const value of [{ [escapes]: escapes }, [escapes, '', '\u0000']]) {
+    const drawn = JSON.stringify(value, null, 2).length
+    expect(prettyJsonLength(value, drawn)).toBe(drawn)
+    expect(prettyJsonLength(value, drawn - 1)).toBe(Number.POSITIVE_INFINITY)
+  }
+  // Each control character is written as six; the raw length alone would fit.
+  const controls = { text: '\u0001'.repeat(1000) }
+  expect(prettyJsonLength(controls, 3000)).toBe(Number.POSITIVE_INFINITY)
 })

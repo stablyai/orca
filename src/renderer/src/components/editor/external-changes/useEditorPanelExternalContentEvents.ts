@@ -15,6 +15,7 @@ import { createEditorWatcherReloadCoalescer } from './editor-watcher-reload-coal
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
 import { hasRecentSelfWrite } from './editor-self-write-registry'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
+import { savedTabContent } from '../notebook/notebook-source-session'
 import {
   externalChangeRecordViewIds,
   updateStaleEditorText,
@@ -192,9 +193,15 @@ export function useEditorPanelExternalContentEvents({
         return
       }
       if (file.mode === 'edit' || file.mode === 'markdown-preview') {
+        const storedViewIsSource = useAppStore.getState().markdownViewMode[file.id] === 'source'
         setFileContents((prev) => ({
           ...withRecordDiskText(prev, recordViewIds, file.id, detail.content),
-          [file.id]: { content: detail.content, isBinary: false }
+          [file.id]: savedTabContent(
+            prev[file.id],
+            file.filePath,
+            detail.content,
+            storedViewIsSource
+          )
         }))
       }
       if (file.mode === 'edit' || file.mode === 'markdown-preview') {

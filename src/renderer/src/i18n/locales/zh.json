@@ -17869,6 +17869,7 @@
               }
             },
             "bytesUpdateRequired": "在此处保存二进制文件需要更新版本的 Orca 服务器，请更新 Orca 服务器后重试",
+            "notebookTooLarge": "此笔记本将为 {{size}} MB，超过 Orca 的 {{limit}} MB 笔记本上限，因此未保存。你的编辑仍保留。请清除部分输出后再保存。",
             "deniedByPlugin": "插件 {{plugin}} 拒绝了此次保存：{{reason}}"
           }
         },
