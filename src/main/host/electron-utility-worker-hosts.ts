@@ -131,6 +131,7 @@ export function installElectronWorktreeCatalogHost(): void {
       windowMs: CRASH_WINDOW_MS,
       message: `Worktree catalog host paused after crashing ${CRASH_LIMIT} times in 5 minutes.`,
       onPause: () => {
+        setWorktreeCatalogWorkerSpawner(null)
         console.warn(
           `[${WORKTREE_CATALOG_HOST_NAME}] paused after repeated crashes; using in-process listing`
         )

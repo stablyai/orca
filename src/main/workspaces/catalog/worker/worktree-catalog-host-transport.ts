@@ -1,5 +1,8 @@
 import { unrefTimer } from '../../../../shared/timers/unref-timer'
-import type { HostedWorkerThread } from '../../../utility-worker-host/utility-worker-host-protocol'
+import {
+  UTILITY_WORKER_HOST_PAUSED,
+  type HostedWorkerThread
+} from '../../../utility-worker-host/utility-worker-host-protocol'
 import type {
   BuildDetectedGitWorktreesRequest,
   BuildDetectedGitWorktreesResult
@@ -191,6 +194,9 @@ export function requestDetectedGitWorktreesFromWorker(
   try {
     instance = ensureWorker()
   } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === UTILITY_WORKER_HOST_PAUSED) {
+      spawner = null
+    }
     return Promise.reject(error instanceof Error ? error : new Error(String(error)))
   }
   const reqId = ++nextReqId

@@ -4,7 +4,10 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { HostedWorkerThread } from '../../../utility-worker-host/utility-worker-host-protocol'
+import {
+  UtilityWorkerHostPausedError,
+  type HostedWorkerThread
+} from '../../../utility-worker-host/utility-worker-host-protocol'
 import type { Store } from '../../../persistence/loading-store/store'
 import { buildDetectedGitWorktreesAsync } from '../../../ipc/worktrees/listing/hosted-detected-git-worktrees'
 import { buildDetectedGitWorktrees } from '../../../ipc/worktrees/listing/ssh-worktree-fallback'
@@ -264,6 +267,17 @@ describe('worktree-catalog-host-transport', () => {
     const countBefore = workers.length
     await expect(requestDetectedGitWorktreesFromWorker(payload)).rejects.toThrow(/unavailable/i)
     expect(workers.length).toBe(countBefore)
+
+    // Paused host disables transport immediately so subsequent listings skip worker prep.
+    let spawnAttempts = 0
+    setWorktreeCatalogWorkerSpawner(() => {
+      spawnAttempts += 1
+      throw new UtilityWorkerHostPausedError('paused')
+    })
+    await expect(requestDetectedGitWorktreesFromWorker(payload)).rejects.toThrow('paused')
+    expect(isWorktreeCatalogHostAvailable()).toBe(false)
+    await expect(requestDetectedGitWorktreesFromWorker(payload)).rejects.toThrow(/unavailable/i)
+    expect(spawnAttempts).toBe(1)
   })
 
   it('does not leak unstamped legacy metadata across multi-host repos in buildDetectedGitWorktreesAsync', async () => {
