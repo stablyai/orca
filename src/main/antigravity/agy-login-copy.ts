@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { chmod, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { waitForAntigravityCredentialSwitchSettlement } from './native-file-credential-switch-wait'
 
 const TOKEN_FILE = 'antigravity-oauth-token'
 const TEMP = new RegExp(`^${TOKEN_FILE}\\..+\\.tmp$`)
@@ -44,22 +45,32 @@ export async function copyAgyLoginIntoOrcaHome(
   chatHome: string,
   userHome: string,
   google: boolean
-): Promise<boolean> {
+): Promise<boolean | 'pending'> {
   const folder = join(chatHome, ANTIGRAVITY_ACP_HOME)
   const file = join(folder, TOKEN_FILE)
   const target = join(userHome, '.gemini', 'antigravity-cli', TOKEN_FILE)
   try {
     await sweepTemps(folder)
     const entry = await lstat(file).catch(() => null)
+    const readTarget = () =>
+      readFile(target).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') {
+          return null
+        }
+        throw error
+      })
     // Only a missing file means agy has no login; any other read error keeps the copy as it is.
-    const source = google
-      ? await readFile(target).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') {
-            return null
-          }
-          throw error
-        })
-      : null
+    let source = google ? await readTarget() : null
+    if (google && source === null && process.platform !== 'win32') {
+      const settlement = await waitForAntigravityCredentialSwitchSettlement(target)
+      if (settlement === 'pending') {
+        return 'pending'
+      }
+      if (settlement !== 'settled') {
+        return false
+      }
+      source = await readTarget()
+    }
     const login = wholeLogin(source)
     if (login === 'unreadable') {
       return false
