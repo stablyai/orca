@@ -29,6 +29,7 @@ export function AgentLaunchSetupSearchInput({
   return (
     <CommandInput
       ref={inputRef}
+      variant="pill"
       autoFocus={autoFocus}
       disabled={disabled}
       aria-busy={catalogPending}

@@ -208,11 +208,17 @@
         "systemFont": "系统字体",
         "fontPreviewLabel": "聊天字体预览",
         "fontPreview": "这段文字用于预览聊天字体",
+        "fontPreviewLineSpacing": "较长回复会按所选行高换行显示。",
         "title": "聊天界面",
         "textSize": "文字大小",
         "textSizeDescription": "消息、工具活动和消息输入框，在聊天中按 {{increase}} / {{decrease}} 也会更改此设置",
         "codeTextSize": "代码文字大小",
         "codeTextSizeDescription": "代码块、行内代码、命令和工具输出",
+        "lineHeight": "行高",
+        "lineHeightDescription": "消息段落和列表的行间距。",
+        "lineHeightKeywordLineHeight": "行高",
+        "lineHeightKeywordLineSpacing": "行间距",
+        "lineHeightKeywordLeading": "行距",
         "width": "宽度",
         "widthDescription": "消息和输入框在宽窗格中可以扩展到的最大宽度",
         "resetAppearance": "重置聊天外观",
@@ -1353,7 +1359,9 @@
       "soulEmpty": "还没有指令。双击或选择“编辑”开始撰写",
       "muteNotifications": "静音通知",
       "muteNotificationsDescription": "不再发送系统通知。未读圆点仍会显示",
-      "teamDisabled": "你的团队已关闭 Bots"
+      "teamDisabled": "你的团队已关闭 Bots",
+      "askRemoveAccess": "移除访问权限前询问",
+      "askRemoveAccessDescription": "在与你共享 bot 的人失去访问权限之前进行确认"
     },
     "automaticUpdates": {
       "title": "自动更新",
@@ -1520,6 +1528,7 @@
       "unsupported": "{{host}} 上无法使用 MCP 服务器",
       "title": "MCP 服务器",
       "description": "你的智能体可以使用的服务器。更改将应用于新会话",
+      "retry": "重试",
       "repo": {
         "on": "在此仓库中已开启",
         "add": "为此仓库添加服务器",
@@ -1531,6 +1540,14 @@
       "accounts": {
         "description": "可以选择为 Claude、Codex、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
       }
+    },
+    "pairedServerAccess": {
+      "thisServer": "此服务器",
+      "sectionTitle": "来自其他电脑的消息",
+      "tooltip": "已允许电脑上的代理可以向这里的机器人发送消息和请求。",
+      "switchLabel": "允许 {{server}} 上的代理向这里的机器人发送消息",
+      "updateServer": "请更新 {{server}} 上的 Orca",
+      "sharedAgent": "{{agent}}（共享）"
     },
     "about": {
       "star": {
@@ -14531,8 +14548,7 @@
             "741ff8a0d2": "推送并创建 {{value0}}"
           },
           "FileExplorer": {
-            "79b1537dd3": "选择一个工作区来浏览文件",
-            "2f4483d6c4": "没有文件匹配此筛选条件"
+            "79b1537dd3": "选择一个工作区来浏览文件"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "新建文件夹",
@@ -14575,7 +14591,6 @@
             "31b4c3195d": "更多文件管理器操作",
             "d95e30fe28": "刷新文件管理器",
             "6026b16950": "全部折叠",
-            "c1f3f3ec70": "搜索文件内容",
             "openInApp": "在 {{app}} 中打开"
           },
           "FileExplorerTreeStatus": {
@@ -14688,17 +14703,6 @@
             "localPortInUse": "端口 {{port}} 已被占用。请选择其他本地端口",
             "localPortRequiresPrivileges": "端口 {{port}} 需要提升权限。请使用本地端口 ≥ 1024"
           },
-          "Search": {
-            "1abfb25a66": "输入要在文件中搜索的内容",
-            "d56d140747": "按 Enter 进行搜索",
-            "98c8435e36": "选择要搜索的工作区",
-            "dcc294f28d": "(结果被截断)",
-            "resultsInFiles": "{{files}}中共 {{results}}",
-            "resultCount_one": "{{count}} 个结果",
-            "resultCount_other": "{{count}} 个结果",
-            "fileCount_one": "{{count}} 个文件",
-            "fileCount_other": "{{count}} 个文件"
-          },
           "SearchFilters": {
             "01e4671ccf": "例如 *.min.js、dist/**",
             "0a6412a895": "要排除的文件",
@@ -14706,10 +14710,10 @@
             "a69ee1bd0e": "要包含的文件"
           },
           "SearchHeader": {
+            "693cbeadd0": "搜索",
             "6234a5ef85": "使用正则表达式",
             "4567e6e0b6": "匹配整个单词",
-            "464ae3974f": "区分大小写",
-            "693cbeadd0": "搜索"
+            "464ae3974f": "区分大小写"
           },
           "SearchQueryRow": {
             "queryLabel": "搜索文件",
@@ -15830,16 +15834,6 @@
             "description": "“{{value0}}”将被删除，删除后，也将无法通过 {{value1}} 自身的命令行恢复",
             "remoteDescription": "“{{value0}}”将从 {{value2}} 删除。删除后，也无法再从 {{value1}} 自己的命令行恢复",
             "confirm": "删除"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "查找文件",
-            "4d5a6b2a49": "清除文件筛选器",
-            "7a9fb1e6aa": "内容"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "名称",
-            "b3c8f1a902": "按名称筛选文件",
-            "f8a2c4d1e0": "资源管理器搜索模式"
           },
           "GitHistoryCommitFiles": {
             "b2c3d4e5f6": "此提交没有文件更改"
@@ -19075,6 +19069,7 @@
           "orphanEntryLabel": "未分配的旧版自动化"
         },
         "automationPageParts": {
+          "nextRunDue": "待运行",
           "never": "从未",
           "now": "刚刚",
           "runStatusPending": "已排队",
@@ -22084,6 +22079,8 @@
       },
       "antigravityAuth": {
         "chipLabel": "更改 Antigravity 登录方式（当前：{{method}}）",
+        "verifyGoogleAccount": "验证 Google 账号",
+        "googleVerificationHelp": "Google 验证帮助",
         "chipTitle": "Antigravity 登录方式：{{method}}",
         "menuTitle": "Antigravity 登录方式",
         "detected": "已检测",
@@ -22128,7 +22125,10 @@
         "once": "允许一次",
         "thisServer": "此服务器",
         "title": "{{from}} 想给此计算机上的 {{to}} 发消息",
-        "titlePills": "<from>{{from}}</from> 想给此计算机上的 <to>{{to}}</to> 发消息"
+        "allow": "允许",
+        "notNow": "暂不",
+        "serverTitle": "允许 {{server}} 上的代理向这里的机器人发送消息？",
+        "serverTitlePills": "允许 <server>{{server}}</server> 上的代理向这里的机器人发送消息？"
       },
       "clientAsk": {
         "declined": "已拒绝",
@@ -23594,6 +23594,11 @@
           "bodyWithoutShortcut": "点击此按钮，或按住 {{modifier}} 点击任意项目标题",
           "action": "知道了"
         }
+      },
+      "clientHostedBrowser": {
+        "intro": {
+          "teammateBody": "远程浏览器标签页现在会在此设备上渲染。localhost 页面通过共享主机，其他网站从你的网络加载。"
+        }
       }
     },
     "toastFallbacks": {
@@ -23975,7 +23980,9 @@
       "clientHostedTooltip": "正通过 {{value0}} 浏览",
       "streamedTooltip": "正在 {{value0}} 上浏览",
       "clientHostedDetail": "页面在此设备上渲染，网络流量和 DNS 仍通过远程主机",
-      "streamedDetail": "页面在远程主机上运行，并流式传输到此设备"
+      "streamedDetail": "页面在远程主机上运行，并流式传输到此设备",
+      "teammateTooltip": "正通过 {{value0}} 浏览 localhost",
+      "teammateDetail": "页面在此设备上渲染。localhost 页面通过共享主机，其他网站从你的网络加载。"
     },
     "remote": {
       "findUnavailable": "当页面从远程主机流式传输时，无法使用页内查找",
@@ -25176,20 +25183,39 @@
       "label": "文件浏览器根目录",
       "full": "仓库根目录",
       "back": "返回 {{path}}",
-      "searchScope": "搜索范围：工作区文件",
       "retry": "重试",
       "sparseStatus": "稀疏检出",
       "scopeDetails": "关于稀疏检出范围",
       "scopeExplanation": "文件夹选择器只改变显示范围，不会改变检出的文件，仓库根目录视图也会显示根目录和上级文件夹中已检出的文件",
-      "searchExplanation": "“名称”筛选当前查看的文件夹，“内容”搜索整个工作区，稀疏检出排除的文件不会被搜索",
-      "findInFolder": "在 {{path}} 中查找",
       "folderLoadError": "无法加载此文件夹：",
-      "emptyFolder": "此文件夹中没有文件"
+      "emptyFolder": "此文件夹中没有文件",
+      "combinedSearchExplanation": "搜索磁盘上现有的文件。"
     },
     "trashFailed": {
       "titleRecycleBin": "无法将“{{name}}”移到回收站。是否永久删除？",
       "titleTrash": "无法将“{{name}}”移到废纸篓。是否永久删除？",
       "description": "此操作无法撤销"
+    },
+    "combinedSearch": {
+      "files": "文件",
+      "filesIn": "{{path}} 中的文件",
+      "text": "文本",
+      "textInWorkspace": "工作区中的文本",
+      "showAll": "显示全部 {{count}} 项",
+      "noResults": "无结果",
+      "refine": "匹配项过多",
+      "searching": "正在搜索…",
+      "noFiles": "没有文件",
+      "noMatches": "无匹配项",
+      "textMatchCountTruncated": "{{count}}+ 个文本匹配项",
+      "textMatchCount_other": "{{count}} 个文本匹配项",
+      "searchTextFor": "在文本中搜索“{{query}}”",
+      "searchFailed": "搜索失败",
+      "fileOptionCollapsed_other": "{{name}}，{{count}} 个匹配项，已折叠",
+      "fileOptionCollapsedWithFolder_other": "{{name}}，{{folder}}，{{count}} 个匹配项，已折叠",
+      "fileOptionExpanded_other": "{{name}}，{{count}} 个匹配项，已展开",
+      "fileOptionExpandedWithFolder_other": "{{name}}，{{folder}}，{{count}} 个匹配项，已展开",
+      "matchOption": "第 {{line}} 行：{{preview}}"
     }
   },
   "sparsePreset": {
@@ -25638,7 +25664,11 @@
       "includeSummary": "包含：{{patterns}}",
       "excludeSummary": "排除：{{patterns}}"
     },
-    "noResults": "没有结果。请尝试其他搜索或调整筛选条件"
+    "includePatternTooLong": "包含模式过长",
+    "excludePatternTooLong": "排除模式过长",
+    "textTooLong": "搜索文本过长",
+    "unavailable": "此处不可用",
+    "textTimedOut": "搜索超时"
   },
   "csv": {
     "detectingDelimiter": "正在检测分隔符…",
@@ -26185,6 +26215,7 @@
     "failure": {
       "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
       "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
+      "daemonProtocolDowngrade": "此版本使用的终端服务可能比当前 Orca 更旧，在此安装可能会中断已打开的终端和聊天。如仍要使用，请关闭终端和聊天，退出 Orca，然后从其版本发布页面手动安装",
       "channelUnsupportedPlatform": "“{{channel}}”渠道仅适用于 macOS 和 Windows",
       "unsignedDevChannel": "“{{channel}}”渠道的版本未签名。当前版本已签名，只能安装 Orca 发布者签名的更新。请从版本发布页面下载安装程序并运行一次，此后即可正常更新，包括切回稳定版",
       "linuxPackageMissing": "下载的安装包已不在更新缓存中。请重新下载更新，或从官方版本发布页面获取",
@@ -26299,13 +26330,17 @@
       "browser": "浏览器",
       "agents": "智能体",
       "otherTerminals": "其他终端",
-      "privateBytes": "Orca、浏览器、智能体和终端已提交的内存"
+      "privateBytes": "Orca、浏览器、智能体和终端已提交的内存",
+      "teammates": "队友"
     },
     "chatRow": {
       "tooltip": "{{agent}} 聊天（包括其下运行的进程）"
     },
     "browserProcesses": "浏览器标签页",
-    "sharedAgentProcesses": "共享智能体进程"
+    "sharedAgentProcesses": "共享智能体进程",
+    "sharedWithTeammates": "与队友共享",
+    "teammateTerminal": "终端",
+    "killTeammateTerminal": "强制退出 {{name}} 的终端，窗格中所有未保存的工作都会丢失，这无法撤销"
   },
   "browserExtensions": {
     "permission": {
@@ -28638,6 +28673,7 @@
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
       "waitingCount": "正在等待 {{count}} 个事件",
       "disconnected": "已断开连接",
+      "connecting": "正在连接…",
       "runsOn": "在 {{host}} 上运行",
       "deleteTitle": "要删除 {{name}} 吗？",
       "deleteDescription": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
@@ -28649,7 +28685,9 @@
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
       "delete": "删除 bot",
-      "settings": "Bot 设置…"
+      "settings": "Bot 设置…",
+      "share": "共享…",
+      "permissionNeeded": "需要权限"
     },
     "panel": {
       "needYou_other": "{{count}} 个需要你",
@@ -28688,7 +28726,8 @@
       "permissionTool": "权限 · {{tool}}",
       "whereItRuns": "{{need}} · 请在它运行的位置打开",
       "pairedAsk": "{{from}} 想要给 {{name}} 发消息",
-      "pairedAskDetail": "权限 · 给 {{name}} 发消息"
+      "pairedAskThisServer": "此服务器",
+      "pairedServerAccess": "允许 {{server}} 上的代理向这里的机器人发送消息？"
     },
     "chats": {
       "untitled": "新聊天",
@@ -28717,7 +28756,6 @@
       "cantReachHost": "无法连接到 {{host}}",
       "statusUnknown": "状态未知",
       "onHost": "在 {{host}} 上",
-      "new": "新建聊天",
       "title": "聊天",
       "search": "搜索聊天和工作者",
       "empty": "支线聊天、Slack 和 Linear 话题以及自动化运行都会显示在这里，并附带各自启动的工作者",
@@ -28741,7 +28779,18 @@
       "open": "打开",
       "actions": "聊天操作",
       "hideOlder": "隐藏更早的",
-      "needsYouCount": "{{count}} 项需要你"
+      "needsYouCount": "{{count}} 项需要你",
+      "personHome": "{{name}} 的 Home",
+      "noMessages": "暂无消息",
+      "searchPerson": "搜索 {{name}} 的聊天",
+      "searchOwn": "搜索你的聊天",
+      "noneFromPerson": "没有 {{name}} 的聊天。",
+      "noneFromYou": "没有你的聊天。",
+      "filter": {
+        "label": "按人员筛选",
+        "you": "你",
+        "everyone": "所有人"
+      }
     },
     "items": {
       "view": {
@@ -28870,7 +28919,8 @@
         "filtered": "没有匹配的事项",
         "needsYou": "暂无事项需要你",
         "title": "还没有事项",
-        "short": "还没有事项。当 {{bot}} 接手任务时，会显示在这里"
+        "short": "还没有事项。当 {{bot}} 接手任务时，会显示在这里",
+        "person": "没有来自 {{name}} 的事项。"
       },
       "field": {
         "chat": "聊天",
@@ -28883,7 +28933,8 @@
         "clearAll": "清除筛选",
         "label": "筛选事项",
         "needsYou": "只看需要你",
-        "remove": "移除筛选条件 {{name}}"
+        "remove": "移除筛选条件 {{name}}",
+        "owner": "所有者"
       },
       "group": {
         "closed": "已关闭",
@@ -29138,6 +29189,8 @@
     "tabs": {
       "homeDetail": "主聊天：bot 的主要对话。它的记忆、自动化以及他人的请求都会汇集到这里",
       "sideDetail": "支线聊天：与此 bot 讨论另一个话题",
+      "teammateHomeDetail": "主聊天：你与此智能体的主要对话。你的请求和它给你的回复都会汇集到这里",
+      "personHomeDetail": "{{name}} 的 Home：他们与此智能体的主要对话",
       "homeBanner": "打开 {{name}} 的主页",
       "homeTitle": "主聊天"
     },
@@ -29395,7 +29448,6 @@
       "announcement": "{{matches}}。{{paused}}"
     },
     "share": {
-      "shareBot": "分享 bot…",
       "none": "无",
       "noPurpose": "还没有用途说明",
       "updatedAt": "更新于 {{date}}",
@@ -29412,7 +29464,6 @@
       "updating": "正在更新…",
       "publishing": "正在发布…",
       "previewChanged": "预览已更改。请先查看再发布",
-      "manageSharing": "管理分享…",
       "secretFoundTitle": "发现密钥",
       "secretWhere": "{{flag}}，位于 {{where}} 第 {{line}} 行",
       "view": "查看",
@@ -29453,10 +29504,8 @@
       "soul": "灵魂",
       "add": "添加",
       "binaryFile": "不是文本文件，因此不显示",
-      "isShared": "{{name}} 已分享",
       "updatedJustNow": "刚刚更新",
       "stopSharing": "停止分享",
-      "manageLinks": "管理链接",
       "done": "完成",
       "stopTitle": "要停止分享 {{name}} 吗？",
       "stopDescription": "链接将失效",
@@ -29522,9 +29571,10 @@
       },
       "notIncluded": "未包含",
       "copy": {
-        "sharedBy": "由 {{who}} 分享",
         "viewOriginal": "查看原始版本",
-        "originalGone": "已不可用"
+        "originalGone": "已不可用",
+        "copiedFrom": "复制自 {{who}}",
+        "sharedBy": "由 {{who}} 分享"
       },
       "error": {
         "blocked": "要分享的内容中发现了密钥。请移除后重试",
@@ -29537,7 +29587,20 @@
         "avatarRefused": "Orca Cloud 拒绝了 bot 的头像。请换一个头像后重试",
         "tooLarge": "此 bot 太大，无法分享。请去掉部分记忆或技能后重试"
       },
-      "duplicateSkill": "同名，位于 {{folder}} · 不会分享"
+      "duplicateSkill": "同名，位于 {{folder}} · 不会分享",
+      "invite": {
+        "invitedYou": "{{owner}} 邀请了你",
+        "view": "查看邀请",
+        "sharedWithYou": "{{owner}} 与你共享了它",
+        "uses": "使用",
+        "ownWorkspace": "你会在 {{owner}} 的电脑上拥有自己的聊天、终端和浏览器标签页，并使用 {{owner}} 的账号。",
+        "everyoneSeesChats": "所有有权访问的人都能看到 {{name}} 的全部聊天。",
+        "pausesThere": "那台电脑关机时它会暂停。"
+      },
+      "shareBot": "分享 bot…",
+      "manageSharing": "管理分享…",
+      "isShared": "{{name}} 已分享",
+      "manageLinks": "管理链接"
     },
     "automations": {
       "paused": "已暂停",
@@ -30952,16 +31015,20 @@
         "couldNotSignIn": "无法登录。请重试"
       }
     },
-    "pairedServers": {
-      "add": "添加已配对的服务器",
-      "allAdded": "所有已配对的服务器均已添加",
-      "heading": "已配对的服务器",
-      "info": "关于已配对的服务器",
-      "none": "没有已配对的服务器",
-      "remove": "移除",
-      "removeServer": "移除 {{server}}",
-      "search": "搜索已配对的服务器",
-      "tooltip": "这些服务器上的 bot 和智能体可以向 {{name}} 提问，无需每次征得你的同意"
+    "teamShare": {
+      "shareWithTeammates": "与队友分享…"
+    },
+    "sharingPage": {
+      "teammates": "队友",
+      "add": "添加",
+      "copyLink": "副本链接",
+      "createCopyLink": "创建副本链接",
+      "anyoneCanCopy": "任何拥有链接的人都可以创建副本",
+      "linkActions": "链接操作",
+      "changeIncluded": "更改包含的内容…",
+      "stopSharing": "停止分享…",
+      "allYourLinks": "你的所有链接",
+      "alreadyUpToDate": "链接已是最新"
     }
   },
   "speechModelUpdate": {
