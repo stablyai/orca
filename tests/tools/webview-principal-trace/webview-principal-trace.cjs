@@ -30,6 +30,16 @@ const REPS = Number(process.env.TRACE_REPS || 5)
 const ONLY = process.env.TRACE_ONLY || ''
 const MODES = (process.env.TRACE_MODES || 'held,commit-race').split(',')
 const MAX_TRIES = 60
+// A run that checks nothing must not read as a pass.
+if (!Number.isInteger(REPS) || REPS <= 0) {
+  console.error(`[trace] TRACE_REPS must be a positive integer, got ${process.env.TRACE_REPS}`)
+  process.exit(2)
+}
+const unknownModes = MODES.filter((mode) => mode !== 'held' && mode !== 'commit-race')
+if (unknownModes.length > 0) {
+  console.error(`[trace] TRACE_MODES takes held and commit-race, got ${process.env.TRACE_MODES}`)
+  process.exit(2)
+}
 const P = Number(process.env.TRACE_PORT || 47831)
 const OUT_DIR =
   process.env.TRACE_OUT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'webview-principal-trace-'))
@@ -356,7 +366,7 @@ async function raceRep(guest, v) {
   throw new Error(`G did not commit in ${MAX_TRIES} tries`)
 }
 
-app.whenReady().then(async () => {
+async function main() {
   session
     .fromPartition('persist:webview-principal-trace')
     .setPermissionRequestHandler((_w, _p, cb) => cb(false))
@@ -373,8 +383,8 @@ app.whenReady().then(async () => {
     webPreferences: { webviewTag: true }
   })
   const attached = new Promise((r) => win.webContents.once('did-attach-webview', (_e, wc) => r(wc)))
-  await win.loadFile(hostFile)
-  const guest = await attached
+  await withTimeout(win.loadFile(hostFile), 10000, 'load host page')
+  const guest = await withTimeout(attached, 10000, 'webview attach')
   watch(guest)
   log('guest type', guest.getType(), 'id', guest.id, 'reps', REPS, 'modes', MODES.join('+'))
 
@@ -395,7 +405,11 @@ app.whenReady().then(async () => {
     }
   }
 
-  for (const v of variants.filter((x) => x.name.includes(ONLY))) {
+  const selected = variants.filter((x) => x.name.includes(ONLY))
+  if (selected.length === 0) {
+    throw new Error(`TRACE_ONLY=${ONLY} matches no variant`)
+  }
+  for (const v of selected) {
     for (let rep = 0; rep < REPS; rep++) {
       try {
         await (v.mode === 'held' ? heldRep(guest, v) : raceRep(guest, v))
@@ -464,4 +478,13 @@ app.whenReady().then(async () => {
   log(ok ? 'ALL VARIANTS PASS' : 'SOME VARIANTS FAIL')
   server.close()
   app.exit(ok ? 0 : 1)
-})
+}
+
+app
+  .whenReady()
+  .then(main)
+  .catch((e) => {
+    log('FATAL', e?.stack ?? String(e))
+    server.close()
+    app.exit(1)
+  })
