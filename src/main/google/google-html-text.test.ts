@@ -51,9 +51,31 @@ describe('htmlToText tag boundaries', () => {
 
   it('keeps a bare < that does not start a tag as text', () => {
     expect(htmlToText('<p>1 < 2 and 3 > 2</p>')).toBe('1 < 2 and 3 > 2')
-    // The tag name ends where attributes begin, so an unclosed run is read once, not per name length.
-    const unclosed = `<${'a'.repeat(50_000)}`
-    expect(htmlToText(unclosed)).toBe(unclosed)
+  })
+
+  it('opens a quoted value only after = and only when the quote closes', () => {
+    expect(htmlToText("<p data-x=it's>Visible</p>Don't lose this")).toBe("Visible\nDon't lose this")
+    expect(htmlToText('<p title="x>Visible')).toBe('Visible')
+    expect(htmlToText("<p title = 'a > b' class=x>Visible")).toBe('Visible')
+  })
+
+  it('keeps an end-tag-less script or style text instead of dropping the rest', () => {
+    expect(htmlToText('<style>Kept<p>Tail</p>')).toBe('KeptTail')
+  })
+
+  // Each case reads in linear time; a rescan per `<` would take seconds at this size.
+  it('reads malformed markup without rescanning the message for each tag', () => {
+    const size = 200_000
+    const cases = [
+      `<${'a'.repeat(size)}`,
+      '<p title="'.repeat(size / 10),
+      '<p a="" '.repeat(size / 8),
+      '<!x'.repeat(size / 3)
+    ]
+    for (const html of cases) {
+      expect(htmlToText(html)).toBe(html.trim())
+    }
+    expect(htmlToText('<script>'.repeat(size / 8))).toBe('')
   })
 
   it('keeps list markers, block breaks and decoded entities', () => {

@@ -1,47 +1,72 @@
 import { decodeHtmlEntities } from '../../shared/text/html-entities'
 
-// Attribute text up to the tag's closing bracket; a quoted value may hold `>`.
-const ATTRIBUTES = `(?:[^>"']|"[^"]*"|'[^']*')*`
+// Attribute text up to the tag's closing bracket. A quote opens a value only right after `=`, and
+// only when its closing quote follows, so `it's` in an unquoted value is plain text and a quoted
+// value may hold `>`. There is exactly one way to read any attribute text, and no tag spans a `<`,
+// so a failed match never rescans past the next `<` and the whole pass stays linear.
+const QUOTED_VALUE = `\\s*(?:"[^"<]*"|'[^'<]*')`
+const ATTRIBUTES = `(?:[^<>=]|=(?:${QUOTED_VALUE}|(?!${QUOTED_VALUE})))*`
 
 // One markup token per match, leftmost first, so a tag inside a comment or quoted value is never
-// read as a tag of its own: a comment, a hidden element with its contents, a start or end tag
-// (exact name), or a declaration such as a doctype. A `<` not followed by a name stays text.
+// read as a tag of its own: a comment, a start or end tag (exact name), or a declaration such as a
+// doctype. A `<` not followed by a name stays text.
 const MARKUP = new RegExp(
   [
     '<!--[\\s\\S]*?(?:-->|$)',
-    `<(script|style|head)(?=[\\s/>])${ATTRIBUTES}>[\\s\\S]*?<\\/\\1\\s*>`,
-    `<(\\/?)([a-z][^\\s/>]*)(?=[\\s/>])${ATTRIBUTES}>`,
-    '<[!?][^>]*>'
+    `<(\\/?)([a-z][^\\s/<>]*)(?=[\\s/>])${ATTRIBUTES}>`,
+    '<[!?][^<>]*>'
   ].join('|'),
   'gi'
 )
 
+// Elements whose contents are never shown as message text.
+const HIDDEN = new Set(['script', 'style', 'head'])
+
 const BLOCK_END = /^(?:p|div|li|tr|h[1-6]|blockquote)$/
 
-function markupToText(
-  _tag: string,
-  hidden: string | undefined,
-  slash: string | undefined,
-  name: string | undefined
-): string {
-  if (hidden || !name) {
-    return ''
-  }
-  const tagName = name.toLowerCase()
+function tagToText(tagName: string, isEndTag: boolean): string {
   if (tagName === 'br') {
     return '\n'
   }
-  if (slash) {
+  if (isEndTag) {
     return BLOCK_END.test(tagName) ? '\n' : ''
   }
   return tagName === 'li' ? '- ' : ''
 }
 
+function markupToText(html: string): string {
+  const markup = new RegExp(MARKUP)
+  // A hidden element with no end tag left keeps its text, and later ones skip the search.
+  const unclosed = new Set<string>()
+  let text = ''
+  let last = 0
+  for (let match = markup.exec(html); match; match = markup.exec(html)) {
+    text += html.slice(last, match.index)
+    last = markup.lastIndex
+    const [, slash, name] = match
+    if (!name) {
+      continue
+    }
+    const tagName = name.toLowerCase()
+    if (!slash && HIDDEN.has(tagName) && !unclosed.has(tagName)) {
+      const endTag = new RegExp(`<\\/${tagName}\\s*>`, 'gi')
+      endTag.lastIndex = last
+      if (endTag.test(html)) {
+        last = markup.lastIndex = endTag.lastIndex
+      } else {
+        unclosed.add(tagName)
+      }
+      continue
+    }
+    text += tagToText(tagName, Boolean(slash))
+  }
+  return text + html.slice(last)
+}
+
 // An HTML email or file as plain text: block ends become line breaks, tags go, entities are decoded.
 export function htmlToText(html: string): string {
   return decodeHtmlEntities(
-    html
-      .replace(MARKUP, markupToText)
+    markupToText(html)
       // A plain space, not U+00A0, so the line-end trim below strips it.
       .replace(/&nbsp;/gi, ' ')
   )
