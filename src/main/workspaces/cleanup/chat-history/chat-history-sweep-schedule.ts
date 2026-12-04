@@ -117,7 +117,17 @@ export class ChatHistorySweepSchedule {
         }
       }
     } catch (error) {
-      return this.signal.aborted ? {} : { error: errorMessage(error) }
+      if (this.signal.aborted) {
+        return {}
+      }
+      if (
+        error instanceof ChatHistorySweepTimeout &&
+        this.store.getSettings().deleteOrcaChatsWithWorkspace === true
+      ) {
+        // The timed-out sweep may not have returned its skipped chats yet.
+        this.leaveSkipped([...this.skipped, ...this.copied])
+      }
+      return { error: errorMessage(error) }
     } finally {
       this.sweeping = false
       this.copied = new Set([...this.copied].filter((id) => this.skipped.has(id)))

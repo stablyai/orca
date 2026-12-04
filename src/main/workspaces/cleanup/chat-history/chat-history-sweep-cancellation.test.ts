@@ -36,6 +36,7 @@ it('retries newly copied chats once a cancelled sweep finishes draining', async 
   try {
     await schedule.sweepIfDue('startup', 1)
     const timedOut = schedule.sweepIfDue('run-now', 2)
+    onCopied?.('copied-during-sweep')
     await vi.advanceTimersByTimeAsync(15 * 60_000)
     expect(await timedOut).toEqual({ error: 'Chat history sweep timed out after 15 minutes.' })
 
@@ -45,7 +46,7 @@ it('retries newly copied chats once a cancelled sweep finishes draining', async 
     await vi.advanceTimersByTimeAsync(30_000)
     const missed = Symbol('copy retry was lost')
     expect(await Promise.race([retried.promise, Promise.resolve(missed)])).toEqual(
-      new Set(['chat'])
+      new Set(['chat', 'copied-during-sweep'])
     )
   } finally {
     abort.abort()
