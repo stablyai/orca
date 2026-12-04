@@ -30,24 +30,31 @@ afterEach(() => {
 // Main's local partition, rebuilt from each entries patch the way main applies it.
 function receivingMain() {
   let stored: WorkspaceSessionState = getDefaultWorkspaceSession()
-  let rejectNext = false
+  let nextFault: 'reject' | 'fence' | 'loseReply' | undefined
   const api: SessionApi = {
     get: async () => stored,
     patch: async () => {},
     patchEntries: async (patch) => {
-      if (rejectNext) {
-        rejectNext = false
+      const fault = nextFault
+      nextFault = undefined
+      if (fault === 'reject') {
         throw new Error('main rejected the save')
       }
+      if (fault === 'fence') {
+        return { status: 'skipped' }
+      }
       stored = { ...stored, ...applyWorkspaceSessionEntriesPatch(stored, patch) }
+      if (fault === 'loseReply') {
+        throw new Error('reply lost after main applied the save')
+      }
       return { status: 'applied' }
     }
   }
   return {
     api,
     stored: () => stored,
-    rejectNextSave: () => {
-      rejectNext = true
+    faultNextSave: (fault: NonNullable<typeof nextFault>) => {
+      nextFault = fault
     }
   }
 }
@@ -181,7 +188,7 @@ async function workForTitleChanges(size: number) {
     const ownerTabs = ownerUnifiedTabs?.map((tab) => tab.entityId)
     const ownerLabel = ownerUnifiedTabs?.find((tab) => tab.entityId === 'tab-1-a')?.label
     // A rejected title save is still owed, and is sent with the next one.
-    main.rejectNextSave()
+    main.faultNextSave('reject')
     store.getState().updateTabTitle('tab-4-a', 'Claude Code — Rejected once')
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
     store.getState().updateTabTitle('tab-5-a', 'Claude Code — After the rejection')
@@ -189,6 +196,17 @@ async function workForTitleChanges(size: number) {
 
     const fallbackSlotReads = fallbackSlotBuilds.mock.calls.length
     fallbackSlotBuilds.mockRestore()
+    main.faultNextSave('fence')
+    store.getState().updateTabTitle('tab-8-a', 'Claude Code — Fenced write')
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 4)
+    const fencedTitle = main.stored().tabsByWorktree[worktrees[8]!.id]?.[0]?.title
+    store.getState().updateTabTitle('tab-9-a', 'Claude Code — Unfenced write')
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    main.faultNextSave('loseReply')
+    store.getState().updateTabTitle('tab-10-a', 'Claude Code — Lost reply')
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    store.getState().updateTabTitle('tab-10-a', '✳ Claude Code — Latest reply')
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
     const stored = main.stored()
     const titleOf = (index: number, tabId: string) =>
       stored.tabsByWorktree[worktrees[index]!.id]?.find((tab) => tab.id === tabId)?.title
@@ -200,7 +218,9 @@ async function workForTitleChanges(size: number) {
       ownerTabs,
       ownerLabel,
       movedEditorHost,
-      fallbackSlotReads
+      fallbackSlotReads,
+      fenceStayedPending: fencedTitle !== 'Claude Code — Fenced write',
+      recoveredTitles: [titleOf(8, 'tab-8-a'), titleOf(9, 'tab-9-a'), titleOf(10, 'tab-10-a')]
     }
   } finally {
     stop()
@@ -228,7 +248,13 @@ it('a title change compares and routes only its workspace’s entries at N and 1
     ownerTabs: ['tab-1-a', 'tab-1-b', 'file-of-wt-1'],
     ownerLabel: 'Claude Code — Owner renamed',
     movedEditorHost: 'ssh:target-1',
-    fallbackSlotReads: 4
+    fallbackSlotReads: 4,
+    fenceStayedPending: true,
+    recoveredTitles: [
+      'Claude Code — Fenced write',
+      'Claude Code — Unfenced write',
+      '✳ Claude Code — Latest reply'
+    ]
   }
   expect(await workForTitleChanges(20)).toEqual(expected)
   expect(await workForTitleChanges(200)).toEqual(expected)

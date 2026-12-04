@@ -38,12 +38,9 @@ it('forgetEntries unsettles keyed writes while keeping untouched keys acknowledg
   const acknowledged = new AcknowledgedWorkspaceSessionEntries()
   const patch = { activeGroupIdByWorktree: { a: '1', b: '2' } }
   const applied = Promise.resolve()
-  acknowledged.prepareWholeWrite(
-    stubRouting,
-    ['tabsByWorktree'],
-    patch,
-    new Set(['local'])
-  )(applied)
+  acknowledged.prepareWholeWrite(stubRouting, ['tabsByWorktree'], patch, new Set(['local']), {
+    local: patch
+  })(applied)
   acknowledged.diff('local', patch).acknowledge()
   await applied
   expect(acknowledged.settledHosts(stubRouting, ['tabsByWorktree'])).toEqual(new Set(['local']))
@@ -56,4 +53,21 @@ it('forgetEntries unsettles keyed writes while keeping untouched keys acknowledg
       entries: { activeGroupIdByWorktree: { set: { a: '1' }, remove: [] } }
     }
   )
+})
+
+it('a save can acknowledge titles and still owe a normalized terminal layout', async () => {
+  const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+  const layout = { root: null, activeLeafId: null, expandedLeafId: null }
+  const patch = { tabsByWorktree: { w: [] }, terminalLayoutsByTabId: { t: layout } }
+  const written = Promise.resolve()
+  acknowledged.prepareWholeWrite(stubRouting, ['tabsByWorktree'], patch, new Set(['local']), {
+    local: patch
+  })(written)
+  acknowledged.diff('local', patch).acknowledge()
+  acknowledged.forgetEntries('local', { terminalLayoutsByTabId: ['t'] })
+  await written
+  expect(acknowledged.settledHosts(stubRouting, ['tabsByWorktree'])).toEqual(new Set(['local']))
+  expect(acknowledged.diff('local', patch).patch.entries).toEqual({
+    terminalLayoutsByTabId: { set: { t: layout }, remove: [] }
+  })
 })

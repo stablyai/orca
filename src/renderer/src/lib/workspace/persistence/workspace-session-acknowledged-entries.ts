@@ -1,5 +1,6 @@
 import type { SessionWriteOutcome } from './desktop-relay-write-plan'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { titleWriteHosts, TITLE_OUTPUT_FIELDS } from './workspace-session-title-partitions'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
@@ -17,7 +18,6 @@ function sameValue(previous: unknown, next: unknown): boolean {
 }
 
 export type WorkspaceSessionFieldEntries = Record<string, Record<string, unknown>>
-
 type SettledInput = { outputs: ReadonlySet<string>; hostIds: ReadonlySet<ExecutionHostId> }
 
 /** What main last acknowledged from this window, per host partition and field. A field main hasn't
@@ -160,7 +160,8 @@ export class AcknowledgedWorkspaceSessionEntries {
     routing: HostSessionRouting,
     inputs: readonly string[],
     patch: WorkspaceSessionPatch,
-    hostIds: ReadonlySet<ExecutionHostId>
+    hostIds: ReadonlySet<ExecutionHostId>,
+    slices: Partial<Record<ExecutionHostId, WorkspaceSessionPatch>>
   ): (written: Promise<SessionWriteOutcome | void>) => void {
     const mark = this.forgets
     const outputs = new Set(Object.keys(patch))
@@ -177,7 +178,10 @@ export class AcknowledgedWorkspaceSessionEntries {
             this.settledRouting = routing
             for (const input of inputs) {
               if (input === 'tabsByWorktree' || input === 'unifiedTabsByWorktree') {
-                this.settled.set(input, { outputs, hostIds })
+                this.settled.set(input, {
+                  outputs,
+                  hostIds: titleWriteHosts(input, hostIds, slices)
+                })
               }
             }
           }
@@ -223,9 +227,14 @@ export class AcknowledgedWorkspaceSessionEntries {
   }
 
   private invalidateSettlement(fields: readonly string[]): void {
+    // Main can normalize scrollback while accepting titles. Only a title output can invalidate that acknowledgement.
+    const titleFields = fields.filter((field) => TITLE_OUTPUT_FIELDS.has(field))
+    if (titleFields.length === 0) {
+      return
+    }
     this.forgets += 1
     for (const [input, settled] of this.settled) {
-      if (fields.some((field) => settled.outputs.has(field))) {
+      if (titleFields.some((field) => settled.outputs.has(field))) {
         this.settled.delete(input)
       }
     }

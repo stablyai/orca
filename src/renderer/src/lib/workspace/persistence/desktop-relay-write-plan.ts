@@ -47,7 +47,8 @@ export function planAcknowledgedHostPatch(
   const hosts = acknowledged && api.patchEntries ? slicedHostIds(slices) : null
   return {
     relayPlan: relays && planDesktopRelayWrite(api, relays, hosts ?? new Set()),
-    settleAcknowledgement: hosts && acknowledged?.prepareWholeWrite(routing, inputs, patch, hosts)
+    settleAcknowledgement:
+      hosts && acknowledged?.prepareWholeWrite(routing, inputs, patch, hosts, slices)
   }
 }
 

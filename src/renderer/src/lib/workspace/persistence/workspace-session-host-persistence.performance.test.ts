@@ -154,6 +154,44 @@ function countingSessionApi() {
   return { api, sent }
 }
 
+it('a local title save does not revisit SSH partitions that only carried worktree recency', async () => {
+  vi.useFakeTimers()
+  for (const size of [1, 10]) {
+    const store = createTestStore()
+    seedFleet(store, 20)
+    const { api, sent } = countingSessionApi()
+    const remoteRepos = Array.from({ length: size }, (_, index) => ({
+      ...TEST_REPO,
+      id: `remote-${index}`,
+      path: `/remote-${index}`,
+      connectionId: `target-${index}`
+    }))
+    store.setState({
+      repos: [TEST_REPO, ...remoteRepos],
+      lastVisitedAtByWorktreeId: Object.fromEntries(
+        remoteRepos.map((repo) => [`${repo.id}::${repo.path}`, 42])
+      ),
+      workspaceSessionReady: true,
+      hydrationSucceeded: true
+    })
+    const stop = subscribeWorkspaceSessionHostWrites({
+      store,
+      api,
+      acknowledged: new AcknowledgedWorkspaceSessionEntries()
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+      expect(sent.writes).toBe(size + 1)
+      const before = sent.writes
+      store.getState().updateTabTitle('tab-7-b', '✳ Claude Code — Renamed')
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+      expect(sent.writes - before).toBe(1)
+    } finally {
+      stop()
+    }
+  }
+})
+
 /** `size` worktrees with two tabs each, made by the store's createTab so unified tabs, groups and layouts exist. */
 function seedFleet(store: ReturnType<typeof createTestStore>, size: number) {
   const worktrees = Array.from({ length: size }, (_, index) =>
