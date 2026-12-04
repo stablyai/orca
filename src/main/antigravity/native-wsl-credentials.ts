@@ -63,9 +63,15 @@ export function createAntigravityWslCredentialBackend(
 ): AntigravityCredentialBackend {
   const label = `WSL (${distro})`
   async function guest(
-    spec: Pick<WslSpec, 'args' | 'input' | 'maxOutputBytes'> & { script: string }
+    spec: Pick<WslSpec, 'args' | 'input' | 'maxOutputBytes' | 'signal'> & { script: string }
   ) {
+    if (spec.signal?.aborted) {
+      throw spec.signal.reason ?? new Error('Aborted')
+    }
     const state = await deps.runningState(distro)
+    if (spec.signal?.aborted) {
+      throw spec.signal.reason ?? new Error('Aborted')
+    }
     if (state !== 'running') {
       throw new Error(
         state === 'stopped'
@@ -76,10 +82,11 @@ export function createAntigravityWslCredentialBackend(
     return deps.run({ ...spec, distro, loginPath: 'none', timeoutMs: 10_000 })
   }
 
-  async function read() {
+  async function read(signal?: AbortSignal) {
     const result = await guest({
       script: READ_SCRIPT,
-      maxOutputBytes: 128 * 1024
+      maxOutputBytes: 128 * 1024,
+      signal
     })
     const row = result.stdout.trim()
     if (result.code === 0 && !result.timedOut && row === 'missing') {
