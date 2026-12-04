@@ -12,6 +12,11 @@ import { BotOfferAnswerSchema } from './bot-offer-answers'
 import { BotCancelledWaitSchema } from './bot-cancelled-waits'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
+import {
+  BotSharePeopleFields,
+  BotSharesSchema,
+  botItemActivityMarksSchema
+} from './bot-team-shares'
 import { BOT_AGENT_SUCCESSORS, BOT_RETIRED_AGENTS, isBotRetiredAgent } from './bot-retired-agents'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -173,6 +178,7 @@ export const BotSchema = lazyZodSchema(() =>
     launch: BotLaunchSchema.optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
+    shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */
     slack: BotSlackLinkSchema.nullable(),
     /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */
@@ -209,21 +215,10 @@ export const BotSchema = lazyZodSchema(() =>
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
+    ...BotSharePeopleFields,
     /** Activity's read / clear / unread marks on its Needs you items, by item uid, shared by every device
      *  its owner uses. Older hosts drop it. */
-    itemActivityMarks: z
-      .record(
-        z.string().min(1),
-        z
-          .object({
-            seen: z.number().int().positive().optional(),
-            cleared: z.number().int().positive().optional(),
-            unread: z.number().int().positive().optional()
-          })
-          .strict()
-      )
-      .optional()
-      .catch(undefined),
+    itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
     remoteOfferKickoff: z.literal(true).optional().catch(undefined),

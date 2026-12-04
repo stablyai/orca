@@ -18,6 +18,8 @@ import {
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-options-assembly'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { listOfPty } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
 import {
@@ -111,13 +113,21 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     const runtime = ctx.deps.runtime
     const acquire = runtime?.acquireWorktreeTerminalSpawn
     ctx.releaseWorktreeSpawn = acquire
-      ? await acquire.call(runtime, spawnWorktreeTarget(args.worktreeId, args.connectionId), {
-          refuseSleptWorktree: args.refuseSleptWorktree,
-          reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
-          requireAttachOnly: () => {
-            ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
+      ? await acquire.call(
+          runtime,
+          spawnWorktreeTarget(
+            args.worktreeId && physicalWorkspaceOf(args.worktreeId),
+            args.connectionId
+          ),
+          {
+            refuseSleptWorktree: args.refuseSleptWorktree,
+            list: listOfPty(args),
+            reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
+            requireAttachOnly: () => {
+              ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
+            }
           }
-        })
+        )
       : undefined
     const facts = adapter.facts()
     const chooseFresh = await prepareSavedPtyResume(ctx, facts)

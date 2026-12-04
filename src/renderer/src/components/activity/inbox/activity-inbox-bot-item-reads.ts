@@ -1,6 +1,6 @@
 // Bot items in the inbox: which are listed (every Needs you item you haven't cleared), which are read, and the
-// writes behind reading or re-marking them. Per-item marks are this device's; the bot's seen cursor on its host
-// still advances once every listed item of that bot is read, so a paired phone sees them read too.
+// writes behind reading or re-marking them. Per-item marks sync through the bot's host to paired devices; the bot's
+// seen cursor on its host also advances once every listed item of that bot is read.
 import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
@@ -11,6 +11,7 @@ import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/b
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemGroupOf } from '../../../../../shared/bots/bot-item-groups'
 import {
   botItemMarkKeysByBot,
   type BotItemActivityMark
@@ -60,6 +61,21 @@ export function withBotItemsNeedingYou(
     next.delete(key)
   }
   return next
+}
+
+/**
+ * A bot's read list as the inbox takes it: `items`, its Needs you group (what its Home counts: not snoozed, not
+ * stale), which the inbox lists; `open`, every item still in Needs you, whose marks are kept.
+ */
+export function botItemsInNeedsYou(
+  read: readonly BotItem[],
+  staleDays: number | null,
+  now: number
+): { items: BotItem[]; open: BotItem[] } {
+  return {
+    items: read.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you'),
+    open: read.filter((item) => item.status === 'needs_you')
+  }
 }
 
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>

@@ -7,10 +7,11 @@ import type { Translate } from '@/i18n/use-translate'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
 import type {
   UnifiedProjectGroup,
+  UnifiedWorktreeRow,
   UnifiedSessionRow
 } from '../workspace-attribution/resource-usage-merge-types'
 import type { SortOption } from './resource-usage-resource-tree'
-import { ResourceTree } from './resource-usage-resource-tree'
+import { ResourceTree, TeammateSection } from './resource-usage-resource-tree'
 import {
   AppSection,
   CPU_COLUMN_CLS,
@@ -29,6 +30,7 @@ export function renderResourceUsagePopoverBody(
   {
     setPopoverBodyNode,
     unifiedRepos,
+    teammateRows,
     resourceSnapshot,
     sortOption,
     setSortOption,
@@ -51,6 +53,7 @@ export function renderResourceUsagePopoverBody(
   }: {
     setPopoverBodyNode: (node: HTMLDivElement | null) => void
     unifiedRepos: UnifiedProjectGroup[]
+    teammateRows: UnifiedWorktreeRow[] | null
     resourceSnapshot: MemorySnapshot | null
     sortOption: SortOption
     setSortOption: Dispatch<SetStateAction<SortOption>>
@@ -82,7 +85,8 @@ export function renderResourceUsagePopoverBody(
     unifiedRepos.length === 0 &&
     sharedAgentUsage === null &&
     browserProcesses === null &&
-    runtimeHostNotices.length === 0
+    runtimeHostNotices.length === 0 &&
+    !teammateRows
   return (
     <div
       ref={setPopoverBodyNode}
@@ -137,6 +141,16 @@ export function renderResourceUsagePopoverBody(
           <HostNoticeRow key={notice.environmentId} notice={notice} />
         ))}
         {sharedAgentUsage && <SharedAgentProcessesRow usage={sharedAgentUsage} />}
+        {teammateRows && (
+          <TeammateSection
+            teammates={teammateRows}
+            sortOption={sortOption}
+            collapsedWorktrees={collapsedWorktrees}
+            toggleWorktree={toggleWorktree}
+            onKillSession={handleKillSession}
+            onOpenChat={openChat}
+          />
+        )}
         {browserProcesses && <BrowserProcessesRow usage={browserProcesses} />}
 
         {resourceSnapshot && (

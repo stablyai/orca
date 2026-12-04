@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isProjectsHiddenHost } from '../../../../../../shared/project/catalog/hidden-projects'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { buildExecutionHostRegistry } from '../../../../../../shared/execution-host/execution-host-registry'
 import { getSshConnectionHealth } from '../../../../../../shared/execution-host/execution-host-health'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
@@ -53,7 +55,7 @@ export function RepositoryCheckoutsSection({
     (state) => state.setSettingsProjectHostSelection
   )
   const deleteProjectHostSetup = useAppStore((state) => state.deleteProjectHostSetup)
-  const repos = useAppStore((state) => state.repos)
+  const repos = useUserManagedRepos()
   const sshTargetLabels = useAppStore((state) => state.sshTargetLabels)
   const sshConnectionStates = useAppStore((state) => state.sshConnectionStates)
   const settings = useAppStore((state) => state.settings)
@@ -87,11 +89,16 @@ export function RepositoryCheckoutsSection({
     getProjectHostSetupProjectionFromState(state)
   )
   const { projectId } = selectedSetup
+  // A shared agent's host's setups are its owner's, never listed among this user's.
   const projectHostSetups = useMemo(
     () => [
       ...setups,
       ...projectHostSetupProjection.setups.filter(
-        (setup) => setup.projectId === projectId && !setup.repoId.trim() && !isFolderRepo(setup)
+        (setup) =>
+          !isProjectsHiddenHost(setup.hostId) &&
+          setup.projectId === projectId &&
+          !setup.repoId.trim() &&
+          !isFolderRepo(setup)
       )
     ],
     [setups, projectHostSetupProjection, projectId]
