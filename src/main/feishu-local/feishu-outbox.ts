@@ -6,6 +6,7 @@ import type { FeishuGroupRoute } from './feishu-message'
 import type { FeishuTransport } from './feishu-transport'
 import { FeishuReplyTargetGone, FeishuUploadPermissionError } from './feishu-transport'
 import { replyFeishu, finalFeishuMessage } from './feishu-replies'
+import { chunkText, stripAnsi } from './feishu-reply-text'
 import type { FeishuStore } from './feishu-store-ops'
 
 class PostWindowClosed extends Error {}
@@ -42,7 +43,11 @@ export async function drainFeishuOutbox(
         throw new PostWindowClosed()
       }
     }
-    const reply = async (message: Parameters<typeof replyFeishu>[4], part: 'file' | 'final') => {
+    const reply = async (
+      message: Parameters<typeof replyFeishu>[4],
+      part: 'file' | 'final',
+      partIndex = 0
+    ) => {
       requireSendWindow()
       if (start === null) {
         start = await inbox.postWindowStart(b.account, mid, Date.now())
@@ -51,7 +56,7 @@ export async function drainFeishuOutbox(
         }
       }
       requireSendWindow()
-      await replyFeishu(api, b.account, mid, chat, message, part, group)
+      await replyFeishu(api, b.account, mid, chat, message, part, group, partIndex)
     }
     const artifact =
       !group && (fill.outcome === 'answered' || fill.outcome === 'no_answer')
@@ -80,7 +85,14 @@ export async function drainFeishuOutbox(
       }
     }
     const text = fill.prose || outcomeSentence(fill.outcome, 'Orca', fill.toolsRan)
-    await reply(group ? { type: 'text', content: { text } } : finalFeishuMessage(text), 'final')
+    const chunks = chunkText(stripAnsi(text))
+    for (const [index, chunk] of chunks.entries()) {
+      await reply(
+        group ? { type: 'text', content: { text: chunk } } : finalFeishuMessage(chunk),
+        'final',
+        index
+      )
+    }
   }
   const settle = async (mid: string, fill: Reply, chat: string, group?: FeishuGroupRoute) => {
     const state = await inbox.replyState(b.account, mid)
