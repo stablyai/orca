@@ -38,6 +38,7 @@ it('leaves a pick unclaimed while its chat owes work, then switches once the wor
   const picked = await current.send('On Codex', undefined, { targetSelection: { agent: 'codex' } })
     .result
   expect(picked).toMatchObject({ ok: true, value: { queued: {} } })
+  // ast-grep-ignore: test-no-real-time-wait -- proving no claim happens needs a window for one to.
   await new Promise((resolve) => setTimeout(resolve, 300))
   // No switch staged that the open work would have to wait behind.
   expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
