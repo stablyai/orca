@@ -413,7 +413,7 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
       // an owner reply shifting ownership MUST report subscriptionChanged=true with updatedWatches.
       store.ownerComment(i3.uid, 'single-bot reply', OWNER)
       expect(store.prWatchSync({ itemUid: i3.uid }, NOW + 60).subscriptionChanged).toBe(false)
-      const botB = { kind: 'bot', botId: 'bot-b' } as const
+      const botB = { kind: 'bot', botId: 'bot-b', chatId: 'chat-b' } as const
       const iB = store.add(
         {
           ownerBotId: botB.botId,

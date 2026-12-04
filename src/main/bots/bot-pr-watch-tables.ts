@@ -131,7 +131,7 @@ export class BotPrWatchTables {
     }
     return this.tx(() => {
       const cur = this.get(botId, key)
-      return !cur || entries.every(([k, v]) => cur[k as keyof BotPrWatchRecord] === v)
+      return !cur || entries.every(([k, v]) => Reflect.get(cur, k) === v)
         ? cur
         : this.save({ ...cur, ...Object.fromEntries(entries) })
     })

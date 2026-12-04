@@ -1,5 +1,4 @@
 // Pure admission policy for persistent bot PR watches (caps, Draft fail-closed, ordering, takeover).
-import type { PRComment } from '../../shared/github/comments/comment-types'
 import { createBotAuthorOverrideSet } from '../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { isBotPRComment } from '../../shared/source-control/review-comments/pr-comment-audience'
 import {
@@ -112,7 +111,7 @@ export function preDraftRejection(i: {
     isComment(e.event) &&
     e.actor?.trim() &&
     isBotPRComment(
-      { author: e.actor.trim() } as PRComment,
+      { id: 0, author: e.actor.trim(), authorAvatarUrl: '', body: '', createdAt: '', url: '' },
       createBotAuthorOverrideSet(settings.prBotAuthorOverrides)
     )
   ) {
