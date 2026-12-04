@@ -54,7 +54,9 @@ describe('launchAutomationChatAgent', () => {
       (caught: unknown) => caught
     )
     expect(error).toBeInstanceOf(AutomationDispatchRefusedError)
-    expect((error as AutomationDispatchRefusedError).failure.errorCode).toBe('workspaceUnavailable')
+    if (error instanceof AutomationDispatchRefusedError) {
+      expect(error.failure.errorCode).toBe('workspaceUnavailable')
+    }
     expect(launchAgentOnHost).not.toHaveBeenCalled()
   })
 })

@@ -51,10 +51,10 @@ export function AutomationsPageEditorDialog({
     !draft.bot &&
     draft.workspaceMode === 'existing' &&
     Boolean(draft.workspaceId) &&
-    !destinationForm.recordedTargetSelected &&
     (parsedWorkspace?.type === 'folder'
       ? !folderWorkspaces.some((workspace) => workspace.id === parsedWorkspace.folderWorkspaceId)
       : Boolean(draft.projectId) &&
+        destinationForm.dialogRepos.some((repo) => repo.id === draft.projectId) &&
         Object.hasOwn(worktreesByRepo, draft.projectId) &&
         !destinationForm.dialogWorktrees.some((worktree) => worktree.id === draft.workspaceId))
   return (

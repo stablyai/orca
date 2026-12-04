@@ -232,11 +232,7 @@ export function WorkspaceCombobox({
           role="combobox"
           aria-expanded={open}
           aria-invalid={invalid || undefined}
-          className={cn(
-            'h-9 w-full justify-between px-3 text-sm font-normal',
-            triggerClassName,
-            invalid && 'border-status-warning-border'
-          )}
+          className={cn('h-9 w-full justify-between px-3 text-sm font-normal', triggerClassName)}
         >
           <span
             className={cn(
