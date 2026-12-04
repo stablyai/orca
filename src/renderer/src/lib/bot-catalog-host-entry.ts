@@ -143,7 +143,9 @@ export function botHostEntryFacts(entry: BotHostEntry): unknown[] {
     entry.needsYou,
     entry.connectorNeedsSignIn,
     entry.connectorStatus,
-    entry.itemsWatermark
+    entry.itemsWatermark,
+    // A new runtime behind the same host is a new watermark answer: a Mark all read captured before it is stale.
+    entry.itemsWatermarkRuntimeId
   ]
 }
 

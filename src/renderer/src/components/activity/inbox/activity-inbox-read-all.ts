@@ -52,13 +52,15 @@ export function captureBotItemReadAllCapability(
   }
 }
 
-/** Whether the host is still as captured: live, the same connection, and still saying `itemsWatermark`. */
+/** Whether the host is still as captured: live, the same connection, still saying `itemsWatermark`, from the same
+ *  runtime. */
 export function isBotItemReadAllCapabilityCurrent(cap: BotItemReadAllCapability): boolean {
   return (
     readBotHostState(cap.hostId) === 'live' &&
     readBotHostEpoch(cap.hostId) === cap.entryEpoch &&
     botHostGeneration(cap.hostId) === cap.linkGeneration &&
-    readBotHostItemsWatermark(cap.hostId)
+    readBotHostItemsWatermark(cap.hostId) &&
+    readBotHostItemsWatermarkRuntimeId(cap.hostId) === cap.runtimeId
   )
 }
 

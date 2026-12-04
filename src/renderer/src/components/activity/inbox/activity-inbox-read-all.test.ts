@@ -3,7 +3,8 @@ import { toast } from 'sonner'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import { useAppStore } from '@/store'
 import type * as BotHosts from '@/lib/bot-hosts'
-import { publishBots, readBotHostEpoch } from '@/lib/bot-catalog-snapshot'
+import { publishBots, readBotHostEpoch, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { advanceBotHostGeneration } from '@/lib/bot-host-link-read'
 import { startBotItemMarkHostSync } from '@/lib/bot-item-mark-host-sync'
 import { applyBotItemMarkEdits } from '@/lib/bot-item-marks-for-bot'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -48,16 +49,20 @@ const bot = { id: 'all-1', hostId: 'local', itemsSeen: 3, itemActivityMarks: {} 
 const bot2 = { id: 'all-2', hostId: 'local', itemsSeen: 3, itemActivityMarks: {} } as Bot
 const KEY = 'local\u0000all-1'
 
-function listFromHost(watermark: boolean): void {
+function listFromHost(watermark: boolean, runtimeId?: string): void {
   publishBots([bot, bot2], {
     threadReplies: false,
     webhooks: undefined,
     itemsWatermark: {
       value: watermark,
       epoch: readBotHostEpoch('local') ?? 0,
-      runtimeId: undefined
+      runtimeId
     }
   })
+}
+
+function hostGoes(state: 'live' | 'offline'): void {
+  setBotHostListing({ hosts: [{ hostId: 'local', state }], updateNeeded: [] })
 }
 
 let stop: () => void = () => {}
@@ -233,5 +238,40 @@ it('ignores an answer that lands after the host went offline and back', async ()
   answers[0].resolve({ seenEventId: 'e9', marks: { a: { seen: 9 } } })
   await vi.advanceTimersByTimeAsync(0)
   expect(useAppStore.getState().botItemActivityMarks).toEqual({})
+  expect(isBotItemReadByReadAll(KEY, 'a', 9)).toBe(false)
+})
+
+it.each([
+  [
+    'went offline and back',
+    () => {
+      hostGoes('offline')
+      hostGoes('live')
+      listFromHost(true)
+    }
+  ],
+  ['reconnected', () => advanceBotHostGeneration('local')],
+  ['restarted as a new runtime', () => listFromHost(true, 'runtime-2')]
+])('adopts nothing from an answer that lands after the host %s', async (_label, change) => {
+  readAllBotItems(bot, 9, { recompute: () => null, fallback: vi.fn(), retry })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(wire).toHaveLength(1)
+  change()
+  await vi.advanceTimersByTimeAsync(0)
+  answers[0].resolve({ seenEventId: 'e9', marks: { a: { seen: 9 } } })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(useAppStore.getState().botItemActivityMarks).toEqual({})
+  expect(refreshes).toHaveBeenCalledWith('local')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(wire).toHaveLength(1)
+  expect(isBotItemReadByReadAll(KEY, 'a', 9)).toBe(false)
+})
+
+it('a list from a new runtime behind the host ends the call at once, before any answer', async () => {
+  readAllBotItems(bot, 9, { recompute: () => null, fallback: vi.fn(), retry })
+  await vi.advanceTimersByTimeAsync(100)
+  listFromHost(true, 'runtime-2')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(refreshes).toHaveBeenCalledWith('local')
   expect(isBotItemReadByReadAll(KEY, 'a', 9)).toBe(false)
 })
