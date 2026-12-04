@@ -20,6 +20,9 @@ type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTar
 // monaco.editor.CursorChangeReason.Explicit: arrow keys, clicks, go-to; typing is NotSet.
 const CURSOR_CHANGE_EXPLICIT = 3
 
+// The gap is text, not a CSS margin: Monaco would draw an end-of-line caret after a margin.
+const INLINE_BLAME_GAP = '\u00a0'.repeat(5)
+
 function commitIndexForHeadLine(ranges: number[], headLine: number): number {
   const line = headLine + 1
   let low = 0
@@ -155,7 +158,7 @@ export function useMonacoGitBlame(params: {
             options: {
               showIfCollapsed: true,
               after: {
-                content: formatLineBlameSummary(line),
+                content: INLINE_BLAME_GAP + formatLineBlameSummary(line),
                 inlineClassName: 'orca-git-blame-inline'
               },
               ...(line.kind === 'commit' ? { hoverMessage: blameHoverMarkdown(line.commit) } : {})
