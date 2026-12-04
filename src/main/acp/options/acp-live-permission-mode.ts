@@ -3,7 +3,10 @@ import {
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { assertAutoPermissionOffered } from '../launch/acp-launch-permission-modes'
+import {
+  assertAutoPermissionOffered,
+  reconcileAcpHandshakePermissionChild
+} from '../launch/acp-launch-permission-modes'
 import {
   ACP_OPTION_WRITE_TIMEOUT_MS,
   type AcpStructuredSessionAdapterDeps
@@ -130,9 +133,20 @@ export async function applyAcpHandshakePermissionMode(input: {
   agentName: string
   reopen: boolean
   wanted: AgentChatPermissionChoice | undefined
+  launchVersion?: string
+  agentVersion?: string
   assertStarting: () => void
 }): Promise<AgentChatPermissionMode | undefined> {
   const { child, connection, options, agentName, reopen, assertStarting } = input
+  reconcileAcpHandshakePermissionChild({
+    child,
+    options,
+    launchVersion: input.launchVersion,
+    agentVersion: input.agentVersion,
+    wanted: input.wanted,
+    kept: Boolean(connection.kept),
+    agentName
+  })
   const mode = child.spec.permissionModeConfig
   // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
   if (!mode || input.wanted === 'own' || connection.kept) {
@@ -218,7 +232,7 @@ export function acpModeTakesLive(
   }
   return session.spec.permissionModeConfig
     ? session.permissionModes?.[mode] !== undefined
-    : !session.launchArgsGrantFullAccess
+    : !session.launchArgsGrantFullAccess && mode !== 'auto'
 }
 
 /** Settles once every mode write queued for this chat, including writes appended while waiting, has settled. */

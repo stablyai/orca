@@ -95,11 +95,16 @@ export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLi
   return useAccountOwnerUsage(owner, local, visibleHostLabel)
 }
 
+export type AccountOwnerUsageOptions = {
+  includeAntigravity?: boolean
+}
+
 /** One owner's usage: this device's store, a host's accounts stream, or a WSL host's distro read; null shows unavailable. */
 export function useAccountOwnerUsage(
   owner: AccountOwner | null,
   local: RateLimitState,
-  hostLabel: string | null = null
+  hostLabel: string | null = null,
+  options?: AccountOwnerUsageOptions
 ): OwnerUsageRateLimits {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -155,7 +160,7 @@ export function useAccountOwnerUsage(
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
     [ownerId, ownerName, hostLabel, unavailable, wslDistro, languageRevision, t]
   )
-  const wsl = useWslOwnerUsage(wslDistro, local, remoteOwner?.label ?? '')
+  const wsl = useWslOwnerUsage(wslDistro, local, remoteOwner?.label ?? '', options)
 
   const ownerState = useMemo<OwnerUsageState>(() => {
     if (!remoteOwner) {

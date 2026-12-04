@@ -2,6 +2,7 @@ import {
   ANTIGRAVITY_INDEX_MAX_BYTES,
   antigravityCachePath,
   antigravityMetadataWorkspaces,
+  antigravitySummariesDbPath,
   readBoundedAntigravityIndex
 } from './session-scanner-antigravity-metadata'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -80,8 +81,19 @@ export type AntigravityWorkspaceResolver = {
   enrich(session: AiVaultSession, historyPath: string): Promise<AiVaultSession>
 }
 
+export type AntigravitySummaryWorkspaceLookup = (
+  dbPath: string,
+  sessionId: string,
+  alreadyResolved: {
+    byId: ReadonlyMap<string, string | null>
+    workspaceUriPathById: ReadonlyMap<string, string | null>
+  },
+  historyPath: string
+) => Promise<string | null>
+
 export function createAntigravityWorkspaceResolver(
-  readHistory: (historyPath: string) => Promise<string | null>
+  readHistory: (historyPath: string) => Promise<string | null>,
+  lookupSummaryWorkspace?: AntigravitySummaryWorkspaceLookup
 ): AntigravityWorkspaceResolver {
   const indexes = new Map<string, Promise<AntigravityWorkspaceIndex>>()
 
@@ -133,8 +145,30 @@ export function createAntigravityWorkspaceResolver(
         index = pending
         indexes.set(historyPath, pending)
       }
-      const workspace = findAntigravityWorkspace(session, await index)
-      return workspace ? { ...session, cwd: workspace } : session
+      const resolvedIndex = await index
+      const workspace = findAntigravityWorkspace(session, resolvedIndex)
+      if (
+        workspace !== null ||
+        resolvedIndex.byId.has(session.sessionId) ||
+        resolvedIndex.workspaceUriPathById.has(session.sessionId) ||
+        !lookupSummaryWorkspace
+      ) {
+        return workspace ? { ...session, cwd: workspace } : session
+      }
+      try {
+        const summaryWorkspace = await lookupSummaryWorkspace(
+          antigravitySummariesDbPath(historyPath),
+          session.sessionId,
+          resolvedIndex,
+          historyPath
+        )
+        return summaryWorkspace ? { ...session, cwd: summaryWorkspace } : session
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw error
+        }
+        return session
+      }
     }
   }
 }

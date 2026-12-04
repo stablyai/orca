@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { isClientHostedBrowserSourcePage } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
 import { useAppStore } from '../../../store/index'
 import { closeBrowserTabWithReply } from './browser-tab-close-with-reply'
+import { closeAndReply } from './browser-tab-layout-replies'
 import {
   findBrowserTabWorktreeId,
   isBrowserWorkspaceOwnedByPairedServer,
@@ -84,12 +85,12 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
           closeWithReply(owningWorktreeId, workspaceId, pages.length > 1 ? tabToClose : undefined)
           return
         }
-        if (pages.length <= 1) {
-          store.closeBrowserTab(workspaceId)
-        } else {
-          store.closeBrowserPage(tabToClose)
-        }
-        window.api.ui.replyTabClose({ requestId: data.requestId })
+        closeAndReply(
+          useAppStore.getState(),
+          data.requestId,
+          workspaceId,
+          pages.length > 1 ? tabToClose : undefined
+        )
         return
       }
     }
@@ -109,8 +110,7 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
       replyBrowserTabNotFound(explicitTargetId)
       return
     }
-    store.closeBrowserTab(tabToClose)
-    window.api.ui.replyTabClose({ requestId: data.requestId })
+    closeAndReply(useAppStore.getState(), data.requestId, tabToClose)
   } catch (err) {
     window.api.ui.replyTabClose({
       requestId: data.requestId,

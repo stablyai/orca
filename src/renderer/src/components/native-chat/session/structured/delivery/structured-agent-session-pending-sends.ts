@@ -27,6 +27,10 @@ export type StructuredAgentSessionPendingSend = {
   sentWhileStopping?: true
   /** Each image's SSH connection, in body order, so a returned image still opens remotely. */
   imageConnectionIds?: readonly (string | null)[]
+  /** Read when the message comes back to the chat's composer: the reply custody its send took the
+   *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
+   *  the chat's reply since; otherwise the words keep their quote. */
+  replyCustody?: () => number | null
 }
 
 type SessionSends = {

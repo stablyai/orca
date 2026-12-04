@@ -73,6 +73,16 @@ function readOnShow(bot: BotRef): Promise<BotSlackView> {
 // The account each bot's shown answer was read as.
 const readAs = new Map<string, string | null>()
 
+/** Reuse a ready snapshot for display only if it was read as the current account. */
+export function readCachedBotSlack(bot: BotRef): BotSlackView {
+  const key = botRefKey(bot)
+  return readAs.get(key) === hostConnectorAccount(bot.hostId) ? readBotSlack(bot) : LOADING
+}
+
+export function readBotSlackOnDemand(bot: BotRef): Promise<BotSlackView> {
+  return readOnShow(bot)
+}
+
 async function askBotSlack(
   bot: BotRef,
   account: string | null,

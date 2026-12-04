@@ -132,7 +132,7 @@ export function isOwnerNotSetUpPlaceholder(provider: ProviderRateLimits): boolea
   return provider.usageMetadata?.ownerNotSetUp !== undefined
 }
 
-function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boolean {
+export function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boolean {
   const provider = local[key]
   return (
     (provider != null && (isProviderConfigured(provider) || hasUsageData(provider))) ||

@@ -104,6 +104,21 @@ export function useBotItems(
   return { read, ...useBotHostReadState(itemsRead, bot) }
 }
 
+/**
+ * Whether `read` is the bot's list as of now, without subscribing: it is the one held, a read landed since its
+ * surfaces opened, the latest read didn't fail, and none is due, running or deferred. A surface's report of it can
+ * lag a frame behind the store; this can't.
+ */
+export function isBotItemsReadCurrent(bot: BotRef, read: BotItemsRead): boolean {
+  const key = botRefKey(bot)
+  return (
+    itemsRead.snapshot(key) === read &&
+    itemsRead.landed(key) &&
+    !itemsRead.pending(key) &&
+    !itemsRead.refreshFailed(key)
+  )
+}
+
 /** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
 export function botItemsLastRead(bot: BotRef): readonly BotItem[] | null {
   return itemsRead.snapshot(botRefKey(bot))?.items ?? null
