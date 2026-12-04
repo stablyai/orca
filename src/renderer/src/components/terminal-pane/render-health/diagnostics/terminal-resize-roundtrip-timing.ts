@@ -1,0 +1,216 @@
+import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import {
+  type PtyResizeAckPayload,
+  TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS,
+  type TerminalResizeRoundTripTrigger,
+  roundDiagnosticDurationMs
+} from '../../../../../../shared/terminal/pty/diagnostics/pty-resize-roundtrip-diagnostics'
+import { recordTerminalFreezeBreadcrumb } from './terminal-freeze-breadcrumbs'
+
+const ARM_WINDOW_MS = 5_000
+const PENDING_ACK_TTL_MS = 10_000
+// Covers a hidden-to-visible redraw nudge + restore pair (or fit + reassertion) per terminal.
+const MAX_TRACES_PER_TRANSITION = 2
+const MAX_TRACKED_TERMINALS = 32
+const MAX_PENDING_ACKS = 32
+
+type ArmedResizeWindow = {
+  trigger: TerminalResizeRoundTripTrigger
+  remaining: number
+  expiresAt: number
+}
+
+type PendingResizeAck = {
+  ptyId: string
+  sentAt: number
+  expiresAt: number
+}
+
+const armedByPty = new Map<string, ArmedResizeWindow>()
+const pendingAcks = new Map<number, PendingResizeAck>()
+let nextTraceId = 1
+
+function pruneExpiredArmed(now: number): void {
+  for (const [ptyId, entry] of armedByPty) {
+    if (entry.expiresAt <= now || entry.remaining <= 0) {
+      armedByPty.delete(ptyId)
+    }
+  }
+}
+
+function pruneExpiredPendingAcks(now: number): void {
+  for (const [traceId, entry] of pendingAcks) {
+    if (entry.expiresAt <= now) {
+      pendingAcks.delete(traceId)
+    }
+  }
+}
+
+export function armTerminalResizeRoundTripForPty(
+  ptyId: string | null | undefined,
+  trigger: TerminalResizeRoundTripTrigger,
+  now = performance.now()
+): void {
+  if (!ptyId) {
+    return
+  }
+  if (armedByPty.size > 0) {
+    pruneExpiredArmed(now)
+  }
+  // Delete before re-inserting so insertion order reflects recency for bounded eviction.
+  armedByPty.delete(ptyId)
+  while (armedByPty.size >= MAX_TRACKED_TERMINALS) {
+    const oldestKey = armedByPty.keys().next().value
+    if (oldestKey === undefined) {
+      break
+    }
+    armedByPty.delete(oldestKey)
+  }
+  armedByPty.set(ptyId, {
+    trigger,
+    remaining: MAX_TRACES_PER_TRANSITION,
+    expiresAt: now + ARM_WINDOW_MS
+  })
+}
+
+export function armTerminalResizeRoundTripForTransports(
+  transports: ReadonlyMap<number, { getPtyId: () => string | null }> | null | undefined,
+  trigger: TerminalResizeRoundTripTrigger,
+  now = performance.now()
+): void {
+  if (!transports || transports.size === 0) {
+    return
+  }
+  for (const transport of transports.values()) {
+    armTerminalResizeRoundTripForPty(transport.getPtyId(), trigger, now)
+  }
+}
+
+export function beginTerminalResizeRoundTrip(
+  ptyId: string,
+  cols: number,
+  rows: number,
+  now?: number
+): number | undefined {
+  // Steady-state fast path: zero map lookups, clock reads, or allocations when unarmed.
+  if (armedByPty.size === 0) {
+    return undefined
+  }
+  const armed = armedByPty.get(ptyId)
+  if (!armed) {
+    return undefined
+  }
+  const timestamp = now ?? performance.now()
+  if (armed.expiresAt <= timestamp || armed.remaining <= 0) {
+    armedByPty.delete(ptyId)
+    return undefined
+  }
+  armed.remaining -= 1
+  if (armed.remaining <= 0) {
+    armedByPty.delete(ptyId)
+  }
+  const traceId = nextTraceId++
+  if (pendingAcks.size > 0) {
+    pruneExpiredPendingAcks(timestamp)
+  }
+  while (pendingAcks.size >= MAX_PENDING_ACKS) {
+    const oldestTraceId = pendingAcks.keys().next().value
+    if (oldestTraceId === undefined) {
+      break
+    }
+    pendingAcks.delete(oldestTraceId)
+  }
+  pendingAcks.set(traceId, {
+    ptyId,
+    sentAt: timestamp,
+    expiresAt: timestamp + PENDING_ACK_TTL_MS
+  })
+  recordTerminalFreezeBreadcrumb(TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.sent, {
+    id: redactPtyIdForDiagnostics(ptyId),
+    traceId,
+    cols,
+    rows,
+    trigger: armed.trigger
+  })
+  return traceId
+}
+
+export function recordTerminalResizeRoundTripAckReceived(
+  payload: PtyResizeAckPayload,
+  now = performance.now()
+): void {
+  if (typeof payload.traceId !== 'number' || !Number.isSafeInteger(payload.traceId)) {
+    return
+  }
+  const pending = pendingAcks.get(payload.traceId)
+  pendingAcks.delete(payload.traceId)
+  if (pendingAcks.size > 0) {
+    pruneExpiredPendingAcks(now)
+  }
+  const roundTripMs = pending ? roundDiagnosticDurationMs(now - pending.sentAt) : null
+  recordTerminalFreezeBreadcrumb(TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.ackReceived, {
+    id: redactPtyIdForDiagnostics(payload.id),
+    traceId: payload.traceId,
+    applied: payload.applied,
+    roundTripMs,
+    ...(payload.via ? { via: payload.via } : {}),
+    ...(typeof payload.applyMs === 'number'
+      ? { applyMs: roundDiagnosticDurationMs(payload.applyMs) }
+      : {}),
+    ...(typeof payload.daemonApplyMs === 'number'
+      ? { daemonApplyMs: roundDiagnosticDurationMs(payload.daemonApplyMs) }
+      : {}),
+    ...(typeof payload.mainDurationMs === 'number'
+      ? { mainDurationMs: roundDiagnosticDurationMs(payload.mainDurationMs) }
+      : {}),
+    ...(payload.reason ? { reason: payload.reason } : {})
+  })
+}
+
+export function dispatchIpcPtyResize(
+  ptyId: string,
+  cols: number,
+  rows: number,
+  claim?: boolean
+): void {
+  const traceId =
+    typeof window.api.pty.onResizeAck === 'function'
+      ? beginTerminalResizeRoundTrip(ptyId, cols, rows)
+      : undefined
+  if (traceId === undefined) {
+    window.api.pty.resize(ptyId, cols, rows)
+  } else {
+    window.api.pty.resize(ptyId, cols, rows, traceId)
+  }
+  if (claim) {
+    window.api.pty.claimViewport(ptyId, cols, rows)
+  }
+}
+
+export function clearTerminalResizeRoundTripForPty(ptyId: string | null | undefined): void {
+  if (!ptyId) {
+    return
+  }
+  armedByPty.delete(ptyId)
+  for (const [traceId, entry] of pendingAcks) {
+    if (entry.ptyId === ptyId) {
+      pendingAcks.delete(traceId)
+    }
+  }
+}
+
+export function getTerminalResizeRoundTripStateCountsForTests(): {
+  armedCount: number
+  pendingAckCount: number
+} {
+  return {
+    armedCount: armedByPty.size,
+    pendingAckCount: pendingAcks.size
+  }
+}
+
+export function resetTerminalResizeRoundTripTimingForTests(): void {
+  armedByPty.clear()
+  pendingAcks.clear()
+  nextTraceId = 1
+}

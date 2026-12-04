@@ -13,6 +13,7 @@ import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remot
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { wakeHibernatedPaneIfArmed } from './lifecycle/hibernated-pane-wake'
 import { syncRemoteOutputCadence } from './output/remote-output-cadence'
+import { armTerminalResizeRoundTripForPty } from '../render-health/diagnostics/terminal-resize-roundtrip-timing'
 
 export type PanePtyBinding = IDisposable & {
   getOwnerContext: () => ReturnType<typeof resolveTerminalPaneOwnerContext>
@@ -99,6 +100,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
     },
     // Why: visible-resume size readback repairs dropped hidden resizes without refitting against xterm's transient hidden DOM fallback.
     noteVisibilityResume() {
+      armTerminalResizeRoundTripForPty(session.transport.getPtyId(), 'pane-visible')
       session.foregroundGridDriftProbeSettled = false
       session.armVisibleRemoteViewportClaim()
       session.claimPendingVisibleRemoteViewport()

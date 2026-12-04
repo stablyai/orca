@@ -7,6 +7,7 @@ import type { SpawnIntent } from '../../../shared/terminal/pty/admission/spawn-a
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentWorkspaceTrustSpawnRequest } from '../../../shared/agent-launch/permissions/agent-workspace-trust-spawn-request'
 import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
+import type { TerminalResizeRoundTripVia } from '../../../shared/terminal/pty/diagnostics/pty-resize-roundtrip-diagnostics'
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
@@ -155,6 +156,8 @@ export type IPtyProvider = {
   /** Durable claims require real write settlement; fire-and-forget providers must report inability to settle. */
   writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   resize(id: string, cols: number, rows: number): void
+  /** Diagnostic-only resize that waits for daemon/PTY application on hidden-to-visible transitions. */
+  resizeWithAck?: (id: string, cols: number, rows: number) => Promise<PtyResizeAckResult>
   /** Best-effort kernel backpressure; unsupported/legacy providers omit or no-op, leaving output caps to bound memory. */
   pauseProducer?: (id: string) => void
   resumeProducer?: (id: string) => void
@@ -251,4 +254,23 @@ export type IPtyProvider = {
       runtimeFed?: true
     }) => void
   ): () => void
+}
+
+export type PtyResizeAckResult = {
+  via: TerminalResizeRoundTripVia
+  daemonReceivedAtMs?: number
+  daemonApplyMs?: number
+}
+
+export async function resizePtyProviderWithAck(
+  provider: IPtyProvider,
+  id: string,
+  cols: number,
+  rows: number
+): Promise<PtyResizeAckResult> {
+  if (provider.resizeWithAck) {
+    return await provider.resizeWithAck(id, cols, rows)
+  }
+  provider.resize(id, cols, rows)
+  return { via: 'local' }
 }

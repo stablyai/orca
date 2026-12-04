@@ -65,3 +65,7 @@ type AtlasFontProbeMismatch = { desired?: string; actual?: string }
 export function getTerminalFreezeBreadcrumbs(): PtyDeliveryBreadcrumb[] {
   return rendererDeliveryBreadcrumbs.snapshot()
 }
+
+export function resetTerminalFreezeBreadcrumbsForTests(): void {
+  rendererDeliveryBreadcrumbs.reset()
+}

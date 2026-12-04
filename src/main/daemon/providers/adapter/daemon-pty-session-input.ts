@@ -4,6 +4,10 @@ import {
   writeRefused,
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import {
+  TERMINAL_RESIZE_ROUNDTRIP_ACK_TIMEOUT_MS,
+  type TerminalResizeRoundTripVia
+} from '../../../../shared/terminal/pty/diagnostics/pty-resize-roundtrip-diagnostics'
 
 export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
   getPtyAvailability(id: string): boolean | null {
@@ -81,6 +85,29 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
   resize(id: string, cols: number, rows: number): void {
     this.markSessionDirty(id)
     this.client.notify('resize', { sessionId: id, cols, rows })
+  }
+
+  async resizeWithAck(
+    id: string,
+    cols: number,
+    rows: number
+  ): Promise<{
+    via: TerminalResizeRoundTripVia
+    daemonReceivedAtMs?: number
+    daemonApplyMs?: number
+  }> {
+    this.markSessionDirty(id)
+    const reply = await this.client.request<{
+      daemonReceivedAtMs?: number
+      daemonApplyMs?: number
+    }>('resize', { sessionId: id, cols, rows }, TERMINAL_RESIZE_ROUNDTRIP_ACK_TIMEOUT_MS)
+    return {
+      via: 'daemon',
+      ...(typeof reply?.daemonReceivedAtMs === 'number'
+        ? { daemonReceivedAtMs: reply.daemonReceivedAtMs }
+        : {}),
+      ...(typeof reply?.daemonApplyMs === 'number' ? { daemonApplyMs: reply.daemonApplyMs } : {})
+    }
   }
 
   pauseProducer(id: string): void {

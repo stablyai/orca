@@ -18,6 +18,7 @@ import {
   type TerminalHiddenReason
 } from './terminal-visibility-resume'
 import { useTerminalWindowWakeRecovery } from './use-terminal-window-wake-recovery'
+import { armTerminalResizeRoundTripForTransports } from '../../render-health/diagnostics/terminal-resize-roundtrip-timing'
 import {
   forgetHiddenWorktreeSurface,
   noteWorktreeSurfaceVisibility
@@ -102,7 +103,8 @@ export function useTerminalPaneGlobalEffects({
     managerRef,
     isActiveRef,
     isVisibleRef,
-    panePtyBindingsRef
+    panePtyBindingsRef,
+    paneTransportsRef
   })
 
   useRendererPtyVisibilityClaims({ terminalManager, paneTransportsRef, rendererVisible })
@@ -131,6 +133,9 @@ export function useTerminalPaneGlobalEffects({
     isActiveRef.current = isActive
     isVisibleRef.current = rendererVisible
     if (rendererVisible) {
+      if (!wasVisible) {
+        armTerminalResizeRoundTripForTransports(paneTransportsRef.current, 'pane-visible')
+      }
       const shouldUseLightTabResume =
         isWorktreeActive &&
         hasCompletedVisibleResumeRef.current &&
@@ -207,6 +212,7 @@ export function useTerminalPaneGlobalEffects({
     isActiveRef,
     isVisibleRef,
     managerRef,
+    paneTransportsRef,
     terminalManager,
     withSuppressedScrollTracking
   ])

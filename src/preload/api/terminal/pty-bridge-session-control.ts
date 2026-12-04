@@ -32,6 +32,7 @@ import type {
 } from '../../../shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { PtyMainDeliveryDiagnostics } from '../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import type { PtyResizeAckPayload } from '../../../shared/terminal/pty/diagnostics/pty-resize-roundtrip-diagnostics'
 import type {
   AgentKind,
   LaunchSource,
@@ -135,8 +136,17 @@ export const ptySessionControlApi = {
     ipcRenderer.on('pty:writeUnavailable', handler)
     return () => ipcRenderer.removeListener('pty:writeUnavailable', handler)
   },
-  resize: (id: string, cols: number, rows: number): void => {
-    ipcRenderer.send('pty:resize', { id, cols, rows })
+  resize: (id: string, cols: number, rows: number, traceId?: number): void => {
+    ipcRenderer.send(
+      'pty:resize',
+      traceId === undefined ? { id, cols, rows } : { id, cols, rows, traceId }
+    )
+  },
+  onResizeAck: (callback: (payload: PtyResizeAckPayload) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: PtyResizeAckPayload): void =>
+      callback(payload)
+    ipcRenderer.on('pty:resizeAck', handler)
+    return () => ipcRenderer.removeListener('pty:resizeAck', handler)
   },
   claimViewport: (id: string, cols: number, rows: number): void => {
     ipcRenderer.send('pty:claimViewport', { id, cols, rows })

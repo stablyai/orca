@@ -10,6 +10,7 @@ import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { createPtyPreconnectInputBuffer } from '../input/pty-preconnect-input-buffer'
 import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-types'
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
+import * as resizeRoundTrip from '../../render-health/diagnostics/terminal-resize-roundtrip-timing'
 
 export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTransport {
   const {
@@ -53,6 +54,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     }
   })
   const advancePtyLifecycle = (): number => {
+    resizeRoundTrip.clearTerminalResizeRoundTripForPty(ptyId)
     lifecycleGeneration += 1
     lastExitGeneration = null
     inputWriteQueue.clear()
@@ -289,10 +291,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       if (!connected || !ptyId) {
         return false
       }
-      window.api.pty.resize(ptyId, cols, rows)
-      if (meta?.claim) {
-        window.api.pty.claimViewport(ptyId, cols, rows)
-      }
+      resizeRoundTrip.dispatchIpcPtyResize(ptyId, cols, rows, meta?.claim)
       return true
     },
 

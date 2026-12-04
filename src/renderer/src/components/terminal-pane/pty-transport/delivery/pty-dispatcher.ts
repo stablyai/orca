@@ -22,7 +22,7 @@ import {
   startTerminalDeliveryWatchdog
 } from './terminal-delivery-watchdog'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
-import { installTerminalFreezeReport } from '../../render-health/diagnostics/terminal-freeze-report'
+import * as freezeReport from '../../render-health/diagnostics/terminal-freeze-report'
 import {
   bufferPtyShutdownData,
   bufferPtyShutdownReplayData,
@@ -77,7 +77,7 @@ export function ensurePtyDispatcher(): void {
   }
   ptyDispatcherAttached = true
   exposeE2eTerminalPtyAckGate()
-  installTerminalFreezeReport()
+  freezeReport.installTerminalFreezeReport()
   attachPtyPushListeners()
   startTerminalDeliveryWatchdog({
     reattachPushListeners: reattachPtyDispatcherPushListeners,
@@ -162,12 +162,6 @@ function handleDispatchedPtyData(
 }
 
 function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
-  const unsubscribeWriteUnavailable = window.api.pty.onWriteUnavailable?.((payload) => {
-    ptyWriteUnavailableHandlers.get(payload.id)?.()
-  })
-  if (unsubscribeWriteUnavailable) {
-    unsubscribes.push(unsubscribeWriteUnavailable)
-  }
   unsubscribes.push(
     window.api.pty.onReplay((payload) => {
       if (bufferPtyShutdownReplayData(payload.id, payload.data)) {
@@ -206,14 +200,19 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     })
   )
   // Why: main probes on suspected lost ACKs; replying with processed totals lets it reconcile instead of resetting blindly.
-  const unsubscribeResync = window.api.pty.onDeliveryResyncRequest?.((payload) => {
-    window.api.pty.respondDeliveryResync?.({
-      requestId: payload.requestId,
-      processedCharsByPty: getProcessedPtyCharTotals()
-    })
-  })
-  if (unsubscribeResync) {
-    unsubscribes.push(unsubscribeResync)
+  for (const unsubscribe of [
+    window.api.pty.onWriteUnavailable?.((p) => ptyWriteUnavailableHandlers.get(p.id)?.()),
+    window.api.pty.onDeliveryResyncRequest?.((p) =>
+      window.api.pty.respondDeliveryResync?.({
+        requestId: p.requestId,
+        processedCharsByPty: getProcessedPtyCharTotals()
+      })
+    ),
+    window.api.pty.onResizeAck?.(freezeReport.recordTerminalResizeRoundTripAckReceived)
+  ]) {
+    if (unsubscribe) {
+      unsubscribes.push(unsubscribe)
+    }
   }
   // Why: tell main the pty:data listener is live; until it fires, bytes to a listener-less page are dropped-but-counted and pin the delivery gate.
   window.api.pty.rendererDispatcherReady?.()

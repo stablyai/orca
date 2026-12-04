@@ -19,7 +19,11 @@ import type { TerminalHost } from '../terminal-host/terminal-host'
 import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import { SessionNotFoundError } from '../protocol/daemon-errors'
 import { HOST_LOST_EXIT_CAUSE } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { DaemonRequest, GetSnapshotRequest } from '../protocol/daemon-rpc-contract'
+import {
+  NOTIFY_PREFIX,
+  type DaemonRequest,
+  type GetSnapshotRequest
+} from '../protocol/daemon-rpc-contract'
 import { DaemonProcessInspections } from './daemon-process-inspections'
 
 export type DaemonRequestRouterOptions = {
@@ -109,7 +113,8 @@ export class DaemonRequestRouter {
           client,
           request.payload.sessionId,
           request.payload.cols,
-          request.payload.rows
+          request.payload.rows,
+          !request.id.startsWith(NOTIFY_PREFIX)
         )
       case 'pausePty':
         this.options.host.pauseProducer(request.payload.sessionId)
@@ -232,8 +237,11 @@ export class DaemonRequestRouter {
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
     cols: number,
-    rows: number
-  ): Record<string, never> {
+    rows: number,
+    measureTiming = false
+  ): Record<string, never> | { daemonReceivedAtMs: number; daemonApplyMs: number } {
+    const daemonReceivedAtMs = measureTiming ? Date.now() : 0
+    const startedAt = measureTiming ? performance.now() : 0
     try {
       this.options.host.resize(sessionId, cols, rows)
     } catch (error) {
@@ -242,7 +250,13 @@ export class DaemonRequestRouter {
       }
       throw error
     }
-    return {}
+    if (!measureTiming) {
+      return {}
+    }
+    return {
+      daemonReceivedAtMs,
+      daemonApplyMs: performance.now() - startedAt
+    }
   }
 
   private async getSnapshot({ sessionId: id, ...opts }: GetSnapshotRequest['payload']) {

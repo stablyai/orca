@@ -7,11 +7,12 @@ import { combineUnsubscribes } from './combine-unsubscribes'
 import { DegradedDaemonListeners } from './degraded-daemon-listeners'
 import { shutdownDegradedFallbackSessions } from './degraded-daemon-fallback-shutdown'
 import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
-import type {
-  IPtyProvider,
-  PtyProviderBufferSnapshot,
-  PtyProviderBufferSnapshotOptions,
-  PtySpawnOptions
+import {
+  resizePtyProviderWithAck,
+  type IPtyProvider,
+  type PtyProviderBufferSnapshot,
+  type PtyProviderBufferSnapshotOptions,
+  type PtySpawnOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtyBackgroundStreamEvent, PtyDataEvent } from '../../../providers/pty/events'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
@@ -130,21 +131,16 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return await this.providerFor(id).writeWithSettlement(id, data)
   }
 
-  resize(id: string, cols: number, rows: number): void {
+  resize = (id: string, cols: number, rows: number): void =>
     this.providerFor(id).resize(id, cols, rows)
-  }
 
-  pauseProducer(id: string): void {
-    this.providerFor(id).pauseProducer?.(id)
-  }
+  resizeWithAck = (id: string, cols: number, rows: number) =>
+    resizePtyProviderWithAck(this.providerFor(id), id, cols, rows)
 
-  resumeProducer(id: string): void {
-    this.providerFor(id).resumeProducer?.(id)
-  }
-
-  setPtyBackgrounded(id: string, background: boolean): void {
+  pauseProducer = (id: string): void => this.providerFor(id).pauseProducer?.(id)
+  resumeProducer = (id: string): void => this.providerFor(id).resumeProducer?.(id)
+  setPtyBackgrounded = (id: string, background: boolean): void =>
     this.providerFor(id).setPtyBackgrounded?.(id, background)
-  }
 
   shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
     shutdownRoutedDegradedSession(id, opts, this.providerFor(id), this.sessionProviders)

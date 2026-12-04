@@ -25,6 +25,7 @@ import type {
   PtySessionLifecycle
 } from '../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import type { PtyMainDeliveryDiagnostics } from '../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import type { PtyResizeRoundTripApi } from '../../../shared/terminal/pty/diagnostics/pty-resize-roundtrip-diagnostics'
 import type { PtyModelRestoreNeededEvent } from '../../../shared/terminal/replay/pty-model-restore-marker'
 import type {
   PtyRendererDeliveryHealthReply,
@@ -49,7 +50,7 @@ import type {
   NewerDaemonReopenResult
 } from '../../../shared/terminal/daemon/newer-daemon-hold'
 
-export type PtyApi = PtyPaneAttachApi & {
+export type PtyApi = PtyPaneAttachApi & PtyResizeRoundTripApi & {
   spawn: (opts: {
     cols: number
     rows: number
@@ -132,7 +133,6 @@ export type PtyApi = PtyPaneAttachApi & {
     enter: boolean
   ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
   onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
-  resize: (id: string, cols: number, rows: number) => void
   claimViewport: (id: string, cols: number, rows: number) => void
   /** Who besides this window is viewing or typing into these PTYs; empty for unknown ids. */
   getTerminalAttention: (ids: string[]) => Promise<Record<string, RuntimeTerminalAttention>>
