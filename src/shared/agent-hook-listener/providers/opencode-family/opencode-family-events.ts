@@ -9,7 +9,7 @@ import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 
 export function normalizeOpenCodeFamilyEvent(
-  source: 'opencode' | 'opencode2' | 'mimo-code',
+  source: 'opencode' | 'opencode2' | 'kilo' | 'mimo-code',
   state: HookListenerState,
   eventName: unknown,
   promptText: string,
@@ -20,12 +20,13 @@ export function normalizeOpenCodeFamilyEvent(
   const resetsTurn =
     isNewTurnEvent(source, eventName) ||
     (eventName === 'MessagePart' && hookPayload.role === 'user')
+  const ownsSessionStart = source !== 'mimo-code'
   const stateName =
     eventName === 'SessionBusy' || eventName === 'MessagePart'
       ? 'working'
       : eventName === 'SessionIdle'
         ? 'done'
-        : (source === 'opencode' || source === 'opencode2') && eventName === 'SessionStart'
+        : ownsSessionStart && eventName === 'SessionStart'
           ? 'done'
           : eventName === 'PermissionRequest' || eventName === 'AskUserQuestion'
             ? 'waiting'
@@ -47,8 +48,7 @@ export function normalizeOpenCodeFamilyEvent(
   const rootState = hookPayload.root_state
   const errorName = hookPayload.root_turn_error_name
   const mainAgent =
-    (source === 'opencode' || source === 'opencode2') &&
-    (rootState === 'working' || rootState === 'waiting' || rootState === 'done')
+    ownsSessionStart && (rootState === 'working' || rootState === 'waiting' || rootState === 'done')
       ? continueMainAgentStatus(
           eventName === 'SessionStart'
             ? undefined
@@ -77,10 +77,7 @@ export function normalizeOpenCodeFamilyEvent(
     interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
-    sessionBoundary:
-      (source === 'opencode' || source === 'opencode2') && eventName === 'SessionStart'
-        ? true
-        : undefined,
+    sessionBoundary: ownsSessionStart && eventName === 'SessionStart' ? true : undefined,
     ...(mainAgent ? { mainAgent } : {}),
     ...(stateName === 'done' && mainAgent?.outcome === 'cancellation' ? { interrupted: true } : {})
   })

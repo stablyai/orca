@@ -1,4 +1,5 @@
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
+import { kiloStatusOwnerTokens } from '../protocol/daemon-create-or-attach-result'
 import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
 import type { RecognizedAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
@@ -145,7 +146,7 @@ export function createDaemonPtySubprocessHandle(args: {
     process.platform !== 'win32' && hasAsyncForegroundGroupReader(proc)
       ? () => proc.getForegroundProcessGroupAsync()
       : undefined
-  return {
+  const handle: SubprocessHandle = {
     pid: proc.pid,
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
     ...(runsOnWinpty(proc) ? { resizeRedrawsOwnScreen: true } : {}),
@@ -287,4 +288,8 @@ export function createDaemonPtySubprocessHandle(args: {
       physical.dispose()
     }
   }
+  if (args.env.ORCA_KILO_STATUS) {
+    kiloStatusOwnerTokens.set(handle, args.env.ORCA_KILO_STATUS)
+  }
+  return handle
 }

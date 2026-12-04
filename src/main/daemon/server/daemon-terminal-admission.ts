@@ -192,6 +192,9 @@ export class DaemonTerminalAdmission {
       shellState: result.shellState,
       incarnationId: result.incarnationId,
       ...(result.launchAgent ? { launchAgent: result.launchAgent } : {}),
+      ...(result.kiloStatusLaunchToken
+        ? { kiloStatusLaunchToken: result.kiloStatusLaunchToken }
+        : {}),
       ...(result.launchNote !== undefined ? { launchNote: result.launchNote } : {}),
       wslDistro: result.wslDistro,
       ...(result.historySeeded !== undefined ? { historySeeded: result.historySeeded } : {}),

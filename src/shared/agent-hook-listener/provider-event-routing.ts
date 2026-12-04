@@ -52,6 +52,7 @@ export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boo
       return eventName === 'agent.start'
     case 'opencode':
     case 'opencode2':
+    case 'kilo':
       return eventName === 'SessionStart'
     case 'mimo-code':
       return false
@@ -126,6 +127,7 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
       return eventName === 'turn_end'
     case 'opencode':
     case 'opencode2':
+    case 'kilo':
     case 'mimo-code':
     case 'pi':
     case 'omp':
@@ -231,6 +233,7 @@ export function extractToolFields(
       return extractAmpToolFields(eventName, hookPayload)
     case 'opencode':
     case 'opencode2':
+    case 'kilo':
     case 'mimo-code':
       return extractOpenCodeToolFields(eventName, hookPayload)
     case 'cursor':

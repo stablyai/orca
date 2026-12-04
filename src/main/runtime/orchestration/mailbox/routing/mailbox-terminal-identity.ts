@@ -3,9 +3,94 @@ import type { OrchestrationMailboxTerminal } from './mailbox-owner'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { hookLeadTurnState } from '../../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 
 /** Which live terminal orchestration types mail into, and the handle it is known by. */
 export abstract class OrcaRuntimeWithMailboxTerminalIdentity extends OrcaRuntimeWithGetPtyRecordForPaneKey {
+  protected readonly parkedKiloMail = new Set<string>()
+
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithGetPtyRecordForPaneKey>) {
+    super(...args)
+    this.terminalRunFacts.onInput((ptyId) => {
+      if (this.parkedKiloMail.delete(ptyId)) {
+        this.armDeliveryRecheck(ptyId)
+      }
+    })
+  }
+
+  protected abstract armDeliveryRecheck(ptyId: string): void
+  protected abstract onKiloMailStatusChanged(ptyId: string): void
+
+  protected deferManagedKiloMail(ptyId: string): boolean {
+    const launch = this.kiloMailLaunches.get(ptyId)
+    return !!launch && (launch.status !== 'idle' || this.parkedKiloMail.has(ptyId))
+  }
+
+  protected scheduleMailboxReadinessRetry(
+    ptyId: string,
+    delay: number,
+    retry: (kilo: boolean) => void
+  ): void {
+    const launch = this.kiloMailLaunches.get(ptyId)
+    const typedAtStart = launch ? this.terminalRunFacts.readLastTypedInputAt(ptyId) : null
+    const timer = setTimeout(() => {
+      this.deliveryRecheckTimersByPtyId.delete(ptyId)
+      if (
+        launch &&
+        launch === this.kiloMailLaunches.get(ptyId) &&
+        typedAtStart === this.terminalRunFacts.readLastTypedInputAt(ptyId)
+      ) {
+        // Input during the delay may still be in the recent-typing veto window.
+        this.parkedKiloMail.add(ptyId)
+      }
+      retry(!!launch)
+    }, delay)
+    timer.unref?.()
+    this.deliveryRecheckTimersByPtyId.set(ptyId, timer)
+  }
+
+  registerKiloMailLaunch(ptyId: string, token: string, paneKey: string | null): void {
+    if (this.kiloMailLaunches.get(ptyId)?.token === token) {
+      return
+    }
+    this.kiloMailLaunches.set(ptyId, { token, status: null })
+    if (paneKey) {
+      for (const row of this.getAgentStatusSnapshotForPaneFn?.(paneKey) ?? []) {
+        this.noteKiloHookStatus(row, ptyId)
+      }
+    }
+  }
+
+  protected noteKiloHookStatus(row: AgentStatusIpcPayload, knownPtyId?: string): void {
+    if (
+      row.agentType !== 'kilo' ||
+      row.restoredUnconfirmed ||
+      row.providerSessionOnly ||
+      row.connectionId !== null
+    ) {
+      return
+    }
+    const ptyId = knownPtyId ?? this.getPtyRecordForPaneKey(row.paneKey)?.ptyId
+    const launch = ptyId && this.kiloMailLaunches.get(ptyId)
+    if (!ptyId || !launch || row.launchToken !== launch.token) {
+      return
+    }
+    const turn = hookLeadTurnState(row)
+    const status = turn === 'done' ? 'idle' : turn
+    if (status !== launch.status) {
+      launch.status = status
+      this.onKiloMailStatusChanged(ptyId)
+    }
+  }
+
+  /** Whether a waiting `check --wait` takes mail of this type stored for this mailbox, as arrival would. */
+  hasMessageWaiterFor(mailbox: string, messageType: string): boolean {
+    return [...(this.messageWaiters.get(mailbox) ?? [])].some(
+      (waiter) => !waiter.typeFilter || waiter.typeFilter.includes(messageType)
+    )
+  }
+
   protected getMailboxTerminalForPaneKey(paneKey: string): OrchestrationMailboxTerminal | null {
     const pty = this.getPtyRecordForPaneKey(paneKey)
     return pty ? this.getOrchestrationMailboxTerminal(pty.ptyId) : null
@@ -35,7 +120,12 @@ export abstract class OrcaRuntimeWithMailboxTerminalIdentity extends OrcaRuntime
     pty: RuntimePtyWorktreeRecord
   ): OrchestrationMailboxTerminal | null {
     const paneKeys = this.getMailboxPaneKeysForPty(pty)
-    const { ptyId, lastAgentStatus, lastAgentStatusObservedLive } = pty
+    const { ptyId } = pty
+    const kilo = this.kiloMailLaunches.get(ptyId)
+    const lastAgentStatus = kilo ? kilo.status : pty.lastAgentStatus
+    const lastAgentStatusObservedLive = kilo
+      ? kilo.status !== null
+      : pty.lastAgentStatusObservedLive
     return paneKeys.length > 0
       ? { ptyId, handle, paneKeys, lastAgentStatus, lastAgentStatusObservedLive }
       : null

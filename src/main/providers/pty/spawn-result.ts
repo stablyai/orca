@@ -12,6 +12,7 @@ import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/
 export type PtySpawnResult = TerminalLaunchResult & {
   /** Execution-host probe; absent on older hosts and reattachments. */
   openCodeCapabilities?: OpenCodeCliCapabilities
+  kiloStatusLaunchToken?: string
   agentSessionEnsure?: AgentSessionClaimedSpawnResult
   /** The host recorded the shell as a user of the runtime releases it names; older daemons omit it. */
   releaseUsersRecorded?: true

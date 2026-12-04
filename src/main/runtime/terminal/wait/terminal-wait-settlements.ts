@@ -41,8 +41,14 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   private readonly deliveryRecheckReservedByPtyId = new Map<string, Reserved | undefined>()
   private readonly antigravityDiscoveryRetries = new AntigravityDiscoveryRetries()
 
+  protected onKiloMailStatusChanged(ptyId: string): void {
+    this.parkedKiloMail.delete(ptyId)
+    this.deliverPendingMessagesForPty(ptyId)
+  }
+
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
     this.clearDeliveryRecheck(ptyId)
+    this.kiloMailLaunches.delete(ptyId)
     for (const waiter of this.terminalWaiters.forPty(ptyId)) {
       if (waiter.condition === 'exit') {
         this.terminalWaiters.resolve(waiter, buildPtyTerminalWaitResult(waiter.handle, 'exit', pty))
@@ -163,7 +169,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
 
   /** Edge-driven delivery needs a one-shot recheck when quiet evidence may later settle; otherwise hookless agents can strand queued mail without another title/graph/message edge. */
   protected checkDeliverySettledAndArmRecheck(ptyId: string, reserved?: Reserved): boolean {
-    if (this.isAgentSettledForDelivery(ptyId)) {
+    if (this.deliveryRefusal(ptyId, true) === null) {
       this.clearDeliveryRecheck(ptyId)
       return true
     }
@@ -178,28 +184,28 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       this.deliveryRecheckTimersByPtyId.delete(ptyId)
     }
     this.deliveryRecheckReservedByPtyId.delete(ptyId)
+    this.parkedKiloMail.delete(ptyId)
     this.antigravityDiscoveryRetries.reset(ptyId)
   }
 
-  private armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
+  protected armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
+    const merged = mergeDeferredReservedTypesByMailbox(
+      this.deliveryRecheckReservedByPtyId.get(ptyId),
+      reserved
+    )
     if (this.deliveryRecheckTimersByPtyId.has(ptyId)) {
-      this.deliveryRecheckReservedByPtyId.set(
-        ptyId,
-        mergeDeferredReservedTypesByMailbox(
-          this.deliveryRecheckReservedByPtyId.get(ptyId),
-          reserved
-        )
-      )
+      this.deliveryRecheckReservedByPtyId.set(ptyId, merged)
       return
     }
     // Refusal can lift without another edge (hook deadlines, foreground recognition), but only waiting work needs the retry.
-    if (!this.hasDeliverableMailForPty(ptyId, reserved)) {
+    if (!this.hasDeliverableMailForPty(ptyId, merged)) {
       return
     }
-    this.deliveryRecheckReservedByPtyId.set(
-      ptyId,
-      mergeDeferredReservedTypesByMailbox(undefined, reserved)
-    )
+    this.deliveryRecheckReservedByPtyId.set(ptyId, merged)
+    const kilo = this.kiloMailLaunches.get(ptyId)
+    if (this.deferManagedKiloMail(ptyId)) {
+      return
+    }
     // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
     this.requestReattachedRepaint(ptyId)
     // Schedule just beyond the quiet window and re-arm from fresher output if still streaming.
@@ -208,18 +214,17 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       outputAt === null ? 0 : TUI_IDLE_QUIESCENCE_MS - (Date.now() - outputAt)
     // A dialog or draft lifts only when the user acts, so poll it slowly rather than at 20 Hz.
     const delay =
-      this.ptyDeliveryHold(ptyId) !== null || quietRemainingMs <= 0
+      kilo || this.ptyDeliveryHold(ptyId) !== null || quietRemainingMs <= 0
         ? DIALOG_HOLD_RECHECK_MS
         : quietRemainingMs + 50
-    const timer = setTimeout(() => {
-      this.deliveryRecheckTimersByPtyId.delete(ptyId)
+    this.scheduleMailboxReadinessRetry(ptyId, delay, (managedKilo) => {
       const deferredReserved = this.deliveryRecheckReservedByPtyId.get(ptyId)
-      this.deliveryRecheckReservedByPtyId.delete(ptyId)
+      if (!managedKilo) {
+        this.deliveryRecheckReservedByPtyId.delete(ptyId)
+      }
       // Delivery rechecks settlement first; the agent may have become busy again.
       this.deliverPendingMessagesForPty(ptyId, deferredReserved)
-    }, delay)
-    timer.unref?.()
-    this.deliveryRecheckTimersByPtyId.set(ptyId, timer)
+    })
   }
 
   /** Pointer plus Enter takes the waits' readiness ranking, plus a working verdict: agents queue or
@@ -242,7 +247,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     if (notRead) {
       return notRead
     }
-    const refusal = this.deliveryRefusal(terminal.ptyId)
+    const refusal = this.deliveryRefusal(terminal.ptyId, true)
     if (refusal === 'no-terminal') {
       return null
     }
@@ -261,14 +266,10 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       : { kind: 'unverified', terminal: terminal.handle }
   }
 
-  /** Whether a waiting `check --wait` takes mail of this type stored for this mailbox, as arrival would. */
-  hasMessageWaiterFor(mailbox: string, messageType: string): boolean {
-    return [...(this.messageWaiters.get(mailbox) ?? [])].some(
-      (waiter) => !waiter.typeFilter || waiter.typeFilter.includes(messageType)
-    )
-  }
-
-  private deliveryRefusal(ptyId: string): MailboxDeliveryHold | 'no-terminal' | null {
+  private deliveryRefusal(
+    ptyId: string,
+    mailbox = false
+  ): MailboxDeliveryHold | 'no-terminal' | null {
     const pty = this.ptysById.get(ptyId)
     if (!pty) {
       return 'no-terminal'
@@ -285,6 +286,9 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const hold = this.ptyDeliveryHold(ptyId)
     if (hold) {
       return { kind: hold }
+    }
+    if (mailbox && this.kiloMailLaunches.has(ptyId)) {
+      return this.readKiloMailboxHold(ptyId)
     }
     const { verdict, readScreenInputVeto } = this.deliveryTuiVerdict(pty)
     return terminalDeliveryRefusal({

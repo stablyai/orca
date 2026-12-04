@@ -11,6 +11,7 @@ export const HOOK_SOURCE_BY_PATHNAME: Readonly<Record<string, AgentHookSource>> 
   '/hook/amp': 'amp',
   '/hook/opencode': 'opencode',
   '/hook/opencode2': 'opencode2',
+  '/hook/kilo': 'kilo',
   '/hook/mimo-code': 'mimo-code',
   '/hook/cursor': 'cursor',
   '/hook/pi': 'pi',

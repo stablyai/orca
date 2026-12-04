@@ -49,6 +49,7 @@ export type CreateOrAttachOptions = {
 }
 
 export type CreateOrAttachResult = {
+  kiloStatusLaunchToken?: string
   isNew: boolean
   snapshot: TerminalSnapshot | null
   pid: number | null

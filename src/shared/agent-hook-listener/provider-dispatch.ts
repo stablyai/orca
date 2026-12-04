@@ -131,6 +131,7 @@ export function normalizeProviderEvent(input: {
       break
     case 'opencode':
     case 'opencode2':
+    case 'kilo':
     case 'mimo-code': {
       if (extractedPrompt.source === 'role_user_text') {
         const messageId = readFirstString(hookPayload, ['messageID', 'messageId', 'message_id'])

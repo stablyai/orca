@@ -21,6 +21,7 @@ import type {
 } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { kiloStatusOwnerTokens } from '../protocol/daemon-create-or-attach-result'
 
 export class Session extends SessionProcessInspection {
   readonly sessionId: string
@@ -87,6 +88,10 @@ export class Session extends SessionProcessInspection {
 
   get shellState(): ShellReadyState {
     return this.shellReady.state
+  }
+
+  get kiloStatusLaunchToken(): string | undefined {
+    return kiloStatusOwnerTokens.get(this.subprocess)
   }
 
   get historySeedShellPosition(): string | undefined {

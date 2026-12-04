@@ -31,6 +31,7 @@ import {
 import { getRuntimeDesktopSurface } from './runtime-desktop-surface'
 import type { AgentStatusStoreView } from '../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { subscribeHookStatusTitles } from '../terminal/layout/hook-status-title-subscription'
+import { toAgentStatusIpcPayload } from '../../agent-hooks/server/server-status-identity'
 import { TerminalWorkerTurnStops } from '../orchestration/workers/turn-stops/terminal-worker-turn-stops'
 import { createRuntimeTerminalWorkerApprovals } from '../orchestration/workers/approvals/terminal-worker-approvals'
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
@@ -281,6 +282,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     this.crewChanges.notify(new Set(['status', 'names']))
     const detachRows = store.subscribeStatusRowMutations(() => this.worktreeRowsChanges?.changed())
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
+    const detachKilo = subscribe?.((row) => {
+      if (row.payload.agentType === 'kilo') {
+        this.noteKiloHookStatus(toAgentStatusIpcPayload(row))
+      }
+    })
     const detachTitles = subscribe
       ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
       : () => {}
@@ -289,6 +295,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       detachRows()
       this.crewChanges.notify(new Set(['status', 'names']))
       detachTitles()
+      detachKilo?.()
       detachTransitions()
     }
   }

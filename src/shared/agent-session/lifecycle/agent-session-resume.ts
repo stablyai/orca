@@ -241,6 +241,7 @@ export function extractAgentProviderSession(
     }
     case 'opencode':
     case 'opencode2':
+    case 'kilo':
     case 'mimo-code': {
       const id = readSessionId(payload, ['sessionID'])
       return id ? { key: 'session_id', id } : null

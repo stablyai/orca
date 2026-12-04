@@ -213,6 +213,10 @@ export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<s
   removeAppImageRuntimeEnv(env)
   removeChromiumDisabledSessionBus(env)
   removeInheritedNoColor(env)
+  acceptKiloStatusLaunch(
+    env,
+    opts.launchAgent === 'kilo' ? opts.env?.ORCA_KILO_STATUS_CONFIG : undefined
+  )
   // Mirror pane identity only after stripping, so aliases cannot retain removed ownership.
   applyScrubSafeAgentEnvAliases(env)
   env.LANG ??= 'en_US.UTF-8'
@@ -256,3 +260,4 @@ export function finalizeDaemonPtyEnvironment(
     env.ORCA_AGENT_HOOK_NODE = process.execPath
   }
 }
+import { acceptKiloStatusLaunch } from '../protocol/daemon-create-or-attach-result'

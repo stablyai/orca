@@ -5,6 +5,9 @@ import type { DaemonLaunchNote } from './daemon-launch-note-protocol'
 import type { AgentSessionClaimedSpawnResult } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
+
+export const kiloStatusOwnerTokens = new WeakMap<SubprocessHandle, string>()
 
 export type DaemonCreateOrAttachResult = {
   isNew: boolean
@@ -14,6 +17,7 @@ export type DaemonCreateOrAttachResult = {
   historySeeded?: boolean
   historySeedShellPosition?: string
   launchAgent?: TuiAgent
+  kiloStatusLaunchToken?: string
   /** The launch main armed and has not retired, null for none; older daemons omit it. */
   launchNote?: DaemonLaunchNote | null
   /** Undefined only when talking to a daemon predating WSL session context. */
@@ -36,15 +40,20 @@ export function getDaemonSessionResultMetadata(session: {
   historySeeded: boolean | undefined
   historySeedShellPosition?: string | undefined
   wslDistro: string | null
+  kiloStatusLaunchToken?: string
 }): {
   launchAgent?: TuiAgent
   launchNote: DaemonLaunchNote | null
   historySeeded?: boolean
   historySeedShellPosition?: string
   wslDistro: string | null
+  kiloStatusLaunchToken?: string
 } {
   return {
     ...(session.launchAgent ? { launchAgent: session.launchAgent } : {}),
+    ...(session.kiloStatusLaunchToken
+      ? { kiloStatusLaunchToken: session.kiloStatusLaunchToken }
+      : {}),
     launchNote: session.launchNote.current,
     ...(session.historySeeded !== undefined ? { historySeeded: session.historySeeded } : {}),
     ...(session.historySeedShellPosition
@@ -52,5 +61,18 @@ export function getDaemonSessionResultMetadata(session: {
       : {}),
     // Null identifies native sessions; only older daemons omit the field.
     wslDistro: session.wslDistro
+  }
+}
+
+/** Only launch owners that understand this offer promote it into Kilo's config. */
+export function acceptKiloStatusLaunch(
+  env: Record<string, string>,
+  offered: string | undefined
+): void {
+  delete env.ORCA_KILO_STATUS_CONFIG
+  delete env.ORCA_KILO_STATUS
+  if (offered && env.ORCA_AGENT_LAUNCH_TOKEN && env.ORCA_PANE_KEY) {
+    env.KILO_CONFIG_CONTENT = offered
+    env.ORCA_KILO_STATUS = env.ORCA_AGENT_LAUNCH_TOKEN
   }
 }

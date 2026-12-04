@@ -23,6 +23,7 @@ const AGENT_HOOK_SOURCES = [
   'amp',
   'opencode',
   'opencode2',
+  'kilo',
   'mimo-code',
   'cursor',
   'pi',

@@ -92,6 +92,10 @@ export async function spawnLocalPty(
     const finalEnv = envResult instanceof Promise ? await envResult : envResult
     throwIfCanceled()
     enforceLocalPtySpawnEnvironmentOverrides(args, finalEnv)
+    acceptKiloStatusLaunch(
+      finalEnv,
+      args.launchAgent === 'kilo' ? finalEnv.ORCA_KILO_STATUS_CONFIG : undefined
+    )
     const historyResult = finalizeLocalPtySpawnEnvironment({
       spawn: args,
       getOptions,
@@ -177,7 +181,12 @@ export async function spawnLocalPty(
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
       })
-      return { ...session, releaseUsersRecorded: true }
+      return {
+        ...session,
+        releaseUsersRecorded: true,
+        ...(finalEnv.ORCA_KILO_STATUS ? { kiloStatusLaunchToken: finalEnv.ORCA_KILO_STATUS } : {})
+      }
     })
   })
 }
+import { acceptKiloStatusLaunch } from '../../daemon/protocol/daemon-create-or-attach-result'

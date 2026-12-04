@@ -206,6 +206,9 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     )
     state.pendingRegistrationPtyId = null
   }
+  if (result.kiloStatusLaunchToken) {
+    runtime?.registerKiloMailLaunch(result.id, result.kiloStatusLaunchToken, input.paneKey)
+  }
   return publishCommittedPtySpawn(input)
 }
 
@@ -240,6 +243,9 @@ async function commitAdoptedAgentSession(
   )
   if (rejectedRegistration) {
     return rejectedRegistration
+  }
+  if (result.kiloStatusLaunchToken) {
+    runtime?.registerKiloMailLaunch(result.id, result.kiloStatusLaunchToken, input.paneKey)
   }
   runtime?.noteTerminalSpawnCommit?.(result, input.expectedSourceBinding)
   runtime?.registerPreAllocatedHandleForPty(result.id, surface.terminalHandle)

@@ -27,8 +27,35 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
 import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
+import {
+  kiloComposerShowsNotice,
+  readKiloComposerText
+} from '../../../../shared/terminal/input/opencode-composer'
+import { writeRefused } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { MailboxDeliveryHold } from '../mailbox/delivery-hold/mailbox-delivery-hold'
+
+type KiloMailLaunch = {
+  token: string
+  status: 'idle' | 'working' | 'permission' | null
+  notice?: { text: string; inputAt: number | null }
+}
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
+  protected readonly kiloMailLaunches = new Map<string, KiloMailLaunch>()
+
+  protected readKiloMailboxHold(ptyId: string): MailboxDeliveryHold | null {
+    const launch = this.kiloMailLaunches.get(ptyId)
+    if (launch?.status === 'permission') {
+      return { kind: 'prompt' }
+    }
+    if (launch?.status !== 'idle') {
+      return { kind: 'unsettled' }
+    }
+    const cursor = this.readCaughtUpCursor(ptyId, 12)
+    const text = cursor ? readKiloComposerText(cursor) : null
+    return text === '' ? null : { kind: text === null ? 'unsettled' : 'draft' }
+  }
+
   protected abstract issueHandle(
     leaf: RuntimeLeafRecord,
     context?: TerminalIdentityReadContext
@@ -36,12 +63,13 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
 
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
-      writePty: (ptyId, data) =>
-        writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
+      writePty: (ptyId, data) => this.writeMailboxPointer(ptyId, data),
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
-        this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
+        this.kiloMailLaunches.has(ptyId)
+          ? null
+          : this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
       reportHeldNotice: (terminal, messageIds) => {
         this.terminalRunFacts.noteHeldMailNotice(terminal.ptyId)
         void reportHeldMailNotice(
@@ -56,6 +84,36 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
         ).catch(() => undefined)
       }
     }
+  }
+
+  private writeMailboxPointer(ptyId: string, data: string) {
+    const write = (text: string) =>
+      writeOrchestrationPointerWithSettlement({ ptyId, data: text, controller: this.ptyController })
+    const kilo = this.kiloMailLaunches.get(ptyId)
+    if (!kilo) {
+      return write(data)
+    }
+    if (data !== '\r') {
+      if (this.readKiloMailboxHold(ptyId)) {
+        return writeRefused('provider_refused_write')
+      }
+      const text = data.trim()
+      kilo.notice = { text, inputAt: this.terminalRunFacts.readLastDrivingInputAt(ptyId) }
+      return write(text)
+    }
+    const notice = kilo.notice
+    const cursor = this.readCaughtUpCursor(ptyId, 12)
+    if (
+      !notice ||
+      kilo.status !== 'idle' ||
+      notice.inputAt !== this.terminalRunFacts.readLastDrivingInputAt(ptyId) ||
+      !cursor ||
+      !kiloComposerShowsNotice(cursor, notice.text)
+    ) {
+      return writeRefused('provider_refused_write')
+    }
+    delete kilo.notice
+    return write(data)
   }
 
   /** On a Windows host, a pointer's Enter waits as a sent prompt's does: an input-record TUI such as

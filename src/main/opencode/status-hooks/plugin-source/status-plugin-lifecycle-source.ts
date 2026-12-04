@@ -1,4 +1,4 @@
-export function getStatusPluginLifecycleSource(): string[] {
+export function getStatusPluginLifecycleSource(clearAttentionOnBusy = true): string[] {
   return [
     'async function handleLifecycleEvent(client, event, factoryID) {',
     '  const sessionID = event.properties?.sessionID;',
@@ -113,7 +113,7 @@ export function getStatusPluginLifecycleSource(): string[] {
     '  // Recoverable compaction errors can continue; canonical session.status decides completion.',
     '  if (event.type === "session.error") return;',
     '  if (statusType === "busy" || statusType === "retry") {',
-    '    clearAttentionForSession(sessionID, factoryID);',
+    ...(clearAttentionOnBusy ? ['    clearAttentionForSession(sessionID, factoryID);'] : []),
     '    busyRootOwnerBySessionID.delete(sessionID);',
     '    busyRootOwnerBySessionID.set(sessionID, factoryID);',
     '    await publishAggregateStatus(factoryID, sessionID);',

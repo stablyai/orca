@@ -1,4 +1,4 @@
-export function getStatusPluginDeliverySource(): string[] {
+export function getStatusPluginDeliverySource(retry = true): string[] {
   return [
     '',
     'function enqueueLifecycle(task) {',
@@ -59,7 +59,7 @@ export function getStatusPluginDeliverySource(): string[] {
     '  if (revision !== statusRevision) return;',
     '  if (!delivered) {',
     '    statusDeliveryDirty = true;',
-    '    scheduleStatusRetry(revision);',
+    ...(retry ? ['    scheduleStatusRetry(revision);'] : []),
     '    return;',
     '  }',
     '  clearStatusRetry();',
