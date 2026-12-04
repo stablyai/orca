@@ -121,7 +121,8 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       includePrerelease ? 2 : 1,
       {
         includePrerelease,
-        includePublishingWindowFallback,
+        includePublishingWindowFallback: () =>
+          includePublishingWindowFallback || this.activeCheckContext?.localJoined === true,
         ...(isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
         ...(minimumVersion ? { minimumVersion } : {}),
         ...(delayDays > 0 ? { minReleaseAgeMs: updateDelayDaysToMs(delayDays), now } : {})
@@ -139,10 +140,13 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     const newerTag = releaseTagsResult.tags[0] ?? null
     const candidates = getPublishingWindowCandidateTags(releaseTagsResult)
     const isActive = () => this.isActiveUpdateCheckAttempt(attemptId)
-    const resolveJoinedFallback = async (): Promise<string | null> =>
-      candidates.length > 0 && this.activeCheckContext?.localJoined
-        ? resolveFirstReadyManifestTag(candidates, currentVersion, isActive)
-        : null
+    const resolveJoinedFallback = async (): Promise<string | null> => {
+      if (candidates.length === 0 || !this.activeCheckContext?.localJoined) {
+        return null
+      }
+      this.armUpdateCheckStallTimer(attemptId)
+      return resolveFirstReadyManifestTag(candidates, currentVersion, isActive)
+    }
     let fallbackTag = includePrerelease ? (releaseTagsResult.tags[1] ?? null) : null
     if (includePrerelease && newerTag && !fallbackTag && candidates.length > 0) {
       if (this.activeCheckContext?.localJoined) {

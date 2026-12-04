@@ -54,7 +54,7 @@ export type FetchNewerReleaseTagOptions = {
   /** Skip local daemon protocol hold when resolving a tag for a remote host. */
   skipDaemonProtocolHold?: boolean
   /** Include ready <= currentVersion tags so local electron-updater emits not-available during publish windows. */
-  includePublishingWindowFallback?: boolean
+  includePublishingWindowFallback?: boolean | (() => boolean)
   signal?: AbortSignal
 }
 
@@ -102,7 +102,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
   const runningProtocol = options.runningDaemonProtocolVersion ?? PROTOCOL_VERSION
   const probeManifestStatus = options.probeManifestStatus ?? getPlatformManifestStatus
   const skipDaemonProtocolHold = options.skipDaemonProtocolHold === true
-  const includePublishingWindowFallback = options.includePublishingWindowFallback === true
+  const includePublishingWindowFallback = options.includePublishingWindowFallback ?? false
   const signal = options.signal
   if (maxTags <= 0) {
     return { tags: [], state: 'no-newer' }
@@ -208,7 +208,7 @@ async function resolveNewerReleaseTags(
     runningProtocol: number
     probeManifestStatus: (tag: string, signal?: AbortSignal) => Promise<PlatformManifestStatus>
     skipDaemonProtocolHold: boolean
-    includePublishingWindowFallback: boolean
+    includePublishingWindowFallback: boolean | (() => boolean)
     signal?: AbortSignal
   }
 ): Promise<FetchNewerReleaseTagsBaseResult> {
@@ -234,7 +234,11 @@ async function resolveNewerReleaseTags(
     newestNewerIndex,
     newestNewerIndex + MAX_MANIFEST_PROBE_CANDIDATES
   )
-  const probeCandidates = includePublishingWindowFallback
+  const includeFallback =
+    typeof includePublishingWindowFallback === 'function'
+      ? includePublishingWindowFallback()
+      : includePublishingWindowFallback
+  const probeCandidates = includeFallback
     ? probeWindow
     : probeWindow.filter(({ version }) => compareVersions(version, currentVersion) > 0)
   const probed = await Promise.all(
@@ -256,7 +260,7 @@ async function resolveNewerReleaseTags(
     return { tags: [], state: 'no-newer', daemonProtocolHeldTag }
   }
 
-  const publishingWindowCandidateTags = !includePublishingWindowFallback
+  const publishingWindowCandidateTags = !includeFallback
     ? probeWindow
         .filter(({ version }) => compareVersions(version, currentVersion) <= 0)
         .map(({ tag }) => tag)
@@ -270,7 +274,7 @@ async function resolveNewerReleaseTags(
     if (manifestResults[0]?.readiness === 'unavailable') {
       return { tags: [], state: 'unavailable', unavailableReason: 'manifest' }
     }
-    const lastGoodTag = includePublishingWindowFallback
+    const lastGoodTag = includeFallback
       ? manifestResults.find(({ readiness }) => readiness === 'ready')?.tag
       : undefined
     return lastGoodTag
