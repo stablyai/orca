@@ -42,13 +42,15 @@ const before = {
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
-  orchestrationWorkerAutoReleaseEnabled: true
+  orchestrationWorkerAutoReleaseEnabled: true,
+  orchestrationCoordinatorApprovalsEnabled: false
 }
 const after = {
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
-  orchestrationWorkerAutoReleaseEnabled: false
+  orchestrationWorkerAutoReleaseEnabled: false,
+  orchestrationCoordinatorApprovalsEnabled: true
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
@@ -140,4 +142,24 @@ it('withholds skill publishing on a host with no skill service', async () => {
   expect(reply).toMatchObject({ ok: false, error: { code: 'sharing_unavailable_on_host' } })
   expect(runtime.getClientSettings()).not.toHaveProperty('agentSkillSharingEnabled')
   expect(runtime.getClientSettings().hostSettingWrites).not.toContain('agentSkillSharingEnabled')
+})
+
+it('reports the coordinator approvals switch a person already turned on, and the host acts on it', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  store.updateSettings({ orchestrationCoordinatorApprovalsEnabled: true })
+  const runtime = new OrcaRuntimeService(store)
+  const reply = await new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+    { id: 'settings', authToken: 'test', method: 'settings.get' },
+    { callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person }
+  )
+  expect(reply).toMatchObject({
+    ok: true,
+    result: {
+      settings: {
+        orchestrationCoordinatorApprovalsEnabled: true,
+        hostSettingWrites: expect.arrayContaining(['orchestrationCoordinatorApprovalsEnabled'])
+      }
+    }
+  })
+  expect(runtime.coordinatorApprovalsEnabled()).toBe(true)
 })
