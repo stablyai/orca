@@ -32,7 +32,8 @@ import {
 } from './activity-inbox-bot-item-marks'
 import { readBotItemMarkPatch } from '../../../../../shared/bots/bot-item-read-state'
 import { isBotDroppedByLiveHost } from './activity-inbox'
-import { isBotItemReadByReadAll, readAllBotItems } from './activity-inbox-read-all'
+import { isBotItemReadByReadAll } from '@/lib/bot-item-read-all-overlay'
+import { readAllBotItems } from './activity-inbox-read-all'
 
 export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
 export type BotItemsByBot = ReadonlyMap<string, BotItemsNeedingYou>

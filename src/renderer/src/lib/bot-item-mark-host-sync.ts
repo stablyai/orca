@@ -12,6 +12,7 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { botHostLinkReadMark } from '@/lib/bot-host-link-read'
 import { noteBotItemsSeen } from '@/lib/bot-items-seen'
+import { releaseBotItemReadAllHolds } from '@/lib/bot-item-read-all-overlay'
 import { addBotItemMarkPrunes } from './bot-item-mark-host-calls'
 import {
   BOT_ITEM_ACTIVITY_MARKS_MAX,
@@ -316,6 +317,8 @@ export function startBotItemMarkHostSync(): () => void {
     stopStore()
     stopBots()
     stopReadTickets()
+    // Rows held read past an unconfirmed Mark all read wait on reads this sync no longer hears.
+    releaseBotItemReadAllHolds()
     sync.synced = null
     sync.generation += 1
     clearBotItemMarkHostState()

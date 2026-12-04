@@ -11,7 +11,7 @@ import {
   hasActivityInboxAgentAttention,
   hasActivityInboxBotAttention,
   readActivityInboxBotKeys,
-  subscribeToBotsAndSeen
+  subscribeToBotAttention
 } from './activity-inbox'
 import { useLiveAccessRequests } from './use-live-access-requests'
 import { botsWithItemMarkedUnread } from './activity-inbox-bot-item-marks'
@@ -110,7 +110,7 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
     )
   )
   // Never useBots(): it would start a bots.list. The snapshot notifies only when its lists change.
-  const botTasks = useSyncExternalStore(subscribeToBotsAndSeen, () =>
+  const botTasks = useSyncExternalStore(subscribeToBotAttention, () =>
     hasActivityInboxBotAttention(botsEnabled)
   )
   // An item you re-marked unread is news again, though the bot's seen cursor has passed it; only for a bot

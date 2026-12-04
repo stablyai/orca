@@ -13,13 +13,24 @@ import {
   readBots,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
-import { botHostGeneration } from '@/lib/bot-host-link-read'
-import { refreshBotHost } from '@/lib/bot-host-refresh'
+import {
+  botHostGeneration,
+  botHostLinkReadMark,
+  botHostLinkReadSettledSince,
+  subscribeBotHostLinkReads
+} from '@/lib/bot-host-link-read'
 import {
   adoptBotItemMarkReply,
   queueBotItemReadAll,
   type BotItemReadAllControl
 } from '@/lib/bot-item-mark-host-sync'
+import {
+  clearBotItemReadAllProvisional as clearProvisional,
+  hasBotItemReadAllProvisional,
+  registerBotItemReadAllHold,
+  resetBotItemReadAllOverlayForTest,
+  setBotItemReadAllProvisional as setProvisional
+} from '@/lib/bot-item-read-all-overlay'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemEventId } from '../../../../../shared/bots/bot-items'
@@ -27,6 +38,10 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 
 /** How long a Mark all read waits for its host: after that, whether it applied is unknown. */
 export const BOT_ITEM_READ_ALL_TIMEOUT_MS = 15_000
+
+/** How long rows stay read past an unconfirmed Mark all read while no read of its host lands or fails: this
+ *  computer's own list takes no deadline, so one that never answers must not hold them for the session. */
+export const BOT_ITEM_READ_ALL_HOLD_MS = 30_000
 
 /** What the host was when Mark all read was clicked: a call to any other state of it is never sent or adopted. */
 export type BotItemReadAllCapability = {
@@ -64,64 +79,6 @@ export function isBotItemReadAllCapabilityCurrent(cap: BotItemReadAllCapability)
   )
 }
 
-type Provisional = { token: symbol; through: number; unreadAfter: Set<string> }
-
-/** Per bot (`botRefKey`), the Mark all read on its way. */
-const provisional = new Map<string, Provisional>()
-const listeners = new Set<() => void>()
-let version = 0
-
-function notify(): void {
-  version += 1
-  listeners.forEach((listener) => listener())
-}
-
-export function subscribeBotItemReadAll(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-/** Moves whenever a bot's Mark all read starts, ends, or an item of it is marked Unread meanwhile. */
-export function readBotItemReadAllVersion(): number {
-  return version
-}
-
-/** Whether a Mark all read on its way reads the item: its event is at or below the click's, and it wasn't marked
- *  Unread since. */
-export function isBotItemReadByReadAll(botKey: string, uid: string, ol: number): boolean {
-  const pending = provisional.get(botKey)
-  return pending !== undefined && ol > 0 && ol <= pending.through && !pending.unreadAfter.has(uid)
-}
-
-/** Items marked Unread while their bot's Mark all read is on its way: they show unread at once. */
-export function noteBotItemsUnreadDuringReadAll(
-  items: readonly { botKey: string; uid: string }[]
-): void {
-  let changed = false
-  for (const { botKey, uid } of items) {
-    const pending = provisional.get(botKey)
-    if (pending && !pending.unreadAfter.has(uid)) {
-      pending.unreadAfter.add(uid)
-      changed = true
-    }
-  }
-  if (changed) {
-    notify()
-  }
-}
-
-function setProvisional(botKey: string, token: symbol, through: number): void {
-  provisional.set(botKey, { token, through, unreadAfter: new Set() })
-  notify()
-}
-
-function clearProvisional(botKey: string, token: symbol): void {
-  if (provisional.get(botKey)?.token === token) {
-    provisional.delete(botKey)
-    notify()
-  }
-}
-
 export type BotItemReadAllHooks = {
   /** The newest event among the bot's rows unread now, from the inbox's current state; null for none. */
   recompute: () => number | null
@@ -131,12 +88,18 @@ export type BotItemReadAllHooks = {
   retry: () => void
 }
 
-type BotItemReadAllFailure = 'changed' | 'failed' | 'unconfirmed'
+/** Not applied (refused, or items changed twice), or not known to have applied (timed out or lost on the way). */
+type BotItemReadAllFailure = 'failed' | 'unconfirmed'
 
-/** One toast per kind of failure, however many bots one click failed on: a later one replaces it. */
+/** One toast per kind of failure, however many bots one click failed on: a later one replaces it. Both offer to
+ *  try again over the inbox as it is then. */
 function showBotItemReadAllFailure(kind: BotItemReadAllFailure, retry: () => void): void {
-  const id = `activity-inbox-mark-all-read-${kind}`
-  const tryAgain = {
+  const message =
+    kind === 'failed'
+      ? translate('activityInbox.markAllReadFailed', "Couldn't mark all read")
+      : translate('activityInbox.markAllReadUnconfirmed', "Couldn't confirm mark all read")
+  toast.error(message, {
+    id: `activity-inbox-mark-all-read-${kind}`,
     // A short outcome with its action beside it, not wrapped under the copy.
     classNames: INLINE_ACTION_CLASS_NAMES,
     action: {
@@ -144,24 +107,41 @@ function showBotItemReadAllFailure(kind: BotItemReadAllFailure, retry: () => voi
       // The toast closes itself once its action runs.
       onClick: () => retry()
     }
-  }
-  if (kind === 'changed') {
-    toast.error(translate('activityInbox.markAllReadChanged', 'Items changed'), { id, ...tryAgain })
-  } else if (kind === 'failed') {
-    toast.error(translate('activityInbox.markAllReadFailed', "Couldn't mark all read"), {
-      id,
-      ...tryAgain
-    })
-  } else {
-    // Whether it applied is unknown: the host's next list says, so there is nothing to try again.
-    toast.error(
-      translate('activityInbox.markAllReadUnconfirmed', "Couldn't confirm mark all read"),
-      { id }
-    )
-  }
+  })
 }
 
 class BotItemReadAllRefused extends Error {}
+
+/**
+ * Keeps an unconfirmed call's rows read until a read of its host sent from now lands (it says whether the call
+ * applied) or fails, or the host goes away or offline, the bot is gone, the sync stops, or the hold runs out.
+ * The read is the one the call's own update ends with: one sent while any update of the host is out is set
+ * aside unread, so it ends nothing. Nothing is sent again.
+ */
+function holdUntilHostReads(bot: Pick<Bot, 'id' | 'hostId'>, botKey: string, token: symbol): void {
+  const mark = botHostLinkReadMark()
+  const check = (): void => {
+    if (
+      botHostLinkReadSettledSince(bot.hostId, mark) ||
+      readBotHostState(bot.hostId) !== 'live' ||
+      !botStillListed(bot)
+    ) {
+      release()
+    }
+  }
+  const stopReads = subscribeBotHostLinkReads(check)
+  const stopBots = subscribeToBotChanges(check)
+  const timer = setTimeout(() => release(), BOT_ITEM_READ_ALL_HOLD_MS)
+  const release = (): void => {
+    clearTimeout(timer)
+    stopReads()
+    stopBots()
+    forget()
+    clearProvisional(botKey, token)
+  }
+  const forget = registerBotItemReadAllHold(release)
+  check()
+}
 
 /** Resolves with the call, or rejects once `signal` aborts: this computer's own host takes no deadline. */
 function untilAborted<T>(call: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -243,12 +223,9 @@ async function runReadAll(
           deadline.signal
         )
         // Only a reply for the host as clicked, while this is still the bot's Mark all read, is adopted.
-        if (
-          !control.isCurrent() ||
-          !isBotItemReadAllCapabilityCurrent(cap) ||
-          !adoptBotItemMarkReply(bot, reply)
-        ) {
-          void refreshBotHost(bot.hostId)
+        // A reply not adopted is read over by the host's list this call's update ends with.
+        if (control.isCurrent() && isBotItemReadAllCapabilityCurrent(cap)) {
+          adoptBotItemMarkReply(bot, reply)
         }
         return
       } catch (error) {
@@ -266,7 +243,7 @@ async function runReadAll(
         if (error instanceof RuntimeRpcCallError && error.code === 'item_changed') {
           clearProvisional(botKey, token)
           if (attempt > 0 || !control.mayResend() || !control.isCurrent()) {
-            showBotItemReadAllFailure('changed', hooks.retry)
+            showBotItemReadAllFailure('failed', hooks.retry)
             return
           }
           // Recomputed from what the inbox holds now: nothing left unread is caught up, with no toast.
@@ -290,10 +267,7 @@ async function runReadAll(
           showBotItemReadAllFailure('unconfirmed', hooks.retry)
         }
         heldUntilRefresh = true
-        const held = token
-        void refreshBotHost(bot.hostId)
-          .catch(() => {})
-          .finally(() => clearProvisional(botKey, held))
+        holdUntilHostReads(bot, botKey, token)
         return
       }
     }
@@ -322,7 +296,7 @@ export function readAllBotItems(
   }
   const botKey = botRefKey(bot)
   const token = Symbol('readAll')
-  const followUp = provisional.has(botKey)
+  const followUp = hasBotItemReadAllProvisional(botKey)
   const queued = queueBotItemReadAll(bot, through, {
     run: (control) => runReadAll(bot, cap, { token, through, followUp }, hooks, control)
   })
@@ -334,7 +308,5 @@ export function readAllBotItems(
 }
 
 export function resetBotItemReadAllForTest(): void {
-  provisional.clear()
-  listeners.clear()
-  version = 0
+  resetBotItemReadAllOverlayForTest()
 }

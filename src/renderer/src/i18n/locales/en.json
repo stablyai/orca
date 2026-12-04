@@ -32566,7 +32566,6 @@
     "select": "Select",
     "markRead": "Mark as read",
     "markUnread": "Mark as unread",
-    "markAllReadChanged": "Items changed",
     "markAllReadFailed": "Couldn't mark all read",
     "markAllReadUnconfirmed": "Couldn't confirm mark all read",
     "markAllReadTryAgain": "Try again",

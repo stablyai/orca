@@ -47,7 +47,7 @@ import {
 } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
-import { readBotItemReadAllVersion, subscribeBotItemReadAll } from './activity-inbox-read-all'
+import { readBotItemReadAllVersion, subscribeBotItemReadAll } from '@/lib/bot-item-read-all-overlay'
 import {
   advanceBotItemCursors,
   buildBotItemEntries,

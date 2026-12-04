@@ -93,6 +93,18 @@ export function onBotHostCameBack(listener: (hostId: ExecutionHostId) => void): 
   return () => cameBackListeners.delete(listener)
 }
 
+/** Hears each host's bots.list read land or fail, and each coming-back. */
+export function subscribeBotHostLinkReads(listener: () => void): () => void {
+  return subscribe(listener)
+}
+
+/** Whether the host's last read was sent after `mark` (botHostLinkReadMark) and has landed or failed: a read
+ *  set aside while an update was out says neither. */
+export function botHostLinkReadSettledSince(hostId: ExecutionHostId, mark: number): boolean {
+  const last = reads.get(hostId)
+  return last !== undefined && last.sent > mark
+}
+
 /** Whether the host's last read was sent after `mark` (botHostLinkReadMark) and landed. */
 export function botHostLinkReadSince(hostId: ExecutionHostId, mark: number): boolean {
   const last = reads.get(hostId)

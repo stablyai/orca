@@ -18,7 +18,7 @@ import {
   type BotItemsByBot,
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
-import { noteBotItemsUnreadDuringReadAll } from './activity-inbox-read-all'
+import { noteBotItemsUnreadDuringReadAll } from '@/lib/bot-item-read-all-overlay'
 import { botItemOthersLast } from './activity-inbox-bot-item-marks'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
@@ -52,6 +52,14 @@ const agentThreads = (entries: readonly ActivityInboxEntry[]): AgentPaneThread[]
   entries.flatMap((entry) => (entry.kind === 'agent' ? [entry.thread] : []))
 const itemEntries = (entries: readonly ActivityInboxEntry[]): ItemEntry[] =>
   entries.filter((entry): entry is ItemEntry => entry.kind === 'item')
+
+/** The open inbox's Mark all read. A failure toast outlives the inbox it came from, so its Try again runs the one
+ *  open when it is clicked, over that inbox's rows, or nothing while none is. */
+let openInboxMarkAllRead: (() => void) | null = null
+
+function markAllReadAgain(): void {
+  openInboxMarkAllRead?.()
+}
 
 export function useActivityInboxActions(inputs: Inputs) {
   const ref = useRef(inputs)
@@ -132,7 +140,7 @@ export function useActivityInboxActions(inputs: Inputs) {
     [markRead, markUnread]
   )
 
-  const markAllRead = useCallback(function markAllReadNow(): void {
+  const markAllRead = useCallback((): void => {
     const { threadActions, unreadItemRows, itemsByBot, entries, keepListed } = ref.current
     // Only rows this reads: a gone row or a to-do would come back under Unreads still unread.
     keepListed(
@@ -159,8 +167,17 @@ export function useActivityInboxActions(inputs: Inputs) {
         : null
     }
     // Try again re-reads the inbox as it is then: only what is still unread goes.
-    readAllBotItemEntries(unreadItemRows, itemsByBot, recompute, markAllReadNow)
+    readAllBotItemEntries(unreadItemRows, itemsByBot, recompute, markAllReadAgain)
   }, [])
+
+  useEffect(() => {
+    openInboxMarkAllRead = markAllRead
+    return () => {
+      if (openInboxMarkAllRead === markAllRead) {
+        openInboxMarkAllRead = null
+      }
+    }
+  }, [markAllRead])
 
   const pickedEntries = (): ActivityInboxEntry[] => {
     const picked = ref.current.selection.keys()

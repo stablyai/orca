@@ -3,10 +3,16 @@
 // must not keep the dot lit. Each reader of the bot's items (the rail's pruner, the open inbox) says, from its
 // current list, whether a counted row holds one; until its list is current it says "not known yet", which keeps
 // the dot lit, as a missing answer does.
-import { useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useBotItemMarkOverlayVersion } from '@/lib/bot-item-marks-for-bot'
+import { botRefKey } from '@/lib/bot-hosts'
+import {
+  isBotItemReadByReadAll,
+  readBotItemReadAllVersion,
+  subscribeBotItemReadAll
+} from '@/lib/bot-item-read-all-overlay'
 import type { Bot } from '../../../../../shared/bot-types'
 import { isBotItemMarkUnread } from '../../../../../shared/bots/bot-item-read-state'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
@@ -87,7 +93,8 @@ export function readListedUnreadRevision(): number {
   return revision
 }
 
-/** One reader's answer for a bot: undefined until its list is current, then whether a counted row is marked Unread. */
+/** One reader's answer for a bot: undefined until its list is current, then whether a counted row is marked Unread.
+ *  A Mark all read on its way reads what it covers, so the dot goes out with the rows. */
 export function listedUnreadOf(
   state: BotItemsNeedingYou | undefined,
   bot: Bot,
@@ -96,10 +103,16 @@ export function listedUnreadOf(
   if (!state?.current || !state.items) {
     return undefined
   }
+  const botKey = botRefKey(bot)
   return state.items.some((item) => {
     const ol = botItemOthersLast(item)
     const mark = readBotItemMark(marks, bot, item)
-    return ol > 0 && mark?.unread === ol && isBotItemMarkUnread(ol, 0, mark)
+    return (
+      ol > 0 &&
+      mark?.unread === ol &&
+      isBotItemMarkUnread(ol, 0, mark) &&
+      !isBotItemReadByReadAll(botKey, item.uid, ol)
+    )
   })
 }
 
@@ -114,14 +127,15 @@ export function useListedUnreadAnswers(
   const owner = useId()
   const marks = useAppStore((s) => s.botItemActivityMarks)
   const overlayVersion = useBotItemMarkOverlayVersion()
+  const readAllVersion = useSyncExternalStore(subscribeBotItemReadAll, readBotItemReadAllVersion)
   const answered = useMemo(
     () =>
-      recomputeOn([overlayVersion], () =>
+      recomputeOn([overlayVersion, readAllVersion], () =>
         [...botsByKey].map(
           ([botKey, bot]) => [botKey, listedUnreadOf(itemsByBot.get(botKey), bot, marks)] as const
         )
       ),
-    [botsByKey, itemsByBot, marks, overlayVersion]
+    [botsByKey, itemsByBot, marks, overlayVersion, readAllVersion]
   )
   const published = useRef(new Set<string>())
   useLayoutEffect(() => {

@@ -17,6 +17,7 @@ import {
 import { botRefKey } from '@/lib/bot-hosts'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import { readBotItemsSeen, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
+import { readBotItemReadAllThrough, subscribeBotItemReadAll } from '@/lib/bot-item-read-all-overlay'
 import {
   freshActivityLiveAgentState,
   isHistoricalActivityState
@@ -234,9 +235,29 @@ export function botHasNewNeedingYou(bot: Bot): boolean {
   return othersLast === null || othersLast > readBotItemsSeen(bot)
 }
 
-/** Whether some bot's Needs you holds something new to you. */
+/** `subscribeToBotsAndSeen`, and a Mark all read starting or ending: what the rail's dot reads. */
+export function subscribeToBotAttention(listener: () => void): () => void {
+  const unsubscribe = subscribeToBotsAndSeen(listener)
+  const unsubscribeReadAll = subscribeBotItemReadAll(listener)
+  return () => {
+    unsubscribe()
+    unsubscribeReadAll()
+  }
+}
+
+// For the dot only: the reader set keys on `botHasNewNeedingYou` alone, so a Mark all read on its way never
+// drops a bot's list (and the answer it gives the dot) mid-call.
+function botNewNeedingYouShown(bot: Bot): boolean {
+  if (!botHasNewNeedingYou(bot)) {
+    return false
+  }
+  const othersLast = readBotNeedsYouOthersLast(bot)
+  return othersLast === null || othersLast > readBotItemReadAllThrough(botRefKey(bot))
+}
+
+/** Whether some bot's Needs you holds something new to you, a Mark all read on its way reading what it covers. */
 export function hasActivityInboxBotAttention(botsEnabled: boolean): boolean {
-  return botsEnabled && readBots().some(botHasNewNeedingYou)
+  return botsEnabled && readBots().some(botNewNeedingYouShown)
 }
 
 /**
