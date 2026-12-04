@@ -166,7 +166,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const hardDeadline = Math.max(deadline, retryStartedAt + launchpadExtensionMs)
     let resubmits = 0
     let gatedResubmits = 0
-    let copilotGoneReads = 0
+    let consecutiveGoneReads = 0
     try {
       do {
         const inExtendedWait = !blind && Date.now() >= initialDeadline
@@ -195,26 +195,30 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
           )
         if (!blind && !(await holdsPrompt())) {
           // Gone after a gated retry means it was taken; before one, the burst may still be read.
-          // dsh and Pi paint their draft at once and OpenCode once a file stat resolves; Copilot requires
-          // two consecutive gone reads so a single mid-repaint frame does not abort its retry budget.
+          // dsh and Pi paint their draft at once and OpenCode once a file stat resolves; gated retries
+          // and Copilot require two consecutive gone reads so a single mid-repaint frame does not abort
+          // the retry budget.
           if (
-            gatedResubmits > 0 ||
             readsDshDraft ||
             openCode ||
             agent === 'pi' ||
-            (copilot && ++copilotGoneReads >= 2)
+            ((gatedResubmits > 0 || copilot) && ++consecutiveGoneReads >= 2)
           ) {
             return resubmits
           }
           continue
         }
-        copilotGoneReads = 0
+        consecutiveGoneReads = 0
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
           if (!(await holdsPrompt())) {
-            return resubmits
+            if (readsDshDraft || openCode || agent === 'pi' || ++consecutiveGoneReads >= 2) {
+              return resubmits
+            }
+            continue
           }
+          consecutiveGoneReads = 0
           if (Date.now() >= deadline) {
             if (launchpadExtensionMs === 0 || Date.now() >= hardDeadline) {
               return resubmits

@@ -16,6 +16,8 @@ import {
 import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-direct-endpoint'
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
+import { watchHostDeviceKeyMigration } from '../../pairing/mobile-host-device-key-migration'
+import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
 
 export function openHostLogicalClient(
   host: HostProfile,
@@ -30,7 +32,16 @@ export function openHostLogicalClient(
       : connect(host.endpoint, host.deviceToken, host.publicKeyB64, {
           onLog,
           hostId: host.id,
-          previouslyConnected: options?.previouslyConnected
+          previouslyConnected: options?.previouslyConnected,
+          prepareDeviceKeyAuth:
+            Platform.OS === 'web'
+              ? undefined
+              : (allowDeviceKey) =>
+                  prepareMobileDeviceKeyAuthSession({
+                    hostId: host.id,
+                    allowDeviceKey,
+                    deviceToken: host.deviceToken
+                  })
         }),
     directPathForEndpoint(host.endpoint)
   )
@@ -59,6 +70,7 @@ export function openHostLogicalClient(
   // A definite revocation (K6): cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.
   const stopPageCapabilities = readvertiseOnPageChange(host.id, logical)
+  const stopDeviceKeyMigration = watchHostDeviceKeyMigration(host.id, logical)
   const stopRevocationWipe = watchHostRevocation(logical, (revoked) => {
     const store = processDeviceStore()
     store.fenceHostCache(host.id, revoked)
@@ -71,6 +83,7 @@ export function openHostLogicalClient(
   const closeLogical = logical.close
   logical.close = () => {
     stopRevocationWipe()
+    stopDeviceKeyMigration()
     stopPageCapabilities()
     appStateSubscription.remove()
     endpointLifecycle.stop()

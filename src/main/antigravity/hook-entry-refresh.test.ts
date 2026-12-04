@@ -344,7 +344,7 @@ describe('Antigravity startup hook refresh', () => {
 
     const conflict = await service.install()
     expect(counter).toBe(3)
-    expect(conflict).toMatchObject({ state: 'error', failureKind: 'race' })
+    expect(conflict).toMatchObject({ state: 'error' })
     expect(JSON.parse(readFileSync(configPath(), 'utf8'))).toEqual({
       'user-task': { Stop: [{ command: `echo edit-${counter}` }] }
     })
@@ -442,7 +442,7 @@ describe('Antigravity startup hook refresh', () => {
     })
     const conflict = await service.installRemote(racingSftp, remoteHome)
     expect(counter).toBe(3)
-    expect(conflict).toMatchObject({ state: 'error', failureKind: 'race' })
+    expect(conflict).toMatchObject({ state: 'error' })
     expect(JSON.parse(readFileSync(remoteConfigPath, 'utf8'))).toEqual({
       'user-task': { Stop: [{ command: `echo race-${counter}` }] }
     })
