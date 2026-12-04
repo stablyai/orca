@@ -279,3 +279,105 @@ it('reads WSL Antigravity usage without switching desktop target, respects polic
   expect(mac.reading?.session).toBeNull()
   expect(antigravityFetch).not.toHaveBeenCalled()
 })
+
+it('coalesces concurrent WSL Antigravity reads per resolved distro and aborts superseded or stopped reads', async () => {
+  resolveWslDefaultDistro.mockResolvedValue('Ubuntu')
+  const signals: AbortSignal[] = []
+  const firstRead = Promise.withResolvers<ProviderRateLimits>()
+  const secondRead = Promise.withResolvers<ProviderRateLimits>()
+  antigravityFetch
+    .mockReset()
+    .mockImplementationOnce(({ signal }: { signal: AbortSignal }) => {
+      signals.push(signal)
+      return firstRead.promise
+    })
+    .mockImplementationOnce(({ signal }: { signal: AbortSignal }) => {
+      signals.push(signal)
+      return secondRead.promise
+    })
+
+  const service = new RateLimitService()
+  // Concurrent non-explicit reads across casing and default distro coalesce into one probe.
+  const p1 = service.readAntigravityUsageForTarget(ubuntu, false)
+  const p2 = service.readAntigravityUsageForTarget({ runtime: 'wsl', wslDistro: 'ubuntu' }, false)
+  const p3 = service.readAntigravityUsageForTarget({ runtime: 'wsl', wslDistro: null }, false)
+  await vi.waitFor(() => expect(antigravityFetch).toHaveBeenCalledTimes(1))
+
+  // An explicit refresh immediately aborts the superseded probe's AbortSignal and runs fresh.
+  const forced = service.readAntigravityUsageForTarget(ubuntu, true)
+  await vi.waitFor(() => expect(antigravityFetch).toHaveBeenCalledTimes(2))
+  expect(signals[0]?.aborted).toBe(true)
+  expect(signals[1]?.aborted).toBe(false)
+
+  secondRead.resolve(ok('antigravity', 37))
+  const [r1, r2, r3, rForced] = await Promise.all([p1, p2, p3, forced])
+  expect(rForced.reading?.session?.usedPercent).toBe(37)
+  expect(r1.reading?.session?.usedPercent).toBe(37)
+  expect(r2.reading?.session?.usedPercent).toBe(37)
+  expect(r3.reading?.session?.usedPercent).toBe(37)
+
+  // Map entry is cleaned up in .finally(): a subsequent read starts a new probe, aborted on stop().
+  const thirdRead = Promise.withResolvers<ProviderRateLimits>()
+  antigravityFetch.mockImplementationOnce(({ signal }: { signal: AbortSignal }) => {
+    signals.push(signal)
+    return thirdRead.promise
+  })
+  const afterDone = service.readAntigravityUsageForTarget(ubuntu, false)
+  await vi.waitFor(() => expect(antigravityFetch).toHaveBeenCalledTimes(3))
+  expect(signals[2]?.aborted).toBe(false)
+
+  service.stop()
+  expect(signals[2]?.aborted).toBe(true)
+  expect(await afterDone).toEqual({ reading: null, accounts: [] })
+})
+
+it('does not reuse a stale WSL default-distro snapshot for another distro and surfaces finish errors for backoff', async () => {
+  const service = new RateLimitService()
+  // Default WSL distro starts on Ubuntu; cache Ubuntu's reading on the live lane.
+  resolveWslDefaultDistro.mockResolvedValue('Ubuntu')
+  const ubuntuReading: ProviderRateLimits = {
+    ...ok('antigravity', 11),
+    usageMetadata: { authProvenance: 'wsl:ubuntu:account:u1' }
+  }
+  const debianReading: ProviderRateLimits = {
+    ...ok('antigravity', 64),
+    usageMetadata: { authProvenance: 'wsl:debian:account:d1' }
+  }
+  antigravityFetch
+    .mockReset()
+    .mockResolvedValueOnce(ubuntuReading)
+    .mockResolvedValueOnce(debianReading)
+  service.setAntigravityFetchTarget({ runtime: 'wsl', wslDistro: null })
+  await service.refreshAntigravity()
+
+  // Changing WSL's default to Debian must not serve cached Ubuntu quota for a named Debian request.
+  resolveWslDefaultDistro.mockResolvedValue('Debian')
+  const debian = { runtime: 'wsl', wslDistro: 'Debian' } as const
+  const result = await service.readAntigravityUsageForTarget(debian)
+  expect(result.reading?.session?.usedPercent).toBe(64)
+  expect(antigravityFetch).toHaveBeenLastCalledWith(expect.objectContaining({ target: debian }))
+
+  // A rejecting recorder.finish must return a transient error (never switched: true) and pass an AbortSignal.
+  const finish = vi.fn().mockRejectedValueOnce(new Error('wsl read failed'))
+  const readSnapshot = vi.fn().mockResolvedValue({
+    accounts: [],
+    login: { kind: 'credential', key: 'k1', accountId: 'd1', email: null, credential: {} }
+  })
+  service.setAntigravityAccountUsageRecorder({
+    readSnapshot,
+    finish,
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  })
+  antigravityFetch.mockResolvedValueOnce(debianReading)
+  const failedVerify = await service.readAntigravityUsageForTarget(debian, true)
+  expect(failedVerify.switched).toBeUndefined()
+  expect(failedVerify.reading?.status).toBe('error')
+  expect(failedVerify.reading?.session).toBeNull()
+  expect(readSnapshot).toHaveBeenCalledWith(debian, expect.any(AbortSignal))
+  expect(finish).toHaveBeenCalledWith(
+    debian,
+    expect.anything(),
+    debianReading,
+    expect.any(AbortSignal)
+  )
+})

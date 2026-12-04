@@ -32,6 +32,8 @@ import {
   ANTIGRAVITY_SIGNED_OUT_REASON,
   antigravityUsageCancelled as cancelled,
   antigravityUsageFailed as failed,
+  antigravityUsageSignInHold as signInHold,
+  antigravityUsageTimedOut as timedOut,
   antigravityUsageUnavailable as unavailable,
   checkHostAntigravityUsageCredentials,
   checkWslAntigravityUsageCredentials,
@@ -214,6 +216,12 @@ async function readAntigravityUsage(
   } else {
     // WSL runs cannot cheaply stat the guest binary; recheck before spending quota on /usage.
     const versionRun = await run(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS)
+    if (options.signal?.aborted) {
+      return cancelled(now())
+    }
+    if (versionRun.timedOut) {
+      return timedOut(now())
+    }
     // Exit 127 proves absence only after the guest login PATH was resolved.
     if (wsl && versionRun.code === 127) {
       return versionRun.environmentResolved === false
@@ -252,19 +260,7 @@ async function readAntigravityUsage(
     (result.timedOut || result.code !== 0) &&
     stderrShowsInteractiveSignIn(result.stderr)
   ) {
-    return {
-      ...unavailable(
-        'Antigravity usage is not available. Sign in with `agy`, then refresh usage.',
-        'missing-credentials',
-        now()
-      ),
-      usageMetadata: {
-        source: 'cli',
-        attemptedSources: ['cli'],
-        failureKind: 'missing-credentials',
-        retryAtMs: ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS
-      }
-    }
+    return signInHold(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, now())
   }
   // Check valid reading before model-turn evidence (even on timeout) so a billed turn latches unsupported immediately.
   if (!reading && stdoutShowsModelTurn(result.stdout)) {
@@ -272,11 +268,7 @@ async function readAntigravityUsage(
     return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
   }
   if (result.timedOut) {
-    return failed(
-      'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
-      'usage-unavailable',
-      now()
-    )
+    return timedOut(now())
   }
   if (!reading) {
     const failure = classifyAntigravityUsageFailure(`${result.stdout}\n${result.stderr}`)

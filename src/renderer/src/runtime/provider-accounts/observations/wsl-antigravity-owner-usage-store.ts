@@ -15,10 +15,17 @@ export type WslAntigravityUsageEntry = {
   expiresAt: number
   /** Consecutive mid-fetch login switches; each one doubles the retry wait up to the TTL. */
   attempts: number
+  /** Consecutive transient errors; each one doubles automatic retry backoff up to MAX_ERROR_BACKOFF_MS. */
+  errorStreak: number
+  /** True when the entry holds an interactive sign-in suppression that resists LRU eviction. */
+  signInHold?: boolean
 }
 
 // Why: mirrors wsl-owner-usage-store cadence on an isolated lane so slow agy probes never block Claude/Codex.
 const TTL_MS = 90_000
+const UNAVAILABLE_COOLDOWN_MS = 30 * 60 * 1000
+const ERROR_BACKOFF_BASE_MS = 180_000
+const MAX_ERROR_BACKOFF_MS = 30 * 60 * 1000
 const SWITCH_RETRY_MS = 5_000
 const MAX_CACHED_DISTROS = 16
 export const MAX_WSL_ANTIGRAVITY_SWITCH_RETRIES = 4
@@ -46,13 +53,12 @@ function pruneUnobservedEntries(): void {
   if (entries.size <= MAX_CACHED_DISTROS) {
     return
   }
-  const now = Date.now()
   // Prefer evicting unobserved entries without an active sign-in hold before touching held distros.
   for (const [key, entry] of entries) {
     if (entries.size <= MAX_CACHED_DISTROS) {
       return
     }
-    if (!listenersByKey.has(key) && entry.expiresAt <= now + TTL_MS) {
+    if (!listenersByKey.has(key) && !entry.signInHold) {
       entries.delete(key)
       if (!inFlight.has(key)) {
         distroByKey.delete(key)
@@ -114,7 +120,19 @@ function storeEntry(key: string, entry: WslAntigravityUsageEntry): void {
   notifyKey(key)
 }
 
-/** Reads a WSL distro's Antigravity usage on its own lane; forced refreshes lift sign-in holds. */
+function nextErrorBackoff(
+  key: string,
+  finishedAt: number
+): {
+  expiresAt: number
+  errorStreak: number
+} {
+  const errorStreak = (entries.get(key)?.errorStreak ?? 0) + 1
+  const backoffMs = Math.min(ERROR_BACKOFF_BASE_MS * 2 ** (errorStreak - 1), MAX_ERROR_BACKOFF_MS)
+  return { expiresAt: finishedAt + backoffMs, errorStreak }
+}
+
+/** Reads a WSL distro's Antigravity usage on its own lane; forced refreshes lift sign-in holds and cooldowns. */
 export function requestWslAntigravityOwnerUsage(distro: string, force = false): Promise<void> {
   const key = wslAntigravityOwnerKey(distro)
   distroByKey.set(key, distro)
@@ -126,13 +144,11 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
   const running = inFlight.get(key)
   if (running) {
     if (force && !running.force) {
-      return running.promise.then(async () => {
-        if (listenersByKey.has(key)) {
-          await requestWslAntigravityOwnerUsage(distro, true)
-        }
-      })
+      // Supersede the automatic probe immediately so main aborts any abandoned WSL child process.
+      detachInFlight(key)
+    } else {
+      return running.promise
     }
-    return running.promise
   }
 
   const target = { runtime: 'wsl', wslDistro: distro } as const
@@ -159,7 +175,8 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
             usage: { kind: 'failed', reason: 'unsupported-owner' },
             accounts: [],
             expiresAt: Infinity,
-            attempts: 0
+            attempts: 0,
+            errorStreak: 0
           })
           return
         }
@@ -174,29 +191,71 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
             usage: { kind: 'pending' },
             accounts: result.accounts,
             expiresAt: finishedAt + wait,
-            attempts: attempts + 1
+            attempts: attempts + 1,
+            errorStreak: 0
           })
           return
         }
-        // Interactive sign-in holds (MAX_SAFE_INTEGER) suppress automatic polls until a user refresh,
-        // even if the user switched away while the probe ran and later returned to this distro.
-        const holdUntil = result.reading?.usageMetadata?.retryAtMs ?? 0
+        const reading = result.reading
+        if (!reading) {
+          if (!listenersByKey.has(key)) {
+            return
+          }
+          const { expiresAt, errorStreak } = nextErrorBackoff(key, finishedAt)
+          storeEntry(key, {
+            usage: { kind: 'read', reading: null },
+            accounts: result.accounts,
+            expiresAt,
+            attempts: 0,
+            errorStreak
+          })
+          return
+        }
+        const holdUntil = reading.usageMetadata?.retryAtMs ?? 0
+        if (reading.status === 'unavailable') {
+          // Absent, stopped, or signed-out WSL agy backs off to a long cooldown (indefinite only for interactive sign-in holds).
+          storeEntry(key, {
+            usage: { kind: 'read', reading },
+            accounts: result.accounts,
+            expiresAt: Math.max(finishedAt + UNAVAILABLE_COOLDOWN_MS, holdUntil),
+            attempts: 0,
+            errorStreak: 0,
+            signInHold: holdUntil > finishedAt + UNAVAILABLE_COOLDOWN_MS
+          })
+          return
+        }
+        if (reading.status === 'error') {
+          const { expiresAt, errorStreak } = nextErrorBackoff(key, finishedAt)
+          storeEntry(key, {
+            usage: { kind: 'read', reading },
+            accounts: result.accounts,
+            expiresAt: Math.max(expiresAt, holdUntil),
+            attempts: 0,
+            errorStreak,
+            signInHold: holdUntil > finishedAt + MAX_ERROR_BACKOFF_MS
+          })
+          return
+        }
         storeEntry(key, {
-          usage: { kind: 'read', reading: result.reading },
+          usage: { kind: 'read', reading },
           accounts: result.accounts,
           expiresAt: Math.max(finishedAt + TTL_MS, holdUntil),
-          attempts: 0
+          attempts: 0,
+          errorStreak: 0,
+          signInHold: holdUntil > finishedAt + TTL_MS
         })
       },
       () => {
         if (flight.stale || !listenersByKey.has(key)) {
           return
         }
+        const { expiresAt, errorStreak } = nextErrorBackoff(key, Date.now())
         storeEntry(key, {
           usage: { kind: 'failed', reason: 'unreachable' },
           accounts: [],
-          expiresAt: Date.now() + TTL_MS,
-          attempts: 0
+          expiresAt,
+          attempts: 0,
+          errorStreak
         })
       }
     )
@@ -223,7 +282,8 @@ function invalidateKey(key: string, distro?: string): void {
     usage: { kind: 'pending' },
     accounts: [],
     expiresAt: 0,
-    attempts: 0
+    attempts: 0,
+    errorStreak: 0
   })
   const targetDistro = distro ?? distroByKey.get(key)
   if (targetDistro) {
@@ -231,11 +291,14 @@ function invalidateKey(key: string, distro?: string): void {
   }
 }
 
-/** Clears cached quota and active accounts after a WSL Antigravity account mutation; null invalidates all distros. */
+/** Clears cached quota and active accounts after a WSL Antigravity account mutation; null preserves sign-in holds on other distros. */
 export function invalidateWslAntigravityOwnerUsage(distro: string | null): void {
   if (!distro?.trim()) {
     const allKeys = new Set([...entries.keys(), ...inFlight.keys(), ...listenersByKey.keys()])
     for (const key of allKeys) {
+      if (entries.get(key)?.signInHold) {
+        continue
+      }
       invalidateKey(key)
     }
     return

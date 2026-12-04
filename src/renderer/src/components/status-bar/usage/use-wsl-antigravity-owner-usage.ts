@@ -56,7 +56,8 @@ function useAntigravityEntry(key: string | null): WslAntigravityUsageEntry | nul
 /** Isolated Antigravity lane for a focused WSL workspace host so slow agy probes never block Claude/Codex. */
 export function useWslAntigravityOwnerUsage(
   distro: string | null,
-  local: RateLimitState
+  local: RateLimitState,
+  active = true
 ): {
   provider: WslProviderState
   accounts: AntigravityAccountUsage[]
@@ -64,6 +65,8 @@ export function useWslAntigravityOwnerUsage(
 } {
   const enabled = useAppStore(
     (s) =>
+      active &&
+      s.statusBarVisible !== false &&
       isTuiAgentEnabled('antigravity', s.settings?.disabledTuiAgents) &&
       (s.statusBarItems ? s.statusBarItems.includes('antigravity') : true)
   )
@@ -76,9 +79,20 @@ export function useWslAntigravityOwnerUsage(
       return
     }
     const read = (): void => void requestWslAntigravityOwnerUsage(distro)
-    read()
+    const onVisibilityChange = (): void => {
+      if (document.visibilityState === 'visible') {
+        read()
+      }
+    }
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+      read()
+    }
     window.addEventListener('focus', read)
-    return () => window.removeEventListener('focus', read)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.removeEventListener('focus', read)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
   }, [distro, key])
 
   const lastLocalRef = useRef(local)
@@ -129,10 +143,10 @@ export function useWslAntigravityOwnerUsage(
   )
 
   const triggerRefresh = useCallback((): void => {
-    if (!distro) {
+    if (!distro || !enabled) {
       return
     }
-    if (live && enabled) {
+    if (live) {
       void window.api.rateLimits.refreshAntigravity?.().catch(() => {})
     } else if (key) {
       void requestWslAntigravityOwnerUsage(distro, true).catch(() => {})

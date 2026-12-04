@@ -85,7 +85,8 @@ function providerState(
 export function useWslOwnerUsage(
   distro: string | null,
   local: RateLimitState,
-  ownerLabel: string
+  ownerLabel: string,
+  options?: { includeAntigravity?: boolean }
 ): {
   state: OwnerUsageState | null
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<void>
@@ -106,7 +107,11 @@ export function useWslOwnerUsage(
   const codexKey = distro && !codexLive ? wslProviderUsageKey(distro, 'codex', codexAccount) : null
   const claudeEntry = useEntry(claudeKey)
   const codexEntry = useEntry(codexKey)
-  const antigravity = useWslAntigravityOwnerUsage(distro, local)
+  const antigravity = useWslAntigravityOwnerUsage(
+    distro,
+    local,
+    options?.includeAntigravity ?? true
+  )
   const selection = useMemo<WslProviderSelection>(
     () => ({
       ...(claudeKey ? { claude: claudeAccount } : {}),

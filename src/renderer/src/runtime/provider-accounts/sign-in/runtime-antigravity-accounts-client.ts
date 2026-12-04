@@ -62,7 +62,7 @@ export async function callAntigravityAccounts(
     target.runtime === 'wsl' &&
     (action === 'Select' || action === 'AddCurrent' || action === 'Remove')
   ) {
-    invalidateWslAntigravityOwnerUsage(target.wslDistro ?? null)
+    invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
   }
   return result
 }
@@ -105,8 +105,9 @@ export async function selectAntigravityAccount(
     owner.kind === 'local' && !isWebClientLocation()
       ? { movesRunningSessions: true as const }
       : { runningSessions }
+  let resolvedDistro: string | null = target.wslDistro ?? null
   try {
-    return await callRuntimeRpc<AntigravityAccountSelectResult>(
+    const result = await callRuntimeRpc<AntigravityAccountSelectResult>(
       owner,
       'accounts.antigravitySelect',
       { target, accountId, ...terminals },
@@ -120,10 +121,12 @@ export async function selectAntigravityAccount(
             : { target, accountId }
       }
     )
+    resolvedDistro = target.wslDistro ?? result.resolvedWslDistro ?? null
+    return result
   } finally {
     // Invalidate even if a post-write check failed so stale account A quota never stays pinned.
     if (owner.kind === 'local' && target.runtime === 'wsl') {
-      invalidateWslAntigravityOwnerUsage(target.wslDistro ?? null)
+      invalidateWslAntigravityOwnerUsage(resolvedDistro)
     }
   }
 }

@@ -1,8 +1,3 @@
-import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
-import {
-  resolveWslDefaultDistro,
-  UNRESOLVED_WSL_DEFAULT
-} from '../../wsl/discovery/wsl-default-distro'
 import { toErrorMessage } from './service-types'
 import {
   normalizeCodexAccountSelectionTarget,
@@ -20,15 +15,16 @@ import type {
   RuntimeTargetUsageRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
-  fetchAntigravityReadingForTarget,
-  stampAttributedAntigravityReading
-} from './antigravity-reading-fetch'
+  antigravityTargetUsageReadError,
+  executeAntigravityTargetUsageRead,
+  raceDeadline,
+  resolveNormalizedAntigravityTargetKey
+} from './antigravity-target-usage-read'
 import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 
 // Why: a hung WSL probe must not pin the renderer's owner usage read forever.
 const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
-// Covers WSL credential gate (8 s) + version probe (5 s) + agy /usage timeout (30 s).
-const ANTIGRAVITY_TARGET_USAGE_READ_TIMEOUT_MS = 45_000
+const ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS = 10_000
 
 const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 
@@ -193,116 +189,54 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   ): Promise<AntigravityTargetUsageRead> {
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
       return {
-        reading: usageReadError('antigravity', new Error('WSL is not available on this device.')),
+        reading: antigravityTargetUsageReadError(new Error('WSL is not available on this device.')),
         accounts: []
       }
     }
     const providerSignal = this.providerUsageAbortSignal('antigravity')
-    const isBlocked = (): boolean =>
-      providerSignal.aborted || !this.isProviderUsageEnabled('antigravity')
-    if (isBlocked()) {
+    const isStoppedOrDisabled = (): boolean =>
+      this.publicationStopped ||
+      providerSignal.aborted ||
+      !this.isProviderUsageEnabled('antigravity')
+    if (isStoppedOrDisabled()) {
       return { reading: null, accounts: [] }
     }
-    const combinedSignal = AbortSignal.any([
-      AbortSignal.timeout(ANTIGRAVITY_TARGET_USAGE_READ_TIMEOUT_MS),
+    const resolveSignal = AbortSignal.any([
+      AbortSignal.timeout(ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS),
       providerSignal
     ])
-    // Reuse the desktop's own Antigravity lane when both resolve to the same WSL distro (including "Default distro").
-    if (await this.isSameResolvedAntigravityWslDistro(target, combinedSignal)) {
-      if (isBlocked()) {
-        return { reading: null, accounts: [] }
-      }
-      if (this.isAntigravityFetching) {
-        await raceDeadline(this.waitForAntigravityFetchIdle(), combinedSignal).catch(() => {})
-      } else if (
-        explicit ||
-        (!this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity) &&
-          this.shouldRefreshAntigravityNow(Date.now()))
-      ) {
-        await raceDeadline(
-          this.fetchAntigravityOnly({ force: explicit, allowDisabled: false }),
-          combinedSignal
-        ).catch(() => {})
-      }
-      return isBlocked()
-        ? { reading: null, accounts: [] }
-        : { reading: this.state.antigravity, accounts: this.antigravityAccounts }
-    }
-    const recorder = this.antigravityAccountUsageRecorder
-    const beforeSnapshot = recorder
-      ? await raceDeadline(recorder.readSnapshot(target), combinedSignal).catch(() => null)
-      : null
-    if (isBlocked()) {
+    const targetKey = await resolveNormalizedAntigravityTargetKey(target, resolveSignal)
+    if (isStoppedOrDisabled()) {
       return { reading: null, accounts: [] }
     }
-    const rawReading = await fetchAntigravityReadingForTarget({
-      signal: combinedSignal,
-      target,
-      targetKey: localAccountRuntimeTargetKey(target),
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      isStillValid: () => !isBlocked()
-    })
-    if (!rawReading || isBlocked()) {
-      return { reading: null, accounts: [] }
-    }
-    if (!recorder || !beforeSnapshot?.login) {
-      return { reading: rawReading, accounts: beforeSnapshot?.accounts ?? [] }
-    }
-    const finish = await raceDeadline(
-      recorder.finish(target, beforeSnapshot.login, rawReading),
-      combinedSignal
-    ).catch(() => null)
-    if (isBlocked()) {
-      return { reading: null, accounts: [] }
-    }
-    // Never pair an unverified reading with pre-fetch accounts; a concurrent switch may have changed logins.
-    if (!finish) {
-      return { reading: null, accounts: [], switched: true }
-    }
-    if (finish.switched) {
-      return { reading: null, accounts: finish.accounts, switched: true }
-    }
-    return {
-      reading: finish.account
-        ? stampAttributedAntigravityReading(rawReading, target, finish.account)
-        : rawReading,
-      accounts: finish.accounts
-    }
+    return this.antigravityTargetUsageReads.run(targetKey, explicit, (flightSignal) =>
+      executeAntigravityTargetUsageRead(
+        {
+          target,
+          targetKey,
+          explicit,
+          providerSignal,
+          isStoppedOrDisabled,
+          getLiveFetchTarget: () => this.antigravityFetchTarget,
+          getLiveGeneration: () => this.antigravityFetchGeneration,
+          isLiveLaneFetching: () => this.isAntigravityFetching,
+          waitForLiveLaneIdle: () => this.waitForAntigravityFetchIdle(),
+          shouldRefreshLiveLaneNow: () =>
+            !this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity) &&
+            this.shouldRefreshAntigravityNow(Date.now()),
+          fetchLiveLane: (force) => this.fetchAntigravityOnly({ force, allowDisabled: false }),
+          readLiveLaneSnapshot: () => ({
+            reading: this.state.antigravity,
+            accounts: this.antigravityAccounts
+          }),
+          recorder: this.antigravityAccountUsageRecorder,
+          accountSwitchingEnabled: this.accountSwitchingEnabled,
+          networkProxySettings: this.networkProxySettingsResolver?.()
+        },
+        flightSignal
+      )
+    )
   }
-
-  private async isSameResolvedAntigravityWslDistro(
-    target: RateLimitRuntimeTarget,
-    signal: AbortSignal
-  ): Promise<boolean> {
-    if (target.runtime !== 'wsl' || this.antigravityFetchTarget.runtime !== 'wsl') {
-      return false
-    }
-    const resolveDistro = async (name: string | null): Promise<string | null> => {
-      const trimmed = name?.trim()
-      if (trimmed) {
-        return trimmed.toLowerCase()
-      }
-      const resolved = await raceDeadline(resolveWslDefaultDistro(), signal).catch(() => null)
-      return resolved && resolved !== UNRESOLVED_WSL_DEFAULT ? resolved.trim().toLowerCase() : null
-    }
-    const [targetDistro, liveDistro] = await Promise.all([
-      resolveDistro(target.wslDistro),
-      resolveDistro(this.antigravityFetchTarget.wslDistro)
-    ])
-    return targetDistro !== null && targetDistro === liveDistro
-  }
-}
-
-/** Rejects at the signal's deadline; the abandoned probe cannot be cancelled, only ignored. */
-function raceDeadline<T>(
-  promise: Promise<T> | undefined,
-  signal: AbortSignal
-): Promise<T | undefined> {
-  signal.throwIfAborted()
-  const deadline = new Promise<never>((_resolve, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-  })
-  return Promise.race([promise ?? Promise.resolve(undefined), deadline])
 }
 
 function usageReadError(
