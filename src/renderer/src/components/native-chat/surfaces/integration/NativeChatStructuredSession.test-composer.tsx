@@ -21,6 +21,7 @@ export function createStructuredSessionComposerMock(mocks: {
           },
           insertTypedText: () => true,
           appendText: () => {},
+          appendQuote: () => {},
           acceptsText: () => true,
           handlePasteEvent: mocks.handlePasteEvent,
           pasteFromClipboard: mocks.pasteFromClipboard,

@@ -6,7 +6,7 @@ import {
 import { appendPromptDocumentText } from '../composer/editor/native-chat-prompt-document-text'
 import { appendNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
-export function withQuoteAppended<Draft extends { text: string; document?: JSONContent }>(
+function withQuoteAppended<Draft extends { text: string; document?: JSONContent }>(
   draft: Draft,
   quote: string
 ): Draft {

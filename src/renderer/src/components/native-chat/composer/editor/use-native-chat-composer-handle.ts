@@ -7,6 +7,7 @@ import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
+import { formatNativeChatQuote } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
@@ -48,6 +49,19 @@ export function useNativeChatComposerHandle(
       }
     },
     [appendPlainText, attachmentScopeKey]
+  )
+
+  const appendQuote = useCallback(
+    (text: string): void => {
+      const input = textareaRef.current
+      const markdown = formatNativeChatQuote(text)
+      if (input?.appendQuote && !input.disabled && !isComposing()) {
+        input.appendQuote(markdown.trimEnd())
+      } else {
+        appendPlainText(markdown)
+      }
+    },
+    [appendPlainText, isComposing, textareaRef]
   )
 
   const focus = useCallback(
@@ -94,6 +108,7 @@ export function useNativeChatComposerHandle(
       insertPastedText: insertPastedTextOrFile,
       acceptsText,
       appendText,
+      appendQuote,
       handlePasteEvent,
       pasteFromClipboard,
       contains
@@ -107,6 +122,7 @@ export function useNativeChatComposerHandle(
       insertPastedTextOrFile,
       acceptsText,
       appendText,
+      appendQuote,
       handlePasteEvent,
       pasteFromClipboard,
       contains
