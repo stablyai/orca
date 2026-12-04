@@ -11,8 +11,7 @@ import {
   type WatcherEventBatchState
 } from './filesystem-watcher-event-batch'
 // Filter high-churn events at source; Explorer display filters only hide rows.
-import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
-import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
+import { getLocalWatcherOptions } from './filesystem-watcher-ignore'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
 import {
   setSharedWatcherDeliveryStallListener,
@@ -286,11 +285,7 @@ export async function createLocalWatcher(
     let errorCleanedUp = false
     let cleanedUpError: unknown
 
-    const watcherOptions = {
-      ...buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS),
-      // Pin Windows backend to avoid Parcel's noisy Watchman probe.
-      ...(process.platform === 'win32' ? { backend: 'windows' as const } : {})
-    }
+    const { nativeOptions, subscribeTimeoutMs } = getLocalWatcherOptions(rootPath)
 
     const markWatcherInterrupted = (): void => {
       notifyLocalWatcherInterrupted(root)
@@ -332,12 +327,13 @@ export async function createLocalWatcher(
         queueWatcherEvents(root.batch, events)
         scheduleLocalBatchFlush(root)
       },
-      watcherOptions,
+      nativeOptions,
       {
         delivery: { maxEventsPerBatch: MAX_BATCHED_WATCHER_EVENTS },
         // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
         onInterruption: markWatcherInterrupted,
         onOverflow: markWatcherInterrupted,
+        subscribeTimeoutMs,
         signal
       }
     )

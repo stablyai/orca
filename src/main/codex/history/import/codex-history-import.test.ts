@@ -52,12 +52,14 @@ afterEach(() => {
 function setup(beforePublish: () => Promise<void> = async () => {}): {
   importHome: string
   storeHome: string
+  ledgerPath: string
   run: () => Promise<number | null>
 } {
   const root = mkdtempSync(join(tmpdir(), 'codex-import-'))
   roots.push(root)
   const importHome = join(root, 'old-codex')
   const storeHome = join(root, '.codex')
+  const ledgerPath = join(root, 'import-ledger.json')
   mkdirSync(join(importHome, DAY), { recursive: true })
   mkdirSync(join(importHome, 'archived_sessions'), { recursive: true })
   mkdirSync(join(storeHome, DAY), { recursive: true })
@@ -65,7 +67,7 @@ function setup(beforePublish: () => Promise<void> = async () => {}): {
     importCodexHistory({
       importHome,
       storeHome,
-      ledgerPath: join(root, 'import-ledger.json'),
+      ledgerPath,
       indexPendingDir: join(root, 'index-pending'),
       runId: 'testrun',
       isCurrent: () => true,
@@ -75,10 +77,38 @@ function setup(beforePublish: () => Promise<void> = async () => {}): {
         return job()
       }
     })
-  return { importHome, storeHome, run }
+  return { importHome, storeHome, ledgerPath, run }
 }
 
 describe('importCodexHistory', () => {
+  it('coalesces fast progress and retries a failed final write with the complete ledger', async () => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
+    let checkpoint = ''
+    const { importHome, ledgerPath, run } = setup(async () => {
+      checkpoint = readFileSync(ledgerPath, 'utf8')
+      mkdirSync(staging)
+    })
+    const staging = `${ledgerPath}.${process.pid}.tmp`
+    const oldest = join(importHome, 'sessions', '2024', '01', '01')
+    const rollout = 'rollout-2024-01-01T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a51.jsonl'
+    for (let day = 1; day <= 101; day++) {
+      const date = new Date(Date.UTC(2025, 0, day)).toISOString().slice(0, 10)
+      mkdirSync(join(importHome, 'sessions', ...date.split('-')), { recursive: true })
+    }
+    mkdirSync(oldest, { recursive: true })
+    writeFileSync(join(oldest, rollout), 'oldest\n')
+    try {
+      await expect(run()).rejects.toThrow()
+      expect(readFileSync(ledgerPath, 'utf8')).toBe(checkpoint)
+      expect(checkpoint.match(/"mtimeNs":/g)).toHaveLength(50)
+      rmSync(staging, { recursive: true, force: true })
+      expect(await run()).toBe(0)
+      expect(readFileSync(ledgerPath, 'utf8')).toContain(rollout)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('copies missing rollouts without touching the import folder, and any store form wins', async () => {
     const { importHome, storeHome, run } = setup()
     const imported = join(importHome, DAY, NEW)

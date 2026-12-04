@@ -26,6 +26,7 @@ import {
 
 const ARCHIVED = 'archived_sessions'
 const LEDGER_SAVE_EVERY = 50
+const MIN_LEDGER_SAVE_INTERVAL_MS = 1_000
 
 export type CodexHistoryImportArgs = {
   importHome: string
@@ -199,13 +200,22 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
   let copied = 0
   let unsaved = 0
   let stopped = false
+  let lastSaveAt = -Infinity
+  let saveTimer: NodeJS.Timeout | undefined
+  let progressSave: Promise<void> | undefined
   const save = async (): Promise<void> => {
+    const saving = unsaved
     source.handled = [...handled]
     await writeImportLedger(args.ledgerPath, ledger)
-    unsaved = 0
+    unsaved -= saving
+    lastSaveAt = performance.now()
   }
   try {
     for (const folder of folders) {
+      if (progressSave) {
+        await progressSave
+        progressSave = undefined
+      }
       if (!args.isCurrent()) {
         stopped = true
         break
@@ -244,14 +254,30 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
         if (result.halt) {
           break
         }
-        if (unsaved >= LEDGER_SAVE_EVERY) {
-          await save()
+        if (unsaved >= LEDGER_SAVE_EVERY && !saveTimer && !progressSave) {
+          const delay = lastSaveAt + MIN_LEDGER_SAVE_INTERVAL_MS - performance.now()
+          if (delay <= 0) {
+            await save()
+          } else {
+            // An unreadable or stalled next folder must not strand the checkpoint.
+            saveTimer = setTimeout(() => {
+              saveTimer = undefined
+              progressSave = save()
+              void progressSave.catch(() => {})
+            }, delay)
+            saveTimer.unref?.()
+          }
         }
       }
     }
   } finally {
-    if (unsaved > 0 || !known || hasUnsavedImportLedger(args.ledgerPath)) {
-      await save()
+    clearTimeout(saveTimer)
+    try {
+      await progressSave
+    } finally {
+      if (unsaved > 0 || !known || hasUnsavedImportLedger(args.ledgerPath)) {
+        await save()
+      }
     }
   }
   if (seedOnly && !stopped && !unread) {

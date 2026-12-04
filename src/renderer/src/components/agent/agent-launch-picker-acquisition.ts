@@ -24,13 +24,13 @@ class AgentPickerAcquisition {
   entries: AgentPickerEntry[]
   settingsPending = false
   private demand?: AbortController
-  private outstanding = { catalog: 0, refresh: 0, support: 0 }
+  // Closing or invalidating a picker withdraws demand, but the host still owns each sent read.
+  private readonly outstanding = { catalog: 0, refresh: 0, support: 0 }
   private queued: Record<ReadKind, Set<number>>
   private supports = new Map<number, SupportRead>()
   private jobs: AgentPickerCatalogJob[]
   private defaults: AgentPickerEntry[]
   private stopInvalidation?: () => void
-  private physicalCatalogs = 0
   private retries = new AgentPickerCatalogRetries()
 
   constructor(
@@ -64,9 +64,7 @@ class AgentPickerAcquisition {
         this.jobs = this.jobs.map((job) => ({ ...job }))
       }
       this.demand = new AbortController()
-      this.outstanding = { catalog: 0, refresh: 0, support: this.outstanding.support }
       this.stopInvalidation = this.reads.subscribeInvalidation?.(() => {
-        this.outstanding = { catalog: 0, refresh: 0, support: this.outstanding.support }
         this.jobs = this.jobs.map((job, index) => {
           if (this.reads.refreshOnInvalidation?.(this.entries[job.index]) === false) {
             return job
@@ -230,13 +228,10 @@ class AgentPickerAcquisition {
         break
       }
       this.queued[kind].delete(index)
-      const outstanding = this.outstanding
-      outstanding[kind]++
+      this.outstanding[kind]++
       const entry = this.entries[kind !== 'support' ? this.jobs[index].index : index]
       if (kind === 'support') {
         this.supports.set(index, { state: 'pending' })
-      } else {
-        this.physicalCatalogs++
       }
       const job = this.jobs[index]
       const signal = this.demand!.signal
@@ -265,12 +260,7 @@ class AgentPickerAcquisition {
       void read
         .catch(() => undefined)
         .then(() => {
-          if (kind === 'support') {
-            this.outstanding.support--
-          } else {
-            outstanding[kind]--
-            this.physicalCatalogs--
-          }
+          this.outstanding[kind]--
           this.publish()
           this.admit(kind)
           if (kind !== 'support') {
@@ -282,7 +272,11 @@ class AgentPickerAcquisition {
   }
 
   private retire() {
-    const idle = !this.observers.size && !this.settingsPending && !this.physicalCatalogs
+    const idle =
+      !this.observers.size &&
+      !this.settingsPending &&
+      !this.outstanding.catalog &&
+      !this.outstanding.refresh
     if (idle && !this.outstanding.support && pending.get(this.key) === this) {
       pending.delete(this.key)
     }
