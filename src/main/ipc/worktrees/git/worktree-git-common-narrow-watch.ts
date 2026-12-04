@@ -1,4 +1,3 @@
-import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
 import { join } from 'node:path'
 import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
 import { isWatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
@@ -8,6 +7,7 @@ import type {
   WorktreeBaseSubscription,
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
+import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
 import { createSingleFlight } from './single-flight-promise'
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
 import { onRepoActivity } from './worktree-activity-signal'

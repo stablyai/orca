@@ -147,7 +147,6 @@ let client: WorktreeStatClient | undefined
 let nextOwner = 0
 let localRevision = 0
 let localQueries: Promise<WorktreeStatQueries> | undefined
-
 export function createWorktreeStatOwner(): { owner: number; forget: () => void } {
   const owner = ++nextOwner
   statOwners.add(owner)

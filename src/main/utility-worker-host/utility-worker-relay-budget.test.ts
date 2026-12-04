@@ -225,3 +225,48 @@ describe('UtilityWorkerHost batched acks', () => {
     await terminated
   })
 })
+
+it('can serve a read after a worker entry fails to load in an isolated host', async () => {
+  vi.useFakeTimers()
+  try {
+    const host = new UtilityWorkerHost(
+      'test-isolated-reads',
+      () => '/tmp/host-entry.js',
+      () => {
+        throw new Error('reads require an isolated host')
+      },
+      undefined,
+      undefined,
+      undefined,
+      { args: [], retryWorkerStart: true }
+    )
+    const spawn = { filename: '/tmp/reader.js', name: 'orca-journal-sql-reader' }
+    const first = host.spawn(spawn)
+    const failed = Promise.withResolvers<Error>()
+    first.on('error', failed.resolve)
+    electronMock.children[0]!.emit('message', { type: 'ready' })
+    electronMock.portPairs[0]!.port1.postMessage({
+      type: 'error',
+      error: { name: 'Error', message: 'temporarily unavailable', code: 'ENOENT' }
+    } satisfies UtilityWorkerPortEvent)
+    expect((await failed.promise).message).toBe('temporarily unavailable')
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    const next = host.spawn(spawn)
+    const reply = Promise.withResolvers<unknown>()
+    next.on('message', reply.resolve)
+    next.postMessage({ type: 'directory', path: '/tmp' })
+    electronMock.portPairs[1]!.port1.postMessage({
+      type: 'message',
+      bytes: serialize({ exists: true }),
+      more: false
+    } satisfies UtilityWorkerPortEvent)
+    expect(await reply.promise).toEqual({ exists: true })
+    electronMock.portPairs[1]!.port1.postMessage({
+      type: 'exit',
+      code: 0
+    } satisfies UtilityWorkerPortEvent)
+  } finally {
+    vi.useRealTimers()
+  }
+})

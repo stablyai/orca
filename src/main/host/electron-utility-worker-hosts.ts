@@ -90,7 +90,7 @@ export function installElectronWorktreeStatHost(): void {
     undefined,
     undefined,
     undefined,
-    { args: ['--no-periodic-heap-samples'] }
+    { args: ['--no-periodic-heap-samples'], retryWorkerStart: true }
   )
   installWorktreeStatWorker(
     () =>

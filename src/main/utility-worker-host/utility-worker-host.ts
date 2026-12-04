@@ -66,7 +66,7 @@ export class UtilityWorkerHost {
     crashCap?: UtilityWorkerHostCrashCap,
     /** Serialized reply bytes main may hold unconsumed; past it the host holds replies itself. */
     private readonly relayBudgetBytes?: number,
-    private readonly options?: { args: string[] }
+    private readonly options?: { args: string[]; retryWorkerStart?: boolean }
   ) {
     this.crashLoop = crashCap && new UtilityWorkerHostCrashLoop(serviceName, crashCap)
     app.once('will-quit', () => {
@@ -229,6 +229,9 @@ export class UtilityWorkerHost {
     if (error?.code && RESOURCE_START_FAILURES.has(error.code)) {
       this.workerOutOfMemory(host, worker, error.code)
       worker.fail(error, 1)
+    } else if (this.options?.retryWorkerStart) {
+      this.backOff()
+      worker.fail(error ?? new Error(`${this.serviceName} worker exited before loading`), 1)
     } else {
       this.neverHost.add(worker.spawn.filename)
       recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
