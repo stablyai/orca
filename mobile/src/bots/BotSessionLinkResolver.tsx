@@ -32,6 +32,7 @@ import {
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { resolveBotLink } from '../../../src/shared/bots/bot-link-resolution'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 
@@ -133,12 +134,12 @@ export function BotSessionLinkResolver({
         if (target.hostKey) {
           // The shared wait ended before the pick, so a picked computer mid-reconnect gets its own.
           await Promise.all(
-            asked.map((computer) => {
-              const client = readClients(computer.pairedHostId)
-              return (
-                client && waitForRpcClientReconnected(client, BOT_LINK_HOST_WAIT_MS, attempt.signal)
+            asked
+              .map((computer) => readClients(computer.pairedHostId))
+              .filter((client): client is RpcClient => client !== null)
+              .map((client) =>
+                waitForRpcClientReconnected(client, BOT_LINK_HOST_WAIT_MS, attempt.signal)
               )
-            })
           )
           if (!live || attempt.signal.aborted) {
             return
