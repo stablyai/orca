@@ -1,11 +1,12 @@
 import type { UISlice, UISliceSet } from './ui-slice-contract'
 import {
   DEFAULT_AGENTS_GROUP_BY,
-  DEFAULT_AGENTS_READ_FILTER
+  DEFAULT_AGENTS_READ_FILTER,
+  normalizeActivityAgentTypes
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 
-/** Agents-view preferences; each setter persists immediately and stays separate from workspace-nav state. */
+/** Agents-view preferences stay separate from workspace-nav state. */
 export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISlice> {
   return {
     agentsVisibleHostIds: null,
@@ -19,6 +20,9 @@ export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISl
       set({ agentsFilterRepoIds: ids })
       window.api.ui.set({ agentsFilterRepoIds: [...ids] }).catch(console.error)
     },
+    agentsFilterAgentTypes: [],
+    setAgentsFilterAgentTypes: (types) =>
+      set({ agentsFilterAgentTypes: normalizeActivityAgentTypes(types) }),
     agentsHideWorkspacesFromOtherDevices: false,
     setAgentsHideWorkspacesFromOtherDevices: (v) => {
       set({ agentsHideWorkspacesFromOtherDevices: v })

@@ -1,6 +1,7 @@
 import { GitHistoryRefName } from '../source-control/git-params'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { ALL_TUI_AGENTS } from '../../agent-launch/catalog/tui-agent-display-names'
 import { ClientUiStatusBarFields } from './client-ui-status-bar-params'
 import { BotItemActivityMarksParam, BotSidebarViewParam } from './client-ui-bot-params'
 import { isFeatureTipSeenId } from '../../feature-education/feature-tips'
@@ -147,6 +148,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       visibleWorkspaceHostIds: z.array(z.string()).nullable().optional(),
       agentsVisibleHostIds: z.array(z.string()).nullable().optional(),
       agentsFilterRepoIds: StringArray.optional(),
+      agentsFilterAgentTypes: z.array(z.enum(ALL_TUI_AGENTS)).optional(),
       agentsHideWorkspacesFromOtherDevices: z.boolean().optional(),
       agentsHideAutomationGeneratedWorkspaces: z.boolean().optional(),
       agentsHideCliCreatedWorkspaces: z.boolean().optional(),

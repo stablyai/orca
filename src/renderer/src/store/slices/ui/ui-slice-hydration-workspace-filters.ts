@@ -9,6 +9,7 @@ import {
 import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../../../shared/workspace-view/sleeping-workspace-visibility'
 import { parsePersistedAutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import {
+  normalizeActivityAgentTypes,
   normalizeActivityGroupBy,
   normalizeThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
@@ -20,7 +21,10 @@ import {
 
 export function hydrateWorkspaceFilters(
   ui: PersistedUIState,
-  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds' | 'botsVisibleHostIds'>,
+  s: Pick<
+    AppState,
+    'agentsVisibleHostIds' | 'agentsFilterRepoIds' | 'agentsFilterAgentTypes' | 'botsVisibleHostIds'
+  >,
   validRepoIds: ReadonlySet<string>,
   {
     persistedFilterRepoIds,
@@ -71,6 +75,10 @@ export function hydrateWorkspaceFilters(
       validRepoIds.size === 0
         ? persistedAgentsFilterRepoIds
         : persistedAgentsFilterRepoIds.filter((repoId) => validRepoIds.has(repoId))
+    ),
+    agentsFilterAgentTypes: preserveStringArrayIdentity(
+      s.agentsFilterAgentTypes,
+      normalizeActivityAgentTypes(ui.agentsFilterAgentTypes)
     ),
     agentsHideWorkspacesFromOtherDevices: ui.agentsHideWorkspacesFromOtherDevices === true,
     agentsHideAutomationGeneratedWorkspaces: ui.agentsHideAutomationGeneratedWorkspaces === true,

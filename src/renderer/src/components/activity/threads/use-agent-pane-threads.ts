@@ -42,6 +42,7 @@ const EMPTY_GROUPS: ActivityThreadGroup[] = []
 
 const selectAgentsVisibleHostIds = (s: AppState) => s.agentsVisibleHostIds
 const selectAgentsFilterRepoIds = (s: AppState) => s.agentsFilterRepoIds
+const selectAgentsFilterAgentTypes = (s: AppState) => s.agentsFilterAgentTypes
 const selectHideWorkspacesFromOtherDevices = (s: AppState) => s.agentsHideWorkspacesFromOtherDevices
 const selectHideAutomationGeneratedWorkspaces = (s: AppState) =>
   s.agentsHideAutomationGeneratedWorkspaces
@@ -105,6 +106,7 @@ export function useAgentPaneThreads(args: {
   } = args
   const agentsVisibleHostIds = useAppStore(selectAgentsVisibleHostIds)
   const agentsFilterRepoIds = useAppStore(selectAgentsFilterRepoIds)
+  const agentsFilterAgentTypes = useAppStore(selectAgentsFilterAgentTypes)
   const hideWorkspacesFromOtherDevices = useAppStore(selectHideWorkspacesFromOtherDevices)
   const hideAutomationGeneratedWorkspaces = useAppStore(selectHideAutomationGeneratedWorkspaces)
   const hideCliCreatedWorkspaces = useAppStore(selectHideCliCreatedWorkspaces)
@@ -175,6 +177,13 @@ export function useAgentPaneThreads(args: {
     const matchesSearchQuery =
       normalizedQuery === null ? null : createActivityThreadSearchMatcher(normalizedQuery)
     return scopeVisibleThreads.filter((thread) => {
+      if (
+        agentsFilterAgentTypes.length > 0 &&
+        thread.paneKey !== effectiveSelectedPaneKey &&
+        !agentsFilterAgentTypes.some((type) => type === thread.agentType)
+      ) {
+        return false
+      }
       // Keep live agents and the selected row visible after marking read; migration blocks are unavailable.
       if (
         readFilter === 'unread' &&
@@ -197,6 +206,7 @@ export function useAgentPaneThreads(args: {
     })
   }, [
     scopeVisibleThreads,
+    agentsFilterAgentTypes,
     readFilter,
     deferredQuery,
     effectiveSelectedPaneKey,
