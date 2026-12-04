@@ -30813,5 +30813,9 @@
     "itemNeedsYou": "要対応",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
     "toDo": "要対応"
+  },
+  "lsp": {
+    "startupFailed": "{{language}} 言語サーバーの起動に失敗しました",
+    "tryAgain": "再試行"
   }
 }

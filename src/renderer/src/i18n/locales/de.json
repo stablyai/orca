@@ -31226,5 +31226,9 @@
     "itemNeedsYou": "Braucht dich",
     "accessContextExpires": "Zugriffsanfrage · {{source}} · Läuft ab in {{left}}",
     "toDo": "Offen"
+  },
+  "lsp": {
+    "startupFailed": "Sprachserver für {{language}} konnte nicht gestartet werden",
+    "tryAgain": "Erneut versuchen"
   }
 }

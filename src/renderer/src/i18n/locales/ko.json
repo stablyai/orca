@@ -31586,5 +31586,9 @@
     "itemNeedsYou": "확인 필요",
     "accessContextExpires": "액세스 요청 · {{source}} · {{left}} 후 만료",
     "toDo": "할 일"
+  },
+  "lsp": {
+    "startupFailed": "{{language}} 언어 서버를 시작하지 못했습니다",
+    "tryAgain": "다시 시도"
   }
 }

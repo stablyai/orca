@@ -31723,5 +31723,9 @@
     "itemNeedsYou": "À traiter",
     "accessContextExpires": "Demande d’accès · {{source}} · Expire dans {{left}}",
     "toDo": "À faire"
+  },
+  "lsp": {
+    "startupFailed": "Échec du démarrage du serveur de langage {{language}}",
+    "tryAgain": "Réessayer"
   }
 }

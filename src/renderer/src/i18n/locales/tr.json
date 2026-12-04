@@ -31652,5 +31652,9 @@
     "itemNeedsYou": "Sizi bekliyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
     "toDo": "Yapılacak"
+  },
+  "lsp": {
+    "startupFailed": "{{language}} dil sunucusu başlatılamadı",
+    "tryAgain": "Tekrar dene"
   }
 }

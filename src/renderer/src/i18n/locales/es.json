@@ -31733,5 +31733,9 @@
     "itemNeedsYou": "Te necesita",
     "accessContextExpires": "Solicitud de acceso · {{source}} · Caduca en {{left}}",
     "toDo": "Pendiente"
+  },
+  "lsp": {
+    "startupFailed": "No se pudo iniciar el servidor de lenguaje de {{language}}",
+    "tryAgain": "Intentar de nuevo"
   }
 }
