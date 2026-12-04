@@ -1,20 +1,16 @@
-export type CensusCollection =
-  | ReadonlyMap<unknown, unknown>
-  | ReadonlySet<unknown>
-  | readonly unknown[]
-  | Readonly<Record<string, unknown>>
+type HashCollection = ReadonlyMap<unknown, unknown> | ReadonlySet<unknown>
 
-const borrowed = new WeakSet<CensusCollection>()
+const borrowed = new WeakSet<HashCollection>()
 
 /**
- * Marks a collection whose values another store slice owns, so the memory census reports only the
- * collection's own table. An index over a sibling slice's rows would otherwise report them twice.
+ * Marks a Map or Set whose values another store slice owns, so the memory census reports only its
+ * own table. An index over a sibling slice's rows would otherwise report them twice.
  */
-export function markCensusBorrowedValues<T extends CensusCollection>(collection: T): T {
+export function markCensusBorrowedValues<T extends HashCollection>(collection: T): T {
   borrowed.add(collection)
   return collection
 }
 
-export function holdsCensusBorrowedValues(collection: CensusCollection): boolean {
+export function holdsCensusBorrowedValues(collection: HashCollection): boolean {
   return borrowed.has(collection)
 }

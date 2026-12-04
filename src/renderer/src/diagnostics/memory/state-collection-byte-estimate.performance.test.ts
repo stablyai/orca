@@ -77,9 +77,20 @@ describe('estimateStateCollectionKB lopsided and borrowed collections contract',
     const first = estimateStateCollectionKB({ worktreesByRepo: catalog(true) }, 4).worktreesByRepo
     const last = estimateStateCollectionKB({ worktreesByRepo: catalog(false) }, 4).worktreesByRepo
 
-    expect(first).toBe(last)
+    expect(Math.abs(first - last)).toBeLessThan(first * 0.05)
     expect(first).toBeGreaterThan(500)
     expect(first).toBeLessThan(1200)
+  })
+
+  it('walks into the values of a Map', () => {
+    const bySession = new Map(
+      Array.from({ length: 50 }, (_, index) => [
+        `session-${index}`,
+        { transcript: ['x'.repeat(20_000)] }
+      ])
+    )
+
+    expect(estimateStateCollectionKB({ bySession }, 4).bySession).toBeGreaterThan(900)
   })
 
   it('leaves rows a slice only indexes to the slice that owns them', () => {

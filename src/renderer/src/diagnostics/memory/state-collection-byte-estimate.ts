@@ -1,17 +1,23 @@
 /** Estimate sampled collection bytes alongside counts: OOM 97b9e86d grew ~700MB with only four new entries. Each slice is walked alone, so strings two slices share are reported by both; __budgetHitSlices marks scan saturation. */
-import { holdsCensusBorrowedValues, type CensusCollection } from './census-borrowed-values'
-import { BYTES_HASH_ENTRY, BYTES_OBJECT_BASE, BYTES_SLOT, shallowBytes } from './heap-value-costs'
+import { holdsCensusBorrowedValues } from './census-borrowed-values'
+import {
+  BYTES_HASH_ENTRY,
+  BYTES_OBJECT_BASE,
+  BYTES_SLOT,
+  collectionTableBytes,
+  leafBytes
+} from './heap-value-costs'
 import {
   estimateChildrenBytes,
   SAMPLE_TARGET,
-  type ChildReader,
+  SAMPLE_WINDOW,
   type SampleBudget
 } from './weighted-child-byte-sample'
 
 const NODE_BUDGET_PER_SLICE = 4096
 const ENTRY_SCAN_BUDGET_PER_SLICE = 4096
 const ENTRY_DESCENT_RESERVE = 1024
-const OBJECT_PROBE_BUDGET_PER_SLICE = 8192
+const OBJECT_PROBE_BUDGET_PER_SLICE = 16384
 const MAX_DEPTH = 12
 // Rows of one shape share their key strings; a record wider than this is keyed by ids it alone holds.
 const SHARED_SHAPE_MAX_KEYS = 64
@@ -112,84 +118,79 @@ function estimateValueBytes(value: unknown, depth: number, ctx: EstimateContext)
     return 0
   }
   ctx.nodesLeft -= 1
-  const shallow = shallowBytes(value)
-  if (typeof value !== 'object' || value === null) {
-    return shallow ?? 0
+  const leaf = leafBytes(value)
+  if (leaf !== null) {
+    return leaf
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: leafBytes returns null only for a non-null object.
+  const node = value as object
   // Count cycles/shared references once per slice; retained-size analysis is outside this heuristic.
-  if (ctx.seen.has(value)) {
+  if (ctx.seen.has(node)) {
     return 0
   }
-  ctx.seen.add(value)
+  ctx.seen.add(node)
   if (depth >= MAX_DEPTH) {
     ctx.budgetHit = true
     return BYTES_OBJECT_BASE
   }
-  if (Array.isArray(value)) {
-    return (shallow ?? 0) + estimateChildren(value.length, arrayReader(value), value, depth, ctx)
+  const table = collectionTableBytes(node) ?? 0
+  if (Array.isArray(node)) {
+    const windowLength = Math.min(node.length, SAMPLE_WINDOW)
+    return table + estimateChildren(node, windowLength, node.length, depth, ctx)
   }
-  if (value instanceof Map) {
+  if (node instanceof Map) {
     return (
-      (shallow ?? 0) +
-      estimateKeyBytes(value.size, value.keys()) +
-      estimateChildren(value.size, hashReader(value.values(), ctx), value, depth, ctx)
+      table +
+      estimateKeyBytes(node.size, node.keys()) +
+      estimateHashValues(node, node.values(), depth, ctx)
     )
   }
-  if (value instanceof Set) {
-    return (shallow ?? 0) + estimateChildren(value.size, hashReader(value, ctx), value, depth, ctx)
-  }
-  if (shallow !== null) {
-    return shallow
+  if (node instanceof Set) {
+    return table + estimateHashValues(node, node, depth, ctx)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guards above leave only a non-null, non-collection object here.
-  const plainObject = value as Record<string, unknown>
+  const plainObject = node as Record<string, unknown>
   return BYTES_OBJECT_BASE + estimatePlainObjectEntries(plainObject, depth, ctx)
 }
 
 function estimateChildren(
+  window: ArrayLike<unknown>,
+  windowLength: number,
   count: number,
-  readChildren: ChildReader,
-  owner: CensusCollection,
   depth: number,
   ctx: EstimateContext
 ): number {
-  if (holdsCensusBorrowedValues(owner)) {
-    return 0
-  }
   return estimateChildrenBytes(
+    window,
+    windowLength,
     count,
-    readChildren,
     (child) => estimateValueBytes(child, depth + 1, ctx),
     ctx
   )
 }
 
-function arrayReader(value: readonly unknown[]): ChildReader {
-  return (visit) => {
-    for (let index = 0; index < value.length; index += 1) {
-      if (!visit(value[index])) {
-        return
-      }
-    }
+function estimateHashValues(
+  collection: ReadonlyMap<unknown, unknown> | ReadonlySet<unknown>,
+  values: Iterable<unknown>,
+  depth: number,
+  ctx: EstimateContext
+): number {
+  if (holdsCensusBorrowedValues(collection)) {
+    return 0
   }
-}
-
-function hashReader(values: Iterable<unknown>, ctx: EstimateContext): ChildReader {
-  return (visit, weighing) => {
-    for (const value of values) {
-      // Why once: the second pass revisits only entries the first was charged for.
-      if (weighing) {
-        if (ctx.entriesLeft <= 0) {
-          ctx.budgetHit = true
-          return
-        }
-        ctx.entriesLeft -= 1
-      }
-      if (!visit(value)) {
-        return
-      }
+  const window: unknown[] = []
+  for (const value of values) {
+    if (window.length >= SAMPLE_WINDOW) {
+      break
     }
+    if (ctx.entriesLeft <= 0) {
+      ctx.budgetHit = true
+      break
+    }
+    ctx.entriesLeft -= 1
+    window.push(value)
   }
+  return estimateChildren(window, window.length, collection.size, depth, ctx)
 }
 
 /** Keys are short ids of one format, so the first few stand for the rest. */
@@ -200,7 +201,7 @@ function estimateKeyBytes(count: number, keys: Iterable<unknown>): number {
     if (sampled >= SAMPLE_TARGET) {
       break
     }
-    sampledBytes += shallowBytes(key) ?? BYTES_OBJECT_BASE
+    sampledBytes += leafBytes(key) ?? BYTES_OBJECT_BASE
     sampled += 1
   }
   return sampled === 0 ? 0 : Math.round((sampledBytes / sampled) * count)
@@ -212,7 +213,8 @@ function estimatePlainObjectEntries(
   ctx: EstimateContext
 ): number {
   let ownCount = 0
-  const sampledKeys: string[] = []
+  const windowKeys: string[] = []
+  const window: unknown[] = []
   const entryFloor = depth === 0 ? ENTRY_DESCENT_RESERVE : 0
   // Why: a leaking record must not turn a near-OOM breadcrumb into a full scan.
   for (const key in value) {
@@ -221,31 +223,24 @@ function estimatePlainObjectEntries(
       break
     }
     ctx.entriesLeft -= 1
-    if (Object.hasOwn(value, key)) {
-      ownCount += 1
-      if (sampledKeys.length < SAMPLE_TARGET) {
-        sampledKeys.push(key)
-      }
+    if (!Object.hasOwn(value, key)) {
+      continue
     }
-  }
-  const readOwnValues: ChildReader = (visit) => {
-    let remaining = ownCount
-    for (const key in value) {
-      if (remaining <= 0) {
-        return
-      }
-      if (Object.hasOwn(value, key)) {
-        remaining -= 1
-        if (!visit(value[key])) {
-          return
-        }
+    ownCount += 1
+    if (window.length < SAMPLE_WINDOW) {
+      windowKeys.push(key)
+      // Why read here: one enumeration serves counting and sampling, and a throwing getter costs one child.
+      try {
+        window.push(value[key])
+      } catch {
+        window.push(undefined)
       }
     }
   }
   return (
-    estimateChildren(ownCount, readOwnValues, value, depth, ctx) +
+    estimateChildren(window, window.length, ownCount, depth, ctx) +
     (ownCount > SHARED_SHAPE_MAX_KEYS
-      ? ownCount * BYTES_HASH_ENTRY + estimateKeyBytes(ownCount, sampledKeys)
+      ? ownCount * BYTES_HASH_ENTRY + estimateKeyBytes(ownCount, windowKeys)
       : ownCount * BYTES_SLOT)
   )
 }
