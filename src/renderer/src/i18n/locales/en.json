@@ -21006,7 +21006,7 @@
           "searchPlaceholder": "Search plugins",
           "updates": "Updates",
           "clearSearch": "Clear search",
-          "notInstalled": "Not installed"
+          "notInstalled": "Browse"
         },
         "PluginListGroup": {
           "showAll": "Show {{value0}} more",
