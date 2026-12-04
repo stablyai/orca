@@ -105,7 +105,7 @@ export function NativeChatEffortSlider({
   }
 
   return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-1.5', className)}>
+    <div className={cn('flex min-w-0 flex-1 items-center gap-2', className)}>
       <span aria-hidden className="relative grid shrink-0 text-xs font-medium">
         {labelSizers.map((label, sizer) => (
           <span key={sizer} className="invisible col-start-1 row-start-1 whitespace-nowrap">
