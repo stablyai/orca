@@ -119,7 +119,7 @@ function stampExecutionHosts(
   )
 }
 
-/** A group shows the view's tab, else its first, as the startup reconcile picks today. */
+/** A group shows the view's tab, else its most recently active surviving tab, else its first. */
 function withShownTabs(
   groupsByWorktree: AppState['groupsByWorktree']
 ): AppState['groupsByWorktree'] {
@@ -130,8 +130,8 @@ function withShownTabs(
         if (group.activeTabId !== null || group.tabOrder.length === 0) {
           return group
         }
-        const activeTabId = group.tabOrder[0]!
         const recent = group.recentTabIds ?? []
+        const activeTabId = recent.at(-1) ?? group.tabOrder[0]!
         const recentTabIds =
           recent.at(-1) === activeTabId
             ? recent

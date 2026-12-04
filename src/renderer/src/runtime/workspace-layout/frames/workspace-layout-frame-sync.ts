@@ -16,6 +16,7 @@ import {
 } from './workspace-layout-frame-drawn-workspaces'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { framePaneTreesPatch } from './workspace-layout-frame-pane-trees'
+import { reconcileMountedPaneTreesAfterFlush } from './mounted-pane-tree-reconcilers'
 import { framePaneFactsShown, framePaneStartsPatch } from './workspace-layout-frame-pane-starts'
 import {
   applyFlushWithHeldDragEnds,
@@ -168,9 +169,11 @@ export function openWorkspaceLayoutFrameSync(
       : { patch: {}, waiting: paneTreeKeys }
     paneTreeKeys = trees.waiting
     const treePatch = trees.patch
+    const layoutsBeforeFlush = base.terminalLayoutsByTabId
     applyFlushWithHeldDragEnds(heldDrags, () => {
       show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
     })
+    const layoutsAfterFlush = store.getState().terminalLayoutsByTabId
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
@@ -179,6 +182,7 @@ export function openWorkspaceLayoutFrameSync(
     // Closed-stream cache is frozen: draw local command answers now; other changes wait for reopened snapshot.
     if (!streamOpen) {
       followHeldTabs()
+      reconcileMountedPaneTreesAfterFlush(layoutsBeforeFlush, layoutsAfterFlush)
       return
     }
     if (
@@ -209,6 +213,7 @@ export function openWorkspaceLayoutFrameSync(
       })
     }
     followHeldTabs()
+    reconcileMountedPaneTreesAfterFlush(layoutsBeforeFlush, layoutsAfterFlush)
   }
 
   const scheduleFlush = (): void => {
