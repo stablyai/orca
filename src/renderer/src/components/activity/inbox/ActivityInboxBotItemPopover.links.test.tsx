@@ -15,11 +15,11 @@ vi.mock('@/lib/browser/navigation/background-link-page-reveal', () => ({
 }))
 
 afterEach(async () => {
-  // Sonner removes a dismissed toast on a 200ms timer; let it run before the environment goes.
-  await act(async () => {
+  act(() => {
     toast.dismiss()
-    await new Promise((resolve) => setTimeout(resolve, 300))
   })
+  // Sonner unmounts a dismissed toast on a timer; let it finish before the environment goes.
+  await waitFor(() => expect(document.querySelector('[data-sonner-toast]')).toBeNull())
   cleanup()
   vi.unstubAllGlobals()
 })
