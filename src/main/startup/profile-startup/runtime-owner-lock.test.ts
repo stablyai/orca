@@ -154,7 +154,7 @@ it.skipIf(process.platform === 'win32')(
     try {
       const writer = new TerminalHistorySessionWriter(profile, true)
       await writeFile(writer.logPath, 'successor history')
-      const onChange = vi.mocked(watch).mock.lastCall?.[2]
+      const onChange = vi.mocked(watch).mock.lastCall?.at(2)
       if (typeof onChange !== 'function') {
         throw new Error('Expected an ownership watcher callback')
       }
