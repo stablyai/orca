@@ -6,7 +6,7 @@ export default function TabDragPreview({ drag }: { drag: TabDragItemData }): Rea
   return (
     <div
       data-testid="tab-drag-preview"
-      className="pointer-events-none flex h-full w-full items-center rounded-md border border-pill-active-border bg-popover px-2 text-xs text-foreground shadow-floating"
+      className="pointer-events-none flex h-full w-full items-center rounded-md border border-floating-border bg-popover px-2 text-xs text-foreground shadow-floating"
     >
       <TabLeadingIcon spec={resolveTabDragLeadingIconSpec(drag)} isActive />
       <span className="truncate">{drag.label}</span>

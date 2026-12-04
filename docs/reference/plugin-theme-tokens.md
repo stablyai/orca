@@ -51,7 +51,7 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--host-badge` | Execution-host badge on workspaces (for example `Local`, an SSH host) | no | light: same as `--accent`; dark: `--accent` at 80% opacity |
 | `--host-badge-foreground` | Text on `--host-badge` | no | same as `--muted-foreground` |
 | `--tab-bar` | Strip behind tabs, including the title bar when tabs sit in it | no | same as `--card` |
-| `--tab-active` | Active tab pill | no | light: `--foreground` mixed into `--tab-bar`, up to 8%, as deep as keeps active tab text as readable as at 4% (never under 4%); dark: `--foreground` mixed into `--tab-bar`, up to 14%, as deep as keeps active tab text as readable as at 6% (never under 6%) |
+| `--tab-active` | Active tab pill | no | light: `--foreground` mixed into `--tab-bar`, up to 10%, as deep as keeps active tab text as readable as at 4% (never under 4%); dark: `--foreground` mixed into `--tab-bar`, up to 14%, as deep as keeps active tab text as readable as at 6% (never under 6%) |
 | `--tab-active-foreground` | Active tab text, and inactive tab text on hover | no | same as `--foreground` |
 | `--tab-active-indicator` | Line marking the active right sidebar tool | no | same as `--foreground` |
 | `--tab-inactive` | Inactive tabs | no | transparent over `--tab-bar` |

@@ -6,7 +6,7 @@ import { contrastRatio, mix, over, type Rgba } from '../../../../shared/color/rg
 
 export const TAB_CONTRAST_MIX_TOKEN = '--tab-contrast-mix'
 // Keep in sync with --tab-contrast-mix in main.css.
-export const TAB_CONTRAST_MIX = { light: 8, dark: 14 } as const
+export const TAB_CONTRAST_MIX = { light: 10, dark: 14 } as const
 // Keep in sync with --pill-active-unfocused-mix and --strip-bg-unfocused-group in main.css.
 const UNFOCUSED_ACTIVE_PILL_MIX = { light: 65, dark: 40 } as const
 const LIGHT_UNFOCUSED_STRIP_DARKEN = 4
