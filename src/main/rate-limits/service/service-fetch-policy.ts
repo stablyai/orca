@@ -1,48 +1,157 @@
-import { RateLimitServiceFetchTargets } from './service-fetch-targets'
-import { withoutResetWindows } from './service-result-policy'
+import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { RateLimitServiceLiveUsage } from './service-live-usage'
 import {
-  LIVE_CLAUDE_INGEST_DEDUPE_MS,
+  hasKnownProvenanceChange,
+  hasUsageWindows,
+  withoutResetWindows
+} from './service-result-policy'
+import {
   MIN_REFETCH_MS,
   normalizeClaudeConfigDir,
-  type ClaudeRuntimeAuthPreparation,
   type ActiveRateLimitProvider,
-  type ClaudeStatusLineRateLimits,
-  type NormalizedClaudeAccountSelectionTarget,
-  type ProviderRateLimits
+  type GatedUsageProvider,
+  type ProviderUsagePolicy
 } from './service-types'
-import type { RateLimitWindow } from '../../../shared/rate-limit-types'
-import {
-  isSameClaudeUsageWindow,
-  isStaleClaudeUsageWindow,
-  mapClaudeUsageWindow
-} from '../claude-usage-window'
-import { readUserClaudeConfigDir } from '../../claude-accounts/claude-profile-paths'
-import { getClaudeProfileRouter } from '../../claude-accounts/claude-profile-installed-router'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
+import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { claudeOAuthUsageDisabledResult } from '../providers/claude/claude-usage-result'
+import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
+import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 
-export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchTargets {
-  protected getMiniMaxCredentialError(message: string): ProviderRateLimits {
-    return {
-      provider: 'minimax',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: message,
-      status: 'error',
-      usageMetadata: { failureKind: 'keychain-unavailable', source: 'web' }
+import type {
+  LiveUsageAccountResolver,
+  LiveUsageProvider
+} from '../../providers/accounts/provider-live-usage-accounts'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+
+type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
+
+export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUsage {
+  setLiveUsageAccountResolver(resolver: LiveUsageAccountResolver): void {
+    this.resolveLiveUsageAccount = resolver
+  }
+
+  private bindUsage<T>(
+    provider: LiveUsageProvider,
+    home: string,
+    receive: (event: T, slot: LiveUsageAccount) => void
+  ): ((event: T) => void) | undefined {
+    const launched = this.resolveLiveUsageAccount(provider, home)
+    if (!launched?.account.accountId) {
+      return undefined
+    }
+    return (event) => {
+      if (
+        !this.accountUsageDeltasEnabled() ||
+        this.publicationStopped ||
+        !this.isProviderUsageEnabled(provider)
+      ) {
+        return
+      }
+      const current = this.resolveLiveUsageAccount(provider, home)
+      if (
+        current?.account.accountId === launched.account.accountId &&
+        current.credentialRevision === launched.credentialRevision
+      ) {
+        receive(event, current)
+      }
     }
   }
 
-  protected getZcodePlanCredentialError(message: string): ProviderRateLimits {
-    return {
-      provider: 'zcode',
-      session: null,
-      weekly: null,
-      monthly: null,
-      updatedAt: Date.now(),
-      error: message,
-      status: 'error',
-      usageMetadata: { failureKind: 'keychain-unavailable', source: 'web' }
+  bindClaudeRateLimits(
+    home: string,
+    accountId: string
+  ): ((event: ClaudeStatusLineRateLimits) => void) | undefined {
+    return this.bindUsage<ClaudeStatusLineRateLimits>('claude', home, (event, slot) => {
+      if (slot.account.accountId === accountId) {
+        this.acceptLiveClaudeRateLimits(event, slot)
+      }
+    })
+  }
+
+  protected isClaudeOAuthUsageEnabled(): boolean {
+    return this.claudeOAuthUsageEnabledResolver?.() ?? true
+  }
+
+  protected getProviderUsagePolicy(provider: GatedUsageProvider): ProviderUsagePolicy {
+    return this.providerUsageGate.getPolicy(provider, this.usageViewers > 0)
+  }
+
+  protected isProviderUsageEnabled(provider: GatedUsageProvider): boolean {
+    return this.providerUsageGate.isEnabled(provider, this.usageViewers > 0)
+  }
+
+  protected isProviderActiveForPolling(provider: ActiveRateLimitProvider): boolean {
+    return this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0)
+  }
+
+  protected providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {
+    return this.providerUsageGate.signal(provider)
+  }
+
+  protected providerUsageFetchSignal(
+    provider: GatedUsageProvider,
+    cycleSignal: AbortSignal
+  ): AbortSignal {
+    return this.providerUsageGate.fetchSignal(provider, cycleSignal)
+  }
+
+  protected abortProviderUsage(provider: GatedUsageProvider): void {
+    this.providerUsageGate.abort(provider)
+  }
+
+  protected inactiveReadingApplied(
+    provider: 'claude' | 'codex',
+    accountId: string,
+    reading: ProviderRateLimits,
+    forSwitch: boolean
+  ): void {
+    if (reading.usageMetadata?.readingAccount?.runtime === 'host') {
+      this.notifySwitchUsage(provider)
     }
+    if (forSwitch) {
+      this.publishAccountUsage(
+        { provider, accountId, rateLimits: reading, isFetching: false },
+        true
+      )
+    }
+  }
+
+  protected isCurrentInactiveClaudeAccount(accountId: string): boolean {
+    return (this.inactiveClaudeAccountsResolver?.() ?? []).some(
+      (account) => account.id === accountId
+    )
+  }
+
+  protected isCurrentInactiveCodexAccount(accountId: string): boolean {
+    return (this.inactiveCodexAccountsResolver?.() ?? []).some(
+      (account) => account.id === accountId
+    )
+  }
+
+  protected claudeUsageFetchSignal(signal: AbortSignal, allowDisabled = false): AbortSignal {
+    const signals = [signal, this.claudeUsageAbortController.signal]
+    return AbortSignal.any(
+      allowDisabled ? signals : [...signals, this.providerUsageAbortSignal('claude')]
+    )
+  }
+
+  protected claudeUsageWithoutOAuth(): ProviderRateLimits {
+    const live = this.liveClaudeUsage ? withoutResetWindows(this.liveClaudeUsage, Date.now()) : null
+    return live?.session || live?.weekly ? live : claudeOAuthUsageDisabledResult()
+  }
+
+  protected claudeStateAtCycleStart(limits: ProviderRateLimits | null): ProviderRateLimits {
+    if (!this.isProviderUsageEnabled('claude')) {
+      return limits?.updatedAt ? limits : providerDisabledUsageSnapshot('claude')
+    }
+    return this.isClaudeOAuthUsageEnabled()
+      ? this.withFetchingStatus(limits, 'claude')
+      : this.claudeUsageWithoutOAuth()
   }
 
   // Retry-After remains binding even when live posts restore ok display; early polls waste budget and prolong 429s.
@@ -59,7 +168,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     )
   }
 
-  // Claude's Retry-After and agy's sign-in hold bind automated checks; user refreshes may pass.
+  // Claude's Retry-After and Antigravity's interactive sign-in hold bind automated checks; user refreshes may pass.
   protected shouldSkipAutomatedFetch(
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits | null
@@ -71,6 +180,9 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     fresh: ProviderRateLimits,
     previous: ProviderRateLimits | null
   ): ProviderRateLimits {
+    if (!this.isClaudeOAuthUsageEnabled()) {
+      return this.claudeUsageWithoutOAuth()
+    }
     this.lastClaudeCheckCompletedAt = fresh.updatedAt
     // Failed OAuth must preserve newer live display while forwarding Retry-After to the poll gate.
     const current = this.state.claude
@@ -80,7 +192,94 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
         ? { ...current, usageMetadata: { ...current.usageMetadata, retryAtMs } }
         : current
     }
-    return this.applyStalePolicy(fresh, previous)
+    return this.applyFetchAlongsideLive(fresh, previous, current)
+  }
+
+  protected hasOutgoingAccountUsage(provider: LiveUsageProvider, accountId: string): boolean {
+    const reading = this.state[provider]
+    const source = reading?.usageMetadata?.readingAccount
+    return (
+      !!reading &&
+      hasUsageWindows(reading) &&
+      (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
+    )
+  }
+
+  protected mergeInactiveClaudeFetch(
+    fresh: ProviderRateLimits,
+    before: ProviderRateLimits | null,
+    current: ProviderRateLimits | null,
+    startedAt: number
+  ): ProviderRateLimits {
+    if (!current || current === before) {
+      return this.applyStalePolicy(fresh, before)
+    }
+    const liveAccount = current.usageMetadata?.readingAccount
+    const fetchedAccount = fresh.usageMetadata?.readingAccount
+    if (
+      fresh.status !== 'ok' ||
+      current.status !== 'ok' ||
+      current.usageMetadata?.source !== 'live-session' ||
+      hasKnownProvenanceChange(current, fresh) ||
+      (liveAccount && fetchedAccount && !isSameUsageSlot(liveAccount, fetchedAccount))
+    ) {
+      return current
+    }
+    // Completion does not timestamp the provider's sample. A reused reading can be older still.
+    const fetchedObservedAt = Math.min(startedAt, fresh.updatedAt)
+    if (current.updatedAt < fetchedObservedAt) {
+      return this.applyStalePolicy(fresh, before)
+    }
+    const live = withoutResetWindows(current, Date.now())
+    // Native receipts only observe session/weekly. The shared merge distinguishes those changes
+    // from inherited windows and retains fetched-only fields such as Fable and the plan.
+    return this.applyFetchAlongsideLive(
+      {
+        ...fresh,
+        fableWeekly: fresh.fableWeekly === undefined ? live.fableWeekly : fresh.fableWeekly,
+        planType: fresh.planType === undefined ? live.planType : fresh.planType,
+        usageMetadata: {
+          authProvenance: live.usageMetadata?.authProvenance,
+          ...fresh.usageMetadata
+        }
+      },
+      before,
+      live
+    )
+  }
+
+  protected applyFetchAlongsideLive(
+    fresh: ProviderRateLimits,
+    before: ProviderRateLimits | null,
+    current: ProviderRateLimits | null
+  ): ProviderRateLimits {
+    if (
+      !current ||
+      current === before ||
+      current.status !== 'ok' ||
+      current.usageMetadata?.source !== 'live-session' ||
+      hasKnownProvenanceChange(current, fresh) ||
+      fresh.status === 'unavailable' ||
+      (fresh.provider === 'codex' && isCodexUsageSignInRequired(fresh))
+    ) {
+      return this.applyStalePolicy(fresh, before)
+    }
+    // The request was already running when the provider sent these windows.
+    const live = withoutResetWindows(current, Date.now())
+    const settled = this.applyStalePolicy(fresh, live)
+    return {
+      ...settled,
+      session: live.session && live.session !== before?.session ? live.session : settled.session,
+      weekly: live.weekly && live.weekly !== before?.weekly ? live.weekly : settled.weekly,
+      monthly: live.monthly && live.monthly !== before?.monthly ? live.monthly : settled.monthly,
+      updatedAt: live.updatedAt,
+      usageMetadata: {
+        ...settled.usageMetadata,
+        source: 'live-session',
+        lastSuccessfulSource: 'live-session',
+        readingAccount: live.usageMetadata?.readingAccount ?? settled.usageMetadata?.readingAccount
+      }
+    }
   }
 
   protected rememberClaudeAuthSnapshot(
@@ -95,97 +294,23 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     ) {
       return
     }
-    this.lastClaudeAuthSnapshot = {
+    const snapshot = {
       // System Default uses the user config folder without injecting a managed one.
       configDir: normalizeClaudeConfigDir(
         authPreparation?.envPatch.CLAUDE_CONFIG_DIR ??
           getClaudeProfileRouter()?.userConfigDir() ??
           readUserClaudeConfigDir(process.env)
       ),
-      provenance: authPreparation?.provenance ?? 'system'
-    }
-  }
-
-  ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
-    // Wait for a selected-account snapshot rather than guessing live-post attribution.
-    const snapshot = this.lastClaudeAuthSnapshot
-    if (!snapshot) {
-      console.debug('[rate-limits] dropped live Claude usage: no auth snapshot yet', {
-        eventConfigDir: event.configDir
-      })
-      return
-    }
-    // Different accounts/runtimes report their own quota; never merge them into this bar.
-    if (normalizeClaudeConfigDir(event.configDir) !== snapshot.configDir) {
-      console.debug('[rate-limits] dropped live Claude usage: configDir mismatch', {
-        eventConfigDir: event.configDir,
-        snapshotConfigDir: snapshot.configDir
-      })
-      return
-    }
-    const previous = this.state.claude
-    const now = Date.now()
-    // An idle session's older snapshot must not roll back newer account usage.
-    const keepIfNewer = (
-      incoming: RateLimitWindow | null,
-      current: RateLimitWindow | null | undefined
-    ): RateLimitWindow | null => {
-      if (!incoming || isStaleClaudeUsageWindow(current, incoming, now)) {
-        return null
-      }
-      return isSameClaudeUsageWindow(current ?? null, incoming) ? (current ?? null) : incoming
-    }
-    const incomingSession = mapClaudeUsageWindow(event.fiveHour ?? undefined, 300)
-    const incomingWeekly = mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
-    const freshSession = keepIfNewer(incomingSession, previous?.session)
-    const freshWeekly = keepIfNewer(incomingWeekly, previous?.weekly)
-    if (!freshSession && !freshWeekly) {
-      return
-    }
-    // Kept snapshots can outlive a reset; never relabel a past-reset window as live.
-    const inherited = previous ? withoutResetWindows(previous, now) : null
-    // Partial statusline payloads leave unreported windows unchanged.
-    const session = freshSession ?? inherited?.session ?? null
-    const weekly = freshWeekly ?? inherited?.weekly ?? null
-    // Stale posts that repeat the surviving window must not refresh live-feed age.
-    const droppedStale = (incomingSession && !freshSession) || (incomingWeekly && !freshWeekly)
-    if (
-      droppedStale &&
-      isSameClaudeUsageWindow(previous?.session ?? null, session) &&
-      isSameClaudeUsageWindow(previous?.weekly ?? null, weekly)
-    ) {
-      return
+      home: authPreparation?.configDir,
+      provenance: authPreparation?.provenance ?? 'system',
+      readingAccount: authPreparation?.readingAccount
     }
     if (
-      previous?.status === 'ok' &&
-      previous.usageMetadata?.source === 'live-session' &&
-      now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS &&
-      isSameClaudeUsageWindow(previous.session, session) &&
-      isSameClaudeUsageWindow(previous.weekly, weekly)
+      this.liveClaudeUsage?.usageMetadata?.authProvenance !== snapshot.provenance ||
+      (this.lastClaudeAuthSnapshot && snapshot.configDir !== this.lastClaudeAuthSnapshot.configDir)
     ) {
-      return
+      this.liveClaudeUsage = null
     }
-    this.activeFailureStreakByProvider.claude = 0
-    this.updateState({
-      ...this.state,
-      claude: {
-        provider: 'claude',
-        session,
-        weekly,
-        // Statusline lacks Fable scope and credits; retain the latest OAuth values.
-        fableWeekly: inherited?.fableWeekly ?? null,
-        extraUsage: inherited?.extraUsage ?? null,
-        updatedAt: Date.now(),
-        error: null,
-        status: 'ok',
-        usageMetadata: {
-          source: 'live-session',
-          lastSuccessfulSource: 'live-session',
-          credentialSource: previous?.usageMetadata?.credentialSource,
-          retryAtMs: previous?.usageMetadata?.retryAtMs,
-          authProvenance: snapshot.provenance
-        }
-      }
-    })
+    this.lastClaudeAuthSnapshot = snapshot
   }
 }

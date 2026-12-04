@@ -17,12 +17,21 @@ import { createPtyForegroundProcessTracker } from './foreground-process-tracker'
 import { PtyPreListenerEvents } from './pre-listener-events'
 import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
-import type { ConptyStartupEvents } from './conpty-startup-input-reader'
+import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
 
 export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOwner>
 
 // Normal exit also retires the master first; let the exit report win before calling input closed.
 export const MASTER_CLOSE_EXIT_GRACE_MS = 1_000
+
+function hasAsyncForegroundGroupReader(
+  proc: pty.IPty
+): proc is pty.IPty & { getForegroundProcessGroupAsync(): Promise<number | null> } {
+  return (
+    'getForegroundProcessGroupAsync' in proc &&
+    typeof proc.getForegroundProcessGroupAsync === 'function'
+  )
+}
 
 export function createDaemonPtySubprocessHandle(args: {
   process: pty.IPty
@@ -132,15 +141,34 @@ export function createDaemonPtySubprocessHandle(args: {
 
   const slavePath = readPtySlavePath(proc)
   const readForegroundGroup = ptyForegroundGroupReader(proc)
+  const readForegroundGroupAsync =
+    process.platform !== 'win32' && hasAsyncForegroundGroupReader(proc)
+      ? () => proc.getForegroundProcessGroupAsync()
+      : undefined
   return {
     pid: proc.pid,
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
+    ...(runsOnWinpty(proc) ? { resizeRedrawsOwnScreen: true } : {}),
     // Only the login(1) wrapper hides the shell's exit status, and it forks the shell as its child.
     shellIsRootChild: !reportsChildExitStatus,
     ...(process.platform === 'win32'
       ? {
-          inspectChildProcesses: (fresh?: boolean, ignoreDetached?: boolean) =>
-            inspectSpawnFileWindowsChildProcesses(proc, shellPath, fresh, ignoreDetached)
+          inspectChildProcesses: (
+            fresh?: boolean,
+            ignoreDetached?: boolean,
+            jobMembershipOnly?: boolean,
+            afterMs?: number,
+            signal?: AbortSignal
+          ) =>
+            inspectSpawnFileWindowsChildProcesses(
+              proc,
+              shellPath,
+              fresh,
+              ignoreDetached,
+              jobMembershipOnly,
+              afterMs,
+              signal
+            )
         }
       : {}),
     shellPath: args.shellPath,
@@ -148,6 +176,7 @@ export function createDaemonPtySubprocessHandle(args: {
     shellPathEnv: args.env.PATH,
     ...(slavePath ? { slavePath } : {}),
     ...(readForegroundGroup ? { readForegroundGroup } : {}),
+    ...(readForegroundGroupAsync ? { readForegroundGroupAsync } : {}),
     ...(args.startupCommandDeliveredInShellArgs
       ? { startupCommandDeliveredInShellArgs: true }
       : {}),
@@ -155,6 +184,9 @@ export function createDaemonPtySubprocessHandle(args: {
     getForegroundProcess: foreground.getForegroundProcess,
     confirmForegroundProcess: foreground.confirmForegroundProcess,
     confirmShellForeground: foreground.confirmShellForeground,
+    // Windows proves the agent pid on a full read; POSIX reads carry it in their evidence instead.
+    foregroundAgent: () => (process.platform === 'win32' ? foreground.cachedAgent() : null),
+    pendingForegroundRefresh: foreground.pendingForegroundRefresh,
     write: (data) => {
       if (dead || ioFailed || masterRetired) {
         return
@@ -210,9 +242,9 @@ export function createDaemonPtySubprocessHandle(args: {
       }
     },
     terminateOwnedTree: () => terminatePtyJob(proc),
-    forceKill: () => {
+    forceKill: (idleGuard) => {
       if (!dead) {
-        return physical.forceKill()
+        return physical.forceKill(idleGuard)
       }
     },
     signal: (sig) => {

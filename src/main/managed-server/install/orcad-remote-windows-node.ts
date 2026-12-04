@@ -5,22 +5,25 @@ import {
   ORCAD_NODE_RUNTIME_DIR_PREFIX,
   ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE,
   ORCAD_RUNTIMES_DIRNAME
-} from '../../../shared/orcad-artifacts'
-import { pinnedNodeRuntimeAsset, type NodeRuntimeTarget } from '../../../shared/node-runtime-pin'
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import {
+  pinnedNodeRuntimeAsset,
+  type NodeRuntimeTarget
+} from '../../../shared/node-runtime/node-runtime-pin'
 import { randomUUID } from 'node:crypto'
-import type { OrcadHostTransport } from '../../ssh/orcad-host-transport'
+import type { OrcadHostTransport } from './orcad-host-transport'
 import {
   execCommand,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
-import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
+import { RELAY_REMOTE_DIR } from './remote-install-root'
 import {
   joinRemotePath,
   remoteDirname,
   type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
-import { quotePowerShellLiteral as powerShellLiteral } from '../../../shared/powershell-native-argument'
-import { ORCAD_WINDOWS_COMMAND_LINE_UNSAFE_CODE } from '../../orcad/orcad-host-unavailable'
+} from '../../ssh/remote-host/ssh-remote-platform'
+import { quotePowerShellLiteral as powerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
+import { ORCAD_WINDOWS_COMMAND_LINE_UNSAFE_CODE } from '../../orcad/diagnostics/orcad-host-unavailable'
 import {
   ORCAD_WINDOWS_HOST_SCRIPT,
   ORCAD_WINDOWS_HOST_SCRIPT_FILENAME,
@@ -60,10 +63,16 @@ function quotedArgument(value: string): string {
   return `"${value}"`
 }
 
+function isStandaloneWindowsOrcadExecutable(program: string): boolean {
+  const lower = program.toLowerCase()
+  return lower === 'orcad.exe' || lower.endsWith('\\orcad.exe')
+}
+
 export function orcadWindowsNodeCommandLine(executable: string, args: readonly string[]): string {
   const program = windowsPath(executable)
+  const standalone = isStandaloneWindowsOrcadExecutable(program)
   const argv = args.map(quotedArgument)
-  if (BARE_EXECUTABLE.test(program)) {
+  if (!standalone && BARE_EXECUTABLE.test(program)) {
     return [program, ...argv].join(' ')
   }
   // The inner line is single-quoted PowerShell inside one double-quoted argument both shells keep.
@@ -72,7 +81,11 @@ export function orcadWindowsNodeCommandLine(executable: string, args: readonly s
       throw new OrcadWindowsCommandLineError(value)
     }
   }
-  const inner = ['&', ...[program, ...args].map(powerShellLiteral)].join(' ')
+  // Compiled standalone Bun binaries honor BUN_BE_BUN/BUN_OPTIONS; scrub both across cmd.exe & PowerShell.
+  const scrubPrefix = standalone
+    ? ['Remove-Item', 'Env:BUN_BE_BUN,Env:BUN_OPTIONS', '-ErrorAction', 'SilentlyContinue;']
+    : []
+  const inner = [...scrubPrefix, '&', ...[program, ...args].map(powerShellLiteral)].join(' ')
   return `powershell.exe -NoProfile -NonInteractive -Command "${inner}"`
 }
 

@@ -15,6 +15,7 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
 import { RemovalUnsavedFilesNotice } from '../../workspace-actions/deletion/RemovalUnsavedFilesNotice'
+import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
 
 const NO_UNSAVED_TARGETS: readonly WorktreePurgeTarget[] = []
 
@@ -48,6 +49,7 @@ export function ProjectGroupDeleteDialog({
   const mountedRef = useRef(true)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const removeProjectsId = useId()
+  const listedProjects = visibleWithOverflow(projectNames, 4)
   const removeContainedProjectCopy = t(
     'auto.components.sidebar.ProjectGroupDeleteDialog.removeContainedProjects',
     'Remove {{count}} contained projects',
@@ -110,12 +112,7 @@ export function ProjectGroupDeleteDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle className="text-sm">
-            {t(
-              'auto.components.sidebar.ProjectGroupDeleteDialog.591f330288',
-              'Delete Project Group'
-            )}
-          </DialogTitle>
+          <DialogTitle size="compact">{t('common.delete', 'Delete')}</DialogTitle>
           <DialogDescription className="text-xs">
             <Trans
               i18n={i18n}
@@ -145,17 +142,20 @@ export function ProjectGroupDeleteDialog({
                     'Contained projects'
                   )}
                 >
-                  {projectNames.slice(0, 4).map((projectName, index) => (
+                  {listedProjects.visible.map((projectName, index) => (
                     <li key={`${projectName}:${index}`} className="truncate" title={projectName}>
                       {projectName}
                     </li>
                   ))}
-                  {projectNames.length > 4 ? (
+                  {listedProjects.hiddenCount > 0 ? (
                     <li className="text-muted-foreground">
                       {t(
                         'auto.components.sidebar.ProjectGroupDeleteDialog.moreProjects',
                         '+{{count}} more',
-                        { count: projectNames.length - 4, defaultValue_one: '+{{count}} more' }
+                        {
+                          count: listedProjects.hiddenCount,
+                          defaultValue_one: '+{{count}} more'
+                        }
                       )}
                     </li>
                   ) : null}
@@ -214,7 +214,7 @@ export function ProjectGroupDeleteDialog({
           >
             {deleting
               ? t('auto.components.sidebar.ProjectGroupDeleteDialog.2c14ce677a', 'Deleting...')
-              : t('auto.components.sidebar.ProjectGroupDeleteDialog.fec7e9c8ae', 'Delete Group')}
+              : t('common.delete', 'Delete')}
           </Button>
         </DialogFooter>
       </DialogContent>

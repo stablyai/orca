@@ -23,6 +23,18 @@ export default defineConfig({
         )
       },
       {
+        find: /^.*\/orca-mobile-web-shell\/src\/spare-document$/,
+        replacement: fileURLToPath(
+          new URL('./src/test-support/spare-document-node.ts', import.meta.url)
+        )
+      },
+      {
+        find: /^.*\/orca-mobile-web-shell\/src\/generation-store-directory$/,
+        replacement: fileURLToPath(
+          new URL('./src/test-support/generation-store-directory-node.ts', import.meta.url)
+        )
+      },
+      {
         find: 'expo-haptics',
         replacement: fileURLToPath(
           new URL('./src/test-support/expo-haptics-node.ts', import.meta.url)
@@ -37,8 +49,7 @@ export default defineConfig({
     // Web renderer tests must resolve the SVG/icon libraries through the same host aliases.
     server: {
       deps: {
-        inline: ['lucide-react-native', 'react-native-svg'],
-        external: [/\/config\/scripts\/build-mobile-web-app-bundle\.mjs$/]
+        inline: ['lucide-react-native', 'react-native-svg']
       }
     },
     pool: 'threads',

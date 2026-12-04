@@ -1,21 +1,24 @@
-import type { AppState } from '@/store/types'
-import { getLocalProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
-import { getFolderWorkspaceCandidateRepos } from '../../../folder-workspace-connection'
+import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import '../../../workspace/ownership/folder-workspace-connection'
+import { findFolderWorkspaceCandidateRepos } from '../../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getAiVaultResumeWorkspaceExecutionHostId } from './ai-vault-resume-target'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host'
-import { CLIENT_PLATFORM } from '@/lib/new-workspace'
-import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../../shared/local-windows-terminal-runtime'
-import { resolveWindowsShellStartupFamily } from '../../../../../../shared/windows-terminal-shell'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
+import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
 import {
-  resolveStartupShell,
-  type AgentStartupShell
-} from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { parseWslUncPath } from '../../../../../../shared/wsl-paths'
+  resolveAvailableWindowsTerminalShell,
+  resolveWindowsShellStartupFamily
+} from '../../../../../../shared/shell/launch/windows-terminal-shell'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
+import { resolveStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { AppState } from '@/store/types'
 
 type AiVaultResumeShellState = Pick<
   AppState,
@@ -46,12 +49,16 @@ export function resolveAiVaultResumeStartupShell(args: {
     args.state,
     args.worktreeId ?? args.state.activeWorktreeId
   )
-  const shellOverride = resolveLocalWindowsTerminalShellOverrideForTab({
+  const rawShellOverride = resolveLocalWindowsTerminalShellOverrideForTab({
     explicitShellOverride: undefined,
     defaultWindowsShell: args.state.settings?.terminalWindowsShell,
     isWslWorktree: Boolean(workspacePath && parseWslUncPath(workspacePath)),
     projectRuntime
   })
+  const shellOverride = resolveAvailableWindowsTerminalShell(
+    rawShellOverride,
+    readLocalGitBashAvailability()
+  )
   const shell = shellOverride ? resolveWindowsShellStartupFamily(shellOverride) : undefined
   return resolveStartupShell(args.platform, shell)
 }
@@ -109,7 +116,9 @@ export function getAiVaultResumeWorkspaceWslDistro(
     ) {
       return null
     }
-    if (getFolderWorkspaceCandidateRepos(runtimeState, workspaceKey.folderWorkspaceId).length > 1) {
+    if (
+      findFolderWorkspaceCandidateRepos(runtimeState, workspaceKey.folderWorkspaceId).length > 1
+    ) {
       return undefined
     }
   }

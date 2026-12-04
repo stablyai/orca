@@ -1,18 +1,17 @@
 import type { AppState } from '@/store/types'
-import type { RuntimeMobileTerminalTheme } from '../../../../shared/runtime-types'
-import type { TabGroupLayoutNode } from '../../../../shared/tab-types'
+import type { RuntimeMobileTerminalTheme } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
 
 export type RuntimeMobileSessionSyncKey = {
-  // Reference changes signal layout/title updates without stringifying thousands of tabs.
+  // Reference changes signal layout/structural updates without stringifying thousands of tabs.
   terminalLayoutsByTabId: AppState['terminalLayoutsByTabId']
-  runtimePaneTitlesByTabId: AppState['runtimePaneTitlesByTabId']
   nativeChatLaunchDraftByTabId: AppState['nativeChatLaunchDraftByTabId']
   folderWorkspaces: AppState['folderWorkspaces']
   groupsByWorktree: AppState['groupsByWorktree']
   activeGroupIdByWorktree: AppState['activeGroupIdByWorktree']
   layoutByWorktree: AppState['layoutByWorktree']
-  unifiedTabsByWorktree: AppState['unifiedTabsByWorktree']
+  unifiedTabsProjection: number
   tabBarOrderByWorktree: AppState['tabBarOrderByWorktree']
   activeFileId: AppState['activeFileId']
   activeFileIdByWorktree: AppState['activeFileIdByWorktree']
@@ -20,12 +19,13 @@ export type RuntimeMobileSessionSyncKey = {
   activeTabTypeByWorktree: AppState['activeTabTypeByWorktree']
   activeTabId: AppState['activeTabId']
   activeBrowserTabIdByWorktree: AppState['activeBrowserTabIdByWorktree']
-  agentStatusEpoch: number
-  agentStatusProjection: string
+  // Sound changes nothing else a row reads, so a host's speaker icon needs its own publish trigger.
+  browserAudiblePageIds: AppState['browserAudiblePageIds']
+  browserAudioMutedTabIds: AppState['browserAudioMutedTabIds']
   generatedTabTitlesEnabled: boolean
   systemPrefersDark: boolean | null
   terminalThemeProjection: string
-  tabsProjection: string
+  tabsProjection: number
   openFilesProjection: string
   browserProjection: string
   editorDraftsProjection: ReadonlyMap<string, string>
@@ -40,16 +40,25 @@ export type FallbackEditorTabTarget = {
   tabId: string
   groupId: string | null
 }
-export type TabsProjectionCacheEntry = {
-  tabs: NonNullable<AppState['tabsByWorktree'][string]>
-  worktreeIdJson: string
+export type BucketProjectionCacheEntry<TBucket> = {
+  worktreeId: string
+  bucket: TBucket
   projection: string
 }
-export type TabsProjectionCache = {
-  source: AppState['tabsByWorktree']
-  entries: Map<string, TabsProjectionCacheEntry>
-  projection: string
+export type BucketProjectionCache<TSource extends Readonly<Record<string, unknown>>, TBucket> = {
+  source: TSource
+  /** In source order; addressed writes keep surviving keys in place and append added ones. */
+  entries: Map<string, BucketProjectionCacheEntry<TBucket>>
+  revision: number
 }
+export type TabsProjectionCache = BucketProjectionCache<
+  AppState['tabsByWorktree'],
+  NonNullable<AppState['tabsByWorktree'][string]>
+>
+export type UnifiedTabsProjectionCache = BucketProjectionCache<
+  AppState['unifiedTabsByWorktree'],
+  NonNullable<AppState['unifiedTabsByWorktree'][string]>
+>
 export type OpenFilesProjectionCacheEntry = {
   file: AppState['openFiles'][number]
   projection: string
@@ -90,16 +99,11 @@ export type EditorDraftHashCache = {
   entries: Map<string, EditorDraftHashCacheEntry>
   hashByFileId: Map<string, string>
 }
-export type MobileSessionAgentStatusByWorktree = ReadonlyMap<
-  string,
-  ReadonlyMap<string, AppState['agentStatusByPaneKey'][string]>
->
 /** Slices shared by every worktree in one publication; derived from `AppState` exactly once. */
 export type MobileSessionPublicationInputs = {
   browserTabsByWorktree: AppState['browserTabsByWorktree']
   openFileIndexes: OpenFileIndexes
   editorDraftVersionByFileId: ReadonlyMap<string, string>
-  agentStatusByWorktreeId: MobileSessionAgentStatusByWorktree
   generatedTitlesEnabled: boolean
   terminalTheme: RuntimeMobileTerminalTheme | undefined
 }
@@ -120,6 +124,7 @@ export type MobileSessionWorktreeInputs = {
   worktreeInstanceId: string | undefined
   terminalTabs: AppState['tabsByWorktree'][string]
   browserWorkspaces: AppState['browserTabsByWorktree'][string]
+  browserRuntimeEnvironmentId: string | null
   unifiedTabs: AppState['unifiedTabsByWorktree'][string]
   groups: AppState['groupsByWorktree'][string]
   tabBarOrder: AppState['tabBarOrderByWorktree'][string] | undefined
@@ -133,7 +138,6 @@ export type MobileSessionWorktreeInputs = {
     string,
     NonNullable<AppState['nativeChatLaunchDraftByTabId']>[string]
   >
-  agentStatusByPaneKey: ReadonlyMap<string, AppState['agentStatusByPaneKey'][string]>
   editorDraftVersionByFileId: ReadonlyMap<string, string>
   pagesByBrowserWorkspaceId: ReadonlyMap<
     string,
@@ -143,6 +147,8 @@ export type MobileSessionWorktreeInputs = {
     string,
     NonNullable<AppState['browserCertificateFailuresByPageId']>[string]
   >
+  audibleBrowserPageIds: ReadonlyMap<string, true>
+  audioMutedBrowserWorkspaceIds: ReadonlyMap<string, true>
   activeEditorFileId: string | null
   activeEditorTabType: AppState['activeTabType'] | null
   activeTerminalTabId: string | null

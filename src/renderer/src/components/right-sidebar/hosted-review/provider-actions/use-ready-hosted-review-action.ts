@@ -1,14 +1,16 @@
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
-import type { PRInfo } from '../../../../../../shared/github/pull-request-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { translate } from '@/i18n/i18n'
 import { markGitHubHostedReviewReadyForReview } from './hosted-review-github-actions'
 import { markGitLabHostedReviewReadyForReview } from './hosted-review-gitlab-actions'
-import { codeHostErrorText } from '@/lib/code-host-error-copy'
+import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export function useReadyHostedReviewAction({
   reviewNumber,
+  gitlabProject,
   githubPR,
   repo,
   isGitLab,
@@ -18,6 +20,7 @@ export function useReadyHostedReviewAction({
   setActionError
 }: {
   reviewNumber: number
+  gitlabProject?: GitLabProjectRef
   githubPR?: PRInfo | null
   repo: Repo
   isGitLab: boolean
@@ -38,7 +41,11 @@ export function useReadyHostedReviewAction({
     setActionError(null)
     try {
       const result = isGitLab
-        ? await markGitLabHostedReviewReadyForReview({ repo, mrNumber: reviewNumber })
+        ? await markGitLabHostedReviewReadyForReview({
+            repo,
+            mrNumber: reviewNumber,
+            projectRef: gitlabProject
+          })
         : await markGitHubHostedReviewReadyForReview({
             repo,
             prNumber: reviewNumber,
@@ -74,6 +81,7 @@ export function useReadyHostedReviewAction({
     }
   }, [
     githubPR?.prRepo,
+    gitlabProject,
     isGitLab,
     onRefreshReview,
     readying,

@@ -17,7 +17,11 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
     !('id' in value) ||
     !Number.isSafeInteger(value.id) ||
     !('kind' in value) ||
-    ('agent' in value && value.agent !== 'opencode2' && value.agent !== 'zcode') ||
+    ('agent' in value &&
+      value.agent !== 'opencode2' &&
+      value.agent !== 'zcode' &&
+      value.agent !== 'hermes' &&
+      value.agent !== 'devin') ||
     ('timeoutMs' in value &&
       (typeof value.timeoutMs !== 'number' ||
         !Number.isFinite(value.timeoutMs) ||
@@ -25,7 +29,12 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
   ) {
     return false
   }
-  if (value.kind === 'native-page' || value.kind === 'native-signal') {
+  if (
+    value.kind === 'native-page' ||
+    value.kind === 'native-signal' ||
+    value.kind === 'hermes-history' ||
+    value.kind === 'hermes-exists'
+  ) {
     return (
       'dbPath' in value &&
       typeof value.dbPath === 'string' &&
@@ -41,6 +50,27 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
           Number.isSafeInteger(value.beforeMessageRowId) &&
           value.beforeMessageRowId >= 0))
     )
+  }
+  if (value.kind === 'stored-session-ids') {
+    return (
+      'dbPath' in value &&
+      typeof value.dbPath === 'string' &&
+      'sessionIds' in value &&
+      Array.isArray(value.sessionIds) &&
+      value.sessionIds.every((id) => typeof id === 'string')
+    )
+  }
+  if (value.kind === 'antigravity-summary-workspaces') {
+    return (
+      'dbPath' in value &&
+      typeof value.dbPath === 'string' &&
+      'conversationIds' in value &&
+      Array.isArray(value.conversationIds) &&
+      value.conversationIds.every((id) => typeof id === 'string')
+    )
+  }
+  if (value.kind === 'antigravity-summary-workspaces-close') {
+    return 'dbPath' in value && typeof value.dbPath === 'string'
   }
   if (value.kind === 'list') {
     return (
@@ -99,7 +129,7 @@ if (!isMainThread) {
   })
 } else {
   // Keep stdin and the hard deadline responsive while SQLite blocks its worker.
-  const worker = spawnWorkerThread(__filename)
+  const worker = spawnWorkerThread(__filename, { name: 'orca-opencode-sqlite-reader' })
   let activeId: number | null = null
   let deadline: ReturnType<typeof setTimeout> | undefined
   const stop = (code: number): never => process.exit(code)

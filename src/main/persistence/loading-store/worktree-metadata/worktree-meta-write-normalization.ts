@@ -1,0 +1,83 @@
+import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { normalizeStoredTaskSourceContext } from '../../../../shared/work-items/task-source-context'
+import { normalizeWorkspaceLinkedItem } from '../../../../shared/workspace-attachments/workspace-linked-item'
+import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/workspace-attachments/workspace-linked-item-source-context'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
+import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
+import { normalizeGitHubPRSuppressionUpdate } from '../../../../shared/worktree/hosted-review/github-pr-suppression'
+import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
+import { normalizeWorkspaceAttachmentUpdate } from '../../../../shared/workspace-attachments/workspace-attachments'
+import {
+  applyDiffCommentWrite,
+  type DiffCommentBaseMutation
+} from '../../../../shared/file-review/diff-comment-mutation'
+
+type WorktreeMetaIdentity = {
+  instanceId: string
+  hostId: ExecutionHostId
+}
+
+// Use the serializer/loader default table so omitted fields rehydrate identically.
+function createDefaultWorktreeMeta(): WorktreeMeta {
+  return {
+    ...WORKTREE_META_PERSISTED_DEFAULTS,
+    instanceId: randomUUID(),
+    displayName: '',
+    comment: '',
+    isUnread: false,
+    sortOrder: Date.now(),
+    lastActivityAt: 0,
+    workspaceStatus: DEFAULT_WORKSPACE_STATUS_ID
+  }
+}
+
+export function mergeWorktreeMetaForWrite(
+  existing: WorktreeMeta | undefined,
+  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & DiffCommentBaseMutation,
+  identity?: WorktreeMetaIdentity
+): WorktreeMeta {
+  const {
+    diffCommentsBase: _diffCommentsBase,
+    deliveredDiffCommentSnapshots,
+    ...metaUpdates
+  } = updates
+  if (metaUpdates.diffComments !== undefined || deliveredDiffCommentSnapshots !== undefined) {
+    metaUpdates.diffComments = applyDiffCommentWrite(existing?.diffComments, updates)
+  }
+  const normalizedUpdates = normalizeWorkspaceAttachmentUpdate(existing, metaUpdates)
+  const updated = {
+    ...(existing ?? createDefaultWorktreeMeta()),
+    ...normalizeGitHubPRSuppressionUpdate(normalizedUpdates, existing?.linkedPR),
+    ...identity
+  }
+  updated.linkedWorkItem = normalizeWorkspaceLinkedItem(updated.linkedWorkItem)
+  const sourceContext = normalizeStoredTaskSourceContext(updated.linkedTaskSourceContext)
+  updated.linkedTaskSourceContext = isWorkspaceLinkedItemSourceContextMatch(
+    updated.linkedWorkItem,
+    sourceContext
+  )
+    ? sourceContext
+    : null
+  updated.instanceId ||= randomUUID()
+  return updated
+}
+
+let identityStampDefaults: WorktreeMeta | undefined
+
+/** True for the empty row a scan stamps to give a checkout an identity: nothing saved beyond instance, host and sort order. */
+export function isIdentityStampWorktreeMeta(meta: WorktreeMeta): boolean {
+  // Built once: a fresh write also mints a UUID, and only its field defaults are compared.
+  identityStampDefaults ??= mergeWorktreeMetaForWrite(undefined, {})
+  const fresh: Readonly<Record<string, unknown>> = identityStampDefaults
+  return Object.entries(meta).every(
+    ([key, value]) =>
+      key === 'instanceId' ||
+      key === 'hostId' ||
+      key === 'sortOrder' ||
+      value === undefined ||
+      isDeepStrictEqual(value, fresh[key])
+  )
+}

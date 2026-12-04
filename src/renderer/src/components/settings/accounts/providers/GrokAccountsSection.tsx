@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
-import { AgentIcon } from '@/lib/agent-catalog'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
-import type { GrokAccountStatus } from '../../../../../../shared/rate-limit-types'
+import type { GrokAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
 export function GrokAccountsSection(): React.JSX.Element {
@@ -61,11 +63,11 @@ export function GrokAccountsSection(): React.JSX.Element {
   // Explain unreported usage instead of hiding the row or implying healthy allowance (#15740).
   const unavailableReason =
     signedIn && !usageWindow && grokUsage?.status === 'unavailable'
-      ? (grokUsage.error ?? null)
+      ? formatRateLimitUserFacingError(grokUsage.error, t) || null
       : null
 
   return (
-    <div id="accounts-grok" className="scroll-mt-6">
+    <div id={ACCOUNTS_SECTION_IDS.grok} className="scroll-mt-6">
       <SettingsGroup
         title={
           <span className="flex items-center gap-2">

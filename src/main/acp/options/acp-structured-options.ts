@@ -1,0 +1,347 @@
+import { acpEffortOption, acpWithCurrentMode } from './acp-select-choices'
+import {
+  acpChatModel,
+  acpConcreteModelId,
+  acpCurrentModelAndEffort,
+  acpEffortAvailability,
+  acpVariantModelEfforts,
+  buildAcpOptionsMenu,
+  resolveAcpOptionWrite,
+  type AcpOptionWrite
+} from './acp-model-menu'
+export type { AcpOptionWrite }
+import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
+import { acpSessionSlashCommand } from './acp-session-slash-command'
+import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
+
+import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import {
+  unpickedSessionConfiguredChoice,
+  withLiveCatalogListing,
+  type AgentModelCatalogConfiguredChoice,
+  type AgentModelCatalogLiveListing
+} from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
+
+import type {
+  AvailableCommand,
+  InitializeResponse,
+  SessionConfigOption,
+  SessionModelState
+} from '../generated/acp-protocol.generated'
+
+type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
+
+function isSelect(option: SessionConfigOption): option is SelectOption {
+  return option.type === 'select'
+}
+
+export class AcpStructuredOptions {
+  constructor(readonly dialect: AcpDialect = {}) {}
+
+  private forkSupport: AgentSessionOptionsResult['forkSupport'] = 'unknown'
+  /** As the agent last reported them; replace through `adoptConfigOptions`. */
+  configOptions: SessionConfigOption[] = []
+  private models: SessionModelState | null = null
+  private commands: AgentSessionSlashCommand[] | undefined
+  private reportedCommands: readonly AvailableCommand[] | undefined
+  private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
+  // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
+  private resolvesConfig = false
+  /** Replacement opened after a backend change: unlisted saved choices keep the new backend's default. */
+  replacedBackend = false
+  readonly picked = new Set<string>()
+  readonly appliedInput = new Map<string, string>()
+  readonly applied = new Map<string, string>()
+  // A control without refreshed options leaves the prior current values unproven.
+  private readonly unobservedCurrent = new Set<string>()
+  writeRevision = 0
+  /** Orca's own writes in flight; config changes outside them are the agent's own. */
+  writing = 0
+  /** While Orca's hidden model command runs, its reply belongs to it, never to the chat. */
+  commandReply: string | null = null
+  // What a launch-line or model-command selection resolved to. The agent never echoes the raw
+  // selector, so a concrete change away from this retires it; ordinary control proof never does.
+  private selectorProof: Readonly<Record<string, string | undefined>> | null = null
+
+  // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
+  private readonly unsettled = new Set<Promise<unknown>>()
+
+  /** Later controls and prompts wait for it, and its key is re-sent once it settles. */
+  holdUntilSettled(native: Promise<unknown>, key: string): void {
+    this.unsettled.add(native)
+    const settled = (): void => {
+      this.unsettled.delete(native)
+      this.invalidateInput(key)
+    }
+    native.then(settled, settled)
+  }
+
+  /** Resolves once no withdrawn control can still land at the agent. */
+  async whenControlsSettle(): Promise<void> {
+    while (this.unsettled.size > 0) {
+      await Promise.allSettled(this.unsettled)
+    }
+  }
+
+  invalidateInput(key: string): void {
+    const keys = [
+      key,
+      ...(key === 'model' ? ['effort', 'fastMode', 'thinking'] : []),
+      ...(key === 'effort' && this.dialect.effortChangesModel ? ['model'] : [])
+    ]
+    for (const k of keys) {
+      this.appliedInput.delete(k)
+      this.unobservedCurrent.add(k)
+    }
+  }
+
+  /** The session state a new, load or resume response reported. */
+  adoptSession(
+    response: {
+      configOptions?: SessionConfigOption[] | null
+      models?: SessionModelState | null
+    },
+    origin: 'new' | 'loaded' = 'loaded'
+  ): void {
+    this.configOptions = response.configOptions ?? []
+    this.models = response.models ?? null
+    this.resolvesConfig = origin === 'new'
+    this.appliedInput.clear()
+    this.unobservedCurrent.clear()
+    this.selectorProof = null
+  }
+
+  /** The session runs a model the launch line applied, so sends need not write it again. */
+  adoptLaunchModel(model: string): void {
+    this.appliedInput.set('model', model)
+    this.picked.add('model')
+    this.selectorProof = this.currentValues()
+  }
+
+  /** `resolvedModel` marks selector proof: the model the agent's own command reported. */
+  adoptOwnWrite(key: string, value: string, resolvedModel?: string): void {
+    this.appliedInput.set(key, value)
+    if (resolvedModel !== undefined) {
+      this.selectorProof = { ...this.currentValues(), model: resolvedModel }
+    } else if (key === 'model') {
+      this.selectorProof = null
+    } else if (this.selectorProof) {
+      this.selectorProof = { ...this.selectorProof, effort: this.currentValues().effort }
+    }
+  }
+
+  matchesNativeRestoredOption(key: 'model' | 'effort', value: string): boolean {
+    if (this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
+      return false
+    }
+    const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
+    return value.length > 0 && this.currentValues()[key] === native
+  }
+
+  adoptSatisfiedWrite(key: string, value: string, write: AcpOptionWrite): boolean {
+    if (
+      key === 'interactionMode' ||
+      write.method !== 'config' ||
+      this.writing > 0 ||
+      this.unsettled.size > 0 ||
+      this.unobservedCurrent.has(key)
+    ) {
+      return false
+    }
+    const opt = this.idSelect(write.configId)
+    if (
+      !opt ||
+      opt.currentValue !== write.value ||
+      this.dialect.invalidOptionValue?.(key, opt.currentValue)
+    ) {
+      return false
+    }
+    // Switching from a split `model#variant` back to plain `model` must still write to reset variant.
+    const prev = key === 'model' ? this.appliedInput.get('model') : undefined
+    if (
+      prev &&
+      prev !== value &&
+      this.dialect.chatModelSplitsVariant &&
+      acpChatModel(this.dialect, prev, opt) !== prev
+    ) {
+      return false
+    }
+    if (key === 'model') {
+      ;['effort', 'fastMode', 'thinking'].forEach((k) => this.appliedInput.delete(k))
+    }
+    this.notePick(key)
+    this.adoptOwnWrite(key, value)
+    return true
+  }
+
+  adoptCurrentMode(modeId: string): void {
+    this.configOptions = acpWithCurrentMode(this.configOptions, modeId) ?? this.configOptions
+  }
+
+  notePick(key: string): void {
+    this.picked.add(key)
+  }
+
+  adoptConfigOptions(configOptions: SessionConfigOption[] | null | undefined): void {
+    if (!configOptions) {
+      return
+    }
+    this.configOptions = configOptions
+    const settled = this.writing === 0 && this.unsettled.size === 0
+    const obs = (k: string, o: SelectOption | null) => {
+      if (o && this.dialect.invalidOptionValue?.(k, o.currentValue)) {
+        this.invalidateInput(k)
+      } else if (settled && o) {
+        this.unobservedCurrent.delete(k)
+      }
+    }
+    const effortOpt = this.effortOption()
+    obs('model', this.select('model'))
+    obs('effort', effortOpt)
+    if (
+      settled &&
+      !effortOpt &&
+      acpVariantModelEfforts(this.dialect, this.configOptions, this.models)
+    ) {
+      this.unobservedCurrent.delete('effort')
+    }
+    obs('fastMode', this.idSelect(this.dialect.fastConfigId))
+    obs('thinking', this.idSelect(this.dialect.thinkingConfigId))
+    const proof = this.selectorProof
+    if (!proof || this.writing > 0) {
+      return
+    }
+    // A role or :level selector carries thinking too; missing values are no concrete change.
+    const now = this.currentValues()
+    const drifted = (key: string) =>
+      now[key] !== undefined && proof[key] !== undefined && now[key] !== proof[key]
+    if (drifted('model') || drifted('effort')) {
+      this.selectorProof = null
+      this.appliedInput.delete('model')
+      this.appliedInput.delete('effort')
+    }
+  }
+
+  adoptModel(modelId: string): void {
+    if (this.models) {
+      this.models = { ...this.models, currentModelId: modelId }
+    }
+  }
+
+  /** Each process proves its own built-ins; session rows alone cannot. */
+  adoptInitialize(initialized: InitializeResponse): void {
+    this.forkSupport = acpInitializeForkSupport(initialized)
+    this.isBuiltin = this.dialect.builtinCommands?.(initialized) ?? (() => false)
+    if (this.reportedCommands) {
+      this.adoptCommands(this.reportedCommands)
+    }
+  }
+
+  adoptCommands(commands: readonly AvailableCommand[]): void {
+    const withheld = this.dialect.withheldCommands ?? []
+    this.reportedCommands = commands
+    this.commands = commands
+      .filter((command) => !withheld.includes(command.name))
+      .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
+  }
+
+  readCommands(): AgentSessionSlashCommand[] | undefined {
+    return this.commands
+  }
+
+  offersEffort = (value: string): boolean =>
+    acpEffortAvailability(this.dialect, this.configOptions, this.models, value).offers
+
+  refusesEffort = (value: string): boolean =>
+    acpEffortAvailability(this.dialect, this.configOptions, this.models, value).refuses
+
+  write = (key: string, value: string): AcpOptionWrite | null =>
+    resolveAcpOptionWrite(this.dialect, this.configOptions, this.models, key, value)
+
+  /** Unrunnable Plan is refused, unrunnable Build skipped; only Orca's confirmed write proves the mode. */
+  needsInteractionMode(value: string): boolean {
+    const write = this.write('interactionMode', value)
+    return write?.method === 'config'
+      ? this.appliedInput.get('interactionMode') !== value ||
+          this.select('mode')?.currentValue !== write.value
+      : value === 'plan'
+  }
+
+  /** Native choices never establish an unobserved model's capability or configured default. */
+  read = () => buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport)
+
+  /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
+  configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {
+    const { models, current } = this.read()
+    return unpickedSessionConfiguredChoice({
+      resolvesConfig: this.resolvesConfig,
+      picked: this.picked,
+      models,
+      current
+    })
+  }
+
+  startListing(): AgentModelCatalogLiveListing {
+    return withLiveCatalogListing(this.read(), this.configuredDefault()).catalogListing
+  }
+
+  reported(): Readonly<Record<string, string>> {
+    const { current } = this.read()
+    return {
+      ...(current.model ? { model: current.model } : {}),
+      ...(current.effort ? { effort: current.effort } : {})
+    }
+  }
+
+  observedCurrent(values?: Readonly<Partial<Record<string, string>>>) {
+    return { ...this.read().current, reportedPermissionMode: this.reportedPermissionMode(values) }
+  }
+
+  reportedPermissionMode(
+    values: Readonly<Partial<Record<string, string>>> | undefined
+  ): string | null {
+    if (!values) {
+      return this.applied.get('permissionMode') ?? null
+    }
+    const current = this.select(this.permissionCategory())?.currentValue
+    return current
+      ? (Object.entries(values).find(([, value]) => value === current)?.[0] ?? null)
+      : null
+  }
+
+  // Match the mode category rather than assuming an agent's config ID.
+  modeConfigId = (): string => this.select('mode')?.id ?? 'mode'
+
+  private permissionCategory = (): string => this.dialect.permissionConfig?.category ?? 'mode'
+
+  permissionConfigId = (): string =>
+    this.select(this.permissionCategory())?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
+
+  hasPermissionConfigOption = (): boolean =>
+    this.select(this.permissionCategory()) !== null ||
+    this.idSelect(this.dialect.permissionConfig?.defaultId) !== null
+
+  concreteModelId = (): string | undefined => {
+    const { model, effort } = this.currentValues()
+    return acpConcreteModelId(model, effort, this.models, this.dialect, this.configOptions)
+  }
+
+  // Only the running values, so config notifications don't project the whole catalog again.
+  private currentValues = (): Readonly<Record<string, string | undefined>> =>
+    acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
+
+  private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)
+
+  private idSelect(id: string | undefined): SelectOption | null {
+    const option = id ? this.configOptions.find((entry) => entry.id === id) : undefined
+    return option && isSelect(option) ? option : null
+  }
+
+  private select(category: string): SelectOption | null {
+    const option = this.configOptions.find(
+      (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
+    )
+    return option && isSelect(option) ? option : null
+  }
+}

@@ -2,10 +2,10 @@ import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { useAppStore } from '@/store'
 import { isPaneReplaying } from '../../snapshots/replay-guard'
-import { terminalRendersInlineImages } from '@/lib/pane-manager/pane-inline-images'
-import { CONPTY_DA1_RESPONSE } from '../../../../../../shared/conpty-device-attributes'
+import { terminalRendersInlineImages } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
+import { CONPTY_DA1_RESPONSE } from '../../../../../../shared/terminal/protocol/queries/conpty-device-attributes'
 import {
-  createTerminalPixelSizeQueryResponder,
+  createDiscardedPixelSizeQueryResponder,
   installTerminalCapabilityReplyHandlers
 } from '../../emulation/terminal-capability-replies'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
@@ -42,7 +42,7 @@ export function installPaneCapabilityReplies(session: ConnectPanePtySession): vo
       ) === true,
     ...(session.isNativeWindowsConpty ? { da1Response: CONPTY_DA1_RESPONSE } : {})
   })
-  session.respondToTerminalPixelSizeQueries = createTerminalPixelSizeQueryResponder(
+  session.respondToDiscardedPixelSizeQueries = createDiscardedPixelSizeQueryResponder(
     session.pane.terminal,
     session.sendDesktopQueryReplyImmediate
   )

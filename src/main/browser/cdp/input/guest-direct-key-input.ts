@@ -1,27 +1,28 @@
 import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import type { WebContents } from 'electron'
-import { enablePageFocusEmulation, type AgentInputFocusGuard } from './agent-input-focus-guard'
+import type { AgentInputFocusGuard } from './agent-input-focus-guard'
+import { BrowserError } from '../../browser-error'
 import { withAgentInputInjection } from './agent-input-injection'
 import { resolveFocusedFrameRoute } from './guest-focused-frame-route'
+import { prepareGuestTextInsertion } from './guest-renderer-text-insertion'
 import {
   settleWithin,
   type GuestSessionCdpSender,
   sendFrameSessionInput
 } from './guest-frame-input-sessions'
-import { planCdpKeyEvent, planInsertText, type GuestEditCommand } from './guest-key-event-plan'
+import { planCdpKeyEvent, type GuestEditCommand } from './guest-key-event-plan'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
 import { normalizeCdpPointerButton } from './cdp-pointer-targets'
 import { cdpPointerStateFor, releaseCdpPointerButton } from './cdp-pointer-input'
 import {
   assertRemoteCliPageAccess,
+  forgetRemoteCliHeldMousePress,
   trackRemoteCliInput,
   type HeldInputRelease
 } from '../../routing/input-ownership/remote-cli-page-admission'
 
 // Main-session CDP keys follow window focus; guest widget events protect the user's input (#20595).
-
-export type GuestCdpSender = GuestSessionCdpSender
 
 // Offscreen and headless pages lack a host frame tree, so CDP already targets them.
 export function isEmbeddedGuest(webContents: WebContents): boolean {
@@ -29,7 +30,7 @@ export function isEmbeddedGuest(webContents: WebContents): boolean {
 }
 
 // Wait for widget input handling before callers read its effects, matching CDP behavior.
-async function waitForPageToHandleInput(send: GuestCdpSender): Promise<void> {
+async function waitForPageToHandleInput(send: GuestSessionCdpSender): Promise<void> {
   await settleWithin(
     send('Runtime.evaluate', {
       // MessageChannel avoids hidden-page timer throttling.
@@ -70,36 +71,33 @@ function runEditCommand(webContents: WebContents, command: GuestEditCommand): vo
 
 const NO_FOCUS_GUARD: AgentInputFocusGuard = async () => () => {}
 
-// Restore user focus after CDP fallback; emulation keeps the page from seeing blur.
-async function focusGuestForCdpInput(
-  webContents: WebContents,
-  send: GuestCdpSender,
-  guardFocus: AgentInputFocusGuard
-): Promise<() => void> {
-  await enablePageFocusEmulation(send)
-  const release = await guardFocus()
-  webContents.focus()
-  return release
+export function pageInputRouteUnavailableError(): BrowserError {
+  return new BrowserError(
+    'browser_input_target_unavailable',
+    'Input could not be routed directly to the browser page, so it was not sent.'
+  )
 }
 
 // Cross-site frame sessions route CDP input without borrowing user focus.
 async function sendToFrameSession(
   webContents: WebContents,
-  send: GuestCdpSender,
+  send: GuestSessionCdpSender,
   sessionId: string,
   method: string,
   params: Record<string, unknown>
 ): Promise<unknown> {
-  return await withAgentInputInjection(webContents, () =>
-    sendFrameSessionInput(webContents, send, sessionId, method, params)
+  return await withAgentInputInjection(
+    webContents,
+    () => sendFrameSessionInput(webContents, send, sessionId, method, params),
+    { keyboard: method === 'Input.dispatchKeyEvent' }
   )
 }
 
-/** Prefer guest widget or frame-session events; borrow focus for embedded-guest CDP fallback. */
+/** Guest input must target its widget or frame session without borrowing window focus. */
 export async function dispatchPageKeyEvent(
   webContents: WebContents,
   params: Record<string, unknown>,
-  send: GuestCdpSender,
+  send: GuestSessionCdpSender,
   guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD
 ): Promise<unknown> {
   return await dispatchPageKeyEvents(webContents, [params], send, guardFocus)
@@ -112,7 +110,7 @@ const isTabDown = (params: Record<string, unknown>): boolean =>
 export async function dispatchPageKeyEvents(
   webContents: WebContents,
   events: readonly Record<string, unknown>[],
-  send: GuestCdpSender,
+  send: GuestSessionCdpSender,
   guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD
 ): Promise<unknown> {
   let result: unknown = {}
@@ -192,17 +190,7 @@ export async function dispatchPageKeyEvents(
     }
     return {}
   }
-  const release = await focusGuestForCdpInput(webContents, send, guardFocus)
-  try {
-    for (const params of remaining) {
-      result = await withAgentInputInjection(webContents, () =>
-        send('Input.dispatchKeyEvent', params)
-      )
-    }
-    return result
-  } finally {
-    release()
-  }
+  throw pageInputRouteUnavailableError()
 }
 
 /** Release input held by a revoked host, routing keys to the focused frame. */
@@ -211,7 +199,7 @@ export async function releaseHeldPageInput(
   release: HeldInputRelease,
   guardFocus: AgentInputFocusGuard
 ): Promise<unknown> {
-  const send: GuestCdpSender = (method, params, sessionId) =>
+  const send: GuestSessionCdpSender = (method, params, sessionId) =>
     sendGuestCdpCommand(webContents, method, params, sessionId)
   // The command's debugger lease may already have detached.
   const lease = acquireElectronDebugger(webContents)
@@ -222,12 +210,25 @@ export async function releaseHeldPageInput(
     if (release.method !== 'Input.dispatchMouseEvent') {
       return await send(release.method, release.params)
     }
-    const button = normalizeCdpPointerButton(String(release.params.button))
-    const state = cdpPointerStateFor(webContents)
+    const button = normalizeCdpPointerButton(String(release.releaseButton ?? release.params.button))
+    // Held input belongs to an SSH host's orca CLI, an agent.
+    const state = cdpPointerStateFor(webContents, 'agent')
     const remaining = { ...state }
     releaseCdpPointerButton(remaining, button)
     // Preserve other callers' held buttons when releasing this one.
     const result = await send(release.method, { ...release.params, buttons: remaining.buttons })
+    // Neutral cancel sends button:'none', so retire the original press ID explicitly to prevent duplicate teardown.
+    forgetRemoteCliHeldMousePress(webContents.id, button)
+    if (remaining.buttons === 0) {
+      // Clear implicit pointer capture in Chromium without delivering a click to the captured control.
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: -1,
+        y: -1,
+        button: 'none',
+        buttons: 0
+      }).catch(() => {})
+    }
     releaseCdpPointerButton(state, button)
     return result
   } finally {
@@ -237,49 +238,49 @@ export async function releaseHeldPageInput(
 
 export type TextInsertionRoute = {
   deliver: (params: Record<string, unknown>) => Promise<unknown>
-  // Release borrowed focus even if delivery is abandoned.
-  release: () => void
 }
 
-/** Route before DOM.focus replay: CDP fallback can blur the selected element. */
+/** Guest edits target their renderer without borrowing window focus. */
 export async function routePageTextInsertion(
   webContents: WebContents,
-  params: Record<string, unknown>,
-  send: GuestCdpSender,
-  guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD
+  send: GuestSessionCdpSender
 ): Promise<TextInsertionRoute> {
   const sendText = (insertParams: Record<string, unknown>): Promise<unknown> =>
     send('Input.insertText', insertParams)
   if (!isEmbeddedGuest(webContents)) {
-    webContents.focus()
-    return { deliver: sendText, release: () => {} }
+    return { deliver: sendText }
   }
   const route = await resolveFocusedFrameRoute(webContents, send)
   if (route.kind === 'session') {
     const { sessionId } = route
     return {
       deliver: (insertParams) =>
-        sendToFrameSession(webContents, send, sessionId, 'Input.insertText', insertParams),
-      release: () => {}
+        sendToFrameSession(webContents, send, sessionId, 'Input.insertText', insertParams)
     }
   }
-  const events = planInsertText(params.text)
-  if (events && route.kind === 'widget') {
+  if (route.kind === 'widget' && route.hasFocusedLocalFrame) {
+    const insertText = await prepareGuestTextInsertion(send, route.contextId)
     return {
-      deliver: () =>
-        withAgentInputInjection(webContents, async () => {
-          for (const event of events) {
-            webContents.sendInputEvent(event)
-          }
-          await waitForPageToHandleInput(send)
-          return {}
-        }),
-      release: () => {}
+      deliver: (insertParams) =>
+        withAgentInputInjection(
+          webContents,
+          async () => {
+            assertExpectedPageUrlForStep()
+            if (typeof insertParams.text !== 'string') {
+              throw new BrowserError('invalid_argument', 'Browser text must be a string')
+            }
+            await insertText(webContents, insertParams.text)
+            return {}
+          },
+          { keyboard: false }
+        )
     }
   }
-  const release = await focusGuestForCdpInput(webContents, send, guardFocus)
-  return {
-    deliver: (insertParams) => withAgentInputInjection(webContents, () => sendText(insertParams)),
-    release
+  if (route.kind === 'unknown') {
+    throw pageInputRouteUnavailableError()
   }
+  throw new BrowserError(
+    'browser_input_target_unavailable',
+    'The browser page has no focused element to receive text, so it was not sent. Focus a field first.'
+  )
 }

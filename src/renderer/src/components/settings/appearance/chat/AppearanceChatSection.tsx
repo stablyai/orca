@@ -1,11 +1,20 @@
 import {
+  DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
+  DEFAULT_NATIVE_CHAT_FONT_SIZE,
+  DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
+  MAX_NATIVE_CHAT_CODE_FONT_SIZE,
+  MAX_NATIVE_CHAT_FONT_SIZE,
+  MAX_NATIVE_CHAT_LINE_HEIGHT,
+  MIN_NATIVE_CHAT_CODE_FONT_SIZE,
+  MIN_NATIVE_CHAT_FONT_SIZE,
+  MIN_NATIVE_CHAT_LINE_HEIGHT,
   normalizeNativeChatAppearanceSettings,
   resetNativeChatAppearanceSettings,
   resolveNativeChatAppearanceSettings,
   type NativeChatAppearanceSettings
-} from '../../../../../../shared/native-chat/native-chat-appearance-settings'
+} from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { useAppStore } from '../../../../store/index'
-import { formatPrimaryShortcutLabel } from '@/hooks/useShortcutLabel'
+import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatContrastControls } from './AppearanceChatContrastControls'
 import { ChatFontFamilySetting } from './ChatFontFamilySetting'
@@ -23,7 +32,7 @@ import {
   getChatWidthOptions
 } from './chat-appearance-search'
 import { writeNativeChatAppearance } from '../../../native-chat/appearance/native-chat-appearance-write'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 export type AppearanceChatSectionProps = {
   settings: GlobalSettings
@@ -54,7 +63,7 @@ export function AppearanceChatSection({
     )
   }
   return (
-    <div className="divide-y divide-border/40">
+    <>
       <AppearanceChatContrastControls
         appearance={appearance}
         onChange={update}
@@ -76,11 +85,11 @@ export function AppearanceChatSection({
           label={entries.textSize.title}
           description={matching ? chatTerminalControlledHint(t) : entries.textSize.description}
           value={appearance.fontSize}
-          defaultValue={matching ? undefined : 14}
+          defaultValue={matching ? undefined : DEFAULT_NATIVE_CHAT_FONT_SIZE}
           disabled={matching}
           disabledReason={chatTerminalControlledTooltip(t)}
-          min={12}
-          max={20}
+          min={MIN_NATIVE_CHAT_FONT_SIZE}
+          max={MAX_NATIVE_CHAT_FONT_SIZE}
           integer
           suffix={t('settings.appearance.chat.pixels', 'px')}
           onChange={(fontSize) => update({ fontSize })}
@@ -95,14 +104,31 @@ export function AppearanceChatSection({
           label={entries.codeTextSize.title}
           description={matching ? chatTerminalControlledHint(t) : entries.codeTextSize.description}
           value={appearance.codeFontSize}
-          defaultValue={matching ? undefined : 12}
+          defaultValue={matching ? undefined : DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE}
           disabled={matching}
           disabledReason={chatTerminalControlledTooltip(t)}
-          min={10}
-          max={18}
+          min={MIN_NATIVE_CHAT_CODE_FONT_SIZE}
+          max={MAX_NATIVE_CHAT_CODE_FONT_SIZE}
           integer
           suffix={t('settings.appearance.chat.pixels', 'px')}
           onChange={(codeFontSize) => update({ codeFontSize })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={entries.lineHeight.targetSectionId}
+        {...entries.lineHeight}
+        forceVisible={forceVisiblePrimary}
+      >
+        <NumberField
+          label={entries.lineHeight.title}
+          description={entries.lineHeight.description}
+          value={appearance.lineHeight}
+          defaultValue={DEFAULT_NATIVE_CHAT_LINE_HEIGHT}
+          min={MIN_NATIVE_CHAT_LINE_HEIGHT}
+          max={MAX_NATIVE_CHAT_LINE_HEIGHT}
+          step={0.1}
+          placeholder={`${MIN_NATIVE_CHAT_LINE_HEIGHT}-${MAX_NATIVE_CHAT_LINE_HEIGHT}`}
+          onChange={(lineHeight) => update({ lineHeight })}
         />
       </SearchableSetting>
       <SearchableSetting
@@ -144,6 +170,6 @@ export function AppearanceChatSection({
           }
         />
       </SearchableSetting>
-    </div>
+    </>
   )
 }

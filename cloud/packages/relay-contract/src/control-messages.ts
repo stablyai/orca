@@ -51,6 +51,70 @@ export const RELAY_ASSIGNMENT_LEASE_HEADER = 'x-orca-relay-assignment-lease'
 // Advertise before sending pendingConns details: legacy strict parsers would reject the entire ack.
 export const RELAY_HOST_CAPABILITY_PENDING_CONN_DETAILS = 'pending-conn-details'
 export const RELAY_HOST_CAPABILITY_IDLE_REGIONAL_REHOME = 'idle-regional-rehome-v1'
+// The host can send the keepalive below. A relay that supports it says so with a keepalive-offer
+// after the hello-ack; only then does the host send it. Relays that never offer keep pinging.
+export const RELAY_HOST_CAPABILITY_CLIENT_KEEPALIVE = 'client-keepalive-v1'
+// Host accepts an optional e2eeHello on conn-open and can attach with early auth/e2ee_ready headers.
+export const RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO = 'early-e2ee-hello-v1'
+// Fast-connect WebSocket upgrade headers (strictly additive; older peers ignore them and use frame auth).
+// Phone auth uses standard Authorization Bearer so mobile HTTP clients strip it on cross-origin redirects.
+export const RELAY_PHONE_AUTH_HEADER = 'authorization'
+export const RELAY_PHONE_E2EE_HELLO_HEADER = 'x-orca-e2ee-hello'
+export const RELAY_HOST_DATA_TICKET_HEADER = 'x-orca-host-data-ticket'
+export const RELAY_HOST_DATA_GENERATION_HEADER = 'x-orca-host-data-generation'
+export const RELAY_HOST_DATA_E2EE_READY_HEADER = 'x-orca-e2ee-ready'
+export const RELAY_HOST_DATA_ATTACHED_HEADER = 'x-orca-data-attached'
+export const RELAY_HOST_DATA_E2EE_READY_FORWARDED_HEADER = 'x-orca-e2ee-ready-forwarded'
+export const MAX_EARLY_E2EE_HEADER_BYTES = 4096
+
+const EARLY_E2EE_HEADER_B64URL_RE = /^[A-Za-z0-9_-]+$/
+const EARLY_E2EE_TEXT_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false })
+const RELAY_PHONE_BEARER_RE = /^Bearer\s+(\S+)$/i
+
+export function decodeRelayPhoneAuthHeader(header: string | null | undefined): string | null {
+  if (!header) {
+    return null
+  }
+  const match = RELAY_PHONE_BEARER_RE.exec(header.trim())
+  return match?.[1] ?? null
+}
+
+export function decodeEarlyE2eeHeader(
+  header: string | null | undefined,
+  maxBytes = MAX_EARLY_E2EE_HEADER_BYTES
+): string | null {
+  if (!header || header.length > Math.ceil((maxBytes * 4) / 3) + 4) {
+    return null
+  }
+  if (!EARLY_E2EE_HEADER_B64URL_RE.test(header)) {
+    return null
+  }
+  try {
+    const padded = header.replace(/-/g, '+').replace(/_/g, '/')
+    const binary = atob(padded)
+    if (binary.length === 0 || binary.length > maxBytes) {
+      return null
+    }
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i)
+    }
+    return EARLY_E2EE_TEXT_DECODER.decode(bytes)
+  } catch {
+    return null
+  }
+}
+// Exact frames: the edge answers the request without waking the host's object, so they never vary.
+export const RELAY_CLIENT_KEEPALIVE_FRAME = '{"type":"keepalive"}'
+export const RELAY_CLIENT_KEEPALIVE_ACK_FRAME = '{"type":"keepalive-ack"}'
+
+export const KeepaliveOfferSchema = z
+  .object({
+    type: z.literal('keepalive-offer'),
+    v: z.literal(1),
+    intervalMs: z.number().int().min(1_000).max(60_000)
+  })
+  .strict()
 
 export function parseRelayHostCapabilities(
   header: string | string[] | undefined
@@ -92,7 +156,8 @@ export const ConnectionOpenSchema = z
     connTicket: Base64Url32ByteSchema,
     kind: ConnectionKindSchema,
     relayDeviceId: OpaqueIdSchema,
-    attachDeadlineMs: PositiveDurationMsSchema
+    attachDeadlineMs: PositiveDurationMsSchema,
+    e2eeHello: z.string().min(1).max(MAX_EARLY_E2EE_HEADER_BYTES).optional()
   })
   .strict()
 

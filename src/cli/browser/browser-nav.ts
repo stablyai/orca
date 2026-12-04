@@ -1,4 +1,4 @@
-import type { BrowserSnapshotOptions } from '../../shared/rpc-contract/browser-observation-params'
+import type { BrowserSnapshotOptions } from '../../shared/rpc-contract/browser/browser-observation-params'
 import type {
   BrowserBackResult,
   BrowserEvalResult,
@@ -9,18 +9,19 @@ import type {
   BrowserScrollResult,
   BrowserSnapshotResult,
   BrowserWaitResult
-} from '../../shared/runtime-browser-contracts'
-import type { CommandHandler } from '../dispatch'
+} from '../../shared/browser/runtime/runtime-browser-contracts'
+import type { CommandHandler } from '../dispatch/dispatch'
 import { formatScreenshot, formatSnapshot, saveBrowserScreenshot } from './browser-format'
-import { printResult } from '../format'
+import { printResult } from '../output/command-result-output'
 import {
+  getOptionalImageFormatFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getRequiredStringFlag
-} from '../flags'
-import { RuntimeClientError } from '../runtime/types'
+} from '../arguments/flags'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
-import { browserWaitRequestTimeoutMs } from '../../shared/browser-wait-timeout'
+import { browserWaitRequestTimeoutMs } from '../../shared/browser/automation/browser-wait-timeout'
 
 export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   snapshot: async ({ flags, client, cwd, json }) => {
@@ -41,10 +42,10 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatSnapshot)
   },
   screenshot: async ({ flags, client, cwd, json }) => {
-    const format = getOptionalStringFlag(flags, 'format')
+    const format = getOptionalImageFormatFlag(flags, 'format')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserScreenshotResult>('browser.screenshot', {
-      format: format === 'jpeg' ? 'jpeg' : undefined,
+      format,
       ifChanged: flags.has('if-changed') || undefined,
       annotate: flags.has('annotate') || undefined,
       ...target
@@ -133,7 +134,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (v) => `PDF exported (${v.data.length} bytes base64)`)
   },
   'full-screenshot': async ({ flags, client, cwd, json }) => {
-    const format = getOptionalStringFlag(flags, 'format') === 'jpeg' ? 'jpeg' : 'png'
+    const format = getOptionalImageFormatFlag(flags, 'format') ?? 'png'
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserScreenshotResult>('browser.fullScreenshot', {
       format,

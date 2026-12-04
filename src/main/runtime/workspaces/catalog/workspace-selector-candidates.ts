@@ -1,11 +1,19 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   resolveQualifiedFolderWorkspaceResult,
-  type QualifiedFolderHostState
+  type QualifiedFolderHostState,
+  type QualifiedFolderWorkspaceSelection
 } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import { folderWorkspaceKey, parseWorkspaceKey } from '../../../../shared/workspace-scope'
+import {
+  folderIdOfSelector,
+  folderWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
 import { runtimePathsEqual, type ResolvedWorktree } from './runtime-worktree-path-identity'
+import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
+
+/** The error a selector naming no workspace throws; callers match it to tell absence from failure. */
+export const WORKSPACE_SELECTOR_NOT_FOUND = 'selector_not_found'
 
 /** A selector's match: a repo-backed row, or a folder workspace with its derived host (null when underivable). */
 export type WorkspaceSelectorCandidate =
@@ -53,6 +61,21 @@ export function resolveKeyedFolderWorkspace(
   selector: string,
   requiredHostId?: ExecutionHostId
 ): FolderWorkspace | null {
+  const selected = resolveKeyedFolderWorkspaceSelection(catalog, selector, requiredHostId)
+  return selected
+    ? {
+        ...selected.workspace,
+        executionHostId: selected.hostId,
+        connectionId: selected.connectionId
+      }
+    : null
+}
+
+export function resolveKeyedFolderWorkspaceSelection(
+  catalog: FolderCatalog,
+  selector: string,
+  requiredHostId?: ExecutionHostId
+): QualifiedFolderWorkspaceSelection | null {
   const folderId = folderIdOfSelector(selector)
   if (folderId === undefined) {
     return null
@@ -63,16 +86,9 @@ export function resolveKeyedFolderWorkspace(
   }
   const result = resolveQualifiedFolderWorkspaceResult(catalog, folderId, requiredHostId)
   if (result.kind !== 'selected') {
-    throw new Error(result.kind === 'missing' ? 'selector_not_found' : 'selector_ambiguous')
+    throw new Error(result.kind === 'missing' ? WORKSPACE_SELECTOR_NOT_FOUND : 'selector_ambiguous')
   }
-  const { workspace, hostId, connectionId } = result.value
-  return { ...workspace, executionHostId: hostId, connectionId }
-}
-
-/** `folder:<id>` or `id:folder:<id>`. */
-export function folderIdOfSelector(selector: string): string | undefined {
-  const parsed = parseWorkspaceKey(selector.startsWith('id:') ? selector.slice(3) : selector)
-  return parsed?.type === 'folder' ? parsed.folderWorkspaceId : undefined
+  return result.value
 }
 
 /** path: and name: name folder workspaces too; branch:, issue: and identity: stay repo-backed. */
@@ -84,7 +100,8 @@ export function matchFolderWorkspaceRows(
     return folders.filter((folder) => runtimePathsEqual(folder.folderPath, selector.slice(5)))
   }
   if (selector.startsWith('name:')) {
-    return folders.filter((folder) => folder.name === selector.slice(5))
+    const matchesName = storedNameMatcher(selector.slice(5))
+    return folders.filter((folder) => matchesName(folder.name))
   }
   return []
 }
@@ -142,7 +159,8 @@ function choiceLines(choices: readonly WorkspaceSelectorChoice[]): string[] {
 export function assertUniqueFolderWorkspaceId(
   catalog: FolderCatalog,
   folderId: string,
-  selector: string
+  selector: string,
+  outcome = 'Nothing was changed.'
 ): void {
   const rows = catalog.folderWorkspaces.filter((folder) => folder.id === folderId)
   if (rows.length < 2) {
@@ -159,7 +177,7 @@ export function assertUniqueFolderWorkspaceId(
     [
       `Folder workspace id "${folderId}" belongs to ${rows.length} folder workspaces in this Orca, so no selector can name one of them:`,
       ...choiceLines(candidates),
-      `Nothing was changed. ${repair}`
+      `${outcome} ${repair}`
     ].join('\n'),
     { selector, candidates, duplicateFolderId: folderId, nextSteps: [repair] }
   )
@@ -203,7 +221,7 @@ export function selectWorkspaceCandidate(
   catalog: FolderCatalog
 ): WorkspaceSelectorCandidate {
   if (candidates.length === 0) {
-    throw new Error('selector_not_found')
+    throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
   }
   if (candidates.length === 1) {
     const [only] = candidates

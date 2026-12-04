@@ -7,10 +7,10 @@ import {
   pluginManifestSchema,
   type PluginManifest
 } from '../../shared/plugins/manifest/plugin-manifest'
-import { hashPluginTree } from './plugin-content-hash'
-import { PluginContentVerifier } from './plugin-content-integrity'
+import { hashPluginTree } from './artifacts/plugin-content-hash'
+import { PluginContentVerifier } from './artifacts/plugin-content-integrity'
 import { PluginService } from './plugin-service'
-import type { PluginWorkerFactory } from './workers/plugin-worker-manager'
+import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
 
 const roots: string[] = []
 
@@ -135,7 +135,33 @@ describe('PluginService content verification on load', () => {
     await expect(service.invokeCommand(plugin.pluginKey, 'run')).rejects.toThrow(
       'integrity verification'
     )
-    expect(workerFactory).not.toHaveBeenCalled()
+    expect(service.activationError(plugin.pluginKey)).toContain('integrity verification')
+    await service.dispose()
+  })
+})
+
+describe('PluginService worker activation errors', () => {
+  it('does not keep a cancelled activation as a sticky error', async () => {
+    const plugin = await createInstalledPlugin({ worker: true })
+    const workerFactory = vi.fn<PluginWorkerFactory>(
+      (options) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener('abort', () => reject(new Error('aborted')), {
+            once: true
+          })
+        })
+    )
+    const service = createService(plugin, workerFactory)
+    await service.initialize()
+
+    const invoke = service.invokeCommand(plugin.pluginKey, 'run')
+    const settled = invoke.catch(() => undefined)
+    await vi.waitFor(() => expect(workerFactory).toHaveBeenCalled())
+    await service.deactivatePlugin(plugin.pluginKey)
+    await settled
+
+    await expect(invoke).rejects.toThrow('plugin worker activation was cancelled')
+    expect(service.activationError(plugin.pluginKey)).toBeNull()
     await service.dispose()
   })
 })

@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../../shared/app-environment'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type {
   SshConnectionState,
   SshManagedServerLinkedProject,
@@ -6,25 +6,28 @@ import type {
   SshManagedServerServingNote,
   SshManagedServerUpdateNote,
   SshTarget
-} from '../../../shared/ssh-types'
-import type { HostServerOnConnectResult } from '../../ssh/ssh-host-server-on-connect'
-import { unservedHostServerMessage, unservedServerStatus } from '../../ssh/ssh-host-unserved-status'
+} from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { HostServerOnConnectResult } from '../../ssh/host-server/ssh-host-server-on-connect'
+import {
+  unservedHostServerMessage,
+  unservedServerStatus
+} from '../../ssh/host-server/ssh-host-unserved-status'
 import {
   clearSshHostServerStatus,
   getSshHostServerStatus,
   isSshHostKeptForBridgedTerminals,
   setSshHostServerStatus
-} from '../../ssh/ssh-host-server-status'
-import { connectionManager, getCurrentMainWindow } from './ssh-ipc-context'
+} from '../../ssh/host-server/ssh-host-server-status'
+import { connectionManager } from './ssh-ipc-context'
 import { broadcastSshState, getPublicSshState } from './ssh-renderer-broadcast'
-import { isAuthError } from '../../ssh/ssh-reconnect-error-classification'
-import { isSshSessionStartFailure } from '../../ssh/ssh-session-start-failure'
-import { describeSshConnectFailure } from '../../ssh/ssh-connect-failure-next-step'
+import { isAuthError } from '../../ssh/connection/reconnect/ssh-reconnect-error-classification'
+import { isSshSessionStartFailure } from '../../ssh/connection/ssh-session-start-failure'
+import { describeSshConnectFailure } from '../../ssh/connection/ssh-connect-failure-next-step'
 
 export async function decideHostServer(target: SshTarget): Promise<HostServerOnConnectResult> {
   // Load managed-server deploy/migration/tunnel dependencies only when connecting.
   const [{ resolveHostServerOnConnect }, { hostServerOnConnectDeps }] = await Promise.all([
-    import('../../ssh/ssh-host-server-on-connect'),
+    import('../../ssh/host-server/ssh-host-server-on-connect'),
     import('./ssh-host-server-on-connect-wiring')
   ])
   return await resolveHostServerOnConnect(
@@ -36,7 +39,7 @@ export async function decideHostServer(target: SshTarget): Promise<HostServerOnC
 /** Rechecks a host another desktop's update held during this connect, until the fence clears. */
 export function recheckWhenManagedFenceClears(target: SshTarget, environmentId: string): void {
   void Promise.all([
-    import('../../ssh/managed-server-fence-recheck'),
+    import('../../ssh/host-server/managed-server-fence-recheck'),
     import('./ssh-host-server-on-connect-wiring')
   ]).then(([{ recheckFencedManagedServer, scheduleManagedServerFenceRecheck }, wiring]) => {
     const deps = wiring.hostServerOnConnectDeps(getAppEnvironment().getPath('userData'))
@@ -60,7 +63,7 @@ export function recheckWhenManagedFenceClears(target: SshTarget, environmentId: 
 export function publishHostServerDecisionFailure(targetId: string, error: unknown): void {
   const failure = error instanceof Error ? error : new Error(String(error))
   clearSshHostServerStatus(targetId)
-  broadcastSshState(getCurrentMainWindow, targetId, {
+  broadcastSshState(targetId, {
     targetId,
     status: isAuthError(failure) ? 'auth-failed' : 'error',
     error: isSshSessionStartFailure(failure) ? describeSshConnectFailure(failure) : failure.message,
@@ -92,7 +95,7 @@ export function publishManagedServerConnect(
     error: null,
     managedServer
   }
-  broadcastSshState(getCurrentMainWindow, targetId, state)
+  broadcastSshState(targetId, state)
   return getPublicSshState(targetId) ?? state
 }
 
@@ -126,7 +129,7 @@ export function restoreKeptHostServer(targetId: string): SshConnectionState {
   if (state.status === 'connected') {
     return publishKeptHostServer(targetId, status)
   }
-  broadcastSshState(getCurrentMainWindow, targetId, { ...state, managedServer: status })
+  broadcastSshState(targetId, { ...state, managedServer: status })
   return getPublicSshState(targetId) ?? state
 }
 
@@ -143,7 +146,7 @@ export function publishKeptHostServer(
     error: null,
     managedServer
   }
-  broadcastSshState(getCurrentMainWindow, targetId, state)
+  broadcastSshState(targetId, state)
   return getPublicSshState(targetId) ?? state
 }
 
@@ -155,7 +158,7 @@ export function publishUnservedHostServer(
   const managedServer = unservedServerStatus(decision)
   setSshHostServerStatus(target.id, managedServer)
   const failure = new Error(unservedHostServerMessage(decision))
-  broadcastSshState(getCurrentMainWindow, target.id, {
+  broadcastSshState(target.id, {
     targetId: target.id,
     status: 'error',
     error: failure.message,

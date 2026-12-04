@@ -1,27 +1,31 @@
-import type { ResourceViewAdmission } from '../../../../shared/resource-view-admission'
-import { assertResourceViewVisible } from '../../../window/resource-view-admission'
+import type { ResourceViewAdmission } from '../../../../shared/diagnostics/resource-view-admission'
+import { assertResourceViewVisible } from '../../../window/visibility/resource-view-admission'
 import { getPtyIpc } from '../pty-host-bindings'
 import {
   PtyProcessListAdmission,
   visitPtyProcessListingsInBatches
-} from '../../../providers/pty-process-list-admission'
+} from '../../../providers/pty/process-list-admission'
 import {
   ptySessionIdentity,
   type PtyListedSession,
   type PtySessionListScope
 } from '../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
 import { ptyOwnership } from '../provider/ownership-state'
 import { getProvider, registeredPtyProviders, type ResolvedPtyHost } from '../provider/registry'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 
 export function installPtySessionListingIpcHandler(deps: {
   getLocalPtyProviderStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
+  /** The runtime's record of a terminal, which files a teammate's own under their person key. */
+  ptyRecordOf?: (ptyId: string) => { worktreeId: string } | undefined
 }): void {
   const ipcMain = getPtyIpc()
   const { getLocalPtyProviderStartupPromise } = deps
+  const ownerView = { ptyRecordOf: deps.ptyRecordOf ?? (() => undefined) }
 
   ipcMain.handle(
     'pty:listSessions',
@@ -79,7 +83,16 @@ export function installPtySessionListingIpcHandler(deps: {
             seen.add(session.id)
           }
           for (const rawSession of sessions) {
+            // The owner's window lists their own terminals alone (its Resource Manager, its Home's
+            // activation gate); a teammate's own runs in the Home but is never the owner's.
+            if (isTeammatePty(rawSession.id, ownerView.ptyRecordOf(rawSession.id) ?? rawSession)) {
+              continue
+            }
             const session = admission.admit(rawSession)
+            const fencedTermination =
+              !duplicated.has(session.id) &&
+              hostId === LOCAL_EXECUTION_HOST_ID &&
+              provider.supportsFencedTermination?.(session.id) === true
             // Rebuild routing for reconnect-discovered sessions; later kill requests carry only the PTY ID.
             ptyOwnership.set(session.id, hostId)
             deduped.set(diagnostic ? ptySessionIdentity(session) : session.id, {
@@ -97,10 +110,12 @@ export function installPtySessionListingIpcHandler(deps: {
                 ? { rootProcessId: session.rootProcessId }
                 : {}),
               ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
-              fencedTermination:
-                !duplicated.has(session.id) &&
-                hostId === LOCAL_EXECUTION_HOST_ID &&
-                provider.supportsFencedTermination?.(session.id) === true,
+              fencedTermination,
+              ...(diagnostic && {
+                idleFencedTermination:
+                  fencedTermination &&
+                  provider.supportsFencedTermination?.(session.id, true) === true
+              }),
               ...(session.worktreeId !== undefined ? { worktreeId: session.worktreeId } : {}),
               ...(session.paneKey !== undefined ? { paneKey: session.paneKey } : {}),
               ...(session.exiting === true ? { exiting: true as const } : {}),

@@ -1,19 +1,30 @@
 import { DatabaseSync } from 'node:sqlite'
-import { browserCookieImportFailure } from '../../../../shared/browser-cookie-import-failure-copy'
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { copyFileSync, existsSync, mkdtempSync } from 'node:fs'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { BrowserCookieImportResult } from '../../../../shared/browser-workspace-types'
+import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { readFirefoxRowPartition } from './browser-cookie-source-partition'
-import {
-  importValidatedCookies,
-  cookieImportTarget,
-  type CookieImportOptions
-} from '../browser-cookie-import-pipeline'
+import { importValidatedCookies } from '../imports/import-validated-cookies'
+import { cookieImportTarget } from '../storage/browser-cookie-session-target'
+import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import { databaseSameSite, deriveUrl, type ValidatedCookie } from './browser-cookie-validation'
 import type { DetectedBrowser } from './browser-cookie-source-profiles'
 import { diag } from '../browser-cookie-import-diagnostics'
 import { isMacPrivacyDenial } from './browser-cookie-macos-privacy-denial'
+
+type FirefoxRow = Record<string, unknown> & {
+  name: string
+  value: string
+  host: string
+  path: string
+  expiry: number
+  isSecure: number
+  isHttpOnly: number
+  sameSite: number
+  isPartitionedAttributeSet?: number
+}
 
 export async function importCookiesFromFirefox(
   browser: DetectedBrowser,
@@ -38,43 +49,43 @@ export async function importCookiesFromFirefox(
       }
     }
   } catch (err) {
-    rmSync(tmpDir, { recursive: true, force: true })
+    // A lock outlasting the retries only orphans the temp dir.
+    await removeTree(tmpDir).catch(() => {})
     const code = isMacPrivacyDenial(err) ? 'macFullDiskAccess' : 'databaseCopyFailed'
     return browserCookieImportFailure(code, { browser: 'Firefox' })
   }
 
   try {
-    const db = new DatabaseSync(tmpCookiesPath, { readOnly: true })
-    type FirefoxRow = Record<string, unknown> & {
-      name: string
-      value: string
-      host: string
-      path: string
-      expiry: number
-      isSecure: number
-      isHttpOnly: number
-      sameSite: number
-      isPartitionedAttributeSet?: number
+    let firefoxColumns: Set<string>
+    let rows: FirefoxRow[]
+    try {
+      const db = new DatabaseSync(tmpCookiesPath, { readOnly: true })
+      try {
+        // Older Firefox schemas lack the server-declared partition column.
+        firefoxColumns = new Set(
+          (db.prepare('PRAGMA table_info(moz_cookies)').all() as { name: string }[]).map(
+            (column) => column.name
+          )
+        )
+        const partitionColumn = firefoxColumns.has('isPartitionedAttributeSet')
+          ? ', isPartitionedAttributeSet'
+          : ''
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly the FirefoxRow columns; null name/host/value are guarded below.
+        rows = db
+          .prepare(
+            `SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite${partitionColumn} FROM moz_cookies`
+          )
+          .all() as FirefoxRow[]
+      } finally {
+        db.close()
+      }
+    } finally {
+      // Windows cannot delete the copied snapshot while SQLite, or an AV scan, still holds it.
+      await removeTree(tmpDir).catch(() => {})
     }
-    // Older Firefox schemas lack the server-declared partition column.
-    const firefoxColumns = new Set(
-      (db.prepare('PRAGMA table_info(moz_cookies)').all() as { name: string }[]).map(
-        (column) => column.name
-      )
-    )
-    const partitionColumn = firefoxColumns.has('isPartitionedAttributeSet')
-      ? ', isPartitionedAttributeSet'
-      : ''
-    const rows = db
-      .prepare(
-        `SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite${partitionColumn} FROM moz_cookies`
-      )
-      .all() as FirefoxRow[]
-    db.close()
 
     diag(`  Firefox source has ${rows.length} cookies`)
     if (rows.length === 0) {
-      rmSync(tmpDir, { recursive: true, force: true })
       return browserCookieImportFailure('noCookies', { browser: 'Firefox' })
     }
 
@@ -109,20 +120,17 @@ export async function importCookiesFromFirefox(
       })
     }
 
-    rmSync(tmpDir, { recursive: true, force: true })
-
     if (validated.length === 0) {
       return browserCookieImportFailure('noValidCookies', { browser: 'Firefox' })
     }
 
-    return importValidatedCookies(
+    return await importValidatedCookies(
       validated,
       rows.length,
       cookieImportTarget(targetPartition),
       options
     )
   } catch (err) {
-    rmSync(tmpDir, { recursive: true, force: true })
     diag(`  Firefox import failed: ${String(err)}`)
     return browserCookieImportFailure('importFailedTryClosing', { browser: 'Firefox' })
   }

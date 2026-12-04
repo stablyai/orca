@@ -1,25 +1,48 @@
-import { stat } from 'node:fs/promises'
+import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { Event as WatcherEvent } from '@parcel/watcher'
-import type { FsChangeEvent, FsChangedPayload } from '../../../../shared/filesystem-entry-types'
-import { watchBatchFlushDelayMs } from '../../../../shared/filesystem-watch-batch-window'
-import { MAX_BATCHED_WATCHER_EVENTS, queueWatcherEvents } from './filesystem-watcher-event-batch'
+import type {
+  FsChangeEvent,
+  FsChangedPayload
+} from '../../../../shared/file-watch/filesystem-change-event'
+import { watchBatchFlushDelayMs } from '../../../../shared/file-watch/filesystem-watch-batch-window'
+import {
+  MAX_BATCHED_WATCHER_EVENTS,
+  queueWatcherEvents,
+  type WatcherEventBatchState
+} from './filesystem-watcher-event-batch'
 // Filter high-churn events at source; Explorer display filters only hide rows.
-import { WATCHER_IGNORE_DIRS, buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
-import { subscribeViaWatcherProcess } from '../watcher-process/parcel-watcher-process'
+import {
+  setSharedWatcherDeliveryStallListener,
+  subscribeViaWatcherProcess
+} from '../watcher-process/parcel-watcher-process'
 import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+import {
+  isWatcherCrashFuseFailure,
+  WATCHER_ROOT_DELETED
+} from '../watcher-process/parcel-watcher-process-failure'
+import {
+  noteLocalWatchErrored,
+  setLocalWatcherDeliveryStalled
+} from './filesystem-watcher-pause-state'
 import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush, createDebouncedBatch } from './filesystem-watcher-batch-control'
-import { mapWithConcurrency } from '../../../../shared/map-with-concurrency'
-import { PrioritySemaphore } from '../../../../shared/priority-semaphore'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import {
   notifyLocalWatcherEvents,
   notifyLocalWatcherInterrupted
 } from './local-watcher-event-observers'
+
+// Why at load: this module is the only path that subscribes local roots on the shared watcher child,
+// and the handlers import it lazily, so the stall listener is in place before any stall can occur.
+setSharedWatcherDeliveryStallListener(setLocalWatcherDeliveryStalled)
 
 // All local and WSL roots in main share this budget; watcher children have separate pools.
 const DIRECTORY_STAT_CONCURRENCY = 8
@@ -82,7 +105,7 @@ async function tryStatIsDirectory(
       if (root.listeners.size === 0) {
         return undefined
       }
-      return (await stat(filePath)).isDirectory()
+      return (await statWithoutArchiveLock(filePath)).isDirectory()
     } finally {
       release()
     }
@@ -92,12 +115,15 @@ async function tryStatIsDirectory(
   }
 }
 
-function emitOverflowPayload(root: WatchedRoot): void {
-  const { rootPath } = root
-  const payload: FsChangedPayload = {
-    worktreePath: rootPath,
-    events: [{ kind: 'overflow', absolutePath: rootPath }]
+function overflowPayload(root: WatchedRoot): FsChangedPayload {
+  return {
+    worktreePath: root.rootPath,
+    events: [{ kind: 'overflow', absolutePath: root.rootPath }]
   }
+}
+
+function emitOverflowPayload(root: WatchedRoot): void {
+  const payload = overflowPayload(root)
   for (const [, wc] of root.listeners) {
     if (!wc.isDestroyed()) {
       wc.send('fs:changed', payload)
@@ -123,6 +149,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
   const rawEvents = root.batch.events.splice(0)
   root.batch.overflowed = false
   root.batch.lastFlushAt = Date.now()
+  root.batch.flushing = { events: rawEvents, overflowed }
 
   try {
     if ((rawEvents.length === 0 && !overflowed) || root.listeners.size === 0) {
@@ -173,6 +200,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
       }
     }
   } finally {
+    root.batch.flushing = null
     root.batch.flushInFlight = false
     if (root.batch.flushQueued) {
       root.batch.flushQueued = false
@@ -186,6 +214,34 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
         void flushBatch(root)
       }
     }
+  }
+}
+
+/** What a listener leaving now would never receive: the queued batch and any flush still statting, without directory stats. */
+export function undeliveredBatchPayload(root: WatchedRoot): FsChangedPayload | undefined {
+  const { cancelled, events, overflowed, flushing } = root.batch
+  if (cancelled || (events.length === 0 && !overflowed && !flushing)) {
+    return undefined
+  }
+  const pending: WatcherEventBatchState = {
+    events: flushing ? [...flushing.events] : events,
+    overflowed: overflowed || flushing?.overflowed === true
+  }
+  if (flushing) {
+    // Why the queue's rule: past the batch cap the merged hand-over is an overflow, as a flush of it would be.
+    queueWatcherEvents(pending, events)
+  }
+  if (pending.overflowed) {
+    return overflowPayload(root)
+  }
+  const coalesced = coalesceEvents(pending.events)
+  // Why: a create then delete of one path cancels out, leaving nothing worth a renderer pass.
+  if (coalesced.length === 0) {
+    return undefined
+  }
+  return {
+    worktreePath: root.rootPath,
+    events: coalesced.map(({ type, path }) => ({ kind: type, absolutePath: path }))
   }
 }
 
@@ -214,7 +270,9 @@ export function scheduleLocalBatchFlush(root: WatchedRoot): void {
 export async function createLocalWatcher(
   rootKey: string,
   rootPath: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Retains installed listeners if the owner can recover from a watch failure. */
+  deferWatchRetry?: (listeners: WatchedRoot['listeners'], error: Error) => boolean
 ): Promise<WatchedRoot> {
   const root: WatchedRoot = {
     subscription: null!,
@@ -226,6 +284,7 @@ export async function createLocalWatcher(
   try {
     // Errors can precede subscribe resolution; retain cleanup evidence to retire the orphan handle.
     let errorCleanedUp = false
+    let cleanedUpError: unknown
 
     const watcherOptions = {
       ...buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS),
@@ -243,6 +302,9 @@ export async function createLocalWatcher(
     root.subscription = await subscribeViaWatcherProcess(
       rootPath,
       (err, events) => {
+        if (root.batch.cancelled) {
+          return
+        }
         if (err) {
           // Errors invalidate path precision; force a conservative renderer refresh.
           console.error(`[filesystem-watcher] error for ${rootKey}:`, err)
@@ -256,13 +318,16 @@ export async function createLocalWatcher(
             void trackDetachedLocalUnsubscribe(rootKey, root)
           }
           errorCleanedUp = true
+          cleanedUpError = err
+          const wasInstalled = watcherLifecycleState.watchedRoots.get(rootKey) === root
           watcherLifecycleState.watchedRoots.delete(rootKey)
+          // An error during subscribe rejects the install, which owns its retry.
+          if (wasInstalled && !deferWatchRetry?.(root.listeners, err)) {
+            noteLocalWatchErrored(rootKey, root.rootPath, root.listeners)
+          }
           return
         }
 
-        if (root.batch.cancelled) {
-          return
-        }
         notifyLocalWatcherEvents(root, events)
         queueWatcherEvents(root.batch, events)
         scheduleLocalBatchFlush(root)
@@ -280,11 +345,18 @@ export async function createLocalWatcher(
     // subscribe resolved after error cleanup; retire its orphaned native handle.
     if (errorCleanedUp) {
       void trackDetachedLocalUnsubscribe(rootKey, root)
-      throw new Error(`Watcher for ${rootKey} errored during subscribe`)
+      // Retryable errors must keep their reason when they arrive before subscription setup finishes.
+      throw isWatcherCrashFuseFailure(cleanedUpError) ||
+        (cleanedUpError instanceof Error && cleanedUpError.message === WATCHER_ROOT_DELETED)
+        ? cleanedUpError
+        : new Error(`Watcher for ${rootKey} errored during subscribe`)
     }
   } catch (err) {
-    // Surface synchronous subscription failures through the caller rather than crashing main.
-    console.error(`[filesystem-watcher] failed to subscribe ${rootKey}:`, err)
+    // Surface synchronous subscription failures through the caller rather than crashing main. A
+    // subscriber that left mid-setup (its workspace removed) cancelled it: nothing failed.
+    if (!signal?.aborted) {
+      console.error(`[filesystem-watcher] failed to subscribe ${rootKey}:`, err)
+    }
     throw err
   }
 

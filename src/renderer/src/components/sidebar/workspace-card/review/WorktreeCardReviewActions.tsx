@@ -5,7 +5,7 @@ import { workspaceAttachmentProviderLabel } from '../metadata/worktree-attachmen
 import { MonitorUp } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { WorktreeCardRowActionsMenu } from '../surface/WorktreeCardRowActionsMenu'
-import { HostedReviewUnlinkMenuItem } from '@/components/HostedReviewUnlinkMenuItem'
+import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedReviewUnlinkMenuItem'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function WorktreeCardReviewActions({
@@ -77,7 +77,7 @@ export function WorktreeCardLinkedReviewActions({
   review: WorktreeCardPrDisplay | null
   onOpenChange: (open: boolean) => void
   onOpenInOrca?: (event: MouseEvent, review?: WorktreeCardPrDisplay) => void
-  onUnlink?: (item?: WorkspaceAttachment) => void
+  onUnlink?: () => void
   closeHover: () => void
 }): React.JSX.Element {
   const url = item.url ?? review?.url
@@ -102,7 +102,7 @@ export function WorktreeCardLinkedReviewActions({
               )
           : undefined
       }
-      onUnlink={onUnlink ? () => onUnlink(item) : undefined}
+      onUnlink={onUnlink}
       closeHover={closeHover}
     />
   )

@@ -9,7 +9,7 @@ import type {
 import type {
   DaemonAuditTrigger,
   DaemonEvidenceSource
-} from '../../../../shared/daemon-audit-eligibility'
+} from '../../../../shared/terminal/daemon/daemon-audit-eligibility'
 import { CheckpointSessionQueue } from '../checkpointing/daemon-checkpoint-session-queue'
 import {
   SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION,
@@ -33,7 +33,7 @@ import { HistoryManager } from '../../history/storage/history-manager'
 import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
 import type { HistoryRecoveryFreeze } from '../../history/storage/terminal-history-recovery-quarantine'
 import { HistoryReader } from '../../history/restoration/history-reader'
-import type { PtyBackgroundStreamEvent } from '../../../providers/pty-provider-contract'
+import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
 import type {
   DaemonPtyRouterDataEvent,
   DaemonPtyRouterExitEvent
@@ -96,7 +96,6 @@ export abstract class DaemonPtyRuntimeState {
   protected respawnAdoptionClosed = false
   protected idleRetirementAdmissionClosed = false
   protected idleRetirementState: 'open' | 'checking' | 'retiring' | 'unverifiable' = 'open'
-  protected idleRetirementPromise: Promise<DaemonIdleRetirementResult> | null = null
   protected respawnPromise: Promise<void> | null = null
   protected staleBundleReplacementPromise: Promise<void> | null = null
   protected writeRecoveryPromise: Promise<void> | null = null
@@ -123,6 +122,7 @@ export abstract class DaemonPtyRuntimeState {
   })
   protected activeSessionIds = new Set<string>()
   protected getSizeUnsupported = false
+  protected focusLossReportRejected = false
   protected sessionsAwaitingDaemonRecovery = new Set<string>()
   protected sessionIncarnations = new Map<string, string>()
   protected readonly ptyInventory = new DaemonPtyInventoryObservation(

@@ -1,24 +1,26 @@
+import {
+  getRootProjectHeaderKey,
+  getRootProjectHeaderOccurrenceKey
+} from '../drag/root-project-header-drop'
 import React from 'react'
-import { ChevronDown } from 'lucide-react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
 import type { VirtualItem } from '@tanstack/react-virtual'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
+import { RepoMark } from '@/components/repo/RepoMark'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
 
-import {
-  type FolderWorkspacePathStatus,
-  isConfirmedStaleFolderPathStatus
-} from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
-import { getProjectGroupHostId } from '@/store/project-groups/project-group-owner-routing'
+import '@/store/project-groups/project-group-owner-routing'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   getHeaderDragRepo,
   isSingleHostProjectHeader,
   type GroupHeaderRow
 } from '../../../../../../shared/sidebar-list/row-types'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/group-keys'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import '../../workspace-status/presentation/workspace-status'
-import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace-statuses'
+import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import { getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
@@ -27,7 +29,10 @@ import {
   getProjectGroupHeaderPaddingLeft,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
-import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
+import {
+  FolderPathStatusIndicator,
+  isFolderWorkspaceCreateDisabled
+} from './FolderPathStatusIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 import {
   ProjectGroupCreateWorkspaceButton,
@@ -37,22 +42,11 @@ import {
   RepoHeaderCreateWorkspaceButton,
   RepoHeaderProjectActionsMenu
 } from './repo-header-project-actions'
-import {
-  handleRepoHeaderCollapseAffordancePointerDown,
-  shouldIgnoreRepoHeaderToggle,
-  toggleSectionHeaderCollapse
-} from './header-event-guards'
+import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './header-event-guards'
+import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
-
-// The folder-scan project group whose parent path is gone can't create new workspaces.
-function isFolderWorkspaceCreateDisabled(status: FolderWorkspacePathStatus | null): boolean {
-  return (
-    status?.exists === false &&
-    (isConfirmedStaleFolderPathStatus(status) || status.reason === 'ambiguous-connection')
-  )
-}
 
 export function renderWorktreeSectionHeaderRow(
   args: {
@@ -62,6 +56,7 @@ export function renderWorktreeSectionHeaderRow(
     isActiveStickyHeader: boolean
     hasStickyHost: boolean
     hasHeaderTopSpacing: boolean
+    collapsibleHeaderKeys: ReadonlySet<string>
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
   },
   t?: Translate
@@ -70,27 +65,28 @@ export function renderWorktreeSectionHeaderRow(
   const { headerDrag } = ctx
   const isRepoHeader = ctx.groupBy === 'repo' && row.repo !== undefined
   const isProjectGroupHeader = ctx.groupBy === 'repo' && row.projectGroup !== undefined
-  // Drag keys on the project's anchor and skips copies an earlier host section already drew.
-  const headerRepo = isRepoHeader ? getHeaderDragRepo(row) : undefined
+  const usesRootProjectDrag = Boolean(
+    headerDrag.rootProjectHeaderKeys && (row.projectGroupDepth ?? 0) === 0
+  )
+  const headerRepo = isRepoHeader
+    ? usesRootProjectDrag
+      ? (row.anchorRepo ?? row.repo)
+      : getHeaderDragRepo(row)
+    : undefined
   const projectIdForHeader = headerRepo?.id
   const projectGroupIdForHeader =
     isProjectGroupHeader && !row.repo && typeof row.projectGroup?.id === 'string'
       ? row.projectGroup.id
       : undefined
-  const projectGroupDragIdForHeader = row.repeated ? undefined : projectGroupIdForHeader
+  const projectGroupDragIdForHeader =
+    row.repeated && !usesRootProjectDrag ? undefined : projectGroupIdForHeader
   // Why: rename/delete must route to the host that owns this row, not to whichever host has focus.
   const projectGroupHostIdForHeader =
     row.projectGroup && 'createdFrom' in row.projectGroup
-      ? getProjectGroupHostId(row.projectGroup)
+      ? getRepoExecutionHostId(row.projectGroup)
       : undefined
-  const repoHeaderIndex =
-    projectIdForHeader !== undefined
-      ? headerDrag.repoHeaderIndexByRepoId.get(projectIdForHeader)
-      : undefined
-  const repoHeaderBucketKey =
-    projectIdForHeader !== undefined
-      ? headerDrag.repoHeaderBucketByRepoId.get(projectIdForHeader)
-      : undefined
+  const repoHeaderIndex = headerRepo && headerDrag.repoHeaderIndexByRepoId.get(headerRepo.id)
+  const repoHeaderBucketKey = headerRepo && headerDrag.repoHeaderBucketByRepoId.get(headerRepo.id)
   const projectGroupHeaderIndex =
     projectGroupDragIdForHeader !== undefined
       ? headerDrag.projectGroupHeaderIndexByGroupId.get(projectGroupDragIdForHeader)
@@ -99,27 +95,37 @@ export function renderWorktreeSectionHeaderRow(
     projectGroupDragIdForHeader !== undefined
       ? headerDrag.projectGroupHeaderBucketByGroupId.get(projectGroupDragIdForHeader)
       : undefined
+  const rootProjectHeaderKey = usesRootProjectDrag ? getRootProjectHeaderKey(row) : undefined
+  const rootProjectHeaderCount = rootProjectHeaderKey
+    ? (headerDrag.rootProjectHeaderCountByOccurrenceKey.get(
+        getRootProjectHeaderOccurrenceKey(rootProjectHeaderKey, row.hostId)
+      ) ??
+      headerDrag.rootProjectHeaderCountByOccurrenceKey.get(
+        getRootProjectHeaderOccurrenceKey(rootProjectHeaderKey)
+      ))
+    : undefined
   const isDraggableRepoHeader = Boolean(
     headerDrag.canReorderRepoHeaders &&
-    isRepoHeader &&
     projectIdForHeader &&
     repoHeaderBucketKey &&
-    (headerDrag.sidebarRepoHeaderIdsByBucket.get(repoHeaderBucketKey)?.length ?? 0) > 1
+    (rootProjectHeaderCount !== undefined
+      ? rootProjectHeaderCount > 1
+      : (headerDrag.sidebarRepoHeaderIdsByBucket.get(repoHeaderBucketKey)?.length ?? 0) > 1)
   )
   const isDraggableProjectGroupHeader = Boolean(
     headerDrag.canReorderProjectGroupHeaders &&
     projectGroupDragIdForHeader &&
     projectGroupHeaderBucketKey &&
-    (headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(projectGroupHeaderBucketKey)?.length ??
-      0) > 1
+    (rootProjectHeaderCount !== undefined
+      ? rootProjectHeaderCount > 1
+      : (headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(projectGroupHeaderBucketKey)?.length ??
+          0) > 1)
   )
   const isDraggingThis =
     headerDrag.canReorderRepoHeaders &&
-    headerDrag.repoDrag.state.draggingRepoId !== null &&
     headerDrag.repoDrag.state.draggingRepoId === projectIdForHeader
   const isDraggingThisProjectGroup =
     headerDrag.canReorderProjectGroupHeaders &&
-    headerDrag.projectGroupDrag.state.draggingGroupId !== null &&
     headerDrag.projectGroupDrag.state.draggingGroupId === projectGroupDragIdForHeader
   const headerWorkspaceStatus =
     ctx.groupBy === 'workspace-status'
@@ -127,7 +133,10 @@ export function renderWorktreeSectionHeaderRow(
       : null
   const isPinnedHeader = row.key === PINNED_GROUP_KEY
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
-  const label = row.label ?? headerVisual.label ?? ''
+  const label = translateWorkspaceStatusHeaderLabel(
+    headerWorkspaceStatus,
+    row.label ?? headerVisual.label ?? ''
+  )
   const hostContext =
     ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined
   const repoHeaderColor = resolveProjectGroupHeaderColor({
@@ -151,12 +160,20 @@ export function renderWorktreeSectionHeaderRow(
     : null
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
+  const canToggle = args.collapsibleHeaderKeys.has(collapseKey) || isHeaderCollapsed
   const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void =>
-    toggleSectionHeaderCollapse(event, collapseKey, ctx)
+    toggleSectionHeaderCollapse(event, { collapseKey, canToggle }, ctx)
   // Why: repo/project/status/pinned share compact section chrome; flat "All" stays a simple label.
   const showHeaderCollapseAffordance =
     row.count > 0 &&
     (isRepoHeader || isProjectGroupHeader || headerWorkspaceStatus !== null || isPinnedHeader)
+  const collapseAffordance = showHeaderCollapseAffordance ? (
+    <SectionHeaderCollapseAffordance
+      collapsed={isHeaderCollapsed}
+      highlightOnRowHover={isPinnedHeader}
+      onToggle={toggleHeader}
+    />
+  ) : null
   return (
     <div
       key={vItem.key}
@@ -189,6 +206,15 @@ export function renderWorktreeSectionHeaderRow(
           tabIndex={0}
           aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
           aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
+          data-root-project-header-key={rootProjectHeaderKey}
+          data-root-project-header-host={rootProjectHeaderKey ? (row.hostId ?? '') : undefined}
+          data-root-project-header-section-end={
+            rootProjectHeaderKey
+              ? headerDrag.rootProjectHeaderSectionEndByKey.get(
+                  getRootProjectHeaderOccurrenceKey(rootProjectHeaderKey, row.hostId)
+                )
+              : undefined
+          }
           data-repo-header-id={projectIdForHeader}
           data-repo-header-index={repoHeaderIndex}
           data-repo-header-bucket={repoHeaderBucketKey}
@@ -212,9 +238,10 @@ export function renderWorktreeSectionHeaderRow(
           data-workspace-status={headerWorkspaceStatus ?? undefined}
           data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
           className={cn(
-            // Keep grab on the title; action buttons use pointer cursors.
             'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
-            !(isDraggableRepoHeader || isDraggableProjectGroupHeader) && 'cursor-pointer',
+            canToggle &&
+              !(isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
+              'cursor-pointer',
             ctx.highlightedRevealRowKey === row.key &&
               'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
             (isDraggingThis || isDraggingThisProjectGroup) &&
@@ -296,10 +323,12 @@ export function renderWorktreeSectionHeaderRow(
                 repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
               )}
             >
-              {row.repo ? (
+              {row.repo && repoHeaderColor ? (
+                // Same resolved mark as the workspace cards, so auto colors and clash boxes match.
+                <RepoMark repo={row.repo} size="md" />
+              ) : row.repo ? (
                 <RepoIconGlyph
                   repoIcon={row.repo.repoIcon}
-                  color={repoHeaderColor}
                   className="size-4"
                   iconClassName="size-3.5"
                 />
@@ -311,6 +340,7 @@ export function renderWorktreeSectionHeaderRow(
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
                 <div className="min-w-0 truncate text-[13px] font-semibold leading-4">{label}</div>
+                {isPinnedHeader ? collapseAffordance : null}
                 {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
@@ -319,66 +349,53 @@ export function renderWorktreeSectionHeaderRow(
             </div>
           </div>
 
-          <ProjectHeaderActions>
-            {showHeaderCollapseAffordance ? (
-              <div
-                className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
-                data-repo-header-collapse-affordance=""
-                aria-hidden
-                onPointerDown={handleRepoHeaderCollapseAffordancePointerDown}
-                onClick={(event) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  toggleHeader(event)
-                }}
-              >
-                <ChevronDown
-                  className={cn('size-3.5 transition-transform', isHeaderCollapsed && '-rotate-90')}
+          {isPinnedHeader ? null : (
+            <ProjectHeaderActions>
+              {collapseAffordance}
+
+              {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (
+                <ProjectGroupHeaderMenu
+                  groupId={projectGroupIdForHeader}
+                  hostId={projectGroupHostIdForHeader}
+                  label={label}
+                  projectGroup={folderBackedProjectGroup}
+                  onRefreshProjectGroup={ctx.onRefreshProjectGroup}
+                  onRename={ctx.onRenameProjectGroup}
+                  onDelete={ctx.onDeleteProjectGroup}
                 />
-              </div>
-            ) : null}
+              ) : null}
 
-            {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (
-              <ProjectGroupHeaderMenu
-                groupId={projectGroupIdForHeader}
-                hostId={projectGroupHostIdForHeader}
-                label={label}
-                projectGroup={folderBackedProjectGroup}
-                onRefreshProjectGroup={ctx.onRefreshProjectGroup}
-                onRename={ctx.onRenameProjectGroup}
-                onDelete={ctx.onDeleteProjectGroup}
-              />
-            ) : null}
+              {folderBackedProjectGroup ? (
+                <ProjectGroupCreateWorkspaceButton
+                  projectGroup={folderBackedProjectGroup}
+                  label={label}
+                  pathStatus={projectGroupPathStatus}
+                  disabled={isFolderWorkspaceCreateDisabled(projectGroupPathStatus)}
+                  onCreate={ctx.onCreateFolderWorkspace}
+                />
+              ) : null}
 
-            {folderBackedProjectGroup ? (
-              <ProjectGroupCreateWorkspaceButton
-                projectGroup={folderBackedProjectGroup}
-                label={label}
-                pathStatus={projectGroupPathStatus}
-                disabled={isFolderWorkspaceCreateDisabled(projectGroupPathStatus)}
-                onCreate={ctx.onCreateFolderWorkspace}
-              />
-            ) : null}
+              {row.repo && ctx.groupBy === 'repo' ? (
+                <RepoHeaderProjectActionsMenu
+                  repo={row.repo}
+                  hostRepos={row.hostRepos}
+                  label={label}
+                  projectGroups={ctx.projectGroups}
+                  actions={ctx.projectActions}
+                />
+              ) : null}
 
-            {row.repo && ctx.groupBy === 'repo' ? (
-              <RepoHeaderProjectActionsMenu
-                repo={row.repo}
-                label={label}
-                projectGroups={ctx.projectGroups}
-                actions={ctx.projectActions}
-              />
-            ) : null}
-
-            {row.repo && ctx.groupBy === 'repo' ? (
-              <RepoHeaderCreateWorkspaceButton
-                key={`${row.repo.executionHostId ?? 'local'}:${row.repo.connectionId ?? ''}`}
-                repo={row.repo}
-                label={label}
-                pinHost={isSingleHostProjectHeader(row)}
-                onCreateForRepo={ctx.projectActions.onCreateForRepo}
-              />
-            ) : null}
-          </ProjectHeaderActions>
+              {row.repo && ctx.groupBy === 'repo' ? (
+                <RepoHeaderCreateWorkspaceButton
+                  key={`${row.repo.executionHostId ?? 'local'}:${row.repo.connectionId ?? ''}`}
+                  repo={row.repo}
+                  label={label}
+                  pinHost={isSingleHostProjectHeader(row)}
+                  onCreateForRepo={ctx.projectActions.onCreateForRepo}
+                />
+              ) : null}
+            </ProjectHeaderActions>
+          )}
         </div>
       </ProjectHeaderHostTooltip>
     </div>

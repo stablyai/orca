@@ -1,15 +1,18 @@
-import type { ITheme } from '@xterm/xterm'
-import { cn } from '@/lib/utils'
-import { getBuiltinTheme } from '@/lib/terminal-theme'
+import { cn } from '@/lib/class-names'
+import '@/lib/terminal/appearance/terminal-theme'
+import { getTheme } from '@/lib/terminal/appearance/terminal-themes-data'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
 } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
 import { IpynbMarkdownCell } from '../cells/IpynbCellEditor'
 import { IpynbHtmlOutput } from './IpynbHtmlOutput'
-import { parseAnsiSegments, type AnsiColor } from './ipynb-ansi'
+import { ipynbImageDataUri, ipynbMimeValueText } from './ipynb-mime-value'
+import { parseAnsiSegments } from './ipynb-ansi'
+import type { AnsiColor } from './ipynb-ansi'
+import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import type { ITheme } from '@xterm/xterm'
 import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '../document/ipynb-parse'
-import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 
 const ANSI_PALETTE_KEYS = [
   'black',
@@ -32,32 +35,8 @@ const ANSI_PALETTE_KEYS = [
 
 // Why: the default terminal themes already carry ANSI palettes tuned for Orca's dark and light surfaces.
 const ANSI_PALETTES = {
-  dark: ANSI_PALETTE_KEYS.map((key) => getBuiltinTheme(DEFAULT_TERMINAL_THEME_DARK)?.[key]),
-  light: ANSI_PALETTE_KEYS.map((key) => getBuiltinTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
-}
-
-function valueToText(value: unknown): string {
-  if (Array.isArray(value)) {
-    return value.map((item) => String(item ?? '')).join('')
-  }
-  if (typeof value === 'string') {
-    return value
-  }
-  if (value === undefined || value === null) {
-    return ''
-  }
-  return typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
-}
-
-function dataUriForImage(item: IpynbOutputItem): string | null {
-  const value = valueToText(item.value).replace(/\s/g, '')
-  if (!value) {
-    return null
-  }
-  if (item.mime === 'image/svg+xml') {
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(valueToText(item.value))}`
-  }
-  return `data:${item.mime};base64,${value}`
+  dark: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_DARK)?.[key]),
+  light: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
 }
 
 function isRenderableMime(mime: string): boolean {
@@ -108,10 +87,10 @@ function TextOutput({ text, error = false }: { text: string; error?: boolean }) 
 
 function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | null {
   if (item.mime === 'text/html') {
-    return <IpynbHtmlOutput html={valueToText(item.value)} />
+    return <IpynbHtmlOutput html={ipynbMimeValueText(item.value)} />
   }
   if (item.mime.startsWith('image/')) {
-    const uri = dataUriForImage(item)
+    const uri = ipynbImageDataUri(item)
     return uri ? (
       <img
         src={uri}
@@ -121,9 +100,9 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
     ) : null
   }
   if (item.mime === 'text/markdown') {
-    return <IpynbMarkdownCell source={valueToText(item.value)} />
+    return <IpynbMarkdownCell source={ipynbMimeValueText(item.value)} />
   }
-  return <TextOutput text={valueToText(item.value)} />
+  return <TextOutput text={ipynbMimeValueText(item.value)} />
 }
 
 function Output({ output }: { output: IpynbOutput }): React.JSX.Element | null {

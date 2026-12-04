@@ -2,13 +2,17 @@ import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
+import {
+  isMarkdownCarouselLanguage,
+  parseMarkdownImageCarousel
+} from '../../../../../../shared/markdown/markdown-carousel'
 import { resolveImageAbsolutePath } from '../../markdown/link-routing/markdown-preview-links'
 import {
   getLocalImageCacheKey,
   loadLocalImageAbsolutePath
 } from '../../document-images/useLocalImageSrc'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { documentResourceAccess } from '@/lib/local-file-access'
+import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 
 export const MARKDOWN_PREVIEW_LOCAL_IMAGE_PREWARM_LIMIT = 64
 export const MARKDOWN_PREVIEW_LOCAL_IMAGE_PREWARM_CONCURRENCY = 4
@@ -27,8 +31,10 @@ type MarkdownImageAstNode = {
   children?: MarkdownImageAstNode[]
   identifier?: string
   label?: string
+  lang?: string | null
   type?: string
   url?: string
+  value?: string
 }
 
 type ExtractLocalImageCandidatesOptions = {
@@ -121,6 +127,14 @@ export function extractMarkdownPreviewLocalImageCandidates(
       const rawSrc = definitions.get(normalizeReferenceIdentifier(node.identifier))
       if (rawSrc) {
         appendRawSrc(rawSrc)
+      }
+    } else if (
+      node.type === 'code' &&
+      isMarkdownCarouselLanguage(node.lang) &&
+      typeof node.value === 'string'
+    ) {
+      for (const slide of parseMarkdownImageCarousel(node.value) ?? []) {
+        appendRawSrc(slide.src)
       }
     }
     for (const child of node.children ?? []) {

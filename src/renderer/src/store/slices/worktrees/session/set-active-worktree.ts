@@ -1,34 +1,48 @@
 import { cancelActiveWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
-import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { projectWorktreeTabModelReconciliation } from '../../tabs/tabs-reconciliation'
 import { moveFocusToRendererBeforeFocusedWebviewHidden } from '../../../../components/browser-pane/host-guest/webview-registry'
-import { tabHasLivePty } from '../../../../../../shared/tab-has-live-pty'
-import { markInputQuietSchedulerInput, scheduleAfterInputQuiet } from '@/lib/input-quiet-scheduler'
+import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import {
+  markInputQuietSchedulerInput,
+  scheduleAfterInputQuiet
+} from '@/lib/window-activity/input-quiet-scheduler'
 import {
   ACTIVE_WORKTREE_TERMINAL_PREP_DELAY_MS,
   ACTIVE_WORKTREE_TERMINAL_PREP_IDLE_TIMEOUT_MS,
   ACTIVE_WORKTREE_TERMINAL_PREP_INPUT_QUIET_MS
 } from '../listing/worktree-slice-constants'
-import { markWorktreeTabsForActivationSpawn } from '../../tabs/worktree-layout-lifecycle'
+import { markWorktreeTabsForActivationSpawn } from '../../tabs/worktree-terminal-tab-respawn'
 import {
   isWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../../../shared/workspace-scope'
+} from '../../../../../../shared/workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
+import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
-import { clearWorktreeSleepIntent } from '@/lib/worktree-sleep-intent'
+import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
   pendingActivationTerminalPrepCancels,
   shouldDeferActivationTerminalPrep
 } from './activation-terminal-prep'
+import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 
 export function createSetActiveWorktree(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet
 ): WorktreeSlice['setActiveWorktree'] {
-  return (worktreeId, executionHostId, options) => {
+  return (worktreeId, requestedExecutionHostId, options) => {
+    // A shared agent's Home is always on its live share's host, whatever host the caller kept.
+    const executionHostId =
+      (worktreeId
+        ? agentHomeHostId(worktreeId, {
+            current: requestedExecutionHostId,
+            rows: selectFolderWorkspaces(get())
+          })
+        : null) ?? requestedExecutionHostId
     const stateTransition = options?.stateTransition?.(get())
     const createdTabIds = new Set(options?.createdTabIds)
     // A tab its caller just created is not asleep: its first bind is new work, not a wake.
@@ -43,6 +57,7 @@ export function createSetActiveWorktree(
       cancelActiveWorktreeRemoval()
     }
     const workspaceScope = worktreeId ? parseWorkspaceKey(worktreeId) : null
+    const isPersonWorkspace = worktreeId ? isPersonWorkspaceKey(worktreeId) : false
     if (worktreeId && shouldDeferActivationTerminalPrep()) {
       markInputQuietSchedulerInput()
     }
@@ -76,9 +91,10 @@ export function createSetActiveWorktree(
         }
       }
 
-      const nextActiveWorkspaceKey = isWorkspaceKey(worktreeId)
-        ? worktreeId
-        : worktreeWorkspaceKey(worktreeId)
+      const nextActiveWorkspaceKey =
+        isWorkspaceKey(worktreeId) || isPersonWorkspaceKey(worktreeId)
+          ? worktreeId
+          : worktreeWorkspaceKey(worktreeId)
       const worktree = findKnownWorktreeById(s, worktreeId, executionHostId)
       const {
         restoredRightSidebarExplorerView,
@@ -94,24 +110,28 @@ export function createSetActiveWorktree(
       )
 
       // Defer prep until input quiet. First activation tags even rehydrated PTYs to suppress click activity; bump generation only for dead tabs or remount kills live shells.
-      const tabs = s.tabsByWorktree[worktreeId ?? ''] ?? []
+      const skipSpawn = isPersonWorkspace || options?.skipActivationSpawn === true
+      const tabs = skipSpawn ? [] : (s.tabsByWorktree[worktreeId ?? ''] ?? [])
       const wakeable = tabs.filter(isWakeable)
       const allDead =
+        !skipSpawn &&
         worktreeId != null &&
         wakeable.length > 0 &&
         wakeable.every((tab) => !tabHasLivePty(s.ptyIdsByTabId, tab.id))
-      const isFirstActivation = worktreeId != null && !s.everActivatedWorktreeIds.has(worktreeId)
-      const shouldTagTabs = worktreeId != null && wakeable.length > 0 && isFirstActivation
+      const isFirstActivation =
+        !skipSpawn && worktreeId != null && !s.everActivatedWorktreeIds.has(worktreeId)
+      const shouldTagTabs =
+        !skipSpawn && worktreeId != null && wakeable.length > 0 && isFirstActivation
       // Why: bump generation in the same set() as activation so a dead-transport pane can't go visible-but-dead before remount.
       shouldPrepareTerminalTabs = Boolean(
-        worktreeId && wakeable.length > 0 && shouldTagTabs && !allDead
+        !skipSpawn && worktreeId && wakeable.length > 0 && shouldTagTabs && !allDead
       )
       shouldTagTerminalTabs = shouldTagTabs
       const nextEverActivated = isFirstActivation
         ? new Set([...s.everActivatedWorktreeIds, worktreeId!])
         : s.everActivatedWorktreeIds
       const nextActiveRepoId =
-        workspaceScope?.type === 'folder'
+        workspaceScope?.type === 'folder' || isPersonWorkspace
           ? null
           : stateTransition
             ? (worktree?.repoId ?? s.activeRepoId)
@@ -211,7 +231,7 @@ export function createSetActiveWorktree(
     }
 
     // Why: activation is explicit enough to revalidate PR state now; the coordinator still coalesces and rate-guards.
-    if (worktreeId && workspaceScope?.type !== 'folder') {
+    if (worktreeId && workspaceScope?.type !== 'folder' && !isPersonWorkspace) {
       get().refreshGitHubForWorktreeIfStale(worktreeId)
     }
 

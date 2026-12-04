@@ -4,7 +4,7 @@ import {
   pluginManifestSchema,
   type PluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
-import type { ValidDiscoveredPlugin } from '../plugin-discovery'
+import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { installCatalogReleaseWithApproval } from './plugin-update-approval'
 
 const KEY = 'samples.demo'
@@ -144,23 +144,6 @@ describe('catalog update approval', () => {
     })
   }
 
-  for (const [type, sample] of Object.entries(SAMPLES)) {
-    it(`never carries or one-click grants approval when a ${type} plugin moves repository`, async () => {
-      const before = sample()
-      const after = { ...sample(), version: '1.1.0' }
-      for (const enableIfData of [false, true]) {
-        const { outcome, approve } = await runUpdate({
-          before,
-          after,
-          repositoryMoved: true,
-          enableIfData
-        })
-        expect(outcome).toMatchObject({ ok: true, needsReview: true })
-        expect(approve).not.toHaveBeenCalled()
-      }
-    })
-  }
-
   it('asks again when the execution profile rises', async () => {
     const { outcome, approve } = await runUpdate({
       before: SAMPLES.data(),
@@ -205,6 +188,42 @@ describe('catalog update approval', () => {
     // Removing access never re-asks.
     const { outcome } = await runUpdate({ before: workerWithRead, after: worker })
     expect(outcome).toMatchObject({ needsReview: false })
+  })
+
+  it('keeps approval when only display text of a setting or status bar item changes', async () => {
+    const withItems = (
+      setting: Partial<PluginManifest['contributes']['settings'][number]>,
+      item: Partial<PluginManifest['contributes']['statusBarItems'][number]>
+    ): PluginManifest =>
+      manifest({
+        capabilities: [{ kind: 'settings:own' }],
+        contributes: {
+          panels: [{ id: 'dash', title: 'Dash', entry: 'panel.html' }],
+          commands: [
+            { id: 'demo.open', title: 'Open', action: 'sidebar.left.toggle' },
+            { id: 'demo.close', title: 'Close', action: 'sidebar.right.toggle' }
+          ],
+          settings: [{ key: 'grid', type: 'string', title: 'Grid', enum: ['a', 'b'], ...setting }],
+          statusBarItems: [{ id: 'mode', command: 'demo.open', text: 'Mode', ...item }]
+        }
+      })
+    const before = withItems({}, {})
+    const displayOnly = withItems(
+      { title: 'Grid style', description: 'Shown grid', enumLabels: ['A', 'B'], placeholder: 'a' },
+      { text: 'Display mode', tooltip: 'Mode label', icon: 'bell', tone: 'warning' }
+    )
+    expect((await runUpdate({ before, after: displayOnly })).outcome).toMatchObject({
+      needsReview: false
+    })
+    for (const after of [
+      withItems({ type: 'number', enum: undefined }, {}),
+      withItems({ enum: ['a', 'b', 'c'] }, {}),
+      withItems({ key: 'other' }, {}),
+      withItems({}, { command: 'demo.close' }),
+      withItems({}, { id: 'other' })
+    ]) {
+      expect((await runUpdate({ before, after })).outcome).toMatchObject({ needsReview: true })
+    }
   })
 
   it('always asks again for a moved repository, a development override or no prior approval', async () => {

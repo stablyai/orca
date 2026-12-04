@@ -1,17 +1,16 @@
-import { useAppStore } from '@/store'
-import { captureLinkOpenIntent } from '@/lib/link-open-intent'
-import { beginLinkOpenRequest } from '@/lib/link-open-request'
+import { useAppStore } from '@/store/index'
+import { captureLinkOpenIntent } from '@/lib/links/placement/link-open-intent'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { ArtifactPublishPreparationError } from '@/components/artifacts/artifact-publish-flow'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { fileArtifactSourceKey } from '@/lib/file-artifact-source-key'
-import { openFileInBrowserTab } from '@/lib/file-preview'
+import { fileArtifactSourceKey } from '@/lib/files/artifacts/file-artifact-source-key'
+import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
 import { basename } from '@/lib/path'
 import {
   getRuntimeTargetHostId,
@@ -20,14 +19,16 @@ import {
 import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT, NativeChatVisualFrame } from './NativeChatVisualFrame'
 import { observeTranscriptVisibility } from '../images/native-chat-image-visibility'
 import { NativeChatForwardedGestureContext } from '../../viewport/scroll/native-chat-reader-scroll-input'
-import type { NativeChatVisualOwner } from './native-chat-visual-owner'
-import { readNativeChatVisual } from './native-chat-visual-read-client'
+import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
+import { peekCachedNativeChatVisual, readNativeChatVisual } from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
+import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
+import type { NativeChatVisualOwner } from './native-chat-visual-owner'
 
 export function NativeChatVisualUnavailable(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <p className="my-2 text-xs text-chat-foreground-faint">
+    <p className="my-2 text-xs text-chat-foreground-faint last:mb-0">
       {t('components.native-chat.visualUnavailable', 'Visualization unavailable')}
     </p>
   )
@@ -88,14 +89,22 @@ export function NativeChatInlineVisual({
 }): React.JSX.Element {
   const t = useTranslate()
   const boxRef = useRef<HTMLDivElement | null>(null)
-  const [near, setNear] = useState(false)
+  const [near, setNear] = useState(
+    () =>
+      peekCachedNativeChatVisual({
+        target: owner.target,
+        sessionId: owner.sessionId,
+        file
+      }) !== null
+  )
   const [retired, setRetired] = useState(false)
   // Share's popover is portalled, so hover and focus-within can't keep the toolbar shown.
   const [shareOpen, setShareOpen] = useState(false)
+  const isVisible = useNativeChatPaneVisible()
   const forwardGesture = useContext(NativeChatForwardedGestureContext)
   const state = useNativeChatVisualDocument(
     { target: owner.target, sessionId: owner.sessionId, file },
-    near
+    near && isVisible
   )
 
   useEffect(() => {
@@ -117,8 +126,8 @@ export function NativeChatInlineVisual({
   const openLabel = t('components.native-chat.visualOpenInNewTab', 'Open in new tab')
 
   return (
-    <div ref={boxRef} className="group/visual my-3">
-      {state.status === 'ready' && near ? (
+    <div ref={boxRef} className="group/visual my-3 last:mb-0">
+      {state.status === 'ready' && near && isVisible ? (
         <>
           {/* Above the frame, not over it: the page owns every pixel of its box. */}
           <div

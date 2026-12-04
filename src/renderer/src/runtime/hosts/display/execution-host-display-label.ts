@@ -1,0 +1,73 @@
+import {
+  isUnresolvedOwnerHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
+import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import type { Translate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
+import type { AppState } from '@/store/types'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
+
+/** Prefer the user rename, then published machine/SSH label, then raw host ID. */
+export function selectExecutionHostDisplayLabel(
+  state: AppState,
+  hostId: ExecutionHostId,
+  // SSH labels are published per runtime environment when the target is reached through one.
+  options: { sshEnvironmentId?: string | null; t?: Translate } = {}
+): string {
+  const override = getHostSettingOverride(state.settings, hostId, 'displayLabel')
+  if (override) {
+    return override
+  }
+  const parsed = parseExecutionHostId(hostId)
+  if (parsed?.kind === 'runtime') {
+    const name = state.runtimeEnvironments
+      ?.find((environment) => environment.id === parsed.environmentId)
+      ?.name.trim()
+    if (name) {
+      return name
+    }
+    const shared = sharedBotHostFor({ kind: 'environment', environmentId: parsed.environmentId })
+    if (shared) {
+      return (options.t ?? translate)('bots.share.ownersComputer', '{{name}}’s computer', {
+        name: shared.ownerName
+      })
+    }
+    const machineName = runtimeHostStatusEntry(
+      state.runtimeStatusByEnvironmentId,
+      parsed.environmentId
+    )?.status?.machineName?.trim()
+    if (machineName) {
+      return machineName
+    }
+  }
+  if (parsed?.kind === 'ssh') {
+    return selectRuntimeAwareSshTargetLabel(
+      state,
+      options.sshEnvironmentId ?? null,
+      parsed.targetId
+    )
+  }
+  // Why: the unrenamed local label is English ("Local Mac"); renames above show as typed.
+  return getTranslatedExecutionHostLabel(hostId, options.t)
+}
+
+/** Return null for contested ownership; unresolved-owner is routing bookkeeping, never a user-visible machine name. */
+export function selectWorktreeHostDisplayLabel(state: AppState, worktreeId: string): string | null {
+  const hostId = getExecutionHostIdForWorktree(state, worktreeId)
+  if (isUnresolvedOwnerHostId(hostId)) {
+    return null
+  }
+  const parsed = parseExecutionHostId(hostId)
+  return selectExecutionHostDisplayLabel(state, hostId, {
+    // Why: a label only reads; a twin names the direct SSH target.
+    sshEnvironmentId:
+      parsed?.kind === 'ssh' ? runtimeEnvironmentIdUnlessTwin(state, worktreeId) : null
+  })
+}

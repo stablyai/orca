@@ -1,13 +1,14 @@
-import type { RuntimeWorktreePsSummary } from '../../../../shared/runtime-worktree-contracts'
-import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
+import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { worktreePathComparisonKey } from '../../../workspaces/catalog/worktree-path-comparison-key'
+import { worktreeRetentionPathComparisonKey } from '../../../workspaces/catalog/worktree-retention-path-comparison'
 import { parseRuntimeWorktreeId } from '../catalog/runtime-worktree-path-identity'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
-import { isLocalHookConnectionId } from '../../../../shared/wsl-hook-relay-contract'
+} from '../../../../shared/execution-host/execution-host'
+import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
 type RuntimeWorktreeSummaryPathCandidate = { summary: RuntimeWorktreePsSummary; order: number }
 /** One candidate per host, first registration first. */
@@ -190,5 +191,9 @@ function runtimeWorktreeSummaryPathKey(
   worktreePath: string,
   platform: NodeJS.Platform
 ): string {
-  return `${repoId}\0${worktreePathComparisonKey(worktreePath, platform)}`
+  const key =
+    platform === 'darwin'
+      ? worktreeRetentionPathComparisonKey(worktreePath, platform)
+      : worktreePathComparisonKey(worktreePath, platform)
+  return `${repoId}\0${key}`
 }

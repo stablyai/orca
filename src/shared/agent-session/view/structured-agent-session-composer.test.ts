@@ -1,215 +1,148 @@
-import { structuredAgentSessionInteractionDescriptor } from '../options/agent-session-interaction-mode'
-import { createStructuredAgentSessionOptionState } from '../options/structured-agent-session-options'
-import { queuedMessageEditAcceptsText } from '../../queued-message-edit-command'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import type { DiscoveredSkill } from '../../skills/discovery/skills'
+import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
+import { nativeChatPickerCommands } from '../../native-chat/input/commands/native-chat-skill-visibility'
+import { buildNativeChatPickerItems } from '../../native-chat/input/composer/native-chat-picker-items'
+import { queuedMessageEditAcceptsText } from '../../native-chat/input/queued-messages/queued-message-edit-command'
 import {
   dispatchStructuredAgentSessionComposerCommand,
-  isStructuredAgentSessionComposerCommand
+  isStructuredAgentSessionComposerCommand,
+  structuredAgentSessionCommandChangesConversation,
+  type StructuredAgentSessionComposerOptions
 } from './structured-agent-session-composer'
+import { structuredSessionSlashCommands } from './structured-agent-session-slash-menu'
 
-describe('dispatchStructuredAgentSessionComposerCommand', () => {
-  const controller = {
-    agent: 'codex' as const,
-    snapshot: [],
-    invokeAction: async () => true,
-    setOption: async () => true
+function makeController(overrides: Partial<StructuredAgentSessionComposerOptions> = {}): {
+  controller: StructuredAgentSessionComposerOptions
+  ran: { command: AgentSessionConversationCommand; instructions?: string }[]
+} {
+  const ran: { command: AgentSessionConversationCommand; instructions?: string }[] = []
+  return {
+    ran,
+    controller: {
+      agent: 'antigravity',
+      snapshot: [],
+      conversationCommands: ['clear'],
+      invokeAction: async () => false,
+      setOption: async () => false,
+      runConversationCommand: async (command, instructions) => {
+        ran.push({ command, instructions })
+        return { accepted: true, error: null }
+      },
+      ...overrides
+    }
   }
-  it('retains a draft on unsupported hosts and rejects arguments before dispatch', async () => {
-    expect(await dispatchStructuredAgentSessionComposerCommand('/clear', controller)).toMatchObject(
-      { handled: true, accepted: false, error: '/clear is not supported by this chat host.' }
-    )
-    const runConversationCommand = vi.fn()
-    expect(
-      await dispatchStructuredAgentSessionComposerCommand('/compact keep this', {
-        ...controller,
-        conversationCommands: ['compact'],
-        runConversationCommand
-      })
-    ).toMatchObject({ handled: true, accepted: false })
-    expect(runConversationCommand).not.toHaveBeenCalled()
-  })
+}
 
-  it('hands /compact its text only where the host takes instructions, and never /clear', async () => {
-    const runConversationCommand = vi.fn(async () => ({ accepted: true, error: null }))
-    const taking = {
-      ...controller,
-      conversationCommands: ['clear', 'compact'] as const,
-      compactInstructions: true,
-      runConversationCommand
-    }
-    expect(
-      await dispatchStructuredAgentSessionComposerCommand(
-        '/compact keep the decisions\nand the plan\n',
-        taking
-      )
-    ).toMatchObject({ handled: true, accepted: true })
-    expect(runConversationCommand).toHaveBeenCalledWith(
-      'compact',
-      'keep the decisions\nand the plan'
-    )
-    runConversationCommand.mockClear()
-    for (const text of ['/clear keep this', '/clear keep this\nand that']) {
-      expect(await dispatchStructuredAgentSessionComposerCommand(text, taking)).toMatchObject({
-        handled: true,
-        accepted: false,
-        errorCode: 'commandTakesNoArguments'
-      })
-    }
-    expect(runConversationCommand).not.toHaveBeenCalled()
-  })
+describe('/new alias for clear', () => {
+  it('resolves /new to host clear on antigravity and codex without claiming other agents', async () => {
+    for (const agent of ['antigravity', 'codex'] as const) {
+      expect(isStructuredAgentSessionComposerCommand('/new', agent, [])).toBe(true)
+      expect(structuredAgentSessionCommandChangesConversation('/new', agent)).toBe(true)
+      expect(queuedMessageEditAcceptsText('/new', agent, undefined, false, false)).toBe(false)
 
-  it.each(['\n', '\r', '\u2028', '\u2029'])(
-    'leaves a message with line break %j after another command to the agent',
-    async (lineBreak) => {
-      const setOption = vi.fn(async () => true)
-      expect(
-        await dispatchStructuredAgentSessionComposerCommand(
-          `/model picker looks wrong${lineBreak}see the log`,
-          { ...controller, setOption }
-        )
-      ).toMatchObject({ handled: false })
-      expect(setOption).not.toHaveBeenCalled()
-    }
-  )
-})
-
-describe('agent-implemented commands pass through to the agent', () => {
-  const controller = {
-    snapshot: [],
-    invokeAction: async () => true,
-    setOption: async () => true
-  }
-  const PASSED_THROUGH = { handled: false, accepted: false, error: null }
-
-  it('sets the goal through the host where the host can, instead of sending prose', async () => {
-    const changeThreadGoal = vi.fn(async () => true)
-    expect(
-      await dispatchStructuredAgentSessionComposerCommand('/goal  ship the fix ', {
-        ...controller,
-        agent: 'codex',
-        changeThreadGoal
-      })
-    ).toEqual({ handled: true, accepted: true, error: null })
-    expect(changeThreadGoal).toHaveBeenCalledWith({ kind: 'set', objective: 'ship the fix' })
-
-    // A refused goal keeps the draft; the session error surface explains why.
-    changeThreadGoal.mockResolvedValueOnce(false)
-    expect(
-      await dispatchStructuredAgentSessionComposerCommand('/goal ship the fix', {
-        ...controller,
-        agent: 'codex',
-        changeThreadGoal
-      })
-    ).toEqual({ handled: true, accepted: false, error: null })
-  })
-
-  it('pauses, resumes or clears the current goal; any other word is the objective', async () => {
-    const changeThreadGoal = vi.fn(async () => true)
-    const goalHost = { ...controller, agent: 'codex' as const, changeThreadGoal }
-    for (const text of ['/goal pause', '/goal Resume', '/goal clear', '/goal constructor']) {
-      expect(await dispatchStructuredAgentSessionComposerCommand(text, goalHost)).toEqual({
+      const { controller, ran } = makeController({ agent })
+      expect(await dispatchStructuredAgentSessionComposerCommand('/NEW', controller)).toEqual({
         handled: true,
         accepted: true,
         error: null
       })
+      expect(ran).toEqual([{ command: 'clear', instructions: undefined }])
     }
-    expect(changeThreadGoal.mock.calls).toEqual([
-      [{ kind: 'status', status: 'paused' }],
-      [{ kind: 'status', status: 'active' }],
-      [{ kind: 'clear' }],
-      [{ kind: 'set', objective: 'constructor' }]
-    ])
+
+    for (const agent of [
+      'claude',
+      'openclaude',
+      'opencode',
+      'opencode2',
+      'cursor',
+      'grok'
+    ] as const) {
+      expect(isStructuredAgentSessionComposerCommand('/new', agent, [])).toBe(false)
+      const { controller, ran } = makeController({ agent })
+      expect(await dispatchStructuredAgentSessionComposerCommand('/new', controller)).toEqual({
+        handled: false,
+        accepted: false,
+        error: null
+      })
+      expect(ran).toEqual([])
+    }
   })
 
-  it('asks for an objective when a goal-capable host gets a bare /goal', async () => {
-    const changeThreadGoal = vi.fn(async () => true)
+  it('refuses arguments and unsupported hosts using the typed /new name', async () => {
+    const withArgs = makeController({ agent: 'antigravity' })
     expect(
-      await dispatchStructuredAgentSessionComposerCommand('/goal', {
-        ...controller,
-        agent: 'codex',
-        changeThreadGoal
-      })
-    ).toEqual({
+      await dispatchStructuredAgentSessionComposerCommand('/new extra', withArgs.controller)
+    ).toMatchObject({
       handled: true,
       accepted: false,
-      error: 'Describe the goal after /goal.',
-      errorCode: 'goalObjectiveMissing'
+      errorCode: 'commandTakesNoArguments',
+      errorParams: { name: 'new' }
     })
-    expect(changeThreadGoal).not.toHaveBeenCalled()
-  })
+    expect(withArgs.ran).toEqual([])
 
-  it('leaves provider text independent of the optional inventory', async () => {
-    for (const sessionCommands of [
-      undefined,
-      [],
-      [{ name: 'permissions', kind: 'command' as const }]
-    ]) {
-      expect(
-        queuedMessageEditAcceptsText('/fast status', 'omp', sessionCommands, false, false)
-      ).toBe(true)
-      expect(queuedMessageEditAcceptsText('/clear', 'omp', sessionCommands, false, false)).toBe(
-        false
-      )
-      expect(isStructuredAgentSessionComposerCommand('/permissions', 'codex', [])).toBe(false)
-      expect(
-        await dispatchStructuredAgentSessionComposerCommand('/permissions', {
-          ...controller,
-          agent: 'codex',
-          sessionCommands
-        })
-      ).toEqual(PASSED_THROUGH)
-      expect(
-        await dispatchStructuredAgentSessionComposerCommand('/fast status', {
-          ...controller,
-          agent: 'omp',
-          sessionCommands
-        })
-      ).toEqual(PASSED_THROUGH)
-    }
-  })
-})
-
-it('routes standalone supported Plan commands through the option writer and preserves ordinary text', async () => {
-  const descriptor = structuredAgentSessionInteractionDescriptor({
-    ...createStructuredAgentSessionOptionState('codex', null),
-    interactionModeSupported: true
-  })!
-  const setOption = vi.fn(async () => true)
-  const controller = {
-    agent: 'codex',
-    snapshot: [descriptor],
-    invokeAction: async () => true,
-    setOption
-  }
-  for (const [text, value] of [
-    ['/plan', 'plan'],
-    ['/default', 'default'],
-    ['/plan ', 'plan']
-  ]) {
-    expect(await dispatchStructuredAgentSessionComposerCommand(text!, controller)).toEqual({
+    const noClear = makeController({ agent: 'antigravity', conversationCommands: [] })
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/new', noClear.controller)
+    ).toMatchObject({
       handled: true,
-      accepted: true,
-      error: null
+      accepted: false,
+      errorCode: 'commandUnsupportedByHost',
+      errorParams: { name: 'new' }
     })
-    expect(setOption).toHaveBeenLastCalledWith('interactionMode', value)
-  }
-  for (const text of ['/plan explain this', '/planning', ' /plan', '/default now']) {
-    expect(await dispatchStructuredAgentSessionComposerCommand(text, controller)).toMatchObject({
-      handled: false
-    })
-  }
-  expect(
-    await dispatchStructuredAgentSessionComposerCommand('/plan', { ...controller, snapshot: [] })
-  ).toMatchObject({ handled: false })
-  expect(
-    await dispatchStructuredAgentSessionComposerCommand('/default', {
-      ...controller,
-      agent: 'claude'
-    })
-  ).toMatchObject({ handled: false })
-  setOption.mockResolvedValueOnce(false)
-  expect(await dispatchStructuredAgentSessionComposerCommand('/plan', controller)).toMatchObject({
-    handled: true,
-    accepted: false
+    expect(noClear.ran).toEqual([])
+  })
+
+  it('surfaces host-owned /new in the slash menu only when clear is available and preserves namesake skills', () => {
+    for (const agent of ['antigravity', 'codex'] as const) {
+      const commands = structuredSessionSlashCommands(
+        agent,
+        ['clear'],
+        [{ name: 'new', kind: 'command', description: 'Agent new' }]
+      )
+      expect(commands.filter((entry) => entry.name === 'new')).toEqual([
+        { name: 'new', description: 'Start a new chat', orcaOwned: true }
+      ])
+    }
+
+    expect(
+      structuredSessionSlashCommands('antigravity', [], undefined).some(
+        (entry) => entry.name === 'new'
+      )
+    ).toBe(false)
+    expect(
+      structuredSessionSlashCommands('antigravity', undefined, undefined).some(
+        (entry) => entry.name === 'new'
+      )
+    ).toBe(false)
+    expect(
+      structuredSessionSlashCommands('claude', ['clear', 'compact'], undefined).some(
+        (entry) => entry.name === 'new'
+      )
+    ).toBe(false)
+
+    const newSkill: DiscoveredSkill = {
+      id: 'skill:new',
+      name: 'new',
+      description: 'Start a new chat',
+      directoryPath: '/tmp/skills/new',
+      skillFilePath: '/tmp/skills/new/SKILL.md',
+      rootPath: '/tmp/skills',
+      sourceKind: 'home',
+      sourceLabel: '~/.agents/skills',
+      providers: ['agent-skills'],
+      installed: true,
+      updatedAt: null
+    }
+    const commands = nativeChatPickerCommands(
+      'antigravity',
+      structuredSessionSlashCommands('antigravity', ['clear'], undefined),
+      [newSkill]
+    )
+    const items = buildNativeChatPickerItems(commands, [newSkill], 'new', '/', undefined)
+    expect(items.map((item) => ({ kind: item.kind, token: item.token }))).toEqual([
+      { kind: 'command', token: '/new' },
+      { kind: 'skill', token: '/new' }
+    ])
   })
 })

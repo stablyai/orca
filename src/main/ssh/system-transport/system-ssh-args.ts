@@ -1,5 +1,5 @@
-import type { SshTarget } from '../../../shared/ssh-types'
-import { getControlSocketPath, type SystemSshResolvedConfig } from '../ssh-control-socket'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
 
 export type SystemSshBuildArgsOptions = {
   configFile?: string
@@ -94,6 +94,8 @@ export function appendSshTargetDestinationArgs(
 
   if (!useConfigHost && target.identityFile) {
     args.push('-i', target.identityFile)
+  } else if (!useConfigHost && target.identityFileNone) {
+    args.push('-o', 'IdentityFile=none')
   }
 
   if (!useConfigHost && target.identityAgent) {
@@ -225,12 +227,16 @@ function hasEnabledControlPath(value: string | undefined): boolean {
   return normalized != null && normalized !== '' && normalized !== 'none'
 }
 
-/** Restore only Hostname/Port/User; matching still uses the original alias, preserving wildcard proxies and identities while %h expands to the saved host. */
+/** Restore only Hostname/Port/User; matching still uses the original alias, preserving wildcard proxies and identities. */
 function appendUnclaimedAliasEndpoint(args: string[], target: SshTarget): void {
   const alias = target.configHost
   const storedHost = target.host.trim()
   if (storedHost && alias && storedHost !== alias) {
-    args.push('-o', `Hostname=${storedHost}`)
+    // ssh percent-expands Hostname; escape a literal % (IPv6 zone) but keep %h/%% that older imports stored unexpanded.
+    args.push(
+      '-o',
+      `Hostname=${storedHost.replace(/%[h%]?/g, (token) => (token === '%' ? '%%' : token))}`
+    )
   }
   if (target.port && target.port !== 22) {
     args.push('-p', String(target.port))

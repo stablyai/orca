@@ -1,17 +1,18 @@
-import {
-  selectSidebarLineageParentIdentities,
-  selectCrossStoreFolderChildrenById
-} from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { PRCheckDetail, PRCheckRunDetails } from '../../../../../../shared/github/check-types'
-import { getAttachedWorktreesForFolderWorkspace } from '../../folder-workspace-attached-worktrees'
+import type {
+  PRCheckDetail,
+  PRCheckRunDetails
+} from '../../../../../../shared/github/checks/check-types'
+import { getAttachedWorktreesForFolderWorkspace } from '../../folder-workspaces/folder-workspace-attached-worktrees'
 import { FolderWorkspacePrChecksRow } from './FolderWorkspacePrChecksRow'
 import type { ParentPrChecksRefreshOutcome, ParentPrChecksRow } from './parent-pr-checks-row-types'
 import {
@@ -19,10 +20,9 @@ import {
   runLimitedParentPrChecksRefreshes
 } from './parent-pr-checks-refresh'
 import { createParentPrChecksProjectionSelector } from './parent-pr-checks-projection-selector'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import { FolderWorkspaceEmptyState } from '../../folder-workspaces/folder-workspace-empty-state'
 
 type FolderWorkspacePrChecksPanelProps = {
   isVisible?: boolean
@@ -35,11 +35,9 @@ export default function FolderWorkspacePrChecksPanel({
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
-  const workspaceLineageByChildKey = useAppStore((s) => s.workspaceLineageByChildKey)
-  const worktreeLineageById = useAppStore((s) => s.worktreeLineageById)
-  const lineageParentIdentities = useAppStore(selectSidebarLineageParentIdentities)
-  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const crossStoreChildrenByFolderId = useAppStore(selectCrossStoreFolderChildrenById)
+  const childrenByParentIdentity = useAppStoreWithHostStatuses(
+    selectSidebarChildrenByParentIdentity
+  )
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
   const fetchHostedReviewForBranch = useAppStore((s) => s.fetchHostedReviewForBranch)
@@ -58,22 +56,9 @@ export default function FolderWorkspacePrChecksPanel({
         activeWorkspaceKey,
         activeWorktreeId,
         folderWorkspaces,
-        workspaceLineageByChildKey,
-        lineageParentIdentities,
-        worktreeLineageById,
-        worktreesByRepo,
-        crossStoreChildrenByFolderId
+        childrenByParentIdentity
       }),
-    [
-      activeWorkspaceKey,
-      activeWorktreeId,
-      folderWorkspaces,
-      workspaceLineageByChildKey,
-      lineageParentIdentities,
-      worktreeLineageById,
-      worktreesByRepo,
-      crossStoreChildrenByFolderId
-    ]
+    [activeWorkspaceKey, activeWorktreeId, folderWorkspaces, childrenByParentIdentity]
   )
   const projectionSelector = useMemo(
     () =>
@@ -117,7 +102,17 @@ export default function FolderWorkspacePrChecksPanel({
   }, [refreshCandidates])
 
   useEffect(() => {
-    const candidates = refreshCandidatesRef.current
+    // Why at run time: the queue orders children by live activity, which the catalog row lags.
+    const { worktreeActivityStamps } = useAppStore.getState()
+    const candidates = refreshCandidatesRef.current.map((candidate) => {
+      const lastActivityAt = selectWorkspaceLastActivityAt(
+        worktreeActivityStamps,
+        candidate.worktree
+      )
+      return lastActivityAt === candidate.worktree.lastActivityAt
+        ? candidate
+        : { ...candidate, worktree: { ...candidate.worktree, lastActivityAt } }
+    })
     if (!isVisible || !folderWorkspaceId || childWorktrees.length === 0) {
       return
     }
@@ -257,20 +252,17 @@ export default function FolderWorkspacePrChecksPanel({
       </div>
 
       {childWorktrees.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <div className="text-sm font-medium text-foreground">
-            {t(
-              'auto.components.rightSidebar.FolderWorkspacePrChecksPanel.emptyTitle',
-              'No attached worktrees yet'
-            )}
-          </div>
-          <div className="mt-2 max-w-[16rem] text-xs leading-5 text-muted-foreground">
-            {t(
-              'auto.components.rightSidebar.FolderWorkspacePrChecksPanel.emptyCopy',
-              'PR checks will appear here after worktrees are attached to this folder workspace.'
-            )}
-          </div>
-        </div>
+        <FolderWorkspaceEmptyState
+          folderWorkspace={folderWorkspace}
+          title={t(
+            'auto.components.rightSidebar.FolderWorkspacePrChecksPanel.emptyTitle',
+            'No attached worktrees yet'
+          )}
+          copy={t(
+            'auto.components.rightSidebar.FolderWorkspacePrChecksPanel.emptyCopy',
+            'PR checks will appear here after worktrees are attached to this folder workspace.'
+          )}
+        />
       ) : (
         <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 py-2">
           <div className="space-y-1">

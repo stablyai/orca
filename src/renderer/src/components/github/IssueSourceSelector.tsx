@@ -1,11 +1,12 @@
 import React from 'react'
-import type { GitHubOwnerRepo } from '../../../../shared/github/pull-request-types'
-import type { IssueSourcePreference } from '../../../../shared/repo-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import { sameGitHubOwnerRepo } from '@/components/github/IssueSourceIndicator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { Trans } from 'react-i18next'
-import { i18n, translate } from '@/i18n/i18n'
+import { i18n } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type IssueSourceSelectorProps = {
   /** Unset preferences behave as auto; untouched repos omit the stored key. */
@@ -42,6 +43,13 @@ function segmentClass(state: PillState, disabled: boolean | undefined): string {
 export const issueSourceChipClass =
   'inline-flex items-center gap-1 rounded border border-border/50 bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground'
 
+/** A rendered auto selector has upstream available, so the heuristic selects it. */
+export function effectiveIssueSource(
+  preference: IssueSourcePreference | undefined
+): 'upstream' | 'origin' {
+  return preference === 'origin' ? 'origin' : 'upstream'
+}
+
 /** Hide identical/unresolved sources; auto highlights the heuristic choice, while every click pins an explicit source. */
 export default function IssueSourceSelector({
   preference,
@@ -54,6 +62,7 @@ export default function IssueSourceSelector({
   suppressTooltip = false,
   issueSource
 }: IssueSourceSelectorProps): React.JSX.Element | null {
+  const t = useTranslate()
   if (!origin || !upstream) {
     return null
   }
@@ -61,9 +70,7 @@ export default function IssueSourceSelector({
     return null
   }
 
-  // A rendered auto selector has upstream available, so the heuristic selects it.
-  const effective: 'upstream' | 'origin' =
-    preference === 'upstream' || preference === 'origin' ? preference : 'upstream'
+  const effective = effectiveIssueSource(preference)
 
   // An auto-selected pill still needs an explicit write; skip only an already persisted match.
   const persistedMatches = (target: 'upstream' | 'origin'): boolean => preference === target
@@ -71,10 +78,7 @@ export default function IssueSourceSelector({
   const group = (
     <div
       role="group"
-      aria-label={translate(
-        'auto.components.github.IssueSourceSelector.787c970baf',
-        'Issue source'
-      )}
+      aria-label={t('auto.components.github.IssueSourceSelector.787c970baf', 'Issue source')}
       className={cn(
         'inline-flex items-center overflow-hidden rounded border border-border/40',
         className
@@ -94,7 +98,7 @@ export default function IssueSourceSelector({
       >
         {density === 'compact'
           ? 'U'
-          : translate('auto.components.github.IssueSourceSelector.30b2c9df91', 'Upstream')}
+          : t('auto.components.github.IssueSourceSelector.30b2c9df91', 'Upstream')}
       </button>
       <button
         type="button"
@@ -113,7 +117,7 @@ export default function IssueSourceSelector({
       >
         {density === 'compact'
           ? 'O'
-          : translate('auto.components.github.IssueSourceSelector.51d1608920', 'Origin')}
+          : t('auto.components.github.IssueSourceSelector.51d1608920', 'Origin')}
       </button>
     </div>
   )
@@ -132,7 +136,7 @@ export default function IssueSourceSelector({
         <TooltipContent side="bottom" sideOffset={4} className="max-w-[260px]">
           <Trans
             i18n={i18n}
-            defaults={translate(
+            defaults={t(
               'auto.components.github.IssueSourceSelector.showingIssuesFromRepo',
               'Showing issues from <repo/>'
             )}

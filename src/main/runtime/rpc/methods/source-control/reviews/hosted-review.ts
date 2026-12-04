@@ -5,12 +5,13 @@ import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
   HostedReviewForBranch
-} from '../../../../../../shared/rpc-contract/hosted-review-params'
+} from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
 
 export const HOSTED_REVIEW_METHODS = [
   defineMethod({
     name: 'hostedReview.forBranch',
     permission: 'workspace',
+    share: 'not-shared',
     params: HostedReviewForBranch,
     handler: async (params, { runtime }) => {
       const fallbackGitHubPR =
@@ -36,6 +37,7 @@ export const HOSTED_REVIEW_METHODS = [
   defineMethod({
     name: 'hostedReview.getCreationEligibility',
     permission: 'workspace',
+    share: 'not-shared',
     params: HostedReviewCreationEligibility,
     handler: async (params, { runtime }) => {
       const fallbackGitHubPR =
@@ -55,6 +57,7 @@ export const HOSTED_REVIEW_METHODS = [
         linkedBitbucketPR: params.linkedBitbucketPR ?? null,
         linkedAzureDevOpsPR: params.linkedAzureDevOpsPR ?? null,
         linkedGiteaPR: params.linkedGiteaPR ?? null,
+        currentHeadOid: params.currentHeadOid ?? null,
         wakeWslDistro: params.wakeWslDistro
       })
     }
@@ -62,6 +65,7 @@ export const HOSTED_REVIEW_METHODS = [
   defineMethod({
     name: 'hostedReview.create',
     permission: 'workspace',
+    share: 'not-shared',
     params: HostedReviewCreate,
     handler: async (params, { runtime }) => {
       // Refuse an unknown host-issued provider token here; schema rejection would be unreadable to the client.
@@ -84,6 +88,7 @@ export const HOSTED_REVIEW_METHODS = [
   defineMethod({
     name: 'hostedReview.createStacked',
     permission: 'workspace',
+    share: 'not-shared',
     params: HostedReviewCreate,
     handler: async (params, { runtime }) => {
       if (!supportsHostedReviewCreation(params.provider)) {

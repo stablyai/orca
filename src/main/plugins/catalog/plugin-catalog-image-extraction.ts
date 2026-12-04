@@ -1,5 +1,8 @@
 import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
-import { readPluginImageHeader } from '../../../shared/plugins/images/plugin-image-format'
+import {
+  readPluginImageHeader,
+  type PluginImageInfo
+} from '../../../shared/plugins/images/plugin-image-format'
 import {
   PLUGIN_IMAGE_RULES,
   pluginImageRuleError,
@@ -10,19 +13,36 @@ import type {
   PluginMarketplace,
   PluginMarketplaceEntry
 } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { sha256Hex } from '../plugin-image-cache'
+import { sha256Hex } from '../media/plugin-image-cache'
 
 // Why a catalog-wide cap: a large catalog must not turn one refresh into an unbounded download.
 const CATALOG_IMAGES_MAX_BYTES = 64 * 1024 * 1024
 
 type CatalogImage = NonNullable<PluginCatalogImages['cover']>
 
-export type CatalogBlobReader = (path: string, maxBytes: number) => Promise<Buffer | null>
+export type CatalogBlobReader = (
+  path: string,
+  maxBytes: number,
+  expectedSha256?: string
+) => Promise<Buffer | null>
+
+/** What one fetch learned about buffers its reader hands out again, so repeated extraction passes
+ *  hash, scan and parse each one once. */
+export type CatalogBufferMemo = {
+  digests: WeakMap<Uint8Array, string>
+  headers: WeakMap<Uint8Array, PluginImageInfo | string>
+  manifests: WeakMap<Uint8Array, unknown>
+}
+
+export function createCatalogBufferMemo(): CatalogBufferMemo {
+  return { digests: new WeakMap(), headers: new WeakMap(), manifests: new WeakMap() }
+}
 
 /** Gives an entry images before they are checked, with a reader for the bytes it already read. */
 export type CatalogEntryImageFill = (
   entry: PluginMarketplaceEntry,
-  readBlob: CatalogBlobReader
+  readBlob: CatalogBlobReader,
+  remainingBudget: number
 ) => Promise<{ entry: PluginMarketplaceEntry; readBlob: CatalogBlobReader }>
 
 /** Reads every image a catalog references from the catalog repository at its commit, keeps the
@@ -30,7 +50,8 @@ export type CatalogEntryImageFill = (
 export async function extractCatalogImages(
   marketplace: PluginMarketplace,
   readBlob: CatalogBlobReader,
-  fill?: CatalogEntryImageFill
+  fill?: CatalogEntryImageFill,
+  memo?: CatalogBufferMemo
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const verified = new Map<string, Buffer>()
   const rejected = new Set<string>()
@@ -47,12 +68,13 @@ export async function extractCatalogImages(
       return false
     }
     const maxBytes = Math.min(PLUGIN_IMAGE_RULES[kind].maxBytes, budget)
-    const bytes = maxBytes > 0 ? await read(image.path, maxBytes).catch(() => null) : null
-    const info = bytes ? readPluginImageHeader(bytes) : 'missing'
+    const bytes =
+      maxBytes > 0 ? await read(image.path, maxBytes, image.sha256).catch(() => null) : null
+    const info = bytes ? catalogImageHeader(bytes, memo) : 'missing'
     const ok =
       bytes !== null &&
       typeof info !== 'string' &&
-      sha256Hex(bytes) === image.sha256 &&
+      catalogImageDigest(bytes, memo) === image.sha256 &&
       info.width === image.width &&
       info.height === image.height &&
       pluginImageRuleError(kind, info, bytes.byteLength) === null
@@ -85,9 +107,8 @@ export async function extractCatalogImages(
   }
   const plugins: PluginMarketplace['plugins'] = []
   for (const listed of marketplace.plugins) {
-    const { entry, readBlob: read } = fill
-      ? await fill(listed, readBlob)
-      : { entry: listed, readBlob }
+    const { entry, readBlob: read } =
+      fill && budget > 0 ? await fill(listed, readBlob, budget) : { entry: listed, readBlob }
     if (!entry.releases) {
       plugins.push(entry)
       continue
@@ -105,4 +126,27 @@ export async function extractCatalogImages(
     plugins.push({ ...entry, releases })
   }
   return { marketplace: { ...marketplace, plugins }, images: [...verified.values()] }
+}
+
+/** sha256 of bytes, remembered per buffer when a pass-spanning memo is supplied. */
+export function catalogImageDigest(bytes: Uint8Array, memo: CatalogBufferMemo | undefined): string {
+  let digest = memo?.digests.get(bytes)
+  if (digest === undefined) {
+    digest = sha256Hex(bytes)
+    memo?.digests.set(bytes, digest)
+  }
+  return digest
+}
+
+/** Image header of bytes, remembered per buffer like its digest. */
+export function catalogImageHeader(
+  bytes: Uint8Array,
+  memo: CatalogBufferMemo | undefined
+): PluginImageInfo | string {
+  let info = memo?.headers.get(bytes)
+  if (info === undefined) {
+    info = readPluginImageHeader(bytes)
+    memo?.headers.set(bytes, info)
+  }
+  return info
 }

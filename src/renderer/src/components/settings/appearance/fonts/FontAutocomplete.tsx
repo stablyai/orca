@@ -7,7 +7,7 @@ import { ScrollArea } from '../../../ui/scroll-area'
 import { filterFontSuggestions, getRenderedFontSuggestions } from './font-suggestion-filter'
 import { useInstalledFontsUnavailable } from './installed-font-list'
 import { useTranslate } from '@/i18n/use-translate'
-import { buildAppFontFamily } from '@/lib/app-font-family'
+import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 
 // Why: these OS-shipped fonts draw pictographs or Greek for Latin letters, so their own name would be unreadable.
 const SYMBOL_FONT_FAMILIES = new Set([
@@ -38,6 +38,8 @@ type FontAutocompleteProps = {
   disabled?: boolean
   commitMode?: 'change' | 'blur'
   defaultOptionLabel?: string
+  /** Committed instead of an empty value, so a row with a required font falls back on commit rather than mid-edit. */
+  fallbackValue?: string
   onRequestSuggestions?: () => void
   /** Preview the highlighted font without committing; null clears the preview when nothing is highlighted or the menu closes. */
   onPreviewFontFamily?: (font: string | null) => void
@@ -52,6 +54,7 @@ export function FontAutocomplete({
   disabled = false,
   commitMode = 'change',
   defaultOptionLabel,
+  fallbackValue = '',
   onRequestSuggestions,
   onPreviewFontFamily
 }: FontAutocompleteProps): React.JSX.Element {
@@ -146,6 +149,12 @@ export function FontAutocomplete({
     setPrevHighlightedValue(value)
     if (!open || visibleSuggestions.length === 0) {
       setHighlightedIndex(-1)
+    } else if (commitMode === 'blur' && !query.trim()) {
+      // Why: an empty blur-mode draft has no pick yet, so Enter commits the draft rather than the saved font.
+      // Opening alone keeps the index: closing resets it to -1, so only an arrow key that opened the menu set one.
+      if (visibleSuggestions !== prevVisibleSuggestions || value !== prevHighlightedValue) {
+        setHighlightedIndex(-1)
+      }
     } else {
       const selectedIndex = visibleSuggestions.indexOf(value)
       setHighlightedIndex(Math.max(selectedIndex, 0))
@@ -173,9 +182,9 @@ export function FontAutocomplete({
   const commitValue = (nextValue: string): void => {
     const trimmed = commitMode === 'blur' ? nextValue.trim() : nextValue
     const committed =
-      defaultOptionLabel && trimmed.toLowerCase() === defaultOptionLabel.trim().toLowerCase()
+      (defaultOptionLabel && trimmed.toLowerCase() === defaultOptionLabel.trim().toLowerCase()
         ? ''
-        : trimmed
+        : trimmed) || fallbackValue
     setQuery(committed)
     setIsFilteringQuery(false)
     if (commitMode === 'change' || committed !== lastCommittedValueRef.current) {
@@ -293,7 +302,13 @@ export function FontAutocomplete({
                   disabled={disabled}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
-                    commitValue('')
+                    if (commitMode === 'blur') {
+                      // Clearing starts a fresh search; blur or Enter commits it, so a fallback cannot refill the field.
+                      setQuery('')
+                      setIsFilteringQuery(true)
+                    } else {
+                      commitValue('')
+                    }
                     setOpen(true)
                     focusInput()
                   }}

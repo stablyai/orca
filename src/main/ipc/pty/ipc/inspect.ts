@@ -1,6 +1,6 @@
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { getPtyIpc } from '../pty-host-bindings'
-import { inspectPtyProviderProcessForRenderer } from '../../../providers/pty-process-inspection'
+import { inspectPtyProviderProcessForRenderer } from '../../../providers/pty/process-inspection'
 import { clientOnlyUnverifiableInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
   getProviderForPty,
@@ -10,7 +10,15 @@ import {
   tryGetProviderForPty,
   type ResolvedPtyHost
 } from '../provider/registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  beforeDeadline,
+  DEADLINE_PASSED,
+  monotonicNow
+} from '../../../../shared/concurrency/deadline-settle-notifier'
 import { installPtySessionListingIpcHandler } from './session-listing'
 import { ptySizes } from '../delivery/visibility-state'
 import { isValidPaneKey } from '../pane/key-state'
@@ -23,9 +31,17 @@ import {
 
 export function installPtyInspectIpcHandlers(deps: {
   getLocalPtyProviderStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
+  ptyRecordOf?: (ptyId: string) => { worktreeId: string } | undefined
 }): void {
   const ipcMain = getPtyIpc()
   const { getLocalPtyProviderStartupPromise } = deps
+  const runningWorkChecks = new Map<string, { controller: AbortController; requests: number }>()
+  ipcMain.removeAllListeners('pty:cancelRunningWorkCheck')
+  ipcMain.on('pty:cancelRunningWorkCheck', (event, checkId: unknown) => {
+    if (typeof checkId === 'string') {
+      runningWorkChecks.get(`${event.sender.id}:${checkId}`)?.controller.abort()
+    }
+  })
 
   // Await daemon ownership handoff for local IDs; renderer-kill inlines this to preserve same-turn teardown without a barrier.
   const awaitSwapWindow = async (id: string): Promise<void> => {
@@ -34,48 +50,62 @@ export function installPtyInspectIpcHandlers(deps: {
 
   installPtySessionListingIpcHandler(deps)
 
+  // Await the local provider only when a local id is present; validation drops empty, oversized and repeated ids.
+  const readInspectablePtyIds = async (args: { ids?: unknown }): Promise<string[]> => {
+    const ids = new Set<string>()
+    for (const value of Array.isArray(args?.ids) ? args.ids.slice(0, 512) : []) {
+      if (typeof value === 'string' && value.length > 0 && value.length <= 512) {
+        ids.add(value)
+      }
+    }
+    if ([...ids].some((id) => resolvePtyExecutionHost(id) === LOCAL_EXECUTION_HOST_ID)) {
+      await getLocalPtyProviderStartupPromise()
+    }
+    return [...ids]
+  }
+
   ipcMain.handle(
     'pty:getAuthoritativeBufferSnapshotCapabilities',
-    async (_event, args: { ids?: unknown }) => {
-      const ids = Array.isArray(args?.ids) ? args.ids.slice(0, 512) : []
-      const hasLocalPtyId = ids.some(
-        (value) =>
-          typeof value === 'string' &&
-          value.length > 0 &&
-          value.length <= 512 &&
-          resolvePtyExecutionHost(value) === LOCAL_EXECUTION_HOST_ID
-      )
-      if (hasLocalPtyId) {
-        await getLocalPtyProviderStartupPromise()
-      }
-      const capabilities: { id: string; authoritative: boolean | null }[] = []
-      const seen = new Set<string>()
-      for (const value of ids) {
-        if (
-          typeof value !== 'string' ||
-          value.length === 0 ||
-          value.length > 512 ||
-          seen.has(value)
-        ) {
-          continue
-        }
-        seen.add(value)
-        const provider = tryGetProviderForPty(value)
+    async (_event, args: { ids?: unknown }) =>
+      (await readInspectablePtyIds(args)).map((id) => {
+        const provider = tryGetProviderForPty(id)
         // Missing inspection support is non-authoritative; unattached SSH relays remain retryable.
-        capabilities.push({
-          id: value,
+        return {
+          id,
           authoritative: !provider
-            ? isDispatchablePtyHost(resolvePtyExecutionHost(value))
+            ? isDispatchablePtyHost(resolvePtyExecutionHost(id))
               ? null
               : false
             : provider.canProvideAuthoritativeBufferSnapshot
-              ? provider.canProvideAuthoritativeBufferSnapshot(value)
+              ? provider.canProvideAuthoritativeBufferSnapshot(id)
               : false
-        })
-      }
-      return capabilities
-    }
+        }
+      })
   )
+
+  ipcMain.removeHandler('pty:getGoneSessionIds')
+  // Only a local provider's explicit absent answer marks a session gone; SSH and remote hosts keep their own parking rules.
+  ipcMain.handle('pty:getGoneSessionIds', async (_event, args: { ids?: unknown }) => {
+    // Bare legacy ids resolve local by fallback and may be old SSH panes; only daemon-minted ids qualify.
+    const ids = (await readInspectablePtyIds(args)).filter(
+      (id) =>
+        resolvePtyExecutionHost(id) === LOCAL_EXECUTION_HOST_ID &&
+        parsePtySessionId(id).worktreeId !== null
+    )
+    // Bounded so a large restore cannot flood the daemon socket during reconnect.
+    const gone = await mapWithConcurrency(ids, 8, async (id) => {
+      const provider = tryGetProviderForPty(id)
+      if (!provider?.probePtyLiveness || provider.canProvideAuthoritativeBufferSnapshot?.(id)) {
+        return false
+      }
+      try {
+        return (await provider.probePtyLiveness(id)) === false
+      } catch {
+        return false
+      }
+    })
+    return ids.filter((_id, index) => gone[index])
+  })
 
   ipcMain.handle('pty:hasPty', async (_event, args: { id: string }): Promise<boolean | null> => {
     if (typeof args?.id !== 'string' || isRemoteRuntimePtyId(args.id)) {
@@ -123,33 +153,78 @@ export function installPtyInspectIpcHandlers(deps: {
   ipcMain.handle(
     'pty:inspectProcess',
     async (
-      _event,
+      event,
       args: {
         id: string
         expectedIncarnationId?: string
         scanChildProcesses?: boolean
+        runningWorkSinceMs?: number
+        runningWorkCheckId?: string
         steadyState?: boolean
+        jobMembershipOnly?: boolean
+        foregroundOnly?: boolean
       }
     ) => {
       // Another host's PTY remains unverifiable here.
       if (typeof args?.id !== 'string' || !args.id || isRemoteRuntimePtyId(args.id)) {
         return clientOnlyUnverifiableInspection('terminal_gone')
       }
-      // Completion-sensitive inspection must wait for the provider that owns restored daemon sessions.
-      await awaitSwapWindow(args.id)
-      if (!hasPtyProviderForInspection(args.id)) {
-        return clientOnlyUnverifiableInspection('terminal_gone')
-      }
       const options = {
+        ...(args.foregroundOnly === true ? { foregroundOnly: true } : {}),
         ...(args.expectedIncarnationId
           ? { expectedIncarnationId: args.expectedIncarnationId }
           : {}),
         ...(args.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
-        ...(args.steadyState === true ? { steadyState: true } : {})
+        ...(args.expectedIncarnationId &&
+        typeof args.runningWorkSinceMs === 'number' &&
+        Number.isSafeInteger(args.runningWorkSinceMs) &&
+        resolvePtyExecutionHost(args.id) === LOCAL_EXECUTION_HOST_ID
+          ? // The incarnation fence identifies the terminal even when no window reattached it after a relaunch.
+            { runningWorkSinceMs: args.runningWorkSinceMs, includeUnattached: true }
+          : {}),
+        ...(args.steadyState === true ? { steadyState: true } : {}),
+        ...(args.jobMembershipOnly === true ? { jobMembershipOnly: true } : {})
       }
-      return Object.keys(options).length > 0
-        ? inspectPtyProviderProcessForRenderer(getProviderForPty(args.id), args.id, options)
-        : inspectPtyProviderProcessForRenderer(getProviderForPty(args.id), args.id)
+      const inspection = async (signal?: AbortSignal) => {
+        // Restored terminals need the provider that owns their daemon.
+        const startup = waitForPromiseWithSignal(awaitSwapWindow(args.id), signal)
+        if (options.runningWorkSinceMs === undefined) {
+          await startup
+        } else if ((await beforeDeadline(startup, monotonicNow() + 750)) === DEADLINE_PASSED) {
+          return clientOnlyUnverifiableInspection('timeout')
+        }
+        if (!hasPtyProviderForInspection(args.id)) {
+          return clientOnlyUnverifiableInspection('terminal_gone')
+        }
+        const provider = getProviderForPty(args.id)
+        // Providers without fenced reads would answer with slower, unfenced evidence.
+        if (options.foregroundOnly && provider.supportsForegroundObservation?.(args.id) !== true) {
+          return clientOnlyUnverifiableInspection('old_host')
+        }
+        return Object.keys(options).length > 0
+          ? inspectPtyProviderProcessForRenderer(provider, args.id, { ...options, signal })
+          : inspectPtyProviderProcessForRenderer(provider, args.id)
+      }
+      if (options.runningWorkSinceMs === undefined || !args.runningWorkCheckId) {
+        return inspection()
+      }
+      const key = `${event.sender.id}:${args.runningWorkCheckId}`
+      const batch = runningWorkChecks.get(key) ?? { controller: new AbortController(), requests: 0 }
+      runningWorkChecks.set(key, batch)
+      batch.requests += 1
+      const signal = batch.controller.signal
+      try {
+        return await waitForPromiseWithSignal(inspection(signal), signal)
+      } catch (error) {
+        if (!signal.aborted) {
+          throw error
+        }
+        return clientOnlyUnverifiableInspection('timeout')
+      } finally {
+        if (--batch.requests === 0) {
+          runningWorkChecks.delete(key)
+        }
+      }
     }
   )
 

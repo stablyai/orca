@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-environment'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { ensurePrivateDir } from '../endpoint/publication/daemon-private-file-modes'
 import { scheduleTerminalHistoryPermissionRepair } from '../history/storage/terminal-history-permission-repair'
 import { getDaemonLogFilePath } from '../../observability/logs-directory'
@@ -10,7 +11,7 @@ import { DaemonClient } from '../transport/client/daemon-client'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
 import { remainingDaemonRequestTimeoutMs } from './daemon-request-deadline'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import type { ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
 export function getDaemonRuntimeDir(): string {
   const dir = daemonRuntimeDirFor(getAppEnvironment().getPath('userData'))
@@ -26,16 +27,18 @@ export function getDaemonHistoryDir(): string {
   return dir
 }
 
-export function getDaemonEntryPath(): string {
+export type DaemonEntryFileName = 'daemon-entry.js' | 'daemon-relay-entry.js'
+
+export function getDaemonEntryPath(entryFileName: DaemonEntryFileName = 'daemon-entry.js'): string {
   const appPath = getAppEnvironment().getAppPath()
   // Electron needs the unpacked script; packaged orcad has no asar to redirect.
   const basePath = appPath.includes('app.asar')
     ? appPath.replace('app.asar', 'app.asar.unpacked')
     : appPath
-  const directEntryPath = join(basePath, 'daemon-entry.js')
+  const directEntryPath = join(basePath, entryFileName)
   return existsSync(directEntryPath)
     ? directEntryPath
-    : join(basePath, 'out', 'main', 'daemon-entry.js')
+    : join(basePath, 'out', 'main', entryFileName)
 }
 
 /** Recycle drained stale daemons on macOS for TCC; orcad opts in everywhere for code and umask updates. */
@@ -56,40 +59,40 @@ export function daemonLogArgs(): string[] {
 export const DAEMON_SOCKET_PROBE_TIMEOUT_MS = 1_000
 
 // A connection proves reachability; authentication and health need separate checks.
-export function probeDaemonSocket(
+export async function probeDaemonSocket(
   socketPath: string,
   timeoutMs = DAEMON_SOCKET_PROBE_TIMEOUT_MS
 ): Promise<boolean> {
-  let resolve!: (alive: boolean) => void
-  const promise = new Promise<boolean>((settle) => {
-    resolve = settle
+  if (process.platform !== 'win32') {
+    try {
+      await access(socketPath)
+    } catch {
+      return false
+    }
+  }
+  return new Promise<boolean>((resolve) => {
+    const socket = connect({ path: socketPath })
+    let settled = false
+    let timer: ReturnType<typeof setTimeout>
+    const finish = (alive: boolean, destroy = false): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      socket.removeListener('connect', onConnect)
+      socket.removeListener('error', onError)
+      if (destroy) {
+        socket.destroy()
+      }
+      resolve(alive)
+    }
+    const onConnect = (): void => finish(true, true)
+    const onError = (): void => finish(false)
+    timer = setTimeout(() => finish(false, true), timeoutMs)
+    socket.on('connect', onConnect)
+    socket.on('error', onError)
   })
-  if (process.platform !== 'win32' && !existsSync(socketPath)) {
-    resolve(false)
-    return promise
-  }
-  const socket = connect({ path: socketPath })
-  let settled = false
-  let timer: ReturnType<typeof setTimeout>
-  const finish = (alive: boolean, destroy = false): void => {
-    if (settled) {
-      return
-    }
-    settled = true
-    clearTimeout(timer)
-    socket.removeListener('connect', onConnect)
-    socket.removeListener('error', onError)
-    if (destroy) {
-      socket.destroy()
-    }
-    resolve(alive)
-  }
-  const onConnect = (): void => finish(true, true)
-  const onError = (): void => finish(false)
-  timer = setTimeout(() => finish(false, true), timeoutMs)
-  socket.on('connect', onConnect)
-  socket.on('error', onError)
-  return promise
 }
 
 // Require the startup deadline: client defaults exceed the recovery budget.
@@ -110,7 +113,7 @@ export async function getAliveDaemonSessionCount(
       undefined,
       remainingDaemonRequestTimeoutMs(probeDeadlineMs)
     )
-    return result.sessions.filter((session) => session.isAlive).length
+    return countLiveDaemonSessions(result)
   } catch {
     return null
   } finally {

@@ -1,20 +1,26 @@
-import { ensureAgentSessionFeatureRequirement } from '../../agent-launch-feature-requirement'
+import { ensureAgentSessionFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import {
   type RuntimeAgentSessionRpcCaller,
   AGENT_SESSION_OPERATION_FUTURE_SKEW_MS,
   parseAgentSessionOperationTimestamp
-} from '../../../../../shared/agent-session/agent-session-host-authority'
-import { defineMethod, type RpcContext } from '../../core'
+} from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { RpcContext } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   CreateAgentSessionParams,
   EnsureAgentSessionParams
-} from '../../../../../shared/rpc-contract/agent-session-params'
+} from '../../../../../shared/rpc-contract/terminal/agent-session-params'
 
-function callerContext(context: RpcContext): RuntimeAgentSessionRpcCaller {
+async function callerContext(
+  context: RpcContext,
+  worktree: string | undefined
+): Promise<RuntimeAgentSessionRpcCaller> {
   const { pairedDeviceId, clientId, clientKind, signal } = context
   const viewerSupported = terminalImageViewerSupported(context)
+  const holder = await context.runtime.tabListHolderOf(worktree, context.callerScope)
   return {
+    ...(holder ? { holder } : {}),
     ...((pairedDeviceId ?? clientId) !== undefined ? { clientId: pairedDeviceId ?? clientId } : {}),
     ...(clientKind !== undefined ? { clientKind } : {}),
     ...(signal ? { signal } : {}),
@@ -41,27 +47,29 @@ function assertOperationTimestampWithinFutureSkew(clientOperationId: string): vo
 }
 
 export const AGENT_SESSION_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.ensureAgentSession',
     requires: ensureAgentSessionFeatureRequirement,
     permission: 'workspace',
+    share: 'not-shared',
     params: EnsureAgentSessionParams,
-    handler: (params, context) =>
+    handler: async (params, context) =>
       context.runtime.ensureAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
-        callerContext(context)
+        await callerContext(context, 'worktree' in params ? params.worktree : undefined)
       )
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.createAgentSession',
     requires: ['accounts'],
     permission: 'workspace',
+    share: 'not-shared',
     params: CreateAgentSessionParams,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       assertOperationTimestampWithinFutureSkew(params.clientOperationId)
       return context.runtime.createAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
-        callerContext(context)
+        await callerContext(context, params.worktree)
       )
     }
   })

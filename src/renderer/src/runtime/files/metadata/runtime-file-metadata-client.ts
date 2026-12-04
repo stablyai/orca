@@ -1,4 +1,5 @@
-import type { MarkdownDocument } from '../../../../../shared/filesystem-entry-types'
+import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import {
   assertLocalFilesystemFallbackAllowed,
@@ -6,8 +7,7 @@ import {
   localAccess
 } from '../runtime-file-routing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import type { LocalFileAccess } from '../../../../../shared/local-file-access'
+import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 
 export async function listRuntimeMarkdownDocuments(
   context: RuntimeFileOperationArgs,

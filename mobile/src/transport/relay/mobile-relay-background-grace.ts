@@ -1,0 +1,208 @@
+import type { RelayReconnectController } from './mobile-relay-reconnect-controller'
+import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
+import type { ScheduleTimer } from '../../platform/timer-scheduler'
+
+// Retain a healthy Relay briefly across routine app switches without waking the app.
+export const RELAY_BACKGROUND_GRACE_MS = 30_000
+// If a retained Relay stays completely silent after foreground return, hedge a parallel replacement dial instead of waiting 4s for liveness timeout.
+export const RELAY_FOREGROUND_HEDGE_MS = 750
+
+type RelayBackgroundGraceDependencies = {
+  now: () => number
+  setTimer: ScheduleTimer
+  clearTimer: typeof clearTimeout
+}
+
+export class MobileRelayBackgroundGraceTimer {
+  private deadlineAt: number | null = null
+  private generation = 0
+  private timer: ReturnType<typeof setTimeout> | null = null
+
+  constructor(
+    private readonly dependencies: RelayBackgroundGraceDependencies,
+    private readonly onExpired: () => void
+  ) {}
+
+  arm(): void {
+    this.clear()
+    this.deadlineAt = this.dependencies.now() + RELAY_BACKGROUND_GRACE_MS
+    const generation = this.generation
+    this.timer = this.dependencies.setTimer(() => {
+      if (generation !== this.generation || this.deadlineAt === null) {
+        return
+      }
+      this.timer = null
+      this.deadlineAt = null
+      this.onExpired()
+    }, RELAY_BACKGROUND_GRACE_MS)
+  }
+
+  consumeExpired(): boolean {
+    const expired = this.deadlineAt !== null && this.dependencies.now() >= this.deadlineAt
+    this.clear()
+    return expired
+  }
+
+  clear(): void {
+    this.generation += 1
+    this.deadlineAt = null
+    if (this.timer !== null) {
+      this.dependencies.clearTimer(this.timer)
+      this.timer = null
+    }
+  }
+}
+
+type Clearable = { clear(): void }
+type DirectProbe = Clearable & { schedule(delayMs?: number): void }
+type DirectGrace = Clearable & { arm(): void; stop(): void }
+
+export class MobileRelayBackgroundGrace {
+  private foregroundState = true
+  private resumedFromBackground = true
+  private retainedRelaySuspended = false
+  private readonly timer: MobileRelayBackgroundGraceTimer
+  private hedgeTimer: ReturnType<typeof setTimeout> | null = null
+  private hedgeGeneration = 0
+
+  constructor(
+    private readonly dependencies: RelayBackgroundGraceDependencies,
+    private readonly logical: StableLogicalRpcClient,
+    private readonly relayReconnect: RelayReconnectController,
+    private readonly leaseRotation: Clearable,
+    private readonly directProbe: DirectProbe,
+    private readonly directGrace: DirectGrace,
+    private readonly onForegroundReturn: () => void = () => {},
+    private readonly onForegroundHedge: (
+      inboundBefore: number,
+      resumeGeneration: number
+    ) => void = () => {}
+  ) {
+    this.timer = new MobileRelayBackgroundGraceTimer(dependencies, () => this.suspendRelay())
+  }
+
+  isForeground(): boolean {
+    return this.foregroundState
+  }
+
+  setForeground(foreground: boolean, fromBackground = true): void {
+    const wasForeground = this.foregroundState
+    this.foregroundState = foreground
+    if (foreground) {
+      this.foreground()
+      // Consume a genuine background return once even if route focus already flipped foregroundState.
+      const isBackgroundReturn = fromBackground && (!wasForeground || !this.resumedFromBackground)
+      if (isBackgroundReturn) {
+        this.resumedFromBackground = true
+      }
+      this.relayReconnect.handleForeground(this.logical, wasForeground, isBackgroundReturn)
+      if (isBackgroundReturn) {
+        this.armForegroundHedge()
+      }
+      this.directProbe.schedule(0)
+      this.directGrace.arm()
+      if (!wasForeground || isBackgroundReturn) {
+        this.onForegroundReturn()
+      }
+    } else {
+      this.resumedFromBackground = false
+      if (wasForeground) {
+        this.background()
+      }
+    }
+  }
+
+  clearHedge(): void {
+    this.hedgeGeneration += 1
+    if (this.hedgeTimer !== null) {
+      this.dependencies.clearTimer(this.hedgeTimer)
+      this.hedgeTimer = null
+    }
+  }
+
+  stop(): void {
+    this.clearHedge()
+    this.timer.clear()
+    this.directProbe.clear()
+    this.relayReconnect.clear()
+    this.leaseRotation.clear()
+    this.directGrace.stop()
+    this.logical.setRecoveryPath(null)
+  }
+
+  handleStateFailure(): void {
+    this.clearHedge()
+    this.timer.clear()
+    if (this.logical.getActivePath() === 'relay') {
+      this.suspendRelay()
+    }
+  }
+
+  private armForegroundHedge(): void {
+    this.clearHedge()
+    if (this.logical.getActivePath() !== 'relay' || this.logical.getState() !== 'connected') {
+      return
+    }
+    // Only hedge real sessions that track authenticated inbound timestamps; compare against the pre-resume
+    // snapshot so clock offsets or NTP adjustments never trigger false hedges.
+    const inboundBefore = this.logical.getLastInboundAt?.()
+    if (inboundBefore == null) {
+      return
+    }
+    const resumeGeneration = this.logical.getGeneration()
+    const token = this.hedgeGeneration
+    this.hedgeTimer = this.dependencies.setTimer(() => {
+      this.hedgeTimer = null
+      if (token !== this.hedgeGeneration || !this.foregroundState) {
+        return
+      }
+      if (
+        this.logical.getGeneration() !== resumeGeneration ||
+        this.logical.getActivePath() !== 'relay' ||
+        this.logical.getState() !== 'connected'
+      ) {
+        return
+      }
+      const lastInboundAt = this.logical.getLastInboundAt?.()
+      if (lastInboundAt != null && lastInboundAt !== inboundBefore) {
+        return
+      }
+      this.onForegroundHedge(inboundBefore, resumeGeneration)
+    }, RELAY_FOREGROUND_HEDGE_MS)
+  }
+
+  private background(): void {
+    this.clearHedge()
+    this.retainedRelaySuspended = false
+    const retainsRelay =
+      this.logical.getActivePath() === 'relay' && this.logical.getState() === 'connected'
+    this.directProbe.clear()
+    this.directGrace.clear()
+    this.logical.setRecoveryPath(null)
+    if (retainsRelay) {
+      this.timer.arm()
+      return
+    }
+    this.relayReconnect.clear()
+    this.leaseRotation.clear()
+    if (this.logical.getActivePath() === 'relay') {
+      this.suspendRelay()
+    }
+  }
+
+  private foreground(): void {
+    if (this.timer.consumeExpired()) {
+      this.suspendRelay()
+    }
+  }
+
+  private suspendRelay(): void {
+    if (this.retainedRelaySuspended || this.logical.getActivePath() !== 'relay') {
+      return
+    }
+    this.retainedRelaySuspended = true
+    this.timer.clear()
+    this.leaseRotation.clear()
+    this.relayReconnect.suspendActiveRelay(this.logical)
+  }
+}

@@ -1,3 +1,4 @@
+import { seedMainLaunchStatus } from '../startup/main-launch-status-seed'
 import {
   applyTerminalLaunchResult,
   captureTerminalLaunchContext,
@@ -15,7 +16,7 @@ import { shouldIgnoreStalePanePtyLayoutBinding } from './pane-pty-layout-binding
 
 import { hasEmptyReattachRetireEvidence } from './empty-reattach-retire-evidence'
 import { mainStartsPane } from '../spawn/main-starts-pane'
-import { showMainPaneResumeOutcome } from '../spawn/main-pane-resume-banner'
+import * as mainPaneResume from '../spawn/main-pane-resume-banner'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -182,8 +183,8 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     if (
       !hasStructuralReplay &&
       connectResult?.isReattach &&
-      // Why: main already judged this terminal after its start; asking again would loop.
-      !(mainStarts && session.mainStartAttach) &&
+      // Why: main already judged this terminal after its start; asking again would loop or kill a live mobile PTY.
+      !session.mainStartAttach &&
       hasEmptyReattachRetireEvidence(
         ptyId,
         connectResult.agentResumeRefused
@@ -249,6 +250,7 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     notifyCodexPaneBoundForStaleSweep(ptyId)
     session.agentCompletionCoordinator.startProcessTracking()
     session.sampleVisiblePaneForegroundAgent()
+    seedMainLaunchStatus(sessionBag, ptyId)
 
     // Why: mobile streaming needs xterm's exact screen state; install the serializer + lastTitle source for main-process hydration parity.
     session.registerPaneSerializerFor(ptyId)
@@ -323,7 +325,8 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       session.warnParkRevealNoHostImage(ptyId, noHostImageReason)
     }
     session.scheduleReattachIdleAgentCursorReset()
-    showMainPaneResumeOutcome(sessionBag, ptyId)
+    mainPaneResume.acceptMainPaneResumeStart(sessionBag, ptyId)
+    mainPaneResume.showMainPaneResumeOutcome(sessionBag, ptyId)
 
     scheduleRuntimeGraphSync()
     return true

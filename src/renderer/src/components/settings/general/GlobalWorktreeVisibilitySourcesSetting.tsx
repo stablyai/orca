@@ -2,42 +2,41 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import type {
   CustomWorktreeVisibilitySource,
   WorktreeVisibilityDefaults
-} from '../../../../../shared/repo-types'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+} from '../../../../../shared/repository/repo-types'
+import { useAppStore } from '@/store'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
+import { useWorktreeVisibilityDefaults } from './use-worktree-visibility-defaults'
 
 import {
   MAX_CUSTOM_WORKTREE_VISIBILITY_SOURCES,
   normalizeCustomWorktreeVisibilitySources
-} from '../../../../../shared/worktree/visibility-sources'
+} from '../../../../../shared/worktree/visibility/visibility-sources'
 import {
   buildDefaultWorktreeSourcePreferenceUpdate,
   removeDefaultCustomWorktreeSourcePreference
-} from '../../../../../shared/worktree/visibility-source-preferences'
+} from '../../../../../shared/worktree/visibility/visibility-source-preferences'
 import type { WorktreeVisibilitySourceAddResult } from '../../sidebar/workspace-visibility/sources/WorktreeVisibilitySourceAddForm'
 import WorktreeVisibilitySourceList, {
   type WorktreeVisibilitySourceRow
 } from '../../sidebar/workspace-visibility/sources/WorktreeVisibilitySourceList'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 type Props = {
-  settings: GlobalSettings
-  defaultsSupported: boolean
-  sourceDefaultsSupported: boolean
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  hostScope: SettingsHostScope
 }
 
 const DEFAULT_WORKTREE_VISIBILITY_DEFAULTS: WorktreeVisibilityDefaults = { external: 'hide' }
 
-export function GlobalWorktreeVisibilitySourcesSetting({
-  settings,
-  defaultsSupported,
-  sourceDefaultsSupported,
-  updateSettings
-}: Props): React.JSX.Element {
+export function GlobalWorktreeVisibilitySourcesSetting({ hostScope }: Props): React.JSX.Element {
   const t = useTranslate()
-  const defaults = settings.worktreeVisibilityDefaults ?? DEFAULT_WORKTREE_VISIBILITY_DEFAULTS
+  const visibility = useWorktreeVisibilityDefaults(hostScope)
+  const save = useAppStore((state) => state.saveWorktreeVisibilityDefaults)
+  const defaultsSupported = Boolean(visibility.defaults)
+  const defaults = visibility.defaults ?? DEFAULT_WORKTREE_VISIBILITY_DEFAULTS
+  const sourceDefaultsSupported = visibility.sourceDefaultsSupported
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const pendingRef = useRef(false)
@@ -59,7 +58,7 @@ export function GlobalWorktreeVisibilitySourcesSetting({
       setPending(true)
       setError(null)
       try {
-        await updateSettings({ worktreeVisibilityDefaults: next })
+        await save(hostScope.target, next)
         return true
       } catch {
         setError(
@@ -74,7 +73,7 @@ export function GlobalWorktreeVisibilitySourcesSetting({
         setPending(false)
       }
     },
-    [updateSettings]
+    [hostScope.target, save]
   )
 
   const handleToggle = useCallback(
@@ -146,6 +145,19 @@ export function GlobalWorktreeVisibilitySourcesSetting({
     [commit, customSources, defaults, sourceDefaultsSupported]
   )
 
+  if (!hostScope.available) {
+    return <SettingsHostScopeUnavailableNotice />
+  }
+  if (visibility.loading || visibility.unavailable) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {visibility.loading
+          ? t('auto.components.settings.Settings.c7ad095d96', 'Loading settings...')
+          : t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')}
+      </p>
+    )
+  }
+
   return (
     <div className="space-y-2">
       <WorktreeVisibilitySourceList
@@ -153,6 +165,7 @@ export function GlobalWorktreeVisibilitySourcesSetting({
         customSources={customSources}
         removableSourceIds={removableSourceIds}
         showCounts={false}
+        switches
         disabled={pending || !defaultsSupported}
         sourceDefaultsDisabled={!sourceDefaultsSupported}
         onAdd={handleAdd}

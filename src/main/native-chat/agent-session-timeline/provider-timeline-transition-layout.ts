@@ -9,9 +9,10 @@ import type {
 import type { ProviderTimelinePlan } from './provider-timeline-plan'
 import { turnOf } from './provider-timeline-rows'
 import type { ProviderTimelineState } from './provider-timeline-state'
+import type { ProviderTimelineStream } from './provider-timeline-text-stream'
 import type { ProviderTimelineTextStreams } from './provider-timeline-text-streams'
 
-/** Pace admission; actual settlement mutations resolve from the journal. */
+/** Pace admission; the writer chooses actual settlement mutations. */
 const SETTLEMENT_RESERVED_BYTES = 64 * 1024
 
 /** Flush preceding text; separate anonymous messages by producer and release streams at their own boundaries. */
@@ -25,13 +26,13 @@ export function planProviderTimelineBarrier(
   decision: ProviderTimelineDecision
 ): void {
   const { streams, state } = input
+  if (event.type === 'context.usage') {
+    return
+  }
   // Full snapshots supersede deltas for the same row; do not flush stale text.
   const replaced = decision.closes ? streams.get(decision.closes) : undefined
-  streams.planFlush(plan, replaced)
-  if (replaced) {
-    streams.planRelease(plan, (stream) => stream === replaced)
-  }
   if (event.type === 'session.ended') {
+    streams.planFlush(plan, replaced, () => true)
     streams.planRelease(plan, () => true)
     return
   }
@@ -39,6 +40,18 @@ export function planProviderTimelineBarrier(
     const ending =
       decision.ends?.turnItemId ?? (event.type === 'turn.open' ? state.open?.itemId : undefined)
     const current = event.type === 'turn.open' || decision.ends?.current === true
+    const release = (stream: ProviderTimelineStream) =>
+      (current && !stream.named && stream.producer?.agentId === undefined) ||
+      (ending !== undefined && turnOf(stream.scope) === ending)
+    const closing =
+      event.type === 'turn.settled'
+        ? (stream: ProviderTimelineStream) =>
+            release(stream) && turnOf(stream.scope) !== event.turn.itemId
+        : release
+    streams.planFlush(plan, replaced, closing)
+    if (replaced) {
+      streams.planRelease(plan, (stream) => stream === replaced)
+    }
     if (event.type === 'turn.settled') {
       streams.planStop(plan, event.turn.itemId)
     } else if (event.type === 'turn.open') {
@@ -46,17 +59,23 @@ export function planProviderTimelineBarrier(
     } else if (ending !== undefined) {
       streams.planBoundary(plan, ending)
     }
-    streams.planRelease(
-      plan,
-      (stream) =>
-        (current && !stream.named && stream.producer?.agentId === undefined) ||
-        (ending !== undefined && turnOf(stream.scope) === ending)
-    )
+    streams.planRelease(plan, release)
     return
   }
-  if (event.type !== 'input.accepted') {
-    const agentId = 'producer' in event ? event.producer?.agentId : undefined
-    streams.planRelease(plan, (stream) => !stream.named && stream.producer?.agentId === agentId)
+  const release =
+    event.type !== 'input.accepted'
+      ? (() => {
+          const agentId = 'producer' in event ? event.producer?.agentId : undefined
+          return (stream: ProviderTimelineStream) =>
+            !stream.named && stream.producer?.agentId === agentId
+        })()
+      : undefined
+  streams.planFlush(plan, replaced, release)
+  if (replaced) {
+    streams.planRelease(plan, (stream) => stream === replaced)
+  }
+  if (release) {
+    streams.planRelease(plan, release)
   }
 }
 
@@ -72,17 +91,18 @@ export function planProviderTimelineWrites(
       settlementId: providerTimelineSettlementId(context, serial(), settle.what),
       reservedBytes: SETTLEMENT_RESERVED_BYTES,
       recovered: settle.recovered,
-      resolve: settle.resolve
+      resolution: settle.resolution
     })
   }
   for (const write of decision.writes ?? []) {
     plan.item(
       {
         reservedBytes: write.reservedBytes,
-        resolve: write.resolve,
+        resolution: write.resolution,
         options: write.options
       },
-      write.lifecycle
+      write.lifecycle,
+      write.onResolved
     )
   }
 }

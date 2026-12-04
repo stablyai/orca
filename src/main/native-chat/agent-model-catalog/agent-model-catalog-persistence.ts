@@ -1,231 +1,178 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import type {
-  AgentSessionModelOption,
-  AgentSessionOptionChoice
-} from '../../../shared/agent-session/agent-session-wire'
+import { join } from 'node:path'
+import { KeyedJsonRowCache } from '../../sqlite/row-cache/keyed-json-row-cache'
+import { nextRetryDelayMs } from '../../sqlite/row-cache/row-cache-failure'
+import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
+import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
 import {
-  agentModelCatalogEntry,
-  serializedAgentModelCatalogListing,
-  type AgentModelCatalogEntry,
-  type AgentModelCatalogListing
-} from './agent-model-catalog-entry'
-import { isStructuredAgentId } from '../../../shared/agent-session/lifecycle/agent-session-provider-handle-encoding'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+  catalogRow,
+  catalogRowKey,
+  decodeCatalogRowJson,
+  encodeCatalogRow,
+  needsCatalogRowCompression,
+  parseCatalogEntry,
+  parseLegacyCatalogEntries
+} from './agent-model-catalog-row-codec'
 
 // Older catalogs lack serviceTiers and cannot safely construct Fast requests.
 const SCHEMA_VERSION = 3
 const SAVE_COALESCE_MS = 500
+const MAX_RETRY_DELAY_MS = 60_000
 
 export type AgentModelCatalogPersistence = {
   load: () => Promise<AgentModelCatalogEntry[]>
   /** Coalesce saves; failures leave the in-memory store authoritative. */
-  save: (snapshot: () => readonly AgentModelCatalogEntry[]) => void
+  save: (
+    snapshot: () => readonly AgentModelCatalogEntry[],
+    changedEntries?: readonly AgentModelCatalogEntry[]
+  ) => void
   /** Flush at quit because the delayed-save timer is unref'd. */
   flush: () => Promise<void>
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return isRecord(value) ? value : null
-}
-
-function text(value: unknown): string | null {
-  return typeof value === 'string' && value ? value : null
-}
-
-function parseChoice(value: unknown): AgentSessionOptionChoice | null {
-  const row = asRecord(value)
-  const choice = text(row?.value)
-  const label = text(row?.label)
-  if (!choice || !label) {
-    return null
-  }
-  const description = text(row?.description)
-  return { value: choice, label, ...(description ? { description } : {}) }
-}
-
-function parseModel(value: unknown): AgentSessionModelOption | null {
-  const row = asRecord(value)
-  const id = text(row?.id)
-  const label = text(row?.label)
-  if (!row || !id || !label || !Array.isArray(row.efforts)) {
-    return null
-  }
-  const efforts = row.efforts.map(parseChoice)
-  if (efforts.some((effort) => effort === null)) {
-    return null
-  }
-  const serviceTiers = Array.isArray(row.serviceTiers)
-    ? row.serviceTiers
-        .map(parseChoice)
-        .filter((tier): tier is AgentSessionOptionChoice => tier !== null)
-    : undefined
-  const description = text(row.description)
-  const defaultEffort = text(row.defaultEffort)
-  const resolvedModel = text(row.resolvedModel)
-  return {
-    id,
-    label,
-    ...(resolvedModel ? { resolvedModel } : {}),
-    ...(row.effortsKnown === false ? { effortsKnown: false as const } : {}),
-    ...(description ? { description } : {}),
-    isDefault: row.isDefault === true,
-    ...(defaultEffort ? { defaultEffort } : {}),
-    efforts: efforts.filter((effort): effort is AgentSessionOptionChoice => effort !== null),
-    ...(typeof row.supportsFastMode === 'boolean'
-      ? { supportsFastMode: row.supportsFastMode }
-      : {}),
-    ...(typeof row.supportsAutoMode === 'boolean'
-      ? { supportsAutoMode: row.supportsAutoMode }
-      : {}),
-    ...(serviceTiers ? { serviceTiers } : {}),
-    ...(Array.isArray(row.chatEfforts)
-      ? {
-          chatEfforts: row.chatEfforts
-            .map(parseChoice)
-            .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
-        }
-      : {})
-  }
-}
-
-function parseListing(value: unknown): AgentModelCatalogListing | null {
-  const row = asRecord(value)
-  if (
-    !row ||
-    (row.origin !== 'live-session' && row.origin !== 'probe') ||
-    typeof row.at !== 'number' ||
-    !Array.isArray(row.models) ||
-    row.models.length === 0
-  ) {
-    return null
-  }
-  const models = row.models.map(parseModel)
-  if (models.some((model) => model === null)) {
-    return null
-  }
-  const support = asRecord(row.fastModeSupport)
-  const supported = support?.supported
-  const supportReason = text(support?.reason)
-  return {
-    models: models.filter((model): model is AgentSessionModelOption => model !== null),
-    ...(typeof supported === 'boolean'
-      ? {
-          fastModeSupport: {
-            supported,
-            ...(supportReason ? { reason: supportReason } : {})
-          }
-        }
-      : {}),
-    origin: row.origin,
-    at: row.at,
-    ...(row.complete === true ? { complete: true } : {})
-  }
-}
-
-/** Reject incompatible rows rather than trusting persisted schema shapes. */
-function parseEntry(value: unknown): AgentModelCatalogEntry | null {
-  const row = asRecord(value)
-  if (!row || !isStructuredAgentId(row.agent) || typeof row.fingerprint !== 'string') {
-    return null
-  }
-  if (row.agent === 'claude' || row.agent === 'codex') {
-    const display = parseListing(row.discovered) ?? parseListing(row.live)
-    return agentModelCatalogEntry(row.agent, row.fingerprint, display, null, null)
-  }
-  const configured = asRecord(row.configured)
-  const configuredModelId = text(configured?.modelId)
-  const configuredEffort = text(configured?.effort)
-  const sameModelIds = Array.isArray(configured?.sameModelIds)
-    ? configured.sameModelIds.filter((id): id is string => typeof id === 'string')
-    : []
-  return agentModelCatalogEntry(
-    row.agent,
-    row.fingerprint,
-    parseListing(row.discovered),
-    parseListing(row.live),
-    configuredModelId && typeof configured?.at === 'number'
-      ? {
-          modelId: configuredModelId,
-          ...(sameModelIds.length > 0 ? { sameModelIds } : {}),
-          ...(configuredEffort ? { effort: configuredEffort } : {}),
-          at: configured.at
-        }
-      : null
-  )
-}
-
-// Persist source listings/default facts; derive the merged view on load.
-function persistedEntry(entry: AgentModelCatalogEntry): unknown {
-  return {
-    agent: entry.agent,
-    fingerprint: entry.fingerprint,
-    discovered: serializedAgentModelCatalogListing(entry.discovered),
-    live: serializedAgentModelCatalogListing(entry.live),
-    ...(entry.configured ? { configured: entry.configured } : {})
-  }
-}
-
+/** One row per catalog entry, so a save writes only the entries whose listing changed. */
 export function createAgentModelCatalogFilePersistence(
   directory: string
 ): AgentModelCatalogPersistence {
-  const filePath = join(directory, 'agent-model-catalog.json')
+  // Stored state or an older build's file could not be read: this session saves nothing,
+  // leaving both for the next start. Rediscovery refills memory meanwhile.
+  let cold = false
+  const cache = new KeyedJsonRowCache(join(directory, 'agent-model-catalog.db'), {
+    schemaVersion: SCHEMA_VERSION,
+    // Earlier builds rewrote this whole file (megabytes) per change; it is imported once, then removed.
+    legacyPath: join(directory, 'agent-model-catalog.json')
+  })
   let pending: (() => readonly AgentModelCatalogEntry[]) | null = null
+  let pendingDirtyKeys: Set<string> | 'full' | null = null
+  let needsFullRewrite = false
   let timer: ReturnType<typeof setTimeout> | null = null
-  let writing = Promise.resolve()
+  let flushInFlight: Promise<void> | null = null
+  let retryDelayMs = SAVE_COALESCE_MS
 
-  const flush = (): Promise<void> => {
+  const schedule = (delayMs: number): void => {
+    timer ??= setTimeout(() => void flush(), delayMs)
+    timer.unref?.()
+  }
+
+  const runFlush = async (): Promise<void> => {
+    while (pending && !cold) {
+      const snapshot = pending
+      const dirty = pendingDirtyKeys
+      pending = null
+      pendingDirtyKeys = null
+      try {
+        const entries = snapshot()
+        if (dirty && dirty !== 'full' && dirty.size > 0) {
+          const changes = new Map<string, string | null>()
+          for (const key of dirty) {
+            changes.set(key, null)
+          }
+          for (const entry of entries) {
+            const key = catalogRowKey(entry)
+            if (dirty.has(key)) {
+              changes.set(key, (await encodeCatalogRow(entry)).json)
+            }
+          }
+          cache.patch(changes, () => entries.map(catalogRow), { reinsertKeys: dirty })
+        } else {
+          cache.write(await Promise.all(entries.map(encodeCatalogRow)))
+        }
+        retryDelayMs = SAVE_COALESCE_MS
+      } catch {
+        // Optional bookkeeping (a lock elsewhere, a full disk): memory stays authoritative and
+        // the latest snapshot is retried later unless a newer save replaces it.
+        pending ??= snapshot
+        if (dirty === 'full' || pendingDirtyKeys === 'full') {
+          pendingDirtyKeys = 'full'
+        } else if (dirty) {
+          pendingDirtyKeys ??= new Set()
+          for (const key of dirty) {
+            pendingDirtyKeys.add(key)
+          }
+        }
+        retryDelayMs = nextRetryDelayMs(retryDelayMs, {
+          minMs: SAVE_COALESCE_MS,
+          maxMs: MAX_RETRY_DELAY_MS
+        })
+        schedule(retryDelayMs)
+        return
+      }
+    }
+  }
+
+  const flush = async (): Promise<void> => {
     if (timer !== null) {
       clearTimeout(timer)
       timer = null
     }
-    const snapshot = pending
-    pending = null
-    if (!snapshot) {
-      return writing
-    }
-    const entries = snapshot()
-    writing = writing.then(async () => {
-      try {
-        await mkdir(dirname(filePath), { recursive: true })
-        const tmpPath = `${filePath}.tmp`
-        await writeFile(
-          tmpPath,
-          JSON.stringify({
-            version: SCHEMA_VERSION,
-            entries: entries.map(persistedEntry)
-          }),
-          'utf8'
-        )
-        await rename(tmpPath, filePath)
-      } catch {
-        // Persistence is optional bookkeeping; preserve the current in-memory catalog.
+    while (flushInFlight || (pending && !cold)) {
+      if (!flushInFlight) {
+        flushInFlight = runFlush().finally(() => {
+          flushInFlight = null
+        })
       }
-    })
-    return writing
+      await flushInFlight
+      if (timer !== null) {
+        return
+      }
+    }
   }
 
   return {
     async load() {
-      try {
-        const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
-        const root = asRecord(parsed)
-        if (!root || root.version !== SCHEMA_VERSION || !Array.isArray(root.entries)) {
+      const pool = new AgentModelCatalogInternPool()
+      const rawRows: string[] = []
+      const loaded = cache.loadStreamed(
+        (raw) => parseLegacyCatalogEntries(raw, SCHEMA_VERSION),
+        ({ json }) => {
+          rawRows.push(json)
+        }
+      )
+      if (loaded.kind === 'unavailable') {
+        cold = true
+        return loaded.legacy ?? []
+      }
+      if (loaded.kind === 'rows') {
+        if (loaded.rebuilt) {
           return []
         }
-        return root.entries
-          .map(parseEntry)
-          .filter((entry): entry is AgentModelCatalogEntry => entry !== null)
+        const entries: AgentModelCatalogEntry[] = []
+        for (const raw of rawRows) {
+          if (needsCatalogRowCompression(raw)) {
+            needsFullRewrite = true
+          }
+          try {
+            const entry = parseCatalogEntry(JSON.parse(await decodeCatalogRowJson(raw)), pool)
+            if (entry) {
+              entries.push(entry)
+            }
+          } catch {
+            // Ignore malformed persisted rows just like parseKeyedJsonRows.
+          }
+        }
+        return entries
+      }
+      try {
+        // An older build's file is newer than the rows: save it now, which removes the file.
+        cache.write(await Promise.all(loaded.value.map(encodeCatalogRow)), {
+          importReceipt: loaded.receipt
+        })
       } catch {
-        return []
+        cold = true
       }
+      return loaded.value
     },
-    save(snapshot) {
+    save(snapshot, changedEntries) {
       pending = snapshot
-      if (timer === null) {
-        timer = setTimeout(flush, SAVE_COALESCE_MS)
-        timer.unref?.()
+      if (!changedEntries || needsFullRewrite) {
+        needsFullRewrite = false
+        pendingDirtyKeys = 'full'
+      } else if (pendingDirtyKeys !== 'full') {
+        pendingDirtyKeys ??= new Set()
+        for (const entry of changedEntries) {
+          pendingDirtyKeys.add(catalogRowKey(entry))
+        }
       }
+      schedule(SAVE_COALESCE_MS)
     },
     flush
   }

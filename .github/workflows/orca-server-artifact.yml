@@ -1,0 +1,161 @@
+name: Server-only Linux artifact
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'config/scripts/orcad-distribution/server-artifact/**'
+      - '.github/workflows/orca-server-artifact.yml'
+      # The launcher relies on how the CLI picks and starts its serve runtime.
+      - 'src/cli/runtime/launch.ts'
+      - 'src/cli/runtime/orca-app-executable.ts'
+      - 'src/cli/runtime/serve/startup/serve-orcad-launch.ts'
+      - 'src/shared/remote-runtime/serve-supervisor/orcad-local-serve-selection.ts'
+      - 'src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+  # Catch serve regressions on main between releases.
+  schedule:
+    - cron: '45 11 * * *'
+  workflow_dispatch:
+    inputs:
+      standalone_bun:
+        description: Build standalone Bun zero-Node server tarball instead of pinned Node
+        type: boolean
+        default: false
+  # Releases pass the qualified template this run already built, so the tarball ships its exact bytes.
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to check out, e.g. the release tag
+        type: string
+        required: true
+      template_artifact:
+        description: Name of this run's qualified orcad-template artifact; blank builds the host slot
+        type: string
+        default: ''
+      standalone_bun:
+        description: Build standalone Bun zero-Node server tarball when building a host slot
+        type: boolean
+        default: false
+    outputs:
+      packed:
+        description: "'true' when both tarballs were packed and passed the smoke"
+        value: ${{ jobs.package.outputs.packed }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orca-server-artifact-${{ inputs.ref && format('run-{0}', github.run_id) || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !inputs.ref }}
+
+jobs:
+  package:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      TARGET: linux-${{ matrix.arch }}-glibc
+    outputs:
+      packed: ${{ steps.smoke.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      # A release cut from a ref older than this workflow has nothing to pack; skip instead of failing.
+      - name: Check the ref can pack the tarball
+        id: supported
+        run: |
+          if [ -f config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs ]; then
+            echo 'supported=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::This ref predates the server-only tarball; skipping it.'
+          fi
+      - uses: ./.github/actions/install-node-dependencies
+        if: steps.supported.outputs.supported == 'true'
+        with:
+          cache-pnpm-store: ${{ !inputs.ref }}
+      - name: Use the qualified release template
+        if: steps.supported.outputs.supported == 'true' && inputs.template_artifact != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.template_artifact }}
+          path: out/orcad-template
+      # Without a release template, build this runner's slot the way the desktop template does.
+      - uses: ./.github/actions/build-mobile-web-bundle
+        if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == '' && inputs.standalone_bun
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Build Rust and POSIX helpers for standalone Bun slot
+        if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == '' && inputs.standalone_bun
+        run: |
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - name: Build this runner's template slot
+        if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
+        env:
+          ORCA_ORCAD_STANDALONE_BUN: ${{ inputs.standalone_bun && '1' || '0' }}
+        run: pnpm build:orcad-template --targets "$TARGET"
+      - name: Pack the tarball
+        if: steps.supported.outputs.supported == 'true'
+        run: |
+          pnpm build:packages
+          EXPECTED_RUNTIME="${{ inputs.standalone_bun && 'standalone-bun' || 'node' }}"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime "$EXPECTED_RUNTIME" --out-dir out/orca-server
+          {
+            echo "### orca-server-linux-${{ matrix.arch }}"
+            echo '```'
+            ls -l out/orca-server
+            cat out/orca-server/*.sha256
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Start and pair on the runner
+        if: steps.supported.outputs.supported == 'true'
+        run: node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "out/orca-server/orca-server-linux-${{ matrix.arch }}.tar.gz"
+      # Bare images with no Node, display, GTK or X11: the tarball's own runtime runs the smoke.
+      - name: Start and pair on minimal images
+        id: smoke
+        if: steps.supported.outputs.supported == 'true'
+        run: |
+          for image in ubuntu:24.04 debian:12-slim; do
+            echo "::group::$image"
+            docker run --rm --init \
+              -v "$PWD/out/orca-server:/artifacts:ro" \
+              -v "$PWD/config/scripts/orcad-distribution/server-artifact:/smoke:ro" \
+              "$image" sh -ec '
+                mkdir -p /tmp/runtime
+                tar -xzf /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz -C /tmp/runtime --strip-components=1
+                if [ -x /tmp/runtime/orcad/orcad ] && [ ! -d /tmp/runtime/runtimes ]; then
+                  BUN_BE_BUN=1 /tmp/runtime/orcad/orcad /smoke/smoke-orcad-server-artifact.mjs --archive /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz
+                else
+                  /tmp/runtime/runtimes/node-*/bin/node /smoke/smoke-orcad-server-artifact.mjs --archive /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz
+                fi
+              '
+            echo '::endgroup::'
+          done
+      - uses: actions/upload-artifact@v7
+        if: steps.supported.outputs.supported == 'true'
+        with:
+          name: orca-server-linux-${{ matrix.arch }}
+          path: |
+            out/orca-server/orca-server-linux-${{ matrix.arch }}.tar.gz
+            out/orca-server/orca-server-linux-${{ matrix.arch }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 7

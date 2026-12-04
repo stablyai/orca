@@ -8,7 +8,7 @@ import {
   sendParams,
   SESSION
 } from '../protocol/structured-agent-session-rpc-client.test-fixture'
-import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/agent-session-mutation-envelope'
+import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 
 /** Stops or retires work the caller already owns; none of these builds a host. */
 export const CLEANUP_METHODS = [
@@ -92,6 +92,10 @@ export const WORK_METHODS = [
     params: { envelope: envelope(), key: 'model', value: 'gpt-live' }
   },
   {
+    method: 'agentSession.switchProvider',
+    params: { envelope: envelope(), agent: 'codex' }
+  },
+  {
     method: 'agentSession.threadGoal',
     params: { envelope: envelope(), change: { kind: 'clear' } }
   },
@@ -99,8 +103,17 @@ export const WORK_METHODS = [
   { method: 'agentSession.options', params: { sessionId: SESSION } },
   { method: 'agentSession.modelCatalog', params: { agent: 'codex', sessionId: SESSION } },
   { method: 'agentSession.history', params: { sessionId: SESSION, direction: 'tail' } },
+  { method: 'agentSession.find', params: { sessionId: SESSION, query: 'needle' } },
   { method: 'agentSession.conversationOutline', params: { sessionId: SESSION } },
   { method: 'agentSession.item', params: { sessionId: SESSION, itemId: 'item-1' } },
+  {
+    method: 'agentSession.backgroundCommand',
+    params: {
+      sessionId: SESSION,
+      childWorkId: 'child-1',
+      invocation: { invocationId: 'run-1', generation: 1 }
+    }
+  },
   { method: 'agentSession.subscribe', params: { sessionId: SESSION } },
   { method: 'agentSession.hold', params: { sessionId: SESSION, holderId: 'surface-1' } },
   { method: 'agentSession.reveal', params: { sessionId: SESSION } },

@@ -1,4 +1,5 @@
 import {
+  isHiddenPtyTailReplayEnabled,
   recordHiddenRendererPtyDataDrop,
   shouldDropHiddenRendererPtyData
 } from './pty-hidden-delivery-gate'
@@ -9,14 +10,20 @@ import {
 } from './visibility-state'
 import { PTY_BATCH_INTERVAL_MS } from './constants'
 import { appendPendingPtyData, makeDroppedOutputPayload, toDroppedOutputSentinel } from './pending'
-import { sendModelRestoreNeededMarker, sendPtyDataToRenderer } from './payload'
+import {
+  sendModelRestoreNeededMarker,
+  sendPtyDataToRenderer,
+  sendPtyHiddenOutputActivity
+} from './payload'
 import { shouldSendInteractiveOutputNow } from './interactive'
 import { requestDeliveryResyncForGatedPty } from './accounting'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import { clearFlushTimerIfIdle } from './flush'
+import { invalidateHiddenRendererPtyTail } from './hidden-transition'
 import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function rendererPtyIsKnownHidden(id: string): boolean {
   return rendererVisibilityKnownPtys.has(id) && !visibleRendererPtys.has(id)
@@ -71,7 +78,13 @@ export function acceptPtyDataForRenderer(
   // Advance before any early return: bytes accepted without a renderer still move the stream's parser.
   // Zero-sequence payloads are query copies salvaged from a provider gap, not stream bytes.
   const isQueryCopy = payload.sequenceChars === 0
-  const startEscapeBoundary = isQueryCopy ? '' : advancePtyEscapeBoundary(payload.id, payload.data)
+  const startEscapeBoundary = isQueryCopy
+    ? ''
+    : advancePtyEscapeBoundary(
+        payload.id,
+        payload.data,
+        session.runtime?.consumeLastPtyEscapeBoundary?.(payload.id, payload.data)
+      )
   if (!session.mainWindow || session.mainWindow.isDestroyed()) {
     if (session.flushTimer) {
       clearTimeout(session.flushTimer)
@@ -86,14 +99,27 @@ export function acceptPtyDataForRenderer(
     session.clearDispatcherReadyWatchdog()
     return
   }
-  if (session.rendererExitingPtyIds.has(payload.id)) {
+  if (session.rendererExitingPtyIds.has(payload.id) || !windowHearsPty(payload.id)) {
     return
   }
-  if (shouldDropHiddenRendererPtyData(payload.id, session.getSettings?.())) {
+  const settings = session.getSettings?.()
+  if (shouldDropHiddenRendererPtyData(payload.id, settings)) {
+    // Bytes still queued are dropped with this chunk, so a tail starting here would skip them.
+    const tailChunk =
+      isHiddenPtyTailReplayEnabled(settings) &&
+      preservesSeq &&
+      startSeq !== undefined &&
+      !isQueryCopy &&
+      !session.pendingData.get(payload.id)
+        ? { data: payload.data, startSeq, startsAtGround: startEscapeBoundary === '' }
+        : undefined
     discardPendingPtyDataAcrossGap(session, payload.id)
     const droppedChars = payload.data.length
-    const drop = recordHiddenRendererPtyDataDrop(payload.id, droppedChars)
+    const drop = recordHiddenRendererPtyDataDrop(payload.id, droppedChars, undefined, tailChunk)
     warnIfDroppingHiddenBytesForVisiblePty(session, payload.id, droppedChars)
+    if (drop.shouldEmitActivityNotice) {
+      sendPtyHiddenOutputActivity(session, payload.id)
+    }
     if (drop.shouldEmitRestoreMarker) {
       sendModelRestoreNeededMarker(
         session,
@@ -108,6 +134,8 @@ export function acceptPtyDataForRenderer(
   if (payload.data.length === 0 && !payload.transformed) {
     return
   }
+  // Delivering past a retained tail leaves its bytes as a gap in the renderer's stream.
+  invalidateHiddenRendererPtyTail(session, payload.id, startSeq ?? outputSeq)
   const containsBackgroundOutput = rendererPtyIsKnownHidden(payload.id)
   const overflowMarkedBeforeAppend = session.pendingOverflowMarkedPtys.has(payload.id)
   const queued = session.pendingData.get(payload.id)

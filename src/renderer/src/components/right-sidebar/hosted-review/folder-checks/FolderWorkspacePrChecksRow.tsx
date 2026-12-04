@@ -1,10 +1,13 @@
 import { ChevronRight, ExternalLink, GitMerge } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
-import { observeOffscreenAnimation } from '@/lib/offscreen-animation-pause'
+import { cn } from '@/lib/class-names'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
-import type { PRCheckDetail, PRCheckRunDetails } from '../../../../../../shared/github/check-types'
+import type {
+  PRCheckDetail,
+  PRCheckRunDetails
+} from '../../../../../../shared/github/checks/check-types'
 import {
   CHECK_COLOR,
   CHECK_ICON,
@@ -71,28 +74,17 @@ export function FolderWorkspacePrChecksRow({
         aria-expanded={expanded}
         aria-label={toggleDetailsLabel}
       >
-        <ChevronRight
-          className={cn(
-            'mt-0.5 size-3 shrink-0 text-muted-foreground transition-transform',
-            expanded && 'rotate-90'
-          )}
-        />
         <ReviewIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <PrChecksRowHeader row={row} />
           <div className="mt-1 truncate text-[12px] text-foreground/90">{row.title}</div>
-          <div
-            ref={animateStatusIcon ? observeOffscreenAnimation : undefined}
-            className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground"
-          >
-            {showStatusIcon ? (
-              <StatusIcon
-                className={cn(
-                  'size-3 shrink-0',
-                  CHECK_COLOR[row.checkTone],
-                  animateStatusIcon && 'animate-spin motion-reduce:animate-none'
-                )}
-              />
+          <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+            {showStatusIcon && animateStatusIcon ? (
+              <SpinnerFrame>
+                <StatusIcon className={cn('block size-3', CHECK_COLOR[row.checkTone])} />
+              </SpinnerFrame>
+            ) : showStatusIcon ? (
+              <StatusIcon className={cn('size-3 shrink-0', CHECK_COLOR[row.checkTone])} />
             ) : null}
             <span className="truncate">{row.summary}</span>
             {row.repo ? <span className="shrink-0">· {row.repo.displayName}</span> : null}
@@ -123,6 +115,12 @@ export function FolderWorkspacePrChecksRow({
             <TooltipContent side="left">{openExternalLabel}</TooltipContent>
           </Tooltip>
         ) : null}
+        <ChevronRight
+          className={cn(
+            'mt-1 size-3 shrink-0 text-muted-foreground transition-transform',
+            expanded && 'rotate-90'
+          )}
+        />
       </div>
       {expanded ? (
         <div className="border-t border-border">
