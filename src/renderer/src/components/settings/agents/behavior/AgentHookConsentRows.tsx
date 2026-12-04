@@ -105,7 +105,7 @@ function AgentHookRowList({
   description?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { agents, onDisk, isWslRemovalUnavailable, consent, statuses, refresh } = source
+  const { agents, onDisk, consent, statuses, refresh } = source
   const [busy, setBusy] = useState<{ agent: AgentHookTarget; decision: AgentHookDecision } | null>(
     null
   )
@@ -141,17 +141,10 @@ function AgentHookRowList({
         const inWsl = onDisk !== null && !onDisk.includes(agent)
         // Codex writes its hooks on its own next start rather than at Install.
         const pending = approved && agent === 'codex' && !inWsl
-        // Approval counts as on even before the agent has installed its hooks.
+        // Approved counts as on: Remove declines it, which also stops the WSL relay adding hooks there.
         const installed = present || approved
         // An unreadable config is unknown, not absent: offer a re-read instead of Install.
         const unreadable = !present && status?.state === 'error'
-        const wslRemovalUnavailable = !unreadable && isWslRemovalUnavailable?.(agent) === true
-        const wslRemovalMessage = wslRemovalUnavailable
-          ? t(
-              'agentHookConsent.settings.removeWslUnavailable',
-              'Remove isn’t available for WSL yet'
-            )
-          : null
         const progress =
           busy?.agent === agent
             ? busy.decision === 'granted'
@@ -164,36 +157,30 @@ function AgentHookRowList({
             <span className="w-32 shrink-0 truncate">{hookAgentDisplayName(agent)}</span>
             <span
               className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-              title={
-                wslRemovalMessage ??
-                ((unreadable ? status?.detail : inWsl ? '' : status?.configPath) || undefined)
-              }
+              title={(unreadable ? status?.detail : inWsl ? '' : status?.configPath) || undefined}
             >
               {progress
                 ? progress
-                : (wslRemovalMessage ??
-                  (!status
-                    ? t('agentHookConsent.settings.checking', 'Checking…')
-                    : unreadable
-                      ? t('agentHookConsent.settings.unreadable', 'Couldn’t read its settings')
-                      : present
-                        ? t('agentHookConsent.settings.installed', 'Installed')
-                        : approved && inWsl
-                          ? t('agentHookConsent.settings.inWsl', 'Approved, added inside WSL')
-                          : pending
-                            ? t('agentHookConsent.settings.pending', 'Added when it next starts')
-                            : approved
-                              ? t('agentHookConsent.settings.approved', 'Approved, not added yet')
-                              : t('agentHookConsent.settings.notInstalled', 'Not installed')))}
+                : !status
+                  ? t('agentHookConsent.settings.checking', 'Checking…')
+                  : unreadable
+                    ? t('agentHookConsent.settings.unreadable', 'Couldn’t read its settings')
+                    : present
+                      ? t('agentHookConsent.settings.installed', 'Installed')
+                      : approved && inWsl
+                        ? t('agentHookConsent.settings.inWsl', 'Approved, added inside WSL')
+                        : pending
+                          ? t('agentHookConsent.settings.pending', 'Added when it next starts')
+                          : approved
+                            ? t('agentHookConsent.settings.approved', 'Approved, not added yet')
+                            : t('agentHookConsent.settings.notInstalled', 'Not installed')}
             </span>
             <Button
               type="button"
               variant="outline"
               size="xs"
               className="w-16"
-              disabled={
-                hostUnavailable || busy !== null || !status || (installed && wslRemovalUnavailable)
-              }
+              disabled={hostUnavailable || busy !== null || !status}
               onClick={
                 unreadable ? refresh : () => void change(agent, installed ? 'declined' : 'granted')
               }

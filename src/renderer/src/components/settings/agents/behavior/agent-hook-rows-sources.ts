@@ -2,8 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { useAppStore } from '@/store/index'
 import {
   readHostDetectedAgents,
-  readThisComputerDetectedAgents,
-  isWslHookRemovalUnavailable
+  readThisComputerDetectedAgents
 } from '@/components/agent-hook-consent/agent-hook-consent-inventory'
 import {
   isAgentHookDecisionInFlight,
@@ -29,8 +28,6 @@ export type AgentHookRowsSource = {
   agents: readonly AgentHookTarget[] | null
   /** Agents whose config the statuses can see; an approved agent outside it gets hooks on its next start. */
   onDisk: readonly TuiAgent[] | null
-  /** Local agents whose WSL settings the desktop cannot remove. */
-  isWslRemovalUnavailable?: (agent: TuiAgent) => boolean
   consent: AgentHookConsent | undefined
   /** Null until the first read lands; an unknown status never offers an action. */
   statuses: AgentHookInstallStatus[] | null
@@ -56,13 +53,6 @@ async function decideOnThisComputer(
   agent: AgentHookTarget,
   decision: AgentHookDecision
 ): Promise<string | null> {
-  const state = useAppStore.getState()
-  if (
-    decision === 'declined' &&
-    isWslHookRemovalUnavailable(state, agent, state.settings?.localWindowsRuntimeDefault)
-  ) {
-    return null
-  }
   try {
     return installFailure(
       await trackAgentHookDecision([agent], () =>
@@ -118,7 +108,6 @@ export function useLocalAgentHookRows(): AgentHookRowsSource {
   const detectedByContext = useAppStore((state) => state.localDetectedAgentIdsByContext)
   const inventory = { localDetectedAgentIdsByContext: detectedByContext }
   const detected = readThisComputerDetectedAgents(inventory)
-  const runtime = useAppStore((state) => state.settings?.localWindowsRuntimeDefault)
   const consent = useAppStore((state) => state.settings?.agentHookConsent)
   // By value: settings writes republish a fresh copy of unchanged answers.
   const consentKey = JSON.stringify(consent ?? {})
@@ -152,7 +141,6 @@ export function useLocalAgentHookRows(): AgentHookRowsSource {
   return {
     agents,
     onDisk: readHostDetectedAgents(inventory),
-    isWslRemovalUnavailable: (agent) => isWslHookRemovalUnavailable(inventory, agent, runtime),
     consent,
     statuses,
     refresh,
