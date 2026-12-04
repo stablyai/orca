@@ -60,6 +60,8 @@ type AgentLaunchPickerDropdownProps = {
   onPaneChange: (agent: Agent) => void
   onPick: AgentLaunchPickerDropdownPick
   onClose: () => void
+  /** Where the form's agent opens when the form decides it; Enter on a model opens it there. */
+  shownSurface?: AgentPickerSurface
   /** Rows under the card that are not agents; `leading` ones go over the agent rail instead. */
   choices?: readonly AgentPickerChoice[]
   /** A tile atop the agent rail, also listed by search; current when the form holds no agent. */
@@ -200,6 +202,7 @@ function AgentLaunchPickerPane({
   blankTerminal,
   onPick,
   onClose,
+  shownSurface,
   onShowAgent,
   frame
 }: AgentLaunchPickerDropdownProps & {
@@ -243,7 +246,7 @@ function AgentLaunchPickerPane({
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
   const pickModel = (draft: AgentPickerDraft, close: boolean) => {
     setup.change(draft)
-    commit(close, close ? entry.defaultSurface : undefined)
+    commit(close, close ? (current && shownSurface) || entry.defaultSurface : undefined)
   }
   const pickSearchResult = (result: AgentPickerSetup, close: boolean) => {
     const edit = { kind: 'choice' as const, patch: result.choices }

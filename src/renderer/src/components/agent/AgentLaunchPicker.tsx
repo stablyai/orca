@@ -375,6 +375,7 @@ export const AgentLaunchPicker = memo(
                 onPaneChange={selectAgent}
                 onPick={pick}
                 onClose={close}
+                shownSurface={shownSurface}
                 choices={choices?.map(closing)}
                 blankTerminal={blankTerminal ? closing(blankTerminal) : undefined}
               />

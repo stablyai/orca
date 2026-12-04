@@ -90,10 +90,17 @@ export function quickWorkspaceCopyPickerInputs(
 }
 
 /** The surface a composer pick sets. The draft's own surface is seeded from the base agent, so
- *  with a copy of the picked agent chosen only a surface the user named overrides the copy's. */
+ *  with a copy of the picked agent chosen only a surface the user named overrides the copy's; a
+ *  pick that names none, such as a model edit, keeps the one already named (`copyOf.surface`). */
 export function quickWorkspacePickSurface(
   picked: { agent: TuiAgent; draft?: AgentPickerDraft; surface?: AgentPickerSurface },
-  copyOf: { agent: TuiAgent | null; copyId: string | null | undefined }
+  copyOf: {
+    agent: TuiAgent | null
+    copyId: string | null | undefined
+    surface?: AgentPickerSurface
+  }
 ): AgentPickerSurface | undefined {
-  return copyOf.copyId && picked.agent === copyOf.agent ? picked.surface : picked.draft?.surface
+  return copyOf.copyId && picked.agent === copyOf.agent
+    ? (picked.surface ?? copyOf.surface)
+    : picked.draft?.surface
 }

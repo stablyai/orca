@@ -33,19 +33,60 @@ async function openComposerWithCopy(
 test('a CLI copy of a Chat agent shows CLI once picked, and Chat again for the agent', async ({
   orcaPage: page
 }) => {
-  test.setTimeout(120_000)
   const { runsAs, trigger } = await openComposerWithCopy(page, 'chat')
   await expect(trigger).toHaveAccessibleName(/\(Chat\)/, { timeout: 20_000 })
 
   await runsAs.getByRole('radio', { name: 'Claude Copy' }).click({ force: true })
   await expect(trigger).toHaveAccessibleName(/\(CLI\)/)
 
+  // A model click, then Enter on a searched model, keep the copy's CLI; the picker's draft was
+  // seeded with the base agent's Chat.
+  await trigger.click({ force: true })
+  await page.getByText('Haiku', { exact: true }).click({ force: true })
+  // The open menu hides the dialog; close it to read the field.
+  await page.keyboard.press('Escape')
+  await expect(trigger).toHaveAccessibleName(/\(CLI\)/)
+  await trigger.click({ force: true })
+  await page.keyboard.type('Sonnet')
+  await page.keyboard.press('Enter')
+  await expect(trigger).toHaveAccessibleName(/\(CLI\)/)
+
+  // Chat named in the picker wins, and a later model change keeps it.
+  await trigger.click({ force: true })
+  await page.getByRole('button', { name: /Launch chat|Open as chat/ }).click({ force: true })
+  await expect(trigger).toHaveAccessibleName(/\(Chat\)/)
+  await trigger.click({ force: true })
+  await page.getByText('Haiku', { exact: true }).click({ force: true })
+  await page.keyboard.press('Escape')
+  await expect(trigger).toHaveAccessibleName(/\(Chat\)/)
+
   await runsAs.getByRole('radio', { name: 'Claude', exact: true }).click({ force: true })
   await expect(trigger).toHaveAccessibleName(/\(Chat\)/)
 })
 
+test('a picked copy deleted later keeps Create off until the agent is picked', async ({
+  orcaPage: page
+}) => {
+  const { runsAs, trigger } = await openComposerWithCopy(page, 'chat')
+  await expect(trigger).toBeVisible({ timeout: 20_000 })
+  await runsAs.getByRole('radio', { name: 'Claude Copy' }).click({ force: true })
+  const create = page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Create (worktree|workspace)$/ })
+  await expect(create).toBeEnabled({ timeout: 20_000 })
+
+  // The only copy goes away while it is picked.
+  await page.evaluate(async () => {
+    await window.__store?.getState().updateSettings({ agentCopies: [] })
+  })
+  await expect(create).toBeDisabled()
+  await expect(runsAs).toBeVisible()
+
+  await runsAs.getByRole('radio', { name: 'Claude', exact: true }).click({ force: true })
+  await expect(create).toBeEnabled()
+})
+
 test('a Chat copy of a CLI agent shows Chat once picked', async ({ orcaPage: page }) => {
-  test.setTimeout(120_000)
   const { runsAs, trigger } = await openComposerWithCopy(page, 'terminal')
   await expect(trigger).toHaveAccessibleName(/\(CLI\)/, { timeout: 20_000 })
 

@@ -100,7 +100,7 @@ export function NewWorkspaceComposerAgentSection({
               agent,
               quickWorkspacePickSurface(
                 { agent, draft, surface },
-                { agent: quickAgent, copyId: agentCopy }
+                { agent: quickAgent, copyId: agentCopy, surface: agentSurfaceRows?.surface }
               ),
               draft,
               entry
