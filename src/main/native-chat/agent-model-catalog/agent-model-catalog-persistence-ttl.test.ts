@@ -370,7 +370,7 @@ it('legacy persisted row without inputStamp refreshes once, persists inputStamp,
   })
   await firstRestart.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
   expect(firstRestart.store.get(fingerprint)?.inputStamp).toBeUndefined()
-  expect(firstRestart.store.shouldRefresh(fingerprint)).toBe(false)
+  expect(firstRestart.store.shouldRefresh(fingerprint)).toBe(true)
 
   await firstRestart.service.prewarm()
   expect(firstRestart.runs).toHaveLength(1)
