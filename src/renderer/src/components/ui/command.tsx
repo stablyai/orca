@@ -37,11 +37,10 @@ const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded
       default: '',
       // Why: matches DropdownMenuItem type so a searchable picker reads like its sibling menus.
       menu: '[&_[cmdk-item]]:py-[4px] [&_[cmdk-item]]:text-[12px]',
-      // Why: the agent picker's flat pane: a 36px search row over full-width 36px model rows.
+      // Why: the agent picker's compact list: inset pill search over rounded 32px model rows.
       model: [
-        '[&_[data-cmdk-input-wrapper]]:h-9 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:px-2.5 [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]_svg]:size-3.5',
-        '[&_[cmdk-input]]:h-9 [&_[cmdk-input]]:py-0 [&_[cmdk-input]]:text-[13px] [&_[cmdk-group]]:p-0',
-        '[&_[cmdk-item]]:h-9 [&_[cmdk-item]]:rounded-none [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px]'
+        '[&_[cmdk-group]]:p-1',
+        '[&_[cmdk-item]]:h-8 [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px]'
       ],
       // Why: a flat launcher card (split-pane landing): field on a divider over a fixed-height list of 36px rows.
       card: [
@@ -192,6 +191,7 @@ function CommandInput({
       className={cn(
         'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
         variant === 'menu' && 'h-8 py-0 text-[13px]',
+        variant === 'pill' && 'h-7 py-0 text-[12.5px]',
         className
       )}
       {...props}
@@ -216,6 +216,7 @@ function CommandInput({
         className={cn(
           'mr-2 h-4 w-4 shrink-0 opacity-50',
           variant === 'menu' && 'hidden',
+          variant === 'pill' && 'mr-1.5 size-3.5 text-muted-foreground opacity-70',
           variant === 'palette' && 'mr-3 text-muted-foreground/60 opacity-100',
           iconClassName
         )}
