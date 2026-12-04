@@ -873,7 +873,8 @@
         "antigravityEnterprise": "Sends each chat’s first message to Antigravity to name it, which uses your Gemini Enterprise quota.",
         "antigravityApiKey": "Sends each chat’s first message to Antigravity to name it, billed to your Gemini API key.",
         "antigravityAgentPlatform": "Sends each chat’s first message to Antigravity to name it, billed to your Google Cloud project.",
-        "antigravityGoogle": "Sends each chat’s first message to Antigravity to name it, which uses your Antigravity quota on your Google account."
+        "antigravityGoogle": "Sends each chat’s first message to Antigravity to name it, which uses your Antigravity quota on your Google account.",
+        "followsThisComputer": "{{host}} follows this computer’s setting. Choose this computer in the Host menu at the top of Settings to change it."
       },
       "providers": {
         "title": "Providers",
