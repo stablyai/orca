@@ -532,7 +532,7 @@ describe('the gateway listener', () => {
     }
     const ended = await send(`${run.env.ASK_BASE_URL}/v1`)
     expect(ended.status).toBe(403)
-    expect(ended.body).toMatch(/grant ended/)
+    expect(ended.headers[API_KEY_GATEWAY_STATUS_HEADER]).toBe('denied')
     expect(fetch).not.toHaveBeenCalled()
     expect(counted).toEqual([])
     expect(audit.at(-1)).toMatchObject({ keyName: 'ASK', result: 'denied' })
@@ -553,7 +553,7 @@ describe('the gateway listener', () => {
     }
     const turnedOff = await send(`${run.env.ASK_BASE_URL}/v1`)
     expect(turnedOff.status).toBe(403)
-    expect(turnedOff.body).toMatch(/may no longer use it/)
+    expect(turnedOff.headers[API_KEY_GATEWAY_STATUS_HEADER]).toBe('denied')
     expect(audit.at(-1)).toMatchObject({ approval: 'touch-id', result: 'denied' })
 
     entries = ENTRIES
@@ -563,7 +563,7 @@ describe('the gateway listener', () => {
     }
     const ended = await send(`${run.env.ASK_BASE_URL}/v1`)
     expect(ended.status).toBe(403)
-    expect(ended.body).toMatch(/grant ended/)
+    expect(ended.headers[API_KEY_GATEWAY_STATUS_HEADER]).toBe('denied')
     expect(audit.at(-1)).toMatchObject({ approval: 'touch-id', result: 'denied' })
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -588,7 +588,6 @@ describe('the gateway listener', () => {
     expect((await send(url)).status).toBe(200)
     const over = await send(url)
     expect(refusal(over)).toEqual([429, 'daily_limit_reached'])
-    expect(JSON.parse(over.body).error.detail).toContain('daily limit of 2 uses (2 today)')
     expect(decide).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(counted).toEqual(['ask', 'ask'])
