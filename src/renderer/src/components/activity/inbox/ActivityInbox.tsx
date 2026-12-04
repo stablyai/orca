@@ -41,10 +41,7 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import {
-  filterActivityInboxEntries,
-  type ActivityInboxStatusFilter
-} from './activity-inbox-filters'
+import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -187,12 +184,14 @@ export default function ActivityInbox({
   }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
 
   const unreadsOnly = readFilter === 'unread'
-  const [statusFilter, setStatusFilter] = useState<ActivityInboxStatusFilter>('all')
+  // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
+  const statusFilter = useAppStore((s) => s.activityInboxStatusFilter)
+  const setStatusFilter = useAppStore((s) => s.setActivityInboxStatusFilter)
   const [searchQuery, setSearchQuery] = useState('')
   const clearFilters = useCallback(() => {
     setStatusFilter('all')
     setSearchQuery('')
-  }, [])
+  }, [setStatusFilter])
   // Rows read while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
   const keepListed = useCallback(
