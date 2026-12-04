@@ -4,10 +4,7 @@ import { useAppStore } from '@/store'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import EmulatorPane from './EmulatorPane'
 import { tabGroupBodyAnchorName } from '../tab-group/retained-pane/tab-group-body-anchor'
-import {
-  FRAMED_GROUP_OVERLAY_CLASS,
-  isFramedTabGroupWorkspace
-} from '../tab-group/panel/tab-group-frame'
+import { useTabGroupOverlayFrame } from '../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../tab-group/panel/PaneCard'
 
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
@@ -17,7 +14,6 @@ type SimulatorOverlaySlotProps = {
   tab: Tab
   groupId: string | undefined
   isActive: boolean
-  framed: boolean
   unfocusedSplitGroup: boolean
   onFocusOwningGroup: ((groupId: string) => void) | undefined
 }
@@ -26,10 +22,13 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
   tab,
   groupId,
   isActive,
-  framed,
   unfocusedSplitGroup,
   onFocusOwningGroup
 }: SimulatorOverlaySlotProps): React.JSX.Element {
+  const { overlayCornerClass, hideSinglePaneBorder } = useTabGroupOverlayFrame(
+    tab.worktreeId,
+    groupId
+  )
   const anchorName = groupId !== undefined ? tabGroupBodyAnchorName(groupId) : undefined
   const style: React.CSSProperties = useMemo(
     () =>
@@ -52,8 +51,9 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
   return (
     <div
       style={style}
-      className={`orca-emulator-overlay-slot flex min-h-0 min-w-0 flex-col overflow-hidden${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
+      className={`orca-emulator-overlay-slot flex min-h-0 min-w-0 flex-col overflow-hidden${overlayCornerClass ? ` ${overlayCornerClass}` : ''}`}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
+      data-hide-single-pane-border={hideSinglePaneBorder ? '' : undefined}
       onPointerDownCapture={() => {
         if (groupId && onFocusOwningGroup) {
           onFocusOwningGroup(groupId)
@@ -95,7 +95,6 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
     return lookup
   }, [groups])
 
-  const framed = isFramedTabGroupWorkspace(worktreeId, groups.length > 1)
   const simulatorTabs = useMemo(
     () => unifiedTabs.filter((t) => t.contentType === 'simulator'),
     [unifiedTabs]
@@ -112,7 +111,6 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
             tab={tab}
             groupId={tab.groupId}
             isActive={isActive}
-            framed={framed}
             unfocusedSplitGroup={groups.length > 1 && tab.groupId !== focusedGroupId}
             onFocusOwningGroup={focusOwningGroup}
           />

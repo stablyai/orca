@@ -1,14 +1,27 @@
-import 'react'
+import { useMemo } from 'react'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../store/index'
 import TabGroupPanel, { type TabGroupPanelTabStrip } from './TabGroupPanel'
-import { isFramedTabGroupWorkspace } from './panel/tab-group-frame'
+import {
+  hasTabGroupSplitSeam,
+  resolveTabGroupEdgesById,
+  seamCornersFromEdges,
+  tabGroupSeamCornerClasses,
+  type TabGroupEdgeTouch
+} from './panel/tab-group-frame'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
+
+const ALL_OUTER_EDGES: TabGroupEdgeTouch = {
+  top: true,
+  right: true,
+  bottom: true,
+  left: true
+}
 
 function SplitNode({
   node,
@@ -17,12 +30,10 @@ function SplitNode({
   focusedGroupId,
   isWorktreeActive,
   hasSplitGroups,
-  framed,
+  hasSeam,
+  edgesByGroupId,
   tabStrip,
   markdownAnnotationsEnabled,
-  touchesTopEdge,
-  touchesRightEdge,
-  touchesLeftEdge,
   isTabDragActive,
   hoveredTabInsertion
 }: {
@@ -32,12 +43,10 @@ function SplitNode({
   focusedGroupId?: string
   isWorktreeActive: boolean
   hasSplitGroups: boolean
-  framed: boolean
+  hasSeam: boolean
+  edgesByGroupId: ReadonlyMap<string, TabGroupEdgeTouch>
   tabStrip: TabGroupPanelTabStrip
   markdownAnnotationsEnabled: boolean
-  touchesTopEdge: boolean
-  touchesRightEdge: boolean
-  touchesLeftEdge: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
 }): React.JSX.Element {
@@ -45,6 +54,8 @@ function SplitNode({
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
 
   if (node.type === 'leaf') {
+    const edges = edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES
+    const seamCornerClass = hasSeam ? tabGroupSeamCornerClasses(seamCornersFromEdges(edges)) : ''
     return (
       <TabGroupPanel
         groupId={node.groupId}
@@ -53,11 +64,12 @@ function SplitNode({
         // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the visible focused group.
         isFocused={isWorktreeActive && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
-        framed={framed}
+        hasSeam={hasSeam}
+        seamCornerClass={seamCornerClass}
         tabStrip={tabStrip}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-        reserveClosedExplorerToggleSpace={touchesTopEdge && touchesRightEdge}
-        reserveCollapsedSidebarHeaderSpace={touchesTopEdge && touchesLeftEdge}
+        reserveClosedExplorerToggleSpace={edges.top && edges.right}
+        reserveCollapsedSidebarHeaderSpace={edges.top && edges.left}
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
           hoveredTabInsertion?.groupId === node.groupId ? hoveredTabInsertion : null
@@ -82,21 +94,19 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
-          framed={framed}
+          hasSeam={hasSeam}
+          edgesByGroupId={edgesByGroupId}
           tabStrip={tabStrip}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-          touchesTopEdge={touchesTopEdge}
-          touchesRightEdge={isHorizontal ? false : touchesRightEdge}
-          touchesLeftEdge={touchesLeftEdge}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
         />
       </div>
       <ResizeHandle
         direction={node.direction}
-        // Framed cards resize from the whole gutter between them; unframed groups keep a 1px seam.
-        thin={!framed}
-        gutter={framed}
+        // Main-window splits resize from the whole 6px seam between cards; floating panels keep a 1px divider.
+        thin={!hasSeam}
+        gutter={hasSeam}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
           ORCA_LAYOUT_OWNER_IS_MAIN
@@ -112,12 +122,10 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
-          framed={framed}
+          hasSeam={hasSeam}
+          edgesByGroupId={edgesByGroupId}
           tabStrip={tabStrip}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-          touchesTopEdge={isHorizontal ? touchesTopEdge : false}
-          touchesRightEdge={touchesRightEdge}
-          touchesLeftEdge={isHorizontal ? false : touchesLeftEdge}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
         />
@@ -148,6 +156,7 @@ export function TabGroupSplitNodeTree({
   markdownAnnotationsEnabled?: boolean
 }): React.JSX.Element {
   const hasSplitGroups = layout.type === 'split'
+  const edgesByGroupId = useMemo(() => resolveTabGroupEdgesById(layout), [layout])
   return (
     <SplitNode
       node={layout}
@@ -156,12 +165,10 @@ export function TabGroupSplitNodeTree({
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}
       hasSplitGroups={hasSplitGroups}
-      framed={isFramedTabGroupWorkspace(worktreeId, hasSplitGroups)}
+      hasSeam={hasTabGroupSplitSeam(worktreeId, hasSplitGroups)}
+      edgesByGroupId={edgesByGroupId}
       tabStrip={tabStrip}
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-      touchesTopEdge={true}
-      touchesRightEdge={true}
-      touchesLeftEdge={true}
       isTabDragActive={isTabDragActive}
       hoveredTabInsertion={hoveredTabInsertion}
     />

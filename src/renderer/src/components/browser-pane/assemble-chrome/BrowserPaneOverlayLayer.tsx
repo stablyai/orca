@@ -9,10 +9,7 @@ import BrowserPane from './browser-workspace-pane'
 import { DeferredBrowserContent } from './DeferredBrowserContent'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { tabGroupBodyAnchorName } from '../../tab-group/retained-pane/tab-group-body-anchor'
-import {
-  FRAMED_GROUP_OVERLAY_CLASS,
-  isFramedTabGroupWorkspace
-} from '../../tab-group/panel/tab-group-frame'
+import { useTabGroupOverlayFrame } from '../../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../../tab-group/panel/PaneCard'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { useBrowserGuestPaintRetention } from '../host-guest/retention/browser-guest-paint-retention'
@@ -37,12 +34,12 @@ const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
 
 type BrowserOverlaySlotProps = {
+  worktreeId: string
   browserTab: BrowserWorkspace
   isWorktreeActive: boolean
   // Why: undefined = orphan tab (in browserTabs but not referenced by any group's unified-tab list); the fallback branch keeps these hidden.
   groupId: string | undefined
   isActive: boolean
-  framed: boolean
   // Why: the overlay sits outside its group's DOM, so it mirrors the group's unfocused mark for the strip-tinted toolbar.
   unfocusedSplitGroup: boolean
   chromeShortcutScope: BrowserChromeShortcutScope
@@ -52,15 +49,16 @@ type BrowserOverlaySlotProps = {
 
 // Why: memoize each slot so unrelated worktree mutations don't cascade a re-render into every BrowserPane subtree.
 const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
+  worktreeId,
   browserTab,
   isWorktreeActive,
   groupId,
   isActive,
-  framed,
   unfocusedSplitGroup,
   chromeShortcutScope,
   onFocusOwningGroup
 }: BrowserOverlaySlotProps): React.JSX.Element {
+  const { overlayCornerClass, hideSinglePaneBorder } = useTabGroupOverlayFrame(worktreeId, groupId)
   // Why: persistent page viewports (webview guests) live under this root so they survive BrowserPane chrome unmounts without reparenting.
   const setSlotViewportRef = useCallback(
     (node: HTMLDivElement | null): void => {
@@ -112,10 +110,11 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
     <div
       style={style}
       // Clip without scrolling: a squeezed toolbar must neither cover the divider nor slide when a hidden control takes focus.
-      className={`relative flex min-h-0 flex-1 flex-col overflow-clip${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
+      className={`relative flex min-h-0 flex-1 flex-col overflow-clip${overlayCornerClass ? ` ${overlayCornerClass}` : ''}`}
       data-browser-overlay-tab-id={browserTab.id}
-      data-framed-group-overlay={framed ? '' : undefined}
+      data-framed-group-overlay={overlayCornerClass ? '' : undefined}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
+      data-hide-single-pane-border={hideSinglePaneBorder ? '' : undefined}
       onPointerDown={handleFocus}
       onFocusCapture={handleFocus}
     >
@@ -212,8 +211,6 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
     })
   }, [focusOwningGroup, isWorktreeActive, worktreeId])
 
-  const framed = isFramedTabGroupWorkspace(worktreeId, groups.length > 1)
-
   return (
     <>
       {browserTabs.map((browserTab) => {
@@ -236,11 +233,11 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
         return (
           <BrowserOverlaySlot
             key={browserTab.id}
+            worktreeId={worktreeId}
             browserTab={browserTab}
             isWorktreeActive={isWorktreeActive}
             groupId={assignment?.groupId}
             isActive={isActive}
-            framed={framed}
             unfocusedSplitGroup={groups.length > 1 && !inFocusedGroup}
             chromeShortcutScope={chromeShortcutScope}
             onFocusOwningGroup={focusOwningGroup}
@@ -252,7 +249,6 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
         worktreeId={worktreeId}
         groups={groups}
         isWorktreeActive={isWorktreeActive}
-        framed={framed}
         focusedGroupId={knownFocusedGroupId}
       />
     </>
@@ -263,13 +259,11 @@ function ClientHostedBrowserRowOverlaySlot({
   worktreeId,
   groups,
   isWorktreeActive,
-  framed,
   focusedGroupId
 }: {
   worktreeId: string
   groups: readonly TabGroup[]
   isWorktreeActive: boolean
-  framed: boolean
   focusedGroupId: string | undefined
 }): React.JSX.Element | null {
   const rows = useClientHostedBrowserRows(worktreeId)
@@ -278,6 +272,10 @@ function ClientHostedBrowserRowOverlaySlot({
     selection?.worktreeId === worktreeId && isClientHostedBrowserRowSelectionLive(selection, groups)
       ? selection
       : null
+  const { overlayCornerClass, hideSinglePaneBorder } = useTabGroupOverlayFrame(
+    worktreeId,
+    liveSelection?.groupId
+  )
   const selectedRow = liveSelection
     ? rows.find((row) => row.browserPageId === liveSelection.browserPageId)
     : undefined
@@ -303,12 +301,13 @@ function ClientHostedBrowserRowOverlaySlot({
   return (
     <div
       style={style}
-      className={`flex min-h-0 flex-col${framed ? ` overflow-clip ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
+      className={`flex min-h-0 flex-col${overlayCornerClass ? ` overflow-clip ${overlayCornerClass}` : ''}`}
       data-client-hosted-browser-host-row-pane={selectedRow.browserPageId}
-      data-framed-group-overlay={framed ? '' : undefined}
+      data-framed-group-overlay={overlayCornerClass ? '' : undefined}
       data-unfocused-split-group={
         groups.length > 1 && liveSelection?.groupId !== focusedGroupId ? '' : undefined
       }
+      data-hide-single-pane-border={hideSinglePaneBorder ? '' : undefined}
     >
       <PaneCard clip="clip" surfaceClassName="bg-background">
         <ClientHostedBrowserHostRowPane row={selectedRow} />

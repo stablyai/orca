@@ -15,7 +15,6 @@ import type { ClientHostedBrowserRow } from '../../../../../shared/browser/clien
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { resolveClientHostedBrowserRowStripGroupId } from '../../tab-bar/browser-tabs/client-hosted-browser-row-strip-placement'
 import { holdTabStripPointerGestureUntilRelease } from '../../tab-bar/strip/tab-strip-pointer-gesture'
-import { isFramedTabGroupWorkspace } from './tab-group-frame'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
@@ -33,8 +32,7 @@ type TabGroupHeaderStripProps = {
 /** Visible tab-group strip; unmounted while the workspace is hidden so background title batches do zero strip work. */
 
 const RIGHT_TITLEBAR_SPACER_STYLE: React.CSSProperties & { WebkitAppRegion: string } = {
-  width:
-    'max(0px, calc(40px + var(--window-controls-width, 0px) - var(--group-frame-edge-inset, 0px)))',
+  width: 'calc(40px + var(--window-controls-width, 0px))',
   WebkitAppRegion: 'no-drag'
 }
 export function TabGroupHeaderStrip({
@@ -82,16 +80,10 @@ export function TabGroupHeaderStrip({
     holdTabStripPointerGestureUntilRelease(targetWindow, event.pointerId, revealsSelectedTab)
   }, [])
 
-  const framed = isFramedTabGroupWorkspace(worktreeId, hasSplitGroups)
-
   return (
     <div
       className={cn(
-        'flex shrink-0 items-stretch',
-        // Framed tiles have no bottom rule (full 32px content centers 26px pills at 3px/3px); unframed owns the full 36px header so pills align with sidebar controls.
-        framed
-          ? 'h-(--workspace-tab-row-height)'
-          : 'h-(--app-header-height) border-b border-strip-border',
+        'flex h-(--app-header-height) shrink-0 items-stretch border-b border-strip-border',
         hasSplitGroups && !isFocused ? 'bg-strip-bg-unfocused-group' : 'bg-tab-bar'
       )}
       data-tab-group-strip-id={groupId}
@@ -104,8 +96,7 @@ export function TabGroupHeaderStrip({
         <div
           className="shrink-0"
           style={{
-            width:
-              'max(0px, calc(var(--collapsed-sidebar-header-width) - var(--group-frame-edge-inset, 0px)))'
+            width: 'var(--collapsed-sidebar-header-width)'
           }}
         />
       ) : null}
