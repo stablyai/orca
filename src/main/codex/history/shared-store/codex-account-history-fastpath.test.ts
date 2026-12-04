@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -60,12 +61,13 @@ afterEach(() => {
 })
 
 describe('shareCodexAccountHistory fast-path', () => {
-  it('skips lock probes on a repeat pass when cleanly linked and still counts the shared pass', async () => {
+  it('skips lock probes and the manifest rewrite on a repeat pass, counting again once anything else wrote it', async () => {
     const f = makeFixture()
     expect(await f.share()).toBe('shared')
 
     const manifestPath = join(f.account, '.orca-history-cleanup.json')
     expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 1 })
+    const written = lstatSync(manifestPath, { bigint: true })
 
     const holdsSpy = vi.spyOn(lockHelpers, 'holdsThreadLock')
     const moveSpy = vi.spyOn(lockHelpers, 'moveIdleThreadLockFolder')
@@ -74,7 +76,14 @@ describe('shareCodexAccountHistory fast-path', () => {
 
     expect(holdsSpy).not.toHaveBeenCalled()
     expect(moveSpy).not.toHaveBeenCalled()
-    expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 2 })
+    expect(lstatSync(manifestPath, { bigint: true }).mtimeNs).toBe(written.mtimeNs)
+
+    // Another writer (an unshare, an older build) reset the streak: the next pass counts again.
+    const reset = { ...JSON.parse(readFileSync(manifestPath, 'utf8')), sharedPasses: 0 }
+    writeFileSync(`${manifestPath}.reset`, JSON.stringify({ ...reset, lastSharedAt: null }))
+    renameSync(`${manifestPath}.reset`, manifestPath)
+    expect(await f.share()).toBe('shared')
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 1 })
   })
 
   it('falls through to heal pending merge directories, unlinked folders, and stale config.toml', async () => {

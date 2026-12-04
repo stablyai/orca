@@ -4,7 +4,7 @@ import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-
 import { claudeManagedSettingsFile } from '../claude/configuration/claude-managed-settings-file'
 import { claudeStructuredLaunchArgs } from '../claude/structured/launch/claude-structured-launch-args'
 import { MAX_AGENT_STATE_FILE_BYTES } from '../codex/configuration/agent-state-file-reader'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../runtime/agent-session/installation/usage-limit-account-usage'
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../claude/structured/lifecycle/claude-structured-acquisition-message'
 
 function subscriptionSettings(json: string): boolean {
   const value: unknown = JSON.parse(json)
@@ -21,7 +21,9 @@ function subscriptionSettings(json: string): boolean {
   return (
     !!env &&
     typeof env === 'object' &&
-    !Object.entries(env).some(([name, val]) => CLAUDE_NON_SUBSCRIPTION_ENV.includes(name) && !!val)
+    !Object.entries(env).some(
+      ([name, val]) => CLAUDE_NON_SUBSCRIPTION_ENV.some((key) => key === name) && !!val
+    )
   )
 }
 

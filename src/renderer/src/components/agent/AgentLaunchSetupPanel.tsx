@@ -1,14 +1,14 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Check } from 'lucide-react'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
+import { AgentPickerModelRow } from './AgentPickerModelRow'
 import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
 import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
-import { AgentPickerRefreshModelsButton } from './AgentPickerRefreshModelsButton'
-import { retryAgentPickerCatalog } from './agent-launch-picker-acquisition'
+import { AgentLaunchSetupSearchInput } from './AgentLaunchSetupSearchInput'
+import { AgentPickerCatalogStatus } from './AgentPickerCatalogStatus'
 import {
   AgentPickerChoiceRows,
   AgentPickerSearchResults,
@@ -16,15 +16,7 @@ import {
   setupRowKey,
   type AgentLaunchSetupSearch
 } from './agent-picker-search-rows'
-import {
-  Command,
-  CommandInput,
-  CommandList,
-  CommandEmpty,
-  CommandGroup,
-  CommandItem
-} from '@/components/ui/command'
-import { Button } from '@/components/ui/button'
+import { Command, CommandList, CommandEmpty, CommandGroup } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -64,11 +56,17 @@ export type AgentLaunchSetupPanelProps = {
   initialQuery?: string
   /** Search every agent's models rather than this agent's. */
   search?: AgentLaunchSetupSearch
+  /** A surface can name its cross-agent search without changing normal model pickers. */
+  searchPlaceholder?: string
+  onSearchQueryChange?: (query: string) => void
   /** Select mode's bottom section, under the effort row. */
   children?: ReactNode
+  /** Frames search and models, e.g. beside the agent rail; the rows under them stay full width. */
+  frame?: (pane: ReactNode) => ReactNode
 }
 
-/** The agent picker's card body: search, the agent's models, then its effort and speed on one row. */
+const unframed = (pane: ReactNode) => pane
+
 export function AgentLaunchSetupPanel({
   entry,
   draft,
@@ -83,11 +81,13 @@ export function AgentLaunchSetupPanel({
   searchInputRef,
   initialQuery = '',
   search,
-  children
+  searchPlaceholder,
+  onSearchQueryChange,
+  children,
+  frame = unframed
 }: AgentLaunchSetupPanelProps) {
   const t = useTranslate()
   const footer = useRef<AgentLaunchSetupFooterHandle>(null)
-  // Why: cmdk runs a row's onSelect for both Enter and a click; only Enter also closes.
   const enterPick = useRef(false)
   const takeEnterPick = () => {
     const close = enterPick.current
@@ -109,16 +109,18 @@ export function AgentLaunchSetupPanel({
     }
   }
   const [modelQuery, setModelQuery] = useState(initialQuery)
+  const updateModelQuery = (query: string) => {
+    setModelQuery(query)
+    onSearchQueryChange?.(query)
+  }
   const state = agentLaunchSetupState(entry, draft, disabled)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
-  const { ownerKey } = entry
   const installed = entry.surfaces.length > 0
   const searching = Boolean(search && modelQuery.trim())
   const results = searching && search ? searchAgentPickerModels(search.entries, modelQuery) : []
-  // A query naming an agent lists that agent first; picking it keeps the form's own setup.
   const agentResults =
-    searching && search
+    searching && search && !search.modelsOnly
       ? filterAgentPickerEntries(search.entries, modelQuery).filter(
           (candidate) => candidate.surfaces.length > 0
         )
@@ -134,7 +136,7 @@ export function AgentLaunchSetupPanel({
     models.some((model) => model.id === currentModel && model.isLegacy)
   )
   const modelRows = agentLaunchSetupModelRows(
-    models,
+    searching ? [] : models,
     currentModel,
     modelQuery,
     legacyExpanded,
@@ -145,7 +147,6 @@ export function AgentLaunchSetupPanel({
     (setup) =>
       setup.entry.agent === search?.current?.agent && setup.model.id === search.current.model
   )
-  // A search over every agent starts on the form's current model when it is listed, else on the first result.
   const highlight = useSetupModelHighlight(
     modelList,
     searching
@@ -154,7 +155,8 @@ export function AgentLaunchSetupPanel({
         : undefined
       : modelRows.start,
     searching ? '' : modelQuery,
-    models.length
+    models.length,
+    searching
   )
   const handleUse = (surface: AgentPickerSurface) => {
     const current = getDraft()
@@ -165,37 +167,49 @@ export function AgentLaunchSetupPanel({
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
     const current = model.unlisted || (currentModel === model.id && !modelInArguments)
     return (
-      <CommandItem
+      <AgentPickerModelRow
         key={model.id}
         value={model.id}
-        keywords={[model.label]}
-        selection="palette"
+        label={model.label}
+        detail={modelRows.details.get(model.id)}
+        current={current}
         disabled={state.modelDisabled}
-        data-current={current}
         onSelect={() => model.unlisted || pickModel({ kind: 'choice', patch: { model: model.id } })}
-      >
-        <span className="min-w-0 flex-1 truncate">{model.label}</span>
-        <span className="flex size-3.5 shrink-0 items-center justify-center">
-          {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
-        </span>
-      </CommandItem>
+      />
     )
   }
   const focusSearch = () =>
-    modelList.current
-      ?.querySelector<HTMLInputElement>('[cmdk-input]')
-      ?.focus({ preventScroll: true })
-  // Levels lead the row; speed and the rest sit at its end.
+    modelList.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
   const isLevel = (row: (typeof state.optionRows)[number]) =>
     row.category === 'thought_level' && row.kind.type === 'select'
+  // Hidden while searching: a level set here would apply to this agent, not the results shown.
   const optionRows =
     installed && !searching
       ? [...state.optionRows.filter(isLevel), ...state.optionRows.filter((row) => !isLevel(row))]
       : []
+  const searchInput = (
+    <AgentLaunchSetupSearchInput
+      entry={entry}
+      inputRef={searchInputRef}
+      autoFocus={autoFocus}
+      disabled={!search && state.modelDisabled}
+      catalogPending={catalogPending}
+      value={modelQuery}
+      onValueChange={updateModelQuery}
+      ariaLabel={t(
+        search ? 'agentPicker.searchAllModelsAndAgents' : 'agentPicker.searchModels',
+        search ? 'Search all models and agents' : 'Search models'
+      )}
+      placeholder={
+        searchPlaceholder ??
+        t('agentPicker.searchAgentModels', 'Search {{agent}} models…', { agent: entry.label })
+      }
+      searching={searching}
+    />
+  )
   return (
     <div
-      // Why min-h-0: in a height-capped picker only the model list gives up room.
-      className="flex min-h-0 w-full flex-col"
+      className={`flex w-full flex-col ${frame === unframed ? 'min-h-0' : 'shrink-0'}`}
       data-agent-launch-setup=""
       onKeyDownCapture={(event) => {
         if (isScreenSubmitShortcut(event)) {
@@ -221,136 +235,115 @@ export function AgentLaunchSetupPanel({
         }
       }}
     >
-      <Command
-        surface="inline"
-        density="model"
-        shouldFilter={!search}
-        ref={modelList}
-        {...highlight.command}
-        onPointerDownCapture={() => {
-          enterPick.current = false
-        }}
-        onKeyDownCapture={(event) => {
-          // A button in the search row (Refresh) owns its own Enter.
-          const enter = event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)
-          enterPick.current = mode === 'select' && enter && !isImeOwnedKeyboardEvent(event)
-          if (
-            !disabled &&
-            installed &&
-            !searching &&
-            !isImeOwnedKeyboardEvent(event) &&
-            enter &&
-            event.currentTarget.querySelector(
-              '[cmdk-item][data-selected="true"][data-current="true"]'
-            )
-          ) {
-            event.preventDefault()
-            event.stopPropagation()
-            use(entry.defaultSurface)
-          }
-        }}
-        onKeyDown={(event) => {
-          // ArrowDown past the last model moves on to the rows under the card.
-          if (event.key === 'ArrowDown' && !searching && choices.length) {
-            const items = event.currentTarget.querySelectorAll(
-              '[cmdk-item]:not([data-disabled="true"])'
-            )
-            const selected = event.currentTarget.querySelector('[cmdk-item][data-selected="true"]')
-            if (!items.length || selected === [...items].at(-1)) {
+      {frame(
+        <Command
+          surface="inline"
+          density="model"
+          shouldFilter={!search}
+          ref={modelList}
+          {...highlight.command}
+          onPointerDownCapture={() => {
+            enterPick.current = false
+          }}
+          onKeyDownCapture={(event) => {
+            const enter = event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)
+            enterPick.current = mode === 'select' && enter && !isImeOwnedKeyboardEvent(event)
+            if (
+              !disabled &&
+              installed &&
+              !searching &&
+              !isImeOwnedKeyboardEvent(event) &&
+              enter &&
+              event.currentTarget.querySelector(
+                '[cmdk-item][data-selected="true"][data-current="true"]'
+              )
+            ) {
               event.preventDefault()
-              choiceList.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
-              return
+              event.stopPropagation()
+              use(entry.defaultSurface)
             }
-          }
-          highlight.onKeyDown(event)
-          if (event.key === 'Enter') {
-            event.stopPropagation()
-          }
-        }}
-      >
-        <CommandInput
-          ref={searchInputRef}
-          autoFocus={autoFocus}
-          disabled={!search && state.modelDisabled}
-          aria-busy={catalogPending}
-          value={modelQuery}
-          onValueChange={setModelQuery}
-          aria-label={t('agentPicker.searchModels', 'Search models')}
-          placeholder={t('agentPicker.searchAgentModels', 'Search {{agent}} models…', {
-            agent: entry.label
-          })}
-          trailing={searching ? null : <AgentPickerRefreshModelsButton {...{ entry, disabled }} />}
-        />
-        {!installed && !searching ? (
-          <AgentLaunchInstallPrompt entry={entry} />
-        ) : (
-          <CommandList className="max-h-56 min-h-0 scroll-py-0" data-focus-behavior="page">
-            {catalogMessage && !searching ? (
-              <div
-                className="flex items-center gap-2 px-2.5 py-2 text-xs text-muted-foreground"
-                role="status"
-              >
-                <span className="min-w-0 flex-1">{catalogMessage}</span>
-                {state.catalogRetryable && ownerKey ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => retryAgentPickerCatalog(ownerKey, entry.agent)}
-                  >
-                    {t('agentPicker.retryModels', 'Retry')}
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-            {searching && !results.length && !agentResults.length && !choiceResults.length ? (
-              <div className="flex h-9 items-center px-2.5 text-xs text-muted-foreground">
-                {t('agentPicker.noModels', 'No models match your search.')}
-              </div>
-            ) : null}
-            {!search && hasModels && modelQuery && agentPickerCatalogAuthoritative(entry) ? (
-              <CommandEmpty>
-                {t('agentPicker.noModels', 'No models match your search.')}
-              </CommandEmpty>
-            ) : null}
-            <CommandGroup>
-              {searching ? (
-                <AgentPickerSearchResults
-                  agents={agentResults}
-                  results={results}
-                  choices={choiceResults}
-                  current={search?.current}
-                  disabled={disabled}
-                  onPick={(setup) => search?.onPick(setup, takeEnterPick())}
-                  onPickAgent={(candidate) => search?.onPickAgent(candidate, takeEnterPick())}
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' && !searching && choices.length) {
+              const items = event.currentTarget.querySelectorAll(
+                '[cmdk-item]:not([data-disabled="true"])'
+              )
+              const selected = event.currentTarget.querySelector(
+                '[cmdk-item][data-selected="true"]'
+              )
+              if (!items.length || selected === [...items].at(-1)) {
+                event.preventDefault()
+                choiceList.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+                return
+              }
+            }
+            highlight.onKeyDown(event)
+            if (event.key === 'Enter') {
+              event.stopPropagation()
+            }
+          }}
+        >
+          {searchInput}
+          {!installed && !searching ? (
+            <AgentLaunchInstallPrompt entry={entry} />
+          ) : (
+            <CommandList className="max-h-56 min-h-0 scroll-py-0" data-focus-behavior="page">
+              {catalogMessage && !searching ? (
+                <AgentPickerCatalogStatus
+                  entry={entry}
+                  message={catalogMessage}
+                  retryable={state.catalogRetryable}
                 />
-              ) : (
-                <>
-                  <AgentLaunchTextModelDefault
-                    entry={entry}
-                    disabled={state.modelDisabled}
-                    modelInArguments={modelInArguments}
-                    onSelect={pickModel}
+              ) : null}
+              {searching && !results.length && !agentResults.length && !choiceResults.length ? (
+                <div className="flex h-9 items-center px-2.5 text-xs text-muted-foreground">
+                  {t('agentPicker.noModels', 'No models match your search.')}
+                </div>
+              ) : null}
+              {!search && hasModels && modelQuery && agentPickerCatalogAuthoritative(entry) ? (
+                <CommandEmpty>
+                  {t('agentPicker.noModels', 'No models match your search.')}
+                </CommandEmpty>
+              ) : null}
+              <CommandGroup>
+                {searching ? (
+                  <AgentPickerSearchResults
+                    agents={agentResults}
+                    results={results}
+                    choices={choiceResults}
+                    current={search?.current}
+                    disabled={disabled}
+                    query={modelQuery}
+                    onPick={(setup) => search?.onPick(setup, takeEnterPick())}
+                    onPickAgent={(candidate) => search?.onPickAgent(candidate, takeEnterPick())}
                   />
-                  {/* One keyed array, so a row moving between sections keeps its highlight. */}
-                  {[
-                    ...modelRows.rows.map(renderModelRow),
-                    ...modelRows.legacyRows.map(renderModelRow),
-                    <AgentPickerLegacyModelsToggle
-                      key="legacy-toggle"
-                      total={modelRows.legacyCount}
-                      expanded={legacyExpanded}
-                      disabled={disabled}
-                      selection="palette"
-                      onToggle={toggleLegacy}
+                ) : (
+                  <>
+                    <AgentLaunchTextModelDefault
+                      entry={entry}
+                      disabled={state.modelDisabled}
+                      modelInArguments={modelInArguments}
+                      onSelect={pickModel}
                     />
-                  ]}
-                </>
-              )}
-            </CommandGroup>
-          </CommandList>
-        )}
-      </Command>
+                    {[
+                      ...modelRows.rows.map(renderModelRow),
+                      ...modelRows.legacyRows.map(renderModelRow),
+                      <AgentPickerLegacyModelsToggle
+                        key="legacy-toggle"
+                        total={modelRows.legacyCount}
+                        expanded={legacyExpanded}
+                        disabled={disabled}
+                        selection="palette"
+                        onToggle={toggleLegacy}
+                      />
+                    ]}
+                  </>
+                )}
+              </CommandGroup>
+            </CommandList>
+          )}
+        </Command>
+      )}
       {optionRows.length ? (
         <div className="flex min-h-9 min-w-0 shrink-0 items-center border-t border-border px-2.5 py-1.5">
           <div className="min-w-0 flex-1">

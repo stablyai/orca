@@ -34,12 +34,14 @@ import {
   type BotAutomationIndex
 } from './workspace-cleanup-bot-automation-index'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
+import { runWithGitCause } from '../../observability/git-operation-cause'
 
 // Let the window restore its terminals and session drafts before the first evidence read.
 const STARTUP_DELAY_MS = 2 * 60 * 1000
 const HOURLY_MS = 60 * 60 * 1000
 // One settings write per toggle; coalesce a burst of them into one run.
 const SETTINGS_DEBOUNCE_MS = 10 * 1000
+const RUNNER_GIT_CAUSE = { family: 'cleanup', reason: 'cleanup-runner', cache: 'uncached' } as const
 
 export type WorkspaceCleanupRunnerDeps = {
   runtime: OrcaRuntimeService
@@ -236,16 +238,18 @@ export class WorkspaceCleanupRunner {
     now: number,
     readAutomationIndex?: () => BotAutomationIndex
   ): Promise<DecidedCleanupWorkspace[]> {
-    return evaluateWorkspaceCleanupPass({
-      store: this.deps.store,
-      runtime: this.deps.runtime,
-      historyDirectory: this.deps.historyDirectory,
-      globalRules,
-      now,
-      reviewNow: () => Date.now(),
-      readAutomationIndex,
-      signal: this.abort.signal
-    })
+    return runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
+      evaluateWorkspaceCleanupPass({
+        store: this.deps.store,
+        runtime: this.deps.runtime,
+        historyDirectory: this.deps.historyDirectory,
+        globalRules,
+        now,
+        reviewNow: () => Date.now(),
+        readAutomationIndex,
+        signal: this.abort.signal
+      })
+    )
   }
 
   private async execute(trigger: WorkspaceCleanupRunTrigger): Promise<WorkspaceCleanupRun> {
@@ -269,15 +273,17 @@ export class WorkspaceCleanupRunner {
       }
       // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
-      const removalResults = await removeWorkspacesForCleanup({
-        runtime: this.deps.runtime,
-        store: this.deps.store,
-        globalRules: () => this.globalRules(),
-        removals,
-        now: () => Date.now(),
-        readAutomationIndex: passAutomationIndex.read,
-        signal: this.abort.signal
-      })
+      const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
+        removeWorkspacesForCleanup({
+          runtime: this.deps.runtime,
+          store: this.deps.store,
+          globalRules: () => this.globalRules(),
+          removals,
+          now: () => Date.now(),
+          readAutomationIndex: passAutomationIndex.read,
+          signal: this.abort.signal
+        })
+      )
       for (const { ref, reason, outcome } of removalResults) {
         rows.push({ ...ref, reason, ...outcome })
       }

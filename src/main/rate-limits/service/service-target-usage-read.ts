@@ -23,6 +23,15 @@ const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
 
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
+  override usageReading(provider: keyof typeof this.state): ProviderRateLimits | null {
+    if (provider === 'claude' || provider === 'codex') {
+      return super.usageReading(provider)
+    }
+    return provider === 'antigravity' && this.antigravityFetchTarget.runtime !== 'host'
+      ? null
+      : this.state[provider]
+  }
+
   /** A WSL distro's selected-account readings; never switches this desktop's fetch target or publishes state (#42644). */
   async readUsageForRuntimeTarget(
     target: RateLimitRuntimeTarget,

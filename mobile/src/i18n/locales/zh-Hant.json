@@ -572,9 +572,7 @@
       "pausedState": "已暫停",
       "queuedState": "已排隊",
       "resume": "繼續",
-      "resumeSending": "繼續傳送排隊的訊息",
-      "foldedNextFrom": "{{summary}}，下一則來自 {{sender}}：{{message}}",
-      "foldedNext": "{{summary}}，下一則：{{message}}"
+      "resumeSending": "繼續傳送排隊的訊息"
     },
     "offlineQueue": {
       "failed": "無法傳送 — 點按「傳送」重試",
@@ -2425,7 +2423,17 @@
       "openFailed": "無法開啟此 PDF",
       "opening": "正在開啟 PDF…",
       "updateRequired": "請更新 Orca Mobile 以開啟 PDF",
-      "needsNewerOrca": "開啟 PDF 需要更新的版本。"
+      "needsNewerOrca": "開啟 PDF 需要更新的版本。",
+      "noViewer": "此手機上沒有可開啟 PDF 的 App"
+    },
+    "documentPreview": {
+      "openFailed": "無法開啟此文件",
+      "updateRequired": "請更新 Orca Mobile 以開啟 Office 文件",
+      "opening": "正在開啟文件…",
+      "open": "開啟文件",
+      "needsNewerOrca": "開啟 Office 文件需要更新的版本。",
+      "noViewer": "此手機上沒有可開啟此文件的 App",
+      "tooLarge": "大於 256 MB 的檔案無法在手機上開啟"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的編輯後，已在電腦上變更",

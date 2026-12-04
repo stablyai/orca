@@ -1,3 +1,4 @@
+import { buildFreshShellViewportSequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import {
   resolveProcessExitCause,
   type TerminalExitCause
@@ -32,6 +33,7 @@ export type SessionOutputPlaneOptions = {
   scrollback?: number | undefined
   wslDistro?: string | undefined
   historySeedChunks?: readonly string[] | undefined
+  historySeedAfterContent?: true | undefined
   windowsPty?: XtermConptyOptions | undefined
   /** Read ownership after the barrier scans bytes, keeping snapshot metadata aligned with the emulator. */
   getTerminalOwner?: (() => TerminalOwner | undefined) | undefined
@@ -39,6 +41,7 @@ export type SessionOutputPlaneOptions = {
 
 export class SessionOutputPlane {
   readonly historySeeded: boolean | undefined
+  readonly historySeedShellPosition: string | undefined
   private readonly emulator: HeadlessEmulator
   private readonly readTerminalOwner: (() => TerminalOwner | undefined) | undefined
   private attachedClients: AttachedClient[] = []
@@ -63,10 +66,22 @@ export class SessionOutputPlane {
       // Keep the emulator silent; the shell-ready barrier separately owns startup DA1 replies.
     })
     // Seed before subscribing to synchronous shell output; stop at any failed chunk to avoid a torn stream.
-    this.historySeeded =
-      opts.historySeedChunks === undefined
-        ? undefined
-        : opts.historySeedChunks.every((chunk) => this.emulator.writeSync(chunk))
+    const chunks = opts.historySeedChunks
+    const legacyPosition = buildFreshShellViewportSequence(size.rows, false)
+    // The fallback is ASCII and the transfer keeps it intact in the final seed chunk.
+    const replacePosition = opts.historySeedAfterContent && chunks?.at(-1)?.endsWith(legacyPosition)
+    this.historySeeded = chunks?.every((chunk, i) =>
+      this.emulator.writeSync(
+        replacePosition && i === chunks.length - 1 ? chunk.slice(0, -legacyPosition.length) : chunk
+      )
+    )
+    if (this.historySeeded && replacePosition) {
+      const position = this.emulator.freshShellAfterHistorySequence()
+      this.historySeeded = this.emulator.writeSync(position)
+      if (this.historySeeded) {
+        this.historySeedShellPosition = position
+      }
+    }
     this.readTerminalOwner = opts.getTerminalOwner
   }
 
@@ -166,6 +181,9 @@ export class SessionOutputPlane {
     return {
       ...this.emulator.getSnapshot(opts),
       ...(terminalOwner ? { terminalOwner } : {}),
+      ...(this.historySeedShellPosition
+        ? { historySeedShellPosition: this.historySeedShellPosition }
+        : {}),
       outputSequence: this._outputSequence
     }
   }

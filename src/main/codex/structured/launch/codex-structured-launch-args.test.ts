@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   codexLaunchUsesOpenAiProvider,
-  codexArgsMcpServerNames
+  codexArgsMcpServerNames,
+  codexStructuredLaunchArgs
 } from './codex-structured-launch-args'
 
 it('identifies the provider selected by the effective bot launch arguments', () => {
@@ -24,6 +25,40 @@ it('identifies the provider selected by the effective bot launch arguments', () 
   expect(codexLaunchUsesOpenAiProvider(['-c', 'openai_base_url="https://example.invalid"'])).toBe(
     false
   )
+})
+
+describe('codexStructuredLaunchArgs', () => {
+  it('opens a chat with a terminal-only --remote in saved Arguments, dropping its address', () => {
+    expect(
+      codexStructuredLaunchArgs(['--remote', 'unix:///tmp/codex.sock', '-m', 'gpt-5'])
+    ).toEqual(['-m', 'gpt-5'])
+    expect(codexStructuredLaunchArgs(['--remote=unix:///tmp/x.sock', '--no-alt-screen'])).toEqual([
+      '--no-alt-screen'
+    ])
+  })
+
+  it('drops a --remote-auth-token-env and sees past its value to the next option', () => {
+    expect(
+      codexStructuredLaunchArgs(['--remote-auth-token-env', 'ORCA_CODEX_TOKEN', '--search'])
+    ).toEqual(['--search'])
+    expect(
+      codexStructuredLaunchArgs(['--remote-auth-token-env=ORCA_CODEX_TOKEN', '-m', 'o3'])
+    ).toEqual(['-m', 'o3'])
+  })
+
+  it('refuses a --remote with no address rather than swallowing the next option', () => {
+    for (const tokens of [
+      ['--remote', '--search'],
+      ['--remote'],
+      ['--remote-auth-token-env', '-m', 'o3']
+    ]) {
+      expect(() => codexStructuredLaunchArgs(tokens)).toThrow(
+        expect.objectContaining({
+          argumentProblem: expect.objectContaining({ option: tokens[0], problem: 'missingValue' })
+        })
+      )
+    }
+  })
 })
 
 describe('codexArgsMcpServerNames', () => {

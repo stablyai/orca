@@ -97,13 +97,13 @@ function mimeTypeOf(attachment: MimeAttachment): string {
 }
 
 /** Fold at existing whitespace without splitting encoded words, addresses, or message IDs.
- * A token too long for any line stays where it is: folding before it would not help. */
+ * A token wider than the 76-byte target folds only when it would pass the 998-byte hard limit. */
 function foldHeader(header: string): string {
   let result = ''
   let width = 0
   for (const [part] of header.matchAll(/[ \t]*[^ \t]+|[ \t]+$/g)) {
     const size = Buffer.byteLength(part)
-    if (width + size > 76 && size <= 76) {
+    if (width + size > (size <= 76 ? 76 : 998)) {
       result += '\r\n'
       width = 0
     }
