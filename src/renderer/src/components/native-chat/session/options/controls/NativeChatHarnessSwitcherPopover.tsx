@@ -90,7 +90,7 @@ function HarnessSwitcherBody({
 
   // Setting the running agent's model or effort is also a pick of that agent: it drops another pick.
   const setLiveOption: typeof onSetOption = (row, value) => {
-    if (harnessSwitch.pendingSwitch) {
+    if (harnessSwitch.pendingSwitch && (row.id === model.id || row.id === 'effort')) {
       onNotePick()
       void harnessSwitch.switchTo(harnessSwitch.activeAgent)
     }
