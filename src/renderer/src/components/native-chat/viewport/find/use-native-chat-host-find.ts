@@ -18,7 +18,7 @@ import {
 } from '@/lib/window-activity/window-park-visibility'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { NATIVE_CHAT_FIND_FOLD_ATTRIBUTE } from './native-chat-find-query'
-import type { FindLoadedRows } from './native-chat-loaded-find-rows'
+import type { NativeChatFind } from './use-native-chat-find'
 import { useNativeChatLoadedFind } from './use-native-chat-loaded-find'
 import {
   useNativeChatFindMatches,
@@ -58,14 +58,15 @@ type SearchAnswer = {
  *  and reasoning text, and a hit outside the drawn rows is brought in before it is selected. */
 export function useNativeChatHostFind({
   host,
-  findLoadedRows,
+  getLoadedFindIndex,
   revealRow,
   ...drawnArgs
 }: Parameters<typeof useNativeChatFindMatches>[0] & {
   host: NativeChatHostFind | null
-  findLoadedRows?: FindLoadedRows
-  revealRow: (messageId: string) => void
-}): Pick<NativeChatFindMatches, 'matchCount' | 'activeIndex' | 'step'> & {
+} & Pick<NativeChatFind, 'getLoadedFindIndex' | 'revealRow'>): Pick<
+  NativeChatFindMatches,
+  'matchCount' | 'activeIndex' | 'step'
+> & {
   incomplete: boolean
 } {
   const { query, isVisible, rootRef, restoredQuery } = drawnArgs
@@ -74,7 +75,7 @@ export function useNativeChatHostFind({
     query,
     isVisible,
     restoredQuery,
-    findLoadedRows: host ? undefined : findLoadedRows,
+    getLoadedFindIndex: host ? undefined : getLoadedFindIndex,
     revealRow
   })
   // A hidden window asks the host nothing, as a hidden pane doesn't.
@@ -310,5 +311,5 @@ export function useNativeChatHostFind({
 
   return merge
     ? { matchCount: merge.total, activeIndex: activePlace, step, incomplete }
-    : { ...(loaded.navigation(drawn) ?? drawn), incomplete }
+    : (loaded.navigation(drawn) ?? { ...drawn, incomplete })
 }

@@ -1,13 +1,12 @@
-import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { hasAskAnswer } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { nativeChatScrollsToLatestOnSend } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { nativeChatSlotCopyText } from './native-chat-message-copy-text'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import {
-  nativeChatLoadedFindRows,
-  type FindLoadedRows
+  createNativeChatLoadedFindIndex,
+  type NativeChatLoadedFindIndex
 } from '../../viewport/find/native-chat-loaded-find-rows'
 import type { NativeChatInteractiveSend } from '../../session/terminal/send/use-native-chat-interactive-send'
 
@@ -64,8 +63,8 @@ export type NativeChatMessageListHandle = {
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
   /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
-  revealFindRow: (messageId: string) => void
-  findLoadedRows?: FindLoadedRows
+  revealFindRow: (messageId: string, onFailed?: () => void) => void
+  loadedFindIndex?: NativeChatLoadedFindIndex
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
   messageCopyText: (messageId: string) => string | null
 }
@@ -121,28 +120,30 @@ export function useNativeChatMessageListHandle(
     onSent,
     revealFindMatch,
     findSlots,
+    findSlotsUnfolded,
     slots
   }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
       beginNavigation: () => void
-      revealItem: (id: string) => void
+      revealItem: NativeChatMessageListHandle['revealFindRow']
       returnToLive?: () => void
     }
     scrollToBottom: (reason: 'send') => void
     /** The reader answered, whether or not the view moves. */
     onSent: () => void
-    /** The window's unfolded slots while loaded-only Find is active. */
+    /** The window's slots while loaded-only Find is open, even before a query. */
     findSlots?: readonly NativeChatTranscriptSlot[]
+    findSlotsUnfolded?: boolean
     slots: readonly NativeChatTranscriptSlot[]
   }
 ): void {
   const { beginNavigation, revealItem, returnToLive } = navigation
-  const findLayoutSlots = findSlots && stageBesideStreamedText(findSlots)
-  const findLoadedRows = useMemo(
-    () => (findLayoutSlots ? nativeChatLoadedFindRows(findLayoutSlots) : undefined),
-    [findLayoutSlots]
-  )
+  const [loadedFindIndex] = useState(createNativeChatLoadedFindIndex)
+  useLayoutEffect(() => () => loadedFindIndex.setSlots(undefined), [loadedFindIndex])
+  useLayoutEffect(() => {
+    loadedFindIndex.setSlots(findSlots, findSlotsUnfolded)
+  }, [findSlots, findSlotsUnfolded, loadedFindIndex])
   const revealLatest = useCallback(
     (readerWasAtEnd = readerAtEnd()) => {
       returnToLive?.()
@@ -162,9 +163,9 @@ export function useNativeChatMessageListHandle(
       readerAtEnd,
       revealFindMatch,
       revealFindRow: revealItem,
-      findLoadedRows,
+      loadedFindIndex: findSlots ? loadedFindIndex : undefined,
       messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, findLoadedRows, slots]
+    [readerAtEnd, revealLatest, revealFindMatch, revealItem, findSlots, loadedFindIndex, slots]
   )
 }

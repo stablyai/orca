@@ -229,10 +229,14 @@ export function useNativeChatNavigation({
   })
   // A Find hit's loaded row; older history pages from the live tail, never from an older window.
   const revealItem = useCallback(
-    (id: string) => {
+    (id: string, onFailed?: () => void) => {
       beginNavigation()
       readerLeavesEnd()
-      startHistoryJump({ kind: 'item', id, budget: { pages: 0 } })
+      startHistoryJump({ kind: 'item', id, budget: { pages: 0 } }, (result) => {
+        if (result !== 'landed') {
+          onFailed?.()
+        }
+      })
     },
     [beginNavigation, readerLeavesEnd, startHistoryJump]
   )

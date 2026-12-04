@@ -22,7 +22,7 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import type { FindLoadedRows } from './native-chat-loaded-find-rows'
+import type { NativeChatLoadedFindIndex } from './native-chat-loaded-find-rows'
 
 // Keep open state/query with the retained chat so reopen preserves its last search.
 export type NativeChatFind = {
@@ -44,8 +44,8 @@ export type NativeChatFind = {
   /** Brings a match into the transcript's view, clear of the bar, as a reader step would. */
   revealMatch: (match: Range) => void
   /** Brings a loaded message's row into the drawn window, so its matches can be stepped to. */
-  revealRow: (messageId: string) => void
-  findLoadedRows?: FindLoadedRows
+  revealRow: NativeChatMessageListHandle['revealFindRow']
+  getLoadedFindIndex?: () => NativeChatLoadedFindIndex | undefined
 }
 
 function ownsEscape(target: EventTarget | null): boolean {
@@ -67,7 +67,7 @@ export function useNativeChatFind(
   composerRef: RefObject<Pick<NativeChatComposerHandle, 'focus'> | null>,
   messageListRef: RefObject<
     | (Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
-        Partial<Pick<NativeChatMessageListHandle, 'revealFindRow' | 'findLoadedRows'>>)
+        Partial<Pick<NativeChatMessageListHandle, 'revealFindRow' | 'loadedFindIndex'>>)
     | null
   >,
   scopeKey?: string
@@ -223,11 +223,18 @@ export function useNativeChatFind(
     [messageListRef]
   )
   const revealRow = useCallback(
-    (messageId: string) => messageListRef.current?.revealFindRow?.(messageId),
+    (messageId: string, onFailed?: () => void) => {
+      const list = messageListRef.current
+      if (list?.revealFindRow) {
+        list.revealFindRow(messageId, onFailed)
+      } else {
+        onFailed?.()
+      }
+    },
     [messageListRef]
   )
-  const findLoadedRows = useCallback<FindLoadedRows>(
-    (search) => messageListRef.current?.findLoadedRows?.(search),
+  const getLoadedFindIndex = useCallback(
+    () => messageListRef.current?.loadedFindIndex,
     [messageListRef]
   )
 
@@ -245,6 +252,6 @@ export function useNativeChatFind(
     isOpenedHere,
     revealMatch,
     revealRow,
-    findLoadedRows
+    getLoadedFindIndex
   }
 }

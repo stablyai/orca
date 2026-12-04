@@ -4,6 +4,7 @@ import { createContext, useContext } from 'react'
  *  the DOM while folded read it to open on a match, so find can see and step to that text. */
 export const NativeChatFindQueryContext = createContext('')
 export const NATIVE_CHAT_FIND_FOLD_ATTRIBUTE = 'data-native-chat-user-message-folded'
+export const NATIVE_CHAT_FIND_READER_SCROLL = 'native-chat-find-reader-scroll'
 
 export function useNativeChatFindQuery(): string {
   return useContext(NativeChatFindQueryContext)

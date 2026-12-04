@@ -3,7 +3,7 @@ import {
   nativeChatMarkdownImageSources,
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useDeferredValue, useMemo, useState } from 'react'
 import {
   nativeChatLiveLine,
   type NativeChatLiveLine
@@ -60,6 +60,7 @@ export function useNativeChatTranscriptSlots({
   forkPoint: NativeChatSideChatForkPoint | null
   liveLine: NativeChatLiveLine | null
   botChat: boolean
+  searchesLoadedRows: boolean
   unfoldedForFind: boolean
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
@@ -135,8 +136,10 @@ export function useNativeChatTranscriptSlots({
   const workers = useNativeChatWorkers()
   const botChat = useNativeChatInBotChat()
   const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
-  const { findActive } = useContext(NativeChatToolRunWindowContext)
-  const unfoldedForFind = botChat && findActive
+  const { findActive, findOpen } = useContext(NativeChatToolRunWindowContext)
+  const shouldUnfold = botChat && findActive
+  const deferredUnfold = useDeferredValue(shouldUnfold)
+  const unfoldedForFind = shouldUnfold && deferredUnfold
   const imageSources = visualOwner
     ? nativeChatVisualMarkdownImageSources
     : nativeChatMarkdownImageSources
@@ -274,5 +277,12 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, forkPoint, liveLine, botChat, unfoldedForFind }
+  return {
+    slots,
+    forkPoint,
+    liveLine,
+    botChat,
+    searchesLoadedRows: botChat && findOpen,
+    unfoldedForFind
+  }
 }

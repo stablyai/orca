@@ -45,6 +45,7 @@ import {
 } from './viewport/navigation/use-native-chat-transcript-navigation'
 import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
+import { NATIVE_CHAT_FIND_READER_SCROLL } from './viewport/find/native-chat-find-query'
 
 import { useNativeChatTurnDiffs } from './tools/diffs/use-native-chat-turn-diffs'
 import { useNativeChatTurnOpenedPullRequests } from './tools/pull-requests/use-native-chat-turn-opened-pull-requests'
@@ -152,6 +153,7 @@ export function NativeChatMessageList({
     liveLine,
     forkPoint,
     botChat,
+    searchesLoadedRows,
     unfoldedForFind
   } = useNativeChatTranscriptSlots({
     timedRows,
@@ -274,9 +276,12 @@ export function NativeChatMessageList({
   const railRef = useRef<HTMLDivElement | null>(null)
   const onReaderScroll = useCallback(() => {
     navigation.beginNavigation()
+    if (searchesLoadedRows) {
+      scrollRef.current?.dispatchEvent(new Event(NATIVE_CHAT_FIND_READER_SCROLL, { bubbles: true }))
+    }
     transcriptScroll.recordReaderScroll()
     resumeAutoLoad()
-  }, [navigation, transcriptScroll, resumeAutoLoad])
+  }, [navigation, searchesLoadedRows, transcriptScroll, resumeAutoLoad])
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
     onTakeScroll: transcriptWindow.cancelAlign,
@@ -290,7 +295,8 @@ export function NativeChatMessageList({
     scrollToBottom,
     onSent: newRows.dismiss,
     revealFindMatch: readerInput.revealFindMatch,
-    findSlots: unfoldedForFind ? slots : undefined,
+    findSlots: searchesLoadedRows && isVisible ? slots : undefined,
+    findSlotsUnfolded: unfoldedForFind,
     slots: allSlots
   })
 
