@@ -1,6 +1,7 @@
 /** Parking removes pane byte parsers; run pane-less watchers until reveal, exit or teardown. */
 import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { discardPreHandlerPtyState } from '../../pty-transport/delivery/pty-pre-handler-buffer'
 import { isParkRestorableTerminalPty } from '../retention/terminal-hidden-view-parking'
@@ -68,7 +69,9 @@ function reconcileParkedTabWatchers(
     const retainedTitles = reconciliation.retainedPtyIds.flatMap((ptyId) => {
       const paneId = entry.paneIdByPtyId.get(ptyId)
       const title =
-        paneId === undefined ? undefined : state.runtimePaneTitlesByTabId[tab.id]?.[paneId]
+        paneId === undefined
+          ? undefined
+          : readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, tab.id, paneId)
       return paneId !== undefined && title !== undefined ? [{ paneId, title }] : []
     })
     for (const paneId of reconciliation.retiredPaneIds) {

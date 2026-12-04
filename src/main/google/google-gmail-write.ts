@@ -183,12 +183,12 @@ export async function sendGmailDraft(api: GoogleApi, ref: string): Promise<Gmail
 }
 
 // Gmail's own labels, by the names people use for them.
-const SYSTEM_LABELS: Record<string, string> = {
-  inbox: 'INBOX',
-  unread: 'UNREAD',
-  starred: 'STARRED',
-  important: 'IMPORTANT'
-}
+const SYSTEM_LABELS = new Map([
+  ['inbox', 'INBOX'],
+  ['unread', 'UNREAD'],
+  ['starred', 'STARRED'],
+  ['important', 'IMPORTANT']
+])
 
 async function labelIds(
   api: GoogleApi,
@@ -198,7 +198,7 @@ async function labelIds(
   if (names.some((name) => ['trash', 'spam'].includes(name.trim().toLowerCase()))) {
     throw new GoogleToolError("Orca doesn't move mail to Trash or Spam; archive it instead.")
   }
-  const needUser = names.some((name) => !SYSTEM_LABELS[name.trim().toLowerCase()])
+  const needUser = names.some((name) => !SYSTEM_LABELS.has(name.trim().toLowerCase()))
   const existing = needUser
     ? (await api.get('gmail', `${GMAIL}/labels`, parseGoogleJson(LabelsSchema))).labels
     : []
@@ -207,7 +207,7 @@ async function labelIds(
   for (const raw of names) {
     const name = raw.trim()
     const key = name.toLowerCase()
-    const system = SYSTEM_LABELS[key]
+    const system = SYSTEM_LABELS.get(key)
     const found =
       system ??
       existing.find((label) => label.name.toLowerCase() === key && label.type !== 'system')?.id
@@ -229,6 +229,7 @@ async function labelIds(
     )
     ids.push(made.id)
     created.push(made.name)
+    existing.push(made)
   }
   return { ids, created }
 }

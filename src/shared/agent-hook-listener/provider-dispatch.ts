@@ -11,8 +11,8 @@ import { readFirstString } from './interactive-tool'
 import type { HookListenerState } from './listener-state'
 import type { ExtractedPromptText } from './prompt-fields'
 import { isNewTurnEvent } from './provider-event-routing'
-import { readLastUserPromptFromTranscript } from './transcript-lines'
 import { readJcodeTurnPrompt } from './providers/jcode/jcode-turn-prompt'
+import type { AntigravityTranscriptOrigin } from './pane-provider-session'
 import { normalizeAntigravityEvent } from './providers/antigravity/antigravity-events'
 import { normalizeAmpEvent } from './providers/amp/amp-events'
 import { normalizeClaudeEvent } from './providers/claude/claude-events'
@@ -61,6 +61,8 @@ export function normalizeProviderEvent(input: {
   previousOpenCodeMainAgent?: AgentMainAgentStatus
   /** A new Claude prompt_id opened the turn on this event. */
   opensTurn?: boolean
+  /** First-record transcript classification from readPaneSessionContext for Antigravity hooks. */
+  antigravityTranscriptOrigin?: AntigravityTranscriptOrigin
 }): ProviderDispatchResult {
   const { state, source, promptText, paneKey, hookPayload, envelope, extractedPrompt } = input
   // Ephemeral side chats share the pane but must not replace its recorded main turn.
@@ -112,15 +114,17 @@ export function normalizeProviderEvent(input: {
       )
       break
     case 'antigravity':
-      if (isNewTurnEvent('antigravity', eventName)) {
-        resolvedPromptText =
-          promptText ||
-          readLastUserPromptFromTranscript(
-            readFirstString(hookPayload, ['transcriptPath', 'transcript_path'])
-          ) ||
-          ''
+      payload = normalizeAntigravityEvent(
+        state,
+        eventName,
+        promptText,
+        paneKey,
+        hookPayload,
+        input.antigravityTranscriptOrigin
+      )
+      if (payload && isNewTurnEvent('antigravity', eventName)) {
+        resolvedPromptText = promptText || payload.prompt
       }
-      payload = normalizeAntigravityEvent(state, eventName, promptText, paneKey, hookPayload)
       break
     case 'amp':
       payload = normalizeAmpEvent(state, eventName, promptText, paneKey, hookPayload)

@@ -118,6 +118,9 @@ export function BrowserPageChromeHeader({
         onDismissDownload={nav.dismissBrowserDownload}
       />
       <BrowserPageChromeBanners
+        browserPageId={browserTab.id}
+        onOpenExternal={onOpenExternal}
+        showGrabBanner={false}
         resourceNotice={resourceNotice}
         setResourceNotice={setResourceNotice}
         onReloadPage={() => reload.reloadWebviewOrRecoverGuest(false)}

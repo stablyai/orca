@@ -162,8 +162,12 @@
       "reason": "The language the phone's recognizer is asked about. The native file reads the device's language list through expo-localization, which the page does not load; the WebView's navigator.languages is that same list, so the shell's Voice settings and the session page ask about one locale."
     },
     {
-      "file": "src/platform/pdf-viewing/pdf-opener.web.ts",
-      "reason": "Native file routes never render a preview themselves: they mount this page, which cannot show a PDF because the shell's CSP refuses frames and objects. This one asks the shell through native.pdf.view, which downloads the file and shows it in Quick Look or the Android PDF viewer, cancels that download when the preview is left, and returns null on shells that do not grant the verb so the preview asks for an app update."
+      "file": "src/platform/document-viewing/document-opener.web.ts",
+      "reason": "Native file routes never render a preview themselves: they mount this page, which cannot show a PDF or Office file because the shell's CSP refuses frames and objects. This one asks the shell through native.pdf.view or native.document.view, which downloads the file and shows it in Quick Look or the Android viewer for its type, cancels that download when the preview is left, and returns null on shells that do not grant the verb so the preview asks for an app update."
+    },
+    {
+      "file": "src/platform/file-sharing/file-sharer.web.ts",
+      "reason": "The page cannot hand a file to the system share sheet: the shell origin is not a secure context on iOS and Android WebView has no Web Share, and a workspace file can pass the frame cap many times over. This one asks the shell through native.file.share, which downloads the file itself and opens the share sheet, cancels that download when the user backs out, and returns null on shells that do not grant the verb so the Files browser offers no Share."
     },
     {
       "file": "src/platform/image-actions/image-actions.web.ts",
@@ -172,10 +176,6 @@
     {
       "file": "src/platform/media-picking/media-picker.web.ts",
       "reason": "expo-image-picker and expo-document-picker are native modules whose import runs a codegen lookup that throws in a browser, and the route manifest imports every route, so one of them in a page closure takes the whole bundle down rather than one picker. This one asks the shell through native.media.pick, reads the bytes back a chunk at a time over native.media.read because a picked image reaches 18 MiB raw against an 8 MiB reply ceiling, and releases every handle it was handed, including the ones its caller never took. The pasteboard is not here: clipboard.web.ts owns it on both platforms and reaches the same verbs for an image."
-    },
-    {
-      "file": "src/components/host-connection/AuthFailedBannerActions.web.tsx",
-      "reason": "The auth-failed banner offers Retry, Re-pair and Remove, and on the page only Re-pair works. /pair-scan sits outside the page's route root of app/h (config/scripts/mobile-web-app/mobile-web-app-route-manifest.mjs:6), so route-handoff.web.ts:207 hands the push to the shell, which opens the native scan screen and returns to the same page document on Back. Retry and Remove are inert here: forceReconnect is null (client-context.web.tsx:45, read through host-client-hooks.ts:88) and removal refuses (page-host-removal-refusal.ts). The banner is reachable on the page because the shell forwards the native client's state (mobile-web-shell/bridge-host.ts:301) and auth-failed is in the wire enum (bridge/protocol/bridge-connection-snapshot.ts). So this one renders Re-pair as native does and one line naming the app for reconnect and removal."
     },
     {
       "file": "src/files/preview/documents/use-html-preview-link-grant.web.ts",
@@ -236,6 +236,14 @@
     {
       "file": "src/platform/shell-storage/shell-storage.web.ts",
       "reason": "Native settings screens can cover a still-mounted page. Observe same-session storage snapshots so preference readers refresh on return without remounting the terminal."
+    },
+    {
+      "file": "src/i18n/bundled-locale-catalogs.web.ts",
+      "reason": "The native file imports gzip-compressed base64 catalog modules so Hermes does not compile 68,000+ nested object properties into bytecode. The Route A web build already splits raw JSON catalogs into separate on-demand locale-catalog chunks tracked by the bundle verifier."
+    },
+    {
+      "file": "src/components/mermaid/mermaid-page-engine.web.ts",
+      "reason": "Mermaid draws diagrams into a DOM element and pulls in KaTeX for math labels, which only a document can render. The native file resolves to null so native bundles never carry the 3 MiB pre-bundled Mermaid engine or KaTeX; this one loads the deferred page engine."
     },
     {
       "file": "src/components/markdown/math/mobile-markdown-math-typesetter.web.ts",

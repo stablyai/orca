@@ -54,6 +54,7 @@ export function admitModernAdoptions(
           previous: inventory,
           pageHostGeneration: highest + index + 1,
           url: inventory.currentUrl ?? page.url,
+          deferred: true,
           creationTimeoutMs: 15_000,
           ...(!existing
             ? {

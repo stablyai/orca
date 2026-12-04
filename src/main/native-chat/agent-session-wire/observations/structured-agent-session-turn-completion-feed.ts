@@ -14,10 +14,8 @@ import type {
 import type { AgentChildWorkLivenessCandidate } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 import type { StructuredAgentSessionLatestRequest } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import {
-  hearsTurnCompletionEdge,
-  type TurnCompletionAudience
-} from './structured-agent-session-turn-completion-audience'
+import type { TurnCompletionAudience } from './structured-agent-session-turn-completion-audience'
+import { TurnCompletionSubscriberRegistry } from './structured-agent-session-turn-completion-subscribers'
 import { structuredAgentSessionTurnHold } from './structured-agent-session-turn-hold'
 import type {
   StructuredAgentSessionStatusState,
@@ -26,6 +24,8 @@ import type {
 
 export type StructuredAgentSessionTurnCompletionSubscriber = {
   id: string
+  /** When set, only this session's completions, prompts and callbacks reach this subscriber. */
+  sessionId?: string
   emit: (event: AgentSessionTurnCompletionEvent) => void
   /** Older clients misread prompt arms, so delivery requires opt-in. */
   includePrompts?: boolean
@@ -78,13 +78,13 @@ function settledMark(request: StructuredAgentSessionLatestRequest | null): Reque
 }
 
 export class StructuredAgentSessionTurnCompletionFeed {
-  private readonly subscribers = new Map<string, StructuredAgentSessionTurnCompletionSubscriber>()
+  private readonly subscribers = new TurnCompletionSubscriberRegistry()
   private readonly baselines = new Map<string, SessionBaseline>()
 
   constructor(private readonly deps: StructuredAgentSessionTurnCompletionFeedDeps) {}
 
   subscribe(subscriber: StructuredAgentSessionTurnCompletionSubscriber): () => void {
-    this.subscribers.set(subscriber.id, subscriber)
+    this.subscribers.add(subscriber)
     subscriber.readsState?.(async (id) =>
       this.deps.sessions.has(id) ? this.deps.readStatusState(id) : null
     )
@@ -92,11 +92,10 @@ export class StructuredAgentSessionTurnCompletionFeed {
   }
 
   unsubscribe(id: string): void {
-    const subscriber = this.subscribers.get(id)
+    const subscriber = this.subscribers.remove(id)
     if (!subscriber) {
       return
     }
-    this.subscribers.delete(id)
     try {
       subscriber.emit({ type: 'end' })
     } catch {
@@ -107,13 +106,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
   /** A closed session: its reattachment baselines silently instead of announcing old work. */
   forget(sessionId: string): void {
     this.baselines.delete(sessionId)
-    for (const subscriber of this.subscribers.values()) {
-      try {
-        subscriber.onClosed?.(sessionId)
-      } catch {
-        // One subscriber's bookkeeping cannot cost another its close.
-      }
-    }
+    this.subscribers.notifyClosed(sessionId)
   }
 
   /** When prompt and clean completion coincide, keep prompt identity; send completion only to legacy clients.
@@ -152,13 +145,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
     state: StructuredAgentSessionStatusState,
     options?: { historical?: boolean }
   ): void {
-    const running = chatTurnRunning(state)
-    for (const subscriber of this.subscribers.values()) {
-      try {
-        subscriber.onObserved?.(sessionId, running)
-      } catch {
-        // One reader's failure never costs this commit its attention edge.
-      }
+    if (this.subscribers.hasObserved()) {
+      this.subscribers.notifyObserved(sessionId, chatTurnRunning(state))
     }
     const request = state.latestRequest
     const prompts = new Set(state.pendingPromptIds)
@@ -210,7 +198,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
           sessionId,
           promptId: raised,
           journalCursor: cursor,
-          raisedAt: this.deps.now()
+          raisedAt: this.deps.now(),
+          ...(state.summary.attentionAsksOnlyQuestions ? { asksOnlyQuestions: true as const } : {})
         }
       },
       'prompt-aware'
@@ -222,13 +211,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     sessionId: string,
     pendingPromptIds: readonly string[]
   ): void {
-    for (const subscriber of this.subscribers.values()) {
-      try {
-        subscriber.onState?.({ scope: session.params.location, sessionId, pendingPromptIds })
-      } catch {
-        // Delivery bookkeeping cannot cost this commit its attention edge.
-      }
-    }
+    this.subscribers.notifyState({ scope: session.params.location, sessionId, pendingPromptIds })
   }
 
   private settledCompletion(
@@ -300,7 +283,14 @@ export class StructuredAgentSessionTurnCompletionFeed {
       outcome,
       completedAt: this.deps.now(),
       // Include attention here: remote clients receive status and completion streams unordered.
-      ...(state.summary.status === 'attention' ? { awaitingUser: true as const } : {}),
+      ...(state.summary.status === 'attention'
+        ? {
+            awaitingUser: true as const,
+            ...(state.summary.attentionAsksOnlyQuestions
+              ? { asksOnlyQuestions: true as const }
+              : {})
+          }
+        : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
       ...(state.quiet ? { quiet: true as const } : {})
     }
@@ -312,22 +302,6 @@ export class StructuredAgentSessionTurnCompletionFeed {
     audience: TurnCompletionAudience,
     heard?: Set<string>
   ): void {
-    const recording = audience === 'held-aware'
-    for (const subscriber of this.subscribers.values()) {
-      if (
-        !hearsTurnCompletionEdge(subscriber, audience) ||
-        (!recording && heard?.has(subscriber.id))
-      ) {
-        continue
-      }
-      try {
-        subscriber.emit(event)
-        if (recording) {
-          heard?.add(subscriber.id)
-        }
-      } catch {
-        this.subscribers.delete(subscriber.id)
-      }
-    }
+    this.subscribers.broadcast(event, audience, heard)
   }
 }

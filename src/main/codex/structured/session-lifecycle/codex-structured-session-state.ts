@@ -55,14 +55,18 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   codexVersion?: string
   /** Launched through the user's Command setting rather than the stock CLI. */
   customCommand?: boolean
+  /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
+  appBoundGrants?: true
 }
 
-/** Boundaries retain host receipt time through buffering and retries. */
+/** Boundaries, and the error frame a person's Stop judges against its turn's end, retain host
+ *  receipt time through buffering and retries. */
 export const CODEX_RECEIPT_TIMED_METHODS: ReadonlySet<string> = new Set([
   'turn/started',
   'turn/completed',
   'item/started',
-  'item/completed'
+  'item/completed',
+  'error'
 ])
 
 export type CodexStructuredSessionEvent =
@@ -124,6 +128,8 @@ export type CodexStructuredSessionAdapterDeps = {
   openConnection?: typeof openCodexAppServerConnection
   /** Read per start: true leases a thread on a shared, capped app-server. */
   sharedServers?: () => boolean
+  /** This desktop's current Codex selection is the real System Default, read without side effects. */
+  systemDefaultHomeSelected?: () => boolean
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
   mintAcquisitionGeneration?: () => string

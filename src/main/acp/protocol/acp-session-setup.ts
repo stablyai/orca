@@ -4,7 +4,13 @@ import {
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { z } from 'zod'
-import { AcpAuthRequiredError, AcpRpcError, acpAuthRequiredError } from '../transport/acp-errors'
+import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import {
+  AcpAuthRequiredError,
+  AcpRpcError,
+  acpAuthRequiredError,
+  markAcpAuthenticateFailure
+} from '../transport/acp-errors'
 import {
   NewSessionResponseSchema,
   LoadSessionResponseSchema,
@@ -39,7 +45,38 @@ export type AcpSessionStartOptions = NewSessionRequest & {
   sessionId?: string
   resumePreference?: 'load' | 'resume'
   authMethodId?: string
+  authenticateBeforeSession?: boolean
   authMethodUnavailableMessage?: string
+}
+
+/** Auth setup options for `connection.start()`, shared by chat starts and discovery sessions. */
+export function acpSessionAuthOptions(
+  spec: {
+    authMethod?: (input: {
+      advertised: readonly string[]
+      antigravityChatAuth?: AntigravityChatAuthConfig
+      env: Readonly<Record<string, string>>
+    }) => string | undefined
+    authMethodBeforeSession?: true
+    authMethodUnavailableMessage?: string
+  },
+  initialized: InitializeResponse,
+  env: Readonly<Record<string, string>>,
+  antigravityChatAuth?: AntigravityChatAuthConfig
+): Pick<
+  AcpSessionStartOptions,
+  'authMethodId' | 'authenticateBeforeSession' | 'authMethodUnavailableMessage'
+> {
+  const authMethodId = spec.authMethod?.({
+    advertised: (initialized.authMethods ?? []).map((method) => method.id),
+    env,
+    antigravityChatAuth
+  })
+  return {
+    authMethodId,
+    ...(spec.authMethodBeforeSession ? { authenticateBeforeSession: true } : {}),
+    authMethodUnavailableMessage: spec.authMethodUnavailableMessage
+  }
 }
 type Request = <T>(
   method: string,
@@ -47,6 +84,34 @@ type Request = <T>(
   schema: z.ZodType<T>,
   received?: (response: T) => void
 ) => Promise<T>
+
+async function authenticateAcpSession(
+  initialized: InitializeResponse,
+  options: Pick<AcpSessionStartOptions, 'authMethodId' | 'authMethodUnavailableMessage'>,
+  request: Request
+): Promise<boolean> {
+  const method = initialized.authMethods?.find((candidate) => candidate.id === options.authMethodId)
+  if (!method) {
+    if (initialized.authMethods && options.authMethodId && options.authMethodUnavailableMessage) {
+      throw markAcpAuthenticateFailure(
+        withProviderDiagnostic(
+          new AcpRpcError(-32602, options.authMethodUnavailableMessage),
+          providerDiagnostic(options.authMethodUnavailableMessage, 'person')
+        )
+      )
+    }
+    return false
+  }
+  try {
+    await request('authenticate', { methodId: method.id }, AuthenticateResponseSchema)
+    return true
+  } catch (failure) {
+    if (failure instanceof AcpAuthRequiredError) {
+      throw markAcpAuthenticateFailure(acpAuthRequiredError(failure, initialized.authMethods))
+    }
+    throw markAcpAuthenticateFailure(failure)
+  }
+}
 
 export async function setupAcpSession(
   initialized: InitializeResponse,
@@ -59,6 +124,7 @@ export async function setupAcpSession(
       sessionId,
       resumePreference,
       authMethodId: _auth,
+      authenticateBeforeSession: _before,
       authMethodUnavailableMessage: _unavailable,
       ...params
     } = options
@@ -97,6 +163,14 @@ export async function setupAcpSession(
     }
     throw new AcpRpcError(-32601, 'ACP agent cannot load or resume this session')
   }
+  if (options.authenticateBeforeSession && options.authMethodId) {
+    if (!(await authenticateAcpSession(initialized, options, request))) {
+      throw markAcpAuthenticateFailure(
+        new AcpRpcError(-32602, `ACP agent does not advertise auth method ${options.authMethodId}`)
+      )
+    }
+    return await setup()
+  }
   try {
     return await setup()
   } catch (error) {
@@ -104,24 +178,38 @@ export async function setupAcpSession(
       throw error
     }
     const required = acpAuthRequiredError(error, initialized.authMethods)
-    const method = initialized.authMethods?.find((method) => method.id === options.authMethodId)
-    if (!method) {
-      if (initialized.authMethods && options.authMethodId && options.authMethodUnavailableMessage) {
-        throw withProviderDiagnostic(
-          new AcpRpcError(-32602, options.authMethodUnavailableMessage),
-          providerDiagnostic(options.authMethodUnavailableMessage, 'person')
-        )
-      }
+    if (!(await authenticateAcpSession(initialized, options, request))) {
       throw required
     }
-    try {
-      await request('authenticate', { methodId: method.id }, AuthenticateResponseSchema)
-      return await setup()
-    } catch (failure) {
-      if (failure instanceof AcpAuthRequiredError) {
-        throw acpAuthRequiredError(failure, initialized.authMethods)
-      }
-      throw failure
-    }
+    return await setup()
   }
+}
+
+/**
+ * The session a kept agent already runs, from its kept start answer, so a reattach never reloads
+ * it (a load replays history and may replace the live session). Null when it can't be read or is
+ * another session than the one asked for.
+ */
+export function keptAcpSessionStart(
+  kept: { method: string; result: unknown; sessionId?: string },
+  sessionId: string | undefined
+): AcpSessionStarted | null {
+  if (kept.method === 'session/new') {
+    const parsed = newSessionSchema.safeParse(kept.result)
+    if (!parsed.success || (sessionId !== undefined && parsed.data.sessionId !== sessionId)) {
+      return null
+    }
+    return sessionId === undefined
+      ? { kind: 'new', sessionId: parsed.data.sessionId, response: parsed.data }
+      : { kind: 'resume', sessionId, response: parsed.data }
+  }
+  // A reopen of another session than the chat's (its session changed while the agent ran) can't
+  // carry the chat on.
+  if (sessionId === undefined || (kept.sessionId !== undefined && kept.sessionId !== sessionId)) {
+    return null
+  }
+  const parsed = (
+    kept.method === 'session/load' ? loadSessionSchema : resumeSessionSchema
+  ).safeParse(kept.result)
+  return parsed.success ? { kind: 'resume', sessionId, response: parsed.data } : null
 }

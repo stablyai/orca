@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { partitionHoldsWorktree } from '../../workspaces/session-hosts/twin-repo-session-host'
@@ -7,6 +8,8 @@ type LabelBaseline = {
   hostId: ExecutionHostId | null
   claims: Map<ExecutionHostId, number>
   aliases: Map<string, string | null>
+  /** Last unifiedTabs array read for this workspace from its owning host, to skip unchanged workspaces. */
+  unifiedTabsRef?: readonly unknown[] | undefined
 }
 
 function routeClaim(session: WorkspaceSessionState | undefined, workspaceId: string): number {
@@ -50,13 +53,12 @@ export class StructuredConversationLabelChanges {
         claims.set(id, claim)
       }
     }
+    const hostSession = hostId ? this.store?.getWorkspaceSession?.(hostId) : undefined
     this.workspaces.set(workspaceId, {
       hostId,
       claims,
-      aliases: savedAliases(
-        hostId ? this.store?.getWorkspaceSession?.(hostId) : undefined,
-        workspaceId
-      )
+      aliases: savedAliases(hostSession, workspaceId),
+      unifiedTabsRef: hostSession?.unifiedTabs?.[workspaceId]
     })
   }
 
@@ -70,7 +72,9 @@ export class StructuredConversationLabelChanges {
 
   reconcile(
     writtenHost: ExecutionHostId | null,
-    routesDirty: boolean
+    routesDirty: boolean,
+    writtenWorkspaces?: ReadonlySet<string>,
+    _writtenRefs?: ReadonlySet<string>
   ): Map<string, Map<string, string | null>> {
     const changes = new Map<string, Map<string, string | null>>()
     if (this.workspaces.size === 0) {
@@ -83,11 +87,32 @@ export class StructuredConversationLabelChanges {
       }
       return sessions.get(id)
     }
-    const hosts =
-      writtenHost === null
-        ? new Set<ExecutionHostId>(['local', ...(this.store?.getWorkspaceSessionHostIds?.() ?? [])])
-        : new Set([writtenHost])
-    for (const [workspaceId, baseline] of this.workspaces) {
+    const allHosts = new Set<ExecutionHostId>([
+      'local',
+      ...(this.store?.getWorkspaceSessionHostIds?.() ?? [])
+    ])
+    const hosts = writtenHost === null ? allHosts : new Set([writtenHost])
+    // On a single-partition store with a scoped write and clean routes, only the written workspaces can change.
+    // `writtenRefs` only names tab/pane/tombstone share refs, never worktree-keyed `unifiedTabs` or route claims.
+    const scopedCandidates =
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      writtenHost !== null &&
+      !routesDirty &&
+      writtenWorkspaces !== undefined &&
+      allHosts.size === 1 &&
+      allHosts.has(writtenHost)
+        ? writtenWorkspaces
+        : null
+    const entries: Iterable<[string, LabelBaseline]> = scopedCandidates
+      ? [...scopedCandidates].reduce<[string, LabelBaseline][]>((list, workspaceId) => {
+          const baseline = this.workspaces.get(workspaceId)
+          if (baseline) {
+            list.push([workspaceId, baseline])
+          }
+          return list
+        }, [])
+      : this.workspaces
+    for (const [workspaceId, baseline] of entries) {
       let reroute = routesDirty || writtenHost === null
       if (writtenHost === null) {
         for (const id of baseline.claims.keys()) {
@@ -107,16 +132,24 @@ export class StructuredConversationLabelChanges {
           baseline.claims.set(id, claim)
         }
       }
+      const prevHost = baseline.hostId
       if (reroute) {
         baseline.hostId = this.resolveHost(workspaceId)
       }
       if (!reroute && baseline.hostId !== writtenHost) {
         continue
       }
-      const aliases = savedAliases(
-        baseline.hostId ? sessionFor(baseline.hostId) : undefined,
-        workspaceId
-      )
+      const ownerSession = baseline.hostId ? sessionFor(baseline.hostId) : undefined
+      const nextUnifiedTabs = ownerSession?.unifiedTabs?.[workspaceId]
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN &&
+        baseline.hostId === prevHost &&
+        nextUnifiedTabs === baseline.unifiedTabsRef
+      ) {
+        continue
+      }
+      baseline.unifiedTabsRef = nextUnifiedTabs
+      const aliases = savedAliases(ownerSession, workspaceId)
       const changed = new Map<string, string | null>()
       for (const id of new Set([...baseline.aliases.keys(), ...aliases.keys()])) {
         const alias = aliases.get(id) ?? null
