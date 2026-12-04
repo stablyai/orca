@@ -145,6 +145,8 @@ export function mergeBotItemActivityMarks(
   cursor = 0
 ): Record<string, BotItemActivityMark> {
   const next: Record<string, BotItemActivityMark> = { ...current }
+  /** What this call writes: past the cap it goes last, so a new write (a Read included) is never what drops. */
+  const incomingWrites = new Set<string>()
   for (const [uid, mark] of Object.entries(changes)) {
     const previous = next[uid]
     delete next[uid]
@@ -152,6 +154,7 @@ export function mergeBotItemActivityMarks(
     if (!normalized) {
       continue
     }
+    incomingWrites.add(uid)
     // Read is forward-only, as for agent rows: neither a stale item's lower `seen` nor a write without one (a
     // clear or unread from a device that never adopted it) can lower it. A `seen` the bot's cursor covers is
     // dropped by a write without one: that is the device pruning it. Clear and unread take the last write.
@@ -161,16 +164,22 @@ export function mergeBotItemActivityMarks(
         ? { ...normalized, seen: kept }
         : normalized
   }
-  // Past the cap, oldest first: reads only once none is left, then clears and unreads, which the owner chose and
-  // a missing mark would undo (the row back, or its dot gone).
+  // Past the cap, oldest first: saved reads only, then saved clears and unreads, which the owner chose and a
+  // missing mark would undo (the row back, or its dot gone), then this call's own writes. A call carries at most
+  // as many marks as the cap, so the last pass only keeps the record bounded should either constant change.
   let over = Object.keys(next).length - BOT_ITEM_ACTIVITY_MARKS_PER_BOT
-  for (const readOnly of [true, false]) {
+  const passes: ((uid: string, mark: BotItemActivityMark) => boolean)[] = [
+    (uid, mark) =>
+      !incomingWrites.has(uid) && mark.cleared === undefined && mark.unread === undefined,
+    (uid) => !incomingWrites.has(uid),
+    () => true
+  ]
+  for (const evicts of passes) {
     for (const uid of Object.keys(next)) {
       if (over <= 0) {
         return next
       }
-      const mark = next[uid]
-      if ((mark.cleared === undefined && mark.unread === undefined) === readOnly) {
+      if (evicts(uid, next[uid])) {
         delete next[uid]
         over--
       }

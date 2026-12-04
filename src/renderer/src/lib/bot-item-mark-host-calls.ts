@@ -221,15 +221,23 @@ export function createBotItemMarkPruneRetries(
       result: unknown,
       queueOf: () => BotItemMarkQueue
     ): number | null {
-      const keys = (call.prune ?? []).map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
-      if (keys.length === 0 || !isBotItemMarkPruneUnverified(result)) {
-        keys.forEach(forget)
+      const uids = call.prune ?? []
+      if (uids.length === 0 || !isBotItemMarkPruneUnverified(result)) {
+        uids.forEach((uid) => forget(botItemActivityMarkKey(bot.hostId, bot.id, uid)))
         return null
       }
-      let retryAt = Number.POSITIVE_INFINITY
-      for (const key of keys) {
+      // An ask whose item this window edited since is dropped, not retried: the edit is newer than what it saw.
+      const queue = queueOf()
+      let retryAt: number | null = null
+      for (const uid of uids) {
+        const key = botItemActivityMarkKey(bot.hostId, bot.id, uid)
         tries.forget(key)
-        retryAt = Math.min(retryAt, backoff.fail(key))
+        if (Object.hasOwn(queue.marks, uid)) {
+          forget(key)
+          continue
+        }
+        const at = backoff.fail(key)
+        retryAt = Math.min(retryAt ?? at, at)
         backingOff.delete(key)
         backingOff.add(key)
         const oldest =
@@ -240,7 +248,8 @@ export function createBotItemMarkPruneRetries(
           forget(oldest)
         }
       }
-      requeueBotItemMarkCall(queueOf(), { ...call, marks: {} })
+      requeueBotItemMarkCall(queue, { ...call, marks: {} })
+      // Null when every ask was dropped: an Infinity deadline would fire the flush timer at once.
       return retryAt
     },
     /** The ask left the queue unsent or unchecked for good: an edit replaced it, or the host refused the call. */

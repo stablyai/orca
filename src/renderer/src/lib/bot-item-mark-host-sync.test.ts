@@ -275,6 +275,52 @@ it("forgets an unchecked ask's backoff once this window edits the item", async (
   }
 })
 
+it('keeps no backoff for an ask answered unchecked after this window edited its item meanwhile', async () => {
+  vi.useFakeTimers()
+  const x = 'local\u0000prune-bot-6\u0000x'
+  const host: { marks: Record<string, BotItemActivityMark>; unverified: Record<string, number> } = {
+    marks: { x: { seen: 2, unread: 4 } },
+    unverified: { x: 1 }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
+  const bot = { id: 'prune-bot-6', hostId: 'local', itemActivityMarks: host.marks } as Bot
+  publishBots([bot])
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  fakeHost(host, { x: { othersLast: 4, listed: false } })
+  const answer = rpc.getMockImplementation()!
+  let release = (): void => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  rpc.mockImplementationOnce(async (...args: unknown[]) => {
+    await held
+    return answer(...args)
+  })
+  const stop = startBotItemMarkHostSync()
+  const calls = () => rpc.mock.calls.map((call) => call[2])
+  try {
+    queueBotItemMarkPrunes(bot, { [x]: { seen: 2, unread: 4 } }, 1)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(calls()).toEqual([{ botId: 'prune-bot-6', marks: {}, prune: ['x'] }])
+    // Edited while the ask is on its way; the ask is then answered unchecked.
+    useAppStore.getState().applyBotItemActivityMarks({ [x]: { seen: 2, unread: 6 } })
+    release()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(calls()).toEqual([
+      { botId: 'prune-bot-6', marks: {}, prune: ['x'] },
+      { botId: 'prune-bot-6', marks: { x: { seen: 2, unread: 6 } } }
+    ])
+    // A later list read's ask about the edited mark goes at once, not after a backoff the late answer left.
+    queueBotItemMarkPrunes(bot, { [x]: { seen: 2, unread: 6 } }, 2)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(calls()).toHaveLength(3)
+    expect(host.marks).toEqual({ x: { seen: 2 } })
+    // Nothing left waiting: no further call.
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(calls()).toHaveLength(3)
+  } finally {
+    stop()
+  }
+})
+
 it('leaves prunes to the caller while the sync is stopped', () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sync only reads these bot fields.
   const bot = { id: 'b', hostId: 'local', itemActivityMarks: {} } as Bot

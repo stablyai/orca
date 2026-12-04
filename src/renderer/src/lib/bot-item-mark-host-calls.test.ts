@@ -59,3 +59,39 @@ it("drops an ask's backoff when the host refuses the call, and the oldest past t
   expect(held('oldest')).toBe(false)
   expect(held('other-0')).toBe(true)
 })
+
+it('drops, without a backoff, an unchecked ask whose item this window edited while it was on its way', () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  const tries = createBotItemMarkPruneTries()
+  const retries = createBotItemMarkPruneRetries(tries)
+  const bot = { id: 'b', hostId: 'local' as const }
+  const queues: BotItemMarkQueues = new Map()
+  const queueOf = () => botItemMarkQueueOf(queues, 'local', 'b')
+  const unchecked = { marks: {}, pruneUnverified: true }
+  const key = (uid: string) => `local\u0000b\u0000${uid}`
+  expect(tries.take(key('x'), { seen: 2 }, 1)).toBe(true)
+  // The ask about x is on its way when x is edited: the edit is queued.
+  queueOf().marks.x = { seen: 3 }
+  // Every ask skipped: null, not Infinity, so no retry timer is set.
+  expect(
+    retries.answered(bot, { botId: 'b', marks: {}, prune: ['x'] }, unchecked, queueOf)
+  ).toBeNull()
+  expect(queueOf().prune.has('x')).toBe(false)
+  // No backoff kept, and the same list read may ask about x again.
+  expect(tries.take(key('x'), { seen: 2 }, 1)).toBe(true)
+  queues.clear()
+  queueOf().prune.add('x')
+  expect(retries.take(queues, 'local\u0000b', NOW).send?.prune.has('x')).toBe(true)
+
+  // With another ask in the same reply, only that one backs off.
+  queues.clear()
+  queueOf().marks.x = { seen: 4 }
+  expect(
+    retries.answered(bot, { botId: 'b', marks: {}, prune: ['x', 'y'] }, unchecked, queueOf)
+  ).toBe(NOW + 1_000)
+  expect([...queueOf().prune]).toEqual(['y'])
+  queues.clear()
+  queueOf().prune.add('x')
+  queueOf().prune.add('y')
+  expect([...(retries.take(queues, 'local\u0000b', NOW).send?.prune ?? [])]).toEqual(['x'])
+})

@@ -77,3 +77,33 @@ it("past the per-bot cap drops reads only first, oldest first, and an owner's cl
   expect(full.newest).toEqual({ unread: 3 })
   expect(Object.keys(full)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
 })
+
+it("past the per-bot cap keeps this call's new read over a saved clear or unread", () => {
+  const choices = Object.fromEntries(
+    Array.from({ length: BOT_ITEM_ACTIVITY_MARKS_PER_BOT }, (_, index) => [
+      `choice-${index}`,
+      index % 2 === 0 ? { cleared: 1 } : { seen: 1, unread: 1 }
+    ])
+  )
+  const next = mergeBotItemActivityMarks(choices, { read: { seen: 5 } })
+  expect(Object.keys(next)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
+  expect(next.read).toEqual({ seen: 5 })
+  expect(next['choice-0']).toBeUndefined()
+  expect(next['choice-1']).toEqual({ seen: 1, unread: 1 })
+})
+
+it('past the per-bot cap drops an older saved read before a saved clear or unread, keeping the new read', () => {
+  const stored: Record<string, { seen?: number; cleared?: number; unread?: number }> = {
+    old: { seen: 1 }
+  }
+  for (let index = 0; index < BOT_ITEM_ACTIVITY_MARKS_PER_BOT - 1; index++) {
+    stored[`choice-${index}`] = index % 2 === 0 ? { cleared: 1 } : { seen: 1, unread: 1 }
+  }
+  const next = mergeBotItemActivityMarks(stored, { read: { seen: 5 } })
+  expect(Object.keys(next)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
+  expect(next.old).toBeUndefined()
+  expect(next.read).toEqual({ seen: 5 })
+  for (let index = 0; index < BOT_ITEM_ACTIVITY_MARKS_PER_BOT - 1; index++) {
+    expect(next[`choice-${index}`]).toBeDefined()
+  }
+})
