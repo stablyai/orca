@@ -4,7 +4,11 @@ import type { BrowserPagePaletteActivationResult } from '@/lib/browser/palette/b
 import { useAppStore } from '@/store'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { backgroundLinkPage, revealBackgroundLinkPage } from './background-link-page-reveal'
+import {
+  backgroundLinkPage,
+  revealBackgroundLinkPage,
+  type BackgroundLinkPage
+} from './background-link-page-reveal'
 
 const browser = vi.hoisted(() => ({
   activate: vi.fn((): BrowserPagePaletteActivationResult => ({ status: 'blocked' })),
@@ -44,7 +48,7 @@ const TAB: Tab = {
   sortOrder: 0,
   createdAt: 1
 }
-const TARGET = {
+const TARGET: BackgroundLinkPage = {
   worktreeId: 'wt-remote',
   workspaceId: 'bw-1',
   pageId: 'page-1',
