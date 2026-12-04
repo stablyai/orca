@@ -5,6 +5,10 @@ import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-c
 import { nativeChatTranscriptSlotRow } from '../navigation/use-native-chat-rail-jump-landing'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
 
+function withinHeight(offset: number, height: number): number {
+  return Math.min(offset, Math.max(0, height - 1))
+}
+
 export function useNativeChatRestoreFindAnchor({
   slots,
   scrollRef,
@@ -14,7 +18,10 @@ export function useNativeChatRestoreFindAnchor({
 }: {
   slots: readonly NativeChatTranscriptSlot[]
   scrollRef: React.RefObject<HTMLDivElement | null>
-  virtualizer: Pick<Virtualizer<HTMLDivElement, HTMLDivElement>, 'getOffsetForIndex'>
+  virtualizer: Pick<
+    Virtualizer<HTMLDivElement, HTMLDivElement>,
+    'getOffsetForIndex' | 'measurementsCache'
+  >
   alignToViewportTop: (row: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   restoreScrollOffset: (offset: number) => void
 }): (messageId: string, offset: number) => void {
@@ -29,12 +36,15 @@ export function useNativeChatRestoreFindAnchor({
         const member = row.querySelector<HTMLElement>(
           `[data-native-chat-bot-fold-member="${CSS.escape(messageId)}"]`
         )
-        alignToViewportTop(member ?? row, 'start', offset)
+        const target = member ?? row
+        // A message refolded behind a collapsed summary keeps the reader on that summary, not past it.
+        alignToViewportTop(target, 'start', withinHeight(offset, target.offsetHeight))
         return
       }
       const estimate = virtualizer.getOffsetForIndex(index, 'start')
       if (estimate) {
-        restoreScrollOffset(estimate[0] + offset)
+        const size = virtualizer.measurementsCache[index]?.size
+        restoreScrollOffset(estimate[0] + (size ? withinHeight(offset, size) : offset))
       }
     },
     [alignToViewportTop, slots, restoreScrollOffset, scrollRef, virtualizer]

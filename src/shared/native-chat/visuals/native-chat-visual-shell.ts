@@ -176,7 +176,11 @@ function wheelCanLeaveVisual(event) {
     if (style.overscrollBehaviorY === 'contain' || style.overscrollBehaviorY === 'none') return false
     if (overflow === 'hidden' || overflow === 'clip') continue
     var remaining = node.scrollHeight - node.clientHeight
-    if (remaining > 0 && (event.deltaY < 0 ? node.scrollTop > 0 : node.scrollTop < remaining)) return false
+    // A column-reverse scroller rests at 0 at its bottom; scrollTop may be fractional at either end.
+    var reversed = style.flexDirection === 'column-reverse' && /flex/.test(style.display)
+    var top = reversed ? -remaining : 0
+    var bottom = reversed ? 0 : remaining
+    if (remaining > 0 && (event.deltaY < 0 ? node.scrollTop > top + 1 : node.scrollTop < bottom - 1)) return false
   }
   return true
 }

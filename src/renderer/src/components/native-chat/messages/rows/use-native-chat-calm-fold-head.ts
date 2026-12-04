@@ -20,7 +20,8 @@ export function useNativeChatCalmFoldHead(
   const changedAt = useRef<number | undefined>(undefined)
   const pending = shown.count !== count || shown.newest !== newest
   useEffect(() => {
-    changedAt.current ??= Date.now()
+    const calmFrom = changedAt.current ?? Date.now()
+    changedAt.current = calmFrom
     if (!pending) {
       return undefined
     }
@@ -35,7 +36,7 @@ export function useNativeChatCalmFoldHead(
           revision: current.revision + 1
         }))
       },
-      Math.max(0, changedAt.current + calmMs - Date.now())
+      Math.max(0, calmFrom + calmMs - Date.now())
     )
     return () => clearTimeout(timer)
   }, [pending, count, newest, calmMs])

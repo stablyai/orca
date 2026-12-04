@@ -94,7 +94,7 @@ export function nativeChatReaderScrollInputHandlers({
   const report = (gesture: ReaderGesture, event: React.SyntheticEvent<HTMLDivElement>): void => {
     const transcript = event.currentTarget
     if (gestureReachesTranscript(event.target, transcript, readerGestureDirection(gesture))) {
-      if (gesture.kind !== 'content-press') {
+      if (gesture.kind !== 'content-press' && gesture.kind !== 'touch-drag') {
         onReaderScroll()
       }
       if (gestureLeavesEnd(gesture, transcript)) {
@@ -113,7 +113,9 @@ export function nativeChatReaderScrollInputHandlers({
       }
       report({ kind: 'wheel', deltaY: event.deltaY, zoom: event.ctrlKey }, event)
     },
+    // A drag has no direction to check against nested scrollers, so it always ends pending navigation.
     onTouchMove: (event) => {
+      onReaderScroll()
       report({ kind: 'touch-drag' }, event)
     },
     onKeyDown: (event) => {

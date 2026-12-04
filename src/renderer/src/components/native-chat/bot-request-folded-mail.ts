@@ -28,30 +28,37 @@ export function foldBotRequestMail(ids: readonly string[]): void {
 
 const EMPTY: ReadonlySet<string> = new Set()
 
+/** A snapshot that keeps its set's identity until another of these rows' mail folds. */
+function foldedMailSnapshot(
+  rows: readonly NativeChatMessage[] | undefined
+): () => ReadonlySet<string> {
+  const ids = new Set(rows?.flatMap((row) => mailNoticeMessageIds(row.from)))
+  let version = -1
+  let selected = EMPTY
+  return () => {
+    if (ids.size && version !== folded.size) {
+      version = folded.size
+      let next: Set<string> | undefined
+      for (const id of ids) {
+        if (folded.has(id) && !selected.has(id)) {
+          if (next === undefined) {
+            next = new Set(selected)
+          }
+          next.add(id)
+        }
+      }
+      if (next) {
+        selected = next
+      }
+    }
+    return selected
+  }
+}
+
 export function useBotRequestFoldedMail(
   rows: readonly NativeChatMessage[] | undefined
 ): ReadonlySet<string> {
-  const snapshot = useMemo(() => {
-    const ids = new Set(rows?.flatMap((row) => mailNoticeMessageIds(row.from)))
-    let version = -1
-    let selected = EMPTY
-    return () => {
-      if (ids.size && version !== folded.size) {
-        version = folded.size
-        let next: Set<string> | undefined
-        for (const id of ids) {
-          if (folded.has(id) && !selected.has(id)) {
-            next ??= new Set(selected)
-            next.add(id)
-          }
-        }
-        if (next) {
-          selected = next
-        }
-      }
-      return selected
-    }
-  }, [rows])
+  const snapshot = useMemo(() => foldedMailSnapshot(rows), [rows])
   return useSyncExternalStore(rows ? subscribe : subscribeNothing, snapshot)
 }
 

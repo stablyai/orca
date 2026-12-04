@@ -119,7 +119,7 @@ async function mountRestore() {
   for (const chat of ['a', 'b'] as const) {
     writeNativeChatViewMemory(tabs[chat], memoryKey(chat), bookmarks[chat])
   }
-  const loads = { a: [] as (() => void)[], b: [] as (() => void)[] }
+  const loads: Record<Chat, (() => void)[]> = { a: [], b: [] }
   const applied = new Set<Chat>()
   const commits: string[] = []
   const disconnected = vi.fn()
