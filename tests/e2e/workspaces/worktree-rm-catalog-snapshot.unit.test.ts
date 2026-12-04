@@ -24,13 +24,18 @@ import {
 
 installRemovalRepoFixture()
 
-function forceRemoval(runtime: OrcaRuntimeService, id: string) {
+function forceRemoval(runtime: OrcaRuntimeService, target: string, selectorKind = 'id') {
   const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
   return rpc.dispatch({
     id: 'force-checkout',
     authToken: 'test',
     method: 'worktree.rm',
-    params: { worktree: `id:${id}`, hostId: 'local', force: true, guardChildWorkers: true }
+    params: {
+      worktree: `${selectorKind}:${target}`,
+      hostId: 'local',
+      force: true,
+      guardChildWorkers: true
+    }
   })
 }
 
@@ -79,47 +84,54 @@ it('forces removal of a worktree omitted from the Git catalog', async () => {
   expect(store.getWorktreeMeta(stale.id)).toBeUndefined()
 })
 
-it('includes a child created while host-pinned removal waits to read the checkout', async () => {
-  const { repo, store, addWorktree } = await initRemovalRepo()
-  const parent = addWorktree('parent')
-  const child = addWorktree('child', parent)
-  const db = new OrchestrationDb(':memory:')
-  const runtime = makeRemovalRuntime(store, db)
-  let removal: ReturnType<RpcDispatcher['dispatch']> | undefined
-  try {
-    const selector = `id:${parent.id}`
-    const initial = await runtime.showManagedWorktree(selector)
-    const parentKey = lifecycleWorkspaceKey(parent.id, 'local')
-    const waitForPin = waitForRemovalPin(runtime)
-    const lateChild = await withRevalidatedWorkerScope(
-      runtime,
-      () => [parentKey],
-      async () => {
-        removal = forceRemoval(runtime, parent.id)
-        await waitForPin(removal)
-        const late = addWorktree('late-child', parent)
-        runtime.invalidateWorktreeScanCacheForRepo(repo.id)
-        return late
-      }
-    )
-    expect(initial.childWorktreeIds).not.toContain(lateChild.id)
-    const reply = await removal
-    expect(reply?.ok, JSON.stringify(reply?.ok === false ? reply.error : reply)).toBe(true)
-    expect(reply).toMatchObject({
-      ok: true,
-      result: {
-        removed: true,
-        detachedChildWorktreeIds: expect.arrayContaining([child.id, lateChild.id])
-      }
-    })
-    expect(existsSync(lateChild.path)).toBe(true)
-    expect(existsSync(parent.path)).toBe(false)
-  } finally {
-    await removal
-    runtime.stopOrchestrationFederationRelay()
-    db.close()
+it.each(['id', 'path'])(
+  'includes a child created while host-pinned %s removal waits for the checkout',
+  async (selectorKind) => {
+    const { repo, store, addWorktree } = await initRemovalRepo()
+    const parent = addWorktree('parent')
+    const child = addWorktree('child', parent)
+    const db = new OrchestrationDb(':memory:')
+    const runtime = makeRemovalRuntime(store, db)
+    let removal: ReturnType<RpcDispatcher['dispatch']> | undefined
+    try {
+      const selector = `id:${parent.id}`
+      const initial = await runtime.showManagedWorktree(selector)
+      const parentKey = lifecycleWorkspaceKey(parent.id, 'local')
+      const waitForPin = waitForRemovalPin(runtime)
+      const lateChild = await withRevalidatedWorkerScope(
+        runtime,
+        () => [parentKey],
+        async () => {
+          removal = forceRemoval(
+            runtime,
+            selectorKind === 'id' ? parent.id : parent.path,
+            selectorKind
+          )
+          await waitForPin(removal)
+          const late = addWorktree('late-child', parent)
+          runtime.invalidateWorktreeScanCacheForRepo(repo.id)
+          return late
+        }
+      )
+      expect(initial.childWorktreeIds).not.toContain(lateChild.id)
+      const reply = await removal
+      expect(reply?.ok, JSON.stringify(reply?.ok === false ? reply.error : reply)).toBe(true)
+      expect(reply).toMatchObject({
+        ok: true,
+        result: {
+          removed: true,
+          detachedChildWorktreeIds: expect.arrayContaining([child.id, lateChild.id])
+        }
+      })
+      expect(existsSync(lateChild.path)).toBe(true)
+      expect(existsSync(parent.path)).toBe(false)
+    } finally {
+      await removal
+      runtime.stopOrchestrationFederationRelay()
+      db.close()
+    }
   }
-})
+)
 
 it.each([
   ['trailing slash', (path: string) => `${path}/`],

@@ -27,7 +27,7 @@ export const WORKTREE_REMOVE_METHOD = defineMethod({
       params.hostId
     )
     // Older mobile omits hostId; resolve ambiguity before pinning removal and refuse ids shared by two hosts.
-    if (!resolvedHostId) {
+    if (!resolvedHostId && !params.guardChildWorkers) {
       try {
         resolvedHostId = (await runtime.showManagedWorktree(params.worktree)).hostId
         if (!resolvedHostId) {

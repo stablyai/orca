@@ -21,12 +21,7 @@ import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import {
-  getExplicitWorktreeIdSelector,
-  parseExactWorktreeIdSelector,
-  type RuntimeWorktreeRemovalTarget
-} from '../../../workspaces/catalog/runtime-worktree-selection'
-
+import type { RuntimeWorktreeRemovalTarget } from '../../../workspaces/catalog/runtime-worktree-selection'
 import type { ScopedRemovalLineage } from '../../../workspaces/catalog/scoped-worktree-row-resolution'
 
 type RemovalParent = Pick<RuntimeWorktreeRecord, 'id' | 'hostId' | 'childWorktreeIds'>
@@ -40,53 +35,27 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
 ) {
   const { runtime, signal } = context
   throwIfSignalAborted(signal)
-  const showParent = async (selector: string, hostId?: ExecutionHostId) => {
-    try {
-      return await runtime.showManagedWorktree(selector, hostId)
-    } catch (error) {
-      if (force && error instanceof Error && error.message === 'selector_not_found') {
-        return null
-      }
-      throw error
-    }
-  }
   // A unique folder can be forgotten even if its repositories do not share an execution host.
-  const folderId = folderIdOfSelector(selector)
-  const explicit =
-    hostId && getExplicitWorktreeIdSelector(selector)
-      ? parseExactWorktreeIdSelector(selector)
-      : null
   const lineage: { read?: Parameters<ScopedRemovalLineage>[0] } = {}
-  const pinned = explicit
-    ? await runtime.resolveWorktreeRemovalTarget(selector, hostId, (read) => {
+  const pinned = folderIdOfSelector(selector)
+    ? null
+    : await runtime.resolveWorktreeRemovalTarget(selector, hostId, (read) => {
         lineage.read = read
       })
-    : null
-  if (pinned && !pinned.registered && !force) {
-    throw new Error('selector_not_found')
-  }
-  const initial = pinned
-    ? (pinned.registered ?? null)
-    : folderId
-      ? null
-      : await showParent(selector, hostId)
-  if (!folderId && !pinned && !initial) {
-    throwIfSignalAborted(signal)
-    return remove(null)
-  }
-  const id = pinned?.id ?? initial?.id ?? selector
-  const parentKey = lifecycleWorkspaceKey(id, initial?.hostId ?? hostId)
+  const initial = pinned?.registered ?? null
+  const id = pinned?.id ?? selector
+  const selectedHost = initial?.hostId ?? hostId
+  const parentKey = lifecycleWorkspaceKey(id, selectedHost)
   let release: (() => void) | undefined
   const prepare = async () => {
     if (pinned?.instanceId) {
-      runtime.assertWorkerWorkspaceCurrent({ id, hostId, instanceId: pinned.instanceId })
+      runtime.assertWorkerWorkspaceCurrent({
+        id,
+        hostId: selectedHost,
+        instanceId: pinned.instanceId
+      })
     }
-    let current = initial
-    if (initial && !pinned) {
-      current = await showParent(`id:${id}`, initial.hostId ?? hostId)
-    } else if (lineage.read) {
-      current = await lineage.read()
-    }
+    const current = lineage.read ? await lineage.read() : initial
     throwIfSignalAborted(signal)
     if (pinned && !current && !force) {
       throw new Error('selector_not_found')
@@ -101,12 +70,11 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
       throw new Error('The workspace changed while preparing to remove it.')
     }
     // Unclassified admissions also honor the marker while the reader awaits; clear before unlocking on refusal.
-    const parent = current ?? { id, hostId: initial?.hostId ?? hostId, childWorktreeIds: [] }
-    const currentKey = lifecycleWorkspaceKey(parent.id, parent.hostId ?? hostId)
-    const unmark = markWorkspaceWorkerRemoval(runtime, currentKey)
+    const parent = current ?? { id, hostId: selectedHost, childWorktreeIds: [] }
+    const unmark = markWorkspaceWorkerRemoval(runtime, parentKey)
     try {
       if (!force) {
-        await refuseLiveChildren(context, parent, currentKey)
+        await refuseLiveChildren(context, parent, parentKey)
       }
     } catch (error) {
       unmark()

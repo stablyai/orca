@@ -64,46 +64,42 @@ class SeededRemovalRuntime extends OrcaRuntimeService {
   }
 }
 
+async function seedRemovalFleet(size: number) {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  testState.dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-removal-perf-')))
+  const repo = makeRepo({ id: 'owner', path: join(testState.dir, 'owner') })
+  const unrelated = makeRepo({ id: 'other', path: join(testState.dir, 'other') })
+  await mkdir(repo.path)
+  for (const args of [
+    ['init', '-q'],
+    ['-c', 'user.name=T', '-c', 'user.email=t@e.invalid', 'commit', '--allow-empty', '-qm', 'seed']
+  ]) {
+    expect((await runProcess({ program: 'git', args, cwd: repo.path })).code).toBe(0)
+  }
+
+  const store = createStore()
+  await loadWorktreeRemovalRecordsForStore(store)
+  store.addRepo(repo)
+  store.addRepo(unrelated)
+  const row = (root: string, index: number): GitWorktreeInfo => ({
+    path: index === 0 ? root : join(root, 'linked', String(index)),
+    head: 'a'.repeat(40),
+    branch: `refs/heads/seeded-${index}`,
+    isMainWorktree: index === 0,
+    isBare: false
+  })
+  const ownerCount = (size * 2) / 5
+  const catalogs = new Map([
+    [repo.id, Array.from({ length: ownerCount }, (_, i) => row(repo.path, i))],
+    [unrelated.id, Array.from({ length: size - ownerCount }, (_, i) => row(unrelated.path, i))]
+  ])
+  return { store, repo, catalogs }
+}
+
 it.each([750, 7_500])(
   'matches unguarded stale-ID removal resolution counts with %i catalog rows',
   async (size) => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    testState.dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-removal-perf-')))
-    const repo = makeRepo({ id: 'owner', path: join(testState.dir, 'owner') })
-    const unrelated = makeRepo({ id: 'other', path: join(testState.dir, 'other') })
-    await mkdir(repo.path)
-    for (const args of [
-      ['init', '-q'],
-      [
-        '-c',
-        'user.name=T',
-        '-c',
-        'user.email=t@e.invalid',
-        'commit',
-        '--allow-empty',
-        '-qm',
-        'seed'
-      ]
-    ]) {
-      expect((await runProcess({ program: 'git', args, cwd: repo.path })).code).toBe(0)
-    }
-
-    const store = createStore()
-    await loadWorktreeRemovalRecordsForStore(store)
-    store.addRepo(repo)
-    store.addRepo(unrelated)
-    const row = (root: string, index: number): GitWorktreeInfo => ({
-      path: index === 0 ? root : join(root, 'linked', String(index)),
-      head: 'a'.repeat(40),
-      branch: `refs/heads/seeded-${index}`,
-      isMainWorktree: index === 0,
-      isBare: false
-    })
-    const ownerCount = (size * 2) / 5
-    const catalogs = new Map([
-      [repo.id, Array.from({ length: ownerCount }, (_, i) => row(repo.path, i))],
-      [unrelated.id, Array.from({ length: size - ownerCount }, (_, i) => row(unrelated.path, i))]
-    ])
+    const { store, repo, catalogs } = await seedRemovalFleet(size)
 
     for (const guardChildWorkers of [false, true]) {
       const runtime = new SeededRemovalRuntime(store, catalogs)
@@ -125,6 +121,52 @@ it.each([750, 7_500])(
       ).resolves.toMatchObject({ ok: true, result: { removed: true } })
       expect(store.getWorktreeMeta(id)).toBeUndefined()
       expect(runtime.lookups).toEqual({ fleet: 0, owner: 1 })
+    }
+  }
+)
+
+it.each([750, 7_500])(
+  'matches one warm fleet lookup for named and path removals with %i catalog rows',
+  async (size) => {
+    const { store, repo, catalogs } = await seedRemovalFleet(size)
+    for (const [index, kind] of [
+      [1, 'name'],
+      [2, 'path']
+    ] as const) {
+      const path = catalogs.get(repo.id)![index].path
+      const id = composeWorktreeId(repo.id, path)
+      const displayName = `remove-${kind}`
+      await mkdir(join(repo.path, 'linked'), { recursive: true })
+      expect(
+        (
+          await runProcess({
+            program: 'git',
+            args: ['worktree', 'add', '-qb', displayName, path],
+            cwd: repo.path
+          })
+        ).code
+      ).toBe(0)
+      store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), { displayName })
+
+      const runtime = new SeededRemovalRuntime(store, catalogs)
+      const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+      const selector = kind === 'name' ? `name:${displayName}` : `path:${path}`
+      await runtime.showManagedWorktree(selector)
+      runtime.lookups.fleet = 0
+      const reply = await rpc.dispatch({
+        id: displayName,
+        authToken: 'test',
+        method: 'worktree.rm',
+        params: {
+          worktree: selector,
+          ...(kind === 'name' ? { hostId: 'local' } : {}),
+          force: true,
+          guardChildWorkers: true
+        }
+      })
+      expect(reply, JSON.stringify(reply)).toMatchObject({ ok: true, result: { removed: true } })
+      expect(store.getWorktreeMeta(id)).toBeUndefined()
+      expect(runtime.lookups).toEqual({ fleet: 1, owner: 0 })
     }
   }
 )

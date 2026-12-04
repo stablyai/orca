@@ -21,7 +21,6 @@ import type {
   RemoveWorktreeResult
 } from '../../../shared/worktree/create-types'
 import {
-  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
@@ -42,9 +41,6 @@ import {
 } from '../../persistence/host-qualified-worktree-meta'
 import { RuntimeAgentLaunchPreparation } from '../terminal/launch/runtime-agent-launch-preparation'
 import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-identity'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
-import { captureAcceptedCheckoutGuard } from '../../workspaces/removal/worktree-removal-gitdir-identity'
 import type {
   ScopedRemovalLineage,
   ScopedWorktreeReads
@@ -67,32 +63,20 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     requiredHostId?: ExecutionHostId,
     deferRemovalLineage?: ScopedRemovalLineage
   ): Promise<RuntimeWorktreeRemovalTarget> {
-    const target = await resolveRuntimeWorktreeRemovalTarget({
+    return resolveRuntimeWorktreeRemovalTarget({
       selector: worktreeSelector,
       store: this.store,
-      resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
-      resolveExplicitWorktreeIdScoped: (worktreeId, hostId) =>
-        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId, undefined, deferRemovalLineage),
-      ...(requiredHostId ? { requiredHostId } : {})
+      resolveWorktree: (selector, hostId) => this.resolveGitWorktreeSelector(selector, hostId),
+      resolveExplicitWorktreeIdScoped: (worktreeId, hostId, deferLineage) =>
+        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId, undefined, deferLineage),
+      requiredHostId,
+      guard: deferRemovalLineage
+        ? {
+            deferLineage: deferRemovalLineage,
+            catalogGeneration: () => this.resolvedWorktrees.generation
+          }
+        : undefined
     })
-    const store = this.store
-    if (deferRemovalLineage && requiredHostId === LOCAL_EXECUTION_HOST_ID && store) {
-      const repo =
-        store.getRepoForHost?.(target.repoId, requiredHostId) ?? store.getRepo(target.repoId)
-      if (
-        repo &&
-        getRepoExecutionHostId(repo) === requiredHostId &&
-        !isFolderRepo(repo) &&
-        !target.registered?.git.isMainWorktree
-      ) {
-        const options = getLocalProjectWorktreeGitOptions(store, repo)
-        return {
-          ...target,
-          checkoutGuard: await captureAcceptedCheckoutGuard(target.path, options)
-        }
-      }
-    }
-    return target
   }
 
   finishInterruptedWorktreeRemovals(): void {
