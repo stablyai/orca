@@ -3,7 +3,10 @@
 import { readBotHostReadSent } from '@/lib/bot-catalog-snapshot'
 import { createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import type { Bot } from '../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import {
   createBotItemMarkPruneRetries,
   createBotItemMarkPruneTries,
@@ -189,6 +192,19 @@ export function currentAck(hostId: ExecutionHostId, botKey: string): BotItemAck 
     return undefined
   }
   return ack
+}
+
+/** Retires every held reply a newer list read of its host superseded; true when one was. */
+export function retireAnsweredAcks(): boolean {
+  let retired = false
+  for (const [botKey, ack] of acks) {
+    const hostId = normalizeExecutionHostId(botKey.slice(0, botKey.indexOf('\u0000')))
+    if (hostId && readBotHostReadSent(hostId) > ack.sent) {
+      acks.delete(botKey)
+      retired = true
+    }
+  }
+  return retired
 }
 
 /** The bot's host marks as this window holds them: the catalog's, with its last reply over them until a list

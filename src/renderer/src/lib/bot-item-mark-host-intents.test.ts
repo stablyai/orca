@@ -19,7 +19,11 @@ import {
 } from './bot-item-mark-host-sync'
 import { readBotItemsSeen } from './bot-items-seen'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { applyBotItemMarkEdits, readBotItemMarksForBot } from './bot-item-marks-for-bot'
+import {
+  applyBotItemMarkEdits,
+  readBotItemMarksForBot,
+  subscribeBotItemMarkOverlay
+} from './bot-item-marks-for-bot'
 
 type BotHostsModule = typeof BotHosts
 
@@ -154,6 +158,23 @@ it("holds a reply's marks, absences included, over lists sent before it, and ret
     [key('order-4', 'a')]: { seen: 4 },
     [key('order-4', 'b')]: { seen: 9 }
   })
+})
+
+it('a newer list that changes nothing shown still retires the held reply, and tells its readers', async () => {
+  const bot = botWith('order-5', { a: { seen: 4 } })
+  start(bot)
+  rpc.mockResolvedValue({ marks: { a: { seen: 4 }, c: { seen: 7 } } })
+  applyBotItemMarkEdits({ [key('order-5', 'c')]: { seen: 7 } })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(readBotItemMarksForBot(bot)).toEqual({ a: { seen: 4 }, c: { seen: 7 } })
+  const told = vi.fn()
+  const stopHearing = subscribeBotItemMarkOverlay(told)
+
+  // The host never had c (its call was lost after all): the same list, read after the reply, says so.
+  listFromWatermarkHost([bot], sendBotHostLinkRead('local').sent)
+  stopHearing()
+  expect(told).toHaveBeenCalled()
+  expect(readBotItemMarksForBot(bot)).toEqual({ a: { seen: 4 } })
 })
 
 it('a mark refused as item_changed is never sent again under its number; the host record decides', async () => {

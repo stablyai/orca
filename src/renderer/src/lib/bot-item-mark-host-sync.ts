@@ -7,6 +7,7 @@ import { useAppStore } from '@/store'
 import {
   readBotHostItemsWatermark,
   readBots,
+  subscribeBotHostReadTicket,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { botHostLinkReadMark } from '@/lib/bot-host-link-read'
@@ -33,6 +34,7 @@ import {
   pruneTries,
   prunes,
   readBotItemMarkReply,
+  retireAnsweredAcks,
   sync,
   touchedSeq,
   unsupportedHosts,
@@ -300,12 +302,20 @@ export function startBotItemMarkHostSync(): () => void {
     }
   })
   const stopBots = subscribeToBotChanges(adoptHostMarks)
+  // A newer list that changed nothing shown still retires the replies held until it: their overlay goes.
+  const stopReadTickets = subscribeBotHostReadTicket(() => {
+    if (retireAnsweredAcks()) {
+      bumpBotItemMarkOverlay()
+      adoptHostMarks()
+    }
+  })
   // The hosts' records decide their marks from now on.
   bumpBotItemMarkOverlay()
   adoptHostMarks()
   return () => {
     stopStore()
     stopBots()
+    stopReadTickets()
     sync.synced = null
     sync.generation += 1
     clearBotItemMarkHostState()

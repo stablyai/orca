@@ -24,6 +24,8 @@ export type { BotHostConnectorStatus, BotHostState }
 
 const NO_WAITS: readonly BotListWait[] = []
 const listeners = new Set<() => void>()
+/** Hear a host's newer list read landing even when it changed nothing shown. */
+const readTicketListeners = new Set<(hostId: ExecutionHostId) => void>()
 
 // This computer, then each paired server that lists bots, in the server catalog's order.
 const hosts = new Map<ExecutionHostId, BotHostEntry>([
@@ -82,6 +84,7 @@ export function publishBots(
     return
   }
   const before = botHostEntryFacts(entry)
+  const readSentBefore = entry.readSent
   // An unchanged bot keeps its object, so a row of one bot never re-renders for another's change.
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
@@ -118,6 +121,10 @@ export function publishBots(
   // An answer that changes nothing tells no one: every bot reader (sidebar, tab rows, Cmd+J, open
   // chats) would otherwise render again on each host notice.
   if (sameBotHostEntryFacts(before, botHostEntryFacts(entry))) {
+    // Nothing a reader shows moved, but a reply held until a newer read lands is now superseded.
+    if (entry.readSent > readSentBefore) {
+      readTicketListeners.forEach((listener) => listener(hostId))
+    }
     return
   }
   if (answer && hostId !== LOCAL_EXECUTION_HOST_ID) {
@@ -323,6 +330,14 @@ export function readBotPairedServerAsk(
 export function subscribeToBotChanges(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+/** Hears each newer list read of a host that changed nothing its readers show (`subscribeToBotChanges` hears the rest). */
+export function subscribeBotHostReadTicket(
+  listener: (hostId: ExecutionHostId) => void
+): () => void {
+  readTicketListeners.add(listener)
+  return () => readTicketListeners.delete(listener)
 }
 
 /** Every listed host's bots, for code outside React; the sidebar keeps them loaded. */
