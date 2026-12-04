@@ -108,7 +108,6 @@ export function useFloatingTerminalPanelGeometry({
 
   // Latch resolved and in-flight directory lookups so rapid open/close cycles never overlap, repeat, or publish stale results.
   const latestCwdSettingRef = useRef<string>(floatingTerminalCwd)
-  latestCwdSettingRef.current = floatingTerminalCwd
   const loadedCwdSettingRef = useRef<string | undefined>(undefined)
   const inFlightCwdSettingRef = useRef<string | undefined>(undefined)
   const markdownCwdLoadedRef = useRef(false)
@@ -123,6 +122,7 @@ export function useFloatingTerminalPanelGeometry({
   }, [])
 
   useEffect(() => {
+    latestCwdSettingRef.current = floatingTerminalCwd
     // Drop a previously published cwd if its setting changed while resolution is deferred.
     if (
       loadedCwdSettingRef.current !== undefined &&

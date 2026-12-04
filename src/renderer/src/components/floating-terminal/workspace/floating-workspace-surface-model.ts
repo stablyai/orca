@@ -23,7 +23,7 @@ type FloatingWorkspaceSurfaceModelEntry = {
   layout: FloatingWorkspaceSurfaceState['layoutByWorktree'][string]
   terminalTabs: FloatingWorkspaceSurfaceState['tabsByWorktree'][string] | undefined
   browserTabs: FloatingWorkspaceSurfaceState['browserTabsByWorktree'][string] | undefined
-  openFiles: FloatingWorkspaceSurfaceState['openFiles'] | null
+  checkedFiles: FloatingWorkspaceSurfaceState['openFiles'] | null
   groups: FloatingWorkspaceSurfaceState['groupsByWorktree'][string] | undefined
   storedFocusId: FloatingWorkspaceSurfaceState['activeGroupIdByWorktree'][string] | undefined
   result: FloatingWorkspaceSurfaceModel
@@ -54,7 +54,7 @@ export function resolveFloatingWorkspaceSurfaceModel(
     cached.layout === layout &&
     cached.terminalTabs === terminalTabs &&
     cached.browserTabs === browserTabs &&
-    (cached.openFiles === null || cached.openFiles === state.openFiles) &&
+    (cached.checkedFiles === null || cached.checkedFiles === state.openFiles) &&
     cached.groups === groups &&
     cached.storedFocusId === storedFocusId
   ) {
@@ -98,7 +98,7 @@ export function resolveFloatingWorkspaceSurfaceModel(
     terminalTabs,
     browserTabs,
     // Store openFiles only when a file tab actually inspected it; otherwise browser-only panels never pin openFiles.
-    openFiles: checkedOpenFiles ? state.openFiles : null,
+    checkedFiles: checkedOpenFiles ? state.openFiles : null,
     groups,
     storedFocusId,
     result

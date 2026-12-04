@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '../../../../store/index'
@@ -16,8 +16,15 @@ type BrowserTabPageIdSource = {
 
 // Why: a stable identity keeps the disabled branch from re-running downstream shallow compares.
 const NO_BROWSER_PAGE_IDS: readonly string[] = []
+const NO_BROWSER_TABS_BY_WORKTREE: Record<string, BrowserTabPageIdSource[]> = {}
 // Cache per immutable tab array so unrelated store writes return the same array ref in O(1).
 const browserPageIdsByTabs = new WeakMap<readonly BrowserTabPageIdSource[], readonly string[]>()
+// Cache per immutable map ref and weakly intern identical ID lists so title-only or floating-only edits keep array identity without pinning closed tabs.
+const nonFloatingBrowserPageIdsByMap = new WeakMap<
+  Record<string, readonly BrowserTabPageIdSource[]>,
+  readonly string[]
+>()
+let lastNonFloatingBrowserPageIdsRef: WeakRef<readonly string[]> | null = null
 
 export function collectBrowserPageIds(
   tabs: readonly BrowserTabPageIdSource[] | null | undefined
@@ -36,7 +43,33 @@ export function collectBrowserPageIds(
   browserPageIdsByTabs.set(tabs, ids)
   return ids
 }
-const NO_BROWSER_TABS_BY_WORKTREE: Record<string, BrowserTabPageIdSource[]> = {}
+
+function collectNonFloatingBrowserPageIds(
+  browserTabsByWorktree: Record<string, readonly BrowserTabPageIdSource[]>
+): readonly string[] {
+  const cached = nonFloatingBrowserPageIdsByMap.get(browserTabsByWorktree)
+  if (cached) {
+    return cached
+  }
+  const ids: string[] = []
+  for (const [worktreeId, tabs] of Object.entries(browserTabsByWorktree)) {
+    if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+      continue
+    }
+    ids.push(...collectBrowserPageIds(tabs))
+  }
+  const next = ids.length > 0 ? ids : NO_BROWSER_PAGE_IDS
+  const prev = lastNonFloatingBrowserPageIdsRef?.deref()
+  const result =
+    prev && next.length === prev.length && next.every((id, index) => id === prev[index])
+      ? prev
+      : next
+  if (result !== prev) {
+    lastNonFloatingBrowserPageIdsRef = result === NO_BROWSER_PAGE_IDS ? null : new WeakRef(result)
+  }
+  nonFloatingBrowserPageIdsByMap.set(browserTabsByWorktree, result)
+  return result
+}
 
 export function useWorktreeBrowserPageIds(worktreeId: string, enabled = true): readonly string[] {
   return useAppStore(
@@ -59,26 +92,9 @@ export function useAnyBrowserGuestNeedsPaint(enabled: boolean): boolean {
   const browserTabsByWorktree = useAppStore((state) =>
     enabled ? state.browserTabsByWorktree : NO_BROWSER_TABS_BY_WORKTREE
   )
-  const prevIdsRef = useRef<readonly string[]>(NO_BROWSER_PAGE_IDS)
-  const browserPageIds = useMemo(() => {
-    if (!enabled) {
-      prevIdsRef.current = NO_BROWSER_PAGE_IDS
-      return NO_BROWSER_PAGE_IDS
-    }
-    const ids: string[] = []
-    for (const [worktreeId, tabs] of Object.entries(browserTabsByWorktree)) {
-      if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
-        continue
-      }
-      ids.push(...collectBrowserPageIds(tabs))
-    }
-    const next = ids.length > 0 ? ids : NO_BROWSER_PAGE_IDS
-    const prev = prevIdsRef.current
-    if (next.length === prev.length && next.every((id, index) => id === prev[index])) {
-      return prev
-    }
-    prevIdsRef.current = next
-    return next
-  }, [browserTabsByWorktree, enabled])
+  const browserPageIds = useMemo(
+    () => (enabled ? collectNonFloatingBrowserPageIds(browserTabsByWorktree) : NO_BROWSER_PAGE_IDS),
+    [browserTabsByWorktree, enabled]
+  )
   return useBrowserGuestPaintRetention(browserPageIds)
 }

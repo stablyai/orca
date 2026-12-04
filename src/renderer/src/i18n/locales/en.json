@@ -482,7 +482,8 @@
       "openSettings": "Open Settings"
     },
     "request": {
-      "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs."
+      "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs.",
+      "floatingWorkspaceDisabled": "Floating Workspace is disabled on this desktop."
     },
     "newTab": {
       "emptyHint": "Search or enter an address above. Sites you visit, dev servers running in this workspace, and its PR and issue will show up here.",

@@ -22,6 +22,13 @@ function pairedServerWorkspaceError(): string {
   )
 }
 
+function floatingWorkspaceDisabledError(): string {
+  return translate(
+    'browser.request.floatingWorkspaceDisabled',
+    'Floating Workspace is disabled on this desktop.'
+  )
+}
+
 // Why after restore: main holds extension tab requests until a restored workspace can take them.
 // Register after registerBrowserRequestIpcBridge, whose listener takes those requests.
 export function signalBrowserTabRequestsReadyAfterRestore(unsubs: (() => void)[]): void {
@@ -108,7 +115,7 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         if (isFloatingWorkspaceId(worktreeId) && store.settings?.floatingTerminalEnabled !== true) {
           window.api.ui.replyTabCreate({
             requestId: data.requestId,
-            error: 'Floating Workspace is disabled on this desktop.'
+            error: floatingWorkspaceDisabledError()
           })
           return
         }
