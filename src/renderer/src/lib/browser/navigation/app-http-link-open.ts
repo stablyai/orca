@@ -2,6 +2,7 @@ import { resolveNativeChatHttpLinkSourceOwner } from '@/components/native-chat/l
 import { canOpenRemoteLinkInWorkspaceBrowser } from '../workspace/workspace-browser-route-eligibility'
 import { getWorkspaceClientCreationActionPolicy } from '../../workspace/creation/surface-policy/client-creation-action-policy'
 import { openOwnedHttpLink } from './http-link-routing'
+import type { OpenHttpLinkOptions } from './http-link-destinations'
 import type { HttpLinkDestination, HttpLinkSourceOwner } from './http-link-routing'
 import { getShortcutPlatform } from '../../keyboard/shortcut-platform'
 import type { AppState } from '@/store/types'
@@ -24,6 +25,7 @@ export type OpenAppHttpLinkOptions = {
   forceInApp?: boolean
   /** Explicit destination override when a surface bypasses the link setting. */
   destination?: 'orca' | 'system'
+  onBrowserOpenComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
 }
 
 function isEscapeModifierClick(event: AppHttpLinkClick | undefined): boolean {
@@ -65,6 +67,7 @@ export function openAppHttpLink(
     sourceOwner: host?.owner ?? LOCAL_OWNER,
     allowRemoteInApp: true,
     modifierHeld: isEscapeModifierClick(options.event),
+    onBrowserOpenComplete: options.onBrowserOpenComplete,
     ...(options.forceInApp ? { forceInApp: true } : {})
   })
 }

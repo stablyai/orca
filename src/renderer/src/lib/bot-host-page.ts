@@ -16,7 +16,10 @@ import { getWorkspaceClientCreationActionPolicy } from './workspace/creation/sur
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
 import type { AppState } from '@/store/types'
 import { openBotToolSignInPage } from '@/components/bots/bot-tool-sign-in-state'
-import { openAppHttpLink } from './browser/navigation/app-http-link-open'
+import {
+  openAppHttpLink,
+  type OpenAppHttpLinkOptions
+} from './browser/navigation/app-http-link-open'
 import type {
   HttpLinkDestination,
   HttpLinkSourceOwner
@@ -37,6 +40,7 @@ export type BotHostPageOptions = {
   bot?: BotRef
   /** This app's own bots: `system` opens the system browser, `link-setting` follows "Open links in Orca". */
   local: 'system' | 'link-setting'
+  onBrowserOpenComplete?: OpenAppHttpLinkOptions['onBrowserOpenComplete']
 }
 
 /** Opens the page; `unrouted` when a server's page couldn't open in its own session, so nothing opened. */
@@ -52,7 +56,9 @@ export function openBotHostPage(
     openBotToolSignInPage(url)
     return 'system-browser'
   }
-  return openOnServer(hostId, url, options.bot) ? 'orca-browser' : 'unrouted'
+  return openOnServer(hostId, url, options.bot, options.onBrowserOpenComplete)
+    ? 'orca-browser'
+    : 'unrouted'
 }
 
 /**
@@ -117,7 +123,12 @@ function hostBot(hostId: ExecutionHostId, ref?: BotRef) {
 }
 
 /** Opens the page in a workspace of the host's bots, only if that page's owner is the host itself. */
-export function openOnServer(hostId: ExecutionHostId, url: string, ref?: BotRef): boolean {
+export function openOnServer(
+  hostId: ExecutionHostId,
+  url: string,
+  ref?: BotRef,
+  onBrowserOpenComplete?: BotHostPageOptions['onBrowserOpenComplete']
+): boolean {
   const bot = hostBot(hostId, ref)
   if (!bot) {
     return false
@@ -133,7 +144,9 @@ export function openOnServer(hostId: ExecutionHostId, url: string, ref?: BotRef)
   ) {
     return false
   }
-  return openAppHttpLink(url, { worktreeId, forceInApp: true }) === 'orca-browser'
+  return (
+    openAppHttpLink(url, { worktreeId, forceInApp: true, onBrowserOpenComplete }) === 'orca-browser'
+  )
 }
 
 // The server's own browser only: never this device's, even when its SSH host browses from here.

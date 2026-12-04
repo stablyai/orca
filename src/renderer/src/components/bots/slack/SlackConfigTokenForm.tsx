@@ -5,18 +5,17 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { openSystemHttpLinkReportingOutcome } from '@/lib/browser/navigation/http-link-routing'
 import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX,
   slackConfigTokenKind
 } from '../../../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { SlackConfigTokenBrowser, SLACK_APPS_URL } from './SlackConfigTokenBrowser'
 
-// Where Slack lists "Your App Configuration Tokens".
-const SLACK_APPS_URL = 'https://api.slack.com/apps'
-
-/** Paste a workspace's configuration refresh token; it is cleared the moment it is sent. Slack's
- *  page opens on the host, so the token is made with that computer's own Slack login. */
+/** Paste a workspace's configuration refresh token; it is cleared the moment it is sent. */
 export function SlackConfigTokenForm({
   hostId,
   submitLabel,
@@ -28,7 +27,8 @@ export function SlackConfigTokenForm({
   onCancel,
   inlineSubmit = false,
   autoFocusField = false,
-  onTokenChange
+  onTokenChange,
+  browser
 }: {
   hostId: ExecutionHostId
   submitLabel: string
@@ -47,11 +47,14 @@ export function SlackConfigTokenForm({
   autoFocusField?: boolean
   /** Told each time the field's token changes, typed, pasted, read off the clipboard or sent. */
   onTokenChange?: (token: string) => void
+  browser?: { draft?: string; stepAside: (token: string) => void }
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
-  const [token, setTokenState] = useState('')
+  const [token, setTokenState] = useState(browser?.draft ?? '')
+  const currentToken = useRef(token)
   const setToken = (value: string): void => {
+    currentToken.current = value
     setTokenState(value)
     onTokenChange?.(value)
   }
@@ -94,6 +97,25 @@ export function SlackConfigTokenForm({
     awaitingCopy.current =
       openBotHostPageOrSay(hostId, SLACK_APPS_URL, { local: 'system' }) !== 'unrouted'
   }
+  const openRegularBrowser = (): void => {
+    awaitingCopy.current = true
+    const request = ++reads.current
+    void openSystemHttpLinkReportingOutcome(SLACK_APPS_URL).then((opened) => {
+      if (!opened && request === reads.current) {
+        awaitingCopy.current = false
+      }
+    })
+  }
+  const browserButton = browser && !compact && !isPairedWebClientWindow() && (
+    <SlackConfigTokenBrowser
+      hostId={hostId}
+      onOpenRegular={openRegularBrowser}
+      onOpenedInOrca={() => {
+        awaitingCopy.current = false
+        browser.stepAside(currentToken.current)
+      }}
+    />
+  )
 
   useEffect(
     () => () => {
@@ -180,10 +202,12 @@ export function SlackConfigTokenForm({
         </ol>
       ) : (
         <>
-          <Button type="button" variant="outline" className="w-full" onClick={openSlack}>
-            {t('bots.slack.token.open', 'Get config token')}
-            <ExternalLink />
-          </Button>
+          {browserButton || (
+            <Button type="button" variant="outline" className="w-full" onClick={openSlack}>
+              {t('bots.slack.token.open', 'Get config token')}
+              <ExternalLink />
+            </Button>
+          )}
           <ol className="list-decimal space-y-1.5 pl-5 text-sm">
             <li>
               {t(
