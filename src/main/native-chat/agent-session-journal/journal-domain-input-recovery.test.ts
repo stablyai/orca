@@ -583,7 +583,9 @@ it('bounds prioritized entered-submissions SQL reads to limit and forwards Abort
   expect(result.submissions.at(-1)?.clientMessageId).toBe('rec-0076')
   expect(scope.work.rows).toBe(576)
 
-  // Verify subquery LIMIT prevents scanning excluded queued=1 rows beyond limit.
+  // Pre-open handed sends at the low-ordinal head stay visible even behind 650 newer post-open queued=1 rows,
+  // while beforeOpen recovery stops immediately at openedThrough without scanning post-open rows.
+  const openedThrough = f.head()
   for (let i = 0; i < 650; i++) {
     f.admit(`queued-${String(i).padStart(4, '0')}`)
   }
@@ -594,9 +596,20 @@ it('bounds prioritized entered-submissions SQL reads to limit and forwards Abort
   })
   expect(queuedResult.kind).toBe('entered-submissions')
   if (queuedResult.kind === 'entered-submissions') {
-    expect(queuedResult.submissions).toEqual([])
+    expect(queuedResult.submissions.map((entry) => entry.clientMessageId)).toEqual([
+      'live-2',
+      'live-1'
+    ])
   }
-  expect(queuedScope.work.rows).toBe(0)
+  expect(queuedScope.work.rows).toBe(2)
+
+  // With both pre-open sends excluded, beforeOpen recovery settles nothing and leaves all 650 post-open rows untouched.
+  const scoped = f.recover(
+    { kind: 'pending-unknown', fence: 1, beforeOpen: true, except: ['live-1', 'live-2'] },
+    openedThrough
+  )
+  expect(scoped.value).toEqual({ value: [] })
+  expect(f.attempt('queued-0000')?.submission.dispatchState).toBe('pending')
 
   const seenSignals: (AbortSignal | undefined)[] = []
   const reads = journalSqlReads(

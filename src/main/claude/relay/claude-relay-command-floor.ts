@@ -36,7 +36,8 @@ export function parseClaudeRelayAckFloorFrame(
   const commandRelevant =
     hasOpenCommands &&
     (type === 'user' ||
-      (type === null && line.includes('"user"')) ||
+      type === 'control_response' ||
+      (type === null && (line.includes('"user"') || line.includes('"control_response"'))) ||
       ((type === 'system' || type === null) && line.includes('"session_state_changed"')))
   if (!commandRelevant && (needle === undefined || (needle !== null && !line.includes(needle)))) {
     return null
@@ -88,6 +89,13 @@ export function createClaudeRelayCommandFloor() {
 
   return {
     hasOpen: (): boolean => commands.size > 0,
+    keepAfter: (seq: number): void => {
+      for (const [uuid, entry] of commands) {
+        if (entry.seq <= seq) {
+          commands.delete(uuid)
+        }
+      }
+    },
     released: (seq: number): void => {
       for (const [uuid, entry] of commands) {
         if (entry.seq <= seq) {
@@ -121,6 +129,14 @@ export function createClaudeRelayCommandFloor() {
         endIfTracked(seq, frame.user_message_uuid)
         if (Array.isArray(frame.user_message_uuids)) {
           for (const member of frame.user_message_uuids) {
+            endIfTracked(seq, member)
+          }
+        }
+      } else if (frame.type === 'control_response') {
+        const outer = isRecord(frame.response) ? frame.response : null
+        const inner = outer && isRecord(outer.response) ? outer.response : null
+        if (inner && Array.isArray(inner.cancelled)) {
+          for (const member of inner.cancelled) {
             endIfTracked(seq, member)
           }
         }

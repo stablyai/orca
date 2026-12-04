@@ -174,9 +174,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   heldSends = (id: string) => this.liveOwnerOrNull(id)?.heldSends?.(id)
 
-  awaitKeptReplaySettled = async (id: string, signal?: AbortSignal) =>
-    this.liveOwnerOrNull(id)?.awaitKeptReplaySettled?.(id, signal)
-
+  awaitKeptReplaySettled = (id: string, signal?: AbortSignal): Promise<boolean> =>
+    this.liveOwnerOrNull(id)?.awaitKeptReplaySettled?.(id, signal) ??
+    Promise.resolve(this.liveOwnerOrNull(id) !== null)
   holdsLiveProviderProcess = (sessionId: string, acquisitionGeneration: string): boolean =>
     this.liveOwnerOrNull(sessionId)?.holdsLiveProviderProcess?.(sessionId, acquisitionGeneration) ??
     false

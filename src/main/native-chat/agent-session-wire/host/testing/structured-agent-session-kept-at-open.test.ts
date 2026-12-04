@@ -385,7 +385,7 @@ it('a start refused beside an unreachable kept agent settles as unproven, howeve
 })
 
 async function setupKeptReattachHost(options: {
-  awaitKeptReplaySettled: (sessionId: string, signal?: AbortSignal) => Promise<void>
+  awaitKeptReplaySettled: (sessionId: string, signal?: AbortSignal) => Promise<boolean>
   heldSends?: (sessionId: string) => ReadonlySet<string> | undefined
 }) {
   const sessionId = HOST_TEST_SESSION
@@ -435,7 +435,7 @@ async function setupKeptReattachHost(options: {
 }
 
 it('keeps a reattached kept submission accepted when replay echoes it (Case A1)', async () => {
-  const replay = Promise.withResolvers<void>()
+  const replay = Promise.withResolvers<boolean>()
   const ctx = await setupKeptReattachHost({
     awaitKeptReplaySettled: () => replay.promise
   })
@@ -449,7 +449,7 @@ it('keeps a reattached kept submission accepted when replay echoes it (Case A1)'
     expect((await ctx.rig.submission(ctx.preId))?.dispatchState).toBe('pending')
     // Surviving kept relay replays a matching echo before replay settles.
     await ctx.rig.settleAccepted(ctx.preId, 'replayed-echo')
-    replay.resolve()
+    replay.resolve(true)
     await ctx.rig.host.collaboratorsForTests().tasks.drainAttaches()
     const sub = await ctx.rig.submission(ctx.preId)
     expect(sub?.dispatchState).toBe('accepted')
@@ -462,7 +462,7 @@ it('keeps a reattached kept submission accepted when replay echoes it (Case A1)'
 })
 
 it('marks unconfirmed pre-open handed-over sends unknown after kept replay drains while preserving post-open sends (Case A2)', async () => {
-  const replay = Promise.withResolvers<void>()
+  const replay = Promise.withResolvers<boolean>()
   const ctx = await setupKeptReattachHost({
     awaitKeptReplaySettled: () => replay.promise
   })
@@ -481,7 +481,7 @@ it('marks unconfirmed pre-open handed-over sends unknown after kept replay drain
       expect((await ctx.rig.submission(post.id))?.handedOverAt).toBeDefined()
     )
     expect((await ctx.rig.submission(post.id))?.dispatchState).toBe('pending')
-    replay.resolve()
+    replay.resolve(true)
     await ctx.eventually(async () => {
       expect(await ctx.rig.submission(ctx.preId)).toMatchObject({
         dispatchState: 'unknown',
@@ -497,7 +497,7 @@ it('marks unconfirmed pre-open handed-over sends unknown after kept replay drain
 
 it('excludes kept submissions still held by the adapter (ACP owesPrompt guard)', async () => {
   let heldId = ''
-  const replay = Promise.withResolvers<void>()
+  const replay = Promise.withResolvers<boolean>()
   const ctx = await setupKeptReattachHost({
     awaitKeptReplaySettled: () => replay.promise,
     heldSends: () => (heldId ? new Set([heldId]) : new Set())
@@ -510,7 +510,25 @@ it('excludes kept submissions still held by the adapter (ACP owesPrompt guard)',
         'ready'
       )
     )
-    replay.resolve()
+    replay.resolve(true)
+    await ctx.rig.host.collaboratorsForTests().tasks.drainAttaches()
+    expect((await ctx.rig.submission(ctx.preId))?.dispatchState).toBe('pending')
+  } finally {
+    await ctx.cleanup()
+  }
+})
+
+it('skips pending-unknown when replay settlement times out with unconsumed replay', async () => {
+  const ctx = await setupKeptReattachHost({
+    awaitKeptReplaySettled: async () => false
+  })
+  try {
+    await ctx.reattach()
+    await ctx.eventually(() =>
+      expect(ctx.rig.host.collaboratorsForTests().sessions.get(ctx.sessionId)?.child?.phase).toBe(
+        'ready'
+      )
+    )
     await ctx.rig.host.collaboratorsForTests().tasks.drainAttaches()
     expect((await ctx.rig.submission(ctx.preId))?.dispatchState).toBe('pending')
   } finally {
@@ -523,7 +541,7 @@ it('cancels pending kept-replay reconciliation cleanly on teardown without racin
   const ctx = await setupKeptReattachHost({
     awaitKeptReplaySettled: (_sessionId, signal) => {
       replaySignal = signal
-      return new Promise<void>(() => {})
+      return new Promise<boolean>(() => {})
     }
   })
   await ctx.reattach()
@@ -535,7 +553,7 @@ it('cancels pending kept-replay reconciliation cleanly on teardown without racin
 
 it('does not write pending-unknown when a starting child lacks readiness or never reaches ready', async () => {
   const reconciles = new StructuredAgentSessionKeptReplayReconciles()
-  const awaitKeptReplaySettled = vi.fn(async () => {})
+  const awaitKeptReplaySettled = vi.fn(async () => true)
   const journalWrite = vi.fn(async () => ({ value: { value: [] } }))
   const trackAttach = vi.fn(<T>(task: Promise<T>) => task)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reconcileKeptReplaySubmissions reads only phase, fence, generation, and close on child.

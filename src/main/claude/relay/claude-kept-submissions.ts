@@ -7,10 +7,7 @@ import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/re
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
-import {
-  claudeDispatchContentKey,
-  claudeDispatchInvokesSlashCommand
-} from '../structured/dispatch/claude-structured-dispatch-content'
+import { claudeDispatchInvokesSlashCommand } from '../structured/dispatch/claude-structured-dispatch-content'
 import type { ClaudeLateDispatchSettlement } from '../structured/turns/claude-replay-turn-resolution'
 import {
   MAX_OVERFLOW_DISPATCH_WAITERS,
@@ -23,26 +20,17 @@ import {
 import { claudePromptUuidForSubmission } from '../structured/lifecycle/claude-structured-session-id'
 import { keptClaudeAgentRelay } from './claude-kept-agent-connection'
 
-function keptReplayContent(body: AgentJournalMessageItem | null): {
-  content: readonly unknown[] | null
-  hasImages: boolean
-} {
+function keptReplayContent(body: AgentJournalMessageItem | null): readonly unknown[] | null {
   if (!body || body.role !== 'user') {
-    return { content: null, hasImages: false }
+    return null
   }
   const texts: string[] = []
-  let hasImages = false
   for (const block of body.blocks) {
     if (block.type === 'text' && block.text.length > 0) {
       texts.push(block.text)
-    } else if (block.type === 'image-ref') {
-      hasImages = true
     }
   }
-  return {
-    content: texts.length > 0 ? [{ type: 'text', text: texts.join('\n') }] : null,
-    hasImages
-  }
+  return texts.length > 0 ? [{ type: 'text', text: texts.join('\n') }] : null
 }
 
 /** Match and settle an overflow pre-open submission by exact `sentUuid` without expanding retired waiters. */
@@ -67,13 +55,12 @@ export function settleKeptClaudeOverflow(
   return true
 }
 
-/** Seed one pre-open handed-over submission into `retiredDispatchWaiters` without polluting `claudeHeldSends`. */
+/** Seed one pre-open handed-over submission into `retiredDispatchWaiters` for exact-UUID correlation only. */
 export function rearmKeptClaudeSubmission(
   sessionId: string,
   session: ClaudeSession,
   submission: Pick<AgentJournalSubmission, 'clientMessageId' | 'submittedAt'>,
-  content: readonly unknown[] | null,
-  hasImages = false
+  content: readonly unknown[] | null
 ): void {
   const sentUuid = claudePromptUuidForSubmission(
     sessionId,
@@ -86,6 +73,8 @@ export function rearmKeptClaudeSubmission(
   if (armed) {
     return
   }
+  // Pre-open sends must never match another already-accepted send's replayed echo by text content.
+  session.replayContentFallbackBlocked = true
   retireWaiter(session, {
     resolve: () => {},
     acceptsResult: content ? claudeDispatchInvokesSlashCommand(content) : false,
@@ -93,7 +82,7 @@ export function rearmKeptClaudeSubmission(
     sentUuid,
     dispatchSequence: 0,
     requestedAt: submission.submittedAt ?? null,
-    replayContentKey: !hasImages && content ? claudeDispatchContentKey(content) : ''
+    replayContentKey: ''
   })
 }
 
@@ -196,15 +185,13 @@ export async function rearmKeptClaudeSubmissions(
     if (cancelled()) {
       return
     }
-    const { content, hasImages } = keptReplayContent(body)
-    rearmKeptClaudeSubmission(sessionId, session, entry, content, hasImages)
+    rearmKeptClaudeSubmission(sessionId, session, entry, keptReplayContent(body))
   }
   if (cancelled()) {
     return
   }
   const overflow = ordered.slice(waiterBudget, waiterBudget + overflowBudget)
   if (overflow.length > 0) {
-    // Overflow entries lack content keys outside retiredDispatchWaiters; disable legacy content/queue fallbacks.
     session.replayContentFallbackBlocked = true
     for (const { entry, sentUuid } of overflow.toReversed()) {
       recordOverflowDispatchWaiter(session, sentUuid, entry.clientMessageId)
@@ -226,9 +213,11 @@ function isClosedJournalReadError(error: unknown): boolean {
 
 export const awaitKeptClaudeReplaySettled =
   (sessions: ReadonlyMap<string, ClaudeSession>) =>
-  async (sessionId: string, signal?: AbortSignal): Promise<void> => {
+  async (sessionId: string, signal?: AbortSignal): Promise<boolean> => {
     const session = sessions.get(sessionId)
-    if (session && !session.connection.closed) {
-      await keptClaudeAgentRelay(session.connection)?.replaySettled?.(signal)
+    if (!session || session.connection.closed) {
+      return false
     }
+    const relay = keptClaudeAgentRelay(session.connection)
+    return relay?.replaySettled ? await relay.replaySettled(signal) : true
   }

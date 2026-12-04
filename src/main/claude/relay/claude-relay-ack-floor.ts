@@ -123,6 +123,7 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
   /** A lift past a still-streaming message's start: the next ack reports the cut. */
   let cut = false
   const keepAfter = (seq: number): void => {
+    commands.keepAfter(seq)
     for (const from of open.values()) {
       cut ||= from <= seq
     }

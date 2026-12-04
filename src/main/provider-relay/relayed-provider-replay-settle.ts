@@ -13,11 +13,14 @@ const waitSpent = new WeakSet<RelayedProviderChild>()
 export async function settleRelayedReplay(
   child: RelayedProviderChild,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<boolean> {
   const stopped = (): boolean =>
     signal?.aborted === true || child.exited !== null || child.handedOff
-  if (waitSpent.has(child) || stopped()) {
-    return
+  if (stopped()) {
+    return false
+  }
+  if (waitSpent.has(child)) {
+    return child.replayAcked()
   }
   // The replay reaches the reader in slices: ack each part handed on until all of it is acked.
   const until = Date.now() + REPLAY_SETTLE_WAIT_MS
@@ -32,7 +35,9 @@ export async function settleRelayedReplay(
         : new Promise((resolve) => setTimeout(resolve, REPLAY_SETTLE_RETRY_MS)))
     }
   }
-  if (!stopped() && !child.replayAcked()) {
+  const acked = !stopped() && child.replayAcked()
+  if (!stopped() && !acked) {
     waitSpent.add(child)
   }
+  return acked
 }
