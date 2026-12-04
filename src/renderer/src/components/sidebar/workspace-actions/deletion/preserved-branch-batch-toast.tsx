@@ -59,7 +59,13 @@ function PreservedBranchBatchToastCard({
           <span className="block text-sm leading-5 font-normal text-popover-foreground/80 [overflow-wrap:anywhere]">
             {removedWorkspaces}
           </span>
-          <span className="block text-sm leading-5 font-semibold text-popover-foreground [overflow-wrap:anywhere]">
+          <span
+            className={
+              actionableCount > 0
+                ? 'block text-sm leading-5 font-semibold text-popover-foreground [overflow-wrap:anywhere]'
+                : 'block text-sm leading-5 font-normal text-popover-foreground [overflow-wrap:anywhere]'
+            }
+          >
             {branchesLine}
           </span>
         </div>
