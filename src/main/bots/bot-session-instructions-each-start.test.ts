@@ -42,7 +42,9 @@ describe('standing instructions on every start', () => {
       cline: true,
       devin: false,
       codebuddy: true,
-      dsh: true
+      dsh: true,
+      // zen carries Orca's brief in a generated extension module handed to every start.
+      zen: true
     })
   })
 

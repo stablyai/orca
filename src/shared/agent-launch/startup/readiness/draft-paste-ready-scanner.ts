@@ -44,6 +44,9 @@ const ANTIGRAVITY_COMPOSER_READY = new RegExp(
 // Copilot's composer row: a rule then `❯` at column 1. Its trust menu draws `❯ 1. Yes` inside a box, never after a rule row.
 // Evidence: Copilot CLI 1.0.107 draws this at ~1.2-2.4s, then animates its loading spinner and mascot past 4s.
 const COPILOT_COMPOSER_READY = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`)
+// ZenAgent writes this OSC from its TUI once the prompt is mounted and focused; the terminal swallows
+// it, so the marker only ever exists in the byte stream Orca scans. Evidence: zen 0.18 boot capture.
+const ZEN_COMPOSER_READY = '\x1b]1337;zen-composer-ready\x07'
 const DECSET_ALT_SCREEN = '\x1b[?1049h'
 const DECRST_ALT_SCREEN = '\x1b[?1049l'
 
@@ -122,6 +125,12 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
     marker: COPILOT_COMPOSER_READY,
     // Keep the quiet fallback for a build or platform whose composer row differs.
     quietAnchor: DECSET_BRACKETED_PASTE
+  },
+  // cursor blink keeps a Textual TUI repainting, so it never settles into the quiet window.
+  'zen-composer-prompt': {
+    markerAnchors: [{ enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN }],
+    marker: ZEN_COMPOSER_READY,
+    quietAnchor: null
   },
   'render-quiet-after-bracketed-paste': {
     markerAnchors: null,

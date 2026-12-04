@@ -55,6 +55,7 @@ export const AGENT_KIND_VALUES = [
   'dsh',
   'reasonix',
   'zcode',
+  'zen',
   'other'
 ] as const
 export const agentKindSchema = lazyZodSchema(() => z.enum(AGENT_KIND_VALUES))
