@@ -88,13 +88,16 @@ export function BrowserPasswordEntryDialog({
   // Set once the login itself was written, even when its agent access then failed: however the form
   // closes, the list must refresh to show it.
   const stored = useRef(false)
+  // While a save is in flight the form stays open: a result that landed after it closed would
+  // miss the list refresh, or close the next form opened in its place.
+  const saving = useRef(false)
   const close = (saved: boolean): void => {
     const changed = saved || stored.current
     stored.current = false
     onDone(changed)
   }
   return (
-    <Dialog open={start !== null} onOpenChange={(open) => !open && close(false)}>
+    <Dialog open={start !== null} onOpenChange={(open) => !open && !saving.current && close(false)}>
       <DialogContent surface="security" scrollable className="sm:max-w-md">
         {start ? (
           <BrowserPasswordEntryForm
@@ -102,6 +105,7 @@ export function BrowserPasswordEntryDialog({
             browserProfileId={browserProfileId}
             start={start}
             onStored={() => (stored.current = true)}
+            onSaving={(busy) => (saving.current = busy)}
             onDone={close}
           />
         ) : null}
@@ -114,11 +118,13 @@ function BrowserPasswordEntryForm({
   browserProfileId,
   start,
   onStored,
+  onSaving,
   onDone
 }: {
   browserProfileId: string
   start: BrowserPasswordEntryFormStart
   onStored: () => void
+  onSaving: (busy: boolean) => void
   onDone: (saved: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -140,7 +146,21 @@ function BrowserPasswordEntryForm({
   const canSave = !saving && draft.password !== '' && (start.mode === 'edit' || !!draft.site.trim())
 
   const save = async (): Promise<void> => {
-    setSaving(true)
+    const busy = (on: boolean): void => {
+      setSaving(on)
+      onSaving(on)
+    }
+    busy(true)
+    try {
+      await saveDraft()
+    } catch {
+      setError(failureText('unavailable'))
+    } finally {
+      busy(false)
+    }
+  }
+
+  const saveDraft = async (): Promise<void> => {
     const api = window.api.browserPasswords
     const result =
       start.mode === 'edit'
@@ -153,7 +173,6 @@ function BrowserPasswordEntryForm({
           })
         : await api.addEntry({ browserProfileId, ...draft })
     if (!result.ok) {
-      setSaving(false)
       setError(failureText(result.reason))
       return
     }
@@ -164,7 +183,6 @@ function BrowserPasswordEntryForm({
       start.mode === 'edit' && JSON.stringify(nextAccess) !== JSON.stringify(startAccess)
         ? await api.setAgentAccess({ browserProfileId, entryId: start.entryId, access: nextAccess })
         : null
-    setSaving(false)
     if (changed && !changed.ok) {
       setError(accessFailureText(changed.reason))
       return
@@ -288,7 +306,13 @@ function BrowserPasswordEntryForm({
         {error ? <p className="text-xs text-destructive">{error}</p> : null}
       </div>
       <DialogFooter>
-        <Button type="button" variant="ghost" size="sm" onClick={() => onDone(false)}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={saving}
+          onClick={() => onDone(false)}
+        >
           {t('settings.browser.passwords.form.cancel', 'Cancel')}
         </Button>
         <Button type="submit" size="sm" disabled={!canSave}>
