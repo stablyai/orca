@@ -12,7 +12,10 @@ import {
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-naming'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { scheduleNativeChatVisualsSweep } from '../../../native-chat/conversation-files/native-chat-visuals-sweep'
-import type { InstalledRuntime } from './structured-agent-session-runtime-teardown'
+import {
+  createPendingWritesDrainer,
+  type InstalledRuntime
+} from './structured-agent-session-runtime-teardown'
 import { AgentSessionRecoveryCapsule } from '../records/agent-session-recovery-capsule'
 import type { OpenedAgentSessionRecordStore } from '../records/agent-session-record-store-slot'
 import { installAgentSessionAttachments } from './structured-agent-session-attachment-wiring'
@@ -241,19 +244,11 @@ export async function installOnJournal(
     adapter,
     journalDatabase,
     waitForRecovery: lifecycle.drain,
-    drainPendingWrites: async () => {
-      const drainAdapters = () =>
-        Promise.all(
-          registrations.map(({ adapter }) => adapter.drainPendingWrites?.() ?? Promise.resolve())
-        )
-      let before: Promise<unknown>
-      do {
-        before = store.queueTail()
-        await drainAdapters()
-        await store.drain()
-        await drainAdapters()
-      } while (store.queueTail() !== before)
-    },
+    drainPendingWrites: createPendingWritesDrainer(
+      registrations.map(({ adapter }) => adapter),
+      store,
+      deps.logger
+    ),
     stopBackgroundWork: () => {
       turnAttention?.stop()
       stopTurnAttention?.()

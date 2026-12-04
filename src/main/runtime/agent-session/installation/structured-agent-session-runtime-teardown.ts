@@ -1,5 +1,6 @@
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { recordAgentSessionRuntimeEndAsync } from '../records/agent-session-runtime-end-record'
 
@@ -82,23 +83,57 @@ export async function tearDownRuntime(
   }
 }
 
+export function createPendingWritesDrainer(
+  adapters: readonly { drainPendingWrites?: () => Promise<void> }[],
+  store: { queueTail: () => Promise<unknown>; drain: () => Promise<void> },
+  logger?: StructuredAgentSessionLogger
+): () => Promise<void> {
+  const drainAdapters = async (): Promise<void> => {
+    const results = await Promise.allSettled(
+      adapters.map((adapter) => Promise.resolve().then(() => adapter.drainPendingWrites?.()))
+    )
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        logger?.warn('draining pending adapter writes failed during shutdown', {
+          scope: 'runtime-teardown-drain',
+          error: result.reason
+        })
+      }
+    }
+  }
+  return async () => {
+    for (;;) {
+      const before = store.queueTail()
+      await drainAdapters()
+      const afterAdapters = store.queueTail()
+      await store.drain()
+      if (afterAdapters === before && store.queueTail() === before) {
+        return
+      }
+    }
+  }
+}
+
 async function drainPendingWritesWithinDeadline(
   installed: InstalledRuntime,
   timeoutMs: number
 ): Promise<void> {
-  if (!installed.drainPendingWrites) {
+  const drain = installed.drainPendingWrites
+  if (!drain) {
     return
   }
   const logger = installed.host.deps?.logger
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
-      installed.drainPendingWrites().catch((error: unknown) =>
-        logger?.warn('draining pending agent-session writes failed during shutdown', {
-          scope: 'runtime-teardown-drain',
-          error
-        })
-      ),
+      Promise.resolve()
+        .then(() => drain())
+        .catch((error: unknown) =>
+          logger?.warn('draining pending agent-session writes failed during shutdown', {
+            scope: 'runtime-teardown-drain',
+            error
+          })
+        ),
       new Promise<void>((resolve) => {
         timer = setTimeout(() => {
           logger?.warn('pending agent-session writes did not finish before shutdown deadline', {

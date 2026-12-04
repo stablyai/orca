@@ -54,6 +54,8 @@ export class PiHistoryCapture {
     this.anchor = anchor
   }
 
+  queueTail = (): Promise<void> => this.queue
+
   drain = (): Promise<void> => drainSerializedPromiseQueue(() => this.queue)
 
   turnEnded(): void {
@@ -149,11 +151,18 @@ export async function drainPiPendingWrites(
   for (;;) {
     const pendingRetiring = [...retiring].filter((entry) => !awaited.has(entry))
     pendingRetiring.forEach((entry) => awaited.add(entry))
-    const active = [...sessions.values()]
-    await Promise.all([...pendingRetiring, ...active.map((session) => session.history.drain())])
+    const active = new Map(
+      [...sessions.values()].map((session) => [session, session.history.queueTail()])
+    )
+    await Promise.all([
+      ...pendingRetiring,
+      ...[...active.keys()].map((session) => session.history.drain())
+    ])
     if (
       [...retiring].every((entry) => awaited.has(entry)) &&
-      [...sessions.values()].every((session) => active.includes(session))
+      [...sessions.values()].every(
+        (session) => active.has(session) && session.history.queueTail() === active.get(session)
+      )
     ) {
       return
     }

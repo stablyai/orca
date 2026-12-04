@@ -25,9 +25,17 @@ import type { ClaudeStructuredLaunch } from '../../../claude/structured/launch/c
 import { claudeProviderHandleLink } from '../../../claude/structured/lifecycle/claude-structured-owner-identity'
 import { piScriptedChild } from '../../../pi/rpc/pi-scripted-child.test-fixture'
 import { PiRpcSessionAdapter } from '../../../pi/rpc/rpc-session-adapter'
+import { AcpStructuredChildren } from '../../../acp/session/children/acp-structured-child-lifecycle'
+import type { AcpStructuredChild } from '../../../acp/session/children/acp-structured-child'
+import { syncAcpResumeCursor } from '../../../acp/options/acp-resume-cursor-sync'
 import { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { readDeletedChats } from '../records/agent-session-record-forgets'
-import { tearDownRuntime, type InstalledRuntime } from './structured-agent-session-runtime-teardown'
+import { createStructuredClaudeRuntimeAdapter } from './structured-claude-runtime-adapter'
+import {
+  createPendingWritesDrainer,
+  tearDownRuntime,
+  type InstalledRuntime
+} from './structured-agent-session-runtime-teardown'
 
 const NOW = 1_800_000_000_000
 
@@ -70,7 +78,7 @@ async function seedLiveChat(
   store: AgentSessionRecordStore,
   sessionId: string,
   provider: 'claude' | 'pi',
-  handle: AgentSessionProviderHandle
+  handle: AgentSessionProviderHandle | null
 ): Promise<number> {
   counter += 1
   const reserved = await store.reserveOwner({
@@ -110,13 +118,17 @@ async function seedLiveChat(
   await store.proveOwner({
     sessionId,
     fence,
-    link: {
-      linkId: `link-${counter}`,
-      handle,
-      origin: 'created',
-      mintedAtFence: fence,
-      observedAt: NOW
-    },
+    ...(handle
+      ? {
+          link: {
+            linkId: `link-${counter}`,
+            handle,
+            origin: 'created',
+            mintedAtFence: fence,
+            observedAt: NOW
+          }
+        }
+      : {}),
     now: NOW
   })
   return fence
@@ -180,9 +192,10 @@ function makeInstalledRuntime(input: {
   journalDatabase: JournalSqlDatabase
   store: AgentSessionRecordStore
   adapter: { closeAll: () => Promise<void>; drainPendingWrites?: () => Promise<void> }
+  extraAdapters?: readonly { drainPendingWrites?: () => Promise<void> }[]
   logger: ReturnType<typeof recordingStructuredAgentSessionLogger>['logger']
 }): InstalledRuntime {
-  const { journalDatabase, store, adapter, logger } = input
+  const { journalDatabase, store, adapter, extraAdapters = [], logger } = input
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tearDownRuntime only invokes stopDelivery, flushAllStreamedEvents, drainStatusWrites, and reads deps.logger.
   const host = {
     deps: { logger },
@@ -195,15 +208,7 @@ function makeInstalledRuntime(input: {
     adapter,
     journalDatabase,
     waitForRecovery: async () => {},
-    drainPendingWrites: async () => {
-      let before: Promise<unknown>
-      do {
-        before = store.queueTail()
-        await adapter.drainPendingWrites?.()
-        await store.drain()
-        await adapter.drainPendingWrites?.()
-      } while (store.queueTail() !== before)
-    }
+    drainPendingWrites: createPendingWritesDrainer([adapter, ...extraAdapters], store, logger)
   }
 }
 
@@ -376,6 +381,21 @@ describe('tearDownRuntime pending write drain', () => {
       claudeProviderHandle('claude-provider-wedged', null)
     )
     const persistStarted = Promise.withResolvers<void>()
+    const deadlineMs = 37
+    const deadlineHandles: ReturnType<typeof setTimeout>[] = []
+    const realSetTimeout = globalThis.setTimeout
+    const captureSetTimeout = (targetMs: number, into: ReturnType<typeof setTimeout>[]) =>
+      vi.spyOn(globalThis, 'setTimeout').mockImplementation(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wrapper forwards all arguments to real setTimeout and returns its exact handle.
+        ((callback: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+          const handle = realSetTimeout(callback, ms, ...args)
+          if (ms === targetMs) {
+            into.push(handle)
+          }
+          return handle
+        }) as typeof setTimeout
+      )
+    captureSetTimeout(deadlineMs, deadlineHandles)
     const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
 
     const adapter = new ClaudeStructuredSessionAdapter({
@@ -408,7 +428,7 @@ describe('tearDownRuntime pending write drain', () => {
       adapter,
       logger: logging.logger
     })
-    await tearDownRuntime(installed, 'quit', { pendingWritesTimeoutMs: 30 })
+    await tearDownRuntime(installed, 'quit', { pendingWritesTimeoutMs: deadlineMs })
     openDatabases.delete(journalDatabase)
 
     await persistStarted.promise
@@ -416,8 +436,30 @@ describe('tearDownRuntime pending write drain', () => {
       (entry) => entry.fields.scope === 'runtime-teardown-drain'
     )
     expect(drainWarnings).toHaveLength(1)
-    expect(clearTimeoutSpy).toHaveBeenCalled()
+    expect(deadlineHandles).toHaveLength(1)
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(deadlineHandles[0])
     await expect(journalDatabase.loadRecords()).rejects.toThrow(/closed/i)
+
+    // Fast-completion path also clears its exact deadline timer handle without logging a timeout.
+    const fast = await openRealStore(await mkdtemp(join(root, 'fast-')))
+    const fastLogging = recordingStructuredAgentSessionLogger()
+    const fastDeadlineMs = 4_321
+    const fastHandles: ReturnType<typeof setTimeout>[] = []
+    captureSetTimeout(fastDeadlineMs, fastHandles)
+    await tearDownRuntime(
+      makeInstalledRuntime({
+        journalDatabase: fast.journalDatabase,
+        store: fast.store,
+        adapter: { closeAll: async () => {}, drainPendingWrites: async () => {} },
+        logger: fastLogging.logger
+      }),
+      'quit',
+      { pendingWritesTimeoutMs: fastDeadlineMs }
+    )
+    openDatabases.delete(fast.journalDatabase)
+    expect(fastHandles).toHaveLength(1)
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(fastHandles[0])
+    expect(fastLogging.entries).toEqual([])
   })
 
   it('drains an in-flight Pi history capture write before closing the journal database', async () => {
@@ -561,5 +603,165 @@ describe('tearDownRuntime pending write drain', () => {
       reopened.store.getRecord('pi-capture-1')!.providerHandleChain
     )
     expect(head?.handle.resumeCursor).toContain('pi-leaf-1')
+  })
+
+  it('persists a Claude handle when closed after open() before recordStartedHandle commits, and skips once committed', async () => {
+    const { journalDatabase, store } = await openRealStore(root)
+    const logging = recordingStructuredAgentSessionLogger()
+    const uncommittedFence = await seedLiveChat(
+      store,
+      'claude-pre-commit',
+      'claude',
+      claudeProviderHandle('claude-provider-p1', 'leaf-1')
+    )
+    const committedFence = await seedLiveChat(store, 'claude-committed', 'claude', null)
+    let nextPid = 9300
+    const adapter = createStructuredClaudeRuntimeAdapter({
+      store,
+      resolveWorkspacePath: async () => root,
+      resolveLaunch: async ({ identity }) =>
+        identity.sessionId === 'claude-pre-commit'
+          ? makeFakeClaudeLaunch('claude-provider-p1', 'leaf-2')
+          : makeFakeClaudeLaunch('claude-provider-committed', null),
+      openClaudeConnection: async (_launch, handlers) =>
+        makeFakeClaudeConnection({ pid: nextPid++, onMessage: handlers?.onMessage }),
+      readProcessStartTime: async () => NOW,
+      onLifecycleEvent: () => {},
+      logger: logging.logger
+    })
+
+    const preCommitAcq = await adapter.acquire({
+      identity: {
+        sessionId: 'claude-pre-commit',
+        workspaceId: 'workspace-1',
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: claudeProviderHandle('claude-provider-p1', 'leaf-1')
+      },
+      fence: uncommittedFence,
+      spawnToken: 'spawn-p1'
+    })
+    // open() completes, but host recordStartedHandle has NOT committed 'leaf-2' to store yet.
+    await adapter.open({
+      sessionId: 'claude-pre-commit',
+      fence: uncommittedFence,
+      acquisitionGeneration: preCommitAcq.acquisitionGeneration,
+      signal: new AbortController().signal
+    })
+
+    const committedAcq = await adapter.acquire({
+      identity: {
+        sessionId: 'claude-committed',
+        workspaceId: 'workspace-1',
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: null
+      },
+      fence: committedFence,
+      spawnToken: 'spawn-committed'
+    })
+    const openedCommitted = await adapter.open({
+      sessionId: 'claude-committed',
+      fence: committedFence,
+      acquisitionGeneration: committedAcq.acquisitionGeneration,
+      signal: new AbortController().signal
+    })
+    await store.updateRecord('claude-committed', {
+      kind: 'provider-handle',
+      args: { fence: committedFence, link: openedCommitted.link!, now: NOW + 1 }
+    })
+
+    const updateSpy = vi.spyOn(store, 'updateRecord')
+    await tearDownRuntime(
+      makeInstalledRuntime({ journalDatabase, store, adapter, logger: logging.logger }),
+      'quit'
+    )
+    openDatabases.delete(journalDatabase)
+
+    expect(logging.entries).toEqual([])
+    expect(updateSpy.mock.calls.map(([id]) => id)).toEqual(['claude-pre-commit'])
+    const reopened = await openRealStore(root, 'observe')
+    const head = agentSessionProviderHandleChainHead(
+      reopened.store.getRecord('claude-pre-commit')!.providerHandleChain
+    )
+    expect(head && claudeProviderHandleLeafUuid(head.handle)).toBe('leaf-2')
+  })
+
+  it('drains ACP resumeCursorWrite after unexpected exit and isolates rejecting adapters via Promise.allSettled', async () => {
+    const { journalDatabase, store } = await openRealStore(root)
+    const logging = recordingStructuredAgentSessionLogger()
+    const fence = await seedLiveChat(store, 'acp-exit-1', 'claude', claudeProviderHandle('p', null))
+    const persistGate = Promise.withResolvers<void>()
+    let acpPersisted = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AcpStructuredChildren only reads deps.spec.agent and deps.logger on finish().
+    const children = new AcpStructuredChildren({
+      spec: { agent: 'opencode' },
+      logger: logging.logger
+    } as unknown as ConstructorParameters<typeof AcpStructuredChildren>[0])
+    const child = {
+      sessionId: 'acp-exit-1',
+      fence,
+      acquisitionGeneration: 'gen-1',
+      spec: {
+        agent: 'opencode',
+        conversationBackend: {
+          withModel: (_cur: string | undefined, model: string) => `m:${model}`
+        }
+      },
+      lane: { translator: { providerSessionId: 'acp-native-1' } },
+      options: { concreteModelId: () => 'model-a' },
+      ended: false,
+      closeRequested: false,
+      connection: { exited: true, stderrTail: () => '' },
+      dispose: () => {},
+      resumeCursor: undefined,
+      persistedResumeCursor: undefined,
+      resumeCursorWriteRevision: 0,
+      resumeCursorWrite: undefined
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test exercises AcpStructuredChildren.finish() and drainPendingWrites() on a minimal child fake.
+    children.sessions.set('acp-exit-1', child as unknown as AcpStructuredChild)
+    syncAcpResumeCursor(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: syncAcpResumeCursor reads only these fields.
+      child as unknown as Parameters<typeof syncAcpResumeCursor>[0],
+      {
+        logger: logging.logger,
+        persistResumePoint: async () => {
+          await persistGate.promise
+          acpPersisted = true
+        }
+      }
+    )
+    // Unexpected exit removes the session from children.sessions before tearDownRuntime starts.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same minimal child fake.
+    children.finish(child as unknown as AcpStructuredChild, NOW)
+    expect(children.sessions.size).toBe(0)
+
+    const failingAdapter = {
+      drainPendingWrites: async () => {
+        throw new Error('sibling drain boom')
+      }
+    }
+    const teardown = tearDownRuntime(
+      makeInstalledRuntime({
+        journalDatabase,
+        store,
+        adapter: {
+          closeAll: async () => {},
+          drainPendingWrites: () => children.drainPendingWrites()
+        },
+        extraAdapters: [failingAdapter],
+        logger: logging.logger
+      }),
+      'quit'
+    )
+    setTimeout(() => persistGate.resolve(), 15)
+    await teardown
+    openDatabases.delete(journalDatabase)
+
+    expect(acpPersisted).toBe(true)
+    expect(logging.entries.filter((e) => e.fields.scope === 'runtime-teardown-drain')).toHaveLength(
+      1
+    )
   })
 })

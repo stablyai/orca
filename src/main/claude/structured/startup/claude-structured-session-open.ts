@@ -23,8 +23,6 @@ import type {
   ClaudeSession,
   ClaudeStructuredSessionAdapterDeps
 } from '../claude-structured-session-state'
-import { claudeProviderHandleLeafUuid } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { notePersistedClaudeHandle } from '../turns/claude-structured-resume-point'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 
 type ClaudeOpenInput = {
@@ -196,9 +194,6 @@ async function openStartingClaudeSession(
     current()
   }
   startup.open()
-  if (session.resumePointWrite === undefined) {
-    notePersistedClaudeHandle(session, claudeProviderHandleLeafUuid(session.link.handle))
-  }
   // A pick saved since this agent's launch reaches it at ready; until then nothing but Full access
   // auto-approves, ahead of the waiting requests the release hands on.
   const picked = request.permissionMode?.()
