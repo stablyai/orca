@@ -654,7 +654,7 @@ const ORCA_CLI_MARKDOWN = [
 const ORCA_CLI_API_KEYS_REFERENCE_MARKDOWN = [
   "# Shared API keys",
   "",
-  "The user keeps API keys in Settings > API keys. Agents use them through Orca and never see the value. When a task needs an API key, run `ORCA keys list --json` before asking the user for one; ask only when no listed key fits.",
+  "The user keeps API keys in Settings > API keys. Agents use them through Orca and never see the value. When a task needs an API key, run `ORCA keys list --json`. When no listed key fits, ask the user to add one in Settings > API keys; never ask them to paste a key into the chat.",
   "",
   "```text",
   "ORCA keys list --json",
@@ -692,7 +692,7 @@ const ORCA_CLI_API_KEYS_REFERENCE_MARKDOWN = [
   "",
   "Statuses other than `ok`: `denied` (the user refused, or the key is not for agents), `no_key` (no key by that name; run `ORCA keys list`), `host_not_allowed`, `method_not_allowed`, `env_not_allowed` (`keys run` with a key not allowed for programs), `daily_limit_reached` (a program's request past the key's daily limit), `invalid_request`, `timeout`, `too_large`, `failed`. On `denied`, stop and tell the user; do not retry or look for the key elsewhere.",
   "",
-  "Unless the user set a key to allow your bot, the user confirms each use with Touch ID or a dialog, so the call waits for them. Keys set to never are not listed. Paired and remote Orca clients cannot use keys.",
+  "Unless the user set a key to allow your bot, the user confirms with Touch ID or a dialog, and the command waits for them: `ORCA http --key` asks for each call, and `ORCA keys run` asks once for each key when it starts, not for each request the program sends. Keys set to never are not listed. Paired and remote Orca clients, and shells that forward `orca` to the Orca host, cannot use keys.",
   "",
   "Programs under `ORCA keys run` never hold the key, but any program running as the same user can read their environment, so the gateway address works for it too until the run ends. Run only code you and the user trust to use the key, and never print, save, or send the gateway address or the key yourself.",
   "",

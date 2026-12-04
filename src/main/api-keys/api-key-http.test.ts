@@ -126,6 +126,16 @@ describe('checkCallerHeaders', () => {
     expect(checkCallerHeaders(['Bad Name: x'], headerKey.attach).ok).toBe(false)
   })
 
+  it('refuses a value fetch could not send, before anyone is asked to approve it', () => {
+    expect(checkCallerHeaders(['X-Note: café'], headerKey.attach).ok).toBe(true)
+    for (const line of ['X-Note: 東京', 'X-Note: ok 😀']) {
+      expect(checkCallerHeaders([line], headerKey.attach)).toMatchObject({
+        ok: false,
+        status: 'invalid_request'
+      })
+    }
+  })
+
   it("refuses a URL that already sets the key's query parameter", () => {
     expect(
       checkQueryCollision(new URL('https://api.weather.test/?appid=mine'), queryKey.attach)
@@ -174,9 +184,30 @@ describe('response scrubbing', () => {
     })
   })
 
+  it('leaves out a header named with the key, in any case, and keeps odd names as sent', () => {
+    const headers = scrubbedResponseHeaders(
+      [
+        [`x-${KEY.toLowerCase()}`, 'seen'],
+        [`X-Echo-${encodeURIComponent(KEY)}`, 'seen'],
+        ['constructor', 'c'],
+        ['__proto__', 'p'],
+        ['__proto__', 'q']
+      ],
+      [KEY]
+    )
+    expect(Object.entries(headers)).toEqual([
+      ['constructor', 'c'],
+      ['__proto__', 'p, q']
+    ])
+  })
+
   it('returns text as utf8 and other bytes as base64', () => {
     expect(encodeResponseBody(Buffer.from('héllo'))).toEqual({
       body: 'héllo',
+      bodyEncoding: 'utf8'
+    })
+    expect(encodeResponseBody(Buffer.from('\ufeff{"a":1}'))).toEqual({
+      body: '\ufeff{"a":1}',
       bodyEncoding: 'utf8'
     })
     expect(encodeResponseBody(Buffer.from([0xff, 0x00, 0xfe]))).toEqual({

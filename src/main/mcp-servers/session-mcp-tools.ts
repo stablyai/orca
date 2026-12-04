@@ -15,9 +15,8 @@ import {
   type RelayFolders
 } from '../bots/tool-relay/bot-tool-relay'
 import { relayProcessUrl } from '../bots/tool-relay/bot-tool-relay-grants'
+import { withLoopbackNoProxy } from '../../shared/network/loopback-no-proxy'
 import type { ToolRelayKeep } from '../bots/tool-relay/bot-tool-relay-fronts'
-
-const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '::1']
 
 /** A bot's session, whose own tools and token come from its home folder; null for any other session. */
 export type SessionMcpBot = { botId: string; folder: string } | null
@@ -146,11 +145,12 @@ export class SessionMcpTools {
   /**
    * The launch carries a token this run of Orca's tool relay issued (a bot's, or a delivered server
    * addressed through the relay), which ends with this app; one a daemon start holds behind its front
-   * doesn't. Read after `beside`: a relayed server the agent's own one replaced reaches the CLI with
-   * no token.
+   * doesn't. A key's gateway address (`withKeyEnv`) ends with the app whatever the front: the gateway
+   * runs in main. Read after `beside`: a relayed server the agent's own one replaced reaches the CLI
+   * with no token.
    */
   get appBound(): boolean {
-    return this.front === null && this.usesRelay
+    return (this.front === null && this.usesRelay) || this.keyGateway
   }
 
   /** Something the agent gets reaches the relay (a token, or a server addressed through it). */
@@ -231,16 +231,6 @@ const hasHeaders = (server: BotToolServer): boolean =>
   'url' in server && Object.keys(server.headers ?? {}).length > 0
 
 const ENV_REFERENCING_AGENTS: ReadonlySet<string> = new Set(['claude', 'pi'])
-
-/** Ensures loopback hosts are listed in both NO_PROXY spellings so relayed MCP calls bypass proxies. */
-export function withLoopbackNoProxy(env: Readonly<Record<string, string>>): Record<string, string> {
-  const existing = [env.NO_PROXY, env.no_proxy]
-    .flatMap((value) => (value ?? '').split(','))
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-  const noProxy = [...new Set([...existing, ...LOOPBACK_HOSTS])].join(',')
-  return { ...env, NO_PROXY: noProxy, no_proxy: noProxy }
-}
 
 /** `env` with the tools' additions, and loopback added to both NO_PROXY spellings when needed. */
 export function withSessionMcpToolsEnv(

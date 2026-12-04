@@ -195,24 +195,25 @@ export function botStructuredSessionWiring(deps: {
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
-      const { tools, launched } = await sessionMcpLaunchTools(
-        botOfRecord(record),
-        record,
-        launchDirectory,
-        {
-          relays,
-          ...(spawnToken ? { spawnToken } : {}),
-          isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
-        }
-      )
+      // Looked up once, so the tools and the keys go to the same bot.
+      const bot = botOfRecord(record)
+      const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
+        relays,
+        ...(spawnToken ? { spawnToken } : {}),
+        isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
+      })
       if (launched) {
         launchedTools.set(record.sessionId, launched)
       } else {
         launchedTools.delete(record.sessionId)
       }
-      const bot = botOfRecord(record)
+      // The reservation for this launch set the fence, which its agent's stop reports.
       return bot
-        ? withBotLaunchKeyEnv(tools, { botId: bot.id, sessionId: record.sessionId })
+        ? withBotLaunchKeyEnv(tools, {
+            botId: bot.id,
+            sessionId: record.sessionId,
+            fence: record.lease.runtimeFence
+          })
         : tools
     },
     launchTools: {
