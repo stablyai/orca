@@ -34,12 +34,18 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     context?: TerminalIdentityReadContext
   ): string
 
+  protected armDeliveryRecheck(_ptyId: string): void {}
+
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
       writePty: (ptyId, data) =>
         writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
+      preparePtyScreenBeforeEnter: (ptyId) => this.preparePtyScreenBeforeEnter(ptyId),
+      isPtyBlockedBeforeEnter: (ptyId) => this.isPtyBlockedForMailDelivery(ptyId),
+      canResumeDeferredEnter: (ptyId) => this.canResumeDeferredMailEnter(ptyId),
+      armDeliveryRecheck: (ptyId) => this.armDeliveryRecheck(ptyId),
       armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
         this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
       reportHeldNotice: (terminal, messageIds) => {
