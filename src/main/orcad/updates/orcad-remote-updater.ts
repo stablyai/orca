@@ -89,7 +89,6 @@ export async function createOrcadRemoteUpdaterController(
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
   let checkedRelease: OrcadReleaseTarget | null = null
   let stagedCandidate: StagedOrcadCandidate | null = null
-  /** The release `stagedCandidate` was downloaded and verified from. */
   let stagedRelease: OrcadReleaseTarget | null = null
   let operation: Operation | null = null
   let intentAccepted = false
@@ -151,16 +150,15 @@ export async function createOrcadRemoteUpdaterController(
         return
       }
       checkedRelease = resolved.release
-      // The same published archive again: the staged build stands, so a download stages nothing twice.
-      if (stagedCandidate && isSameOrcadRelease(stagedRelease, resolved.release)) {
-        status = { state: 'downloaded', version: stagedCandidate.appVersion }
-        return
-      }
-      if (stagedCandidate) {
+      const kept = isSameOrcadRelease(stagedRelease, resolved.release) ? stagedCandidate : null
+      // Only the same published archive, still in its slot, spares the next download its staging.
+      if (stagedCandidate && !(kept && (await isSlotComplete(kept.remoteDir)))) {
         stagedCandidate = null
         await collectSuperseded([])
       }
-      status = { state: 'available', version: resolved.release.version, changelog: null }
+      status = stagedCandidate
+        ? { state: 'downloaded', version: stagedCandidate.appVersion }
+        : { state: 'available', version: resolved.release.version, changelog: null }
     } catch (error) {
       status = {
         state: 'error',
@@ -189,7 +187,7 @@ export async function createOrcadRemoteUpdaterController(
       })
       signal.throwIfAborted()
       stagedCandidate = staged
-      stagedRelease = release
+      stagedRelease = { ...release }
       await collectSuperseded([staged.remoteDir])
       status = { state: 'downloaded', version: staged.appVersion }
     } catch (error) {

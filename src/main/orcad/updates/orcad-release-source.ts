@@ -31,7 +31,10 @@ export type OrcadReleaseTarget = {
   expectedSha256: string
 }
 
-/** Version alone is not identity: a tag can be republished, and two releases can list one checksum. */
+/**
+ * Whether a staged build still answers a check, so a download need not stage it twice. Version
+ * alone is not identity: a tag can be republished, and two releases can list one checksum.
+ */
 export function isSameOrcadRelease(
   staged: OrcadReleaseTarget | null,
   checked: OrcadReleaseTarget
