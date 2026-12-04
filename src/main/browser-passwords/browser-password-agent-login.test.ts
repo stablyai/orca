@@ -152,9 +152,12 @@ function setup(scenario: Scenario = {}) {
     agentSessionId: undefined,
     bot: { kind: 'owner' },
     networkTaint: () => null,
+    inPageTurn: (work) => work(),
     ...over
   })
-  return { deps, input, vault, decide, request, fillRequests, recordedAtFill, frame, audits }
+  /** The tracker tells the login how its submit ended. */
+  const hear = (outcome: BrowserPasswordLoginOutcome): void => listener?.(outcome)
+  return { deps, input, vault, decide, request, fillRequests, recordedAtFill, frame, audits, hear }
 }
 
 describe('loginWithBrowserPasswordForAgent', () => {
@@ -340,6 +343,55 @@ describe('loginWithBrowserPasswordForAgent', () => {
     expect(t.vault.getPassword).not.toHaveBeenCalled()
     expect(t.fillRequests).toEqual([])
     expect(() => claimBrowserPasswordAgentScript(GUEST_ID, 'eval')).not.toThrow()
+  })
+
+  it('checks for capture again in the page turn, after the commands queued before the login', async () => {
+    let capturing = false
+    const t = setup({ verdict: 'succeeded' })
+    const result = await loginWithBrowserPasswordForAgent(
+      t.input({
+        networkTaint: () => (capturing ? 'Network capture is on for this tab.' : null),
+        // A `capture start` queued before the login ends before the login's turn.
+        inPageTurn: async (work) => {
+          capturing = true
+          return work()
+        }
+      }),
+      t.deps
+    )
+    expect(result).toEqual({
+      status: 'page_tainted',
+      entryId: 'e1',
+      detail: 'Network capture is on for this tab.'
+    })
+    expect(t.vault.getPassword).not.toHaveBeenCalled()
+    expect(t.fillRequests).toEqual([])
+  })
+
+  it("fills in the page's turn and waits for the verdict after it", async () => {
+    const t = setup()
+    const steps: string[] = []
+    const send = t.deps.request
+    t.deps.request = async (...args) => {
+      steps.push('fill')
+      return send(...args)
+    }
+    const login = loginWithBrowserPasswordForAgent(
+      t.input({
+        inPageTurn: async (work) => {
+          steps.push('turn')
+          try {
+            return await work()
+          } finally {
+            steps.push('turn over')
+          }
+        }
+      }),
+      t.deps
+    )
+    await vi.waitFor(() => expect(steps).toEqual(['turn', 'fill', 'turn over']))
+    t.hear('succeeded')
+    expect(await login).toEqual({ status: 'signed_in', entryId: 'e1' })
   })
 
   it('fills nothing when the page changed origin during the prompt', async () => {
