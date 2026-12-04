@@ -34,7 +34,7 @@ export class PtyStartupIngress {
   private processing = false
   private closed = false
   /** Kitty authority closes with startup; a launcher-pinned PTY's appearance queries stay owned for life. */
-  private readonly scope: { kitty: boolean; appearance: boolean }
+  private readonly scope: { kitty: boolean; appearance: boolean; oscAppearance: boolean }
   private readonly kittyModes = new TerminalKittyKeyboardModeTracker()
   private readonly torn = new PtyIngressTornHolds(
     (kind) => this.enqueue({ kind }),
@@ -51,7 +51,8 @@ export class PtyStartupIngress {
     this.colorQueries = new PtyOwnerColorQueryReplies(
       options.intent,
       options.resolveHostColors,
-      this.askerWait
+      this.askerWait,
+      options.suppressColorQueryReplies === true
     )
     this.ownerBackend = options.ownerBackend ?? 'posix-pty'
     this.delivery = new PtyStartupReplyDelivery(
@@ -62,7 +63,8 @@ export class PtyStartupIngress {
     this.onEmission = options.onEmission
     this.scope = {
       kitty: options.intent?.kittyKeyboardProtocol === true,
-      appearance: this.colorQueries.ownsAppearance
+      appearance: this.colorQueries.ownsAppearance,
+      oscAppearance: this.colorQueries.suppressesReplies
     }
     if (options.intent && this.scope.kitty) {
       this.deadlineTimer = setTimeout(
@@ -83,10 +85,7 @@ export class PtyStartupIngress {
     }
     const rawStartSeq = this.rawHighWater
     this.rawHighWater += data.length
-    this.enqueue({
-      kind: 'data',
-      chunk: { data, rawStartSeq, rawEndSeq: this.rawHighWater }
-    })
+    this.enqueue({ kind: 'data', chunk: { data, rawStartSeq, rawEndSeq: this.rawHighWater } })
   }
 
   closeQueryAuthority(): number {
@@ -102,7 +101,7 @@ export class PtyStartupIngress {
 
   answerLiveQueryReply(reply: string): boolean {
     return !this.closed && reply.length > 0
-      ? deliverTerminalQueryReplyPayload(reply, this.delivery)
+      ? deliverTerminalQueryReplyPayload(reply, this.delivery, this.colorQueries.suppressesReplies)
       : false
   }
 
@@ -275,7 +274,7 @@ export class PtyStartupIngress {
       }
       const querySpan = slicePtyIngressSourceSpan(input, candidateIndex, query.endIndex)
       const asker =
-        query.kind === 'kitty'
+        query.kind === 'kitty' || this.colorQueries.suppressesReplies
           ? 'present'
           : this.askerWait.consider(input, candidateIndex, query.endIndex)
       if (asker === 'held') {

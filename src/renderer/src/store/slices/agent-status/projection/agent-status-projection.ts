@@ -41,19 +41,13 @@ import { notifyProjectionListeners } from './agent-status-projection-notify'
 import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
+const NOOP_COMMIT = (): void => {}
 
 /** Live keyed derivatives; historical views capture explicitly. */
 export class AgentStatusProjection {
   private data = new AgentStatusProjectionState()
   private changes = new KeyedChangeJournal()
   private worktreeJournal = new KeyedChangeJournal()
-  private pendingNoopInputs: AppState | null = null
-  private readonly commitNoop = (): void => {
-    if (this.pendingNoopInputs !== null) {
-      this.data.inputs = this.pendingNoopInputs
-      this.pendingNoopInputs = null
-    }
-  }
   /** Workspaces whose rows, arrangement or summary moved, by commit; null when any may have. */
   readonly worktreeChanges: Pick<KeyedChangeJournal, 'cursor' | 'since'> = this.worktreeJournal
   changeCursor(): number {
@@ -206,8 +200,7 @@ export class AgentStatusProjection {
   ): () => void {
     const data = this.data
     if (isAgentStatusProjectionNoop(data, state, changes, refreshKeys, fullResync)) {
-      this.pendingNoopInputs = state
-      return this.commitNoop
+      return NOOP_COMMIT
     }
     const topology = stageProjectionTopology(data, state, changes, refreshKeys)
     const publishTerminalTypes = stageTerminalLeafAgentTypes(data, state, topology.changedKeys)

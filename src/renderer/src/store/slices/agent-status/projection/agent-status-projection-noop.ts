@@ -11,6 +11,7 @@ import {
 } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
+import type { AgentStatusProjectionInputs } from './agent-status-projection-inputs'
 
 /** True when a store write touched no agent-status, tab, orchestration, sender, or dashboard-owner input. */
 export function isAgentStatusProjectionNoop(
@@ -65,7 +66,7 @@ const EMPTY_MOVED_SENDERS: readonly string[] = []
 
 export function detectProjectionSenderChanges(
   data: AgentStatusProjectionState,
-  previous: AppState | null,
+  previous: AgentStatusProjectionInputs | null,
   state: AppState,
   changes: readonly AgentStatusChange[]
 ): { senderLocationsChanged: boolean; movedSenders: readonly string[] } {

@@ -15,6 +15,7 @@ import {
   type SourceControlPanelActions
 } from './header-overflow-menu'
 import { useSourceControlScope } from './worktree-scope'
+import { SourceControlViewModeToggle } from './view-mode-toggle'
 import { SourceControlOperationRow } from './panel-operation-row'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
@@ -44,11 +45,8 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     handleSourceControlKeyDown,
     handleToggleSourceControlViewMode,
     hostedReview,
-    isCreatePrIntentInFlight,
-    isCreatingPr,
     isExecutingBulk,
     openHostedReviewInChecks,
-    prGenerating,
     isGitHistoryVisible,
     refreshBranchCompare,
     resolveSplitTargetGroupId,
@@ -106,7 +104,13 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
       filter={embedded ? null : filter}
       overflowMenu={
         embedded ? null : (
-          <SourceControlHeaderOverflowMenu panelActions={panelActions} triggerClassName="size-5" />
+          <>
+            <SourceControlViewModeToggle panelActions={panelActions} className="size-5" />
+            <SourceControlHeaderOverflowMenu
+              panelActions={panelActions}
+              triggerClassName="size-5"
+            />
+          </>
         )
       }
     />
@@ -132,8 +136,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           {...filter}
           visibleCreatePrHeaderAction={visibleCreatePrHeaderAction}
           hostedReview={hostedReview}
-          isCreatePrIntentInFlight={isCreatePrIntentInFlight}
-          isCreatingPr={isCreatingPr || prGenerating}
           onCreatePrHeaderClick={handleCreatePrHeaderClick}
           onOpenHostedReviewInChecks={openHostedReviewInChecks}
           suppressedGitHubPRNumber={

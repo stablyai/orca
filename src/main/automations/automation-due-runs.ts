@@ -21,7 +21,12 @@ export async function runDueAutomations(input: {
     if (automation.once && (await removeFinishedWait(ctx, automation.id))) {
       continue
     }
-    if (!automation.enabled || (onceDueAt(automation) ?? automation.nextRunAt) > now) {
+    if (
+      !automation.enabled ||
+      !automationIsDue(automation, now, (occurrence) =>
+        ctx.store.getAutomationScheduleSpreadMs(automation, occurrence)
+      )
+    ) {
       continue
     }
     try {
@@ -40,6 +45,19 @@ export async function runDueAutomations(input: {
   }
 }
 
+/** A wait's deadline is the exact time its owner named; only a schedule is spread. */
+export function automationIsDue(
+  automation: Pick<Automation, 'once' | 'createdAt' | 'nextRunAt'>,
+  now: number,
+  spreadMs: (occurrence: number) => number
+): boolean {
+  const onceDue = onceDueAt(automation)
+  if (onceDue !== null) {
+    return onceDue <= now
+  }
+  return automation.nextRunAt <= now && automation.nextRunAt + spreadMs(automation.nextRunAt) <= now
+}
+
 /** A wait goes once its one run has finished, however it ended; true when it went. */
 async function removeFinishedWait(
   ctx: AutomationTriggerRunContext,
@@ -49,8 +67,16 @@ async function removeFinishedWait(
     return false
   }
   try {
-    await ctx.once.remove(automationId)
-    return true
+    return await ctx.inLane(automationId, async () => {
+      if (!ctx.store.listAutomations().some((entry) => entry.id === automationId)) {
+        return true
+      }
+      if (!onceRunFinished(ctx.store.listAutomationRuns(automationId))) {
+        return false
+      }
+      await ctx.once?.remove(automationId)
+      return true
+    })
   } catch (error) {
     console.warn('[automations] could not remove a finished wait:', error)
     return false

@@ -101,7 +101,8 @@ function SplitNode({
       <ResizeHandle
         direction={node.direction}
         thin
-        avoidTabRows={isHorizontal && tabStrip === 'attached'}
+        // Hidden attached strips unmount; re-arm tab-row measurement when the workspace reveals.
+        avoidTabRows={isHorizontal && tabStrip === 'attached' && isWorktreeActive}
         layoutKey={node.second}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { RelayedProviderOutput } from '../../provider-relay/relayed-provider-output'
 import { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { RelayedProviderContinuation } from '../../provider-relay/relayed-provider-continuation'
+import { relayAckFlags } from '../../provider-relay/relayed-provider-cut-keys'
+import { ProviderRelayCarriedWork } from '../../provider-relay/provider-relay-carried-work'
 import {
   EMPTY_RELAY_ATTACH,
   fakeProviderRelayChannel
@@ -364,6 +366,94 @@ describe('codex rows across a reattach', () => {
     floor.observe(4, item('item/completed', 'b', 'completed'))
     floor.observe(5, command('item/completed', 'completed'))
     expect(floor.floor(5, 2)).toBeNull()
+  })
+
+  it('a crash replay inside a command the spool cut never shows its saved lines twice', () => {
+    const at = { threadId: 't', turnId: 'turn-a' }
+    const started = JSON.stringify({
+      method: 'item/started',
+      params: { ...at, item: { type: 'commandExecution', id: 'cmd', status: 'inProgress' } }
+    })
+    const tick = (n: number) =>
+      JSON.stringify({
+        method: 'item/commandExecution/outputDelta',
+        params: { ...at, itemId: 'cmd', delta: `tick ${n}\n` }
+      })
+    const key = JSON.stringify(['t', 'cmd'])
+    // As the relay wraps it, so what the floor names on each ack reaches the daemon.
+    const floor = new ProviderRelayCarriedWork([]).withFloor(createCodexRelayAckFloor())
+    floor.observe(1, started)
+    for (const n of [2, 3, 4]) {
+      floor.observe(n, tick(n))
+    }
+    // The daemon's file cap let lines through 3 go: the command's start is gone.
+    floor.released?.(3)
+    expect(relayAckFlags(floor, true, false, null, 4, 4)).toEqual({
+      cut: true,
+      cutKeys: [key],
+      savedThrough: 4
+    })
+    // Later acks still name it, with the journal's latest save point.
+    expect(relayAckFlags(floor, false, false, null, 4, 4)).toMatchObject({ cutKeys: [key] })
+
+    // SIGKILL; the replay starts past the cut, inside the command, at line 4 (saved already).
+    const next = createCodexRelayAckFloor()
+    const replay = new RelayedProviderContinuation(
+      CODEX_RELAY_ITEM_CONTINUATION,
+      'r1',
+      3,
+      6,
+      null,
+      new Set([key]),
+      4
+    )
+    const completed = JSON.stringify({
+      method: 'item/completed',
+      params: { ...at, item: { type: 'commandExecution', id: 'cmd', status: 'completed' } }
+    })
+    expect(replay.lines(4, tick(4), next)).toEqual([])
+    // The rest goes on the command's own row, and this attach names it until it ends.
+    expect(replay.lines(5, tick(5), next)).toEqual([tick(5)])
+    expect(next.cutKeys?.()).toEqual([key])
+    expect(replay.lines(6, completed, next)).toEqual([completed])
+    next.observe(6, completed)
+    // Until the reader takes its end, a crash still replays from inside it: still named.
+    next.floor(5)
+    expect(next.cutKeys?.()).toEqual([key])
+    // Its end is named once as nothing, so the daemon's record drops it.
+    next.floor(6)
+    expect(next.namesEveryAck).toBe(true)
+    expect(next.cutKeys?.()).toEqual([])
+    expect(next.namesEveryAck).toBe(false)
+  })
+
+  it("a continuation row cut again is named by its spooled item's id, so the next replay moves it", () => {
+    const delta = (n: number) =>
+      JSON.stringify({
+        method: 'item/agentMessage/delta',
+        params: { threadId: 't', turnId: 'turn-a', itemId: 'm', delta: `part ${n} ` }
+      })
+    const floor = createCodexRelayAckFloor()
+    const replay = new RelayedProviderContinuation(CODEX_RELAY_ITEM_CONTINUATION, 'r', 10, 12)
+    for (const seq of [11, 12, 13]) {
+      for (const line of replay.lines(seq, delta(seq), floor)) {
+        floor.observe(seq, line)
+      }
+    }
+    // The daemon's cap lets the continuation's start go too; its spool still names `m`.
+    floor.released?.(12)
+    const key = JSON.stringify(['t', 'm'])
+    expect(floor.cutKeys?.()).toEqual([key])
+    const next = new RelayedProviderContinuation(
+      CODEX_RELAY_ITEM_CONTINUATION,
+      'r',
+      12,
+      14,
+      null,
+      new Set([key])
+    )
+    // Rekeyed onto a continuation again, never written onto the saved row of `m`.
+    expect(next.lines(13, delta(13), createCodexRelayAckFloor())).not.toContain(delta(13))
   })
 
   it('a replay from the command start rebuilds its row once, not onto the seeded output', async () => {

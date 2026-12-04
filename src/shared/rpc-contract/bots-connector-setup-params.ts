@@ -25,6 +25,10 @@ export const BotSlackTeam = lazyZodSchema(() => z.object({ teamId: Id }))
 /** Without a team, the bot's first workspace (remove: every workspace). */
 export const BotSlackBot = lazyZodSchema(() => z.object({ botId: Id, teamId: Id.optional() }))
 export const BotSlackSetUp = lazyZodSchema(() => z.object({ botId: Id, teamId: Id }))
+export const BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD = 'bots.slack.setUpAppForAccount'
+export const BotSlackSetUpForAccount = lazyZodSchema(() =>
+  z.object({ botId: Id, teamId: Id, expectedAccountId: Id })
+)
 export const BotSlackMembers = lazyZodSchema(() =>
   z.object({ botId: Id, query: Query, teamId: Id.optional() })
 )
@@ -62,7 +66,11 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
   z.object({
     source: Source,
     switchAccount: z.boolean(),
-    addAccess: z.object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() }).optional()
+    addAccess: z
+      .object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() })
+      .optional(),
+    /** The asking device opens the page in its own browser and brings "Open Orca"'s link back here. */
+    returnTo: z.literal('client').optional()
   })
 )
 export const ConnectorConnectWait = lazyZodSchema(() => z.object({ tripId: z.uuid() }))

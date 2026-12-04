@@ -1,28 +1,28 @@
-/** Estimate sampled collection bytes alongside counts: OOM 97b9e86d grew ~700MB with only four new entries. Heuristics extrapolate samples/count shared references per slice; __budgetHitSlices marks scan saturation. */
+/** Estimate sampled collection bytes alongside counts: OOM 97b9e86d grew ~700MB with only four new entries. Each slice is walked alone, so strings two slices share are reported by both, and records and Maps are sampled from their first entries; __budgetHitSlices marks scan saturation. */
+import { holdsCensusBorrowedValues } from './census-borrowed-values'
+import {
+  BYTES_HASH_ENTRY,
+  BYTES_OBJECT_BASE,
+  BYTES_SLOT,
+  collectionTableBytes,
+  leafBytes
+} from './heap-value-costs'
+import {
+  estimateChildrenBytes,
+  SAMPLE_TARGET,
+  sampleWindowCap,
+  type SampleBudget
+} from './weighted-child-byte-sample'
 
-// Under >=60% heap pressure, cap work with a first-window sample; avoid stringify or allocations beyond that window.
-const SAMPLE_TARGET = 16
-const SAMPLE_WINDOW = 1024
 const NODE_BUDGET_PER_SLICE = 4096
-const ENTRY_SCAN_BUDGET_PER_SLICE = 4096
-const ENTRY_DESCENT_RESERVE = 1024
+const CHILD_BUDGET_PER_SLICE = 65536
+const PROBE_KEY_BUDGET_PER_SLICE = 16384
 const MAX_DEPTH = 12
-
-// Rough V8 object costs; absolute accuracy doesn't matter, stable ranking does.
-const BYTES_STRING_BASE = 16
-const BYTES_PER_CHAR = 2
-const BYTES_NUMBER = 16
-const BYTES_PRIMITIVE = 8
-const BYTES_FUNCTION = 64
-const BYTES_OBJECT_BASE = 32
-const BYTES_ENTRY_OVERHEAD = 16
-const BYTES_ARRAY_SLOT = 8
+// Rows of one shape share their key strings; a record wider than this is keyed by ids it alone holds.
+const SHARED_SHAPE_MAX_KEYS = 64
 const BYTES_PER_KILOBYTE = 1024
 
-type EstimateContext = {
-  nodesLeft: number
-  entriesLeft: number
-  budgetHit: boolean
+type EstimateContext = SampleBudget & {
   seen: WeakSet<object>
 }
 
@@ -30,25 +30,55 @@ export function estimateStateCollectionKB(state: unknown, limit: number): Record
   if (typeof state !== 'object' || state === null) {
     return {}
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the typeof/null guard above guarantees state is a non-null object record.
+  const stateRecord = state as Record<string, unknown>
+  const topLevelObjects: [string, object][] = []
+  for (const key in stateRecord) {
+    if (!Object.hasOwn(stateRecord, key)) {
+      continue
+    }
+    try {
+      const value = stateRecord[key]
+      if (typeof value === 'object' && value !== null) {
+        topLevelObjects.push([key, value])
+      }
+    } catch {
+      continue
+    }
+  }
   const sizes: [string, number][] = []
   let totalBytes = 0
   let successfulSlices = 0
   let budgetHitSlices = 0
-  for (const key in state) {
-    if (!Object.hasOwn(state, key)) {
+  for (const key in stateRecord) {
+    if (!Object.hasOwn(stateRecord, key)) {
       continue
     }
     let kb = 0
     // Throwing getters/revoked proxies must not sink the surviving census slices.
     try {
+      const sliceValue = stateRecord[key]
+      // Prevent slices holding a back-reference to the root store or to sibling top-level slices
+      // (e.g. cached diff inputs) from double-counting other slices.
+      const seen = new WeakSet<object>([state])
+      if (typeof sliceValue === 'object' && sliceValue !== null) {
+        for (const [otherKey, otherValue] of topLevelObjects) {
+          if (otherKey !== key && otherValue !== sliceValue) {
+            seen.add(otherValue)
+          }
+        }
+      }
       const ctx: EstimateContext = {
         nodesLeft: NODE_BUDGET_PER_SLICE,
-        entriesLeft: ENTRY_SCAN_BUDGET_PER_SLICE + ENTRY_DESCENT_RESERVE,
+        childrenLeft: CHILD_BUDGET_PER_SLICE,
+        probesLeft: PROBE_KEY_BUDGET_PER_SLICE,
         budgetHit: false,
-        // Prevent slices holding a back-reference to the root store (e.g. projection.data.inputs) from re-walking all other slices.
-        seen: new WeakSet<object>([state])
+        seen
       }
-      const bytes = estimateValueBytes((state as Record<string, unknown>)[key], 0, ctx)
+      const bytes = estimateValueBytes(sliceValue, 0, ctx)
+      if (!Number.isFinite(bytes) || bytes < 0) {
+        continue
+      }
       totalBytes += bytes
       successfulSlices += 1
       if (ctx.budgetHit) {
@@ -84,148 +114,108 @@ export function estimateStateCollectionKB(state: unknown, limit: number): Record
 }
 
 function estimateValueBytes(value: unknown, depth: number, ctx: EstimateContext): number {
-  if (ctx.nodesLeft <= 0) {
-    ctx.budgetHit = true
-    return 0
+  const leaf = leafBytes(value)
+  if (leaf !== null) {
+    return leaf
   }
-  ctx.nodesLeft -= 1
-  switch (typeof value) {
-    case 'string':
-      return BYTES_STRING_BASE + value.length * BYTES_PER_CHAR
-    case 'number':
-      return BYTES_NUMBER
-    case 'function':
-      return BYTES_FUNCTION
-    case 'object':
-      break
-    case 'bigint':
-    case 'boolean':
-    case 'symbol':
-    case 'undefined':
-      return BYTES_PRIMITIVE
-  }
-  if (value === null) {
-    return BYTES_PRIMITIVE
-  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: leafBytes returns null only for a non-null object.
+  const node = value as object
   // Count cycles/shared references once per slice; retained-size analysis is outside this heuristic.
-  if (ctx.seen.has(value)) {
+  if (ctx.seen.has(node)) {
     return 0
   }
-  ctx.seen.add(value)
-  if (depth >= MAX_DEPTH) {
+  ctx.seen.add(node)
+  if (ctx.nodesLeft <= 0 || depth >= MAX_DEPTH) {
     ctx.budgetHit = true
     return BYTES_OBJECT_BASE
   }
-  if (Array.isArray(value)) {
+  ctx.nodesLeft -= 1
+  const walkChild = (child: unknown): number => estimateValueBytes(child, depth + 1, ctx)
+  const table = collectionTableBytes(node) ?? 0
+  if (Array.isArray(node)) {
+    return table + estimateChildrenBytes(node, node.length, node.length, true, walkChild, ctx)
+  }
+  if (node instanceof Map) {
     return (
-      BYTES_OBJECT_BASE + value.length * BYTES_ARRAY_SLOT + estimateArrayElements(value, depth, ctx)
+      table +
+      estimateKeyBytes(node.size, node.keys()) +
+      estimateHashValues(node, node.values(), walkChild, ctx)
     )
   }
-  if (value instanceof Map) {
-    return (
-      BYTES_OBJECT_BASE + estimateIterableEntries(value.size, value.entries(), depth, ctx, true)
-    )
+  if (node instanceof Set) {
+    return table + estimateHashValues(node, node, walkChild, ctx)
   }
-  if (value instanceof Set) {
-    return (
-      BYTES_OBJECT_BASE + estimateIterableEntries(value.size, value.values(), depth, ctx, false)
-    )
-  }
-  if (ArrayBuffer.isView(value)) {
-    return BYTES_OBJECT_BASE + value.byteLength
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the typeof switch and null check above leave only a non-null, non-collection object here.
-  const plainObject = value as Record<string, unknown>
-  return BYTES_OBJECT_BASE + estimatePlainObjectEntries(plainObject, depth, ctx)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guards above leave only a non-null, non-collection object here.
+  const plainObject = node as Record<string, unknown>
+  return BYTES_OBJECT_BASE + estimatePlainObjectEntries(plainObject, walkChild, ctx)
 }
 
-function estimateArrayElements(value: unknown[], depth: number, ctx: EstimateContext): number {
-  const windowLength = Math.min(value.length, SAMPLE_WINDOW)
-  if (windowLength === 0) {
-    return 0
-  }
-  const stride = Math.max(1, Math.floor(windowLength / SAMPLE_TARGET))
-  let sampledBytes = 0
-  let sampledCount = 0
-  for (let index = 0; index < windowLength; index += stride) {
-    sampledBytes += estimateValueBytes(value[index], depth + 1, ctx)
-    sampledCount += 1
-  }
-  return sampledCount === 0 ? 0 : Math.round((sampledBytes / sampledCount) * value.length)
-}
-
-function estimateIterableEntries(
-  size: number,
-  entries: IterableIterator<unknown>,
-  depth: number,
-  ctx: EstimateContext,
-  isKeyValuePair: boolean
+function estimateHashValues(
+  collection: ReadonlyMap<unknown, unknown> | ReadonlySet<unknown>,
+  values: Iterable<unknown>,
+  walkChild: (child: unknown) => number,
+  ctx: EstimateContext
 ): number {
-  if (size === 0) {
+  if (holdsCensusBorrowedValues(collection)) {
     return 0
   }
-  const windowLength = Math.min(size, SAMPLE_WINDOW)
-  const stride = Math.max(1, Math.floor(windowLength / SAMPLE_TARGET))
-  let sampledBytes = 0
-  let sampledCount = 0
-  let index = 0
-  for (const entry of entries) {
-    if (index >= windowLength) {
+  const cap = sampleWindowCap(ctx)
+  const head: unknown[] = []
+  for (const value of values) {
+    if (head.length >= cap) {
       break
     }
-    if (ctx.entriesLeft <= 0) {
-      ctx.budgetHit = true
-      break
-    }
-    ctx.entriesLeft -= 1
-    if (index % stride === 0) {
-      if (isKeyValuePair) {
-        const [entryKey, entryValue] = entry as [unknown, unknown]
-        sampledBytes += estimateValueBytes(entryKey, depth + 1, ctx)
-        sampledBytes += estimateValueBytes(entryValue, depth + 1, ctx)
-      } else {
-        sampledBytes += estimateValueBytes(entry, depth + 1, ctx)
-      }
-      sampledCount += 1
-    }
-    index += 1
+    head.push(value)
   }
-  return sampledCount === 0
-    ? 0
-    : Math.round((sampledBytes / sampledCount + BYTES_ENTRY_OVERHEAD) * size)
+  return estimateChildrenBytes(head, head.length, collection.size, false, walkChild, ctx)
+}
+
+/** Keys are short ids of one format, so the first few stand for the rest. */
+function estimateKeyBytes(count: number, keys: Iterable<unknown>): number {
+  let sampledBytes = 0
+  let sampled = 0
+  for (const key of keys) {
+    if (sampled >= SAMPLE_TARGET) {
+      break
+    }
+    sampledBytes += leafBytes(key) ?? BYTES_OBJECT_BASE
+    sampled += 1
+  }
+  return sampled === 0 ? 0 : Math.round((sampledBytes / sampled) * count)
 }
 
 function estimatePlainObjectEntries(
   value: Record<string, unknown>,
-  depth: number,
+  walkChild: (child: unknown) => number,
   ctx: EstimateContext
 ): number {
+  const cap = sampleWindowCap(ctx)
+  const headKeys: string[] = []
+  const head: unknown[] = []
   let ownCount = 0
-  const sampledKeys: string[] = []
-  const entryFloor = depth === 0 ? ENTRY_DESCENT_RESERVE : 0
-  // Why: a leaking record must not turn a near-OOM breadcrumb into a full scan.
+  // Why count past the cap: V8 has listed every key by the first iteration, so only reads cost more.
   for (const key in value) {
-    if (ctx.entriesLeft <= entryFloor) {
-      ctx.budgetHit = true
-      break
+    if (!Object.hasOwn(value, key)) {
+      continue
     }
-    ctx.entriesLeft -= 1
-    if (Object.hasOwn(value, key)) {
-      ownCount += 1
-      if (sampledKeys.length < SAMPLE_TARGET) {
-        sampledKeys.push(key)
-      }
+    ownCount += 1
+    if (head.length >= cap) {
+      continue
+    }
+    if (headKeys.length < SAMPLE_TARGET) {
+      headKeys.push(key)
+    }
+    // Why guarded: a throwing getter costs its own child, not the slice.
+    try {
+      head.push(value[key])
+    } catch {
+      head.push(undefined)
     }
   }
-  if (ownCount === 0) {
-    return 0
-  }
-  let sampledBytes = 0
-  for (const key of sampledKeys) {
-    sampledBytes += BYTES_STRING_BASE + key.length * BYTES_PER_CHAR
-    sampledBytes += estimateValueBytes(value[key], depth + 1, ctx)
-  }
-  return sampledKeys.length === 0
-    ? 0
-    : Math.round((sampledBytes / sampledKeys.length + BYTES_ENTRY_OVERHEAD) * ownCount)
+  return (
+    estimateChildrenBytes(head, head.length, ownCount, false, walkChild, ctx) +
+    (ownCount > SHARED_SHAPE_MAX_KEYS
+      ? ownCount * BYTES_HASH_ENTRY + estimateKeyBytes(ownCount, headKeys)
+      : ownCount * BYTES_SLOT)
+  )
 }

@@ -1,5 +1,6 @@
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { withRepositoryGitCause } from '../../repository-git-cause'
 import {
   readDefaultBaseRefViaExec,
   resolveDefaultBaseRefViaExec,
@@ -36,7 +37,12 @@ export function gitExecOptions(
 
 function defaultBaseRefProbeExec(options: LocalDefaultBaseRefGitOptions): GitExec {
   return (argv) =>
-    gitExecFileAsync(argv, { ...options, timeout: DEFAULT_BASE_REF_PROBE_TIMEOUT_MS })
+    withRepositoryGitCause(
+      options.cwd,
+      options,
+      { family: 'refs', reason: 'base-refresh', cache: 'uncached' },
+      () => gitExecFileAsync(argv, { ...options, timeout: DEFAULT_BASE_REF_PROBE_TIMEOUT_MS })
+    )
 }
 
 /** Rejects when Git fails or times out, so callers can tell that apart from no default base. */
