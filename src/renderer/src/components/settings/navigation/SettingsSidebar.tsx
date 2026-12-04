@@ -1,7 +1,6 @@
 import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
 import type {
   SettingsNavIcon,
   SettingsNavInstallStatus
@@ -28,13 +27,14 @@ import {
 import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
 import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
+import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
 import {
-  SettingsProjectNavRow,
-  selectSettingsCheckoutHostLabel,
-  type SettingsProjectNavSection
-} from './SettingsProjectNavRow'
+  SettingsProjectGroupNav,
+  useSettingsProjectGroupCollapse,
+  useSettingsProjectSuffixes
+} from './SettingsProjectGroupNav'
+import type { SettingsProjectTreeNode } from './settings-project-tree'
 import type { SettingsProjectHostSelection } from './settings-project-list'
-import { getSettingsProjectNameSuffixes } from './settings-checkout-list'
 
 type NavSection = {
   id: string
@@ -56,6 +56,7 @@ type SettingsSidebarProps = {
   settings: GlobalSettings | null
   generalGroups: NavGroup[]
   repoSections: SettingsProjectNavSection[]
+  projectTree: readonly SettingsProjectTreeNode[]
   searchCandidates: readonly SettingsSearchResult[]
   searchInputRef?: RefObject<HTMLInputElement | null>
   searchAutoFocus?: boolean
@@ -128,6 +129,7 @@ export function SettingsSidebar({
   settings,
   generalGroups,
   repoSections,
+  projectTree,
   searchCandidates,
   searchInputRef,
   searchAutoFocus = false,
@@ -160,39 +162,20 @@ export function SettingsSidebar({
     () => new Map(repoSections.map((section) => [section.id, section] as const)),
     [repoSections]
   )
-  const sameNameProjects = useMemo(() => {
-    const titleCounts = new Map<string, number>()
-    for (const { title } of repoSections) {
-      titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1)
-    }
-    return repoSections.flatMap(({ id, title, project }) => {
-      if ((titleCounts.get(title) ?? 0) < 2 || !project) {
-        return []
-      }
-      const setup = project.setups.find((entry) => entry.repoId === project.representativeRepoId)
-      return setup ? [{ id, title, setup }] : []
-    })
-  }, [repoSections])
-  const sameNameHosts = useAppStore(
-    useShallow((state) =>
-      sameNameProjects.map(({ setup }) => selectSettingsCheckoutHostLabel(state, setup, t))
-    )
-  )
-  const projectSuffixes = useMemo(
-    () =>
-      getSettingsProjectNameSuffixes(
-        sameNameProjects.map((entry, index) => ({ ...entry, host: sameNameHosts[index] }))
-      ),
-    [sameNameHosts, sameNameProjects]
-  )
+  const projectSuffixes = useSettingsProjectSuffixes(repoSections)
   const groupTitleById = useMemo(
     () => new Map(generalGroups.map((group) => [group.id, group.title] as const)),
     [generalGroups]
+  )
+  const { collapsedGroupIds, toggleGroup, revealSection } = useSettingsProjectGroupCollapse(
+    projectTree,
+    activeSectionId
   )
   const getOptionId = (index: number): string => `${listboxId}-option-${index}`
 
   const pickResult = (result: SettingsSearchResult): void => {
     setSelectedResultKey(result.key)
+    revealSection(result.section.id)
     onOpenSearchResult(result)
   }
   const changeSearchQuery = (query: string): void => {
@@ -241,7 +224,14 @@ export function SettingsSidebar({
       scrollActiveSettingsNavItemIntoView(navScrollRef.current)
     )
     return () => cancelAnimationFrame(frameId)
-  }, [activeSectionId, activeCheckout, isSearching, showSetupGuideTopRow, repoSections.length])
+  }, [
+    activeSectionId,
+    activeCheckout,
+    isSearching,
+    showSetupGuideTopRow,
+    repoSections.length,
+    projectTree.length
+  ])
   const navItemClassName = (isActive: boolean): string =>
     cn(
       'flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50',
@@ -378,18 +368,17 @@ export function SettingsSidebar({
                 {t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
               </p>
 
-              {repoSections.length > 0 ? (
+              {projectTree.length > 0 ? (
                 <div className="space-y-1">
-                  {repoSections.map((section) => (
-                    <SettingsProjectNavRow
-                      key={section.project?.selectionKey ?? section.id}
-                      section={section}
-                      suffix={projectSuffixes.get(section.id)}
-                      active={activeSectionId === section.id}
-                      navItemClassName={navItemClassName}
-                      onSelectSection={onSelectSection}
-                    />
-                  ))}
+                  <SettingsProjectGroupNav
+                    nodes={projectTree}
+                    collapsedGroupIds={collapsedGroupIds}
+                    onToggleGroup={toggleGroup}
+                    activeSectionId={activeSectionId}
+                    projectSuffixes={projectSuffixes}
+                    navItemClassName={navItemClassName}
+                    onSelectSection={onSelectSection}
+                  />
                 </div>
               ) : (
                 <p className="px-3 text-xs text-muted-foreground">

@@ -17,6 +17,10 @@ import {
   getSettingsProjectSelectedSetup,
   type SettingsProjectHostSelection
 } from '../navigation/settings-project-list'
+import {
+  buildSettingsProjectTree,
+  createSettingsProjectHeaderRepoLookup
+} from '../navigation/settings-project-tree'
 
 export function useSettingsNavigationActions(
   model: Pick<
@@ -193,13 +197,18 @@ export function buildSettingsViewModel(
   model: Pick<
     SettingsStoreModel,
     | 'repos'
+    | 'projectGroups'
+    | 'hookSettingsGroups'
     | 'settingsSearchQuery'
     | 'activeSectionId'
     | 'settingsProjectList'
     | 'settingsProjectHostSelection'
     | 'settingsProjectSetupSelection'
   >,
-  navigation: Pick<SettingsNavigationModel, 'visibleNavSections' | 'neededSectionIds'>,
+  navigation: Pick<
+    SettingsNavigationModel,
+    'navSections' | 'visibleNavSections' | 'neededSectionIds'
+  >,
   t: Translate = translate
 ) {
   const generalNavSections = navigation.visibleNavSections.filter(
@@ -230,19 +239,33 @@ export function buildSettingsViewModel(
   const activeCheckout = activeProject
     ? getSettingsProjectSelectedSetup(activeProject.setups, selection?.hostId, selection?.setupId)
     : undefined
-  const repoNavSections = navigation.visibleNavSections
-    .filter((section) => section.group === 'repositories')
-    .map((section) => {
-      const repo = model.repos.find((entry) => entry.id === section.id.replace('repo-', ''))
-      return {
+  const getHeaderRepo = createSettingsProjectHeaderRepoLookup(model.repos)
+  const repoNavSections = navigation.navSections.flatMap((section) => {
+    if (section.group !== 'repositories') {
+      return []
+    }
+    const project = projectBySection.get(section.id)
+    if (!project) {
+      return []
+    }
+    const repo = getHeaderRepo(project)
+    return [
+      {
         ...section,
         badgeColor: repo?.badgeColor,
         repoIcon: repo?.repoIcon,
         upstream: repo?.upstream,
-        project: projectBySection.get(section.id),
+        project,
         activeCheckout: section.id === model.activeSectionId ? activeCheckout : undefined
       }
-    })
+    ]
+  })
+  const projectTree = buildSettingsProjectTree({
+    repoSections: repoNavSections,
+    repos: model.repos,
+    projectGroups: model.projectGroups,
+    hookSettingsGroups: model.hookSettingsGroups
+  })
   const isSectionMounted = (sectionId: string): boolean =>
     navigation.neededSectionIds.has(sectionId)
   const isFocusedShortcutsPane =
@@ -255,6 +278,7 @@ export function buildSettingsViewModel(
   return {
     generalNavGroups,
     repoNavSections,
+    projectTree,
     isSectionMounted,
     isFocusedShortcutsPane,
     isFocusedSetupGuidePane,

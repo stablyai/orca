@@ -2669,6 +2669,7 @@
     },
     "projects": {
       "showCheckouts": "Show checkouts for {{name}}",
+      "scripts": "Scripts",
       "addToAnotherHost": "Add to another host…",
       "checkouts": "Checkouts",
       "cancelHostSetup": "Cancel host setup",
