@@ -36,46 +36,82 @@ export async function noteBotGroupMemberReply(
     endedAt: Date.now()
   }
   const reserved = groups.store.reserveReplyIntent(intent)
-  await settleReply(groups, reserved ?? intent, { saved: reserved !== undefined, restoring: false })
+  await settleReply(groups, reserved ?? intent, {
+    saved: reserved !== undefined,
+    restoring: false
+  }).catch((error: unknown) => {
+    const isCurrent = replyOwners.get(groups)
+    if (reserved && isCurrent) {
+      retryBotGroupReplies(groups, isCurrent)
+    }
+    throw error
+  })
   if (reserved) {
     groups.store.deleteReplyIntent(reserved.reply)
   }
 }
 
+const retries = new WeakSet<BotGroupRuntime>()
+const replyOwners = new WeakMap<BotGroupRuntime, () => boolean>()
+
+function retryBotGroupReplies(groups: BotGroupRuntime, isCurrent: () => boolean): void {
+  if (retries.has(groups) || !isCurrent() || isHostShuttingDown()) {
+    return
+  }
+  retries.add(groups)
+  setTimeout(() => {
+    retries.delete(groups)
+    void resumeBotGroupReplies(groups, isCurrent, false).catch(console.warn)
+  }, 30_000).unref()
+}
+
 export async function resumeBotGroupReplies(
   groups: BotGroupRuntime,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  recoverWakes = true
 ): Promise<void> {
-  let afterOrder = 0
-  while (isCurrent() && !isHostShuttingDown()) {
-    const intents = groups.store.pendingReplyIntents(afterOrder)
-    if (intents.length === 0) {
-      return
-    }
-    for (const intent of intents) {
-      if (!isCurrent() || isHostShuttingDown()) {
-        return
+  replyOwners.set(groups, isCurrent)
+  let failed = false
+  for (const fromWakes of recoverWakes ? [false, true] : [false]) {
+    let afterOrder = 0
+    while (isCurrent() && !isHostShuttingDown()) {
+      const intents = groups.store.pendingReplyIntents(afterOrder, fromWakes)
+      if (intents.length === 0) {
+        break
       }
-      try {
-        await settleReply(groups, intent, { saved: true, restoring: true })
-        groups.store.deleteReplyIntent(intent.reply)
-      } catch (error) {
-        console.warn('[bot-groups] could not recover a reply', error)
+      for (const intent of intents) {
+        if (!isCurrent() || isHostShuttingDown()) {
+          return
+        }
+        try {
+          await settleReply(groups, intent, { saved: true, restoring: true })
+          if (!fromWakes) {
+            groups.store.deleteReplyIntent(intent.reply)
+          }
+        } catch (error) {
+          failed = true
+          console.warn('[bot-groups] could not recover a reply', error)
+        }
+        afterOrder = intent.reply
       }
-      afterOrder = intent.reply
     }
+  }
+  if (failed) {
+    retryBotGroupReplies(groups, isCurrent)
   }
 }
 
 async function settleReply(
   groups: BotGroupRuntime,
-  { sessionId, turnId, groupId, threadId, after, reply, endedAt }: BotGroupReplyIntent,
+  intent: BotGroupReplyIntent,
   { saved, restoring }: { saved: boolean; restoring: boolean }
 ): Promise<void> {
+  const { sessionId, turnId, groupId, threadId, operationId: wakeOperation } = intent
+  let { after, reply, endedAt } = intent
   // The turn this end names, and the rows that place it: a later turn may have ended since.
   const read = async () =>
     (await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)).operationWindow({
-      turnIds: [turnId],
+      ...(wakeOperation ? { operationIds: [wakeOperation] } : { turnIds: [turnId] }),
       withoutToolOutput: true
     })
   const { snapshot } = await read().catch((error: unknown) => {
@@ -85,7 +121,11 @@ async function settleReply(
     return read()
   })
   const row = snapshot.items.find(
-    (item) => item.body.kind === 'turn' && item.body.turnId === turnId
+    (item) =>
+      item.body.kind === 'turn' &&
+      (wakeOperation
+        ? botGroupTurnOperation(snapshot, item.itemId) === wakeOperation
+        : item.body.turnId === turnId)
   )
   const ended =
     row?.body.kind === 'turn' && row.body.state !== 'running'
@@ -110,39 +150,61 @@ async function settleReply(
   const finished = ended?.completed
     ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
     : null
-  const posted =
-    message.mailFollowUp &&
-    groups.store.message(message.id, true)?.postedReply?.operationId === operationId
+  let recovered: BotGroupReplyIntent | undefined
+  if (wakeOperation && row?.body.kind === 'turn') {
+    endedAt = finished?.completedAt ?? row.observedAt
+    after = Math.max(after, groups.store.roomSequence(groupId, threadId, undefined, endedAt))
+    reply = groups.store.reserveReplyOrder()
+    recovered = groups.store.reserveReplyIntent({
+      sessionId,
+      turnId: row.body.turnId,
+      groupId,
+      threadId,
+      after,
+      reply,
+      endedAt
+    })
+  }
   const place =
-    finished && message.mailFollowUp && !posted
-      ? { after: groups.store.roomSequence(groupId, threadId, after + 1), reply }
+    finished && message.mailFollowUp
+      ? {
+          after: groups.store.roomSequence(groupId, threadId, after + 1),
+          reply: wakeOperation ? endedAt : reply
+        }
       : null
-  let kept = false
-  if (!posted) {
-    groups.store.transaction(() => {
-      const settled = {
-        ...message,
-        turns: message.turns.map((candidate) =>
-          candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
-        )
-      }
-      groups.store.update(settled)
-      if (place) {
-        groups.store.postReply(settled, place)
-      }
-      if (finished) {
-        kept = groups.store.setLatest(
+  let changed = false
+  const write = () => {
+    const settled = {
+      ...message,
+      turns: message.turns.map((candidate) =>
+        candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
+      )
+    }
+    if (place && !groups.store.postReply(settled, place)) {
+      return
+    }
+    groups.store.update(settled)
+    if (finished) {
+      changed =
+        groups.store.setLatest(
           groupId,
           { authorName: turn.botName, text: finished.text, at: finished.completedAt ?? endedAt },
           { after, reply }
-        )
-      }
-    })
+        ) || place !== null
+    }
   }
-  if (kept || place) {
+  if (place) {
+    groups.store.transaction(write)
+  } else {
+    write()
+  }
+  if (changed) {
     groups.changed(groupId)
   }
   if (finished) {
     await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
+  }
+  if (recovered) {
+    groups.store.deleteReplyIntent(recovered.reply)
   }
 }

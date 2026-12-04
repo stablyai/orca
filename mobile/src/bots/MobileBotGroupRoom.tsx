@@ -231,10 +231,10 @@ export function MobileBotGroupRoom({
               </Text>
             </Pressable>
           ) : null}
-          {timeline.map((row) => (
+          {timeline.map((message) => (
             <MobileBotGroupPost
-              key={row.kind === 'turn' ? `turn:${row.turn.operationId}` : `post:${row.message.id}`}
-              row={row}
+              key={message.id}
+              message={message}
               client={client}
               bots={bots}
               sessions={sessions}

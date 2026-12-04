@@ -1,11 +1,10 @@
-import { useEffect, useEffectEvent, useReducer, useRef } from 'react'
+import { useEffect, useEffectEvent, useReducer } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { botGroupRoomConcerned } from '../../../../shared/bots/bot-change-scope'
-import type { BotGroupReplyRefresh } from '../../../../shared/bots/bot-group-command-schemas'
 import {
-  botGroupReplyRefresh,
+  readBotGroupTranscript,
   reduceBotGroupTranscript,
   type BotGroupTranscript
 } from '../../../../shared/bots/bot-group-transcript'
@@ -13,16 +12,17 @@ import {
 function readPage(
   group: BotRef,
   threadId: string | undefined,
+  current: BotGroupTranscript | null,
   beforeSequence?: number,
-  replyRefresh?: BotGroupReplyRefresh
+  isCurrent?: () => boolean
 ): Promise<BotGroupTranscript> {
-  return callBotGroupRpc(group, 'bots.groups.read', {
-    groupId: group.id,
-    threadId,
+  return readBotGroupTranscript(
+    (query) =>
+      callBotGroupRpc(group, 'bots.groups.read', { groupId: group.id, threadId, ...query }),
+    current,
     beforeSequence,
-    includeReplies: true,
-    replyRefresh
-  })
+    isCurrent
+  )
 }
 
 /** The room's transcript while visible: re-read on each host groups change that names this room (or
@@ -35,11 +35,14 @@ export function useBotGroupTranscript(
   setError: (message: string | null) => void
 ) {
   const [data, apply] = useReducer(reduceBotGroupTranscript, null)
-  const earlierReads = useRef(0)
   const groupId = group?.id
   const hostId = group?.hostId
-  const replyRefresh = useEffectEvent((id: string, thread: string | undefined) =>
-    botGroupReplyRefresh(data?.group.hostId === hostId ? data : null, id, thread)
+  const roomData = useEffectEvent((id: string, thread: string | undefined) =>
+    data?.group.id === id &&
+    data.group.hostId === hostId &&
+    data.messages.at(-1)?.threadId === thread
+      ? data
+      : null
   )
   useEffect(() => {
     if (!groupId || !hostId || !isVisible) {
@@ -50,10 +53,16 @@ export function useBotGroupTranscript(
     let request = 0
     const read = () => {
       const current = ++request
-      void readPage(ref, threadId, undefined, replyRefresh(groupId, threadId))
+      void readPage(
+        ref,
+        threadId,
+        roomData(groupId, threadId),
+        undefined,
+        () => !closed && request === current
+      )
         .then((page) => {
           if (!closed && request === current) {
-            apply({ kind: 'recent', page, loadingEarlier: earlierReads.current > 0 })
+            apply({ kind: 'recent', page })
             setError(null)
           }
         })
@@ -76,13 +85,9 @@ export function useBotGroupTranscript(
   }, [apply, groupId, hostId, threadId, isVisible, setError])
   const loadEarlier = () => {
     if (data?.hasEarlier) {
-      earlierReads.current += 1
-      void readPage(data.group, threadId, data.messages[0]?.sequence)
-        .then((page) => apply({ kind: 'earlier', page, loadingEarlier: earlierReads.current > 1 }))
+      void readPage(data.group, threadId, null, data.messages[0]?.sequence)
+        .then((page) => apply({ kind: 'earlier', page }))
         .catch((error: unknown) => setError(String(error)))
-        .finally(() => {
-          earlierReads.current -= 1
-        })
     }
   }
   return { data, apply, loadEarlier }

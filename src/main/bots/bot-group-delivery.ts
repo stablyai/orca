@@ -297,12 +297,12 @@ export function resumePendingGroupDeliveries(groups: BotGroupRuntime): void {
 /** One room's latest page; its `group` carries that room's member sessions. */
 export function readBotGroup(
   groups: BotGroupRuntime,
-  { groupId, beforeSequence, threadId, includeReplies }: z.infer<typeof BotGroupRead>
+  { groupId, beforeSequence, threadId }: z.infer<typeof BotGroupRead>
 ) {
   const group = groups.store.room(groupId, threadId)
   const messages = collectRemoteAnswers(
     groups,
-    groups.store.roomMessages(groupId, threadId, 40, beforeSequence, includeReplies)
+    groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
   )
   settleDeadGroupMailTurns(groups, messages)
   const first = messages[0]?.sequence

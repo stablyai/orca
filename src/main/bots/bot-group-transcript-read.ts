@@ -1,87 +1,60 @@
-import type { z } from 'zod'
 import { stripQuietBotMarker } from '../../shared/bot-quiet-result'
-import type { BotGroupRead } from '../../shared/bots/bot-group-command-schemas'
+import type { BotGroupReplyRange } from '../../shared/bots/bot-group-command-schemas'
 import type { BotGroupPostedReply } from '../../shared/bots/bot-group-schema'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../shared/remote-runtime/remote-runtime-memory-limits'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
-const TRANSCRIPT_BYTE_LIMIT = (REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES * 3) / 4
 const DETACHED_BYTE_LIMIT = 512 * 1024
+const DETACHED_ROW_LIMIT = 40
 
-export function addDetachedBotGroupReplies(
+export function readBotGroupReplies(
   groups: BotGroupRuntime,
-  { groupId, threadId, beforeSequence, includeReplies, replyRefresh }: z.infer<typeof BotGroupRead>,
-  page: BotGroupTranscript
+  groupId: string,
+  threadId: string | undefined,
+  range: BotGroupReplyRange
 ): BotGroupTranscript {
-  const first = page.messages[0]?.sequence
-  if (includeReplies !== true || first === undefined) {
-    return page
-  }
-  const { wakes, updates, replyCursor } = groups.store.roomReplyWakes(
-    groupId,
-    threadId,
-    first,
-    beforeSequence,
-    replyRefresh,
-    page.group.revision
-  )
-  if (replyCursor !== undefined) {
-    page.replyCursor = replyCursor
-  }
-  if (wakes.length === 0 && updates.length === 0) {
-    return page
-  }
-  // Charge the complete page before adding detachments, leaving space for the RPC envelope.
-  const budget =
-    Math.min(DETACHED_BYTE_LIMIT, TRANSCRIPT_BYTE_LIMIT - Buffer.byteLength(JSON.stringify(page))) -
-    Buffer.byteLength(',"replies":[]')
-  let remaining = budget
+  const group = groups.store.room(groupId, threadId)
+  const members = new Set(group.members.map((member) => member.sessionId))
+  const page: BotGroupTranscript = { group, messages: [], hasEarlier: false }
   const replies: BotGroupPostedReply[] = []
-  const add = (reply: BotGroupPostedReply | null): boolean => {
-    if (!reply) {
-      return true
-    }
-    const { reply: saved, ...turn } = reply.turn
-    const visible = {
-      order: reply.order,
-      turn: {
-        ...turn,
-        reply: saved ? stripQuietBotMarker(saved) : undefined,
-        answer: turn.answer?.slice(0, 16_000)
+  let remaining = DETACHED_BYTE_LIMIT - Buffer.byteLength(',"replies":[]')
+  let visited = 0
+  let more = false
+  let position = range.after
+  for (const wake of groups.store.roomReplyWakes(groupId, threadId, range)) {
+    if (wake.reply) {
+      const { reply: saved, ...turn } = wake.reply.turn
+      const visible: BotGroupPostedReply = {
+        order: wake.reply.order,
+        turn: {
+          ...turn,
+          ...(members.has(turn.sessionId) ? {} : { revoked: true }),
+          reply: saved ? stripQuietBotMarker(saved) : undefined,
+          answer: turn.answer?.slice(0, 16_000)
+        }
       }
+      let bytes = Buffer.byteLength(JSON.stringify(visible)) + 1
+      if (bytes >= DETACHED_BYTE_LIMIT) {
+        visible.turn.workerDispatchIds = undefined
+        visible.turn.frozenItems = undefined
+        visible.turn.avatar = null
+        bytes = Buffer.byteLength(JSON.stringify(visible)) + 1
+      }
+      if (bytes >= remaining) {
+        more = true
+        break
+      }
+      remaining -= bytes
+      replies.push(visible)
     }
-    const bytes = Buffer.byteLength(JSON.stringify(visible)) + 1
-    if (bytes >= budget) {
-      return true
-    }
-    if (bytes >= remaining) {
-      return false
-    }
-    remaining -= bytes
-    replies.push(visible)
-    return true
-  }
-  // A busy room can finish more than a page between reads. Resume at the last commit examined.
-  let commit = replyRefresh?.afterId
-  for (const update of updates) {
-    if (!add(update.reply)) {
-      break
-    }
-    commit = update.commit
-  }
-  if (updates.length > 0) {
-    page.replyCursor = commit
-  }
-  for (const wake of wakes) {
-    if (!add(wake.reply)) {
-      break
-    }
+    visited += 1
+    position = wake.position
   }
   if (replies.length > 0) {
-    page.replies = replies.sort(
-      (a, b) => a.order.after - b.order.after || a.order.reply - b.order.reply
-    )
+    page.replies = replies
+  }
+  if (position && (more || visited === DETACHED_ROW_LIMIT)) {
+    page.nextReply = position
   }
   return page
 }

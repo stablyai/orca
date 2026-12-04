@@ -46,7 +46,9 @@ import {
   storedBotGroupReplyOrder
 } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import {
+  type botGroupReplyDbMethods,
   latestBotGroupRoomSequence,
+  latestBotGroupReplyId,
   listBotGroupRoomReplyWakes,
   postBotGroupReply
 } from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
@@ -54,6 +56,7 @@ import {
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
 type BotGroupStoreBackendKeys =
+  | keyof typeof botGroupReplyDbMethods
   | 'ensureBotGroupTables'
   | 'listBotGroups'
   | 'listBotGroupListing'
@@ -61,8 +64,6 @@ type BotGroupStoreBackendKeys =
   | 'setBotGroupLatest'
   | 'storedBotGroupReplyOrder'
   | 'reserveBotGroupReplyIntent'
-  | 'listBotGroupRoomReplyWakes'
-  | 'postBotGroupReply'
   | 'listBotGroupReplyIntents'
   | 'deleteBotGroupReplyIntent'
   | 'listLegacyBotGroups'
@@ -71,7 +72,6 @@ type BotGroupStoreBackendKeys =
   | 'deleteBotGroup'
   | 'listBotGroupMessages'
   | 'listBotGroupRoomMessages'
-  | 'latestBotGroupRoomSequence'
   | 'getBotGroupMessage'
   | 'getBotGroupRemoteAskMessage'
   | 'getBotGroupOperationMessage'
@@ -109,8 +109,9 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
     storedBotGroupReplyOrder: () => storedBotGroupReplyOrder.call(conn),
     reserveBotGroupReplyIntent: (intent) => reserveBotGroupReplyIntent.call(conn, intent),
     listBotGroupRoomReplyWakes: (...args) => listBotGroupRoomReplyWakes.call(conn, ...args),
+    latestBotGroupReplyId: (...args) => latestBotGroupReplyId.call(conn, ...args),
     postBotGroupReply: (...args) => postBotGroupReply.call(conn, ...args),
-    listBotGroupReplyIntents: (order) => listBotGroupReplyIntents.call(conn, order),
+    listBotGroupReplyIntents: (...args) => listBotGroupReplyIntents.call(conn, ...args),
     deleteBotGroupReplyIntent: (order) => deleteBotGroupReplyIntent.call(conn, order),
     listLegacyBotGroups: () => listLegacyBotGroups.call(conn),
     getBotGroup: (id) => getBotGroup.call(conn, id),
@@ -120,7 +121,7 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       listBotGroupMessages.call(conn, groupId, limit, beforeSequence),
     listBotGroupRoomMessages: (...args) => listBotGroupRoomMessages.call(conn, ...args),
     latestBotGroupRoomSequence: (...args) => latestBotGroupRoomSequence.call(conn, ...args),
-    getBotGroupMessage: (id, includeReplies) => getBotGroupMessage.call(conn, id, includeReplies),
+    getBotGroupMessage: (id) => getBotGroupMessage.call(conn, id),
     getBotGroupRemoteAskMessage: (requestId) => getBotGroupRemoteAskMessage.call(conn, requestId),
     getBotGroupOperationMessage: (operationId) =>
       getBotGroupOperationMessage.call(conn, operationId),
@@ -181,8 +182,8 @@ export class BotGroupStore {
     return this.lastReplyOrder
   }
 
-  pendingReplyIntents(afterOrder: number) {
-    return this.backend.listBotGroupReplyIntents(afterOrder)
+  pendingReplyIntents(...args: Parameters<typeof listBotGroupReplyIntents>) {
+    return this.backend.listBotGroupReplyIntents(...args)
   }
 
   deleteReplyIntent(order: number): void {
@@ -250,36 +251,33 @@ export class BotGroupStore {
     groupId: string,
     threadId: string | undefined,
     limit = 40,
-    beforeSequence = Number.MAX_SAFE_INTEGER,
-    includeReplies = false
+    beforeSequence = Number.MAX_SAFE_INTEGER
   ): BotGroupMessage[] {
-    return this.backend.listBotGroupRoomMessages(
-      groupId,
-      threadId,
-      limit,
-      beforeSequence,
-      includeReplies
-    )
+    return this.backend.listBotGroupRoomMessages(groupId, threadId, limit, beforeSequence)
   }
 
   roomSequence(...args: Parameters<typeof latestBotGroupRoomSequence>): number {
     return this.backend.latestBotGroupRoomSequence(...args)
   }
 
+  latestReplyId(...args: Parameters<typeof latestBotGroupReplyId>): number {
+    return this.backend.latestBotGroupReplyId(...args)
+  }
+
   roomReplyWakes(...args: Parameters<typeof listBotGroupRoomReplyWakes>) {
     return this.backend.listBotGroupRoomReplyWakes(...args)
   }
 
-  postReply(...args: Parameters<typeof postBotGroupReply>): void {
-    this.backend.postBotGroupReply(...args)
+  postReply(...args: Parameters<typeof postBotGroupReply>): boolean {
+    return this.backend.postBotGroupReply(...args)
   }
 
   reserveReplyIntent(intent: Parameters<typeof reserveBotGroupReplyIntent>[0]) {
     return this.backend.reserveBotGroupReplyIntent(intent)
   }
 
-  message(id: string, includeReplies?: boolean): BotGroupMessage | null {
-    return this.backend.getBotGroupMessage(id, includeReplies)
+  message(id: string): BotGroupMessage | null {
+    return this.backend.getBotGroupMessage(id)
   }
 
   /** The post that asked this remote question. */

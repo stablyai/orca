@@ -4,7 +4,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
-import { botGroupRoomRowTurns, botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
+import {
+  readBotGroupTranscript,
+  type BotGroupTranscript
+} from '../../shared/bots/bot-group-transcript'
+import { botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BOT_GROUP_METHODS } from '../runtime/rpc/methods/bot-groups'
@@ -180,7 +184,7 @@ describe("a room worker's follow-up reports", () => {
     const sql = vi.spyOn(db.db, 'prepare')
     const legacy = await readRoom(groups.runtime)
     const unnegotiated = await readRoom(groups.runtime, {
-      replyRefresh: { afterId: 0, revision: 1, throughSequence: anchor }
+      replyRange: { first: anchor, last: anchor, afterId: 0, throughId: 45 }
     })
     expect(legacy).toEqual(unnegotiated)
     expect(legacy.replies).toBeUndefined()
@@ -190,28 +194,23 @@ describe("a room worker's follow-up reports", () => {
     ).toHaveLength(0)
     sql.mockRestore()
 
-    const page = await readRoom(groups.runtime, { includeReplies: true })
+    const batches: BotGroupTranscript[] = []
+    const page = await readBotGroupTranscript(async (query) => {
+      const result = await readRoom(groups.runtime, query)
+      if (query.replyRange) {
+        batches.push(result)
+      }
+      return result
+    }, null)
+    expect(batches.map((batch) => batch.replies?.length)).toEqual([40, 5])
     expect(page.replies?.map(({ turn }) => turn.operationId)).toEqual(
-      wakes.slice(5).map((wake) => wake.turns[0]!.operationId)
+      wakes.map((wake) => wake.turns[0]!.operationId)
     )
-    const earlier = await readRoom(groups.runtime, {
-      includeReplies: true,
-      beforeSequence: page.messages[0]!.sequence
-    })
-    const oldest = await readRoom(groups.runtime, {
-      includeReplies: true,
-      beforeSequence: earlier.messages[0]!.sequence
-    })
-    const history = botGroupRoomTimeline(
-      [...oldest.messages, ...earlier.messages, ...page.messages],
-      page.replies
+    const timeline = botGroupRoomTimeline(page.messages, page.replies)
+    expect(timeline.at(-41)).toMatchObject({ detached: true })
+    expect(timeline.flatMap((message) => message.turns).map((turn) => turn.operationId)).toEqual(
+      wakes.map((wake) => wake.turns[0]!.operationId)
     )
-    expect(
-      history
-        .flatMap(botGroupRoomRowTurns)
-        .map((turn) => turn.operationId)
-        .filter((id) => id !== 'op-1')
-    ).toEqual(wakes.map((wake) => wake.turns[0]!.operationId))
   })
 
   it('keeps a detached batch with oversized frozen journals below the relay reply limit', async () => {
@@ -227,7 +226,7 @@ describe("a room worker's follow-up reports", () => {
         id: `post-${index + 2}`,
         groupId: 'room-1',
         author: { kind: 'owner' },
-        text: '字'.repeat(24_000),
+        text: '字'.repeat(27_000),
         createdAt: 100 + index,
         turns: []
       }).sequence
@@ -235,124 +234,152 @@ describe("a room worker's follow-up reports", () => {
     for (const wake of wakes) {
       store.postReply(wake, { after: anchor, reply: wake.sequence })
     }
-    const result = await readRoom(groups.runtime, { includeReplies: true })
-    expect(result.replies!.length).toBeLessThan(40)
+    store.put({ ...store.get('room-1'), members: [] })
+    const batches: BotGroupTranscript[] = []
+    const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
+    const result = await readBotGroupTranscript(async (query) => {
+      const response = await readRoom(groups.runtime, query)
+      if (query.replyRange) {
+        batches.push(response)
+      } else {
+        expect(bytes(response)).toBeGreaterThan(3 * 1024 * 1024)
+      }
+      const envelope = JSON.stringify({
+        id: 'rpc-1',
+        ok: true,
+        result: response,
+        _meta: { runtimeId: 'host' }
+      })
+      const sent: string[] = []
+      limitRuntimeRpcReplySize(
+        'rpc-1',
+        (message) => sent.push(message),
+        () => {
+          throw new Error('reply_too_large')
+        }
+      )(envelope)
+      expect(sent).toEqual([envelope])
+      return response
+    }, null)
+    expect(batches.length).toBeGreaterThan(1)
+    expect(result.replies).toHaveLength(40)
+    for (const page of batches) {
+      expect(page.replies!.length).toBeLessThanOrEqual(40)
+      expect(bytes(page.replies)).toBeLessThan(512 * 1024)
+    }
     expect(result.replies!.some(({ turn }) => turn.frozenItems?.length === 1)).toBe(true)
     const biggest = result.replies!.at(-1)!.turn
-    expect(biggest).toMatchObject({ operationId: 'follow-up-39', reply: 'Finished 39' })
+    expect(biggest).toMatchObject({
+      operationId: 'follow-up-39',
+      reply: 'Finished 39',
+      revoked: true
+    })
     expect(biggest.frozenItems).toBeUndefined()
-    const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
-    expect(bytes(result.replies)).toBeLessThan(512 * 1024)
-    expect(bytes(result)).toBeLessThan(3 * 1024 * 1024)
-
-    const envelope = JSON.stringify({ id: 'rpc-1', ok: true, result, _meta: { runtimeId: 'host' } })
-    const sent: string[] = []
-    limitRuntimeRpcReplySize(
-      'rpc-1',
-      (response) => sent.push(response),
-      () => {
-        throw new Error('reply_too_large')
-      }
-    )(envelope)
-    expect(sent).toEqual([envelope])
   })
 
-  it('recovers a finished follow-up in posting order and hands it off once after a journal failure', async () => {
-    const { groups } = room()
-    const { store } = groups
-    const group = store.get('room-1')
-    store.put({
-      ...group,
-      members: [...group.members, { botId: 'bot-1', sessionId: 'bot-group-member-writer' }]
-    })
-    const root = store.message('post-1')!
-    store.update({ ...root, turns: [{ ...root.turns[0], reply: 'Started' }] })
-    store.append({
-      id: 'mail:report',
-      groupId: group.id,
-      rootRequestId: root.id,
-      rootSequence: root.sequence,
-      author: { kind: 'bot', id: TURN.botId, name: TURN.botName },
-      text: 'Worker done',
-      createdAt: 5,
-      mailFollowUp: true,
-      turns: [{ ...TURN, operationId: 'op-report', mailbox: true }]
-    })
-    const items: AgentJournalRenderItem[] = [
-      {
-        itemId: 'turn',
-        revision: 1,
-        sequence: 1,
-        observedAt: 20,
-        body: {
-          kind: 'turn',
-          turnId: 'turn',
-          state: 'completed',
-          userItemId: 'report',
-          startedAt: 5,
-          completedAt: 20,
-          outcome: 'success'
+  it.each(['journal failure', 'missed completion callback'])(
+    'recovers a finished follow-up in posting order and hands it off once after a %s',
+    async (failure) => {
+      const { groups } = room()
+      const { store } = groups
+      const group = store.get('room-1')
+      store.put({
+        ...group,
+        members: [...group.members, { botId: 'bot-1', sessionId: 'bot-group-member-writer' }]
+      })
+      const root = store.message('post-1')!
+      store.update({ ...root, turns: [{ ...root.turns[0], reply: 'Started' }] })
+      store.append({
+        id: 'mail:report',
+        groupId: group.id,
+        rootRequestId: root.id,
+        rootSequence: root.sequence,
+        author: { kind: 'bot', id: TURN.botId, name: TURN.botName },
+        text: 'Worker done',
+        createdAt: 5,
+        mailFollowUp: true,
+        turns: [{ ...TURN, operationId: 'op-report', mailbox: true }]
+      })
+      const items: AgentJournalRenderItem[] = [
+        {
+          itemId: 'turn',
+          revision: 1,
+          sequence: 1,
+          observedAt: 20,
+          body: {
+            kind: 'turn',
+            turnId: 'turn',
+            state: 'completed',
+            userItemId: 'report',
+            startedAt: 5,
+            completedAt: 20,
+            outcome: 'success'
+          }
+        },
+        {
+          itemId: 'report',
+          revision: 1,
+          sequence: 2,
+          observedAt: 5,
+          turnScope: { kind: 'turn', turnItemId: 'turn' },
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Worker done' }] }
+        },
+        {
+          itemId: 'reply',
+          revision: 1,
+          sequence: 3,
+          observedAt: 20,
+          turnScope: { kind: 'turn', turnItemId: 'turn' },
+          body: {
+            kind: 'message',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: '@Writer finish' }]
+          }
         }
-      },
-      {
-        itemId: 'report',
-        revision: 1,
-        sequence: 2,
-        observedAt: 5,
-        turnScope: { kind: 'turn', turnItemId: 'turn' },
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Worker done' }] }
-      },
-      {
-        itemId: 'reply',
-        revision: 1,
-        sequence: 3,
-        observedAt: 20,
-        turnScope: { kind: 'turn', turnItemId: 'turn' },
-        body: {
-          kind: 'message',
-          role: 'assistant',
-          blocks: [{ type: 'text', text: '@Writer finish' }]
+      ]
+      if (failure === 'journal failure') {
+        journal
+          .mockRejectedValueOnce(new Error('journal closed'))
+          .mockRejectedValueOnce(new Error('journal closed'))
+        await expect(noteBotGroupMemberReply(groups.runtime, SESSION, 'turn')).rejects.toThrow(
+          'journal closed'
+        )
+        expect(store.pendingReplyIntents(0)).toMatchObject([{ turnId: 'turn', after: 2 }])
+      } else {
+        expect(store.pendingReplyIntents(0)).toEqual([])
+      }
+      store.append({
+        id: 'later-post',
+        groupId: group.id,
+        author: { kind: 'owner' },
+        text: 'Posted while the journal was unavailable',
+        createdAt: 21,
+        turns: []
+      })
+      journal.mockResolvedValueOnce({
+        snapshot: {
+          items,
+          submissions: [
+            { clientMessageId: 'op-report', providerItemId: 'report', dispatchState: 'accepted' }
+          ]
         }
-      }
-    ]
-    journal
-      .mockRejectedValueOnce(new Error('journal closed'))
-      .mockRejectedValueOnce(new Error('journal closed'))
-    await expect(noteBotGroupMemberReply(groups.runtime, SESSION, 'turn')).rejects.toThrow(
-      'journal closed'
-    )
-    expect(store.pendingReplyIntents(0)).toMatchObject([{ turnId: 'turn', after: 2 }])
-    store.append({
-      id: 'later-post',
-      groupId: group.id,
-      author: { kind: 'owner' },
-      text: 'Posted while the journal was unavailable',
-      createdAt: 21,
-      turns: []
-    })
-    journal.mockResolvedValueOnce({
-      snapshot: {
-        items,
-        submissions: [
-          { clientMessageId: 'op-report', providerItemId: 'report', dispatchState: 'accepted' }
-        ]
-      }
-    })
-    db.close()
-    const { groups: reopened } = open()
-    await resumeBotGroupReplies(reopened, () => true)
-    await resumeBotGroupReplies(reopened, () => true)
+      })
+      db.close()
+      const { groups: reopened } = open()
+      await resumeBotGroupReplies(reopened, () => true)
+      await resumeBotGroupReplies(reopened, () => true)
 
-    const handoffs = reopened.store.messages(group.id).filter((message) => message.mentioned)
-    expect(handoffs.map((message) => message.turns[0]?.botId)).toEqual(['bot-1'])
-    expect(reopened.store.pendingReplyIntents(0)).toEqual([])
-    const page = await readRoom(reopened.runtime, { includeReplies: true })
-    expect(
-      botGroupRoomTimeline(page.messages, page.replies).map((row) =>
-        row.kind === 'turn' ? row.turn.operationId : row.message.id
-      )
-    ).toEqual(['post-1', 'mail:report', handoffs[0]?.id, 'op-report', 'later-post'])
-  })
+      const handoffs = reopened.store.messages(group.id).filter((message) => message.mentioned)
+      expect(handoffs.map((message) => message.turns[0]?.botId)).toEqual(['bot-1'])
+      expect(reopened.store.pendingReplyIntents(0)).toEqual([])
+      const page = await readBotGroupTranscript((query) => readRoom(reopened.runtime, query), null)
+      expect(
+        botGroupRoomTimeline(page.messages, page.replies).map((row) =>
+          row.detached ? row.turns[0]?.operationId : row.id
+        )
+      ).toEqual(['post-1', 'mail:report', 'op-report', handoffs[0]?.id, 'later-post'])
+    }
+  )
 
   it('wake the member that started the worker, down the whole follow-up chain', () => {
     const { groups, first } = room()

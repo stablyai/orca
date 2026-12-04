@@ -1,4 +1,4 @@
-import type { BotGroupReplyRefresh } from '../../../../../shared/bots/bot-group-command-schemas'
+import type { BotGroupReplyRange } from '../../../../../shared/bots/bot-group-command-schemas'
 import {
   BotGroupTurnSchema,
   type BotGroupMessage,
@@ -28,8 +28,13 @@ export function ensureBotGroupReplyTables({ db }: OrchestrationDbConnection): vo
     CREATE INDEX IF NOT EXISTS bot_group_mail_reply_wakes_session ON bot_group_mail_reply_wakes(session_id);
     CREATE TRIGGER IF NOT EXISTS bot_group_messages_drop_mail_reply_wake AFTER DELETE ON bot_group_messages
       BEGIN DELETE FROM bot_group_mail_reply_wakes WHERE message_id = OLD.id; END;
+    CREATE TRIGGER IF NOT EXISTS bot_group_messages_insert_mail_reply_wake AFTER INSERT ON bot_group_messages
+      WHEN substr(NEW.id, 1, 5) = 'mail:' AND json_extract(NEW.record, '$.mailFollowUp') IS 1
+        AND NOT (${settled})
+      BEGIN INSERT OR IGNORE INTO bot_group_mail_reply_wakes(message_id, session_id)
+        VALUES (NEW.id, json_extract(NEW.record, '$.turns[0].sessionId')); END;
     CREATE TRIGGER IF NOT EXISTS bot_group_messages_update_mail_reply_wake AFTER UPDATE OF record ON bot_group_messages
-      WHEN substr(NEW.id, 1, 5) = 'mail:' AND
+      WHEN substr(NEW.id, 1, 5) = 'mail:' AND NEW.record <> OLD.record AND
         coalesce(json_extract(NEW.record, '$.mailFollowUp'), json_extract(OLD.record, '$.mailFollowUp')) IS 1
       BEGIN
         DELETE FROM bot_group_mail_reply_wakes WHERE message_id = NEW.id AND (${settled});
@@ -38,13 +43,8 @@ export function ensureBotGroupReplyTables({ db }: OrchestrationDbConnection): vo
       END;
     CREATE TRIGGER IF NOT EXISTS bot_group_messages_drop_posted_reply AFTER DELETE ON bot_group_messages
       BEGIN DELETE FROM bot_group_posted_replies WHERE message_id = OLD.id; END;`)
-  if (
-    !db
-      .prepare(
-        "SELECT 1 FROM pragma_table_info('bot_group_posted_replies') WHERE name = 'turn_excerpt'"
-      )
-      .get()
-  ) {
+  const columns = db.prepare("SELECT name FROM pragma_table_info('bot_group_posted_replies')").all()
+  if (!columns.some(({ name }) => name === 'turn_excerpt')) {
     db.exec('ALTER TABLE bot_group_posted_replies ADD COLUMN turn_excerpt TEXT')
   }
 }
@@ -53,16 +53,13 @@ export function postBotGroupReply(
   this: OrchestrationDbConnection,
   message: BotGroupMessage,
   order: BotGroupReplyOrder
-): void {
-  const turn = message.turns[0]
-  if (!turn) {
-    return
-  }
+): boolean {
+  const turn = message.turns[0]!
   const { frozenItems: _frozen, handedOff: _handoffs, mailed: _mailed, ...excerpt } = turn
-  this.db
+  const inserted = this.db
     .prepare(`INSERT INTO bot_group_posted_replies
        (operation_id, message_id, group_id, thread_id, after_sequence, reply_order, turn_excerpt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`)
+       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
     .run(
       turn.operationId,
       message.id,
@@ -72,88 +69,89 @@ export function postBotGroupReply(
       order.reply,
       JSON.stringify(excerpt)
     )
+  return Number(inserted.changes) > 0
 }
 
-type ReplyWake = { commit: number; reply: BotGroupPostedReply | null }
+type ReplyWake = { position: { anchor: number; id: number }; reply: BotGroupPostedReply | null }
 
 function replyWake({ db }: OrchestrationDbConnection, row: Record<string, unknown>): ReplyWake {
+  const position = { anchor: Number(row.after_sequence), id: Number(row.id) }
   // Keep oversized frozen journals in SQLite. Their saved reply text still renders after removal.
   const stored = db
     .prepare(`SELECT CASE WHEN octet_length(m.record) <= ? THEN json_extract(m.record, '$.turns[0]')
-           ELSE p.turn_excerpt END AS turn
+           ELSE coalesce(p.turn_excerpt, json_remove(json_extract(m.record, '$.turns[0]'), '$.frozenItems')) END AS turn,
+           p.turn_excerpt IS NULL AND octet_length(m.record) > ? AS legacy_archive
       FROM bot_group_posted_replies p JOIN bot_group_messages m ON m.id = p.message_id WHERE p.id = ?`)
-    .get(FULL_WAKE_RECORD_LIMIT, Number(row.id))
+    .get(FULL_WAKE_RECORD_LIMIT, FULL_WAKE_RECORD_LIMIT, position.id)
   const turn =
     typeof stored?.turn === 'string'
       ? BotGroupTurnSchema.safeParse(JSON.parse(stored.turn)).data
       : undefined
   if (!turn || turn.operationId !== row.operation_id) {
-    return { commit: Number(row.id), reply: null }
+    return { position, reply: null }
+  }
+  if (stored?.legacy_archive === 1) {
+    db.prepare('UPDATE bot_group_posted_replies SET turn_excerpt = ? WHERE id = ?').run(
+      String(stored.turn),
+      position.id
+    )
   }
   const { handedOff: _handedOff, mailed: _mailed, ...visible } = turn
   const workers = db
     .prepare(
-      'SELECT dispatch_id FROM bot_group_worker_operations WHERE operation_id = ? ORDER BY rowid'
+      'SELECT dispatch_id FROM bot_group_worker_operations WHERE operation_id = ? ORDER BY rowid LIMIT 256'
     )
     .all(turn.operationId)
   return {
-    commit: Number(row.id),
+    position,
     reply: {
-      order: { after: Number(row.after_sequence), reply: Number(row.reply_order) },
+      order: { after: position.anchor, reply: Number(row.reply_order) },
       turn: { ...visible, workerDispatchIds: workers.map((worker) => String(worker.dispatch_id)) }
     }
   }
 }
 
-/** Wakes outside the page, with one shared limit for its history and late commits. */
-export function listBotGroupRoomReplyWakes(
+export function latestBotGroupReplyId(
+  this: OrchestrationDbConnection,
+  groupId: string,
+  threadId: string | undefined
+): number {
+  const row = this.db
+    .prepare(
+      'SELECT max(id) AS id FROM bot_group_posted_replies WHERE group_id = ? AND thread_id = ?'
+    )
+    .get(groupId, threadId ?? '')
+  return Number(row?.id ?? 0)
+}
+
+/** Select cheap placement rows first, then hydrate one at a time as the reply can accept them. */
+export function* listBotGroupRoomReplyWakes(
   this: OrchestrationDbConnection,
   groupId: string,
   threadId: string | undefined,
-  firstSequence: number,
-  beforeSequence: number | undefined,
-  refresh: BotGroupReplyRefresh | undefined,
-  revision: number
-): { wakes: ReplyWake[]; updates: ReplyWake[]; replyCursor?: number } {
-  const scope = [groupId, threadId ?? ''] as const
-  const joined = beforeSequence === undefined && refresh && refresh.throughSequence >= firstSequence
-  const cursor =
-    beforeSequence === undefined
-      ? Number(
-          this.db
-            .prepare(
-              'SELECT max(id) AS id FROM bot_group_posted_replies WHERE group_id = ? AND thread_id = ?'
-            )
-            .get(...scope)?.id ?? 0
-        )
-      : undefined
-  const select = `SELECT p.id, p.message_id, p.operation_id, p.after_sequence, p.reply_order
-    FROM bot_group_posted_replies p JOIN bot_group_messages m ON m.id = p.message_id
-    WHERE p.group_id = ? AND p.thread_id = ? AND m.sequence < ?`
-  const updates =
-    joined && cursor !== undefined && refresh.afterId < cursor
-      ? this.db
-          .prepare(`${select} AND p.id > ? ORDER BY p.id LIMIT ?`)
-          .all(...scope, firstSequence, refresh.afterId, DETACHED_REPLY_LIMIT)
-      : []
-  const wakes =
-    (joined && refresh.revision === revision) || updates.length === DETACHED_REPLY_LIMIT
-      ? []
-      : this.db
-          .prepare(`${select} AND p.after_sequence >= ? AND p.after_sequence < ? AND p.id <= ?
-        ORDER BY p.after_sequence DESC, p.id DESC LIMIT ?`)
-          .all(
-            ...scope,
-            firstSequence,
-            firstSequence,
-            beforeSequence ?? Number.MAX_SAFE_INTEGER,
-            joined ? refresh.afterId : Number.MAX_SAFE_INTEGER,
-            DETACHED_REPLY_LIMIT - updates.length
-          )
-  return {
-    wakes: wakes.map((row) => replyWake(this, row)),
-    updates: updates.map((row) => replyWake(this, row)),
-    ...(cursor === undefined ? {} : { replyCursor: cursor })
+  { first, last, afterId, throughId, after }: BotGroupReplyRange
+): Generator<ReplyWake> {
+  const delta = afterId > 0
+  const cursor = delta ? 'id > ? AND id > ?' : '(after_sequence, id) > (?, ?)'
+  const order = delta ? 'id' : 'after_sequence, id'
+  const rows = this.db
+    .prepare(`SELECT id, operation_id, after_sequence, reply_order
+    FROM bot_group_posted_replies
+    WHERE group_id = ? AND thread_id = ? AND after_sequence BETWEEN ? AND ?
+      AND ${cursor} AND id <= ?
+    ORDER BY ${order} LIMIT ?`)
+    .all(
+      groupId,
+      threadId ?? '',
+      first,
+      last,
+      delta ? afterId : (after?.anchor ?? 0),
+      after?.id ?? 0,
+      throughId,
+      DETACHED_REPLY_LIMIT
+    )
+  for (const row of rows) {
+    yield replyWake(this, row)
   }
 }
 
@@ -161,17 +159,20 @@ export function latestBotGroupRoomSequence(
   this: OrchestrationDbConnection,
   groupId: string,
   threadId: string | undefined,
-  beforeSequence = Number.MAX_SAFE_INTEGER
+  beforeSequence = Number.MAX_SAFE_INTEGER,
+  completedAt?: number
 ): number {
   const row = this.db
     .prepare(`SELECT sequence FROM bot_group_messages WHERE group_id = ? AND sequence < ?
-      AND coalesce(json_extract(record, '$.threadId'), '') = ? ORDER BY sequence DESC LIMIT 1`)
-    .get(groupId, beforeSequence, threadId ?? '')
+      AND coalesce(json_extract(record, '$.threadId'), '') = ?
+      AND (? IS NULL OR json_extract(record, '$.createdAt') <= ?) ORDER BY sequence DESC LIMIT 1`)
+    .get(groupId, beforeSequence, threadId ?? '', completedAt ?? null, completedAt ?? null)
   return Number(row?.sequence ?? 0)
 }
 
 export const botGroupReplyDbMethods = {
   latestBotGroupRoomSequence,
+  latestBotGroupReplyId,
   listBotGroupRoomReplyWakes,
   postBotGroupReply
 }

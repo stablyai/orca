@@ -1,5 +1,5 @@
 import { groupedBy } from '../collections/grouped-by'
-import type { BotGroupMessage, BotGroupPostedReply, BotGroupTurn } from './bot-group-schema'
+import type { BotGroupMessage, BotGroupPostedReply } from './bot-group-schema'
 
 type Line = Pick<BotGroupMessage, 'id' | 'sequence' | 'rootRequestId' | 'rootSequence'>
 
@@ -30,48 +30,47 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
   ]
 }
 
-export type BotGroupRoomRow =
-  | { kind: 'post'; message: BotGroupMessage }
-  | { kind: 'turn'; turn: BotGroupTurn }
-
-export function botGroupRoomRowTurns(row: BotGroupRoomRow): readonly BotGroupTurn[] {
-  return row.kind === 'turn' ? [row.turn] : row.message.turns
-}
+export type BotGroupRoomRow = BotGroupMessage & { detached?: true }
 
 /** Keep requests grouped, then insert finished mail replies at their own posting position. */
 export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
   replies: readonly BotGroupPostedReply[] = []
 ): BotGroupRoomRow[] {
+  const ordered = botGroupRoomOrder(messages)
+  if (!replies.length) {
+    return ordered
+  }
   const posted = new Map(replies.map((reply) => [reply.turn.operationId, reply]))
   const loaded = new Set(messages.map(({ sequence }) => sequence))
   for (const message of messages) {
-    const order = message.postedReply
-    const turn = order && message.turns.find(({ operationId }) => operationId === order.operationId)
-    if (order && turn) {
-      posted.set(turn.operationId, { order, turn })
+    for (const turn of message.turns) {
+      const reply = posted.get(turn.operationId)
+      if (reply) {
+        posted.set(turn.operationId, { order: reply.order, turn })
+      }
     }
   }
   const placed = [...posted.values()]
     .filter(({ order }) => loaded.has(order.after))
-    .sort((a, b) => a.order.after - b.order.after || a.order.reply - b.order.reply)
+    .sort((a, b) => a.order.reply - b.order.reply)
   const detached = new Set(placed.map(({ turn }) => turn.operationId))
-  const rows: BotGroupRoomRow[] = []
-  let next = 0
-  for (const message of botGroupRoomOrder(messages)) {
-    if (message.rootRequestId === undefined || message.rootRequestId === message.id) {
-      for (; next < placed.length && placed[next].order.after < message.sequence; next += 1) {
-        rows.push({ kind: 'turn', turn: placed[next].turn })
-      }
-    }
-    const inline = message.turns.filter((turn) => !detached.has(turn.operationId))
-    rows.push({
-      kind: 'post',
-      message: inline.length !== message.turns.length ? { ...message, turns: inline } : message
-    })
-  }
-  for (; next < placed.length; next += 1) {
-    rows.push({ kind: 'turn', turn: placed[next].turn })
-  }
-  return rows
+  const repliesByAnchor = groupedBy(placed, ({ order }) => order.after)
+  return ordered.flatMap((message) => {
+    const turns = message.turns.filter((turn) => !detached.has(turn.operationId))
+    const followUps: BotGroupRoomRow[] = (repliesByAnchor.get(message.sequence) ?? []).map(
+      ({ turn }) => ({
+        id: `reply:${turn.operationId}`,
+        groupId: message.groupId,
+        threadId: message.threadId,
+        sequence: message.sequence,
+        createdAt: message.createdAt,
+        text: '',
+        author: { kind: 'bot', id: turn.botId, name: turn.botName },
+        turns: [turn],
+        detached: true
+      })
+    )
+    return [turns.length === message.turns.length ? message : { ...message, turns }, ...followUps]
+  })
 }

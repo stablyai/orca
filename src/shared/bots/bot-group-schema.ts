@@ -62,15 +62,11 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
   })
 )
 
-export const BotGroupReplyOrderSchema = lazyZodSchema(() =>
-  z.object({
-    after: z.number().int().nonnegative(),
-    reply: z.number().int().positive()
-  })
-)
-
 export const BotGroupPostedReplySchema = lazyZodSchema(() =>
-  z.object({ order: BotGroupReplyOrderSchema, turn: BotGroupTurnSchema })
+  z.object({
+    order: z.object({ after: z.number().int().nonnegative(), reply: z.number().int().positive() }),
+    turn: BotGroupTurnSchema
+  })
 )
 
 /** A post's question to one remote member, by the mail id it went with. `sending` that is not in
@@ -145,10 +141,6 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     fromReports: z.literal(true).optional(),
     /** This mail wake can post its finished reply separately from the wake line. */
     mailFollowUp: z.literal(true).optional(),
-    /** Where this mail wake's completed operation posted its reply in this room. */
-    postedReply: BotGroupReplyOrderSchema.extend({ operationId: z.string() })
-      .optional()
-      .catch(undefined),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
     automationRun: AutomationRunMessageSchema.optional().catch(undefined),
     /** Beside `automationRun`: where the run's words came from and who did its event, so a hand-off
@@ -172,7 +164,7 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
 
 export type BotGroupRemoteAsk = z.infer<typeof BotGroupRemoteAskSchema>
 export type BotGroupTurn = z.infer<typeof BotGroupTurnSchema>
-export type BotGroupReplyOrder = z.infer<typeof BotGroupReplyOrderSchema>
+export type BotGroupReplyOrder = BotGroupPostedReply['order']
 export type BotGroupPostedReply = z.infer<typeof BotGroupPostedReplySchema>
 export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>

@@ -8,6 +8,7 @@ export type BotGroupReplyIntent = {
   after: number
   reply: number
   endedAt: number
+  operationId?: string
 }
 
 export function ensureBotGroupReplyIntents({ db }: OrchestrationDbConnection): void {
@@ -31,7 +32,8 @@ function intentFromRow(row: Record<string, unknown>): BotGroupReplyIntent {
     threadId: typeof row.thread_id === 'string' ? row.thread_id : undefined,
     after: Number(row.after_sequence),
     reply: Number(row.reply_order),
-    endedAt: Number(row.ended_at)
+    endedAt: Number(row.ended_at),
+    ...(typeof row.operation_id === 'string' ? { operationId: row.operation_id } : {})
   }
 }
 
@@ -63,15 +65,18 @@ export function reserveBotGroupReplyIntent(
 
 export function listBotGroupReplyIntents(
   this: OrchestrationDbConnection,
-  afterOrder: number
+  afterOrder: number,
+  recoverWake = false
 ): BotGroupReplyIntent[] {
-  return this.db
-    .prepare(
-      `SELECT ${INTENT_COLUMNS}
-      FROM bot_group_reply_intents WHERE reply_order > ? ORDER BY reply_order LIMIT 32`
-    )
-    .all(afterOrder)
-    .map(intentFromRow)
+  const select = recoverWake
+    ? `SELECT w.rowid AS reply_order, w.session_id, '' AS turn_id,
+        m.group_id, m.sequence AS after_sequence, json_extract(m.record, '$.threadId') AS thread_id,
+        json_extract(m.record, '$.turns[0].operationId') AS operation_id, 0 AS ended_at
+      FROM bot_group_mail_reply_wakes w JOIN bot_group_messages m ON m.id = w.message_id
+      WHERE w.rowid > ? AND NOT EXISTS (SELECT 1 FROM bot_group_reply_intents i WHERE i.session_id = w.session_id)
+      ORDER BY w.rowid LIMIT 32`
+    : `SELECT ${INTENT_COLUMNS} FROM bot_group_reply_intents WHERE reply_order > ? ORDER BY reply_order LIMIT 32`
+  return this.db.prepare(select).all(afterOrder).map(intentFromRow)
 }
 
 export function deleteBotGroupReplyIntent(this: OrchestrationDbConnection, order: number): void {
