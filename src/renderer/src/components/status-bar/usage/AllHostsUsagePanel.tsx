@@ -311,14 +311,19 @@ export function AllHostsUsagePanel({
   )
   const refreshLocal = useAppStore((s) => s.refreshRateLimits)
   const [localState, setLocalState] = useState<{
-    key: string
+    generation: number
     snapshot: ProviderAccountsSnapshot | null
   } | null>(null)
   const claudeSyncKey = useAppStore((s) => getClaudeAccountRosterSyncKey(s.settings))
   const codexSyncKey = useAppStore((s) => getCodexAccountRosterSyncKey(s.settings))
   const [rosterRevision, setRosterRevision] = useState(0)
   const rosterKey = JSON.stringify([claudeSyncKey, codexSyncKey, rosterRevision])
-  const localRosterPending = localState?.key !== rosterKey
+  const [rosterRequest, setRosterRequest] = useState({ key: rosterKey, generation: 0 })
+  if (rosterRequest.key !== rosterKey) {
+    setRosterRequest({ key: rosterKey, generation: rosterRequest.generation + 1 })
+  }
+  const localRosterPending =
+    rosterRequest.key !== rosterKey || localState?.generation !== rosterRequest.generation
   const localAccounts = localRosterPending ? null : localState.snapshot
   const [refreshing, setRefreshing] = useState(false)
   const mounted = useRef(false)
@@ -333,10 +338,10 @@ export function AllHostsUsagePanel({
   useEffect(
     () =>
       watchAllHostsLocalRoster({
-        onSnapshot: (snapshot) => setLocalState({ key: rosterKey, snapshot }),
-        onUnavailable: () => setLocalState({ key: rosterKey, snapshot: null })
+        onSnapshot: (snapshot) => setLocalState({ generation: rosterRequest.generation, snapshot }),
+        onUnavailable: () => setLocalState({ generation: rosterRequest.generation, snapshot: null })
       }).close,
-    [rosterKey]
+    [rosterRequest.generation]
   )
   const refreshAll = () => {
     setRosterRevision((revision) => revision + 1)

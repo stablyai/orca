@@ -369,3 +369,64 @@ it('ignores an older roster after the replacement generation reaches its deadlin
   expect(screen.getByText(/Current generation/)).toBeTruthy()
   view.unmount()
 })
+
+it('does not revive a previous roster when settings return to its key', async () => {
+  const a = {
+    id: 'a',
+    email: 'a@example.com',
+    displayName: 'Old name',
+    authMethod: 'subscription-oauth' as const,
+    createdAt: 0,
+    updatedAt: 0,
+    lastAuthenticatedAt: 0
+  }
+  const b = { ...a, id: 'b', email: 'b@example.com', displayName: 'B' }
+  const oldRoster = {
+    ...empty(),
+    accounts: [a, b],
+    activeAccountId: 'a',
+    activeAccountIdsByRuntime: { host: 'a', wsl: {} }
+  }
+  const previousRead = deferred<ClaudeRateLimitAccountsState>()
+  const currentRead = deferred<ClaudeRateLimitAccountsState>()
+  window.api.claudeAccounts.list = vi
+    .fn()
+    .mockResolvedValueOnce(oldRoster)
+    .mockReturnValueOnce(previousRead.promise)
+    .mockReturnValueOnce(currentRead.promise)
+  state().settings = { ...state().settings!, activeClaudeManagedAccountId: 'a' }
+  const view = render(<AllHostsUsagePanel {...props} />)
+  await screen.findByText(/Old name/)
+  state().settings = { ...state().settings!, activeClaudeManagedAccountId: 'b' }
+  view.rerender(<AllHostsUsagePanel {...props} />)
+  expect(screen.getByText(/Selection updating/)).toBeTruthy()
+  state().settings = { ...state().settings!, activeClaudeManagedAccountId: 'a' }
+  const previous = state().rateLimits.claude!
+  state().rateLimits = createEmptyRateLimitState({
+    claude: {
+      ...previous,
+      usageMetadata: { readingAccount: { accountId: 'b', runtime: 'host', wslDistro: null } }
+    }
+  })
+  view.rerender(<AllHostsUsagePanel {...props} />)
+  expect(window.api.claudeAccounts.list).toHaveBeenCalledTimes(3)
+  expect(screen.queryByText(/B · not selected/)).toBeNull()
+  expect(screen.queryByText(/Old name/)).toBeNull()
+  expect(screen.getByText(/Selection updating/)).toBeTruthy()
+  await act(async () => {
+    previousRead.resolve(oldRoster)
+    await previousRead.promise
+  })
+  expect(screen.queryByText(/Old name/)).toBeNull()
+  expect(screen.getByText(/Selection updating/)).toBeTruthy()
+  await act(async () => {
+    currentRead.resolve({
+      ...oldRoster,
+      activeAccountId: 'b',
+      activeAccountIdsByRuntime: { host: 'b', wsl: {} }
+    })
+    await currentRead.promise
+  })
+  expect(screen.getByText(/B · Updated/)).toBeTruthy()
+  expect(screen.queryByText(/B · not selected/)).toBeNull()
+})
