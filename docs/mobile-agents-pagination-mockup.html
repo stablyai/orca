@@ -1017,7 +1017,7 @@
         scopedWorkspace: null,
         bytesKb: 18.4,
         rpcCalls: 1,
-        doneLoaded: 6,
+        doneLoaded: 10,
         doneTotal: 484,
         idleOpen: false,
         idleLoaded: 0,
@@ -1286,7 +1286,7 @@
                 matches.length === 0
                   ? `<div class="card-group"><div class="collapsed-row"><div class="collapsed-left"><div class="collapsed-title">No agents match “${state.query.trim()}”</div><div class="collapsed-sub">Searched across all connected computers</div></div></div></div>`
                   : renderCardRows(
-                      matches.slice(0, 10),
+                      matches.slice(0, 25),
                       {},
                       `<button class="pager-row" id="searchMoreBtn"><span class="pager-primary">Load next 25 matches</span><span class="pager-secondary">keyset cursor</span></button>`
                     )
@@ -1412,7 +1412,7 @@
           document.getElementById('toggleIdleBtn')?.addEventListener('click', () => {
             state.idleOpen = !state.idleOpen
             if (state.idleOpen && state.idleLoaded === 0) {
-              state.idleLoaded = 8
+              state.idleLoaded = 25
               state.bytesKb += 4.2
               state.rpcCalls += 1
             }
@@ -1743,7 +1743,7 @@
       document.getElementById('btnReset').addEventListener('click', () => {
         state.bytesKb = 18.4
         state.rpcCalls = 1
-        state.doneLoaded = 6
+        state.doneLoaded = 10
         state.doneTotal = 484
         state.idleOpen = false
         state.idleLoaded = 0

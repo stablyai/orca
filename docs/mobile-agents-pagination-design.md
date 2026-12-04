@@ -1,6 +1,6 @@
 # Design: Mobile Agents Tab — Server-Side Pagination & Virtualized Grouped Lists
 
-**Status:** Proposal (source-only design, D4/D5 final revision)  
+**Status:** Final (source-only design, D4/D5 revision + final load-order review). §7 **Load order (final)** decides what is loaded first and wins over any earlier line it disagrees with; §8 is the PR 1 build spec.  
 **Author:** Design task (`task_66fb0747549d` / D1 `task_d08164f00857` / D2 `task_76bb8e7987c6` / D3 `task_e16280ba641e` / D4 `task_b14367764fe0`)  
 **Target:** Orca Mobile (React Native / iOS & Android) + Orca Desktop Runtime RPC  
 **Scope:** Engineering design doc (source-only)
@@ -74,7 +74,7 @@ Because `MobileHomeAgentsTab` is rendered natively in React Native, **UI and cli
 
 | Layer | Ships with | What it does |
 | :--- | :--- | :--- |
-| **Mobile UI Virtualization (PR 1 — independent)** | **App Store / Play Store release** | Replaces `ScrollView` in `MobileHomeAgentsTab.tsx` with virtualized `Animated.SectionList` + `useMobileHomeTabTitle` scroll adapter (§3.5.4), collapsible group headers, per-section `"Show more"` client slicing, `<RelativeTime>` leaf, and boundary-driven legacy status decay (§3.5.3) on existing `worktree.ps` data. Fixes render cost immediately with zero protocol risk. |
+| **Mobile UI Virtualization (PR 1 — independent)** | **App Store / Play Store release** | Replaces `ScrollView` in `MobileHomeAgentsTab.tsx` with virtualized `Animated.SectionList` + `useMobileHomeTabTitle` scroll adapter (§3.5.4), collapsible group headers, per-section `"Show more"` client slicing in the §7 load order, and a `<RelativeTime>` leaf on existing `worktree.ps` data (legacy status decay keeps today's 30 s model clock, §7.4 item 8). Fixes render cost immediately with zero protocol risk. Build spec: §8. |
 | **Desktop Snapshot Paging RPCs (PR 2)** | **Desktop release** | Adds a dedicated, typed `AgentListSnapshotStore` (separate entries/slots from `RuntimeRpcStagedReplies`, reusing its shared bound/lifecycle helpers, §3.2.2); adds `agents.listPage`, `agents.summary`, `agents.listWorkers`, `agents.getRows`, `agents.releaseSnapshot`, and scoped `agentActivity.markAllRead` / `clearFinished`, allowlisted in `EXECUTION_HOST_METHODS`. Leaves legacy `worktree.ps` intact. |
 | **Mobile Paging Integration (PR 3)** | **App Store / Play Store release** | Wires `agents.listPage`, `agents.summary`, `agents.listWorkers`, `agents.getRows`; cross-host k-way merge with refill frontier & exact/provisional totals; `'List changed · Refresh'` pill; single automatic page-1 restart on `snapshot_expired` (never appending to an old chain); generation-fenced targeted rereads; reconnect capability reset & fallback to PR 1 on older desktops. |
 | **Home Bots Snapshot + `omitAgents` (PR 4)** | **Desktop + App follow-up** | Adds bounded/paginated `bots.homeAgentsSnapshot` (stored in `AgentListSnapshotStore` under isolated `'bots-home'` entry kind), migrates Home Bots to it, and only then enables `worktree.ps({ omitAgents: true })` with distinct cache discrimination (`agentsOmitted: true`). |
@@ -98,15 +98,18 @@ type AgentsListPageParams = {
   snapshotId?: string
   /** Rows per page (default 25, max 50) or groups per page in overview mode (default 20, max 30) */
   limit?: number
-  /** Per-group inline preview cap in overview mode (default 5 for workspace/project/agent, 10-25 for status; max 25) */
+  /** Per-group inline preview cap in overview mode for workspace/project/agent/desktop (default 5, max 25).
+   *  Under groupBy 'status' the host applies the fixed §7.2 table (25 / 10 / 10 / 10 / 0) and only clamps it down by this value. */
   previewLimit?: number
+  /** How many leading groups carry inline previews in a data-grouped overview (default 3, max 12); later groups are header-only (§7.3). */
+  previewGroups?: number
 }
 ```
 
 **Compact row DTO (`AgentListPageRow`, estimated ~350–450 bytes vs. ~1,400 bytes in `worktree.ps`)**:
 - Canonical identity fields (never mutated or truncated): `paneKey`, `worktreeId`, `repo`, `branch`, `parentPaneKey?`.
 - Bounded display fields: `workspaceName` (≤ 160 chars), `title` (≤ 200 chars), `forked`, `dotState`, `timeAt`, `preview` (separately derived, directive-safe, surrogate-safe ≤ 200 chars — §3.6.1), `agentType`, `unread?: boolean` (`undefined` when headless/unknown — §3.5.2), `clearable: boolean`, `workerCount: number`, `bot?`, `freshnessTtlMs?: number` (computed at **read time** via monotonic clock — §3.5.3).
-- **Explicit wire sort key**: every row carries `sortKey: { statusRank?: number; sortAt: number; paneKey: string }` and every group carries `groupSortKey: { hasNeedsYou: 0 | 1; latestAt: number; groupKey: string }` so cross-host k-way merges use the exact same ordering keys as the server (§3.3.3).
+- **Explicit wire sort key**: every row carries `sortKey: { statusRank?: number; sortAt: number; paneKey: string }` (`statusRank` is the §7.1 **sort rank**: the desktop's status rank, except that `interrupted` and `unverifiable` carry `done`'s rank so Done is newest first) and every group carries `groupSortKey: { hasNeedsYou: 0 | 1; latestAt: number; groupKey: string }` so cross-host k-way merges use the exact same ordering keys as the server (§3.3.3).
 
 **Response shape**:
 ```ts
@@ -190,7 +193,7 @@ type AgentsListPageResult = {
 
 #### 3.2.3 `agents.summary` (Home Feed & Tab Badge)
 
-- Returns `{ runtimeEpoch, revision, capturedAt, counts: { needsYou, failed, working, done, idle, total }, activePreview: AgentListPageRow[] /* up to 10 needsYou + working */, truncatedByBytes?: true }`, strictly bounded to **≤ 64 KiB UTF-8** (§3.2.5).
+- Returns `{ runtimeEpoch, revision, capturedAt, counts: { needsYou, failed, working, done, idle, total }, activePreview: AgentListPageRow[] /* the first `previewLimit` needsYou + working rows in §7.1 order; request param `previewLimit` defaults to 3 (what Feed draws), max 10 */, truncatedByBytes?: true }`, strictly bounded to **≤ 64 KiB UTF-8** (§3.2.5).
 - Feeds `MobileHomeScreen.tsx:303` (`agentsBadge`), `MobileHomeFeedTab.tsx:141` (`Active` strip), and the Agents tab's `'List changed · Refresh'` revision check.
 - Respects Home's `subscribed: homeFocused` gating (`use-mobile-home-data.ts:119, 133, 160`).
 
@@ -215,8 +218,8 @@ Every new endpoint enforces both input limits and a **hard full-envelope UTF-8 b
 
 | Endpoint | Input limits | Hard UTF-8 envelope cap | Over-budget / oversized-first-item rule |
 | :--- | :--- | :---: | :--- |
-| **`agents.listPage`** | `limit ≤ 50` rows / `≤ 30` groups; `previewLimit ≤ 25` (≤ 60 total); `query/groupKey ≤ 256`; `cursor ≤ 1024` | **256 KiB** | Stop before 256 KiB (`hasMore: true, truncatedByBytes: true, nextCursor`). Oversized first group reduces `previewLimit` down to `0` (header-only); if the header itself still exceeds 256 KiB with zero previews, emit a safe opaque `groupHandle` (trimmed display `title ≤ 160`, canonical target kept intact on host) or return `row_exceeds_page_budget` — **never** truncate a canonical target. Oversized first row drops optional display fields (`reducedProjection: true`, preserving canonical IDs); if canonical IDs + envelope still > 256 KiB, return `row_exceeds_page_budget`. |
-| **`agents.summary`** | none | **64 KiB** | Pack `counts` + metadata first; pack `activePreview` rows (up to 10) while envelope ≤ 64 KiB. Oversized preview row uses `reducedProjection: true` or is omitted from `activePreview` (`truncatedByBytes: true`) so `counts` + `revision` always fit ≤ 64 KiB. |
+| **`agents.listPage`** | `limit ≤ 50` rows / `≤ 30` groups; `previewLimit ≤ 25`, `previewGroups ≤ 12` (≤ 60 preview rows total: status 25+10+10+10 = 55, data groups 3 × 5 = 15 by default); `query/groupKey ≤ 256`; `cursor ≤ 1024` | **256 KiB** | Stop before 256 KiB (`hasMore: true, truncatedByBytes: true, nextCursor`). Oversized first group reduces `previewLimit` down to `0` (header-only); if the header itself still exceeds 256 KiB with zero previews, emit a safe opaque `groupHandle` (trimmed display `title ≤ 160`, canonical target kept intact on host) or return `row_exceeds_page_budget` — **never** truncate a canonical target. Oversized first row drops optional display fields (`reducedProjection: true`, preserving canonical IDs); if canonical IDs + envelope still > 256 KiB, return `row_exceeds_page_budget`. |
+| **`agents.summary`** | `previewLimit ≤ 10` (default 3) | **64 KiB** | Pack `counts` + metadata first; pack `activePreview` rows (up to `previewLimit`) while envelope ≤ 64 KiB. Oversized preview row uses `reducedProjection: true` or is omitted from `activePreview` (`truncatedByBytes: true`) so `counts` + `revision` always fit ≤ 64 KiB. |
 | **`agents.listWorkers`** | `limit ≤ 50`; `parentPaneKey ≤ 256`; `cursor ≤ 1024` | **128 KiB** | Same packing, `truncatedByBytes`, `reducedProjection: true`, and `row_exceeds_page_budget` rule against **128 KiB**. |
 | **`agents.getRows`** | `paneKeys.length ≤ 50`; each key ≤ 256 | **64 KiB** | Pack results while envelope ≤ 64 KiB; remaining keys returned in `unpackedPaneKeys: string[]` so client fetches them in the next chunk. Oversized single row uses `reducedProjection: true`, else per-key `{ kind: 'error', paneKey, code: 'row_exceeds_page_budget' }`. |
 | **`bots.homeAgentsSnapshot`** | `limit ≤ 100`; `cursor ≤ 1024` | **256 KiB** | Same packing, `truncatedByBytes`, `reducedProjection: true`, and `row_exceeds_page_budget` rule against **256 KiB**; client assembles all pages before publishing (§3.2.4). |
@@ -240,20 +243,22 @@ Every new endpoint enforces both input limits and a **hard full-envelope UTF-8 b
 
 **Virtualized `Animated.SectionList` + Collapsible Grouped Sections + Bounded Initial Slices + Inline `"Show more"` / Infinite Scroll**:
 
-1. **Default view (`Group by: Status`)**: `Needs you` (expanded, up to 25), `Failed` (expanded, up to 15), `Working` (expanded, up to 25), `Done` (expanded, first 10 + inline `Show 25 more · N remaining`), `Idle` (**collapsed by default**, 0 idle rows fetched until tapped; tapping reads page 1 from the active snapshot at 25/page).
-2. **Data-grouped views (`Workspace`, `Project`, `Agent`, `Computer`)**: Groups paginate 20 at a time (`onEndReached`); collapsible headers keep titles flush-left with trailing right chevron (never a leading left chevron); urgent/top-3 groups start expanded with 5 rows + `Show 25 more`, quiet groups start collapsed (0 rows fetched until expanded); 940-agent workspace adds `Search inside <workspace>` on the same left rail.
+> Slice sizes, which sections and groups start open, and how groups page are decided in **§7 (final)**. Items 1 and 2 below are kept for the layout rules only; their numbers are superseded.
+
+1. **Default view (`Group by: Status`)**: `Needs you`, `Failed`, `Working`, `Done` start expanded with the §7.2 first slices (25 / 10 / 10 / 10, then inline `Show 25 more · N remaining`); `Idle` is **collapsed by default**, 0 idle rows fetched until tapped; tapping reads one page of 25 from the active snapshot. *(Superseded: `Failed` up to 15 and `Working` up to 25.)*
+2. **Data-grouped views (`Workspace`, `Project`, `Agent`, `Computer`)**: Groups show 20 at a time behind an explicit `Show 20 more <groups>` row *(superseded: `onEndReached`)*; collapsible headers keep titles flush-left with trailing right chevron (never a leading left chevron); the first 3 groups in order start expanded with 5 rows + `Show 25 more` *(superseded: "urgent/top-3")*, every other group starts collapsed (0 rows fetched until expanded); a group with more than 25 rows adds `Search inside <workspace>` on the same left rail (PR 3, §7.4 item 8).
 3. **Eliminate the 30s full-list re-render**: Move relative time strings (`2m`, `5m`) into a `<RelativeTime at={row.timeAt} />` leaf subscribed to `useNow(30_000)` while keeping legacy status decay handled separately (§3.5.3).
 
 #### 3.3.2 Search & Filter
 
-- Debounced (250 ms) server-side `query` opens a fresh immutable snapshot on each selected/connected host (releasing the prior search snapshot via `agents.releaseSnapshot`) and renders a flat virtualized list (25–30 rows/page, infinite scroll) with `totals.total`. Clearing search restores the cached grouped view.
+- Debounced (250 ms) server-side `query` opens a fresh immutable snapshot on each selected/connected host (releasing the prior search snapshot via `agents.releaseSnapshot`) and renders a flat virtualized list in §7.1 row order, Idle included (25 rows/page, next page when the end is reached) with `totals.total`. Clearing search restores the cached grouped view.
 - Filters (`groupBy`, `unreadOnly`, `showWorkers`, `hostFilter`) normalize into `filterHash`, bound to both TanStack Query keys and server cursors.
 
 #### 3.3.3 Cross-Host Merging, Refill Frontier & Exact vs. Provisional Totals
 
 When `hostFilter === null` (`All computers`) across multiple paired hosts:
 1. **Wire comparison keys & tie-breaks**:
-   - Row total order: `(statusRank ASC, sortAt DESC, hostId ASC, paneKey ASC)`.
+   - Row total order: `(statusRank ASC, sortAt DESC, hostId ASC, paneKey ASC)`, where `statusRank` is the §7.1 sort rank. PR 1 sorts with the same key so the switch to paging reorders nothing.
    - Group total order: `(hasNeedsYou DESC, latestAt DESC, hostId ASC, groupKey ASC)`.
 2. **Grouping modes across hosts**:
    - `desktop`: Independent snapshot & cursor per host.
@@ -278,7 +283,7 @@ When `hostFilter === null` (`All computers`) across multiple paired hosts:
 
 - Desktop emits `agentListChanged` / `worktreeRowsChanged` (3s floor), invalidating `agents.summary` (while Home is focused).
 - When `agents.summary` reports `revision !== activeSnapshot.revision` (or `runtimeEpoch` changed):
-  - Near top (< 120 pt) with only page 1 loaded: silently open a fresh page-1 snapshot.
+  - Near top (< 120 pt) with only page 1 loaded **and the Agents tab showing**: silently open a fresh page-1 snapshot. A mounted but hidden Agents tab opens nothing; it compares revisions when it shows again (§7.3).
   - Scrolled down or multiple pages loaded: keep the immutable snapshot intact and display the **`List changed · Refresh`** pill.
 - Pull-to-refresh opens fresh snapshots at page 1 for all connected hosts and redials offline hosts (`use-mobile-home-data.ts:231-240`).
 
@@ -325,7 +330,7 @@ When no desktop window has published `AgentListPublication` (`runtime-worktree-a
 
 #### 3.5.3 Freshness, Legacy Status Decay & Monotonic Read-Time TTL
 
-- **Legacy fallback (`worktree.ps` without window verdicts, `mobile/src/agents/agent-list-rows.ts:120`)**: Because `agentDotState(agent, now)` decays active non-verdict rows into their exact legacy target states (e.g., `idle` or `unverifiable` depending on `hasLivePty`, `structuredHostOwned`, and `restoredUnconfirmed`), `<RelativeTime at={row.timeAt} />` only owns *display* age strings (`2m`, `5m`). A lightweight decay timer schedules a single wakeup at the earliest non-verdict active row's next decay boundary and triggers a list recompute only when `agentDotState(agent, now)` actually changes — preserving exact legacy decay states without stranding active rows or causing a 30s full-list re-render storm.
+- **Legacy fallback (`worktree.ps` without window verdicts, `mobile/src/agents/agent-list-rows.ts:120`)**: Because `agentDotState(agent, now)` decays active non-verdict rows into their exact legacy target states (e.g., `idle` or `unverifiable` depending on `hasLivePty`, `structuredHostOwned`, and `restoredUnconfirmed`), `<RelativeTime at={row.timeAt} />` only owns *display* age strings (`2m`, `5m`). A lightweight decay timer schedules a single wakeup at the earliest non-verdict active row's next decay boundary and triggers a list recompute only when `agentDotState(agent, now)` actually changes — preserving exact legacy decay states without stranding active rows or causing a 30s full-list re-render storm. *(PR 1 does not add this timer: it keeps today's 30 s model clock, which already decays these rows exactly, and removes the storm by taking `now` off the row props. The timer lands with PR 3's fallback path only if that clock is removed. §7.4 item 8.)*
 - **Retained snapshot pages (`agents.listPage`)**: Retained pages explicitly display the **immutable historical snapshot** captured at `capturedAt` (plus bounded display-only overlays from `agents.getRows` / `pendingActivity`, §3.5.6); `agents.summary` updates counts/badges and surfaces `'List changed · Refresh'` when live state changes.
 - **Read-time monotonic TTL, zero-TTL deduplication & time-derived revision visibility**:
   - When capturing a snapshot, the host records `monotonicCapturedMs = performance.now()` (or `process.hrtime.bigint()`) and each non-verdict active row's `expiresAtMonotonicMs`. On every `agents.listPage` or `agents.summary` **read**, desktop computes `freshnessTtlMs = Math.max(0, expiresAtMonotonicMs - nowMonotonicMs)` **at read time** using the monotonic clock.
@@ -440,6 +445,7 @@ Interactive static HTML mockup (invented data only, dark-mode Orca mobile palett
 
 - **Path**: `docs/mobile-agents-pagination-mockup.html`
 - **UX rules enforced**: No leading left chevrons before row or section labels (titles flush-left, chevrons trailing right); no zig-zag right-heavy second rows (stacked lines share the same left rail; balanced pagination footers).
+- **Numbers**: the mockup's first slices follow §7.2 (Done 10, Idle opens to 25, search 25). Its row counts for Needs you, Failed and Working are illustrative.
 - **No UX changes required for D4/D5 revision**: All D4/D5 repairs are visibility-generation, incremental construction, cross-epoch fencing, group-metadata, and integration-control contracts; the visual layout and interactive flows remain unchanged.
 
 ---
@@ -450,8 +456,153 @@ Total estimated scope: **~1,900–2,450 changed lines across ~28–36 files**, s
 
 | PR | Ships with | Est. LOC | Est. files | Scope |
 | :--- | :--- | :---: | :---: | :--- |
-| **PR 1: Mobile virtualized `SectionList` + scroll adapter + collapsible groups** | App release (independent) | ~450–550 | 6–8 | Replace `ScrollView` with `Animated.SectionList` in `MobileHomeAgentsTab.tsx`; extend `useMobileHomeTabTitle` with `SectionList` `getScrollResponder()` scroll adapter; collapsible group headers; per-section `"Show more"` client slicing; `<RelativeTime>` leaf + boundary-driven legacy status decay; preserve full-catalog bulk action scope on existing `worktree.ps` data. Fixes render cost immediately with zero protocol risk. |
+| **PR 1: Mobile virtualized `SectionList` + scroll adapter + collapsible groups** | App release (independent) | ~550–650 (+ ~250–300 test) | 9–10 | Replace `ScrollView` with `Animated.SectionList` in `MobileHomeAgentsTab.tsx`; extend `useMobileHomeTabTitle` with `SectionList` `getScrollResponder()` scroll adapter; collapsible group headers; per-section `"Show more"` client slicing in the §7 load order; `<RelativeTime>` leaf; preserve full-catalog bulk action scope on existing `worktree.ps` data. Fixes render cost immediately with zero protocol risk. **Exact build spec: §8.** |
 | **PR 2: Desktop `AgentListSnapshotStore` + snapshot paging RPCs** | Desktop | ~550–700 | 8–10 | Extract shared lifecycle/budget helpers from `RuntimeRpcStagedReplies`; add dedicated `AgentListSnapshotStore` (isolated `'agents-list'`/`'bots-home'` kinds, `ownerKey` + local-owner + current-authority + `effectiveVisibilityGeneration` checks, 16/64 MiB caps with incremental reservation, `snapshot_budget_exceeded` refusal, abort/release/socket-close); add `agents.listPage`, `agents.summary`, `agents.listWorkers`, `agents.getRows`, `agents.releaseSnapshot` with per-endpoint UTF-8 budgets, read-time monotonic `freshnessTtlMs`, directive-safe `preview`, and synchronous unfiltered-input visibility capture with fail-closed single reacquire (`visibility_changed_during_capture`); add scoped `agentActivity.markAllRead` (`unread === true`) & `clearFinished` (`upToTimestamp` cutoff in both renderer and windowless paths); `EXECUTION_HOST_METHODS` allowlist + contract tests (including a contract test that pauses the async capture boundary, hides one workspace and unhides another, and asserts fail-closed reacquire and second-change error). Leaves legacy `worktree.ps` untouched. |
 | **PR 3: Mobile snapshot-paging integration, k-way merge & fallback** | App release | ~520–680 | 8–10 | Wire `agents.listPage`, `agents.summary`, `agents.listWorkers`, `agents.getRows`, `agents.releaseSnapshot`; cross-host k-way merge with strict refill frontier, exact vs. provisional totals & global `agent`-type grouping; `'List changed · Refresh'` pill + single non-appending page-1 restart on `snapshot_expired`; display overlays vs. immutable order; revision-fenced chunked `agents.getRows` reconciliation preserving overlapping-write tokens & `syncUncertain`; `isMobileMethodUnavailableError` fallback vs. auth-denial error + reconnect capability reset. |
 | **PR 4: Bounded `bots.homeAgentsSnapshot` + `worktree.ps({ omitAgents: true })`** | Desktop + App follow-up | ~380–520 | 6–8 | Ship bounded/paginated `bots.homeAgentsSnapshot` (≤ 256 KiB UTF-8/frame, `'bots-home'` entry kind in `AgentListSnapshotStore`); migrate Home Bots with complete-or-explicitly-partial assembly; enable `worktree.ps({ omitAgents: true })` with separate `WorktreeCatalogRowHashes` slot on desktop and `agentsOmitted: true` cache discriminator (keeping `cachedHostWorktrees()` safe) only when host advertises all required capabilities. |
 | **Total** | 1 Independent App + 1 Desktop + 1 App + 1 Follow-up | **~1,900–2,450** | **~28–36** | Every PR stays ~380–700 lines and is independently shippable and revertible. |
+
+---
+
+## 7. Load order (final)
+
+**Final.** This section decides what the Agents tab loads first. It was checked against the code the tab runs today (`mobile/src/agents/agent-list-model.ts`, `agent-list-rows.ts`, `MobileAgentListRows.tsx`, `mobile/src/home/tabs/MobileHomeAgentsTab.tsx`, `mobile/src/home/use-mobile-home-data.ts`, `src/shared/agent-status/presentation/agent-list-status.ts`). No correctness bug was found in the snapshot store or consistency design (§3.2.2, §3.4, §3.5.6); those are unchanged.
+
+### 7.1 The rule
+
+> Rows reach the screen in this order: **Needs you, then Failed, then Working, then Done, then Idle.** Inside Needs you, Failed and Working, rows keep the desktop's status order and are newest first within a status. Inside Done and Idle they are newest first only. "Newest" is the row's `sortAt`: the desktop's latest-activity time for that agent, or its state-start time when the desktop gave no verdict. Ties break by computer id, then pane key. Computers get no turns and no quotas: every connected computer's rows merge into one list by that key. A computer that is not connected claims no status, so its last-seen rows sit in their own section under Idle. Every list is cut to a fixed first slice: Needs you 25; Failed, Working, Done and each last-seen computer 10; Idle 0 (collapsed); a group that starts open 5. One tap adds one page of 25. Nothing under a cut, inside a collapsed section or group, or under a coordinator is loaded until the user asks. Search replaces the sections with one flat list in the same order, Idle included, 25 at a time.
+
+Sort keys, as the code and the wire both use them:
+
+| Status (`AgentListStatus`) | Section | Sort rank |
+| :--- | :--- | :---: |
+| `waiting`, `blocked`, `permission` | Needs you | 0, 1, 2 |
+| `failed`, `unconfirmed` | Failed | 3, 4 |
+| `working`, `monitoring` | Working | 5, 6 |
+| `interrupted`, `unverifiable`, `done` | Done | 9, 9, 9 |
+| `idle` | Idle | 10 |
+
+- **Row order**: `(sortRank ASC, sortAt DESC, hostId ASC, paneKey ASC)`, in every view and in search.
+- **Group order** (Workspace, Project, Agent): `(hasNeedsYou DESC, latestAt DESC, hostId ASC, groupKey ASC)`. The Computer view keeps Home's computer order.
+- Sort rank equals `AGENT_LIST_STATUS_RANK` except that `interrupted` (7) and `unverifiable` (8) take `done`'s rank (9). Section membership is unchanged from `agentStatusGroup()`.
+
+A reviewer can test the rule with five checks: (1) the first Status screen never holds more than 55 rows from connected computers (plus 10 per computer that is not connected), whatever the catalog size; (2) an agent that finished a minute ago is the first Done row even when older interrupted or no-recent-update rows exist; (3) two computers' rows alternate by time inside one section instead of forming per-computer blocks; (4) the 940-agent workspace never adds more than 25 rows per tap in any view; (5) no Idle row is mounted (PR 1) or fetched (PR 3) before Idle is tapped or a search is typed.
+
+### 7.2 First screen
+
+A phone shows about 8 rows. **Status view (default)**, top to bottom:
+
+| # | Section | Starts | First rows | More |
+| :-: | :--- | :--- | :---: | :--- |
+| 1 | Needs you | open | 25 | `Show 25 more · N remaining` |
+| 2 | Failed | open | 10 | same |
+| 3 | Working | open | 10 | same |
+| 4 | Done | open | 10 | same; header keeps `Clear` |
+| 5 | Idle | collapsed, header shows the count | 0 | tap opens 25, then `Show 25 more` |
+| 6 | Each computer that is not connected | open, header shows `Offline · seen …` | 10 | `Show 25 more` (only rows the phone already holds) |
+
+Empty sections are not drawn. Headers show the section's full count, not the loaded count. A footer with 25 or fewer rows left reads `Show N more`.
+
+**Workspace, Project, Agent and Computer views**: the first 20 groups in group order, then `Show 20 more <groups> · N remaining`. The first 3 groups start open with 5 rows each and `Show 25 more`; every other group starts collapsed, its header showing the agent count and how many need you. Which 3 start open is fixed when the view opens (first data, a change of grouping or filter, pull to refresh) and does not move as live data reorders groups. A group the user opens shows one page of 25. A coordinator's workers stay behind its toggle and open 25 at a time.
+
+**The 940-agent workspace**: in Status view its agents are ordinary rows, so it adds at most its share of the 55. In Workspace view it is one group of its top-level agents (workers stay under their coordinator): 5 rows if it is among the first three, a header otherwise, and 25 rows per tap. A coordinator there with hundreds of workers opens 25 at a time. Search is the fast path into it: the workspace name is a search field, so typing it lists that workspace's agents in rule order.
+
+**Search**: after 250 ms without typing, sections and collapse state are set aside for one flat list of matches in row order. Idle and last-seen rows are included and sort last. 25 rows first, the next 25 when the end of the list is reached. Clearing the search restores the grouped view as it was.
+
+**Unread only** and **Workers** filter the rows first; the same slices then apply to what is left.
+
+### 7.3 What loads when
+
+"Load" means *handed to the list* in PR 1, where every row is already on the phone, and *fetched from the computer* once paging ships.
+
+| Moment | PR 1 (phone only) | PR 2–4 (paged) |
+| :--- | :--- | :--- |
+| **Home open, Agents tab not showing** | Nothing new. Home's `worktree.ps` read is unchanged. The tab mounts on first visit, as today. | `agents.summary` per computer only: counts plus the first 3 active rows Feed draws. No `agents.listPage`. |
+| **Agents tab first shown** | Sort all rows once, hand the list the §7.2 first slices: at most 55 rows in Status view (plus 10 per computer that is not connected), at most 15 in a grouped view. The list is virtualized on top of that. | Headers and counts paint at once from the summary Home already holds. Then one `agents.listPage({ groupBy })` per connected computer in scope, in parallel: Status returns totals plus previews of 25 / 10 / 10 / 10 and Idle's count only (≤ 55 rows, about 25 KB per computer, estimated). A grouped view returns 20 group headers and 5-row previews for the first 3 groups (≤ 15 rows). The phone merges computers by the wire key and shows the first slice of the merge; the rest stay buffered. |
+| **`Show 25 more`** | 25 more rows of that section from memory. | Served from buffered rows first; otherwise one page of 25 from the computer whose buffer ran out (refill frontier, §3.3.3). |
+| **Idle tapped, group opened, workers toggled, `Show 20 more` groups** | From memory, one page. | One request each, against the same retained snapshot (`groupKey` page, `agents.listWorkers`, next group page). |
+| **Search typed** | Local filter over the rows in memory, 250 ms debounce. | One flat `agents.listPage({ query })` per computer per settled query, 25 rows; the earlier search snapshot is released. |
+| **Never, unless asked** | Mounting Idle rows, rows of collapsed groups, workers, rows past a slice. | Fetching any of those; groups past the first 20; message and prompt bodies beyond the 200-char preview (the full conversation loads only when an agent is opened); computers outside the picked computer filter; computers that are not connected (their section shows only rows the phone already holds); any list page while the Agents tab is hidden. |
+
+Until PR 4 turns on `omitAgents`, Home's `worktree.ps` still carries every agent. From PR 3 the Agents tab must not draw from it on a computer that supports paging; it is only the fallback for older computers (§3.6.2).
+
+If a merged group is open but one computer sent no preview for it (possible in the Agent view, where groups span computers), the refill frontier already requires that computer's first page before any row is shown, so the merged preview stays exact at the cost of one more request.
+
+### 7.4 What this changes in the accepted design, and why
+
+Each is the smallest change that makes the design agree with the rule. Superseded lines are marked where they stand.
+
+1. **Status slices now total 55, not 75.** §3.3.1 gave 25 / 15 / 25 / 10 while §3.2.5 capped previews at 60 per reply, so the design contradicted itself. Failed and Working drop to 10. With the old slices full, Done's header also sat 65 rows down, about eight screens.
+2. **Done is newest first.** Today's comparator sorts by exact status rank first, so every `interrupted` and `unverifiable` row sits above every `done` row. Uncapped that was harmless. Under a 10-row cut it would hide the agent that just finished behind stale rows. The sort rank table above fixes it; the wire `statusRank` carries the sort rank, so the merge comparator is untouched.
+3. **Rows inside a group are in rule order, not newest first.** Today `buildAgentList` sorts Workspace, Project, Agent and Computer groups by time alone. The paged wire order is already rank first (§3.3.3). PR 1 adopts it, so a 5-row preview contains the rows its header counts as needing you, and PR 3 reorders nothing.
+4. **`previewLimit` could not express the slices.** One number cannot mean 25 / 10 / 10 / 10, and 20 groups × 5 previews is 100 rows. The Status table is now fixed on the host, and `previewGroups` (default 3, max 12) says how many leading groups carry previews.
+5. **Groups page by an explicit row, not `onEndReached`.** Collapsed headers are short, so twenty of them barely fill a screen and end-reached would chain page after page. The mockup already showed the explicit row.
+6. **`agents.summary` returns 3 preview rows by default, not 10.** Feed draws 3 (`ACTIVE_ROWS_SHOWN`), and this is the most often polled reply. `previewLimit` (max 10) lets a later layout ask for more.
+7. **A hidden Agents tab fetches nothing.** The silent page-1 reopen in §3.4.1 now requires the tab to be showing.
+8. **Two items leave PR 1.** The decay-boundary timer: PR 1 keeps today's 30 s model clock, which already decays rows exactly, and removes the re-render storm by taking `now` off the row props. `Search inside <workspace>`: it needs a scoped-search state the search bar does not have, and maps directly onto `groupKey` + `query` in PR 3; until then the workspace name is searchable.
+9. **Gaps filled, nothing contradicted**: last-seen computers get a 10-row slice (today they draw every row); the three default-open groups are latched; PR 1 gains the `hostId`, `paneKey` tie-breaks; a user-opened section, group or worker list is one page of 25.
+
+---
+
+## 8. PR 1 build spec
+
+Phone only. No RPC, protocol, desktop, or cache change. Branch from `main`; this document is the contract and §7 is the behavior.
+
+### 8.1 Files
+
+| File | Change |
+| :--- | :--- |
+| `mobile/src/agents/agent-list-rows.ts` | Add `agentListSortRank(state)` (§7.1 table). `byStatusThenRecent` becomes `(sortRank, timeAt DESC, hostId, key)`. Feed's `selectAgentsNeedingYou` and `selectActiveAgents` keep using it; their order is unchanged apart from deterministic ties. |
+| `mobile/src/agents/agent-list-model.ts` | Group sections (`workspace`, `project`, `agent`, `desktop`) sort rows with `byStatusThenRecent` instead of `newestFirst`. Group order gains the `hostId`, `key` tie-breaks. Idle becomes its own section (`kind: 'idle'`, rows in `rows`) instead of `idleRows` on the last section. With a query, return one section `kind: 'search'` holding every match in row order, in every grouping, with the Status view's `footer` and `nameDesktop`. `agentListRowsIn` keeps returning every row. |
+| `mobile/src/agents/agent-list-window.ts` (new, pure) | The slice rule. Constants `NEEDS_YOU_FIRST = 25`, `SECTION_FIRST = 10`, `GROUP_FIRST = 5`, `GROUPS_OPEN_FIRST = 3`, `GROUPS_PER_PAGE = 20`, `AGENT_LIST_PAGE = 25`. `buildAgentListWindow(sections, state)` returns the `SectionList` sections: per section `{ key, section, open, total, needsYou, data, remaining }`, plus `groupsRemaining`. `data` holds only the rows to hand over: the slice, plus each open coordinator's first 25 workers and a `workers-more` item when more remain. `state` is `{ groupBy, searching, shown, groupsShown, workersShown, openByDefault, toggled }`. |
+| `mobile/src/agents/MobileAgentSectionList.tsx` (new) | Presentational `Animated.SectionList`: pressable section headers (title flush left, count, trailing chevron, `accessibilityState.expanded`; Done keeps `Clear`; an offline computer keeps its `Offline · seen …` aside), row cells, `Show N more` footers, the `Show 20 more <groups>` list footer. Props follow `host-workspace-list.tsx:326`: `initialNumToRender={12}`, `maxToRenderPerBatch={12}`, `windowSize={7}`, `removeClippedSubviews` on Android, `stickySectionHeadersEnabled={false}`, `keyboardShouldPersistTaps="handled"`, `keyboardDismissMode="on-drag"`, `ItemSeparatorComponent`, `onEndReached` used only in search. The card look is kept by rounding each section's first and last cell. |
+| `mobile/src/agents/MobileAgentListRows.tsx` | Export the memoized `MobileAgentListRow`. Remove its `now` prop: the visible age comes from the leaf below, and the accessibility label computes its age at render. Remove the idle fold (the tab was its only user). `MobileAgentListRows` stays for Feed's Active strip. |
+| `mobile/src/agents/presentation/AgentRelativeTime.tsx` (new) | `<AgentRelativeTime at />`: a `Text` leaf on `useNow(30_000)` and `formatTimeAgo`. |
+| `mobile/src/home/tabs/MobileHomeAgentsTab.tsx` | Replace the `ScrollView` and section map with `MobileAgentSectionList`; the page title becomes `ListHeaderComponent` and the empty states `ListEmptyComponent`, so pull to refresh and the title fold keep working when the list is empty. Hold the window state. Debounce the query used for filtering by 250 ms (the field itself stays immediate). `Mark all read`, `Clear finished` and Done's `Clear` keep acting on every row of `buildAgentList`'s full sections, never on the slice. Done's `Clear` keeps today's reach: clearable rows in Done and in Idle, which today's Done section carries as its fold. |
+| `mobile/src/home/tabs/MobileHomeTabHeader.tsx` | `useMobileHomeTabTitle` accepts a `ScrollView` or a `SectionList` ref and scrolls through `getScrollResponder()` (§3.5.4). The four other tabs that use it are untouched. |
+| `mobile/src/home/MobileHomeActiveAgents.tsx` | Drop the `now` pass-through if the row no longer takes it. No behavior change. |
+
+### 8.2 Behavior
+
+1. Everything in §7.1 and §7.2, with exactly those numbers.
+2. **Open and closed state** lives in the existing session disclosure cache (`agent-child-disclosure.ts`, bounded at 512 keys). A key records "toggled away from its default", so `open = defaultOpen !== isDisclosureOpen('agents:section:<groupBy>:<sectionKey>')`. Idle keeps its key `agents:idle:<groupBy>`. Worker toggles keep `agents:workers:<rowKey>`.
+3. **Shown counts** (`shown`, `groupsShown`, `workersShown`) are component state. They reset to the first slices when grouping, Unread only, Workers, the computer filter or the search text changes, and on pull to refresh. Open and closed state survives those.
+4. **Default-open groups** are latched: the keys of the first 3 groups are captured when a grouped view first has data and recaptured on the same events as item 3. Live reordering never opens or closes a group by itself.
+5. **Live data** keeps arriving every few seconds as today. A section's slice is always its first N rows in current order, so rows may enter or leave a slice as states change.
+6. **Clock**: `data.agentList.now` keeps ticking every 30 s and still drives decay in the model. Rows no longer receive `now`, so a tick re-renders only the age leaves.
+7. **Unchanged**: row visuals, swipe and long-press actions, the offline alert, the filter sheet and its stored preferences, the computer picker, every empty and loading state, bulk action scope, Feed, the badge, Bots, the computer cards.
+8. Strings go through `t()` with English defaults, as the file does today. No leading chevrons; stacked lines share the left rail.
+
+### 8.3 Tests
+
+The repo keeps tests to costly silent regressions and allows work-counting only in perf contracts. PR 1 commits three things:
+
+1. **`mobile/src/agents/agent-list-window.test.ts`**: the load-order invariant, hardcoded, on invented data at owner scale. Fixture (`mobile/src/agents/test-support/large-agent-list-fixture.ts`, invented names only): three connected computers.
+
+   | Computer | Needs you | Failed | Working | Done | Idle | Total |
+   | :--- | :-: | :-: | :-: | :-: | :-: | :-: |
+   | `mac` (4,000 workspaces, one holding 940 agents) | 30 | 20 | 150 | 700 (60 `interrupted`, 140 `unverifiable`, 500 `done`) | 2,050 | 2,950 |
+   | `air` | 4 | 2 | 10 | 14 | 10 | 40 |
+   | `server` | 2 | 3 | 25 | 30 | 20 | 80 |
+   | **All** | **36** | **25** | **185** | **744** | **2,080** | **3,070** |
+
+   The 940-agent workspace holds 1 needs-you, 2 failed, 20 working, 117 done and 800 idle agents. Its needs-you agent is a coordinator and 300 of the idle agents are that coordinator's workers, so the workspace has 640 top-level rows. It has the newest activity among the workspaces that need you. Timestamps are deterministic and interleave across computers; the newest `done` row is newer than every `interrupted` and `unverifiable` row. Assert:
+   - Status view: sections are Needs you, Failed, Working, Done, Idle in that order with 25, 10, 10, 10 and 0 rows (55 in all); totals 36, 25, 185, 744, 2,080; remaining 11, 15, 175, 734.
+   - Every slice is in §7.1 row order; the first Done row is a `done` row; Needs you holds rows from more than one computer, interleaved by time.
+   - `Show more` on Done yields 35 rows and 709 remaining; opening Idle yields 25.
+   - Workspace view: 20 groups, only the first 3 open, none showing more than 5 rows; the 940-agent workspace is first and shows its needs-you coordinator, then 2 failed, then 2 working, with 635 remaining; opening the coordinator hands over 25 of its 300 workers; `Show 20 more` yields 40 groups.
+   - Search for that workspace's name: one flat section, 25 rows, total 940, no idle row before a non-idle one.
+   - `agentListRowsIn` over the full sections still returns all 3,070 rows.
+2. **`mobile/src/agents/MobileAgentSectionList.performance.test.tsx`**: the large-list render test, written as a perf contract (`docs/agents-md-refs/test-antipatterns.md#perf-contracts`). Same fixture, `react-test-renderer`, `react-native` mocked as in `mobile/src/bots/MobileBotChatRows.test.tsx` with a `SectionList` stand-in that renders every item it is handed, so the count measures what this code hands over and not the library's windowing. Assert, with fake clocks: the first render mounts exactly 55 agent rows; `Show 25 more` on Done mounts 80; a 30 s tick re-renders 0 agent rows. Its comment names this PR and it must fail when the tab is reverted to mapping every row.
+3. **`mobile/src/agents/agent-list-model.test.ts`**: update the one existing case for the Done order and the separate Idle section. Do not add cases for copy, taps or wiring.
+
+Proof in the PR: a recording of the tab on a simulator or device at the largest catalog the builder can connect to, showing first open, `Show 25 more`, Idle, a grouped view and search. Run `pnpm check:changed` once before pushing.
+
+### 8.4 Out of scope for PR 1
+
+- Any RPC, desktop, relay or `worktree.ps` change. The ~10–11 MB first read and the per-change resend of the 940-agent workspace remain until PR 3 and PR 4.
+- Snapshot paging, cross-computer refill frontier, `List changed · Refresh`, skeleton and per-section retry states (PR 3).
+- `Search inside <workspace>` and the decay-boundary timer (§7.4 item 8).
+- Feed, badge, Bots and computer-card behavior; the desktop's own Agents list order.
+- Remembering open/closed state or shown counts across app launches.
+- New row visuals, new filters, new settings.
