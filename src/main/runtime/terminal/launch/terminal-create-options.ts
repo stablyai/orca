@@ -1,4 +1,7 @@
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import type {
+  AgentLaunchAttribution,
+  WorktreeStartupLaunch
+} from '../../../../shared/worktree/creation/launch-types'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -15,7 +18,7 @@ import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/ru
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 
-export type TerminalCreateOptions = {
+export type TerminalCreateOptions = AgentLaunchAttribution & {
   command?: string
   /** Spawn Windows shell as the PTY process; selecting it through command creates only a child and later returns to the unwanted default shell. */
   shellOverride?: string
@@ -66,8 +69,6 @@ export type TerminalCreateOptions = {
   afterTabId?: string
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
   telemetry?: WorktreeStartupLaunch['telemetry']
-  /** Attribute host-built startupAgent launches by surface; missing/unknown surface becomes unknown. Ignore without startupAgent. */
-  launchSource?: string
   title?: string
   focus?: boolean
   activate?: boolean

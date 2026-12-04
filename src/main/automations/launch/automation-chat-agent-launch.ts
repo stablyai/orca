@@ -79,6 +79,7 @@ async function launchChat(
         agent: automation.agentId,
         operationId,
         surface: 'chat',
+        launchSource: 'automation',
         ...(views.chatSessionOptions !== undefined
           ? { sessionOptions: {}, chatOptions: views.chatSessionOptions }
           : {}),

@@ -1,3 +1,4 @@
+import type { AgentLaunchAttribution } from '../../../../shared/worktree/creation/launch-types'
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import type { PtySpawnSizeSeed } from '../spawn/spawn-options-assembly'
@@ -111,7 +112,7 @@ export type RuntimePtySpawnState = {
   preSpawnHiddenMarkId: string | null
 }
 
-export type RuntimePtySpawnArgs = {
+export type RuntimePtySpawnArgs = AgentLaunchAttribution & {
   resolvedWorkspace?: TerminalWorkspaceLaunchScope
   cols: number
   rows: number

@@ -2,6 +2,7 @@ import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runti
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
+import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
@@ -43,7 +44,7 @@ export function agentLaunchFolderWorkspaceCreator(
       startupPrompt,
       startupAgentArgs: agentArgs,
       startupCwd: cwd,
-      launchSource,
+      launchSource: callerLaunchSource(context, launchSource),
       startupPaneKey: paneKey,
       startupLaunchPreferences: startupAgent
         ? toAgentLaunchPreferences(options, startupAgent)

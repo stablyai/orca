@@ -21,10 +21,11 @@ import type {
 } from '../host-env/types'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
+import type { AgentLaunchAttribution } from '../../../../shared/worktree/creation/launch-types'
 import type { ResolvedPtyHost } from '../provider/registry'
 import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env'
 
-export type PtySpawnIpcArgs = {
+export type PtySpawnIpcArgs = AgentLaunchAttribution & {
   cols: number
   rows: number
   cwd?: string
