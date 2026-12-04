@@ -241,6 +241,19 @@ export async function installOnJournal(
     adapter,
     journalDatabase,
     waitForRecovery: lifecycle.drain,
+    drainPendingWrites: async () => {
+      const drainAdapters = () =>
+        Promise.all(
+          registrations.map(({ adapter }) => adapter.drainPendingWrites?.() ?? Promise.resolve())
+        )
+      let before: Promise<unknown>
+      do {
+        before = store.queueTail()
+        await drainAdapters()
+        await store.drain()
+        await drainAdapters()
+      } while (store.queueTail() !== before)
+    },
     stopBackgroundWork: () => {
       turnAttention?.stop()
       stopTurnAttention?.()

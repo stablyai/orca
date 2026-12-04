@@ -222,10 +222,13 @@ export class PiRpcSession {
     return new Promise((resolve) => {
       this.releaseAfterExit = () => {
         this.releaseAfterExit = undefined
-        void this.lane.drained().then(() => {
-          this.lane.dispose()
-          resolve()
-        })
+        void this.lane
+          .drained()
+          .then(() => this.history.drain())
+          .finally(() => {
+            this.lane.dispose()
+            resolve()
+          })
       }
       if (this.publishedExit) {
         void this.exitDelivery.then(() => this.releaseAfterExit?.())

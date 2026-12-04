@@ -3,6 +3,8 @@ import type { StructuredAgentSessionHost } from '../../../native-chat/agent-sess
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { recordAgentSessionRuntimeEndAsync } from '../records/agent-session-runtime-end-record'
 
+export const SETTLE_PENDING_WRITES_TIMEOUT_MS = 1_500
+
 export type InstalledRuntime = {
   host: StructuredAgentSessionHost
   adapter: { closeAll(): Promise<void> }
@@ -10,6 +12,7 @@ export type InstalledRuntime = {
   journalDatabase: JournalSqlDatabase
   // Wait for observed adapter exits to publish and all recovery callbacks they raised to settle.
   waitForRecovery: () => Promise<void>
+  drainPendingWrites?: () => Promise<void>
   /** Stop admissions and timers synchronously; join accepted work before closing its sinks. */
   stopBackgroundWork?: () => void | Promise<void>
 }
@@ -27,7 +30,8 @@ export function structuredAgentSessionTeardownTrigger(): AgentSessionResumeTrigg
 
 export async function tearDownRuntime(
   installed: InstalledRuntime,
-  trigger: AgentSessionResumeTrigger
+  trigger: AgentSessionResumeTrigger,
+  options?: { pendingWritesTimeoutMs?: number }
 ): Promise<void> {
   // Start durable quit write before any await; process exit fallback still covers abrupt termination.
   const endWrite = recordAgentSessionRuntimeEndAsync(trigger)
@@ -60,6 +64,10 @@ export async function tearDownRuntime(
       failures.push(error)
     }
     await installed.host.drainStatusWrites()
+    await drainPendingWritesWithinDeadline(
+      installed,
+      options?.pendingWritesTimeoutMs ?? SETTLE_PENDING_WRITES_TIMEOUT_MS
+    )
     if (failures.length === 0) {
       // Close only after all sinks drain and conversations settle.
       await installed.journalDatabase.close()
@@ -71,5 +79,38 @@ export async function tearDownRuntime(
     throw new AggregateError(failures, 'structured agent-session runtime teardown failed')
   } finally {
     await endWrite
+  }
+}
+
+async function drainPendingWritesWithinDeadline(
+  installed: InstalledRuntime,
+  timeoutMs: number
+): Promise<void> {
+  if (!installed.drainPendingWrites) {
+    return
+  }
+  const logger = installed.host.deps?.logger
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      installed.drainPendingWrites().catch((error: unknown) =>
+        logger?.warn('draining pending agent-session writes failed during shutdown', {
+          scope: 'runtime-teardown-drain',
+          error
+        })
+      ),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          logger?.warn('pending agent-session writes did not finish before shutdown deadline', {
+            scope: 'runtime-teardown-drain',
+            timeoutMs
+          })
+          resolve()
+        }, timeoutMs)
+        timer.unref?.()
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
   }
 }

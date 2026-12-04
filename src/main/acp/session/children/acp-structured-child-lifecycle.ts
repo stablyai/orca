@@ -27,6 +27,7 @@ import { AcpAgentExitedError } from '../../transport/acp-errors'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { acpRefusedStart, acpStartFailure } from '../start/acp-startup-outcome'
 import { acpPoisonedSessionRow } from '../start/acp-session-reopen-failure'
+import { drainAcpResumeCursorWrite } from '../../options/acp-resume-cursor-sync'
 
 /** An agent that never ran names its missing CLI or folder; any other end while starting is its exit. */
 function acpStartupEndFailure(session: AcpStructuredChild): SubmissionRejectionFact {
@@ -197,13 +198,7 @@ export class AcpStructuredChildren {
     if (!session) {
       return true
     }
-    while (session.resumeCursorWrite) {
-      const pending = session.resumeCursorWrite
-      await pending
-      if (session.resumeCursorWrite === pending) {
-        break
-      }
-    }
+    await drainAcpResumeCursorWrite(session)
     if (session.ended) {
       return true
     }
@@ -230,6 +225,7 @@ export class AcpStructuredChildren {
       session.historyCatchUp?.abort()
       session.closeRequested = true
       await windDownAcpTurn(session, this.stopGraceMs())
+      await drainAcpResumeCursorWrite(session)
       if (session.ended) {
         return true
       }
@@ -240,6 +236,7 @@ export class AcpStructuredChildren {
       session.lane.flush()
     }
     const proven = await session.connection.close()
+    await drainAcpResumeCursorWrite(session)
     if (proven) {
       this.finish(session, session.exitObservedAt ?? this.now())
     }

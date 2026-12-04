@@ -1,4 +1,5 @@
 import type { AgentSessionProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { readPiEntries } from './rpc-history-catch-up'
@@ -52,6 +53,8 @@ export class PiHistoryCapture {
   start(anchor: PiHistoryAnchor | undefined): void {
     this.anchor = anchor
   }
+
+  drain = (): Promise<void> => drainSerializedPromiseQueue(() => this.queue)
 
   turnEnded(): void {
     const deps = this.parts()
@@ -128,5 +131,31 @@ function piRpcHistoryCaptureParts(
     handle: () => session.openedLink?.handle ?? null,
     ...(deps.persistResumePoint ? { persist: deps.persistResumePoint } : {}),
     logger: deps.logger
+  }
+}
+
+export async function drainPiObservedExits(
+  retiring: ReadonlySet<Promise<void>>,
+  sessions: ReadonlyMap<string, Pick<PiRpcSession, 'drainObservedExit'>>
+): Promise<void> {
+  await Promise.all([...retiring, ...[...sessions.values()].map((s) => s.drainObservedExit())])
+}
+
+export async function drainPiPendingWrites(
+  retiring: ReadonlySet<Promise<void>>,
+  sessions: ReadonlyMap<string, Pick<PiRpcSession, 'history'>>
+): Promise<void> {
+  const awaited = new Set<Promise<void>>()
+  for (;;) {
+    const pendingRetiring = [...retiring].filter((entry) => !awaited.has(entry))
+    pendingRetiring.forEach((entry) => awaited.add(entry))
+    const active = [...sessions.values()]
+    await Promise.all([...pendingRetiring, ...active.map((session) => session.history.drain())])
+    if (
+      [...retiring].every((entry) => awaited.has(entry)) &&
+      [...sessions.values()].every((session) => active.includes(session))
+    ) {
+      return
+    }
   }
 }

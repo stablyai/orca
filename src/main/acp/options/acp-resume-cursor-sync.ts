@@ -182,3 +182,15 @@ export function syncAcpResumeCursor(
     })
   session.resumeCursorWrite = task
 }
+
+export async function drainAcpResumeCursorWrite(session: {
+  resumeCursorWrite?: Promise<void>
+}): Promise<void> {
+  while (session.resumeCursorWrite) {
+    const pending = session.resumeCursorWrite
+    await pending
+    if (session.resumeCursorWrite === pending) {
+      break
+    }
+  }
+}

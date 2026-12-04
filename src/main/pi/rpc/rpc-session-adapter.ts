@@ -26,6 +26,7 @@ import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/s
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
 import { directProviderSpawnAdmission } from '../../provider-relay/provider-relay-route'
+import { drainPiObservedExits, drainPiPendingWrites } from './history/rpc-history-capture'
 
 export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   resolveLaunch: (input: {
@@ -289,12 +290,8 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       )
     ])
   }
-  async drainObservedExits(): Promise<void> {
-    await Promise.all([
-      ...this.retiring,
-      ...[...this.sessions.values()].map((session) => session.drainObservedExit())
-    ])
-  }
+  drainObservedExits = (): Promise<void> => drainPiObservedExits(this.retiring, this.sessions)
+  drainPendingWrites = (): Promise<void> => drainPiPendingWrites(this.retiring, this.sessions)
   private session(id: string, fence: number): PiRpcSession {
     const session = this.sessions.get(id)
     if (
