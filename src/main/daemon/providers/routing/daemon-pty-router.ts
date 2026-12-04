@@ -72,8 +72,7 @@ export class DaemonPtyRouter implements IPtyProvider {
       this.legacy,
       this.sessionAdapters,
       this.retirement,
-      this.subscriptions,
-      this.ownerResolver
+      this.dropRetiredLegacy
     )
     this.legacyExitProof.record(this.legacy)
   }
@@ -311,8 +310,7 @@ export class DaemonPtyRouter implements IPtyProvider {
   }
 
   dispose(): void {
-    this.drainedLegacy.dispose()
-    this.subscriptions.dispose()
+    this.disposeRouterOnly()
     for (const adapter of this.allAdapters()) {
       adapter.dispose()
     }
@@ -325,9 +323,13 @@ export class DaemonPtyRouter implements IPtyProvider {
   }
 
   async disconnectOnly(): Promise<void> {
-    this.drainedLegacy.dispose()
-    this.subscriptions.dispose()
+    this.disposeRouterOnly()
     await Promise.all([...this.allAdapters()].map((adapter) => adapter.disconnectOnly()))
+  }
+
+  private dropRetiredLegacy = (adapter: DaemonPtyAdapter): void => {
+    this.subscriptions.dropAdapter(adapter)
+    this.ownerResolver.dropProvider(adapter)
   }
 
   getCurrentAdapter(): DaemonPtyAdapter {

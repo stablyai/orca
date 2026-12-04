@@ -1,9 +1,11 @@
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
 import { DrainedLegacyRetirementMonitor } from './daemon-legacy-idle-retirement'
-import type { DaemonRouterRetirement } from './daemon-router-retirement'
-import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
+
+export type DrainedLegacyCoordinator = {
+  readonly spawnInFlight: number
+  readonly admissionClosed: boolean
+}
 
 /**
  * Retires individual legacy terminal-host daemons once they own neither PTYs nor chat relays.
@@ -17,10 +19,9 @@ export class DaemonDrainedLegacyRetirement {
   constructor(
     private readonly current: DaemonPtyAdapter,
     private readonly legacy: DaemonPtyAdapter[],
-    private readonly sessionAdapters: ReadonlyMap<string, DaemonPtyAdapter>,
-    private readonly retirement: DaemonRouterRetirement,
-    private readonly subscriptions: DaemonPtyAdapterSubscriptionFanout,
-    private readonly ownerResolver: DaemonSessionOwnerResolver<DaemonPtyAdapter>
+    private readonly sessionOwners: ReadonlyMap<string, unknown>,
+    private readonly retirement: DrainedLegacyCoordinator,
+    private readonly dropAdapter: (adapter: DaemonPtyAdapter) => void
   ) {
     this.monitor = new DrainedLegacyRetirementMonitor<DaemonPtyAdapter>({
       isActive: (adapter) => adapter !== this.current && this.legacy.includes(adapter),
@@ -65,7 +66,7 @@ export class DaemonDrainedLegacyRetirement {
       return
     }
     this.dropAlreadyRetired()
-    for (const adapter of this.legacy) {
+    for (const adapter of this.legacy.slice()) {
       this.monitor.resetBackoff(adapter)
       if (!this.hasRoutedSession(adapter)) {
         void this.monitor.check(adapter)
@@ -87,7 +88,7 @@ export class DaemonDrainedLegacyRetirement {
   }
 
   private hasRoutedSession(adapter: DaemonPtyAdapter): boolean {
-    for (const routed of this.sessionAdapters.values()) {
+    for (const routed of this.sessionOwners.values()) {
       if (routed === adapter) {
         return true
       }
@@ -114,8 +115,7 @@ export class DaemonDrainedLegacyRetirement {
     if (index !== -1) {
       this.legacy.splice(index, 1)
     }
-    this.subscriptions.dropAdapter(adapter)
-    this.ownerResolver.dropProvider(adapter)
+    this.dropAdapter(adapter)
     void Promise.resolve()
       .then(() => adapter.disconnectOnly())
       .catch(() => undefined)
