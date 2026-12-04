@@ -101,6 +101,55 @@
       "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
     },
     {
+      "id": "composer_ready_wrapped_mode_hint",
+      "why": "Narrow split panes (down to 20 cols) wrap agy's official `> <mode> mode: ... (shift+tab to cycle)` placeholder onto 2 to 5 rows between the composer rules. Require a known Antigravity mode prefix on the first row, non-caret continuation rows ending with `)`, and `? for shortcuts` via `endsWithinBottom: 4` so wrapped user drafts never match.",
+      "priority": 495,
+      "when": {
+        "region": "screen",
+        "rows": [
+          {
+            "none": [
+              {
+                "regex": "^(?:[┃│║|]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│║|])?$",
+                "ignoreCase": true
+              }
+            ]
+          },
+          { "regex": "^─{8,}$" },
+          {
+            "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|ask)\\s+mode:\\s",
+            "ignoreCase": true
+          },
+          {
+            "optional": {
+              "all": [{ "regex": "\\S" }],
+              "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+            }
+          },
+          {
+            "optional": {
+              "all": [{ "regex": "\\S" }],
+              "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+            }
+          },
+          {
+            "optional": {
+              "all": [{ "regex": "\\S" }],
+              "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+            }
+          },
+          {
+            "all": [{ "regex": "\\)$" }],
+            "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+          },
+          { "regex": "^─{8,}$" },
+          { "regex": "^\\? for shortcuts", "ignoreCase": true }
+        ],
+        "endsWithinBottom": 4
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
+    },
+    {
       "id": "composer_ready_background_tasks",
       "why": "agy 1.4+ lists running background tasks (`● [14:12:56] sleep 900 running`) and active subagents (`● Agent(self: ...) ...`) under the composer, closed by another rule above `? for shortcuts` (plus 0 to 3 stacked custom statusLine rows via `endsWithinBottom: 4`). The hint row still decides as in composer_ready: a turn's own foreground work shows `esc to cancel`. One item row is required so the rule cannot collapse onto composer_ready's rows.",
       "priority": 490,
