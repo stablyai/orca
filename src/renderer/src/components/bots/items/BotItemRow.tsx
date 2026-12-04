@@ -12,7 +12,7 @@ import { useMenuPointerExitClose } from '@/components/ui/menu-pointer-exit-close
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
@@ -58,6 +58,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
   owner: (a, b) => structuralValuesEqual(a.owner, b.owner),
+  assignee: (a, b) => structuralValuesEqual(a.assignee, b.assignee),
   title: (a, b) => a.title === b.title,
   description: skipped,
   doneMeans: skipped,

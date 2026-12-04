@@ -7,7 +7,7 @@ import { getRepoDialableSshTargetId } from '../../../../shared/execution-host/ex
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
 import type { DirectSshDetectedWorktreeRequest } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import { isAdmissibleDirectSshAuthority } from '../../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
@@ -41,8 +41,9 @@ import { classifyWorktreeScanFailure } from '../../../../shared/worktree/catalog
 import { scanUntilNotOvertaken } from './overtaken-scan-rerun'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
+import { isUnavailableWorktreeCatalogRoot } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
+import { listUnavailableLocalWorktrees } from './unavailable-local-worktree-listing'
 import {
-  listWslStoppedWorktrees,
   rescanWorktreesWhenWslDistroRuns,
   wslDistroNotRunningForScanFailure
 } from './wsl-stopped-worktree-listing'
@@ -61,6 +62,7 @@ export async function listDetectedWorktreesForCapturedRepo(
   providerAbort?: { signal: AbortSignal; status: () => 'canceled' | 'timed-out' }
 ): Promise<DetectedWorktreeListResult | { providerAbortStatus: 'canceled' | 'timed-out' } | null> {
   // Unserved SSH ownership permits metadata listing only, never local Git.
+  const repoKind = getRepoKind(repo)
   const connectionId = getRepoDialableSshTargetId(repo)
   const abortedResult = () =>
     providerAbort?.signal.aborted
@@ -91,6 +93,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       if (hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)) {
         return {
           repoId: repo.id,
+          repoKind,
           authoritative: false,
           source: 'metadata-fallback',
           worktrees: [],
@@ -100,6 +103,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       }
       return {
         repoId: repo.id,
+        repoKind,
         authoritative: true,
         source: 'git',
         catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
@@ -126,6 +130,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       )
       return {
         repoId: repo.id,
+        repoKind,
         authoritative: false,
         source: 'metadata-fallback',
         worktrees: buildDisconnectedDetectedWorktrees(store, repo, worktrees),
@@ -159,6 +164,7 @@ export async function listDetectedWorktreesForCapturedRepo(
     if (hasConflictingStoredWorktreeOwner(store, repo, listedWorktreeIds)) {
       return {
         repoId: repo.id,
+        repoKind,
         authoritative: false,
         source: 'metadata-fallback',
         worktrees: [],
@@ -190,6 +196,7 @@ export async function listDetectedWorktreesForCapturedRepo(
     // Rows describe scan-start generation, which clients order against applied create/remove replies.
     return {
       repoId: repo.id,
+      repoKind,
       authoritative: true,
       source: 'git',
       catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
@@ -218,9 +225,10 @@ export async function listDetectedWorktreesForCapturedRepo(
       rescanWorktreesWhenWslDistroRuns(repo.id, wslDistroStopped.distro)
       return {
         repoId: repo.id,
+        repoKind,
         authoritative: false,
         source: 'metadata-fallback',
-        worktrees: listWslStoppedWorktrees(store, repo, allMeta),
+        worktrees: listUnavailableLocalWorktrees(store, repo, allMeta),
         unavailableReason,
         failureKind,
         wslDistroStopped,
@@ -236,9 +244,12 @@ export async function listDetectedWorktreesForCapturedRepo(
     )
     return {
       repoId: repo.id,
+      repoKind,
       authoritative: false,
       source: 'metadata-fallback',
-      worktrees: [],
+      worktrees: isUnavailableWorktreeCatalogRoot(err)
+        ? listUnavailableLocalWorktrees(store, repo, allMeta)
+        : [],
       unavailableReason,
       failureKind,
       catalogVersion: getLocalWorktreeCatalogVersion(repo.id),

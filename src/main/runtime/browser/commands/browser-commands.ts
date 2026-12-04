@@ -117,6 +117,7 @@ export class RuntimeBrowserCommands {
   readonly browserGrabPickedPresent: RuntimeBrowserGrab['browserGrabPickedPresent']
   readonly browserGrabCaptureSelection: RuntimeBrowserGrab['browserGrabCaptureSelection']
   readonly browserGrabExtractHover: RuntimeBrowserGrab['browserGrabExtractHover']
+  readonly browserGrabNavigate: RuntimeBrowserGrab['browserGrabNavigate']
   readonly browserGrabViewportBridge: RuntimeBrowserGrab['browserGrabViewportBridge']
   readonly browserGrabWatch: RuntimeBrowserGrab['browserGrabWatch']
 
@@ -148,7 +149,9 @@ export class RuntimeBrowserCommands {
       close
     )
     const dialogs = new RuntimeBrowserDialogs(targets)
-    const grab = new RuntimeBrowserGrab(targets, catalog)
+    const grab = new RuntimeBrowserGrab(targets, catalog, (pageId) =>
+      screencasts.emitCleanFrame(pageId)
+    )
     const pageMenu = new RuntimeBrowserPageMenu(targets)
     this.browserProfileDetectBrowsers = profiles.browserProfileDetectBrowsers.bind(profiles)
     this.browserProfileImportFromBrowser = profiles.browserProfileImportFromBrowser.bind(profiles)
@@ -257,6 +260,7 @@ export class RuntimeBrowserCommands {
     this.browserGrabPickedPresent = grab.browserGrabPickedPresent.bind(grab)
     this.browserGrabCaptureSelection = grab.browserGrabCaptureSelection.bind(grab)
     this.browserGrabExtractHover = grab.browserGrabExtractHover.bind(grab)
+    this.browserGrabNavigate = grab.browserGrabNavigate.bind(grab)
     this.browserGrabViewportBridge = grab.browserGrabViewportBridge.bind(grab)
     this.browserGrabWatch = grab.browserGrabWatch.bind(grab)
     admitBrowserPageCommands(this, { host, targets, queries })

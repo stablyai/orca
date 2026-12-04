@@ -26,6 +26,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   alertBotCouldNotStart,
   BOT_COULD_NOT_FINISH_COPY,
+  botRunNotLaunchedAlerts,
   botRunRefusalAlerts,
   notifyBotCouldNotFinish,
   runtimeBotOwnerNotice,
@@ -34,7 +35,7 @@ import {
 import { chatThatTookIt } from './bot-automation-sessions'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
+import { quietBotResultText } from '../../shared/bot-quiet-result'
 import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { ANSWERED_TOGETHER_NOTICE } from '../../shared/automations/history/automation-run-answered-together'
@@ -169,7 +170,7 @@ export async function deliverBotRunResult(
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
     return { status: 'dispatch_failed', error: why ?? error }
   }
-  const message = ended.message.trim()
+  const message = quietBotResultText(ended.message.trim())
   const completed: BotRunCompletion = {
     status: 'completed',
     outputSnapshot: message
@@ -177,10 +178,10 @@ export async function deliverBotRunResult(
       : null
   }
   const { resultsTo } = target
-  if (message && !isQuietBotResult(message) && missedItsThread(automation, result.run, resultsTo)) {
+  if (message && missedItsThread(automation, result.run, resultsTo)) {
     return { ...completed, error: COPY.notInThread }
   }
-  if (message && !isQuietBotResult(message) && resultsTo === 'thread' && target.threadPost) {
+  if (message && resultsTo === 'thread' && target.threadPost) {
     const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
     const posted = await deps.replyInThread(
       target.threadPost,
@@ -197,7 +198,6 @@ export async function deliverBotRunResult(
   // A run in the Chat already left its result there; one linked to its event's thread posts it there.
   if (
     !message ||
-    isQuietBotResult(message) ||
     resultsTo === 'none' ||
     resultsTo === 'thread' ||
     (resultsTo === 'chat' && target.runsIn === 'chat')
@@ -274,6 +274,12 @@ export function runtimeBotRunRefusals(
   runtime: OrcaRuntimeService
 ): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
   return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+}
+
+export function runtimeBotRunsNotLaunched(
+  runtime: OrcaRuntimeService
+): (automation: Pick<Automation, 'name' | 'bot'>) => void {
+  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }
 
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {

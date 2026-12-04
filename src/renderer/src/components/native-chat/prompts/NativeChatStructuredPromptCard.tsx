@@ -9,6 +9,10 @@ import { chatApprovalFromJournal } from '../../../../../shared/native-chat/input
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
 import { NativeChatStructuredQuestionCard } from './NativeChatStructuredQuestionCard'
 import { NativeChatPromptStrip } from './NativeChatPromptCollapse'
+import {
+  NativeChatDockDetachedCardSlot,
+  useNativeChatDockJoinedCard
+} from '../pane/dock/native-chat-dock-joined-card'
 import type { useStructuredPromptResponseHold } from './use-structured-prompt-response-hold'
 
 type PromptResponse = ReturnType<typeof useStructuredPromptResponseHold>
@@ -29,6 +33,7 @@ export function NativeChatStructuredPromptCard({
   shouldFocus: boolean
   answerInputRef: RefObject<HTMLTextAreaElement | null>
 }): React.JSX.Element | null {
+  const joined = useNativeChatDockJoinedCard('prompt')
   const promptKey = prompt ? `${prompt.itemId}:${prompt.revision}` : undefined
   // Kept with the chat tab: a released chat returns with the question folded if the reader folded it.
   const [collapsed, setCollapsed] = useNativeChatViewState(
@@ -38,14 +43,17 @@ export function NativeChatStructuredPromptCard({
   )
   if (prompt?.body.kind === 'approval') {
     return (
-      <NativeChatApprovalCard
-        approval={chatApprovalFromJournal(prompt.body)}
-        memoryKey={promptKey}
-        onChoose={(optionId) => void promptResponse.respond(prompt, { kind: 'option', optionId })}
-        isSubmitting={promptResponse.holds(prompt)}
-        onCancel={onCancel}
-        shouldFocus={shouldFocus}
-      />
+      <>
+        <NativeChatDockDetachedCardSlot card={joined} />
+        <NativeChatApprovalCard
+          approval={chatApprovalFromJournal(prompt.body)}
+          memoryKey={promptKey}
+          onChoose={(optionId) => void promptResponse.respond(prompt, { kind: 'option', optionId })}
+          isSubmitting={promptResponse.holds(prompt)}
+          onCancel={onCancel}
+          shouldFocus={shouldFocus}
+        />
+      </>
     )
   }
   if (prompt?.body.kind === 'question') {
@@ -69,9 +77,11 @@ export function NativeChatStructuredPromptCard({
             shouldFocus={shouldFocus && !collapsed}
             // Detached while collapsed so a paste cannot edit the hidden draft.
             answerInputRef={collapsed ? undefined : answerInputRef}
+            joinedAbove={collapsed ? null : joined}
           />
         </div>
         {/* No composer follows the strip, so it keeps the card's bottom gutter. */}
+        {collapsed ? <NativeChatDockDetachedCardSlot card={joined} /> : null}
         {collapsed ? (
           <div className="shrink-0 bg-chat-pane pb-4">
             <NativeChatPromptStrip

@@ -235,8 +235,8 @@ export async function composeDesktopCore(
     registerCleanup: deps.registerCleanup
   })
   if (!native.isServeMode()) {
-    // Its copy is swapped in only by the desktop quit.
-    runtime.allowOrchestrationDbCompaction()
+    // Converted only by the desktop quit.
+    runtime.allowOrchestrationDbConversion()
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
@@ -285,7 +285,7 @@ export async function composeDesktopCore(
       ])
     startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
   })
-  // Grok's, Cursor's and Droid's own MCP files follow the host list; off with the MCP servers switch.
+  // Grok's, Cursor's and Droid's own MCP files follow the host list.
   void providerMaintenanceReady.then(async () => {
     const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
     deps.registerCleanup(startMcpAgentFileSync())

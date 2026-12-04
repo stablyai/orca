@@ -8,6 +8,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
+import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
 
@@ -68,6 +69,42 @@ export class BotPersistence {
 
   constructor(runtime: BotRuntime, scheduling: WriteSchedulingOperations) {
     this[botPersistenceContext] = { runtime, scheduling, cached: null }
+  }
+
+  getBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string): BotOfferRows[K] | undefined {
+    const state: Record<string, unknown> = this[botPersistenceContext].runtime.state
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each domain prefix is written with its corresponding BotOfferRows type.
+    return state[`${kind}:${key}`] as BotOfferRows[K] | undefined
+  }
+
+  saveBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string, row?: BotOfferRows[K]): void {
+    const { runtime, scheduling } = this[botPersistenceContext]
+    const domain = `${kind}:${key}`
+    const state: Record<string, unknown> = runtime.state
+    if (row) {
+      state[domain] = row
+    } else {
+      delete state[domain]
+    }
+    scheduleSave(scheduling, [domain])
+  }
+
+  saveBotOfferDraft(draft: Bot | { botId: string }): void {
+    const { runtime, scheduling } = this[botPersistenceContext]
+    const drafts = { ...runtime.state.botOfferDrafts }
+    if ('botId' in draft) {
+      delete drafts[draft.botId]
+    } else {
+      drafts[draft.id] = draft
+    }
+    runtime.state.botOfferDrafts = drafts
+    scheduleSave(scheduling, ['botOfferDrafts'])
+  }
+
+  getBotsIncludingPending(): Bot[] {
+    const bots = this.getBots()
+    const drafts = this[botPersistenceContext].runtime.state.botOfferDrafts
+    return drafts ? bots.concat(Object.values(drafts)) : bots
   }
 
   getBots(): Bot[] {

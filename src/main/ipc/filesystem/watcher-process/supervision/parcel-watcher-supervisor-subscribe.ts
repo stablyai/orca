@@ -103,6 +103,28 @@ export function subscribeThroughWatcherSupervisor({
       )
     )
   }
+  if (!dir.isWellFormed()) {
+    return Promise.reject(
+      new WatcherProcessFailure(
+        'watch directory path contains unpaired UTF-16 surrogates',
+        'subscription',
+        'subscribe_failed'
+      )
+    )
+  }
+  const maxEventsPerBatch = hooks.delivery?.maxEventsPerBatch
+  if (
+    maxEventsPerBatch !== undefined &&
+    (!Number.isSafeInteger(maxEventsPerBatch) || maxEventsPerBatch < 0)
+  ) {
+    return Promise.reject(
+      new WatcherProcessFailure(
+        `invalid maxEventsPerBatch: ${String(maxEventsPerBatch)}`,
+        'subscription',
+        'subscribe_failed'
+      )
+    )
+  }
   // Watch the resolved directory, then restore caller spelling for desktop/runtime/relay paths; native backends reject or canonicalize aliases.
   const { watchRoot, rewriteEventPath } = resolveWatcherRootPaths(dir)
   const callback: WatcherProcessCallback = (error, events) =>
