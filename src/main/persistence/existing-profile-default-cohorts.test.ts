@@ -465,8 +465,7 @@ describe('existing-profile default cohorts', () => {
         settingsPath: location.databaseFile,
         settings: {
           agentCmdOverrides: { claude: 'my-claude' },
-          disabledTuiAgents: ['gemini'],
-          agentHookConsent: {}
+          disabledTuiAgents: ['gemini']
         }
       })
 
