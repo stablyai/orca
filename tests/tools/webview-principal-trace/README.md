@@ -29,8 +29,8 @@ Verified on Electron 45.4.1 / Chromium 156.0.8078.100 (macOS):
 
 - `held-variants.txt`: 32/32 variants pass. Across 160 reps G was aborted after attempts from U in
   every rep (it never committed), and no attempt from U was read as G.
-- `commit-race-variants.txt`: 32/32 variants pass. G committed in 160/160 reps (300 tries), with
-  243 attempts from U inside the commit window. No attempt from U was read as G, G's own attempt
+- `commit-race-variants.txt`: 32/32 variants pass. G committed in 160/160 reps (351 tries), with
+  251 attempts from U inside the commit window. No attempt from U was read as G, G's own attempt
   was credited in 160/160 reps, and cross-site variants swapped process in 80 reps.
 
 Not covered: back/forward cache restores, prerendered or speculative frames, history traversals,
@@ -41,4 +41,6 @@ ORCA_BACKGROUND_LAUNCH=1 TRACE_MODES=held node_modules/.bin/electron tests/tools
 ORCA_BACKGROUND_LAUNCH=1 TRACE_MODES=commit-race node_modules/.bin/electron tests/tools/webview-principal-trace/webview-principal-trace.cjs
 ```
 
-The script exits 0 only when every variant passes, and prints where it wrote its log.
+The script exits 0 only when every variant passes, and prints where it wrote its log. It exits
+non-zero when a setting selects nothing to check (`TRACE_ONLY` matching no variant, a `TRACE_REPS`
+that is not a positive integer, an unknown `TRACE_MODES` entry) or when setup fails.
