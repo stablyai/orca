@@ -549,6 +549,7 @@
       "reason": "Neden: "
     },
     "promptCard": {
+      "queueLabel": "Bekleyen {{total}} öğe arasında {{position}}. sırada",
       "answerInTerminal": "Terminalde yanıtla",
       "terminalExplanation": "Bu OMP sorusunu terminalde yanıtlayın."
     },

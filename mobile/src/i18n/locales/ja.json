@@ -555,6 +555,7 @@
       "reason": "理由: "
     },
     "promptCard": {
+      "queueLabel": "待機中の {{total}} 件のうち {{position}} 番目",
       "answerInTerminal": "ターミナルで回答する",
       "terminalExplanation": "ターミナルでこの OMP の質問に答えてください。"
     },
