@@ -12,7 +12,6 @@ import { readCodexHookHomeStatus } from '../reconciliation/codex-hook-status'
 import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
 import {
   CODEX_ANSWER_AWAITED,
-  getCodexHookAnswersVersion,
   readEveryKnownCodexHookHashesAsync,
   CODEX_HOOK_LAUNCH_WAIT_MS,
   readKnownCodexHookAnswerAsync,
@@ -261,20 +260,20 @@ export class CodexHookLaunchPreparation {
     isSyncContextCurrent: () => boolean,
     run: (onComplete?: () => void) => Promise<AgentHookInstallStatus>
   ): Promise<AgentHookInstallStatus> {
-    const answersVer = getCodexHookAnswersVersion()
+    const before = await readCodexLaunchPreparationInputs(homePath)
     if ((await readContext()) !== context) {
       this.completedLaunchPrep.delete(key)
       return run()
     }
-    const before = await readCodexLaunchPreparationInputs(homePath)
-    if (getCodexHookAnswersVersion() !== answersVer || !isSyncContextCurrent()) {
-      this.completedLaunchPrep.delete(key)
-      await readContext()
-      return run()
-    }
     const digest = before ? `${context}\0${before.digest}` : null
-    if (digest !== null && this.completedLaunchPrep.get(key)?.digest === digest) {
-      return { ...this.completedLaunchPrep.get(key)!.status }
+    const cached = digest !== null ? this.completedLaunchPrep.get(key) : undefined
+    if (cached && cached.digest === digest) {
+      // Revalidate both file inputs and executable/answer context so neither external edits nor PATH swaps hit stale cache.
+      const rechecked = await readCodexLaunchPreparationInputs(homePath)
+      const contextMatches = (await readContext()) === context
+      if (rechecked?.digest === before?.digest && contextMatches && isSyncContextCurrent()) {
+        return { ...cached.status }
+      }
     }
     this.completedLaunchPrep.delete(key)
     if (!before) {
@@ -289,15 +288,13 @@ export class CodexHookLaunchPreparation {
       before.paths,
       async (isStillValid) => {
         const status = await run(onComplete)
-        // Validate context before the final input snapshot so no await separates snapshot from cache decision.
+        // Re-verify both published file inputs and Codex answer context before caching.
         const stable =
           complete &&
           isStillValid() &&
-          (await readContext()) === context &&
-          getCodexHookAnswersVersion() === answersVer &&
           (await readCodexLaunchPreparationInputs(homePath, isStillValid))?.digest ===
             before.digest &&
-          getCodexHookAnswersVersion() === answersVer &&
+          (await readContext()) === context &&
           isSyncContextCurrent()
         return { status, stable }
       }

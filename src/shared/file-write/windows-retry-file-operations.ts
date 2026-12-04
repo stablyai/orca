@@ -8,8 +8,7 @@ const DEFAULT_ATTEMPTS = 6
 export function renameFileWithWindowsRetry(
   source: string,
   target: string,
-  isCurrent: () => boolean = () => true,
-  { attempts = DEFAULT_ATTEMPTS }: { attempts?: number } = {}
+  isCurrent: () => boolean = () => true
 ): boolean {
   for (let attempt = 1; ; attempt++) {
     if (!isCurrent()) {
@@ -19,7 +18,7 @@ export function renameFileWithWindowsRetry(
       renameSync(source, target)
       return true
     } catch (error) {
-      if (!shouldRetryFileOperation(error, attempt, attempts)) {
+      if (!shouldRetryFileOperation(error, attempt)) {
         throw error
       }
       sleepSync(attempt * 50)

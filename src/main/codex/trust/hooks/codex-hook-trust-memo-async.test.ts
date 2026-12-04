@@ -692,7 +692,7 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     expect(JSON.parse(await readFile(runtimeHooksPath, 'utf-8'))).toEqual({ hooks: {} })
   })
 
-  it('publishes grant ledger atomically and preserves symlink targets', async () => {
+  it('retries async grant ledger read when a concurrent same-process write overlaps it', async () => {
     const ledgerTarget = join(root, 'ledger-target.json')
     const ledgerLink = join(root, 'ledger-link.json')
     await writeFile(ledgerTarget, '{"version":1,"homes":{}}\n')
@@ -710,17 +710,33 @@ describe('async Codex hook trust memo and stopgap reads', () => {
       { binary: null, entries: { k1: { signature: 's1', trustedHash: 'h1' } } },
       ledgerPath
     )
+
+    let reads = 0
+    const readPaused = Promise.withResolvers<void>()
+    const allowRead = Promise.withResolvers<void>()
+    hooks.onRead = async (path) => {
+      if (path !== ledgerPath) {
+        return
+      }
+      reads += 1
+      if (reads === 1) {
+        readPaused.resolve()
+        await allowRead.promise
+      }
+    }
+
+    const pendingRead = readCodexTrustGrantLedgerHomeAsync(homeB, ledgerPath)
+    await readPaused.promise
+    // Same-process ledger write overlaps the in-flight async read; seqlock forces a fresh reread.
     writeCodexTrustGrantLedgerHome(
       homeB,
       { binary: null, entries: { k2: { signature: 's2', trustedHash: 'h2' } } },
       ledgerPath
     )
-    expect(
-      (await readCodexTrustGrantLedgerHomeAsync(homeA, ledgerPath))?.entries.k1?.trustedHash
-    ).toBe('h1')
-    expect(
-      (await readCodexTrustGrantLedgerHomeAsync(homeB, ledgerPath))?.entries.k2?.trustedHash
-    ).toBe('h2')
+    allowRead.resolve()
+
+    expect((await pendingRead)?.entries.k2?.trustedHash).toBe('h2')
+    expect(reads).toBe(2)
     if (linked) {
       expect((await lstat(ledgerLink)).isSymbolicLink()).toBe(true)
       expect(

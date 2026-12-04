@@ -40,7 +40,6 @@ type KnownAnswer = {
 
 // Re-probe persisted binary versions once per process before trusting their answers.
 const answers = new Map<string, KnownAnswer>()
-let answersVersion = 0
 const derivations = new Map<string, Promise<CodexHookAnswer>>()
 // Settles as soon as an answer is remembered, before advisory memo persistence completes.
 const derivationAnswers = new Map<string, Promise<CodexHookAnswer>>()
@@ -149,13 +148,7 @@ async function askCodexForHookHashes(
 
 function remember(codexPath: string, known: KnownAnswer): CodexHookAnswer {
   answers.set(codexBinaryKey(codexPath), known)
-  answersVersion += 1
   return known.answer
-}
-
-/** Monotonic generation counter for in-memory answers; lets cache reuse detect changes without fs I/O. */
-export function getCodexHookAnswersVersion(): number {
-  return answersVersion
 }
 
 /** The Codex on the same hydrated PATH that panes use; off the event loop on Windows. */
@@ -279,7 +272,6 @@ export function readAnsweredCodexHookHashes(): CodexHookHashes[] {
 export const _internals = {
   resetForTesting(): void {
     answers.clear()
-    answersVersion = 0
     derivations.clear()
     derivationAnswers.clear()
     appPathReady = null
