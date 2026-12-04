@@ -85,6 +85,11 @@ export function pendingTabGroupId(tabId: string): string | undefined {
   return ask?.kind === 'open' ? ask.groupId : undefined
 }
 
+/** Whether main has yet to answer this tab's open: it is not in the store until main does. */
+export function isTabOpenPending(tabId: string): boolean {
+  return pending.get(tabId)?.ask.kind === 'open'
+}
+
 /** Whether main has yet to answer this tab's close: a repeat close joins it, sending nothing. */
 export function isTabClosePending(tabId: string): boolean {
   return pending.get(tabId)?.ask.kind === 'close'
