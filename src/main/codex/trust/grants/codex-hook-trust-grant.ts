@@ -17,7 +17,7 @@ import {
   type CodexAppServerHostKey
 } from '../../app-server/codex-app-server-capability-cache'
 import {
-  writeCodexTrustGrantLedgerHomeAsync,
+  writeCodexTrustGrantLedgerHome,
   type CodexTrustGrantBinaryStamp,
   type CodexTrustGrantLedgerEntry
 } from './codex-trust-grant-ledger'
@@ -105,10 +105,10 @@ type GrantAttempt = {
   startedAtMs: number
 }
 
-async function completeGrant(
+function completeGrant(
   attempt: GrantAttempt,
   result: CodexHookTrustGrantSessionResult
-): Promise<CodexManagedTrustGrantOutcome> {
+): CodexManagedTrustGrantOutcome {
   const { plan, expected, hostKey } = attempt
   const rejectGrant = (
     detail: unknown,
@@ -145,7 +145,7 @@ async function completeGrant(
   }
   clearCodexTrustGrantCooldown(hostKey)
   try {
-    await writeCodexTrustGrantLedgerHomeAsync(plan.runtimeHomePath, {
+    writeCodexTrustGrantLedgerHome(plan.runtimeHomePath, {
       binary: attempt.currentStamp,
       entries: ledgerRecord
     })

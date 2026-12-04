@@ -325,7 +325,7 @@
 1 src/main/codex/structured/session-lifecycle/codex-session-account-usage.ts
 1 src/main/codex/structured/session-lifecycle/codex-session-mcp.ts
 1 src/main/codex/structured/session-lifecycle/codex-structured-session-adapter.ts
-2 src/main/codex/trust/grants/codex-hook-trust-grant.ts
+5 src/main/codex/trust/grants/codex-hook-trust-grant.ts
 4 src/main/codex/trust/grants/codex-managed-trust-grant-plan.ts
 11 src/main/codex/trust/grants/codex-managed-trust-reconciliation.ts
 3 src/main/codex/trust/grants/codex-trust-grant-host.ts

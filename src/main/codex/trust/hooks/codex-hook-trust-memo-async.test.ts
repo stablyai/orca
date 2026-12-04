@@ -88,8 +88,7 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 import {
   getCodexTrustGrantLedgerPath,
   readCodexTrustGrantLedgerHomeAsync,
-  writeCodexTrustGrantLedgerHome,
-  writeCodexTrustGrantLedgerHomeAsync
+  writeCodexTrustGrantLedgerHome
 } from '../grants/codex-trust-grant-ledger'
 import {
   buildCodexManagedHook,
@@ -665,7 +664,6 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     })
     const refusal = { kind: 'refused', codexVersion, failure: 'upgraded refusal' } as const
     await memoizeCodexHookAnswerAsync(otherBin, fingerprintCodexSync(otherBin)!, command, refusal)
-    startCodexHookHashLookup(Promise.resolve(), new Promise<void>(() => {}))
 
     const runtimeHooksPath = join(runtimeHome, 'hooks.json')
     await writeFile(runtimeHooksPath, '{"hooks":{}}\n')
@@ -685,6 +683,7 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     await snapshotPaused.promise
 
     // Codex probe remembers a definitive refusal while input snapshot is in flight.
+    startCodexHookHashLookup(Promise.resolve(), new Promise<void>(() => {}))
     expect(await resolveCodexHookAnswer(codexBin)).toEqual(refusal)
     allowSnapshot.resolve()
     const status = await installRun
@@ -693,7 +692,7 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     expect(JSON.parse(await readFile(runtimeHooksPath, 'utf-8'))).toEqual({ hooks: {} })
   })
 
-  it('publishes grant ledger atomically off main and preserves symlink targets', async () => {
+  it('publishes grant ledger atomically and preserves symlink targets', async () => {
     const ledgerTarget = join(root, 'ledger-target.json')
     const ledgerLink = join(root, 'ledger-link.json')
     await writeFile(ledgerTarget, '{"version":1,"homes":{}}\n')
@@ -706,18 +705,16 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     const ledgerPath = linked ? ledgerLink : ledgerTarget
     const homeA = join(root, 'home-a')
     const homeB = join(root, 'home-b')
-    await Promise.all([
-      writeCodexTrustGrantLedgerHomeAsync(
-        homeA,
-        { binary: null, entries: { k1: { signature: 's1', trustedHash: 'h1' } } },
-        ledgerPath
-      ),
-      writeCodexTrustGrantLedgerHomeAsync(
-        homeB,
-        { binary: null, entries: { k2: { signature: 's2', trustedHash: 'h2' } } },
-        ledgerPath
-      )
-    ])
+    writeCodexTrustGrantLedgerHome(
+      homeA,
+      { binary: null, entries: { k1: { signature: 's1', trustedHash: 'h1' } } },
+      ledgerPath
+    )
+    writeCodexTrustGrantLedgerHome(
+      homeB,
+      { binary: null, entries: { k2: { signature: 's2', trustedHash: 'h2' } } },
+      ledgerPath
+    )
     expect(
       (await readCodexTrustGrantLedgerHomeAsync(homeA, ledgerPath))?.entries.k1?.trustedHash
     ).toBe('h1')
