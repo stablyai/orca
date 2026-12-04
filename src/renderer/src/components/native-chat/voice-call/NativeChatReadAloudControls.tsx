@@ -10,7 +10,7 @@ import {
   stopReplySpeech,
   useReplySpeech
 } from './reply-speech-player'
-import { useReplySpeechVoice, useSpeechVoices } from './voice-call-speech-playback'
+import { readReplySpeechVoice, useSpeechVoices } from './voice-call-speech-playback'
 
 // The same look as Copy beside it.
 const ROW_ACTION_CLASS =
@@ -46,11 +46,11 @@ export function NativeChatReadAloudControls({
   markdown
 }: {
   messageId: string
+  /** The reply without its directive lines (::orca-visual and the like), which mean nothing spoken. */
   markdown: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const speech = useReplySpeech()
-  const { voice, rate } = useReplySpeechVoice()
   const hasVoices = useSpeechVoices().length > 0
   const spoken = useMemo(() => voiceCallSpokenText(markdown), [markdown])
   if (!hasVoices || !spoken) {
@@ -61,7 +61,10 @@ export function NativeChatReadAloudControls({
     return (
       <RowAction
         label={t('components.native-chat.readAloud.play', 'Read aloud')}
-        onClick={() => void playReplySpeech(messageId, spoken, voice, rate)}
+        onClick={() => {
+          const { voice, rate } = readReplySpeechVoice()
+          void playReplySpeech(messageId, spoken, voice, rate)
+        }}
       >
         <Volume2 className="size-3.5" />
       </RowAction>

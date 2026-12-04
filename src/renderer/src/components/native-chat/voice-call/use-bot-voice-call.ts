@@ -14,9 +14,10 @@ import { voiceCallSpokenText } from '../../../../../shared/speech/voice-call/voi
 import { dispatchDictationControl } from '../../dictation/dictation-control-events'
 import { subscribeDictationMeter } from '../../dictation/dictation-meter-store'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
+import { readReplySpeech, subscribeReplySpeech } from './reply-speech-player'
 import {
+  readReplySpeechVoice,
   speakText,
-  useReplySpeechVoice,
   useSpeechVoices,
   type SpeechPlayback
 } from './voice-call-speech-playback'
@@ -31,8 +32,13 @@ const NO_TURN_TIMEOUT_MS = 8000
 const REPLY_WAIT_MS = 20000
 // Speak once the reply has stopped changing for this long, so a half-saved reply isn't read.
 const REPLY_SETTLE_MS = 600
+// A reply with nothing to say aloud (only code, a table or an image) gets this long to gain words.
+const UNSPOKEN_REPLY_WAIT_MS = 3000
 
-/** The assistant's words since the chat's last user message, ready to speak, keyed by the last reply row's id. */
+/**
+ * The assistant's words since the chat's last user message, ready to speak, keyed by the last reply
+ * row's id. The text is empty when the reply has nothing to say aloud; null means no reply yet.
+ */
 function replySinceLastUserMessage(
   messages: readonly NativeChatMessage[]
 ): { key: string; text: string } | null {
@@ -43,7 +49,7 @@ function replySinceLastUserMessage(
     .filter(Boolean)
     .join(' ')
   const last = replies.at(-1)
-  return text && last ? { key: last.id, text } : null
+  return last ? { key: last.id, text } : null
 }
 
 function lastUserMessageId(messages: readonly NativeChatMessage[]): string | null {
@@ -80,8 +86,8 @@ export function useBotVoiceCall({
   const [phase, setPhase] = useState<BotVoiceCallPhase>('off')
   const [muted, setMuted] = useState(false)
   const voices = useSpeechVoices()
-  // The same voice and speed as each reply's Read aloud.
-  const replyVoice = useReplySpeechVoice()
+  // Still turning the user's words into text: the send waits for it.
+  const transcribing = useAppStore((store) => store.dictationState === 'stopping')
   const playbackRef = useRef<SpeechPlayback | null>(null)
   // The last user message before this turn's send; a newer one means the send landed.
   const sentAfterRef = useRef<string | null>(null)
@@ -161,6 +167,13 @@ export function useBotVoiceCall({
         }, END_OF_TURN_MS)
       }
     })
+    // Another reply read aloud (or a voice preview) would be heard as the user, so the call mutes.
+    const unsubscribeSpeech = subscribeReplySpeech(() => {
+      if (readReplySpeech().status === 'speaking') {
+        dispatchDictationControl('cancel')
+        setMuted(true)
+      }
+    })
     const unsubscribeDictation = useAppStore.subscribe((state, previous) => {
       const was = previous.dictationState
       const now = state.dictationState
@@ -175,17 +188,26 @@ export function useBotVoiceCall({
     return () => {
       clearTimeout(pause)
       unsubscribeMeter()
+      unsubscribeSpeech()
       unsubscribeDictation()
     }
   }, [phase, muted])
 
   const speak = useEffectEvent((reply: { key: string; text: string }) => {
     setPhase('speaking')
-    const playback = speakText(reply.key, reply.text, replyVoice.voice, replyVoice.rate)
+    const { voice, rate } = readReplySpeechVoice()
+    const playback = speakText(reply.key, reply.text, voice, rate)
     playbackRef.current = playback
-    void playback.done.then(() => {
-      if (playbackRef.current === playback) {
-        playbackRef.current = null
+    void playback.done.then((how) => {
+      if (playbackRef.current !== playback) {
+        return
+      }
+      playbackRef.current = null
+      if (how === 'replaced') {
+        // Another reply is being read now; opening the mic would hear it, so the call waits muted.
+        setMuted(true)
+        setPhase('listening')
+      } else {
         listenAgainFromEffect()
       }
     })
@@ -203,6 +225,10 @@ export function useBotVoiceCall({
     // Until the sent message lands, the transcript's last reply is the previous turn's.
     const landed = lastUserMessageId(messages) !== sentAfterRef.current
     const reply = landed ? replySinceLastUserMessage(messages) : null
+    if (!reply && transcribing) {
+      // The message hasn't been sent yet; a slow transcription must not end the wait for it.
+      return undefined
+    }
     if (!turnStartedRef.current && !reply) {
       // Nothing sent (an empty transcript), or the turn hasn't shown as working yet.
       const timer = setTimeout(() => listenAgainFromEffect(), NO_TURN_TIMEOUT_MS)
@@ -212,13 +238,26 @@ export function useBotVoiceCall({
       const timer = setTimeout(() => listenAgainFromEffect(), REPLY_WAIT_MS)
       return () => clearTimeout(timer)
     }
+    if (!reply.text) {
+      const timer = setTimeout(() => listenAgainFromEffect(), UNSPOKEN_REPLY_WAIT_MS)
+      return () => clearTimeout(timer)
+    }
     // Each transcript change re-runs this effect and restarts the wait.
     const timer = setTimeout(() => speak(reply), REPLY_SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [phase, isWorking, messages])
+  }, [phase, isWorking, messages, transcribing])
 
-  // Leaving the chat ends the call.
-  useEffect(() => () => playbackRef.current?.cancel(), [])
+  // Leaving the chat, or hiding its tab, ends the call; nothing may reopen the mic behind the user.
+  const endOnLeave = useEffectEvent(() => {
+    const playback = playbackRef.current
+    playbackRef.current = null
+    playback?.cancel()
+    if (phase === 'listening' && !muted) {
+      dispatchDictationControl('cancel')
+    }
+    setPhase('off')
+  })
+  useEffect(() => () => endOnLeave(), [])
 
   const unavailable = voices.length === 0
   return useMemo(

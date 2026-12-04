@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { useTranslation } from 'react-i18next'
+import { i18n } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { playReplySpeech, stopReplySpeech } from './reply-speech-player'
+import { playReplySpeech, stopReplySpeech, type ReplySpeechEnd } from './reply-speech-player'
 import { resolveReplySpeech } from './reply-speech-voice'
 
 const NO_VOICES: SpeechSynthesisVoice[] = []
@@ -36,7 +36,7 @@ export function useSpeechVoices(): SpeechSynthesisVoice[] {
   return useSyncExternalStore(subscribeVoices, readVoices, () => NO_VOICES)
 }
 
-export type SpeechPlayback = { done: Promise<void>; cancel: () => void }
+export type SpeechPlayback = { done: Promise<ReplySpeechEnd>; cancel: () => void }
 
 /** Reads `text` aloud as the reply `key` through the shared player, so its row shows Pause and Stop. */
 export function speakText(
@@ -49,12 +49,14 @@ export function speakText(
 }
 
 /**
- * The voice and speed replies are read with, from Settings > Voice > Voice calls. The voice call,
- * each reply's Read aloud and the settings preview all use this, so they always sound the same.
+ * The voice and speed replies are read with, from Settings > Voice > Voice calls, read when speech
+ * starts. The voice call, each reply's Read aloud and the settings preview all use it, so they
+ * always sound the same.
  */
-export function useReplySpeechVoice(): { voice: SpeechSynthesisVoice | null; rate: number } {
-  const voices = useSpeechVoices()
-  const voiceSettings = useAppStore((store) => store.settings?.voice)
-  const { i18n } = useTranslation()
-  return resolveReplySpeech(voices, voiceSettings, i18n.resolvedLanguage ?? i18n.language)
+export function readReplySpeechVoice(): { voice: SpeechSynthesisVoice | null; rate: number } {
+  return resolveReplySpeech(
+    readVoices(),
+    useAppStore.getState().settings?.voice,
+    i18n.resolvedLanguage ?? i18n.language
+  )
 }
