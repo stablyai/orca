@@ -160,71 +160,57 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
     }
     const firstLine = node.position!.start.line - 1
     const lastLine = node.position!.end.line - 1
-    switch (node.type) {
-      case 'strong':
-      case 'emphasis':
-      case 'delete': {
-        const run =
-          node.type === 'strong' ? 2 : node.type === 'emphasis' ? 1 : runLength(source, from)
-        if (
-          !literalDelimiter(source, from, from + run) &&
-          !literalDelimiter(source, to - run, to)
-        ) {
-          const mark = node.type === 'delete' ? 'strike' : node.type
-          block.marks.push({ mark, from, to, open: run, close: run })
-        }
-        break
+    if (node.type === 'code' || node.type === 'html') {
+      return
+    }
+    if (node.type === 'inlineCode') {
+      const run = runLength(source, from)
+      block.marks.push({ mark: 'code', from, to, open: run, close: run })
+      return
+    }
+    if (node.type === 'thematicBreak') {
+      block.lines.push({ line: firstLine, style: 'rule', marker: { from, to } })
+      return
+    }
+    if (node.type === 'strong' || node.type === 'emphasis' || node.type === 'delete') {
+      const run =
+        node.type === 'strong' ? 2 : node.type === 'emphasis' ? 1 : runLength(source, from)
+      if (!literalDelimiter(source, from, from + run) && !literalDelimiter(source, to - run, to)) {
+        const mark = node.type === 'delete' ? 'strike' : node.type
+        block.marks.push({ mark, from, to, open: run, close: run })
       }
-      case 'inlineCode': {
-        const run = runLength(source, from)
-        block.marks.push({ mark: 'code', from, to, open: run, close: run })
-        return
+    } else if (node.type === 'heading') {
+      // At the node, so a heading inside a quote or list item finds its hashes too.
+      const atx = /^[ \t]*#{1,6}(?:[ \t]+|$)/.exec(source.slice(from))
+      const style = node.depth === 1 ? 'h1' : node.depth === 2 ? 'h2' : 'h3'
+      if (atx) {
+        block.lines.push({ line: firstLine, style, marker: { from, to: from + atx[0].length } })
+      } else {
+        for (let line = firstLine; line < lastLine; line++) {
+          block.lines.push({ line, style })
+        }
+        block.lines.push({ line: lastLine, style: 'muted' })
       }
-      case 'heading': {
-        // At the node, so a heading inside a quote or list item finds its hashes too.
-        const atx = /^[ \t]*#{1,6}(?:[ \t]+|$)/.exec(source.slice(from))
-        const style = node.depth === 1 ? 'h1' : node.depth === 2 ? 'h2' : 'h3'
-        if (atx) {
-          block.lines.push({ line: firstLine, style, marker: { from, to: from + atx[0].length } })
-        } else {
-          for (let line = firstLine; line < lastLine; line++) {
-            block.lines.push({ line, style })
-          }
-          block.lines.push({ line: lastLine, style: 'muted' })
-        }
-        break
+    } else if (node.type === 'blockquote') {
+      for (let line = firstLine; line <= lastLine; line++) {
+        const marker = /^[ \t]{0,3}(?:>[ \t]?)+/.exec(lineText(line))
+        const start = lineStarts[line]
+        block.lines.push({
+          line,
+          style: 'quote',
+          ...(marker ? { marker: { from: start, to: start + marker[0].length } } : {})
+        })
       }
-      case 'blockquote':
-        for (let line = firstLine; line <= lastLine; line++) {
-          const marker = /^[ \t]{0,3}(?:>[ \t]?)+/.exec(lineText(line))
-          const start = lineStarts[line]
-          block.lines.push({
-            line,
-            style: 'quote',
-            ...(marker ? { marker: { from: start, to: start + marker[0].length } } : {})
-          })
-        }
-        break
-      case 'thematicBreak':
-        block.lines.push({ line: firstLine, style: 'rule', marker: { from, to } })
-        return
-      case 'listItem': {
-        const marker = /^[-*+]|^\d{1,9}[.)]/.exec(source.slice(from))
-        if (marker && !/\d/.test(marker[0])) {
-          block.bullets.push({ from, to: from + 1 })
-        }
-        const box = marker && /^[ \t]+(\[([ xX])\])/.exec(source.slice(from + marker[0].length))
-        if (box && node.checked != null) {
-          const start = from + marker[0].length + box[0].length - box[1].length
-          block.tasks.push({ from: start, to: start + 3, checked: box[2] !== ' ' })
-        }
-        break
+    } else if (node.type === 'listItem') {
+      const marker = /^[-*+]|^\d{1,9}[.)]/.exec(source.slice(from))
+      if (marker && !/\d/.test(marker[0])) {
+        block.bullets.push({ from, to: from + 1 })
       }
-      case 'code':
-      case 'html':
-        return
-      default:
-        break
+      const box = marker && /^[ \t]+(\[([ xX])\])/.exec(source.slice(from + marker[0].length))
+      if (box && node.checked != null) {
+        const start = from + marker[0].length + box[0].length - box[1].length
+        block.tasks.push({ from: start, to: start + 3, checked: box[2] !== ' ' })
+      }
     }
     if ('children' in node) {
       for (const child of node.children) {
