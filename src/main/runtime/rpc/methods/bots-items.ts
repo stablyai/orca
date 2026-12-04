@@ -16,6 +16,7 @@ import {
   BotItemsReassign,
   BotItemsShow
 } from '../../../../shared/rpc-contract/bots-items-params'
+import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { assertBotItemVersion } from '../../../bots/bot-items-edits'
@@ -36,7 +37,6 @@ import {
   parseCursor,
   parseItemLink,
   resolveItem,
-  writeResult,
   writerOf
 } from './bots-items-write-support'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
@@ -156,7 +156,8 @@ async function runReassign(
   item: BotItemRecord,
   target: BotItemReassignTarget,
   actor: Parameters<ReturnType<OrcaRuntimeService['botItems']['store']>['reassign']>[2],
-  base: { note?: string; expectedVersion?: number }
+  base: { note?: string; expectedVersion?: number },
+  writerSessionId?: string
 ) {
   const { runtime } = context
   const store = runtime.botItems.store()
@@ -184,9 +185,23 @@ async function runReassign(
   }
   if (out.unchanged) {
     const [shown] = botItemsForClient(await runtime.botItems.views([item]), context)
-    return { unchanged: { item: shown!, eventId: null, unchanged: true as const } }
+    return { item: shown!, eventId: null, unchanged: true as const }
   }
-  return { out }
+  const updated = (await store.get(item.uid)) ?? item
+  if (writerSessionId) {
+    runtime.botItems.numbers.saw(updated.number)
+  }
+  const prev = out.previousOwnerBotId
+  const moved = prev && prev !== updated.ownerBotId
+  runtime.botItems.changed(moved ? [{ uid: updated.uid, ownerBotId: prev }, updated] : [updated])
+  const [shown] = botItemsForClient(await runtime.botItems.views([updated]), context)
+  if (writerSessionId && out.eventId !== null) {
+    await noteBotItemWrite(store, writerSessionId, updated, out.eventId, shown!.links)
+  }
+  if (out.eventId !== null && target.kind === 'bot') {
+    await runtime.botItems.sendOwedMail()
+  }
+  return { item: shown!, eventId: out.eventId === null ? null : botItemEventId(out.eventId) }
 }
 
 const REASSIGN = defineMethod({
@@ -221,18 +236,14 @@ const REASSIGN = defineMethod({
       }
       target = await resolveBotReassignTarget(runtime, item, targetBot, params.chat)
     }
-    const res = await runReassign(context, item, target, writer.actor, {
-      note: params.note,
-      expectedVersion: params.expectedVersion
-    })
-    if (res.unchanged) {
-      return res.unchanged
-    }
-    const prev = res.out.previousOwnerBotId
-    if (prev && target.kind === 'bot' && prev !== target.botId) {
-      runtime.botItems.changed([{ uid: res.out.uid, ownerBotId: prev }])
-    }
-    return writeResult(context, res.out, writer)
+    return runReassign(
+      context,
+      item,
+      target,
+      writer.actor,
+      { note: params.note, expectedVersion: params.expectedVersion },
+      writer.sessionId
+    )
   }
 })
 
@@ -243,8 +254,7 @@ const OWNER_REASSIGN = defineMethod({
   handler: async (params, context) => {
     const actor = botItemOwnerActor(context)
     const { runtime } = context
-    const store = runtime.botItems.store()
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(runtime.botItems.store(), params.item)
     if (!isOpenBotItemStatus(item.status)) {
       fail('item_closed', `Item ${item.number} is ${item.status}; reopen it before reassigning.`)
     }
@@ -257,20 +267,7 @@ const OWNER_REASSIGN = defineMethod({
       }
       target = await resolveBotReassignTarget(runtime, item, bot)
     }
-    const res = await runReassign(context, item, target, actor, { note: params.note })
-    if (res.unchanged) {
-      return res.unchanged
-    }
-    const updated = (await store.get(item.uid)) ?? item
-    const prev = res.out.previousOwnerBotId
-    const moved = prev && prev !== updated.ownerBotId
-    runtime.botItems.changed(moved ? [{ uid: updated.uid, ownerBotId: prev }, updated] : [updated])
-    if (res.out.eventId !== null && target.kind === 'bot') {
-      await runtime.botItems.sendOwedMail()
-    }
-    const [shown] = botItemsForClient(await runtime.botItems.views([updated]), context)
-    const eventId = res.out.eventId === null ? null : botItemEventId(res.out.eventId)
-    return { item: shown!, eventId }
+    return runReassign(context, item, target, actor, { note: params.note })
   }
 })
 
