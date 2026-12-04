@@ -1,6 +1,7 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { isLinuxUserAgent, isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 
 export function getRexBackendSearchEntry(t: Translate = translate): SettingsSearchEntry {
   return {
@@ -11,4 +12,15 @@ export function getRexBackendSearchEntry(t: Translate = translate): SettingsSear
     ),
     keywords: [t('settings.terminal.rexBackend.rex', 'Rex')]
   }
+}
+
+// Why: Settings search must offer the Rex control exactly where the Terminal pane shows it.
+export function isRexBackendSettingAvailable(
+  target: { kind: string } | undefined,
+  userAgent?: string
+): boolean {
+  return (
+    (!target || target.kind === 'local') &&
+    (isMacUserAgent(userAgent) || isLinuxUserAgent(userAgent))
+  )
 }

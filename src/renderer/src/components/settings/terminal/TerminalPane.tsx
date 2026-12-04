@@ -1,4 +1,4 @@
-import { getRexBackendSearchEntry } from './rex-backend-search'
+import { getRexBackendSearchEntry, isRexBackendSettingAvailable } from './rex-backend-search'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
@@ -9,11 +9,8 @@ import { cn } from '@/lib/class-names'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
-import {
-  isLinuxUserAgent,
-  isMacUserAgent,
-  isWindowsUserAgent
-} from '@/app-shell/platform/user-agent-platform'
+import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getManageSessionsSearchEntries } from './session-management/manage-sessions-search'
 import { getTerminalDefaultShellSearchEntry } from './terminal-default-shell-search'
 import {
@@ -280,8 +277,8 @@ export function TerminalPane({
 
   const visibleSections = [
     defaultShellSection,
-    (!hostScope || hostScope.target.kind === 'local') &&
-    (isMac || isLinuxUserAgent()) &&
+    !isWebClientLocation() &&
+    isRexBackendSettingAvailable(hostScope?.target) &&
     matchesSettingsSearch(searchQuery, getRexBackendSearchEntry(t)) ? (
       <SettingsGroup
         key="rex-backend"
