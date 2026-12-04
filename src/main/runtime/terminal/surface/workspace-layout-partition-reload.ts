@@ -3,6 +3,7 @@
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
+import { isTransientEditorContentType } from '../../../../shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   loadWorkspaceLayoutParts,
@@ -26,8 +27,108 @@ import {
   type PartitionRefs,
   type WorkspacePartialSlice
 } from './deferred-partition-merge'
+import { MAX_PARTIAL_RELOAD_DELTA_CHAIN } from './workspace-layout-partition-merge'
 
 export type { PartitionLoad }
+
+type LoadDeltaLog = {
+  nextRevision: number
+  entries: { revision: number; keys: readonly string[]; moved: boolean }[]
+}
+
+const partitionLoadRevisions = new WeakMap<PartitionLoad, { log: LoadDeltaLog; revision: number }>()
+
+function recordLoadDelta(
+  load: PartitionLoad,
+  previous: PartitionLoad,
+  keys: readonly string[],
+  moved: boolean
+): void {
+  const prevInfo = partitionLoadRevisions.get(previous)
+  if (prevInfo && prevInfo.revision === prevInfo.log.nextRevision) {
+    const revision = ++prevInfo.log.nextRevision
+    prevInfo.log.entries.push({ revision, keys, moved })
+    if (prevInfo.log.entries.length > MAX_PARTIAL_RELOAD_DELTA_CHAIN) {
+      prevInfo.log.entries.shift()
+    }
+    partitionLoadRevisions.set(load, { log: prevInfo.log, revision })
+    return
+  }
+  const log: LoadDeltaLog = {
+    nextRevision: 1,
+    entries: [{ revision: 1, keys, moved }]
+  }
+  partitionLoadRevisions.set(previous, { log, revision: 0 })
+  partitionLoadRevisions.set(load, { log, revision: 1 })
+}
+
+/** Collect keys reloaded between two PartitionLoads without forcing deferred `.loaded` materialization. */
+export function partialLoadDeltaBetween(
+  previous: PartitionLoad,
+  current: PartitionLoad
+): { keys: Set<string>; moved: boolean } | null {
+  if (previous === current) {
+    return { keys: new Set(), moved: false }
+  }
+  const prevInfo = partitionLoadRevisions.get(previous)
+  const currInfo = partitionLoadRevisions.get(current)
+  if (
+    !prevInfo ||
+    !currInfo ||
+    prevInfo.log !== currInfo.log ||
+    currInfo.revision <= prevInfo.revision
+  ) {
+    return null
+  }
+  const { entries } = currInfo.log
+  if (
+    entries.length === 0 ||
+    currInfo.revision - prevInfo.revision > MAX_PARTIAL_RELOAD_DELTA_CHAIN ||
+    entries[0]!.revision > prevInfo.revision + 1
+  ) {
+    return null
+  }
+  const keys = new Set<string>()
+  let moved = false
+  for (const entry of entries) {
+    if (entry.revision <= prevInfo.revision) {
+      continue
+    }
+    if (entry.revision > currInfo.revision) {
+      break
+    }
+    if (entry.moved) {
+      moved = true
+    }
+    for (const key of entry.keys) {
+      keys.add(key)
+    }
+  }
+  return { keys, moved }
+}
+
+export function hasTransientContentTab(workspace: WorkspaceLayout): boolean {
+  return workspace.tabs.some(
+    (tab) =>
+      isTransientEditorContentType(tab.kind) ||
+      (tab.kind === 'editor' && tab.entityId.startsWith('html-preview::'))
+  )
+}
+
+/** Read one workspace from a PartitionLoad without materializing pending full-partition map copies. */
+export function workspaceFromPartitionLoad(
+  load: PartitionLoad,
+  key: string
+): WorkspaceLayout | undefined {
+  if (load.pending) {
+    const pendingSlice = load.pending.byKey.get(key)
+    if (pendingSlice) {
+      return pendingSlice.workspace
+    }
+    return load.pending.baseLoaded.layout.workspaces[key]
+  }
+  return load.loaded.layout.workspaces[key]
+}
 
 /** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
 const MAX_RELOADED_WORKSPACES = 64
@@ -45,36 +146,37 @@ export function loadWholePartition(
   session: WorkspaceSessionState,
   context: WorkspaceLayoutLoadContext
 ): PartitionLoad {
-  const { loaded, subsumedByKey, prunedTransientTabs } = loadWorkspaceLayoutParts(
-    hostId,
-    session,
-    context
-  )
+  const { loaded, subsumedByKey } = loadWorkspaceLayoutParts(hostId, session, context)
   // Window-owned builds, legacy surface tombstones and rows saved before pane layouts keep whole loads.
   if (
     !ORCA_LAYOUT_OWNER_IS_MAIN ||
     hasEntries(session.terminalSurfaceTombstonesByPaneKey) ||
     hasRowWithoutLayout(session)
   ) {
-    return { loaded, prunedTransientTabs }
+    return { loaded }
   }
   const membership = new Map<string, number>()
+  const transientTabKeys = new Set<string>()
   const refs: PartitionRefs = {
     byKey: new ReverseIndexedMap((value) => value),
     rank: new Map(workspaceKeys(session).map((key, rank) => [key, rank])),
     membership,
-    subsumedByKey
+    subsumedByKey,
+    transientTabKeys
   }
   for (const key of refs.rank.keys()) {
     const stored = storedShareRefs(session, key)
     const workspace = loaded.layout.workspaces[key]
     if (!stored || !workspace) {
-      return { loaded, prunedTransientTabs }
+      return { loaded }
     }
     refs.byKey.set(key, new Set([...stored.refs, ...loadedShareRefs(workspace)]))
     membership.set(key, workspaceMembership(session, key))
+    if (hasTransientContentTab(workspace)) {
+      transientTabKeys.add(key)
+    }
   }
-  return { loaded, refs, prunedTransientTabs }
+  return { loaded, refs }
 }
 
 /** The reloaded partition and the workspaces it reloaded; null when only a whole load is exact. */
@@ -100,9 +202,17 @@ export function reloadWorkspaces(
       refs.byKey.set(key, all)
       refs.membership.set(key, workspaceMembership(session, key))
       refs.subsumedByKey.delete(key)
+      const workspace = direct.workspaces.get(key)
+      if (workspace && hasTransientContentTab(workspace)) {
+        refs.transientTabKeys.add(key)
+      } else {
+        refs.transientTabKeys.delete(key)
+      }
     }
+    const load = makeDeferredPartitionLoad(refs, pending)
+    recordLoadDelta(load, previous, direct.keys, false)
     return {
-      load: makeDeferredPartitionLoad(refs, pending),
+      load,
       workspaces: direct.workspaces,
       keys: direct.keys
     }
@@ -162,6 +272,12 @@ export function reloadWorkspaces(
   for (const [key, all] of nextRefs) {
     refs.byKey.set(key, all)
     refs.membership.set(key, workspaceMembership(session, key))
+    const workspace = workspacesByKey.get(key)
+    if (workspace && hasTransientContentTab(workspace)) {
+      refs.transientTabKeys.add(key)
+    } else {
+      refs.transientTabKeys.delete(key)
+    }
     const subsumed = part.subsumedByKey.get(key)
     if (subsumed) {
       refs.subsumedByKey.set(key, subsumed)
@@ -169,7 +285,9 @@ export function reloadWorkspaces(
       refs.subsumedByKey.delete(key)
     }
   }
-  return { load: makeDeferredPartitionLoad(refs, pending), workspaces: workspacesByKey, keys }
+  const load = makeDeferredPartitionLoad(refs, pending)
+  recordLoadDelta(load, previous, keys, moved)
+  return { load, workspaces: workspacesByKey, keys }
 }
 
 /** The written workspaces closed under shared refs, old and new, with their stored refs; null past the cap or for a workspace whose legacy rows only a whole load resolves. */

@@ -1,34 +1,29 @@
-// Reproject dirty Store partitions (only the workspaces a write reported, when it did) and publish each workspace only from its owning partition.
+// Reproject dirty Store partitions from the single shared saved-partition cache + thin runtime overlay, publishing each workspace only from its owning partition.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { UnwatchedPartitionCache } from './unwatched-partition-cache'
+import { verifyIncrementalProjectionRoutes } from './partition-reload-oracle'
 import {
-  type ProjectedPartition,
-  loadProjectedPartition,
+  projectFreshStorePartitions,
   runtimeLayoutLoadContext,
   scopedRoutesMatchPublished,
-  type ProjectedLayout
+  type ProjectedLayout,
+  type ProjectedPartition,
+  type ProjectionStore
 } from './projected-layout-partition'
-import { reloadWorkspaces } from './workspace-layout-partition-reload'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import {
-  verifyIncrementalProjectionRoutes,
-  verifyPartialPartitionReload
-} from './partition-reload-oracle'
+  readUnwatchedOverlaidPartition,
+  refreshProjectedPartition,
+  type UnwatchedOverlayEntry
+} from './projected-partition-refresh'
+import {
+  forgetSavedPartitionLayout,
+  pruneSavedPartitionHosts,
+  savedPartitionRefHolders
+} from './saved-partition-layout-cache'
 
-export { runtimeLayoutLoadContext, type ProjectedLayout }
-
-export type ProjectionStore = Pick<
-  RuntimeStore,
-  | 'getWorkspaceSession'
-  | 'getWorkspaceSessionHostIds'
-  | 'getPtyBindingGeneration'
-  | 'getPtyBindingGenerationVersion'
-  | 'getHeldLayouts'
->
+export { runtimeLayoutLoadContext, type ProjectedLayout, type ProjectionStore }
 
 export type DirtyPartitions = Set<ExecutionHostId> | 'all'
 
@@ -38,7 +33,8 @@ type StaleWorkspaces = Map<ExecutionHostId, Set<string> | 'whole'> | 'all'
 export class WorkspaceLayoutProjection {
   published = new Map<string, ProjectedLayout>()
   private partitions = new Map<ExecutionHostId, ProjectedPartition>()
-  private readonly unwatched = new UnwatchedPartitionCache()
+  private readonly unwatchedOverlays = new Map<ExecutionHostId, UnwatchedOverlayEntry>()
+  private lastStore: ProjectionStore | null = null
   private stale: StaleWorkspaces = 'all'
   private routedHostIds: readonly ExecutionHostId[] = []
   private routedListingToken: unknown = undefined
@@ -56,14 +52,22 @@ export class WorkspaceLayoutProjection {
     }
   ) {}
 
+  /** Reset local projection/stream view without wiping the shared saved-partition cache. */
   clear(): void {
     this.published.clear()
-    this.forgetPartitions()
+    this.forgetPartitions(false)
   }
 
-  forgetPartitions(): void {
+  /** Discard local partition projections; pass `resetSavedCache: true` on error recovery to force a fresh base load. */
+  forgetPartitions(resetSavedCache = false): void {
     this.partitions.clear()
-    this.unwatched.clear(this.deps.store())
+    this.unwatchedOverlays.clear()
+    if (resetSavedCache) {
+      const store = this.deps.store()
+      if (store) {
+        forgetSavedPartitionLayout(store)
+      }
+    }
     this.stale = 'all'
     this.routedHostIds = []
     this.routedListingToken = undefined
@@ -87,11 +91,12 @@ export class WorkspaceLayoutProjection {
     workspaces?: ReadonlySet<string>,
     refs?: ReadonlySet<string>
   ): void {
+    const store = this.syncStore()
     if (hostId !== null) {
-      const store = this.deps.store()
       const hostIds = store?.getWorkspaceSessionHostIds?.()
       if (store && hostIds && !hostIds.includes(hostId)) {
-        this.unwatched.delete(hostId, store)
+        this.unwatchedOverlays.delete(hostId)
+        forgetSavedPartitionLayout(store, hostId)
       }
     }
     if (hostId === null || this.stale === 'all') {
@@ -99,7 +104,7 @@ export class WorkspaceLayoutProjection {
       return
     }
     const pending = this.stale.get(hostId)
-    const written = workspaces && this.withHolders(hostId, workspaces, refs)
+    const written = workspaces && savedPartitionRefHolders(store, hostId, workspaces, refs)
     // Window-owned builds always reload whole partitions.
     if (!written || !ORCA_LAYOUT_OWNER_IS_MAIN || pending === 'whole') {
       this.stale.set(hostId, 'whole')
@@ -108,45 +113,11 @@ export class WorkspaceLayoutProjection {
     }
   }
 
-  /** Add the workspaces holding each ref as of the last load, which any later change to them reported; null when that load kept no refs. */
-  private withHolders(
-    hostId: ExecutionHostId,
-    workspaces: ReadonlySet<string>,
-    refs: ReadonlySet<string> | undefined
-  ): ReadonlySet<string> | null {
-    if (!refs?.size) {
-      return workspaces
-    }
-    const byKey = this.partitions.get(hostId)?.load?.refs?.byKey
-    if (!byKey) {
-      return null
-    }
-    const written = new Set(workspaces)
-    for (const ref of refs) {
-      byKey.keysFor(ref).forEach((key) => written.add(key))
-    }
-    return written
-  }
-
-  /** Cache only for readers that invalidate on every write; null without a Store. */
+  /** Read one partition with runtime overlay applied; null without a Store or session. */
   loaded(hostId: ExecutionHostId, keep: boolean): LoadedWorkspaceLayoutRead | null {
-    if (keep) {
-      return this.cachedPartition(hostId).loaded
-    }
-    const store = this.deps.store()
-    const session = store?.getWorkspaceSession?.(hostId)
-    if (!session) {
-      return null
-    }
-    return this.unwatched.read({
-      hostId,
-      session,
-      owner: store,
-      views: store?.getHeldLayouts?.(hostId),
-      bindingVersion: store?.getPtyBindingGenerationVersion?.(),
-      context: () => runtimeLayoutLoadContext(store, hostId),
-      loadFresh: () => this.loadPartition(hostId, false).loaded
-    })
+    return keep
+      ? this.cachedPartition(hostId).loaded
+      : readUnwatchedOverlaidPartition(hostId, this.syncStore(), this.unwatchedOverlays)
   }
 
   project(): Map<string, ProjectedLayout> {
@@ -158,9 +129,17 @@ export class WorkspaceLayoutProjection {
     published: Map<string, ProjectedLayout>
     changedKeys: ReadonlySet<string> | null
   } {
-    const store = this.deps.store()
+    const store = this.syncStore()
     const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
-    this.unwatched.pruneHosts(store, hostIds)
+    if (store) {
+      pruneSavedPartitionHosts(store, hostIds)
+      const active = new Set(hostIds)
+      for (const hostId of this.unwatchedOverlays.keys()) {
+        if (!active.has(hostId)) {
+          this.unwatchedOverlays.delete(hostId)
+        }
+      }
+    }
     const partitions = new Map(hostIds.map((hostId) => [hostId, this.cachedPartition(hostId)]))
     this.partitions = partitions
     const pending = this.pendingRouteKeys
@@ -206,8 +185,18 @@ export class WorkspaceLayoutProjection {
   }
 
   projectFresh(): Map<string, ProjectedLayout> {
-    const hostIds = this.deps.store()?.getWorkspaceSessionHostIds?.() ?? []
-    return this.route(new Map(hostIds.map((hostId) => [hostId, this.loadPartition(hostId, false)])))
+    return projectFreshStorePartitions(this.deps.store(), this.published, (k, u) =>
+      this.homeOf(k, u)
+    )
+  }
+
+  private syncStore(): ProjectionStore | null {
+    const store = this.deps.store()
+    if (store !== this.lastStore) {
+      this.lastStore = store
+      this.clear()
+    }
+    return store
   }
 
   private recordPendingRouteKeys(hostId: ExecutionHostId, keys: readonly string[] | 'whole'): void {
@@ -222,62 +211,26 @@ export class WorkspaceLayoutProjection {
   }
 
   private cachedPartition(hostId: ExecutionHostId): ProjectedPartition {
+    const store = this.syncStore()
     if (this.stale === 'all') {
-      const hostIds = this.deps.store()?.getWorkspaceSessionHostIds?.() ?? []
+      const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
       this.stale = new Map(hostIds.map((id) => [id, 'whole' as const]))
       this.partitions.clear()
       this.pendingRouteKeys.clear()
       this.routesDirty = true
     }
-    const pending = this.stale.get(hostId)
-    const cached = this.partitions.get(hostId)
-    if (cached && pending === undefined) {
-      return cached
+    const { partition, routeKeys } = refreshProjectedPartition({
+      hostId,
+      store,
+      cached: this.partitions.get(hostId),
+      pending: this.stale.get(hostId)
+    })
+    if (routeKeys !== null) {
+      this.recordPendingRouteKeys(hostId, routeKeys)
     }
-    const reloaded =
-      cached && pending && pending !== 'whole' ? this.reload(hostId, cached, pending) : null
-    const next = reloaded ? reloaded.partition : this.loadPartition(hostId, true)
-    this.recordPendingRouteKeys(hostId, reloaded ? reloaded.keys : 'whole')
-    this.partitions.set(hostId, next)
+    this.partitions.set(hostId, partition)
     this.stale.delete(hostId)
-    return next
-  }
-
-  private reload(
-    hostId: ExecutionHostId,
-    cached: ProjectedPartition,
-    written: ReadonlySet<string>
-  ): { partition: ProjectedPartition; keys: readonly string[] } | null {
-    const store = this.deps.store()
-    const session = store?.getWorkspaceSession?.(hostId)
-    if (!cached.load || !session) {
-      return null
-    }
-    const context = runtimeLayoutLoadContext(store, hostId)
-    const reloaded = reloadWorkspaces(hostId, cached.load, session, written, context)
-    if (!reloaded) {
-      return null
-    }
-    const next = cached.reloaded(reloaded.load, reloaded.workspaces, reloaded.keys)
-    if (
-      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-      isMainLayoutCacheOracleEnabled()
-    ) {
-      verifyPartialPartitionReload({
-        hostId,
-        session,
-        context,
-        reloaded: reloaded.load.loaded,
-        published: next.cachedPublished(),
-        written
-      })
-    }
-    return { partition: next, keys: reloaded.keys }
-  }
-
-  /** `indexed` keeps what a later partial reload needs; one-off loads skip it. */
-  private loadPartition(hostId: ExecutionHostId, indexed: boolean): ProjectedPartition {
-    return loadProjectedPartition(this.deps.store(), hostId, indexed)
+    return partition
   }
 
   private route(
@@ -287,7 +240,6 @@ export class WorkspaceLayoutProjection {
     const unroutable = new Set<string>()
     for (const [hostId, partition] of partitions) {
       for (const [key, workspace] of partition.workspaces()) {
-        // Publish only the owning partition's copy.
         if (this.homeOf(key, unroutable) === hostId) {
           projected.set(key, workspace)
         }
@@ -295,7 +247,6 @@ export class WorkspaceLayoutProjection {
     }
     for (const key of unroutable) {
       const kept = this.published.get(key)
-      // Retain the last publication: a removed frame would drop the window's tabs.
       if (kept && !projected.has(key)) {
         projected.set(key, kept)
       }
@@ -303,12 +254,10 @@ export class WorkspaceLayoutProjection {
     return projected
   }
 
-  /** Record unroutable keys without stopping peers; guessing a repeated repo/path could publish another host's copy. */
   private homeOf(key: string, unroutable: Set<string>): ExecutionHostId | null {
     try {
       return this.deps.homeHostId(key)
     } catch (error) {
-      // Window-owned builds retain whole-projection failure.
       if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
         throw error
       }

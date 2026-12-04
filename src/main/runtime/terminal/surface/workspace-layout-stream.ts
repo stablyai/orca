@@ -248,7 +248,7 @@ export class WorkspaceLayoutStream {
           throw error
         }
         // A partial cache update requires reprojection of every partition on the next write.
-        this.projection.forgetPartitions()
+        this.projection.forgetPartitions(true)
         this.recheckAll = true
         this.logFailure('projection', error)
       }
