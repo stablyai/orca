@@ -54,6 +54,8 @@ export function useServerSettingValue<T>(args: {
     optimistic?: T
   } | null>(null)
   const [attempt, setAttempt] = useState(0)
+  // Not `attempt`: a re-read after a failed write is no retry, so later reads still share one request.
+  const [rereads, setRereads] = useState(0)
   const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId ? isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry)) : false
   )
@@ -129,7 +131,7 @@ export function useServerSettingValue<T>(args: {
       current = false
       read.release()
     }
-  }, [environmentId, settle, failRead, attempt, regainedContact])
+  }, [environmentId, settle, failRead, attempt, rereads, regainedContact])
 
   const selected = remote?.environmentId === environmentId ? remote : null
   return {
@@ -171,7 +173,7 @@ export function useServerSettingValue<T>(args: {
         // The effect does the read, so closing Settings or switching host starts none.
         if (written === generation.current) {
           owedReread.current = { environmentId, written }
-          setAttempt((count) => count + 1)
+          setRereads((count) => count + 1)
         }
       }
     }

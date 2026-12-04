@@ -175,6 +175,20 @@ describe('useServerSettingValue host reads', () => {
     expect(shown.result.current.setting).toEqual({ state: 'ready', value: false })
   })
 
+  it('shares one read with the other rows on a host switch after a failed write', async () => {
+    const other = renderSetting('host-a')
+    const failed = renderSetting('host-a')
+    await flush()
+    await act(() => failed.result.current.update({ agentSkillSharingEnabled: false }, false))
+    await flush()
+
+    other.rerender({ environmentId: 'host-b' })
+    failed.rerender({ environmentId: 'host-b' })
+    await flush()
+    expect(sent('host-b', 'settings.get')).toBe(1)
+    expect(failed.result.current.setting).toEqual({ state: 'ready', value: true })
+  })
+
   it('reads again when contact returns, not when it is lost', async () => {
     renderSetting('host-a')
     await flush()
