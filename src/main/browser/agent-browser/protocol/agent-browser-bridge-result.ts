@@ -3,7 +3,6 @@ import {
   parseAgentBrowserJsonOutput,
   type AgentBrowserEnvelope
 } from './agent-browser-batch-command'
-import { maskPasswordValueLengths } from './agent-browser-password-mask'
 import {
   scrubBrowserPasswordReply,
   scrubBrowserPasswordText
@@ -28,7 +27,7 @@ export function translateResult(
   if (parsed.success) {
     // Why here: every agent-browser reply Orca hands an agent passes this one point. A password
     // `orca browser login` filled is replaced wherever the page or agent made it visible.
-    return { ok: true, result: scrubBrowserPasswordReply(maskPasswordValueLengths(parsed.data)) }
+    return { ok: true, result: scrubBrowserPasswordReply(parsed.data) }
   }
   const message = scrubBrowserPasswordText(parsed.error ?? 'Unknown browser error')
   return {

@@ -8,6 +8,7 @@ import {
   withCursorChatMetaScan
 } from '../../ai-vault/scanners/cursor/session-scanner-cursor-chat-meta'
 import { recordSessionScanIssue } from '../../ai-vault/parsing/session-scan-issues'
+import { withSessionParseCacheTrace } from '../../ai-vault/parse-cache/session-parse-cache-trace'
 import {
   mergeDegradedRoots,
   scanIssueDegradedRoots,
@@ -90,11 +91,13 @@ export async function runSessionSearchPass(
     let left = 0
     const rows = new Map(store.files().map((row) => [row.path, row]))
     try {
-      const read = await runSessionSearchIndexPass(store, swept.candidates, {
-        signal,
-        rows,
-        overdue: args.readDeadline?.()
-      })
+      const read = await withSessionParseCacheTrace('index', () =>
+        runSessionSearchIndexPass(store, swept.candidates, {
+          signal,
+          rows,
+          overdue: args.readDeadline?.()
+        })
+      )
       outOfTime = read.outOfTime
       left = read.left
       // Rows retired as outranked copies are not deleted sources.
