@@ -270,8 +270,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "Abrir em {{device}}",
-      "openOn": "Abrir em outro computador",
+      "openOnNamed": "Em exibição em {{device}}",
+      "openOn": "Em exibição em outro computador",
       "offlineNamed": "{{device}} está offline",
       "offline": "O computador que exibe esta página está offline"
     },
@@ -338,28 +338,28 @@
       "openFailed": "Não foi possível abrir um app para este link {{scheme}}.",
       "localFiles": "Arquivos locais",
       "ask": {
-        "camera": "Usar sua câmera",
-        "microphone": "Usar seu microfone",
-        "location": "Saber sua localização",
+        "camera": "Usar a câmera",
+        "microphone": "Usar o microfone",
+        "location": "Obter a localização do computador",
         "notifications": "Mostrar notificações",
         "clipboard": "Ver textos e imagens copiados para a área de transferência",
-        "midi": "Usar seus dispositivos MIDI",
-        "windowManagement": "Gerenciar janelas em todas as suas telas",
-        "idleDetection": "Saber quando você está usando este dispositivo ativamente",
-        "localNetwork": "Acessar apps neste dispositivo e dispositivos na sua rede local"
+        "midi": "Usar os dispositivos MIDI conectados",
+        "windowManagement": "Gerenciar janelas em todas as telas conectadas",
+        "idleDetection": "Saber quando alguém estiver usando o computador ativamente",
+        "localNetwork": "Acessar aplicativos do computador e dispositivos da rede local dele"
       },
-      "fileTitle": "Este arquivo quer",
-      "permissionTitle": "{{site}} quer",
+      "fileTitle": "No computador host, estas permissões valem para todos os arquivos locais deste navegador",
+      "permissionTitle": "No computador que executa esta página, {{site}} quer:",
       "block": "Bloquear",
       "allow": "Permitir",
       "signInTitle": "Entrar",
       "signInDescription": "{{origin}} está solicitando um nome de usuário e uma senha.",
-      "signInInsecure": "Sua conexão com este site não é privada.",
+      "signInInsecure": "A conexão do computador que executa esta página com este site não é criptografada.",
       "signInRetry": "Esse nome de usuário ou senha não funcionou.",
       "signIn": "Entrar",
-      "openLinkTitle": "Abrir este link {{scheme}}?",
-      "openLinkDescription": "{{origin}} quer abrir outro aplicativo.",
-      "openLinkAnonymous": "Uma página no navegador quer abrir outro aplicativo.",
+      "openLinkTitle": "Abrir este link {{scheme}} neste dispositivo?",
+      "openLinkDescription": "{{origin}} quer abrir outro aplicativo neste dispositivo.",
+      "openLinkAnonymous": "Uma página do navegador quer abrir outro aplicativo neste dispositivo.",
       "openLink": "Abrir link",
       "username": "Nome de usuário",
       "password": "Senha"
@@ -462,7 +462,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "Imagem anexada",
-      "image": "imagem",
       "openImageHint": "Abre a imagem em tamanho original"
     },
     "nativeChatToolLine": {
@@ -580,9 +579,7 @@
       "pausedState": "Pausado",
       "queuedState": "Na fila",
       "resume": "Retomar",
-      "resumeSending": "Retomar o envio das mensagens na fila",
-      "foldedNextFrom": "{{summary}}, próxima de {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, próxima: {{message}}"
+      "resumeSending": "Retomar o envio das mensagens na fila"
     },
     "offlineQueue": {
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
@@ -1335,7 +1332,11 @@
       "once": "Permitir uma vez",
       "always": "Sempre permitir {{server}}",
       "deny": "Negar",
-      "thisServer": "este servidor"
+      "thisServer": "este servidor",
+      "onThisServer": "este servidor",
+      "serverAccess": "Permitir que agentes em {{server}} enviem mensagens para os bots daqui?",
+      "allow": "Permitir",
+      "notNow": "Agora não"
     },
     "mcp": {
       "status": {
@@ -2493,7 +2494,17 @@
       "openFailed": "Não foi possível abrir este PDF",
       "opening": "Abrindo PDF…",
       "updateRequired": "Atualize o Orca Mobile para abrir PDFs",
-      "needsNewerOrca": "Abrir PDFs requer uma versão mais recente."
+      "needsNewerOrca": "Abrir PDFs requer uma versão mais recente.",
+      "noViewer": "Nenhum app neste celular consegue abrir PDFs"
+    },
+    "documentPreview": {
+      "openFailed": "Não foi possível abrir este documento",
+      "updateRequired": "Atualize o Orca Mobile para abrir documentos do Office",
+      "opening": "Abrindo documento…",
+      "open": "Abrir documento",
+      "needsNewerOrca": "Abrir documentos do Office requer uma versão mais recente.",
+      "noViewer": "Nenhum app neste celular consegue abrir este documento",
+      "tooLarge": "Arquivos maiores que 256 MB não podem ser abertos no celular"
     },
     "unsavedEditsOffer": {
       "changedSince": "Alterado no desktop desde suas edições de {{time}}",
@@ -2691,6 +2702,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminais",
       "upToDate": "Atualizado",
+      "alreadyCurrent": "O Orca está atualizado",
       "updateComputerFirst": "Atualize {{computer}} primeiro"
     },
     "updateNotice": {
@@ -3305,7 +3317,9 @@
       "pasteFromClipboard": "Colar da área de transferência",
       "control": "Ctrl",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Só para a próxima tecla",
+      "latchLocked": "Permanece ativo"
     },
     "activeContent": {
       "creatingTab": "Criando…",
@@ -3728,6 +3742,8 @@
       "you": "Você",
       "sendAgainHint": "Enviar esta mensagem novamente",
       "steerHint": "Enviar sem interromper o modelo",
+      "interrupt": "Interromper e enviar",
+      "interruptHint": "Parar o turno atual do agente e enviar esta mensagem agora",
       "sendNow": "Enviar agora"
     },
     "queuedMessageComposer": {
@@ -3928,6 +3944,7 @@
       "openFailed": "Não foi possível abrir na sessão"
     },
     "useDiffReviewSendActions": {
+      "sending": "Enviando…",
       "copyFailed": "Não foi possível copiar as notas de revisão",
       "inputLocked": "A entrada do terminal está bloqueada",
       "loadSessionsFailed": "Não foi possível carregar as sessões dos agentes",
@@ -7558,7 +7575,8 @@
       "runningCount": "{{count}} em execução",
       "needsYouCount": "{{count}} aguardando você",
       "open": "Abrir",
-      "delete": "Excluir chat"
+      "delete": "Excluir chat",
+      "noMessages": "Ainda não há mensagens"
     },
     "panel": {
       "needYou_many": "{{count}} precisam de você",
@@ -7665,13 +7683,6 @@
       "composioKeyNeedsPermission": "Esta chave do Composio não tem uma permissão. Ela precisa de {{permission}}.",
       "composioKeyMissingPermission": "Esta chave do Composio não tem uma permissão de que o Orca precisa."
     },
-    "pairedServers": {
-      "heading": "Servidores pareados",
-      "remove": "Remover",
-      "removeServer": "Remover {{server}}",
-      "unnamed": "Servidor pareado",
-      "footer": "Os agentes desses servidores podem pedir sem a sua aprovação."
-    },
     "automations": {
       "couldNotFinish": "Não conseguiu terminar",
       "runNow": "Executar agora",
@@ -7693,7 +7704,8 @@
       "waitingCount": "Aguardando {{count}} eventos",
       "waitingFor": "Aguardando {{label}}",
       "waitingForUntil": "Aguardando {{label}} · até {{time}}",
-      "idle": "Inativo"
+      "idle": "Inativo",
+      "permissionNeeded": "Permissão necessária"
     },
     "apps": {
       "line": {
@@ -7821,7 +7833,6 @@
       "updatedAt": "Atualizado em {{date}}",
       "upToDate": "Em dia",
       "changedSince": "Bot alterado desde então",
-      "copy": "Copiar",
       "copyLink": "Copiar link",
       "secretFoundTitle": "Segredo encontrado",
       "secretWhere": "{{flag}} em {{where}}, linha {{line}}",
@@ -7926,11 +7937,21 @@
       "linkNoLongerAvailable": "Este link de compartilhamento não está mais disponível.",
       "signInOtherSite": "O computador enviou um link de login de outro site, então ele não foi aberto.",
       "original": {
-        "sharedBy": "Compartilhado por {{who}}",
         "viewOriginal": "Ver original",
-        "originalGone": "Não está mais disponível"
+        "originalGone": "Não está mais disponível",
+        "copiedFrom": "Copiado de {{who}}",
+        "sharedBy": "Compartilhado por {{who}}"
       },
-      "sameLinkShort": "Cópias já feitas permanecem como estão."
+      "sameLinkShort": "Cópias já feitas permanecem como estão.",
+      "invite": {
+        "invitedYou": "{{owner}} convidou você",
+        "view": "Ver convite",
+        "sharedWithYou": "{{owner}} compartilhou com você",
+        "ownWorkspace": "Você tem suas próprias conversas, terminais e abas do navegador no computador de {{owner}}, usando as contas de {{owner}}.",
+        "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
+        "pausesThere": "Ele pausa enquanto esse computador está desligado.",
+        "uses": "Usa"
+      }
     },
     "settingsPage": {
       "off": "Desativado",
@@ -8568,7 +8589,7 @@
     "workspacesAllBut": "Todos, exceto {{names}}",
     "workspacesNone": "Nenhum",
     "appliesToNew": "Vale para novas sessões",
-    "restartSessions": "Reiniciar sessões ({{count}})",
+    "restartAction": "Reiniciar",
     "restarted": "Sessões reiniciadas: {{count}}",
     "agentFileTitle": "Ativar {{server}} para {{agent}}?",
     "agentFileMessage": "O Orca vai manter seus servidores MCP no arquivo de configurações do {{agent}} ({{file}}). Suas próprias entradas continuam como estão.",
@@ -8606,6 +8627,8 @@
     "cloningName": "Clonando {{name}}",
     "cloneRepository": "Clonar repositório",
     "clone": "Clonar",
+    "cancelClone": "Cancelar clonagem",
+    "cancelCloneUnconfirmed": "Não foi possível confirmar o cancelamento. A clonagem pode ainda estar em andamento.",
     "cloningElapsed": "Clonando… {{elapsed}}",
     "repositoryUrl": "URL do repositório",
     "name": "Nome",

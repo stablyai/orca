@@ -26,6 +26,7 @@ import {
 import { installPtyWriteIpcHandlers } from './ipc/write'
 import { installPtySpawnIpcHandler } from './ipc/spawn'
 import { installPtyLeafMoveIpcHandler } from './ipc/leaf-move'
+import { invalidateHiddenRendererPtyTail } from './delivery/hidden-transition'
 import { installPtyRuntimeController } from './runtime/controller'
 import { installPtySnapshotIpcHandlers } from './ipc/snapshot'
 import {
@@ -103,6 +104,7 @@ export function registerPtyHandlers(
 
   // macOS window reactivation can re-register; remove old handlers first.
   ipcMain.removeHandler('pty:spawn')
+  ipcMain.removeHandler('pty:attachPane')
   ipcMain.removeHandler('pty:moveLeafToNewTab')
   ipcMain.removeHandler('pty:kill')
   ipcMain.removeHandler('pty:killFenced')
@@ -133,6 +135,7 @@ export function registerPtyHandlers(
   ipcMain.removeHandler('pty:resetRendererDeliveryDebug')
   ipcMain.removeHandler('pty:reportRendererDeliveryState')
   ipcMain.removeHandler('pty:writeAccepted')
+  ipcMain.removeHandler('pty:evaluateDraftHook')
   ipcMain.removeAllListeners('pty:write')
   ipcMain.removeAllListeners('pty:ackColdRestore')
   ipcMain.removeAllListeners('pty:hiddenOutputRestoreApplied')
@@ -153,7 +156,8 @@ export function registerPtyHandlers(
     runtime,
     getSettings,
     getSelectedCodexHomePath,
-    trustedTerminalHandleEnv: session.trustedTerminalHandleEnv
+    trustedTerminalHandleEnv: session.trustedTerminalHandleEnv,
+    invalidateHiddenRendererPtyTail: (id) => invalidateHiddenRendererPtyTail(session, id)
   })
   bindProviderListeners(session)
   setRebindProviderListeners(() => bindProviderListeners(session))
@@ -259,6 +263,7 @@ export function registerPtyHandlers(
     mainWindow,
     transitionSpawnHiddenRendererPtyDeliveryState:
       session.transitionSpawnHiddenRendererPtyDeliveryState,
+    invalidateHiddenRendererPtyTail: (id) => invalidateHiddenRendererPtyTail(session, id),
     syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery
   })
 
@@ -297,7 +302,10 @@ export function registerPtyHandlers(
   })
   installPtyWriteIpcHandlers({ mainWindow, runtime })
   installPtyResizeVisibilityIpc(session)
-  installPtyInspectIpcHandlers({ getLocalPtyProviderStartupPromise })
+  installPtyInspectIpcHandlers({
+    getLocalPtyProviderStartupPromise,
+    ptyRecordOf: (ptyId) => runtime?.ptyRecordOf(ptyId)
+  })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeDiffPanelNoticeIpcHandler({ getLocalPtyProviderStartupPromise })

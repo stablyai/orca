@@ -140,6 +140,8 @@ export function journalSqlReads(
       (await read({ kind: 'message-options', clientMessageId })).options,
     continuationContext: async (boundary, signal) =>
       (await read({ kind: 'continuation-context', boundary }, { signal })).context,
+    continuationExcerpts: async (epoch, parts, signal) =>
+      (await read({ kind: 'continuation-excerpts', epoch, parts }, { signal })).excerpts,
     continuationSpill: async (spill) => (await read({ kind: 'continuation-spill', spill })).bytes,
     restartCut: async () => (await read({ kind: 'restart-cut' })).cut,
     latestPrompt: async () => (await read({ kind: 'latest-prompt' })).prompt,

@@ -177,6 +177,12 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           'session.failure.sessionBackendChanged',
           'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
         ),
+      sessionRestoredWithHistory: (values) =>
+        t(
+          'session.failure.sessionRestoredWithHistory',
+          "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
+          values
+        ),
       sessionNotRestored: (values) =>
         t(
           'session.failure.sessionNotRestored',

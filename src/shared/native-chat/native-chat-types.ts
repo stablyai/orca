@@ -1,4 +1,5 @@
 import type { BotTidyUpNote } from '../bots/bot-tidy-up'
+import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
 import type {
   NativeChatBotCardFields,
@@ -38,7 +39,7 @@ import type { WaitEnding } from '../automation-once'
 import type { BotAutomationFacts } from '../bots/bot-automation-rows'
 import type { AgentMessageSource } from '../agent-session/journal/agent-session-message-source'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
-import type { OtherPersonTypist } from '../agent-session/journal/agent-journal-typed-by'
+import type { PersonTypist } from '../agent-session/journal/agent-journal-typed-by'
 import type { BotItemNoteItem, BotItemNoteView } from '../bots/bot-item-note'
 import type { BotContextNote } from '../bots/bot-context-note'
 import type { AutomationResultNote } from '../bots/bot-automation-result-note'
@@ -92,6 +93,10 @@ export type NativeChatTextBlock = {
   botContext?: BotContextNote
   /** A tidy-up changed the bot's memory: the line offers its summary. */
   tidyUp?: BotTidyUpNote
+  /** Failed looks turned Look around off: the line says how many. */
+  lookAroundOff?: LookAroundOffNote
+  /** Failed tidy-ups turned Tidy-up off: the line says how many and the last error. */
+  tidyUpOff?: TidyUpOffNote
 } & NativeChatBotCardFields
 
 /** Tool arguments remain unknown because provider shapes differ; renderers preview the serialized payload. */
@@ -287,8 +292,9 @@ export type NativeChatMessage = AgentJournalProducerLinkage & {
   from?: AgentMessageSource
   /** On a user-role message Orca delivered from a connector: who asked and where, for its tag. */
   asker?: ConnectorMessageAsker
-  /** On a person's message typed by someone other than the host's owner, on their paired computer. */
-  typedByOther?: OtherPersonTypist
+  /** On a person's message typed on a paired computer under a named account; drawn only when that is
+   *  not the viewer (`typistOtherThanViewer`). */
+  typist?: PersonTypist
   /** Owning bot preserved when an item-mail card was edited before sending. */
   itemOwner?: BotItemOwner
   /** What the chat draws in place of its text, which stays the readable form copy and titles use:

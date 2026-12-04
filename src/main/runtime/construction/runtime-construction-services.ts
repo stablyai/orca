@@ -1,3 +1,4 @@
+import type { TabListRef } from '../../bots/team-share/teammate-rules'
 import { RuntimeAgentStatusReadContract } from './runtime-agent-status-read-contract'
 import type { TerminalIdentityReadContext as IdentityRead } from '../terminal/query/terminal-identity-read-context'
 import type * as Calls from './runtime-host-service-calls'
@@ -99,8 +100,8 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
 
   protected abstract handleGraphReloadTimeout(windowId: number): void
   protected abstract flushScheduledMobileSessionTabsChanged(worktreeId: string): void
-  abstract touchMobileSessionTabsForWorktree(
-    worktreeId: string,
+  abstract touchSessionTabList(
+    list: TabListRef,
     options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; terminalOnly?: boolean }
   ): void
   protected abstract readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
@@ -249,11 +250,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract getPrimaryLeafForPty(ptyId: string): RuntimeLeafRecord | null
   protected abstract readonly agentPromptLifecycleByPtyId: Map<
     string,
-    {
-      status: AgentStatus | null
-      workingSequence: number
-      updatedAt: number
-    }
+    { status: AgentStatus | null; workingSequence: number; updatedAt: number }
   >
   abstract isTerminalRunningAgent(
     handle: string,
@@ -262,16 +259,16 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract getTerminalProcessIncarnation(handle: string, context?: IdentityRead): string | null
   protected abstract controllerKnowsPtyIsLive(ptyId: string): boolean
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
-  protected abstract checkDeliverySettledAndArmRecheck(ptyId: string): boolean
+  protected abstract checkDeliverySettledAndArmRecheck(
+    ptyId: string,
+    reservedByMailbox?: ReadonlyMap<string, ReadonlySet<string> | undefined>
+  ): boolean
   protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
   abstract getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
   protected abstract resolveOrchestrationPointerSubmitTarget(
     ptyId: string
   ): OrchestrationMailboxPointerSubmitTarget | null
-  abstract deliverPendingMessagesForHandle(
-    handle: string,
-    reservedTypes?: ReadonlySet<string>
-  ): void
+  abstract deliverPendingMessagesForHandle(handle: string, reserved?: ReadonlySet<string>): void
   protected abstract orchestrationPointerPty(): OrchestrationPointerPty
   protected abstract resolveStructuredMailboxTarget(
     mailboxHandle: string
@@ -290,7 +287,8 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract resolveGitWorktreeSelector(
     selector: string,
     requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads
+    reads?: ScopedWorktreeReads,
+    skipScoped?: boolean
   ): Promise<ResolvedWorktree>
   protected abstract resolveWorkspaceSelector(...args: Calls.SelectorArgs): Calls.SelectorResult
   protected abstract resolveWorkspaceCandidate(...args: Calls.SelectorArgs): Calls.CandidateResult

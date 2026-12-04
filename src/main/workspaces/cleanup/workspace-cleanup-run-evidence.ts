@@ -42,6 +42,7 @@ import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
 } from './workspace-cleanup-bot-automation-index'
+import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import {
   cleanupInputWithoutGit,
   dirtyEditorWorktreeIds,
@@ -59,6 +60,7 @@ const LIVE_AGENT_STATES = new Set(['working', 'blocked', 'waiting'])
 export type WorkspaceCleanupWorkspace = {
   ref: WorkspaceCleanupWorkspaceRef
   repo: Repo
+  repoOwnerCount?: number
   policy: ResolvedWorkspaceCleanupPolicy
   input: WorkspaceCleanupEvaluationInput
   paneAgentStates: WorkspaceCleanupPaneAgentStates
@@ -78,7 +80,8 @@ async function scanTargets(
   runtime: OrcaRuntimeService,
   worktreeIds: string[],
   signal: AbortSignal | undefined,
-  readAutomationIndex: () => BotAutomationIndex
+  readAutomationIndex: () => BotAutomationIndex,
+  gitEvidenceReuse: WorkspaceCleanupGitEvidencePass | undefined
 ): Promise<Map<string, WorkspaceCleanupCandidate>> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
@@ -91,7 +94,8 @@ async function scanTargets(
       {
         signal,
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
-        findAutomationRun: (runId) => readAutomationIndex().getRun(runId)
+        findAutomationRun: (runId) => readAutomationIndex().getRun(runId),
+        gitEvidenceReuse
       }
     )
     for (const candidate of result.candidates) {
@@ -121,6 +125,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   readPairedFolderChildren?: () => Promise<PairedFolderChildren>
   /** Pass-scoped automation index reader reused across initial scan, backfill refresh, and rechecks. */
   readAutomationIndex?: () => BotAutomationIndex
+  /** Background runner pass only; removal rechecks never pass it, so they always read fresh. */
+  gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
   signal?: AbortSignal
 }): Promise<WorkspaceCleanupWorkspace[]> {
   const { store, runtime, globalRules, now, worktreeId, folderKey, signal } = args
@@ -165,7 +171,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       return { membership, summaries }
     }
     let { membership, summaries } = await loadSummaries()
-    let preGit = collectBotCleanupPreGitContext({
+    let preGit = await collectBotCleanupPreGitContext({
       store,
       runtime,
       summaries,
@@ -184,7 +190,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: backfillIds, signal })
         ;({ membership, summaries } = await loadSummaries())
         // Refresh orchestration snapshot and read current automation index so work started during PR backfill is never missed.
-        preGit = collectBotCleanupPreGitContext({
+        preGit = await collectBotCleanupPreGitContext({
           store,
           runtime,
           summaries,
@@ -204,7 +210,14 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         )
       )
       .map((summary) => summary.worktreeId)
-    const candidates = await scanTargets(store, runtime, gitTargets, signal, readAutomationIndex)
+    const candidates = await scanTargets(
+      store,
+      runtime,
+      gitTargets,
+      signal,
+      readAutomationIndex,
+      args.gitEvidenceReuse
+    )
     const botCtx = await collectBotCleanupPostGitContext({
       store,
       runtime,
@@ -217,6 +230,10 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
     const scanned = new Set(gitTargets)
     const reviewAt = args.reviewNow ? args.reviewNow() : now
+    const repoOwnerCounts = new Map<string, number>()
+    for (const repo of store.getRepos()) {
+      repoOwnerCounts.set(repo.id, (repoOwnerCounts.get(repo.id) ?? 0) + 1)
+    }
     return summaries.map((summary) => {
       const repo = repos.get(summary.repoId)!
       const candidate = candidates.get(summary.worktreeId)
@@ -257,6 +274,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           path: summary.path
         },
         repo,
+        repoOwnerCount: repoOwnerCounts.get(repo.id),
         policy: policies.get(summary.repoId)!,
         input,
         paneAgentStates,

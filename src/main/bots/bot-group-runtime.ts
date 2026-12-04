@@ -131,7 +131,7 @@ export function isBotGroupHomeFolderWorkspace(
   if (!orchestration) {
     return false
   }
-  return new BotGroupStore(orchestration.db)
+  return new BotGroupStore(orchestration)
     .list()
     .some((group) => group.folderWorkspaceId === folderWorkspaceId)
 }
@@ -155,6 +155,9 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
       if (isCurrent()) {
         const groups = runtimeBotGroups(runtime)
         settleStoredRoomMail(groups)
+        void import('./bot-group-latest')
+          .then(({ resumeBotGroupReplies }) => resumeBotGroupReplies(groups, isCurrent))
+          .catch(warn)
         void migrateBotGroupHomes(groups)
           .catch(warn)
           .then(() => groups.resumePending())
@@ -185,7 +188,7 @@ export class BotGroupRuntime {
   >()
 
   constructor(readonly runtime: OrcaRuntimeService) {
-    this.store = new BotGroupStore(runtime.getOrchestrationDb().db)
+    this.store = new BotGroupStore(runtime.getOrchestrationDb())
   }
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
@@ -244,11 +247,11 @@ export class BotGroupRuntime {
   }
   reserveMailTurn = (input: Parameters<StructuredMailboxPointerHost['send']>[0]) =>
     reserveGroupMailTurn(this, input)
-  narrowMailBatch = <T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle'>>(
+  narrowMailBatch = <T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>>(
     sessionId: string,
     messages: T[]
   ) => narrowGroupMailBatch(this, sessionId, messages)
-  captureWorkerOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
+  captureLiveOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
   answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
   noteMailed = (operationId: string | undefined, botId: string) =>
     noteGroupTurnMailed(this, operationId, botId)

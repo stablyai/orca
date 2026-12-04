@@ -1,13 +1,14 @@
 import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
+import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { runHook, getEffectiveHooks } from '../../../workspace-hooks/hooks'
-import { removeWorktreeLinkedPaths } from '../../../ipc/worktrees/linked-paths/worktree-symlinks'
 import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { prepareRegisteredLocalWorktreeRemoval } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
@@ -80,6 +81,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
+  await args.target.checkoutGuard?.verify()
   const hooks = getEffectiveHooks(repo)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
@@ -87,7 +89,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   if (
     hooks?.scripts.archive &&
     args.runHooks &&
-    !(await nativeWindowsMarkerMissing(canonicalPath, localOptions))
+    !(await nativeWindowsMarkerMissing(canonicalPath, localOptions)) &&
+    !(await isCheckoutMarkerAbsentForArchiveHook(canonicalPath, localOptions))
   ) {
     const result = await runHook(
       'archive',
@@ -102,7 +105,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       result,
       allowFailure: args.allowFailedArchiveHook
     })
-  } else if (hooks?.scripts.archive) {
+  } else if (hooks?.scripts.archive && !args.runHooks) {
     warning = `orca.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
     console.warn(`[hooks] ${warning}`)
   }
@@ -114,6 +117,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     force: args.force,
     localOptions,
     hasLocalOptions: args.hasLocalOptions,
+    checkoutGuard: args.target.checkoutGuard,
     linkedPaths
   })
   const acceptedFields = {
@@ -141,12 +145,16 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     try {
       await cleanupRemovedWorktreePushTarget(args)
     } finally {
+      clearFailedWorktreeRemovalRecord(args.target.id)
       await args.finishRemoval(result, true, registeredWorktree.head)
     }
     args.publish()
     return { ...result, ...acceptedFields }
   }
-  const { refreshed, guard, markerMissing } = prepared
+  const { refreshed, guard, removeLinkedPaths } = prepared
+  if (args.isArchive && guard.markerOptions.forbidAnyMarker) {
+    throw new Error('Only a linked Git worktree that is still on disk can be archived.')
+  }
 
   const background = removesInBackground(canonicalPath, localOptions)
   const prepare = async (): Promise<RemoveWorktreeResult> => {
@@ -154,13 +162,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     let accepted = false
     try {
       await args.stopPtys()
-      if (args.beforeCheckoutDelete || (!markerMissing && linkedPaths.length > 0)) {
+      if (args.beforeCheckoutDelete) {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
-      if (!markerMissing && linkedPaths.length > 0) {
-        await removeWorktreeLinkedPaths(canonicalPath, linkedPaths)
-      }
+      await removeLinkedPaths()
       accepted = true
     } finally {
       if (!accepted) {

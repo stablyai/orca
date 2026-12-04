@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
+import { mockWorkerWorkspaceStore } from '../../../../../workspaces/lifecycle/worker-workspace-store.test-fixture'
 import { runtimeBotGroups } from '../../../../../../bots/bot-group-runtime'
 import { narrowGroupMailBatch } from '../../../../../../bots/bot-group-peer-requests'
 import {
@@ -50,6 +51,7 @@ it('delivers a reused chat question only to the group member that assigned it', 
   rig = current
   setStructuredAgentSessionHost(current.host)
   const { db, runtime, ctx } = h.setup(false)
+  mockWorkerWorkspaceStore(runtime)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([])
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   vi.spyOn(runtime, 'showManagedTerminalWorkspace').mockResolvedValue(
@@ -137,7 +139,7 @@ it('delivers a reused chat question only to the group member that assigned it', 
   const task = db.createTask({ spec: 'Implement pretty output', runId: run.id })
   const questions = () =>
     db.getAllMessagesForHandle(`run:${run.id}`).filter((mail) => mail.type === 'question')
-  expect(await groups.captureWorkerOperation(COORD)).toBe(operationId)
+  expect(await groups.captureLiveOperation(COORD)).toBe(operationId)
   current.dispatch.mockResolvedValue({
     state: 'accepted',
     providerIdentity: {
