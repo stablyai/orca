@@ -89,7 +89,10 @@ function isTool({ pathname, body, headers }: HookHttpRequest): boolean {
   return TOOL_HOOK_BEFORE_EVENTS.has(name) || TOOL_HOOK_AFTER_EVENTS.has(name)
 }
 
-export function serveHookIngress(port: MessagePort, start: HookIngressStart) {
+export function serveHookIngress(
+  port: MessagePort,
+  start: HookIngressStart
+): ReturnType<typeof createHookHttpServer> {
   let generation = start.generation
   let id = 0
   let toolCount = 0
