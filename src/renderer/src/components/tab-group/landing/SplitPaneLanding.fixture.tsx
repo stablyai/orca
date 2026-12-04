@@ -136,6 +136,17 @@ export const shortWindow = defineFixture({
   render: () => <Pane height={220} />
 })
 
+export const shortWindowBottom = defineFixture({
+  width: 560,
+  render: () => <Pane height={220} />,
+  interact: (frame) => {
+    const scroller = frame.querySelector<HTMLElement>('.overflow-auto')
+    if (scroller) {
+      scroller.scrollTop = scroller.scrollHeight
+    }
+  }
+})
+
 function TerminalReferenceComparison(): React.JSX.Element {
   const theme = useAppStore((state) => state.settings?.theme)
   const surface = theme === 'light' ? 'light' : 'dark'

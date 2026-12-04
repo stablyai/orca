@@ -200,7 +200,7 @@ export function SplitPaneLanding({
 
   return (
     <div
-      className="absolute inset-0 bg-background"
+      className="absolute inset-0 flex flex-col bg-background"
       onKeyDown={(event) => {
         // cmdk changes selection after the Command key handler, before this event bubbles here.
         if (
@@ -212,8 +212,14 @@ export function SplitPaneLanding({
         }
       }}
     >
-      <div className="h-full w-full overflow-auto scrollbar-sleek">
-        <div className="flex min-h-full w-full flex-col items-center justify-center px-4 py-10">
+      <div className="order-2 min-h-0 flex-1 overflow-auto scrollbar-sleek">
+        <div
+          className={
+            onClosePane
+              ? 'flex min-h-full w-full flex-col items-center justify-center px-4 pt-4 pb-10'
+              : 'flex min-h-full w-full flex-col items-center justify-center px-4 py-10'
+          }
+        >
           <div ref={measureCard} className="split-pane-landing @container w-full max-w-[380px]">
             <Command
               density="card"
@@ -297,17 +303,16 @@ export function SplitPaneLanding({
         </div>
       </div>
       {onClosePane ? (
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-6 items-center justify-end">
+        <div className="order-1 flex h-6 shrink-0 items-center justify-end">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
-                variant="ghost-muted"
+                variant="ghost-muted-inset"
                 size="icon-xs"
-                className="pointer-events-auto"
                 aria-label={closePaneLabel}
                 onClick={onClosePane}
-                // Why: keep Enter/Space and launcher nav keys off the list while letting Tab and Escape pass through.
+                // Why: guard IME composition and key repeats so Enter/Space closes once.
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     if (isImeCompositionKeyDown(event)) {
@@ -319,14 +324,6 @@ export function SplitPaneLanding({
                     if (!event.repeat) {
                       onClosePane()
                     }
-                    return
-                  }
-                  if (
-                    movesLandingHighlight(event) ||
-                    event.key === 'ArrowRight' ||
-                    event.key === 'ArrowLeft'
-                  ) {
-                    event.stopPropagation()
                   }
                 }}
               >
