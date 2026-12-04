@@ -1,4 +1,5 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
+import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -104,6 +105,10 @@ export function filterSupportedSwitchOptions(
       continue
     }
     if (key === 'interactionMode' && !isAgentSessionInteractionMode(value)) {
+      continue
+    }
+    // One bad value drops only itself, never the valid choices the queue would reject with it.
+    if (readAgentSessionExecutionOptions({ [key]: value }) === null) {
       continue
     }
     clean[key] = value

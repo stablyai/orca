@@ -5,6 +5,7 @@ import { structuredAgentSessionChildAcceptsInput } from './structured-agent-sess
 import { codexTurnOptionsDiffer } from '../options/structured-agent-session-message-options'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { queuedCardOptionsSupersededByProviderSwitch } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
@@ -65,13 +66,15 @@ export function canSteerStructuredQueuedMessage(
   },
   card: QueuedMessageRow
 ): boolean {
-  const effectiveOptions = queuedCardOptionsSupersededByProviderSwitch(
-    card.queuedAt,
-    input.record?.providerSwitchedAt,
+  // A pick's options belong to its agent: unreleased, the pick is ignored and so are they.
+  const keepsOptions =
     card.targetSelection !== undefined
-  )
-    ? undefined
-    : (card.options ?? undefined)
+      ? isAgentSessionProviderSwitchReleased()
+      : !queuedCardOptionsSupersededByProviderSwitch(
+          card.queuedAt,
+          input.record?.providerSwitchedAt
+        )
+  const effectiveOptions = keepsOptions ? (card.options ?? undefined) : undefined
   return Boolean(
     input.record &&
     !input.record.pendingProviderSwitch &&

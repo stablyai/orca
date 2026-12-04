@@ -31,16 +31,22 @@ async function switchingRig(
   return rig
 }
 
-it('sends a target naming the chat agent straight to it instead of queueing it', async () => {
+it('never lets a queued pick widen what the chat may do', async () => {
   const current = await switchingRig()
-  const first = await current.workingSend()
-  await current.settleAccepted(first, 'first')
-
-  const sent = await current.send('Stay on Claude', undefined, {
-    targetSelection: { agent: 'claude' }
-  }).result
-  expect(sent).toMatchObject({ ok: true, value: { submission: expect.anything() } })
-  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: current.store.getConversation(SESSION)!.currentFence,
+    permissionMode: 'ask',
+    now: 1_700_000_000_000
+  })
+  const running = await current.workingSend()
+  const picked = current.send('Codex with full access', 'queue-if-active', {
+    targetSelection: { agent: 'codex', permissionMode: 'full-access' }
+  })
+  expect(await picked.result).toMatchObject({ ok: true })
+  await current.settleAccepted(running, 'running')
+  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+  expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
 })
 
 it("runs each picked card with its own pick's model, never the outgoing agent's", async () => {
@@ -51,9 +57,10 @@ it("runs each picked card with its own pick's model, never the outgoing agent's"
     ['First on Codex', 'gpt-6.2-sol'],
     ['Second on Codex', 'gpt-6.1-sol']
   ] as const) {
+    // An over-long effort drops only itself, never the valid model beside it.
     const queued = current.send(text, 'queue-if-active', {
       carried: outgoing,
-      targetSelection: { agent: 'codex', options: { model } }
+      targetSelection: { agent: 'codex', options: { model, effort: 'x'.repeat(65) } }
     })
     expect(await queued.result).toMatchObject({ ok: true })
   }

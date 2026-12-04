@@ -29,11 +29,7 @@ export async function stageQueuedStructuredAgentSessionTarget(
   if (!context.deps.resolveSwitchAccountHome) {
     throw new Error(`Could not resolve an account for ${target.agent}.`)
   }
-  const requestedPermissionMode = resolveCompatiblePermissionMode(
-    target.agent,
-    target.permissionMode,
-    record.permissionMode
-  )
+  const requestedPermissionMode = queuedPickPermissionMode(target, record.permissionMode)
   let accountHome: AgentSessionAccountHome
   try {
     accountHome = await context.deps.resolveSwitchAccountHome(
@@ -49,11 +45,7 @@ export async function stageQueuedStructuredAgentSessionTarget(
     return false
   }
   const options = filterSupportedSwitchOptions(context.deps.agents, target.agent, target.options)
-  const permissionMode = resolveCompatiblePermissionMode(
-    target.agent,
-    target.permissionMode,
-    latest.permissionMode
-  )
+  const permissionMode = queuedPickPermissionMode(target, latest.permissionMode)
   const now = context.now()
   await context.deps.store.updateRecord(sessionId, {
     kind: 'stage-provider-switch',
@@ -70,4 +62,18 @@ export async function stageQueuedStructuredAgentSessionTarget(
   })
   context.publishWorkChanged(sessionId)
   return true
+}
+
+const PERMISSION_BREADTH = ['ask', 'accept-edits', 'auto', 'full-access']
+
+/** A queued pick never widens what the chat may do: the cards behind it run under the same mode. */
+function queuedPickPermissionMode(
+  target: StructuredAgentSessionTargetSelection,
+  currentMode: string | undefined
+): string | undefined {
+  const picked = resolveCompatiblePermissionMode(target.agent, target.permissionMode, currentMode)
+  const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
+  return breadth(picked) > Math.max(breadth(currentMode), 0)
+    ? resolveCompatiblePermissionMode(target.agent, undefined, currentMode)
+    : picked
 }

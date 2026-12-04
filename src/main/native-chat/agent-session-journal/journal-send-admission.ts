@@ -10,8 +10,6 @@ export type JournalSendAdmission = {
   fromPerson: boolean
   fromAgent: boolean
   deliveryMode: 'queue' | 'steer'
-  /** Its target names another agent than the chat runs, so it waits as a card that switches on dispatch. */
-  switchesAgent?: true
   queueOnly?: true
   continuationOfTurnItemId?: string
   expectedContinuationLaunch?: JournalContinuationLaunch
