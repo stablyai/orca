@@ -43,7 +43,8 @@ type TabPtyIdsEntry = {
 }
 
 type TerminalTabIdsByPtyIdIndex = {
-  source: AppState['terminalLayoutsByTabId']
+  // Why: weak so a stale index never pins closed tabs' snapshots (and their scrollback).
+  source: WeakRef<AppState['terminalLayoutsByTabId']>
   tabs: Map<string, TabPtyIdsEntry>
   byPtyId: ReadonlyMap<string, readonly string[]>
 }
@@ -66,7 +67,11 @@ function samePtyIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((ptyId) => b.includes(ptyId))
 }
 
-/** True when every saved tab still maps to the same PTY set; refreshes per-tab refs in place. */
+/**
+ * True when every saved tab still maps to the same PTY set. Refreshes per-tab refs in place
+ * even when it returns false, so callers must rebuild the whole index on false.
+ * Reuse keeps the tab order of the record the index was built from.
+ */
 function reuseTerminalTabIdsByPtyIdIndex(
   index: TerminalTabIdsByPtyIdIndex,
   terminalLayoutsByTabId: AppState['terminalLayoutsByTabId']
@@ -98,14 +103,14 @@ export function indexTerminalTabIdsByPtyId(
   terminalLayoutsByTabId: AppState['terminalLayoutsByTabId']
 ): ReadonlyMap<string, readonly string[]> {
   const index = terminalTabIdsByPtyIdIndex
-  if (index?.source === terminalLayoutsByTabId) {
+  if (index?.source.deref() === terminalLayoutsByTabId) {
     return index.byPtyId
   }
   // Why: focus/active-leaf and divider-ratio updates replace the layouts record (and each
   // tab's snapshot) without touching PTY membership; reuse the index instead of rebuilding
   // the reverse map across every saved layout on each graph sync.
   if (index && reuseTerminalTabIdsByPtyIdIndex(index, terminalLayoutsByTabId)) {
-    index.source = terminalLayoutsByTabId
+    index.source = new WeakRef(terminalLayoutsByTabId)
     return index.byPtyId
   }
   const tabs = new Map<string, TabPtyIdsEntry>()
@@ -126,11 +131,7 @@ export function indexTerminalTabIdsByPtyId(
       }
     }
   }
-  terminalTabIdsByPtyIdIndex = {
-    source: terminalLayoutsByTabId,
-    tabs,
-    byPtyId
-  }
+  terminalTabIdsByPtyIdIndex = { source: new WeakRef(terminalLayoutsByTabId), tabs, byPtyId }
   return byPtyId
 }
 

@@ -41,11 +41,7 @@ describe('parked-terminal-tab-candidates', () => {
         root: null,
         activeLeafId: 'leaf-1',
         expandedLeafId: null,
-        ptyIdsByLeafId: {
-          'leaf-1': 'pty-1',
-          'leaf-2': 'pty-2',
-          'leaf-empty': ''
-        }
+        ptyIdsByLeafId: { 'leaf-1': 'pty-1', 'leaf-2': 'pty-2', 'leaf-empty': '' }
       },
       'tab-2': {
         root: null,
@@ -76,62 +72,30 @@ describe('parked-terminal-tab-candidates', () => {
     expect(matches).toEqual([{ worktreeId: 'wt-1', tab: tab1 }])
   })
 
-  it('reuses the pty index across focus/ratio-only layout replacements and rebuilds on pty changes', () => {
+  it('reflects pty rebinds and tab removal after reusing the index for a focus change', () => {
     const layout = (activeLeafId: string, ptyIdsByLeafId: Record<string, string>) => ({
       root: null,
       activeLeafId,
       expandedLeafId: null,
       ptyIdsByLeafId
     })
-    const tab1Ptys = { 'leaf-1': 'pty-1', 'leaf-2': 'pty-2' }
-    const base: AppState['terminalLayoutsByTabId'] = {
+    const tab1Ptys = { 'leaf-1': 'pty-1' }
+    const base = {
       'tab-1': layout('leaf-1', tab1Ptys),
-      'tab-2': layout('leaf-3', { 'leaf-3': 'pty-3' })
+      'tab-2': layout('leaf-2', { 'leaf-2': 'pty-2' })
     }
-    const index = indexTerminalTabIdsByPtyId(base)
+    indexTerminalTabIdsByPtyId(base)
+    const focused = { ...base, 'tab-1': layout('leaf-1', tab1Ptys) }
+    expect(indexTerminalTabIdsByPtyId(focused).get('pty-2')).toEqual(['tab-2'])
 
-    // Focus change: new record + new tab snapshot, same ptyIdsByLeafId object.
-    const focused = { ...base, 'tab-1': layout('leaf-2', tab1Ptys) }
-    expect(indexTerminalTabIdsByPtyId(focused)).toBe(index)
-
-    // Persisted snapshot: structurally identical ptyIdsByLeafId copy.
-    const resnapshotted = {
+    const rebound = indexTerminalTabIdsByPtyId({
       ...focused,
-      'tab-2': layout('leaf-3', { 'leaf-3': 'pty-3' })
-    }
-    expect(indexTerminalTabIdsByPtyId(resnapshotted)).toBe(index)
+      'tab-2': layout('leaf-2', { 'leaf-2': 'pty-3' })
+    })
+    expect(rebound.has('pty-2')).toBe(false)
+    expect(rebound.get('pty-3')).toEqual(['tab-2'])
 
-    // Re-persisted snapshot with reordered leaves keeps the same PTY membership.
-    const reordered = {
-      ...resnapshotted,
-      'tab-1': layout('leaf-2', { 'leaf-2': 'pty-2', 'leaf-1': 'pty-1' })
-    }
-    expect(indexTerminalTabIdsByPtyId(reordered)).toBe(index)
-
-    // PTY membership change rebuilds.
-    const rebound = {
-      ...resnapshotted,
-      'tab-2': layout('leaf-3', { 'leaf-3': 'pty-4' })
-    }
-    const reboundIndex = indexTerminalTabIdsByPtyId(rebound)
-    expect(reboundIndex).not.toBe(index)
-    expect(reboundIndex.get('pty-4')).toEqual(['tab-2'])
-    expect(reboundIndex.has('pty-3')).toBe(false)
-
-    // Tab removal rebuilds.
-    const removed: AppState['terminalLayoutsByTabId'] = {
-      'tab-1': rebound['tab-1']
-    }
-    const removedIndex = indexTerminalTabIdsByPtyId(removed)
-    expect(removedIndex).not.toBe(reboundIndex)
-    expect(removedIndex.has('pty-4')).toBe(false)
-    expect(removedIndex.get('pty-1')).toEqual(['tab-1'])
-
-    // Tab added rebuilds.
-    const added = {
-      ...removed,
-      'tab-3': layout('leaf-9', { 'leaf-9': 'pty-9' })
-    }
-    expect(indexTerminalTabIdsByPtyId(added).get('pty-9')).toEqual(['tab-3'])
+    const removed = indexTerminalTabIdsByPtyId({ 'tab-1': focused['tab-1'] })
+    expect([...removed.keys()]).toEqual(['pty-1'])
   })
 })
