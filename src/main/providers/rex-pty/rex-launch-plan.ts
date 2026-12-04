@@ -14,7 +14,7 @@ import {
   SHELL_STARTUP_FEATURE_ENV
 } from '../../pty/shell-startup/shell-startup-features'
 import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
-import { seedPowerlevel10kWizardEnv } from '../../pty/shell-startup/powerlevel10k-wizard-env'
+import { seedStartupPromptSuppressionEnv } from '../../pty/shell-startup/shell-startup-prompt-suppression-env'
 import { isRexLaunchEnvName } from './rex-launch-gate'
 import { resolveRexLaunchShell } from './rex-shell-profiles'
 import { supportsRexZshWrapperArgs } from './rex-fresh-validation'
@@ -54,14 +54,27 @@ export function createRexLaunchPlan(
       throw new Error('Rex scoped history could not be prepared')
     }
   }
-  seedPowerlevel10kWizardEnv(env, { envToDelete: opts.envToDelete })
-  const features = selectShellStartupFeatures({
+  seedStartupPromptSuppressionEnv(env, {
+    hasStartupCommand: false,
+    shellPath: shell,
+    envToDelete: opts.envToDelete
+  })
+  const selectedFeatures = selectShellStartupFeatures({
     shellPath: shell,
     env,
     hasStartupCommand: false,
     waitsForShellReady: false,
     emitsStartupIdentity: false
   })
+  // Match standard Bash: explicit user args override its optional --rcfile.
+  // Never discard a required history/overlay wrapper to honor custom args.
+  const features =
+    opts.terminalShellArgs !== undefined &&
+    resolveShellKind(shell) === 'bash' &&
+    selectedFeatures.length === 1 &&
+    selectedFeatures[0] === 'codex'
+      ? []
+      : selectedFeatures
   if (
     opts.terminalShellArgs &&
     features.length &&

@@ -51,6 +51,23 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         expect(result.env[key]).toBeUndefined()
       }
     })
+    it('honors explicit Bash arguments without silently losing required wrappers', () => {
+      vi.stubEnv('ORCA_CODEX_ISOLATE', undefined)
+      const opts = { cols: 80, rows: 24, shellOverride: '/bin/bash' }
+      const plan = createRexLaunchPlan({ ...opts, terminalShellArgs: ['--norc', '-i'] }, '/tmp')
+      expect(plan.argv).toEqual(['/bin/bash', '--norc', '-i'])
+      expect(plan.env.ORCA_SHELL_FEATURES).toBeUndefined()
+      expect(() =>
+        createRexLaunchPlan(
+          {
+            ...opts,
+            terminalShellArgs: ['--norc', '-i'],
+            env: { ORCA_CODEX_HOME: '/fixture/codex' }
+          },
+          '/tmp'
+        )
+      ).toThrow('conflict with required startup wrappers')
+    })
     it.skipIf(process.platform !== 'darwin')(
       'preserves a pane zsh configuration directory behind the wrapper',
       async () => {
