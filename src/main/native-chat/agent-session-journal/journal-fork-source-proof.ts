@@ -14,7 +14,7 @@ import { JournalSqlScope } from './journal-sql-scope'
 export type JournalForkSourceProof = {
   sessionId: string
   throughItemId: string
-  capability: 'checkpoint' | 'tip'
+  capability: 'checkpoint' | 'tip' | 'portable'
   retained: string
   location: AgentSessionExecutionLocation
   submissionsToken: string | null
@@ -38,9 +38,10 @@ export function validateJournalForkSource(db: Database.Database, proof: JournalF
   }
   const record = decodePersistedAgentSessionRecord(value).record
   const context = activeProviderContext(record)
+  // A portable fork copies Orca's own history, so the source needs no saved agent conversation.
+  const portable = proof.capability === 'portable'
   if (
-    !context.head ||
-    context.pendingClear ||
+    (!portable && (!context.head || context.pendingClear)) ||
     record.rewind?.phase === 'prepared' ||
     record.rewind?.phase === 'provider-succeeded' ||
     (record.conversationCommand?.command === 'clear' &&

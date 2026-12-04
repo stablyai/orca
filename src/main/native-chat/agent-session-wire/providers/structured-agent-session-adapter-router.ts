@@ -4,9 +4,10 @@ import type { AgentSessionJournalIdentity } from '../../../../shared/agent-sessi
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter as Adapter } from './structured-agent-session-adapter'
 import type { StructuredAgentSessionAcquisitionReceipt } from '../startup/structured-agent-session-startup-attempt-contract'
-import type {
-  StructuredAgentRegistration,
-  StructuredAgentRegistry
+import {
+  declaredRewindSupport,
+  type StructuredAgentRegistration,
+  type StructuredAgentRegistry
 } from './structured-agent-registry'
 
 import {
@@ -77,14 +78,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(input.sessionId)?.settlePermissionTransition?.(input) ??
     Promise.resolve(true)
 
-  /** Session support may narrow the owner’s declared rewind, never widen it. */
-  rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) => {
-    const owner = this.capabilityOwner(sessionId, agent)
-    if (!owner?.definition.capabilities.rewind) {
-      return { supported: false, reason: 'unsupported' }
-    }
-    return owner.adapter.rewindSupport?.(sessionId) ?? { supported: true }
-  }
+  rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) =>
+    declaredRewindSupport(this.capabilityOwner(sessionId, agent), sessionId)
 
   prepareRewind: NonNullable<Adapter['prepareRewind']> = (input) =>
     this.owner(input.sessionId).prepareRewind?.(input) ??

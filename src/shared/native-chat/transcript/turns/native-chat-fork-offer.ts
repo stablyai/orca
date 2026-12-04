@@ -32,7 +32,7 @@ export function nativeChatForkSupport(
   const fork = agent?.capabilities.fork
   if (
     host === 'unsupported' ||
-    (agent && fork !== 'checkpoint' && fork !== 'tip') ||
+    (agent && fork !== 'checkpoint' && fork !== 'tip' && fork !== 'portable') ||
     session === 'unsupported'
   ) {
     return { kind: 'none' }
@@ -119,7 +119,7 @@ export function nativeChatRowOffersFork(
     sequence !== undefined &&
     sequence > chat.contextFloorSequence &&
     (chat.support.kind === 'unknown' ||
-      chat.support.fork === 'checkpoint' ||
+      chat.support.fork !== 'tip' ||
       row.inLatestTurn ||
       (chat.support.inheritedOriginal === true && sequence <= (chat.inheritedThroughSequence ?? 0)))
   )
@@ -128,7 +128,7 @@ export function nativeChatRowOffersFork(
 /** Nonlatest copied replies of tip-only agents need the host's original-resolution extension. */
 export function nativeChatForkRequiresInheritedOriginal(
   items: readonly AgentJournalRenderItem[],
-  fork: 'tip' | 'checkpoint',
+  fork: NonNullable<AgentSessionCapabilities['fork']>,
   throughItemId: string,
   journal: Omit<NativeChatTurnJournal, 'items'> = { submissions: [] }
 ): boolean {

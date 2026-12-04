@@ -58,11 +58,11 @@ export async function rewindStructuredAgentSession(
     ...(params.restoreFiles !== undefined ? { restoreFiles: params.restoreFiles } : {})
   }
   const operation = { method: 'agentSession.rewind', fields }
-  // A fork can be saved without a running agent; other rewinds require the provider itself.
+  // A fork or a fresh session can be saved without a running agent; other rewinds require the provider itself.
   const agent = store.getConversation(sessionId)?.provider
-  const rewindsByFork =
-    agent !== undefined &&
-    context.deps.agents.registration(agent)?.adapter.forkForRewind !== undefined
+  const registration = agent === undefined ? null : context.deps.agents.registration(agent)
+  const portable = registration?.definition.capabilities.portableRewind === true
+  const rewindsByFork = portable || registration?.adapter.forkForRewind !== undefined
   const run = async (selection: ReadyOperationSelection) => {
     let completionReceipt: JournalOperationReceipt | undefined
     const result = await admitAndRunAgentSessionMutation<AgentSessionRewindResult>({
@@ -135,13 +135,15 @@ export async function rewindStructuredAgentSession(
             return rewindRefusal('invalid-target')
           }
           const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
-          const cut = head
-            ? await structuredRewindCut(ctx.journal, {
-                itemId: params.itemId,
-                provider: record.provider,
-                nativeId: head.nativeId
-              })
-            : null
+          const cut =
+            head || portable
+              ? await structuredRewindCut(ctx.journal, {
+                  itemId: params.itemId,
+                  provider: record.provider,
+                  nativeId: head?.nativeId ?? '',
+                  ...(portable ? { portable } : {})
+                })
+              : null
           if (!cut) {
             return rewindRefusal('invalid-target')
           }
@@ -198,6 +200,7 @@ export async function rewindStructuredAgentSession(
                 }
               : {}),
             ...(proof?.ok ? { providerRevert: proof.revert } : {}),
+            ...('freshSession' in cut ? { portable: true as const } : {}),
             ...(contextFloor && record.providerContextBoundary
               ? {
                   contextClearOperationId: record.providerContextBoundary.operationId,
@@ -281,7 +284,7 @@ export async function rewindStructuredAgentSession(
   )
 }
 
-/** Stop the old child so the next start resumes the fork. */
+/** Stop the old child so the next start resumes the fork or starts the fresh session. */
 async function stopForFork(
   context: StructuredAgentSessionMutationContext,
   sessionId: string

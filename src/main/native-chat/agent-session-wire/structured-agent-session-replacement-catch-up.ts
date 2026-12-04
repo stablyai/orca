@@ -10,6 +10,7 @@ import {
 import { refusedBeforeWrite } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { writeContinuationContext } from './recovery/structured-agent-session-continuation-context'
+import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 
 export function replacementOwingCatchUp(record: AgentSessionRecord | null | undefined) {
   const chain = record?.providerHandleChain
@@ -27,11 +28,30 @@ export function replacementOwingCatchUp(record: AgentSessionRecord | null | unde
     : undefined
 }
 
+/** A fresh agent session still owed the chat's kept history: Antigravity's replacement of a lost
+ *  conversation, or the session a portable rewind or fork continues in. `linkId` names the receipt;
+ *  `beforeFence` absent carries everything before the send. `announce` names the agent in a notice. */
+export function owedHistoryCatchUp(
+  record: AgentSessionRecord | null | undefined
+): { linkId: string; beforeFence?: number; announce?: string } | undefined {
+  const replacement = replacementOwingCatchUp(record)
+  if (replacement) {
+    return { linkId: replacement.linkId, beforeFence: replacement.mintedAtFence }
+  }
+  const announce = record ? formatAgentTypeLabel(record.provider) : undefined
+  if (record?.rewind?.phase === 'completed' && record.rewind.portable) {
+    return { linkId: `rewind-${record.rewind.operationId}`, announce }
+  }
+  return record?.forkedFrom?.portable ? { linkId: `fork-${record.sessionId}`, announce } : undefined
+}
+
 type CatchUp = {
   sessionId: string
   linkId: string
   clientMessageId: string
+  /** Null with nothing carried: no history to hand over, or a failed read. */
   text: string | null
+  announce?: string
   failed?: true
 }
 
@@ -60,6 +80,7 @@ export async function readReplacementCatchUp(
     linkId: string
     beforeFence: number
     submissionId: string
+    announce?: string
     signal?: AbortSignal
   },
   failedAttempts: BoundedMap<string, number> = inMemoryFailedAttempts
@@ -102,6 +123,10 @@ export async function readReplacementCatchUp(
     if (input.signal?.aborted) {
       return null
     }
+    // Nothing kept: the receipt alone settles it, so later turns are never handed back to the agent.
+    if (context.items.length === 0) {
+      return { sessionId: input.sessionId, linkId: input.linkId, clientMessageId, text: null }
+    }
     const snapshot = await writeContinuationContext({
       context,
       journal,
@@ -118,6 +143,7 @@ export async function readReplacementCatchUp(
       sessionId: input.sessionId,
       linkId: input.linkId,
       clientMessageId,
+      ...(input.announce ? { announce: input.announce } : {}),
       text: buildAgentSessionContinuationPrompt(
         {
           capturedText: snapshot.capturedText ?? '',
@@ -172,12 +198,16 @@ export async function markReplacementCaughtUp(
     return
   }
   failedAttempts.delete(key)
-  const body: AgentJournalPlainStatusItem & { readWith: string } = {
-    kind: 'status',
-    text: '',
-    presentation: 'history-catch-up',
-    readWith
-  }
+  const body: AgentJournalPlainStatusItem & { readWith: string } =
+    catchUp.announce && catchUp.text
+      ? {
+          kind: 'status',
+          tone: 'notice',
+          presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+          text: `${catchUp.announce} got the earlier conversation as context.`,
+          readWith
+        }
+      : { kind: 'status', text: '', presentation: 'history-catch-up', readWith }
   await journal.appendItem({ provider: 'orca', clientMessageId: catchUp.clientMessageId }, body, {
     fence,
     turnScope: AGENT_JOURNAL_THREAD_SCOPE

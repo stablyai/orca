@@ -19,8 +19,8 @@ import type { AgentSessionMutationEnvelope } from '../../agent-session-wire'
 import type { AgentSessionRewindReason } from './agent-session-rewind-reasons'
 
 export type AgentSessionRewindSupport =
-  | { supported: true }
-  | { supported: false; reason: AgentSessionRewindReason }
+  /** `portable`: the chat continues in a fresh agent session, so any of its own messages is a target. */
+  { supported: true; portable?: true } | { supported: false; reason: AgentSessionRewindReason }
 export type AgentSessionRewindCheckpointUnavailableReason =
   | 'no-checkpoint'
   | 'non-git'
@@ -80,6 +80,8 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
         replacesSessionId: Key
       })
       .optional(),
+    // The chat continues in a fresh agent session handed the kept history; the old one is never resumed.
+    portable: z.literal(true).optional(),
     providerRevert: z
       .object({
         threadId: Key,

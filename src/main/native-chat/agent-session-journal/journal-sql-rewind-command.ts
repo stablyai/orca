@@ -2,7 +2,11 @@ import { isDeepStrictEqual } from 'node:util'
 import type Database from '../../sqlite/sync-database'
 import { isReadableAgentSessionStoreRecord } from '../../runtime/agent-session/records/agent-session-store-row-rules'
 import { decodePersistedAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  agentSessionProviderHandleChainHead,
+  type AgentSessionProviderHandle
+} from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRewindRecord } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   agentSessionJournalProviderHandle,
   claudeProviderHandle
@@ -89,11 +93,12 @@ export function applyJournalSqlRewindCommand(
   if (cursor.epoch === rewind.expectedEpoch) {
     const handle = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
     const plan =
-      handle &&
+      (handle || rewind.portable) &&
       planJournalDomainRewindCut(new JournalSqlScope(db, target.sessionId, target.epoch), {
         itemId: rewind.itemId,
         provider: record.provider,
-        nativeId: handle.nativeId
+        nativeId: handle?.nativeId ?? '',
+        ...(rewind.portable ? { portable: true } : {})
       })
     if (!plan) {
       throw new Error('agent_session_rewind:invalid-target')
@@ -112,12 +117,7 @@ export function applyJournalSqlRewindCommand(
     }
     const providerHandle = agentSessionJournalProviderHandle({
       agent: record.provider,
-      providerHandle: rewind.providerFork
-        ? claudeProviderHandle(
-            rewind.providerFork.sessionId,
-            rewind.providerFork.resumeCursor ?? null
-          )
-        : (handle ?? null)
+      providerHandle: rewindProviderHandle(rewind, handle)
     })
     const nativeOrigin =
       rewind.providerFork?.coverage !== undefined &&
@@ -151,15 +151,6 @@ export function applyJournalSqlRewindCommand(
     commit.removedTurnIds = removed.removedTurnIds
     commit.items = removed.items
     if (!local) {
-      const providerHandle = agentSessionJournalProviderHandle({
-        agent: record.provider,
-        providerHandle: rewind.providerFork
-          ? claudeProviderHandle(
-              rewind.providerFork.sessionId,
-              rewind.providerFork.resumeCursor ?? null
-            )
-          : (handle ?? null)
-      })
       const origin =
         nativeOrigin ??
         (head.historyOrigin &&
@@ -171,10 +162,10 @@ export function applyJournalSqlRewindCommand(
       ).run(sequence, origin ? JSON.stringify(origin) : null, ...prefix)
       commit.contextBoundary = sequence
     }
-    if (local && nativeOrigin) {
+    if (local && (nativeOrigin || rewind.portable)) {
       db.prepare(
         'UPDATE journal_chat_state SET history_origin_json=? WHERE session_id=? AND epoch=?'
-      ).run(JSON.stringify(nativeOrigin), ...prefix)
+      ).run(nativeOrigin ? JSON.stringify(nativeOrigin) : null, ...prefix)
     }
     const span = db
       .prepare(`SELECT item_id,context_clear FROM journal_items INDEXED BY journal_items_root_position
@@ -249,4 +240,17 @@ export function applyJournalSqlRewindCommand(
     })),
     [...commit.removedItemIds, ...commit.items.map((item) => item.itemId)]
   )
+}
+
+/** The conversation the chat continues in: the fork's, none yet for a fresh session, else the head. */
+function rewindProviderHandle(
+  rewind: AgentSessionRewindRecord,
+  head: AgentSessionProviderHandle | undefined
+) {
+  if (rewind.portable) {
+    return null
+  }
+  return rewind.providerFork
+    ? claudeProviderHandle(rewind.providerFork.sessionId, rewind.providerFork.resumeCursor ?? null)
+    : (head ?? null)
 }

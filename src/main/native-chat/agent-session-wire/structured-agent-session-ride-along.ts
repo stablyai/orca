@@ -25,8 +25,8 @@ import {
 } from './structured-agent-session-automation-results'
 import {
   markReplacementCaughtUp,
-  readReplacementCatchUp,
-  replacementOwingCatchUp
+  owedHistoryCatchUp,
+  readReplacementCatchUp
 } from './structured-agent-session-replacement-catch-up'
 
 export type StructuredAgentSessionRideAlong = {
@@ -76,24 +76,25 @@ export function structuredAgentSessionRideAlong(
   let context: string | null = null
   let held: string | null | undefined
   let replacementTarget:
-    | { linkId: string; beforeFence: number; wslDistro: string | null }
+    | { linkId: string; beforeFence: number; wslDistro: string | null; announce?: string }
     | undefined
   let replacementPreparedLinkId: string | undefined
   let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
   return {
     claim: async (fence, scope) => {
       const record = ctx.record?.()
-      const link = replacementOwingCatchUp(record)
+      const owed = owedHistoryCatchUp(record)
       if (
         record &&
-        link &&
+        owed &&
         scope.kind === 'thread' &&
         sendDeliversReplacementCatchUp(submission, body)
       ) {
         replacementTarget = {
-          linkId: link.linkId,
-          beforeFence: link.mintedAtFence,
-          wslDistro: record.location.wslDistro
+          linkId: owed.linkId,
+          beforeFence: owed.beforeFence ?? fence + 1,
+          wslDistro: record.location.wslDistro,
+          ...(owed.announce ? { announce: owed.announce } : {})
         }
       } else {
         replacementTarget = undefined
@@ -129,6 +130,7 @@ export function structuredAgentSessionRideAlong(
           linkId: target.linkId,
           beforeFence: target.beforeFence,
           submissionId: submission.clientMessageId,
+          ...(target.announce ? { announce: target.announce } : {}),
           signal
         },
         ctx.catchUpFailures

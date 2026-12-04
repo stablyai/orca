@@ -79,7 +79,17 @@ export function commitAgentSessionRewindCompletion(
     ...(childBoundary && record.forkedFrom
       ? { forkedFrom: { ...record.forkedFrom, childBoundary } }
       : {}),
-    providerHandleChain: rewindProviderChain(record, rewind, fence),
+    // A fresh session, as after /clear: no saved handle, a client's included, reopens the old one.
+    ...(rewind.portable
+      ? {
+          providerContextBoundary: {
+            operationId: `rewind:${rewind.operationId}`,
+            afterFence: fence,
+            clearedAt: Date.now()
+          }
+        }
+      : {}),
+    providerHandleChain: rewind.portable ? [] : rewindProviderChain(record, rewind, fence),
     rewind: {
       ...current,
       phase: 'completed',

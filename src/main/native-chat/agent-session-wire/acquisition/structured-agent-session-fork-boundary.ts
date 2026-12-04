@@ -16,7 +16,7 @@ export function structuredAgentSessionForkBoundary(
   snapshot: AgentJournalSnapshot,
   record: AgentSessionRecord,
   throughItemId: string,
-  capability: 'checkpoint' | 'tip' = 'checkpoint'
+  capability: 'checkpoint' | 'tip' | 'portable' = 'checkpoint'
 ): { checkpoint: Checkpoint; latest: boolean; nextItemId: string | null; retained: string } | null {
   const { items } = agentSessionCurrentContextRows(snapshot.items, snapshot.submissions)
   const index = items.findIndex((item) => item.itemId === throughItemId)
@@ -81,7 +81,13 @@ export function structuredAgentSessionForkBoundary(
       opener,
       floor: record.providerContextBoundary,
       rewind: record.rewind,
-      head: capability === 'tip' ? head : head && agentSessionProviderHandleRoot(head.handle)
+      // A portable fork never reads the agent's conversation, so its session may move on.
+      head:
+        capability === 'portable'
+          ? undefined
+          : capability === 'tip'
+            ? head
+            : head && agentSessionProviderHandleRoot(head.handle)
     })
   }
 }

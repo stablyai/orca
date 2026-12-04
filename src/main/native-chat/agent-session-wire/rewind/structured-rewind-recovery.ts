@@ -130,7 +130,7 @@ export async function applyStructuredRewindRecovery(
   if (!alreadyReplaced && !cut) {
     throw new Error('agent_session_rewind:invalid-target')
   }
-  if (rewind.phase === 'prepared' && rewind.providerFork) {
+  if (rewind.phase === 'prepared' && (rewind.providerFork || rewind.portable)) {
     rewind = { ...rewind, phase: 'provider-succeeded' }
     await persistRewindRecord(store, sessionId, fence, rewind)
   } else if (rewind.phase === 'prepared') {

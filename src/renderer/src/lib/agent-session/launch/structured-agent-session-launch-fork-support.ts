@@ -92,7 +92,7 @@ async function requiresInheritedOriginal(
   if (!fork) {
     throw new Error('Fork support is unavailable')
   }
-  if (fork === 'checkpoint') {
+  if (fork !== 'tip') {
     return false
   }
   const pages: AgentSessionHistoryPage[] = []

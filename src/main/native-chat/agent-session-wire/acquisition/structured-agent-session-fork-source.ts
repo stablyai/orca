@@ -73,6 +73,8 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
     const record = host.deps.store.requireWritableRecord(input.sessionId)
     const metadata = structuredAgentRuntimeMetadata(input.agent)
     const capability = host.deps.agents.capabilities(input.agent)?.fork
+    // A portable fork copies Orca's own history into a fresh session, never the agent's conversation.
+    const portable = capability === 'portable'
     const { head, pendingClear } = activeProviderContext(record)
     const fail = (
       message: string | AgentSessionRefusalError,
@@ -105,7 +107,10 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       }
       throw refusal
     }
-    if (!capability || !metadata?.transcriptImport || !host.deps.adapter.copyConversation) {
+    if (
+      !capability ||
+      (!portable && (!metadata?.transcriptImport || !host.deps.adapter.copyConversation))
+    ) {
       throw agentConversationCopyRefusal(
         'structured_agent_session_unsupported',
         { reason: 'hostUnsupported' },
@@ -120,8 +125,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       fail(`${name} could not open the source chat in this workspace. Open it again and try again.`)
     }
     if (
-      !head ||
-      pendingClear ||
+      (!portable && (!head || pendingClear)) ||
       (record.conversationCommand?.command === 'clear' &&
         (record.conversationCommand.phase === 'prepared' ||
           record.conversationCommand.state === 'unknown')) ||
@@ -133,7 +137,9 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         pendingClear || !head ? 'conversationCleared' : 'rewindUnconfirmed'
       )
     }
-    const sourceHead = head ?? fail(`${name} has no saved context. Send a message, then try again.`)
+    const sourceHead =
+      head ??
+      (portable ? null : fail(`${name} has no saved context. Send a message, then try again.`))
     const anchor = record.forkedFrom?.childBoundary
     const { snapshot, submissionsToken: dispatch } = await host.forkBoundary(
       record.sessionId,
@@ -167,7 +173,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         ...input,
         sessionId: record.forkedFrom.sessionId,
         throughItemId:
-          key?.provider === 'codex' && key.threadId === sourceHead.handle.nativeId && originalHead
+          key?.provider === 'codex' && key.threadId === sourceHead?.handle.nativeId && originalHead
             ? agentJournalItemKey({
                 provider: 'codex',
                 threadId: originalHead.handle.nativeId,
@@ -195,9 +201,14 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         `${name} could not open the source workspace. Open it again and try again.`,
         'launchFolderMissing'
       )
-    const launchEnv = { ...process.env, ...(await host.deps.resolveLaunchEnv?.(input.agent)) }
-    const providerSessionId = metadata.sessionHistory.rowSessionId(sourceHead)
-    if (capability === 'tip' && selected.latest && !selected.checkpoint.settled) {
+    const providerSessionId = sourceHead && metadata?.sessionHistory.rowSessionId(sourceHead)
+    if (
+      capability === 'tip' &&
+      providerSessionId &&
+      selected.latest &&
+      !selected.checkpoint.settled
+    ) {
+      const launchEnv = { ...process.env, ...(await host.deps.resolveLaunchEnv?.(input.agent)) }
       selected.checkpoint.settled = await importedAgentSessionForkTipSettled({
         record,
         providerSessionId,
@@ -225,7 +236,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       const currentSnapshot = currentRead.snapshot
       const context = activeProviderContext(current)
       const transitionPending =
-        context.pendingClear ||
+        (!portable && context.pendingClear) ||
         current.rewind?.phase === 'prepared' ||
         current.rewind?.phase === 'provider-succeeded' ||
         (current.conversationCommand?.command === 'clear' &&
@@ -258,7 +269,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         submissionsToken: dispatch
       },
       metadata,
-      transcriptImport: metadata.transcriptImport,
+      transcriptImport: metadata?.transcriptImport,
       selected,
       sourceHead,
       providerSessionId,
