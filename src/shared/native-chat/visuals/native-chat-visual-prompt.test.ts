@@ -14,6 +14,7 @@ function bootVisual(channel: string) {
   const srcdoc = buildNativeChatVisualDocument({
     html: '<body></body>',
     channel,
+    gestureKey: 'key',
     theme: { colorScheme: 'light', tokens: {} }
   })
   const script = srcdoc.match(/<script>([\s\S]*?)<\/script>/)?.[1]
@@ -21,23 +22,24 @@ function bootVisual(channel: string) {
     throw new Error('The visual bootstrap is missing')
   }
   const posted: unknown[] = []
-  const listeners: ((event: { source: unknown; data: unknown }) => void)[] = []
+  const listeners = new Map<string, ((event: Record<string, unknown>) => void)[]>()
   const host = { postMessage: (data: unknown) => posted.push(data) }
   const window: Record<string, unknown> = {
     parent: host,
     top: host,
-    addEventListener: (type: string, listener: (typeof listeners)[number]) => {
-      if (type === 'message') {
-        listeners.push(listener)
-      }
+    addEventListener: (type: string, listener: (event: Record<string, unknown>) => void) => {
+      listeners.set(type, [...(listeners.get(type) ?? []), listener])
     }
   }
   const document = { addEventListener: () => {}, getElementById: () => null }
   runInNewContext(script, { window, document, setTimeout })
+  const fire = (type: string, event: Record<string, unknown>) =>
+    listeners.get(type)?.forEach((listener) => listener(event))
   return {
     sendPrompt: window.sendPrompt as (text: string) => Promise<void>,
     posted,
-    reply: (data: unknown) => listeners.forEach((listener) => listener({ source: host, data }))
+    press: (isTrusted: boolean) => fire('pointerdown', { isTrusted }),
+    reply: (data: unknown) => fire('message', { source: host, data })
   }
 }
 
@@ -53,7 +55,7 @@ it('round-trips sendPrompt through the host as an MCP ui/message request', async
     params: { role: 'user', content: [{ type: 'text', text: 'Break down Q3 by region' }] }
   })
   const first = readNativeChatVisualFrameMessage(visual.posted[0], 'chan')
-  expect(first).toEqual({ kind: 'prompt', id: 1, text: 'Break down Q3 by region' })
+  expect(first).toEqual({ kind: 'prompt', id: 1, text: 'Break down Q3 by region', gesture: null })
   expect(readNativeChatVisualFrameMessage(visual.posted[0], 'other')).toBeNull()
   // A reply on another channel is not this visual's answer.
   visual.reply(nativeChatVisualPromptReply(1, 'other', 'spoofed'))
@@ -65,16 +67,39 @@ it('round-trips sendPrompt through the host as an MCP ui/message request', async
   await expect(refused).rejects.toThrow('The chat did not take the message')
 })
 
+// The host's own check: a visual can post a hand-built request past sendPrompt.
 it.each([
-  ['a slash command', '  /clear'],
-  ['empty text', '   '],
-  ['overlong text', 'a'.repeat(NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH + 1)]
-])('never lets a visual send %s', (_case, text) => {
-  const visual = bootVisual('chan')
-  void visual.sendPrompt(text)
-  expect(readNativeChatVisualFrameMessage(visual.posted[0], 'chan')).toEqual({
-    kind: 'prompt',
+  ['a slash command', ['  /clear']],
+  ['empty text', ['   ']],
+  ['overlong text', ['a'.repeat(NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH + 1)]],
+  ['overlong blocks', ['a'.repeat(3000), 'b'.repeat(3000)]],
+  ['too many blocks', Array.from({ length: 17 }, () => 'a')]
+])('never lets a visual send %s', (_case, texts) => {
+  const request = {
+    channel: 'chan',
+    jsonrpc: '2.0',
     id: 1,
-    text: null
-  })
+    method: 'ui/message',
+    params: { role: 'user', content: texts.map((text) => ({ type: 'text', text })) }
+  }
+  expect(readNativeChatVisualFrameMessage(request, 'chan')).toMatchObject({ text: null })
+})
+
+it('carries the gesture key once per trusted press inside the visual, never otherwise', async () => {
+  const visual = bootVisual('chan')
+  const gestureOf = (index: number) =>
+    (readNativeChatVisualFrameMessage(visual.posted[index], 'chan') as { gesture: unknown }).gesture
+  const ask = async (index: number) => {
+    const sent = visual.sendPrompt('Explain this step')
+    visual.reply(nativeChatVisualPromptReply(index + 1, 'chan'))
+    await sent
+    return gestureOf(index)
+  }
+  expect(await ask(0)).toBeNull()
+  visual.press(false)
+  expect(await ask(1)).toBeNull()
+  visual.press(true)
+  expect(await ask(2)).toBe('key')
+  // One press, one key: a second call from the same click goes out without it.
+  expect(await ask(3)).toBeNull()
 })

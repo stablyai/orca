@@ -7,24 +7,41 @@ export const NATIVE_CHAT_VISUAL_PONG_TYPE = 'orca-visual-pong'
 export const NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE = 'orca-visual-reader-scroll'
 /** Named after MCP Apps' JSON-RPC request, so the same frame can host MCP Apps later. */
 export const NATIVE_CHAT_VISUAL_PROMPT_METHOD = 'ui/message'
+export const NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH = 4000
 
 /** Plain ES5 so it runs before, and independent of, anything the visual loads. */
-export function nativeChatVisualFrameScript(channel: string): string {
+export function nativeChatVisualFrameScript(channel: string, gestureKey: string): string {
   const constants = JSON.stringify({
     channel,
+    gestureKey,
     size: NATIVE_CHAT_VISUAL_SIZE_TYPE,
     link: NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
     theme: NATIVE_CHAT_VISUAL_THEME_TYPE,
     ping: NATIVE_CHAT_VISUAL_PING_TYPE,
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
     scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
-    prompt: NATIVE_CHAT_VISUAL_PROMPT_METHOD
+    prompt: NATIVE_CHAT_VISUAL_PROMPT_METHOD,
+    maxPrompt: NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH
   })
   // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
   // A column-reverse scroller's range is [-remaining, 0]; scrollTop may be fractional at either end.
   return `(function () {
 'use strict'
 var C = ${constants}
+// The host trusts a link or prompt only with this key, which goes out once per trusted press inside
+// this document. It lives only in this closure: the script removes itself before the visual's own run.
+var key = C.gestureKey
+try { document.currentScript.remove() } catch (_) {}
+var clock = Date.now
+var pressedAt = -Infinity
+function pressed(event) { if (event.isTrusted) pressedAt = clock() }
+window.addEventListener('pointerdown', pressed, true)
+window.addEventListener('keydown', pressed, true)
+function takeGesture() {
+  if (clock() - pressedAt > 5000) return null
+  pressedAt = -Infinity
+  return key
+}
 var host = window.parent
 // Nested under the phone shell's relay, the page that hosts the chat sits above it.
 var page = window.top !== host ? window.top : null
@@ -41,16 +58,18 @@ var nextRequest = 1
 window.sendPrompt = function (text) {
   return new Promise(function (resolve, reject) {
     if (request) return reject(new Error('A follow-up is already being sent'))
-    var params = { role: 'user', content: [{ type: 'text', text: String(text) }] }
+    text = String(text)
+    if (text.length > C.maxPrompt) return reject(new Error('The message is longer than ' + C.maxPrompt + ' characters'))
+    var params = { role: 'user', content: [{ type: 'text', text: text }] }
     request = { id: nextRequest++, resolve: resolve, reject: reject }
-    if (!send({ jsonrpc: '2.0', id: request.id, method: C.prompt, params: params })) {
+    if (!send({ jsonrpc: '2.0', id: request.id, method: C.prompt, params: params, gesture: takeGesture() })) {
       request = null
       reject(new Error('The follow-up could not be sent'))
     }
   })
 }
 window.openLink = function (url) {
-  try { send({ type: C.link, url: new URL(String(url), document.baseURI).href }) } catch (_) {}
+  try { send({ type: C.link, url: new URL(String(url), document.baseURI).href, gesture: takeGesture() }) } catch (_) {}
 }
 // Containment: a visual is a document, never a browsing context. The host also refuses navigation.
 if (window.navigation && typeof window.navigation.addEventListener === 'function') {
@@ -71,7 +90,7 @@ document.addEventListener('click', function (event) {
   if (!event.isTrusted) return
   var url
   try { url = new URL(href, document.baseURI) } catch (_) { return }
-  if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href })
+  if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href, gesture: takeGesture() })
 }, true)
 document.addEventListener('submit', function (event) { event.preventDefault() }, true)
 // Only the host window may restyle the visual, or ask whether this document still runs the shell.

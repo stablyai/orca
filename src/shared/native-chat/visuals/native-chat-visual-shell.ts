@@ -9,6 +9,7 @@ import {
   nativeChatVisualFrameScript
 } from './native-chat-visual-frame-script'
 import {
+  readNativeChatVisualGesture,
   readNativeChatVisualPromptRequest,
   type NativeChatVisualPromptRequest
 } from './native-chat-visual-prompt'
@@ -105,7 +106,7 @@ export function nativeChatVisualThemeCss(theme: NativeChatVisualTheme): string {
 // Bare controls look like Orca's at zero specificity, so any rule the visual writes wins.
 const CONTROLS_CSS = [
   ':where(button,input,select,textarea){font:inherit;font-size:13px;color:inherit}',
-  ':where(button){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border:1px solid var(--border);border-radius:calc(var(--radius) * .8);background:var(--background);font-weight:500;cursor:pointer}',
+  ':where(button:not([hidden])){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border:1px solid var(--border);border-radius:calc(var(--radius) * .8);background:var(--background);font-weight:500;cursor:pointer}',
   ':where(button:hover:not(:disabled)){background:var(--accent);color:var(--accent-foreground)}',
   ':where(input:not([type=range],[type=checkbox],[type=radio],[type=color],[type=file]),select,textarea){box-sizing:border-box;min-height:32px;padding:4px 10px;border:1px solid var(--input);border-radius:calc(var(--radius) * .8);background:transparent}',
   ':where(button:disabled,input:disabled,select:disabled,textarea:disabled){opacity:.5;cursor:default}',
@@ -143,6 +144,8 @@ export function newNativeChatVisualChannel(): string {
 export function buildNativeChatVisualDocument(args: {
   html: string
   channel: string
+  /** A fresh secret the host checks on links and prompts; see the frame script. */
+  gestureKey: string
   theme: NativeChatVisualTheme
 }): string {
   const scheme = args.theme.colorScheme === 'dark' ? 'dark' : 'light'
@@ -155,7 +158,7 @@ ${INERT_BASE}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
 <style>${BASE_CSS}</style>
-<script>${nativeChatVisualFrameScript(args.channel)}</script>
+<script>${nativeChatVisualFrameScript(args.channel, args.gestureKey)}</script>
 </head>
 ${args.html}`
 }
@@ -163,7 +166,7 @@ ${args.html}`
 export type NativeChatVisualFrameMessage =
   | { kind: 'size'; height: number }
   | NativeChatVisualPromptRequest
-  | { kind: 'open-link'; url: string }
+  | { kind: 'open-link'; url: string; gesture: string | null }
   /** Forwarded input; the host checks whether the transcript actually moved. */
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
@@ -209,7 +212,7 @@ export function readNativeChatVisualFrameMessage(
     try {
       const parsed = new URL(url)
       return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-        ? { kind: 'open-link', url: parsed.href }
+        ? { kind: 'open-link', url: parsed.href, gesture: readNativeChatVisualGesture(data) }
         : null
     } catch {
       return null

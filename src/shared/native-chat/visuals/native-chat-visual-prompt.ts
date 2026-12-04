@@ -1,6 +1,10 @@
-import { NATIVE_CHAT_VISUAL_PROMPT_METHOD } from './native-chat-visual-frame-script'
+import {
+  NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH,
+  NATIVE_CHAT_VISUAL_PROMPT_METHOD
+} from './native-chat-visual-frame-script'
 
-export const NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH = 4000
+export { NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH }
+const MAX_ID_LENGTH = 64
 const MAX_TEXT_BLOCKS = 16
 // One link or prompt per activation window, so one click or tap cannot act twice.
 const ACTION_COOLDOWN_MS = 5_000
@@ -17,6 +21,14 @@ export type NativeChatVisualPromptRequest = {
   kind: 'prompt'
   id: number | string
   text: string | null
+  /** The document's gesture key when a trusted press inside it made this request. */
+  gesture: string | null
+}
+
+/** The gesture key a frame message carries, if any. */
+export function readNativeChatVisualGesture(data: object): string | null {
+  const gesture = 'gesture' in data ? data.gesture : null
+  return typeof gesture === 'string' && gesture.length <= MAX_ID_LENGTH ? gesture : null
 }
 
 export function readNativeChatVisualPromptRequest(
@@ -28,12 +40,20 @@ export function readNativeChatVisualPromptRequest(
     data.method !== NATIVE_CHAT_VISUAL_PROMPT_METHOD ||
     !('jsonrpc' in data) ||
     data.jsonrpc !== '2.0' ||
-    !((typeof id === 'number' && Number.isSafeInteger(id)) || typeof id === 'string')
+    !(
+      (typeof id === 'number' && Number.isSafeInteger(id)) ||
+      (typeof id === 'string' && id.length <= MAX_ID_LENGTH)
+    )
   ) {
     return null
   }
   const params = 'params' in data ? data.params : undefined
-  return { kind: 'prompt', id, text: readUserText(params) }
+  return {
+    kind: 'prompt',
+    id,
+    text: readUserText(params),
+    gesture: readNativeChatVisualGesture(data)
+  }
 }
 
 // MCP Apps' SDK sends a list of content blocks; its spec text shows a single one.
@@ -73,43 +93,46 @@ function readUserText(params: unknown): string | null {
     : null
 }
 
-/** Gates a visual's links and prompts on a gesture in its frame, and answers each prompt on `host.channel`. */
-export function createNativeChatVisualActionGate(host: {
-  channel: string
-  post: (reply: Record<string, unknown>) => void
-  openLink: (url: string) => void
-}) {
+/** Gates a visual's links and prompts on a press inside its frame, and answers each prompt on `channel`. */
+export function createNativeChatVisualActionGate(channel: string, openLink: (url: string) => void) {
   let lastActionAt = -Infinity
   return (
-    message: NativeChatVisualPromptRequest | { kind: 'open-link'; url: string },
-    gestured: boolean,
-    send: ((text: string) => Promise<boolean>) | null | undefined
+    message:
+      | NativeChatVisualPromptRequest
+      | { kind: 'open-link'; url: string; gesture: string | null },
+    host: {
+      /** The frame's key came back and the browser saw input in that frame. */
+      gestured: boolean
+      send: ((text: string) => Promise<boolean>) | null | undefined
+      /** Posts to the frame that asked, captured now so a later answer still finds it. */
+      post: (reply: Record<string, unknown>) => void
+    }
   ): void => {
     const now = performance.now()
     const rested = now - lastActionAt >= ACTION_COOLDOWN_MS
     if (message.kind === 'open-link') {
-      if (gestured && rested) {
+      if (host.gestured && rested) {
         lastActionAt = now
-        host.openLink(message.url)
+        openLink(message.url)
       }
       return
     }
     const reply = (error?: string): void =>
-      host.post(nativeChatVisualPromptReply(message.id, host.channel, error))
-    if (!send) {
+      host.post(nativeChatVisualPromptReply(message.id, channel, error))
+    if (!host.send) {
       return reply(REFUSALS.unavailable)
     }
     if (message.text === null) {
       return reply(REFUSALS.invalid)
     }
-    if (!gestured) {
+    if (!host.gestured) {
       return reply(REFUSALS.noGesture)
     }
     if (!rested) {
       return reply(REFUSALS.tooSoon)
     }
     lastActionAt = now
-    void send(message.text).then((sent) => reply(sent ? undefined : REFUSALS.refused))
+    void host.send(message.text).then((sent) => reply(sent ? undefined : REFUSALS.refused))
   }
 }
 

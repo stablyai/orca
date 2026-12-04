@@ -47,11 +47,11 @@ export function useNativeChatFollowUpSend(
             current,
             admission === true ? current.onSubmitted : undefined
           )
-          // A queued card waits for the turn; a send made outside the slot has nothing to settle.
-          if (admission === 'queued' || !created) {
+          // A send made outside the slot (a starting chat's launch) has nothing to settle.
+          if (!created) {
             return true
           }
-          // Unconfirmed stays on screen as Orca's to resolve, so it counts as taken: no duplicate.
+          // A host-confirmed queue card settles as recorded too. Unconfirmed stays on screen as Orca's to resolve: no duplicate.
           const outcome = await settled.promise
           return outcome === 'recorded' || outcome === 'unconfirmed'
         } catch {

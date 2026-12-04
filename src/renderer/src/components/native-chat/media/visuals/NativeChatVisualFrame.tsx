@@ -78,11 +78,14 @@ export function NativeChatVisualFrame({
   // Built once per revision: the theme at build time paints first, later themes arrive by message.
   const built = useMemo(() => {
     const channel = newNativeChatVisualChannel()
+    const gestureKey = newNativeChatVisualChannel()
     return {
       channel,
+      gestureKey,
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
         channel,
+        gestureKey,
         theme: themeRef.current
       })
     }
@@ -94,11 +97,9 @@ export function NativeChatVisualFrame({
     const governor = createNativeChatVisualHeightGovernor()
     let deferred: ReturnType<typeof setTimeout> | null = null
     let latestReported: number | null = null
-    const act = createNativeChatVisualActionGate({
-      channel: built.channel,
-      post: (reply) => frame?.contentWindow?.postMessage(reply, '*'),
-      openLink: (url) => openHttpLink(url, { forceSystemBrowser: true })
-    })
+    const act = createNativeChatVisualActionGate(built.channel, (url) =>
+      openHttpLink(url, { forceSystemBrowser: true })
+    )
     const applyHeight = (): void => {
       deferred = null
       if (latestReported === null) {
@@ -143,10 +144,16 @@ export function NativeChatVisualFrame({
         )
         return
       }
-      // Require recent input in this focused frame; this blocks load-time actions but cannot prove the gesture named this one.
-      const gestured =
-        window.document.activeElement === frame && navigator.userActivation?.isActive === true
-      act(message, gestured, onPromptRef.current)
+      // The key proves a trusted press inside this document; focus and activation back it up.
+      const target = frame?.contentWindow
+      act(message, {
+        gestured:
+          message.gesture === built.gestureKey &&
+          window.document.activeElement === frame &&
+          navigator.userActivation?.isActive === true,
+        send: onPromptRef.current,
+        post: (reply) => target?.postMessage(reply, '*')
+      })
     }
     window.addEventListener('message', onMessage)
     return () => {
@@ -155,7 +162,7 @@ export function NativeChatVisualFrame({
         clearTimeout(deferred)
       }
     }
-  }, [built.channel])
+  }, [built.channel, built.gestureKey])
 
   // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
   useEffect(

@@ -71,7 +71,14 @@ function ScriptedVisualFrame({
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const loadedRef = useRef(false)
   // One channel per visual; the document is built at handoff so it paints in the current theme.
-  const channel = useMemo(() => recomputeOn([html], () => newNativeChatVisualChannel()), [html])
+  const { channel, gestureKey } = useMemo(
+    () =>
+      recomputeOn([html], () => ({
+        channel: newNativeChatVisualChannel(),
+        gestureKey: newNativeChatVisualChannel()
+      })),
+    [html]
+  )
   const followUp = useContext(MobileNativeChatFollowUpSendContext)
   const latest = useRef({ followUp, onHeight })
   useEffect(() => {
@@ -83,12 +90,7 @@ function ScriptedVisualFrame({
     const governor = createNativeChatVisualHeightGovernor()
     let deferred: ReturnType<typeof setTimeout> | null = null
     let latestReported: number | null = null
-    // The relay hands the page's replies to the visual.
-    const act = createNativeChatVisualActionGate({
-      channel,
-      post: (reply) => frameRef.current?.contentWindow?.postMessage(reply, '*'),
-      openLink: (url) => void openExternalLink(url)
-    })
+    const act = createNativeChatVisualActionGate(channel, (url) => void openExternalLink(url))
     const applyHeight = (): void => {
       deferred = null
       if (latestReported === null) {
@@ -102,6 +104,10 @@ function ScriptedVisualFrame({
       }
     }
     const onMessage = (event: MessageEvent): void => {
+      // Every visual's traffic reaches every frame's listener; read only this visual's channel.
+      if ((event.data as { channel?: unknown } | null)?.channel !== channel) {
+        return
+      }
       const frame = frameRef.current
       const relay = frame?.contentWindow
       // An opaque window throws on an index it lacks, so a relay that hasn't nested its visual yet is skipped.
@@ -123,10 +129,16 @@ function ScriptedVisualFrame({
         }
         return
       }
-      // A tap in the visual focuses its relay and activates this page too.
-      const gestured =
-        document.activeElement === frame && navigator.userActivation?.isActive === true
-      act(message, gestured, latest.current.followUp?.send)
+      // The key proves a trusted press inside the visual; a tap there also focuses its relay and activates this page.
+      act(message, {
+        gestured:
+          message.gesture === gestureKey &&
+          document.activeElement === frame &&
+          navigator.userActivation?.isActive === true,
+        send: latest.current.followUp?.send,
+        // The relay hands the page's later messages to the visual, even after this frame is hidden.
+        post: (reply) => relay.postMessage(reply, '*')
+      })
     }
     window.addEventListener('message', onMessage)
     return () => {
@@ -135,7 +147,7 @@ function ScriptedVisualFrame({
         clearTimeout(deferred)
       }
     }
-  }, [channel])
+  }, [channel, gestureKey])
 
   useEffect(() => {
     if (loadedRef.current) {
@@ -161,6 +173,7 @@ function ScriptedVisualFrame({
         const document = buildNativeChatVisualDocument({
           html,
           channel,
+          gestureKey,
           theme: mobileNativeChatVisualTheme(colorScheme)
         })
         frameRef.current?.contentWindow?.postMessage(
@@ -180,6 +193,7 @@ function SealedVisualFrame({ html, title }: { html: string; title: string }) {
       buildNativeChatVisualDocument({
         html,
         channel: 'sealed',
+        gestureKey: 'sealed',
         theme: mobileNativeChatVisualTheme(colorScheme)
       }),
     // Sealed frames run no script, so a scheme rebuild loses no state.
