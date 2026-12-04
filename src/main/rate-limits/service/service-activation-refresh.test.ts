@@ -381,3 +381,53 @@ it('refreshes only Kimi when a viewer arrives after Kimi was re-enabled with fre
     service.stop()
   }
 })
+
+it('refreshes only Kimi when a paired viewer connects mid-cycle and restores a stale suspended Kimi reading', async () => {
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver((provider, context) =>
+    provider === 'kimi' ? (context?.hasPairedViewer ? 'enabled' : 'disabled') : 'enabled'
+  )
+  vi.mocked(fetchCodexRateLimits).mockImplementation(async () => reading('codex', 36))
+  vi.mocked(fetchKimiRateLimits).mockImplementationOnce(async () => reading('kimi', 19))
+
+  try {
+    const firstViewer = service.addUsageViewer()
+    expect((await service.refresh()).kimi?.session?.usedPercent).toBe(19)
+    firstViewer()
+    expect((await service.getState()).kimi?.status).toBe('unavailable')
+
+    // Advance past refetch debounce and start a shared cycle while Kimi is disabled (no viewer).
+    vi.setSystemTime(start + 305_000)
+    const codexStarted = Promise.withResolvers<void>()
+    const pendingCodex = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchCodexRateLimits).mockClear()
+    vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+    vi.mocked(fetchKimiRateLimits).mockClear()
+    vi.mocked(fetchCodexRateLimits).mockImplementationOnce(() => {
+      codexStarted.resolve()
+      return pendingCodex.promise
+    })
+    vi.mocked(fetchKimiRateLimits).mockImplementationOnce(async () => reading('kimi', 73))
+
+    const inFlight = service.refresh()
+    await codexStarted.promise
+
+    // A paired viewer connects mid-cycle, restoring the stale suspended Kimi reading.
+    const secondViewer = service.addUsageViewer()
+    try {
+      await service.refreshIfStale()
+      pendingCodex.resolve(reading('codex', 42))
+      await inFlight
+      await vi.waitFor(async () => {
+        expect((await service.getState()).kimi?.session?.usedPercent).toBe(73)
+      })
+      expect(fetchKimiRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchActiveClaudeRateLimits).toHaveBeenCalledTimes(1)
+    } finally {
+      secondViewer()
+    }
+  } finally {
+    service.stop()
+  }
+})

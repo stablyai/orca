@@ -169,6 +169,56 @@ export function normalizeClaudeConfigDir(dir: string | null | undefined): string
   return trimmed || null
 }
 
+export function activeProviderEntries(
+  state: InternalRateLimitState
+): [ActiveRateLimitProvider, ProviderRateLimits | null][] {
+  // Exhaustive provider keys prevent new providers from silently missing startup-error recovery.
+  const byProvider: Record<ActiveRateLimitProvider, ProviderRateLimits | null> = {
+    claude: state.claude,
+    codex: state.codex,
+    'opencode-go': state.opencodeGo,
+    kimi: state.kimi,
+    minimax: state.minimax,
+    grok: state.grok,
+    antigravity: state.antigravity,
+    cursor: state.cursor,
+    copilot: state.copilot,
+    zcode: state.zcode,
+    muse: state.muse,
+    deepseek: state.deepseek
+  }
+  return [
+    ['claude', byProvider.claude],
+    ['codex', byProvider.codex],
+    ['opencode-go', byProvider['opencode-go']],
+    ['kimi', byProvider.kimi],
+    ['minimax', byProvider.minimax],
+    ['grok', byProvider.grok],
+    ['antigravity', byProvider.antigravity],
+    ['cursor', byProvider.cursor],
+    ['copilot', byProvider.copilot],
+    ['zcode', byProvider.zcode],
+    ['muse', byProvider.muse],
+    ['deepseek', byProvider.deepseek]
+  ]
+}
+
+export function isFailureRetryDue(
+  provider: ActiveRateLimitProvider,
+  streak: number,
+  lastRetryAt: number,
+  now: number
+): boolean {
+  const throttleMs = INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider)
+    ? Math.min(
+        ACTIVE_FAILURE_REFETCH_MS * 2 ** Math.max(0, streak - 1),
+        MAX_ACTIVE_FAILURE_REFETCH_MS
+      )
+    : MIN_REFETCH_MS
+  const elapsed = now - lastRetryAt
+  return elapsed < 0 || elapsed >= throttleMs
+}
+
 export function resolveProviderRefreshScope(args: {
   provider: ActiveRateLimitProvider
   limits: ProviderRateLimits | null
