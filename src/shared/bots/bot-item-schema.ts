@@ -214,21 +214,17 @@ export function botItemEventAssignee(v: unknown): BotItemAssignee | null {
   if (!v || typeof v !== 'object' || !('kind' in v)) {
     return null
   }
-  if (v.kind === 'owner') {
-    return { kind: 'owner' }
-  }
-  return v.kind === 'bot'
-    ? {
-        kind: 'bot',
-        botId: 'botId' in v && typeof v.botId === 'string' ? v.botId : '',
-        name: 'name' in v && typeof v.name === 'string' && v.name.trim() ? v.name : null
-      }
-    : null
+  const id = 'botId' in v && typeof v.botId === 'string' ? v.botId : ''
+  const name = 'name' in v && typeof v.name === 'string' && v.name.trim() ? v.name : null
+  return v.kind === 'owner'
+    ? { kind: 'owner' }
+    : v.kind === 'bot'
+      ? { kind: 'bot', botId: id, name }
+      : null
 }
 
 export function isSameBotItemActorAssignee(a: BotItemActor, b: BotItemAssignee | null): boolean {
-  return (
-    (a.kind === 'owner' && b?.kind === 'owner') ||
-    (a.kind === 'bot' && b?.kind === 'bot' && b.botId === a.botId)
-  )
+  return a.kind === 'owner'
+    ? b?.kind === 'owner'
+    : a.kind === 'bot' && b?.kind === 'bot' && b.botId === a.botId
 }

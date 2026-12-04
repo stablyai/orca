@@ -1,5 +1,3 @@
-// Assignee selector for a bot item: lets the owner hand an open item to another long-lived bot
-// on the same host (waking it) or to themselves ("You", no wake). Never lists workers.
 import { createContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
@@ -28,27 +26,28 @@ import { botHostTakes } from '../bot-host-capability'
 import { botErrorMessage } from '../bot-presentation'
 import { rereadBotItemView } from './use-bot-item-view'
 
-type BotNames = ReadonlyMap<string, string>
+type HostIndex = { byId: Map<string, Bot>; names: Map<string, string> }
 type Choice = { kind: 'bot'; botId: string } | { kind: 'owner' }
-const hostNames = new Map<string, { bots: readonly Bot[]; names: BotNames }>()
+const hostIndexCache = new WeakMap<readonly Bot[], HostIndex>()
 const VIEW_KINDS = ['items', 'workers', 'automations'] as const
-function readHostBotNames(hostId: Bot['hostId']): BotNames {
+function hostIndex(hostId: Bot['hostId']): HostIndex {
   const bots = readHostBots(hostId)
-  const p = hostNames.get(hostId)
-  if (p?.bots === bots) {
-    return p.names
+  let idx = hostIndexCache.get(bots)
+  if (!idx) {
+    idx = {
+      byId: new Map(bots.map((e) => [e.id, e])),
+      names: new Map(bots.map((e) => [e.id, e.name]))
+    }
+    hostIndexCache.set(bots, idx)
   }
-  const same = p && p.names.size === bots.length && bots.every((e) => p.names.get(e.id) === e.name)
-  const names: BotNames = same ? p.names : new Map(bots.map((e) => [e.id, e.name]))
-  hostNames.set(hostId, { bots, names })
-  return names
+  return idx
 }
-export const BotItemBotNamesContext = createContext<BotNames>(new Map())
+export const BotItemBotNamesContext = createContext<ReadonlyMap<string, string>>(new Map())
 export function useBotItemHostOwnership(viewBot: Bot, ownerBotId: string) {
   const { hostId, id } = viewBot
   const owner = () =>
-    ownerBotId === id ? viewBot : (readHostBots(hostId).find((e) => e.id === ownerBotId) ?? viewBot)
-  const names = () => readHostBotNames(hostId)
+    ownerBotId === id ? viewBot : (hostIndex(hostId).byId.get(ownerBotId) ?? viewBot)
+  const names = () => hostIndex(hostId).names
   return {
     owningBot: useSyncExternalStore(subscribeToBotChanges, owner, owner),
     botNames: useSyncExternalStore(subscribeToBotChanges, names, names)
@@ -63,15 +62,17 @@ export function useFollowReassignedItem(
     if (!ownerBotId || ownerBotId === id) {
       return
     }
-    return onBotsChanged(
-      (_h, s) => {
-        if (!botChangeConcerns(s, { botId: id, kinds: VIEW_KINDS })) {
-          rereadBotItemView({ hostId, id }, uid)
-        }
-      },
-      hostId,
-      { botId: ownerBotId, kinds: VIEW_KINDS }
-    )
+    const onChange = (_h: unknown, s: Parameters<typeof botChangeConcerns>[0]) => {
+      const onlyItems = s?.kinds?.length === 1 && s.kinds[0] === 'items'
+      const named = onlyItems ? s.itemUids?.[ownerBotId] : null
+      if (
+        !botChangeConcerns(s, { botId: id, kinds: VIEW_KINDS }) &&
+        (!named || named.includes(uid))
+      ) {
+        rereadBotItemView({ hostId, id }, uid)
+      }
+    }
+    return onBotsChanged(onChange, hostId, { botId: ownerBotId, kinds: VIEW_KINDS })
   }, [hostId, id, ownerBotId, uid])
 }
 const OWNER_GLYPH = (
@@ -121,11 +122,11 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
   const [pending, setPending] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const assignee = botItemAssignee(item)
-  const other = t('bots.items.activity.anotherAgent', 'Another agent')
   const label =
     assignee.kind === 'owner'
       ? t('bots.items.assignee.you', 'You')
-      : ((assignee.botId === bot.id ? bot.name : assignee.name) ?? other)
+      : ((assignee.botId === bot.id ? bot.name : assignee.name) ??
+        t('bots.items.activity.anotherAgent', 'Another agent'))
   const editable =
     !disabled &&
     isOpenBotItemStatus(item.status) &&
@@ -136,13 +137,10 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
       .catch((e: unknown) => toast.error(botErrorMessage(e)))
       .finally(() => setPending(false))
   }
+  const avatar = <BotAvatar bot={bot} className="size-4 shrink-0 rounded text-3xs" />
   const row = (
     <>
-      {assignee.kind === 'owner' ? (
-        OWNER_GLYPH
-      ) : (
-        <BotAvatar bot={bot} className="size-4 shrink-0 rounded text-3xs" />
-      )}
+      {assignee.kind === 'owner' ? OWNER_GLYPH : avatar}
       <span className="min-w-0 truncate">{label}</span>
     </>
   )

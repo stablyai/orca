@@ -175,15 +175,15 @@ async function runReassign(
   const first = same ? { fromBotId: '' } : metaOf(item.ownerBotId, item.assigneeKind === 'owner')
   let out = await store.reassign(item.uid, target, actor, { ...base, ...first })
   if (out.retryOwnerBotId) {
-    const retry = metaOf(out.retryOwnerBotId, false)
-    out = await store.reassign(item.uid, target, actor, { ...base, ...retry })
+    const stale = target.kind === 'bot' && !target.chatId && out.retryOwnerBotId !== target.botId
+    const next = stale ? null : { ...base, ...metaOf(out.retryOwnerBotId, false) }
+    out = next ? await store.reassign(item.uid, target, actor, next) : out
     if (out.retryOwnerBotId) {
       fail('item_changed', 'This item changed while reassigning it; try again.')
     }
   }
   if (out.unchanged) {
-    const [view] = await runtime.botItems.views([item])
-    const [shown] = botItemsForClient([view!], context)
+    const [shown] = botItemsForClient(await runtime.botItems.views([item]), context)
     return { unchanged: { item: shown!, eventId: null, unchanged: true as const } }
   }
   return { out }
@@ -201,9 +201,10 @@ const REASSIGN = defineMethod({
     assertBotItemVersion(item, params.expectedVersion)
     const to = params.to.trim()
     if (WORKER_REF.test(to)) {
-      const msg =
+      fail(
+        'invalid_argument',
         'Items can only be reassigned to a bot (bot:<name>) or to owner, never an ephemeral worker. Keep workers as dispatch: links.'
-      fail('invalid_argument', msg)
+      )
     }
     let target: BotItemReassignTarget = { kind: 'owner' }
     if (to.toLowerCase() === 'owner') {
@@ -213,13 +214,17 @@ const REASSIGN = defineMethod({
     } else {
       const targetBot = botNamed(to, writer.bot, runtime.bots.list())
       if (targetBot.id !== writer.bot.id && targetBot.paused) {
-        const msg = `${targetBot.name} is paused, so reassigning to it cannot wake it until its owner unpauses it.`
-        fail('invalid_argument', msg)
+        fail(
+          'invalid_argument',
+          `${targetBot.name} is paused, so reassigning to it cannot wake it until its owner unpauses it.`
+        )
       }
       target = await resolveBotReassignTarget(runtime, item, targetBot, params.chat)
     }
-    const base = { note: params.note, expectedVersion: params.expectedVersion }
-    const res = await runReassign(context, item, target, writer.actor, base)
+    const res = await runReassign(context, item, target, writer.actor, {
+      note: params.note,
+      expectedVersion: params.expectedVersion
+    })
     if (res.unchanged) {
       return res.unchanged
     }
@@ -241,8 +246,7 @@ const OWNER_REASSIGN = defineMethod({
     const store = runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     if (!isOpenBotItemStatus(item.status)) {
-      const st = item.status === 'done' ? 'done' : 'canceled'
-      fail('item_closed', `Item ${item.number} is ${st}; reopen it before reassigning.`)
+      fail('item_closed', `Item ${item.number} is ${item.status}; reopen it before reassigning.`)
     }
     const { assignee } = params
     let target: BotItemReassignTarget = { kind: 'owner' }
@@ -259,17 +263,14 @@ const OWNER_REASSIGN = defineMethod({
     }
     const updated = (await store.get(item.uid)) ?? item
     const prev = res.out.previousOwnerBotId
-    const items =
-      prev && prev !== updated.ownerBotId
-        ? [{ uid: updated.uid, ownerBotId: prev }, updated]
-        : [updated]
-    runtime.botItems.changed(items)
+    const moved = prev && prev !== updated.ownerBotId
+    runtime.botItems.changed(moved ? [{ uid: updated.uid, ownerBotId: prev }, updated] : [updated])
     if (res.out.eventId !== null && target.kind === 'bot') {
       await runtime.botItems.sendOwedMail()
     }
-    const [view] = await runtime.botItems.views([updated])
+    const [shown] = botItemsForClient(await runtime.botItems.views([updated]), context)
     const eventId = res.out.eventId === null ? null : botItemEventId(res.out.eventId)
-    return { item: botItemsForClient([view!], context)[0]!, eventId }
+    return { item: shown!, eventId }
   }
 })
 

@@ -25,12 +25,10 @@ export async function botItemViewsFromRows(
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
   const names = new Map<string, string | null>()
-  const nameOf = (id: string): string | null => {
-    if (!names.has(id)) {
-      names.set(id, bots.find((b) => b.id === id)?.name ?? null)
-    }
-    return names.get(id) ?? null
-  }
+  const nameOf = (id: string) =>
+    names.has(id)
+      ? (names.get(id) ?? null)
+      : (names.set(id, bots.find((b) => b.id === id)?.name ?? null).get(id) ?? null)
   return items.map((given): BotItem => {
     const item = byUid.get(given.uid) ?? given
     const question = rows.questions[item.uid]

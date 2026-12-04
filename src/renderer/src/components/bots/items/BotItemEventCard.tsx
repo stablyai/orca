@@ -106,9 +106,9 @@ function eventActorName(
   if (e.actor.kind === 'bot' && e.actor.botId !== item.owner.botId) {
     const from = e.kind === 'reassigned' ? botItemEventAssignee(e.data.from) : null
     const id = e.actor.botId
-    const found = names.get(id) ?? (from?.kind === 'bot' && from.botId === id ? from.name : null)
-    if (found) {
-      return found
+    const name = names.get(id) ?? (from?.kind === 'bot' && from.botId === id ? from.name : null)
+    if (name) {
+      return name
     }
   }
   return botItemActorName(e, item, t)
@@ -211,14 +211,12 @@ function EventBody({
       const from = isSameBotItemActorAssignee(event.actor, botItemEventAssignee(data.from))
         ? ''
         : assigneeLabel(data.from, botNames, t)
-      const to = assigneeLabel(data.to, botNames, t)
+      const label = from
+        ? t('bots.items.activity.reassignedFrom', 'reassigned this from {{from}} to', { from })
+        : t('bots.items.activity.reassignedTo', 'reassigned this to')
       return (
         <>
-          {by}{' '}
-          {from
-            ? t('bots.items.activity.reassignedFrom', 'reassigned this from {{from}} to', { from })
-            : t('bots.items.activity.reassignedTo', 'reassigned this to')}{' '}
-          <b className={BOT_ITEM_ACTOR}>{to}</b>
+          {by} {label} <b className={BOT_ITEM_ACTOR}>{assigneeLabel(data.to, botNames, t)}</b>
         </>
       )
     }

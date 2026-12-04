@@ -9,7 +9,7 @@ import {
 import type { BotItem, BotItemEvent, BotItemStatus } from '../../../../shared/bots/bot-items'
 import type { RpcContext } from '../core'
 
-type WaitingReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
+type WaitingReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities' | 'caller'>
 
 function readsWaiting(ctx: WaitingReader): boolean {
   // An in-process or local-socket caller is this build; only a negotiated client can predate it.
@@ -53,9 +53,11 @@ export function botItemEventsForClient(
   const withWaitEnded = readsCap(ctx, ITEM_WAIT_ENDED_CAPABILITY)
     ? all
     : all.filter((event) => event.kind !== 'wait_ended')
-  const events = readsCap(ctx, BOTS_ITEM_REASSIGN_CAPABILITY)
-    ? withWaitEnded
-    : withWaitEnded.filter((event) => event.kind !== 'reassigned')
+  const withReassign =
+    !ctx.clientKind ||
+    ctx.caller?.kind === 'desktop' ||
+    (ctx.clientKind !== 'mobile' && readsCap(ctx, BOTS_ITEM_REASSIGN_CAPABILITY))
+  const events = withReassign ? withWaitEnded : withWaitEnded.filter((e) => e.kind !== 'reassigned')
   return readsWaiting(ctx)
     ? [...events]
     : events.map((event) =>

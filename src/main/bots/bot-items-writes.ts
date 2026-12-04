@@ -251,10 +251,9 @@ export class BotItemsWrites extends BotItemsEdits {
       if (actor.kind === 'bot') {
         this.requireOwnerWrite(item, actor)
       } else if (!isOpenBotItemStatus(item.status)) {
-        const st = item.status === 'done' ? 'done' : 'canceled'
         throw new BotItemError(
           'item_closed',
-          `Item ${item.number} is ${st}; reopen it before reassigning.`
+          `Item ${item.number} is ${item.status}; reopen it before reassigning.`
         )
       }
       assertBotItemVersion(item, options.expectedVersion)
@@ -270,10 +269,13 @@ export class BotItemsWrites extends BotItemsEdits {
         return { uid, eventId: null, retryOwnerBotId: item.ownerBotId }
       }
       let wake = false
-      const clearSql = `UPDATE item_events SET mail = 'sent' WHERE item_uid = ? AND kind = 'reassigned' AND mail = 'owed'`
-      this.db.prepare(clearSql).run(uid)
+      if (item.reassignEvent !== null) {
+        const sql = `UPDATE item_events SET mail = 'sent' WHERE id = ? AND mail = 'owed'`
+        this.db.prepare(sql).run(item.reassignEvent)
+      }
       if (!bot) {
-        this.db.prepare(`UPDATE items SET assignee_kind = 'owner' WHERE uid = ?`).run(uid)
+        const sql = `UPDATE items SET assignee_kind = 'owner', reassign_event = NULL WHERE uid = ?`
+        this.db.prepare(sql).run(uid)
       } else {
         this.endSnooze(uid, actor, now)
         if (bot.botId !== item.ownerBotId && options.fromBotFolder) {
@@ -285,13 +287,16 @@ export class BotItemsWrites extends BotItemsEdits {
             ins.run(uid, r.nextRef, r.addedEvent)
           }
         }
-        const updSql = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL WHERE uid = ?`
+        const upd = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL, reassign_event = NULL WHERE uid = ?`
         const src = JSON.stringify(bot.source ?? item.source)
-        this.db.prepare(updSql).run(bot.botId, nextChat, src, uid)
+        this.db.prepare(upd).run(bot.botId, nextChat, src, uid)
         wake = !(actor.kind === 'bot' && actor.botId === bot.botId && actor.chatId === nextChat)
       }
       const data = reassignEventData(item, target, options.fromBotName, note)
       const eventId = this.appendEvent(uid, 'reassigned', actor, data, wake, now)
+      if (wake) {
+        this.db.prepare(`UPDATE items SET reassign_event = ? WHERE uid = ?`).run(eventId, uid)
+      }
       return { uid, eventId, ...(bot ? { previousOwnerBotId: item.ownerBotId } : {}) }
     })
   }

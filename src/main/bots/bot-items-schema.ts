@@ -147,8 +147,11 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
   `
   },
-  // Assignee ('owner' or null=owning bot); raises write floor so v4 builds cannot drop reassigned mail.
-  { raisesWriteFloor: true, sql: `ALTER TABLE items ADD COLUMN assignee_kind TEXT;` }
+  // Assignee + pending handoff pointer; raises write floor so v4 builds cannot drop reassigned mail.
+  {
+    raisesWriteFloor: true,
+    sql: `ALTER TABLE items ADD COLUMN assignee_kind TEXT; ALTER TABLE items ADD COLUMN reassign_event INTEGER;`
+  }
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
@@ -265,8 +268,8 @@ export type BotItemRecord = {
   uid: string
   number: number
   ownerBotId: string
-  /** Null: assigned to `ownerBotId`. `'owner'`: assigned to the human owner. */
   assigneeKind: 'owner' | null
+  reassignEvent: number | null
   chatId: string
   source: BotItemSource
   madeBy: BotItemMadeBy | null
@@ -312,7 +315,6 @@ export type BotItemMail = {
   changes: { event: BotItemEventRecord; item: BotItemRecord }[]
 }
 
-/** Target for item reassignment: a long-lived bot (with its receiving chat) or the human owner. */
 export type BotItemReassignTarget =
   | { kind: 'bot'; botId: string; name: string | null; chatId?: string; source?: BotItemSource }
   | { kind: 'owner' }

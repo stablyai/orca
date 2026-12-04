@@ -206,11 +206,10 @@ function eventLine(event: BotItemEvent): string | null {
         return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
       }
       case 'reassigned': {
-        const who = (v: unknown) => {
+        const [from, to] = [data.from, data.to].map((v) => {
           const a = botItemEventAssignee(v)
           return a?.kind === 'owner' ? 'owner' : (a?.name ?? a?.botId ?? '')
-        }
-        const [from, to] = [who(data.from), who(data.to)]
+        })
         const note = typeof data.note === 'string' && data.note.trim() ? `: ${data.note}` : ''
         return `${from ? `reassigned from ${from} to ${to}` : `reassigned to ${to}`}${note}`
       }

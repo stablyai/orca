@@ -135,7 +135,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       ...ITEM_NOTES,
-      'Assign only to another bot (--to bot:<name>, waking it with handoff context) or your owner (--to owner, no wake); never an ephemeral worker.'
+      'Assign to another bot (--to bot:<name>, waking it) or owner (--to owner, no wake); never a worker.'
     ]
   },
   {

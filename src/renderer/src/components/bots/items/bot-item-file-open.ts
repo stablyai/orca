@@ -42,18 +42,17 @@ function refuse(path: string): void {
 
 function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
   const { worktreeId, worktreePath } = context.fileLinkContext
-  const t = resolveNativeChatFileLink(
-    createNativeChatFileHref(path, 'literal'),
-    context.fileLinkContext
-  )
-  if (
-    !t ||
-    (!isPathInsideWorktree(t.absolutePath, worktreePath) && !/^(?:[a-zA-Z]:[\\/]|[/\\])/.test(path))
-  ) {
+  const href = createNativeChatFileHref(path, 'literal')
+  const t = resolveNativeChatFileLink(href, context.fileLinkContext)
+  if (!t) {
     return null
   }
-  if (isPathInsideWorktree(t.absolutePath, worktreePath)) {
-    return { filePath: t.absolutePath, worktreeId, worktreePath }
+  const abs = t.absolutePath
+  if (isPathInsideWorktree(abs, worktreePath)) {
+    return { filePath: abs, worktreeId, worktreePath }
+  }
+  if (!/^(?:[a-zA-Z]:[\\/]|[/\\])/.test(path)) {
+    return null
   }
   const hostId = getRuntimeTargetHostId(context.runtimeContext.target)
   const ids = new Set(readHostBots(hostId).map((e) => e.folderWorkspaceId))
@@ -62,10 +61,10 @@ function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
       !e.connectionId &&
       getRepoExecutionHostId(e) === hostId &&
       ids.has(e.id) &&
-      isPathInsideWorktree(t.absolutePath, e.folderPath)
+      isPathInsideWorktree(abs, e.folderPath)
   )
   return f
-    ? { filePath: t.absolutePath, worktreeId: folderWorkspaceKey(f.id), worktreePath: f.folderPath }
+    ? { filePath: abs, worktreeId: folderWorkspaceKey(f.id), worktreePath: f.folderPath }
     : null
 }
 

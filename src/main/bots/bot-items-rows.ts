@@ -98,6 +98,7 @@ export function itemRecordOf(row: SqliteRow): BotItemRecord {
     number: integer(row, 'number'),
     ownerBotId: text(row, 'owner_bot_id'),
     assigneeKind: row.assignee_kind === 'owner' ? 'owner' : null,
+    reassignEvent: optionalInteger(row, 'reassign_event'),
     chatId: text(row, 'chat_id'),
     source: sourceOf(json(row, 'source')),
     madeBy: madeByOf(json(row, 'made_by')),
@@ -160,7 +161,7 @@ export function relativeFileLinkResolutions(links: readonly BotItemLinkRecord[],
 }
 
 export function reassignEventData(
-  item: Pick<BotItemRecord, 'assigneeKind' | 'ownerBotId'>,
+  item: BotItemRecord,
   target: BotItemReassignTarget,
   fromBotName?: string | null,
   note?: string

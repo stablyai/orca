@@ -13,6 +13,7 @@ import { botItemMailId, sendBotItemMail } from '../runtime/rpc/methods/bots-item
 import { BOT_ITEMS_METHODS } from '../runtime/rpc/methods/bots-items'
 import { botItemEventsForClient } from '../runtime/rpc/methods/bots-items-waiting-compat'
 import { BOTS_ITEM_REASSIGN_CAPABILITY } from '../../shared/bot-runtime-capabilities'
+import { remoteRuntimeClientCapabilities } from '../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { BotItemsStore } from './bot-items-store'
 import { botItemChangeMail } from './bot-items-mail-text'
 
@@ -561,11 +562,12 @@ describe('bot item reassignment', () => {
       ])
     )
 
-    // Older paired clients without BOTS_ITEM_REASSIGN_CAPABILITY do not receive reassigned events.
+    // Older paired clients and mobile omit reassigned events; local desktop and paired desktop/CLI keep them.
     const sampleEvents = [
       { id: 'e1', kind: 'made' as const, actor: ACTOR_A, data: {}, at: 1 },
       { id: 'e2', kind: 'reassigned' as const, actor: OWNER, data: {}, at: 2 }
     ]
+    expect(remoteRuntimeClientCapabilities()).toContain(BOTS_ITEM_REASSIGN_CAPABILITY)
     expect(
       botItemEventsForClient(sampleEvents, { clientKind: 'runtime', clientCapabilities: [] }).map(
         (e) => e.kind
@@ -573,8 +575,21 @@ describe('bot item reassignment', () => {
     ).toEqual(['made'])
     expect(
       botItemEventsForClient(sampleEvents, {
+        clientKind: 'mobile',
+        clientCapabilities: remoteRuntimeClientCapabilities()
+      }).map((e) => e.kind)
+    ).toEqual(['made'])
+    expect(
+      botItemEventsForClient(sampleEvents, {
         clientKind: 'runtime',
-        clientCapabilities: [BOTS_ITEM_REASSIGN_CAPABILITY]
+        caller: { kind: 'desktop' },
+        clientCapabilities: []
+      }).map((e) => e.kind)
+    ).toEqual(['made', 'reassigned'])
+    expect(
+      botItemEventsForClient(sampleEvents, {
+        clientKind: 'runtime',
+        clientCapabilities: remoteRuntimeClientCapabilities()
       }).map((e) => e.kind)
     ).toEqual(['made', 'reassigned'])
   })
