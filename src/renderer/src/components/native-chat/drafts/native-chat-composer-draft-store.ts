@@ -28,6 +28,7 @@ import {
   type DraftSubmission,
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
+import { sameNativeChatComposerTargetSelection } from './native-chat-composer-draft-pick-merge'
 
 import {
   captureLaunchDraftDestination,
@@ -137,7 +138,7 @@ export function updateNativeChatComposerDraft(
     'targetSelection' in change ? change.targetSelection : current.targetSelection
   if (
     !position &&
-    targetSelection === current.targetSelection &&
+    sameNativeChatComposerTargetSelection(targetSelection, current.targetSelection) &&
     JSON.stringify(pastedTextFiles) === JSON.stringify(current.pastedTextFiles ?? {}) &&
     text === current.text &&
     sameNativeChatComposerDraftDocument(document, current.document) &&
@@ -253,7 +254,12 @@ export function clearNativeChatComposerDraftIfUnchanged(
   ) {
     return false
   }
-  updateNativeChatComposerDraft(scopeKey, { text: '', images: [] }, 'immediate')
+  // A kept pick keeps the record, so the cleared text's editor document must go with it.
+  updateNativeChatComposerDraft(
+    scopeKey,
+    { text: '', images: [], document: undefined },
+    'immediate'
+  )
   return true
 }
 

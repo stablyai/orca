@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useNativeChatHarnessSwitch } from './use-native-chat-harness-switch'
 import {
+  clearNativeChatComposerDraftIfUnchanged,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../../drafts/native-chat-composer-draft-store'
@@ -12,6 +13,7 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '../../../drafts/native-chat-composer-draft-storage'
 import {
+  installNativeChatComposerDraftBroadcast,
   nativeChatComposerDraftWritesSettled,
   resetNativeChatComposerDraftPersistenceForTests
 } from '../../../drafts/native-chat-composer-draft-persistence'
@@ -197,4 +199,51 @@ it('drops a pick saved with switching on once it is off, so a cleared draft is d
   const persistence = await import('../../../drafts/native-chat-composer-draft-persistence')
   await persistence.nativeChatComposerDraftWritesSettled()
   expect(restarted.drafts.has(scope)).toBe(false)
+})
+
+it('keeps a saved pick when the user typed before saved drafts loaded', async () => {
+  ;(await pickCodex()).unmount()
+  await nativeChatComposerDraftWritesSettled()
+  const saved = new Map(disk.drafts)
+  vi.resetModules()
+  const storage = await import('../../../drafts/native-chat-composer-draft-storage')
+  const restarted = storage.createMemoryNativeChatComposerDraftStorage()
+  for (const [key, value] of saved) {
+    restarted.drafts.set(key, value)
+  }
+  storage.setNativeChatComposerDraftStorageForTests(restarted)
+  const store = await import('../../../drafts/native-chat-composer-draft-store')
+  store.updateNativeChatComposerDraft(scope, { text: 'Typed early' }, 'immediate')
+  const load = await import('../../../drafts/native-chat-composer-draft-load')
+  await load.hydrateNativeChatComposerDrafts()
+  const persistence = await import('../../../drafts/native-chat-composer-draft-persistence')
+  await persistence.nativeChatComposerDraftWritesSettled()
+  expect(restarted.drafts.get(scope)).toMatchObject({ text: 'Typed early', targetSelection: CODEX })
+})
+
+it("keeps another window's pick when this window saves unsaved text", async () => {
+  installNativeChatComposerDraftBroadcast()
+  updateNativeChatComposerDraft(scope, { text: 'Typing here' }, 'deferred')
+  // Another window saves a pick for the same chat and announces it.
+  await disk.write(scope, { text: '', images: [], savedAt: Date.now(), targetSelection: CODEX })
+  const other = new BroadcastChannel('orca-native-chat-composer-drafts')
+  other.postMessage({ scopeKey: scope })
+  other.close()
+  await vi.waitFor(() => expect(readNativeChatComposerDraft(scope).targetSelection).toEqual(CODEX))
+  await nativeChatComposerDraftWritesSettled()
+  await vi.waitFor(() =>
+    expect(disk.drafts.get(scope)).toMatchObject({ text: 'Typing here', targetSelection: CODEX })
+  )
+})
+
+it('drops the editor document when a kept pick holds a cleared draft', async () => {
+  ;(await pickCodex()).unmount()
+  const document = { type: 'doc', content: [{ type: 'paragraph' }] }
+  updateNativeChatComposerDraft(scope, { text: 'Side question', document }, 'immediate')
+  expect(clearNativeChatComposerDraftIfUnchanged(scope, readNativeChatComposerDraft(scope))).toBe(
+    true
+  )
+  await nativeChatComposerDraftWritesSettled()
+  expect(disk.drafts.get(scope)).toMatchObject({ text: '', targetSelection: CODEX })
+  expect(disk.drafts.get(scope)?.document).toBeUndefined()
 })

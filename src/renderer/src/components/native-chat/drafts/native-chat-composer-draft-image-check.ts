@@ -19,7 +19,7 @@ import type { NativeChatComposerDraftImage } from './native-chat-composer-draft-
 import {
   isKeptLocalPaste,
   unavailableNativeChatComposerDraftImage
-} from './native-chat-composer-draft-persistence'
+} from './native-chat-composer-draft-saved-form'
 import { structuredAgentSessionIdOfDraftScope } from './native-chat-draft-scope'
 import {
   readNativeChatComposerDraft,

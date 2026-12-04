@@ -116,11 +116,12 @@ export function useNativeChatStructuredComposerTransport(args: {
   const { transportEnabled } = args
   const sendBlockedReason = args.sendBlockedReason ?? null
   const hostAgent = useHostStructuredAgent(props.target, props.agent)
-  const acceptsImages = structuredAgentAcceptsImages(
-    hostAgent,
-    props.agent,
-    controller.acceptsImages
-  )
+  // A picked agent takes the next send, so its own image support decides intake.
+  const pickedAgent = harnessSwitch?.pickedTargetSelection?.agent
+  const pickedHostAgent = useHostStructuredAgent(props.target, pickedAgent ?? props.agent)
+  const acceptsImages = pickedAgent
+    ? structuredAgentAcceptsImages(pickedHostAgent, pickedAgent)
+    : structuredAgentAcceptsImages(hostAgent, props.agent, controller.acceptsImages)
   // The local runtime is this build; a paired host must say it answers agentSession.mcp.
   const remoteManagesMcp =
     useStructuredAgentSessionHostCapabilityState(

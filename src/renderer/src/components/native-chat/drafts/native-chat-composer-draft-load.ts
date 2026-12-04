@@ -12,6 +12,7 @@ import {
   reconcileRestoredImageChecks,
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
+import { adoptSavedNativeChatComposerPick } from './native-chat-composer-draft-pick-merge'
 import {
   flushNativeChatComposerDrafts,
   installNativeChatComposerDraftBroadcast
@@ -108,6 +109,10 @@ function applyLoaded(
   }
   for (const [scopeKey, stored] of drafts) {
     if (load.editedBeforeLoad.has(scopeKey)) {
+      // Typing before the load keeps its text, never the saved pick it could not have changed.
+      if (stored && adoptSavedNativeChatComposerPick(scopeKey, stored.targetSelection)) {
+        dirtyScopes.add(scopeKey)
+      }
       continue
     }
     if (!stored || load.deletionsBeforeLoad.some((matches) => matches(scopeKey, stored))) {
