@@ -18,15 +18,19 @@ import {
   getUsageWindowSections,
   WEEKLY_WINDOW_MINUTES
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { getWindowSections } from './provider-usage-panel'
+import { getWindowSections } from './usage-window-sections'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
 
 export type UsageSection = { label: string; window: RateLimitWindow }
 
 // Drop null and missing windows from partial/rehydrated snapshots before reading percentages.
-export function usedSections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
-  return getWindowSections(p, t).filter(
+export function usedSections(
+  p: ProviderRateLimits,
+  t?: Translate,
+  details = false
+): UsageSection[] {
+  return getWindowSections(p, t, details).filter(
     (s): s is UsageSection => s.window !== null && s.window !== undefined
   )
 }
@@ -51,21 +55,56 @@ export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): n
   return max
 }
 
-export function getAccountWeeklySection(p: ProviderRateLimits, t: Translate): UsageSection | null {
-  // Antigravity projects its tightest model pool here; MiniMax projects the configured model.
-  if (p.provider === 'antigravity' || p.provider === 'minimax' || p.provider === 'copilot') {
-    return null
+export function getWeeklyHeadlineSection(
+  p: ProviderRateLimits,
+  t: Translate
+): (UsageSection & { scoped?: true }) | null {
+  const weeklyLabel = t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
+  const isWeekly = (w: RateLimitWindow | null | undefined): w is RateLimitWindow =>
+    !!w &&
+    !w.durationEstimated &&
+    Math.abs(w.windowMinutes - WEEKLY_WINDOW_MINUTES) <= (p.provider === 'codex' ? 1 : 0)
+
+  // Cursor's plan total follows its billing cycle. Antigravity and MiniMax project a model into weekly.
+  const account = p.provider === 'cursor' ? p.monthly : p.weekly
+  if (p.provider !== 'antigravity' && p.provider !== 'minimax' && isWeekly(account)) {
+    return { label: weeklyLabel, window: account }
   }
-  // Cursor stores its plan total in monthly even on a seven-day billing cycle.
-  const weekly = p.provider === 'cursor' ? p.monthly : p.weekly
-  // Codex can store a legacy secondary window here and tolerates one minute of duration drift.
-  if (
-    !weekly ||
-    Math.abs(weekly.windowMinutes - WEEKLY_WINDOW_MINUTES) > (p.provider === 'codex' ? 1 : 0)
-  ) {
-    return null
+
+  const pools = [...(p.buckets ?? []), ...(p.weeklyBuckets ?? [])].filter(isWeekly)
+  if (isWeekly(p.fableWeekly)) {
+    pools.push({
+      ...p.fableWeekly,
+      name: t('auto.components.status.bar.tooltip.a79c64f87e', 'Fable')
+    })
   }
-  return { label: t('auto.components.status.bar.tooltip.252c096536', 'Weekly'), window: weekly }
+  if (p.provider === 'zcode' && isWeekly(p.monthly)) {
+    pools.push({ ...p.monthly, name: t('auto.components.status.bar.tooltip.zcode.mcp', 'MCP') })
+  }
+  let tightest: (typeof pools)[number] | undefined
+  for (const pool of pools) {
+    if (
+      !tightest ||
+      pool.usedPercent > tightest.usedPercent ||
+      (pool.usedPercent === tightest.usedPercent && pool.name < tightest.name)
+    ) {
+      tightest = pool
+    }
+  }
+  if (tightest) {
+    const label = isGroupedUsagePool(tightest)
+      ? formatPoolRosterLabel(tightest, p.buckets ?? [], t)
+      : tightest.name
+    return { label, window: tightest, scoped: true }
+  }
+  if ((p.provider === 'antigravity' || p.provider === 'minimax') && isWeekly(p.weekly)) {
+    return {
+      label: t('auto.components.status.bar.UsageRosterPanel.modelQuota', 'Model quota'),
+      window: p.weekly,
+      scoped: true
+    }
+  }
+  return null
 }
 
 export type ShortUsageLabelContext = {
@@ -81,6 +120,9 @@ export function shortUsageLabel(
   t?: Translate,
   poolContext?: ShortUsageLabelContext
 ): string {
+  if (p.weeklyBuckets?.some((bucket) => bucket === section.window)) {
+    return section.label
+  }
   if (isGroupedUsagePool(section.window)) {
     return formatPoolRosterLabel(section.window, poolContext?.poolLabels ?? p.buckets ?? [], t)
   }

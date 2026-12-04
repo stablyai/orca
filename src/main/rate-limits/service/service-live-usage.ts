@@ -188,6 +188,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         weekly,
         // Statusline lacks Fable scope and credits; retain the latest OAuth values for this same login.
         fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
+        ...(sameLogin && inherited.weeklyBuckets ? { weeklyBuckets: inherited.weeklyBuckets } : {}),
         extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
         ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
         updatedAt: now,

@@ -5,7 +5,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import {
-  getAccountWeeklySection,
+  getWeeklyHeadlineSection,
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
@@ -53,7 +53,8 @@ export function UsageRosterRowSummary({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const weeklyOnly = useAppStore((state) => state.statusBarWeeklyOnly)
-  const headline = weeklyOnly ? getAccountWeeklySection(p, t) : getUsageHeadlineSection(p, t)
+  const weekly = weeklyOnly ? getWeeklyHeadlineSection(p, t) : null
+  const headline = weeklyOnly ? weekly : getUsageHeadlineSection(p, t)
   if (weeklyOnly && !headline) {
     return (
       <span className="ml-auto text-2xs text-muted-foreground">
@@ -107,7 +108,9 @@ export function UsageRosterRowSummary({
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
-      {showScoped && scoped ? (
+      {weekly?.scoped ? (
+        <span className="text-[11px] text-muted-foreground">{weekly.label}</span>
+      ) : showScoped && scoped ? (
         <ScopedUsageFlag p={p} section={scoped} display={display} />
       ) : resetLabel ? (
         <span

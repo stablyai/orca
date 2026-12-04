@@ -5660,7 +5660,8 @@
             "gotIt": "확인"
           },
           "UsageRosterPanel": {
-            "weeklyOnly": "계정 주간 할당량 표시",
+            "modelQuota": "모델 할당량",
+            "weeklyOnly": "주간 할당량 표시",
             "weeklyUnavailable": "주간 할당량 정보 없음",
             "wslUsageNotShown": "WSL 사용량은 아직 표시되지 않습니다",
             "title": "사용량",

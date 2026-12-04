@@ -1,6 +1,6 @@
 import type {
   ProviderRateLimits,
-  RateLimitWindow
+  RateLimitBucket
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
 import { getMainHttpClient, type MainHttpClient } from '../../../network/http-client'
@@ -35,6 +35,10 @@ type OAuthUsageLimit = {
 type OAuthUsageResponse = {
   five_hour?: ClaudeUsageWindowInput
   seven_day?: ClaudeUsageWindowInput
+  seven_day_overage_included?: ClaudeUsageWindowInput
+  seven_day_oauth_apps?: ClaudeUsageWindowInput
+  seven_day_opus?: ClaudeUsageWindowInput
+  seven_day_sonnet?: ClaudeUsageWindowInput
   fable_weekly?: ClaudeUsageWindowInput
   fable_seven_day?: ClaudeUsageWindowInput
   seven_day_fable?: ClaudeUsageWindowInput
@@ -49,24 +53,33 @@ async function ensureProxyFromEnvironment(): Promise<void> {
   }).catch(() => {})
 }
 
-function mapFableWeeklyWindow(data: OAuthUsageResponse): RateLimitWindow | null {
-  const scoped = Array.isArray(data.limits)
-    ? data.limits.find(
-        (limit) =>
-          limit?.kind === 'weekly_scoped' &&
-          Number.isFinite(limit.percent) &&
-          limit.scope?.model?.display_name?.trim().toLowerCase() === 'fable'
-      )
-    : undefined
-  return (
-    mapClaudeUsageWindow(
-      scoped ? { used_percentage: scoped.percent, resets_at: scoped.resets_at } : undefined,
-      10080
-    ) ??
+export function mapClaudeScopedWeeklyWindows(data: OAuthUsageResponse) {
+  let fableWeekly =
     mapClaudeUsageWindow(data.fable_weekly, 10080) ??
     mapClaudeUsageWindow(data.fable_seven_day, 10080) ??
     mapClaudeUsageWindow(data.seven_day_fable, 10080)
-  )
+  const models = new Map<string, RateLimitBucket>()
+  function add(name: string, input: ClaudeUsageWindowInput | undefined): void {
+    const window = mapClaudeUsageWindow(input, 10080)
+    if (name.toLowerCase() === 'fable' && window) {
+      fableWeekly = window
+    } else if (name && window) {
+      models.set(name.toLowerCase(), { name, ...window })
+    }
+  }
+  add('Opus', data.seven_day_opus)
+  add('Sonnet', data.seven_day_sonnet)
+  add('OAuth apps', data.seven_day_oauth_apps)
+  add('Overage included', data.seven_day_overage_included)
+  for (const limit of Array.isArray(data.limits) ? data.limits : []) {
+    if (limit?.kind === 'weekly_scoped' && typeof limit.scope?.model?.display_name === 'string') {
+      add(limit.scope.model.display_name.trim(), {
+        used_percentage: limit.percent,
+        resets_at: limit.resets_at
+      })
+    }
+  }
+  return { fableWeekly, ...(models.size ? { weeklyBuckets: [...models.values()] } : {}) }
 }
 
 function usageRequestInit(
@@ -177,7 +190,7 @@ export async function fetchClaudeOAuthUsage(
     provider: 'claude',
     session,
     weekly,
-    fableWeekly: mapFableWeeklyWindow(data),
+    ...mapClaudeScopedWeeklyWindows(data),
     // Why only without plan windows: there, spend is overage after a cap, not the account's limit.
     monthly: session || weekly ? null : mapClaudeSpendLimitWindow(data),
     extraUsage: mapClaudeExtraUsage(data),

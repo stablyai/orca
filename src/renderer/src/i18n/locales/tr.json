@@ -6420,7 +6420,8 @@
             "gotIt": "Anladım"
           },
           "UsageRosterPanel": {
-            "weeklyOnly": "Hesabın haftalık kotasını göster",
+            "modelQuota": "Model kotası",
+            "weeklyOnly": "Haftalık kotayı göster",
             "weeklyUnavailable": "Haftalık kota bilgisi yok",
             "title": "Kullanım",
             "openDetails": "Kullanım ayrıntılarını aç",

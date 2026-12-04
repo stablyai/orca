@@ -6612,7 +6612,8 @@
             "gotIt": "Понятно"
           },
           "UsageRosterPanel": {
-            "weeklyOnly": "Показывать недельную квоту аккаунта",
+            "modelQuota": "Квота модели",
+            "weeklyOnly": "Показывать недельную квоту",
             "weeklyUnavailable": "Недельная квота недоступна",
             "wslUsageNotShown": "Использование в WSL пока не отображается",
             "title": "Использование",

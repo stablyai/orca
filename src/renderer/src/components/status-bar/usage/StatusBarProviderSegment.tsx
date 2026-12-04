@@ -27,7 +27,7 @@ import {
   isUsageStatusNotice,
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { getAccountWeeklySection, getTightestUsageSection } from './usage-headline-sections'
+import { getWeeklyHeadlineSection, getTightestUsageSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
 import { translate } from '@/i18n/i18n'
@@ -130,7 +130,7 @@ export function ProviderLetterBadge({ p }: { p: ProviderRateLimits }): React.JSX
  */
 export function isUsageUrgent(p: ProviderRateLimits, weeklyOnly = false): boolean {
   const tightest = weeklyOnly
-    ? getAccountWeeklySection(p, translate)
+    ? getWeeklyHeadlineSection(p, translate)
     : getTightestUsageSection(p, undefined, 'all')
   return tightest !== null && clampUsedPercent(tightest.window.usedPercent) >= USAGE_WARNING_PERCENT
 }
@@ -344,7 +344,10 @@ export function ProviderSegment({
     (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
   const showBalance = !weeklyOnly && isExtraUsageActive(p)
   const showGroupedPools =
-    mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
+    !weeklyOnly &&
+    mode === 'verbose' &&
+    groupedBuckets.length > 0 &&
+    groupedBuckets.length === sections.length
   const sectionPoolLabels =
     !template && !showGroupedPools && mode !== 'compact' && p.buckets?.length
       ? createPoolGroupLabelIndex(p.buckets)
@@ -391,12 +394,15 @@ export function ProviderSegment({
             <WindowLabel
               w={section.window}
               label={
-                mode === 'compact'
+                mode === 'compact' || weeklyOnly
                   ? section.label
                   : formatStatusBarSectionLabel(p, section, now, t, sectionPoolLabels)
               }
               display={display}
-              showLabel={showLabels && section.label !== '' && !(compactBar && section.labelFirst)}
+              showLabel={
+                section.scoped ||
+                (showLabels && section.label !== '' && !(compactBar && section.labelFirst))
+              }
               labelFirst={section.labelFirst}
               compact={compactBar}
             />

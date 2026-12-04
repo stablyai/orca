@@ -6765,7 +6765,8 @@
             "gotIt": "Got it"
           },
           "UsageRosterPanel": {
-            "weeklyOnly": "Show account weekly quota",
+            "modelQuota": "Model quota",
+            "weeklyOnly": "Show weekly quota",
             "weeklyUnavailable": "Weekly quota unavailable",
             "wslUsageNotShown": "WSL usage isn't shown yet",
             "title": "Usage",

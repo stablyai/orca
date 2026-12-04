@@ -6126,7 +6126,8 @@
             "gotIt": "Compris"
           },
           "UsageRosterPanel": {
-            "weeklyOnly": "Afficher le quota hebdomadaire du compte",
+            "modelQuota": "Quota du modèle",
+            "weeklyOnly": "Afficher le quota hebdomadaire",
             "weeklyUnavailable": "Quota hebdomadaire indisponible",
             "wslUsageNotShown": "L’utilisation de WSL n’est pas encore affichée",
             "title": "Utilisation",

@@ -5619,7 +5619,8 @@
             "gotIt": "了解"
           },
           "UsageRosterPanel": {
-            "weeklyOnly": "アカウントの週間利用枠を表示",
+            "modelQuota": "モデルの利用枠",
+            "weeklyOnly": "週間利用枠を表示",
             "weeklyUnavailable": "週間利用枠の情報なし",
             "wslUsageNotShown": "WSL の使用量はまだ表示されません",
             "title": "使用量",

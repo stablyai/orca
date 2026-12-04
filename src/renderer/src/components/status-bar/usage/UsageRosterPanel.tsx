@@ -11,7 +11,7 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import { ProviderIcon } from './provider-usage-panel'
 import {
   getProviderDisplayName,
-  getUsageWindowSections,
+  getUsageDetailWindowSections,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
@@ -19,7 +19,7 @@ import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
-  getAccountWeeklySection,
+  getWeeklyHeadlineSection,
   providerPrimaryMaxUsed,
   shortUsageLabel,
   usedSections
@@ -53,7 +53,7 @@ export function UsageRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const sections = usedSections(p, t)
+  const sections = usedSections(p, t, true)
   const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
   const name = getProviderDisplayName(p.provider)
   const plan = formatPlanLabel(p.planType, p.provider)
@@ -178,7 +178,7 @@ export function UsageRosterPanel({
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
     providers.flatMap((provider) =>
-      getUsageWindowSections(provider).flatMap((section) =>
+      getUsageDetailWindowSections(provider).flatMap((section) =>
         section.window ? [section.window.resetsAt] : []
       )
     )
@@ -188,7 +188,7 @@ export function UsageRosterPanel({
     providers.map((provider) => [
       provider,
       weeklyOnly && statusBarUsageMode === 'compact'
-        ? (getAccountWeeklySection(provider, t)?.window.usedPercent ?? -1)
+        ? (getWeeklyHeadlineSection(provider, t)?.window.usedPercent ?? -1)
         : providerPrimaryMaxUsed(provider, t)
     ])
   )
@@ -256,7 +256,7 @@ export function UsageRosterPanel({
         onCheckedChange={setWeeklyOnly}
         onSelect={(event) => event.preventDefault()}
       >
-        {t('auto.components.status.bar.UsageRosterPanel.weeklyOnly', 'Show account weekly quota')}
+        {t('auto.components.status.bar.UsageRosterPanel.weeklyOnly', 'Show weekly quota')}
       </DropdownMenuCheckboxItem>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {

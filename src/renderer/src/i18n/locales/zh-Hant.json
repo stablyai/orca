@@ -6335,7 +6335,8 @@
             "gotIt": "知道了"
           },
           "UsageRosterPanel": {
-            "weeklyOnly": "顯示帳戶每週額度",
+            "modelQuota": "模型額度",
+            "weeklyOnly": "顯示每週額度",
             "weeklyUnavailable": "暫無每週額度資料",
             "wslUsageNotShown": "尚未顯示 WSL 用量",
             "title": "用量",

@@ -9,7 +9,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatRateLimitWindowChipLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import {
-  getAccountWeeklySection,
+  getWeeklyHeadlineSection,
   getUsageHeadlineSection,
   isScopedUsageWindow
 } from '../usage/usage-headline-sections'
@@ -18,6 +18,7 @@ export type StatusBarUsageSection = {
   key: string
   window: RateLimitWindow
   label: string
+  scoped?: boolean
   labelFirst?: boolean
 }
 
@@ -31,8 +32,8 @@ export function getStatusBarUsageSections(
     return []
   }
   if (weeklyOnly) {
-    const weekly = getAccountWeeklySection(p, t)
-    return weekly ? [{ key: 'weekly', ...weekly }] : []
+    const weekly = getWeeklyHeadlineSection(p, t)
+    return weekly ? [{ key: 'weekly', ...weekly, labelFirst: weekly.scoped }] : []
   }
   if (mode === 'compact') {
     // Why 'all': the status bar keeps its original headline, Fable included.

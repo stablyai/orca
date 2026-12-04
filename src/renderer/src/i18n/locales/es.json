@@ -5753,7 +5753,8 @@
             "gotIt": "Got it"
           },
           "UsageRosterPanel": {
-            "weeklyOnly": "Mostrar la cuota semanal de la cuenta",
+            "modelQuota": "Cuota del modelo",
+            "weeklyOnly": "Mostrar la cuota semanal",
             "weeklyUnavailable": "Cuota semanal no disponible",
             "wslUsageNotShown": "El uso de WSL aún no se muestra",
             "title": "Usage",

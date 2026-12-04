@@ -119,8 +119,16 @@ export async function parseMiniMaxUsageResponse(
   const snapshots = rawItems
     .map(parseMiniMaxUsageItem)
     .filter((snapshot): snapshot is MiniMaxUsageSnapshot => snapshot !== null)
-  const selected = selectMiniMaxSnapshot(snapshots, parseMiniMaxModels(models))
-  if (!selected) {
+  const preferred = parseMiniMaxModels(models)
+  const selected =
+    selectMiniMaxSnapshot(
+      snapshots.filter((snapshot) => snapshot.session),
+      preferred
+    ) ?? selectMiniMaxSnapshot(snapshots, preferred)
+  const weeklyBuckets = snapshots.flatMap(({ modelName, weekly }) =>
+    weekly ? [{ name: modelName, ...weekly }] : []
+  )
+  if (!selected && !weeklyBuckets.length) {
     return makeMiniMaxError(
       'MiniMax usage data for the configured model was not found',
       'usage-unavailable'
@@ -128,8 +136,9 @@ export async function parseMiniMaxUsageResponse(
   }
   return {
     provider: 'minimax',
-    session: selected.session,
-    weekly: selected.weekly,
+    session: selected?.session ?? null,
+    weekly: selected?.weekly ?? null,
+    ...(weeklyBuckets.length ? { weeklyBuckets } : {}),
     updatedAt: Date.now(),
     error: null,
     status: 'ok',
