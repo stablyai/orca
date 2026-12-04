@@ -321,6 +321,33 @@ describe('apiKeyEnvForBotLaunch', () => {
     expect(gateway.grants.live(tokenOf(second))).not.toBeNull()
   })
 
+  it("lets an older launch that gets here late neither get keys nor end the newer launch's", async () => {
+    const fake = setup()
+    const gateway = gatewayFor(fake.deps)
+    const newer = await apiKeyEnvForBotLaunch(fake.deps, gateway, {
+      botId: 'bot-1',
+      sessionId: 's1',
+      fence: 2
+    })
+    const lines = fake.audit.length
+    const older = await apiKeyEnvForBotLaunch(fake.deps, gateway, {
+      botId: 'bot-1',
+      sessionId: 's1',
+      fence: 1
+    })
+    expect(older).toEqual({})
+    expect(gateway.grants.live(newer.ALLOW_BASE_URL.split('/')[3])).not.toBeNull()
+    expect(fake.audit).toHaveLength(lines)
+    // The same fence again is a newer try of that launch: it takes over from the first.
+    const again = await apiKeyEnvForBotLaunch(fake.deps, gateway, {
+      botId: 'bot-1',
+      sessionId: 's1',
+      fence: 2
+    })
+    expect(gateway.grants.live(newer.ALLOW_BASE_URL.split('/')[3])).toBeNull()
+    expect(gateway.grants.live(again.ALLOW_BASE_URL.split('/')[3])).not.toBeNull()
+  })
+
   it('records a started line before each grant, and grants nothing when it cannot be written', async () => {
     const fake = setup()
     const gateway = gatewayFor(fake.deps)

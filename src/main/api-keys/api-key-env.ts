@@ -244,15 +244,19 @@ export function endApiKeyRun(gateway: ApiKeyGatewayPort, runId: string): ApiKeyR
   return { status: 'ended' }
 }
 
-// The newest launch of each bot chat, by grant owner. A launch still awaiting something when a
-// relaunch ended the chat's grants grants nothing more, so none of its keys outlive that relaunch.
-const newestBotLaunch = new Map<string, symbol>()
+// The newest launch of each bot chat, by grant owner, per grant table. A launch still awaiting
+// something when a relaunch ended the chat's grants grants nothing more, so none of its keys outlive
+// that relaunch. Kept once the launch is done: a launch with a lower fence can get here after a newer
+// one did (its earlier steps took longer), and must not end the newer launch's grants.
+type BotLaunchSlot = { fence: number; me: symbol }
+const newestBotLaunches = new WeakMap<object, Map<string, BotLaunchSlot>>()
 
 /**
  * The grants a bot chat's launch gets: only keys that allow env use and list this bot under `allow`.
  * A launch has no one to ask, so `ask` keys stay out. Main started the run for this bot itself, so the
- * bot counts as verified here. The chat's grants from its last launch end first. The grants carry
- * the launch's fence, so the stop of this launch's agent ends them and an older one's stop does not.
+ * bot counts as verified here. The chat's grants from its earlier launches end first; a launch with a
+ * lower fence than one already here gets nothing and ends nothing. The grants carry the launch's
+ * fence, so the stop of this launch's agent ends them and an older one's stop does not.
  */
 export async function apiKeyEnvForBotLaunch(
   deps: Pick<ApiKeyAgentDeps, 'store' | 'audit' | 'now'>,
@@ -260,18 +264,19 @@ export async function apiKeyEnvForBotLaunch(
   launch: { botId: string; sessionId: string; fence: number }
 ): Promise<Record<string, string>> {
   const owner = botSessionGrantOwner(launch.sessionId)
-  const me = Symbol(owner)
-  newestBotLaunch.set(owner, me)
-  gateway.grants.end(owner)
-  const newest = (): boolean => newestBotLaunch.get(owner) === me
-  try {
-    const env = await grantBotLaunch(deps, gateway, launch, owner, newest)
-    return newest() ? env : {}
-  } finally {
-    if (newest()) {
-      newestBotLaunch.delete(owner)
-    }
+  const launches = newestBotLaunches.get(gateway.grants) ?? new Map<string, BotLaunchSlot>()
+  newestBotLaunches.set(gateway.grants, launches)
+  const known = launches.get(owner)
+  if (known && known.fence > launch.fence) {
+    // An older launch that got here late: it gets nothing, and the newer launch keeps its grants.
+    return {}
   }
+  const me = Symbol(owner)
+  launches.set(owner, { fence: launch.fence, me })
+  gateway.grants.endLaunch(owner, launch.fence)
+  const newest = (): boolean => launches.get(owner)?.me === me
+  const env = await grantBotLaunch(deps, gateway, launch, owner, newest)
+  return newest() ? env : {}
 }
 
 async function grantBotLaunch(
