@@ -37,16 +37,24 @@ describe('plugin worker runtime shutdown', () => {
 
   it('exits only after an async deactivate finishes, and deactivates once', async () => {
     vi.useFakeTimers()
-    const deactivate = vi.fn(() => new Promise<void>((settle) => setTimeout(settle, 500)))
+    let finishDeactivate = (): void => {}
+    const deactivate = vi.fn(
+      () =>
+        new Promise<void>((settle) => {
+          finishDeactivate = settle
+        })
+    )
     const { runtime, exit } = await activatedRuntime(deactivate)
 
     const shutdown = runtime.shutdown()
     // The disconnect path can call shutdown while a parent-requested shutdown is still running.
     await runtime.shutdown()
-    await vi.advanceTimersByTimeAsync(499)
+    // Just short of the grace: exit must be waiting on deactivate, not on the timeout.
+    await vi.advanceTimersByTimeAsync(PLUGIN_WORKER_SHUTDOWN_GRACE_MS - 1)
+    expect(deactivate).toHaveBeenCalledTimes(1)
     expect(exit).not.toHaveBeenCalled()
 
-    await vi.advanceTimersByTimeAsync(1)
+    finishDeactivate()
     await shutdown
     expect(deactivate).toHaveBeenCalledTimes(1)
     expect(exit).toHaveBeenCalledExactlyOnceWith(0)

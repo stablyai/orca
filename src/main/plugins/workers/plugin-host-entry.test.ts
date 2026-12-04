@@ -135,11 +135,11 @@ describe('plugin host entry after its parent dies', () => {
     const result = await killParentOnceReady(SEND_AFTER_PARENT_DEATH_PLUGIN)
 
     expect(result).toEqual({ exitCode: '0', cleanup: 'unavailable' })
-  }, 10_000)
+  })
 
   it('rejects a host call in flight when the parent dies', async () => {
     const result = await killParentOnceReady(IN_FLIGHT_CALL_PLUGIN)
 
     expect(result).toEqual({ exitCode: '0', cleanup: 'unavailable' })
-  }, 10_000)
+  })
 })
