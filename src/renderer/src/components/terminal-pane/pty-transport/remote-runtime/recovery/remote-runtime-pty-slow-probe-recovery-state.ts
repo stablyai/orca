@@ -49,9 +49,11 @@ export class RemoteRuntimePtySlowProbeRecoveryState extends RemoteRuntimePtyReco
     if (this.slowRetryStatus !== 'latched') {
       return false
     }
-    const retry = this.pendingRetry ?? this.slowRetry.replay
+    const parked = this.pendingRetry
+    const retry = parked ?? this.slowRetry.replay
     this.clearRetryTimer()
     const epoch = this.openEpoch(REMOTE_RUNTIME_SLOW_PROBE_BUDGET_MS)
+    this.parkable = parked !== null
     this.probing = true
     // Why: the window stays spent, so a failed probe re-latches as the same outage.
     this.deadlineExpired = true
@@ -68,6 +70,7 @@ export class RemoteRuntimePtySlowProbeRecoveryState extends RemoteRuntimePtyReco
       return false
     }
     this.probing = false
+    this.parkable = true
     this.armDeadline(this.currentEpoch)
     restartRemoteRuntimePtyHostSlowRetry(this.slowRetry.hostId)
     this.changed()

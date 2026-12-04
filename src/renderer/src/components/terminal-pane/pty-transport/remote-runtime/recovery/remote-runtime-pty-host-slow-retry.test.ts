@@ -151,6 +151,16 @@ describe('remote terminal slow retry after the recovery cutoff', () => {
     expect(host[5].probes).toHaveLength(0)
   })
 
+  it('does not grow what an online or resume event fires as probes fail', async () => {
+    const { retryAllRemoteRuntimePtyRecoveriesNow } =
+      await import('./remote-runtime-pty-recovery-state')
+    const host = await latchedPanes(5)
+    onProbe = ({ state }, epoch) => state.schedule(epoch, () => {})
+    await vi.advanceTimersByTimeAsync(20 * 60_000)
+    expect(probeCount(host)).toBeGreaterThanOrEqual(4)
+    expect(retryAllRemoteRuntimePtyRecoveriesNow()).toBe(0)
+  })
+
   it('stops every pane of a host once the host refuses one probe', async () => {
     const host = await latchedPanes(25)
     onProbe = (pane) => pane.state.endHostSlowRetry()
@@ -206,9 +216,10 @@ describe('remote terminal slow retry after the recovery cutoff', () => {
     expect(abandoned.probes).toHaveLength(attempts)
     expect(vi.getTimerCount()).toBe(0)
 
-    // Wake evidence or Reconnect restarts the budget with a full window.
-    abandoned.state.parkRetryAfterDeadline(() => {})
-    expect(abandoned.state.retryNow()).toBe(true)
+    // A Reconnect that attaches ends the outage, so the next one gets a fresh budget.
+    abandoned.state.begin()
+    abandoned.state.markHealthy()
+    abandoned.state.begin()
     await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS)
     expect(abandoned.state.hasSlowRetry).toBe(true)
   })

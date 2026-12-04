@@ -43,6 +43,8 @@ export class RemoteRuntimePtyRecoveryState {
   // One attempt after the cutoff: its failure re-latches instead of running the fast ladder again.
   protected probing = false
   protected settledHealthy = false
+  // A probe must not leave a parked retry the latch did not have, or a later wake would fire them all at once.
+  protected parkable = true
 
   constructor(protected readonly onChange?: () => void) {}
 
@@ -97,6 +99,7 @@ export class RemoteRuntimePtyRecoveryState {
   }
 
   protected openEpoch(timeoutMs?: number): number {
+    this.parkable = true
     this.ownerRefresh.clear()
     this.epoch += 1
     this.attempt = 0
@@ -182,7 +185,7 @@ export class RemoteRuntimePtyRecoveryState {
   }
 
   private parkRetry(retry: (epoch: number) => void): boolean {
-    if (this.pendingRetry !== null) {
+    if (this.pendingRetry !== null || !this.parkable) {
       return false
     }
     this.pendingRetry = retry
@@ -244,6 +247,9 @@ export class RemoteRuntimePtyRecoveryState {
     this.stopRetryTimer()
     this.clearDeadlineTimer()
     this.probing = false
+    if (this.pendingRetry === null) {
+      scheduledRecoveries.delete(this)
+    }
     this.phase = 'disconnected'
     const ownerRetry = this.ownerRefresh.retry
     if (ownerRetry) {

@@ -473,9 +473,12 @@ export function createRemoteRuntimePtyTransport(
         }
       }
       if (recovery.currentPhase === 'disconnected') {
-        // Why: a host that answered a probe yet did not attach is reachable, so more probes cannot help and would only keep it awake.
-        slowRetryHostAnswers ||= slowProbeHostAnswered
-        slowProbeHostAnswered = false
+        if (slowProbeHostAnswered) {
+          // Why the host: it answered yet did not attach, so it is reachable; probing its other panes would only keep it awake.
+          slowProbeHostAnswered = false
+          slowRetryHostAnswers = true
+          recovery.endHostSlowRetry()
+        }
         disconnectedInputGrace.start()
         // Why: only the wall-clock deadline is evidence the window was spent; a UI latch from a fatal
         // resubscribe must not license reattaching a fenced same handle (#12683).
@@ -1454,7 +1457,13 @@ export function createRemoteRuntimePtyTransport(
     })
     try {
       const result = unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
-      slowProbeHostAnswered ||= probing
+      if (probing && recovery.isProbingAfterDeadline) {
+        slowProbeHostAnswered = true
+      } else if (probing && recovery.currentPhase === 'disconnected') {
+        // Why: an answer that lands after its probe was abandoned still proves the host reachable.
+        slowRetryHostAnswers = true
+        recovery.endHostSlowRetry()
+      }
       return result
     } catch (error) {
       if (
