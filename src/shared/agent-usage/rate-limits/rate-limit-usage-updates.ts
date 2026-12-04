@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from './rate-limit-types'
+import type { ProviderRateLimits, ProviderRateLimitStatus } from './rate-limit-types'
 
 export const ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY = 'accounts.usage-updates.v1'
 
@@ -23,11 +23,17 @@ type UsageRow<T> = {
   isFetching: boolean
 }
 
-export function setAccountUsageUpdate<T extends Pick<AccountUsageUpdate, 'provider' | 'accountId'>>(
+type AccountUsageSlot = Pick<AccountUsageUpdate, 'provider' | 'accountId'>
+
+export function accountUsageUpdateKey(update: AccountUsageSlot): string {
+  return JSON.stringify([update.provider, update.accountId])
+}
+
+export function setAccountUsageUpdate<T extends AccountUsageSlot>(
   pending: Map<string, T>,
   update: T
 ): void {
-  pending.set(JSON.stringify([update.provider, update.accountId]), update)
+  pending.set(accountUsageUpdateKey(update), update)
 }
 
 export function applyAccountUsageUpdates<T extends { updatedAt: number }, S extends UsageState<T>>(
@@ -72,6 +78,48 @@ export type AccountUsageStreamDelta<T = ProviderRateLimits> = {
   updates: AccountUsageUpdate<T>[]
 }
 
+const rateLimitStatuses = new Set<unknown>([
+  'idle',
+  'fetching',
+  'ok',
+  'error',
+  'unavailable'
+] satisfies ProviderRateLimitStatus[])
+
+function isUsageRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isUsageWindow(value: unknown): boolean {
+  return (
+    value === null ||
+    (isUsageRecord(value) &&
+      Number.isFinite(value.usedPercent) &&
+      Number.isFinite(value.windowMinutes) &&
+      (value.resetsAt === null || Number.isFinite(value.resetsAt)) &&
+      (value.resetDescription === null || typeof value.resetDescription === 'string'))
+  )
+}
+
+function isAccountUsageUpdate(value: unknown): value is AccountUsageUpdate {
+  if (!isUsageRecord(value)) {
+    return false
+  }
+  const { provider, accountId, rateLimits, isFetching } = value
+  return (
+    (provider === 'claude' || provider === 'codex') &&
+    (accountId === null || (typeof accountId === 'string' && accountId.length > 0)) &&
+    typeof isFetching === 'boolean' &&
+    isUsageRecord(rateLimits) &&
+    rateLimits.provider === provider &&
+    Number.isFinite(rateLimits.updatedAt) &&
+    isUsageWindow(rateLimits.session) &&
+    isUsageWindow(rateLimits.weekly) &&
+    (rateLimits.error === null || typeof rateLimits.error === 'string') &&
+    rateLimitStatuses.has(rateLimits.status)
+  )
+}
+
 function isAccountUsageDelta(value: unknown): value is AccountUsageStreamDelta {
   return (
     typeof value === 'object' &&
@@ -80,7 +128,8 @@ function isAccountUsageDelta(value: unknown): value is AccountUsageStreamDelta {
     value.type === 'usageDelta' &&
     readAccountsRosterRevision(value) !== undefined &&
     'updates' in value &&
-    Array.isArray(value.updates)
+    Array.isArray(value.updates) &&
+    value.updates.every(isAccountUsageUpdate)
   )
 }
 

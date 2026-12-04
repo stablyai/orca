@@ -2,7 +2,7 @@ import * as z from 'zod'
 import type { ProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
 import { ProviderAccountOrderSchema } from '../../../src/shared/settings/provider-account-order-schema'
 import { defineHostQuery } from '../query/host-query'
-import { settingsSignal } from '../query/settings-change-signal'
+import { settingsSignal } from '../query/settings-query-signal'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 

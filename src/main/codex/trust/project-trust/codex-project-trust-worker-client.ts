@@ -10,11 +10,14 @@ import type {
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookPassEffects } from '../../hooks/installation/codex-hook-install-effects'
 import { prepareCodexHookStatus } from '../../hooks/reconciliation/codex-hook-status'
+import { readKnownCodexHookAnswerAsync } from '../hooks/codex-hook-hash-lookup'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { ObservedFileContent } from '../../../filesystem/file-content-observation'
+import type { AgentHookFootprint } from '../../../agent-hooks/installation/agent-hook-footprint-file'
+import type { LocalAgentHookAccountPaths } from '../../../agent-hooks/installation/local-agent-hook-footprint'
 import type {
   CodexProjectTrustWorkerFailure,
   CodexProjectTrustWorkerRequest,
@@ -111,7 +114,8 @@ export async function runCodexHookPassOnTrustWorker(
  * Rejects when the worker can't answer: unknown, not absent.
  */
 export async function readCodexHookStatusOffMain(): Promise<AgentHookInstallStatus> {
-  const target = prepareCodexHookStatus()
+  const answer = await readKnownCodexHookAnswerAsync()
+  const target = prepareCodexHookStatus(answer)
   if ('agent' in target) {
     return target
   }
@@ -139,6 +143,18 @@ export async function readAgentHookStatusesOffMain(
     throw new Error('Agent hook status worker returned no statuses')
   }
   return response.hookStatuses
+}
+
+export async function readLocalAgentHookFootprintOffMain(
+  paths: LocalAgentHookAccountPaths
+): Promise<AgentHookFootprint> {
+  const build = (id: number): CodexProjectTrustWorkerRequest => ({
+    id,
+    kind: 'agentHookFootprint',
+    paths
+  })
+  const response = await request(build).catch(() => request(build))
+  return response.hookFootprint ?? 'unknown'
 }
 
 /** Call with every config's mutation lock held, in hook-installer order. */

@@ -106,6 +106,7 @@
   --color-menu-separator: var(--menu-separator, var(--menu-separator-default));
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
+  --color-agent-working-text: var(--agent-working-text);
   --color-agent-question-text: var(--agent-question-text);
   --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
@@ -337,6 +338,8 @@
   --agent-question: var(--color-orange-600);
   /* The working-state yellow every agent working/monitoring glyph paints. */
   --agent-working: var(--color-yellow-500);
+  /* High-contrast amber ink for thin working/monitoring glyphs on light/dark cards. */
+  --agent-working-text: var(--color-amber-700);
   /* Legible weight for text/glyphs on a tinted --agent-question surface. */
   --agent-question-text: var(--color-orange-700);
   /* Answer card edge and the outline shared by its option tiles, badges, answer field and Skip. */
@@ -500,6 +503,7 @@
   --terminal-pane-locate: var(--color-blue-400);
   --ai-action-accent: var(--color-violet-400);
   --agent-question: var(--color-orange-500);
+  --agent-working-text: var(--color-yellow-400);
   --agent-question-text: var(--color-orange-300);
   --question-card-border-mix: 16%;
   --question-option-border-mix: 12%;
@@ -735,7 +739,8 @@
 /* Why: buttons, text and inner panels paint from these; foregrounds pair with the popover the surface lifts,
    and every remapped foreground keeps its surface (outline buttons paint text-foreground on bg-background). */
 [data-sonner-toaster],
-.notification-card-stack {
+.notification-card-stack,
+[data-worktree-cards-intro] {
   --popover: var(--notice-surface);
   --card: var(--notice-surface);
   --background: var(--notice-surface);
@@ -917,17 +922,22 @@ body[data-modal-overlay-open]
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button] {
-  /* Override Sonner’s dark defaults so the close icon contrasts in both themes. */
-  color: var(--popover-foreground);
-  background: var(--popover);
+  /* Pin to the top-right corner and match NoticeCloseButton contrast in both themes. */
+  left: unset;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  transform: translate(42%, -42%);
+  color: var(--notice-description);
+  background: var(--notice-surface);
   border-color: var(--notice-border);
 }
 
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button]:hover {
-  color: var(--accent-foreground);
-  background: var(--accent);
+  color: var(--notice-accent-foreground);
+  background: var(--notice-accent);
   border-color: var(--notice-border);
 }
 
@@ -2385,6 +2395,48 @@ html.native-shell .app-layout {
     color-mix(in srgb, var(--worktree-sidebar-foreground) 10%, transparent)
   );
   box-shadow: 0 1px 2px color-mix(in srgb, var(--worktree-sidebar-foreground) 3%, transparent);
+}
+
+/* Minimal (v2) card style: borderless native list selection (a theme's active border still wins).
+   Hover skips active cards: navigation sets the active attribute before React drops the hover class.
+   Must stay before the family-root rule, which ties on specificity and has to keep winning. */
+.worktree-sidebar-card-hover[data-worktree-card-v2]:not([data-worktree-card-selected]):not(
+    [data-worktree-card-active]
+  ):hover {
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 4.5%, transparent);
+}
+
+.dark
+  .worktree-sidebar-card-hover[data-worktree-card-v2]:not([data-worktree-card-selected]):not(
+    [data-worktree-card-active]
+  ):hover {
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 5.5%, transparent);
+}
+
+[data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-selected]:not(
+    [data-worktree-card-active]
+  ) {
+  border-color: transparent;
+}
+
+[data-worktree-family-segment='primary'][data-worktree-card-v2],
+[data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'] {
+  border-color: var(--worktree-sidebar-active-border, transparent);
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 7.5%, transparent)
+  );
+  box-shadow: none;
+}
+
+.dark [data-worktree-family-segment='primary'][data-worktree-card-v2],
+.dark [data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'] {
+  border-color: var(--worktree-sidebar-active-border, transparent);
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, transparent)
+  );
+  box-shadow: none;
 }
 
 /* #15971: the wash matches the pill's fill, so its border carries the shape. A neutral sidebar tint

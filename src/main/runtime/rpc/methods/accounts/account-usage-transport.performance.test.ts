@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { resolve } from 'node:path'
 import type { BrowserWindow } from 'electron'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { hasMiniMaxSessionCookie } from '../../../../minimax/minimax-cookie-store'
 import { RuntimeAccountController } from '../../../agent-session/environment/runtime-account-controller'
@@ -17,6 +17,9 @@ vi.mock('../../../../minimax/minimax-api-key-store', () => ({
 }))
 vi.mock('../../../../zcode/zcode-plan-api-key-store', () => ({
   hasZcodePlanApiKey: async () => false
+}))
+vi.mock('../../../../deepseek/deepseek-api-key-store', () => ({
+  hasDeepSeekApiKey: async () => false
 }))
 vi.mock('../../../../rate-limits/providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: async () => reading('claude')
@@ -40,6 +43,27 @@ function reading(provider: 'claude' | 'codex'): ProviderRateLimits {
     updatedAt: now,
     error: null,
     status: 'ok'
+  }
+}
+
+function usageWindow(visible = true) {
+  const send = vi.fn<(channel: string, payload: unknown) => void>()
+  const window = Object.assign(new EventEmitter(), {
+    isVisible: () => visible,
+    isMinimized: () => false,
+    isDestroyed: () => false,
+    isFocused: () => false,
+    webContents: { send },
+    show() {
+      visible = true
+      window.emit('show')
+    }
+  })
+  return {
+    send,
+    show: window.show,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the queried window methods.
+    window: window as unknown as BrowserWindow
   }
 }
 
@@ -85,15 +109,8 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
     await service.fetchInactiveCodexAccountsOnOpen()
     await vi.advanceTimersByTimeAsync(0)
 
-    const desktop = vi.fn<(channel: string, payload: unknown) => void>()
-    const window = Object.assign(new EventEmitter(), {
-      isVisible: () => true,
-      isMinimized: () => false,
-      isDestroyed: () => false,
-      webContents: { send: desktop }
-    })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the queried window methods.
-    service.attach(window as unknown as BrowserWindow)
+    const { window, send: desktop } = usageWindow()
+    service.attach(window)
 
     const controller = new RuntimeAccountController()
     const listClaude = vi.fn(() => ({ accounts, activeAccountId: null }))
@@ -254,4 +271,109 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
     vi.restoreAllMocks()
     vi.useRealTimers()
   }
+})
+
+describe('recovering account usage after a full snapshot fails', () => {
+  let service: RateLimitService
+  let miniMaxEnabled: boolean
+
+  beforeEach(async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    service = new RateLimitService()
+    miniMaxEnabled = true
+    service.setAccountUsageDeltasEnabled(() => true)
+    service.setProviderUsagePolicyResolver((provider) =>
+      provider === 'claude' || (provider === 'minimax' && miniMaxEnabled) ? 'enabled' : 'disabled'
+    )
+    service.setClaudeAuthPreparationResolver(async () => ({
+      configDir,
+      envPatch: { CLAUDE_CONFIG_DIR: configDir },
+      provenance: 'selected'
+    }))
+    await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null })
+    await vi.advanceTimersByTimeAsync(0)
+  })
+
+  afterEach(() => {
+    service.stop()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  async function beginFullSnapshot() {
+    const started = Promise.withResolvers<void>()
+    const read = Promise.withResolvers<never>()
+    vi.spyOn(service, 'getStateForAccountStream').mockImplementationOnce(() => {
+      started.resolve()
+      return read.promise
+    })
+    miniMaxEnabled = false
+    service.reconcileProviderUsage({ triggerRefresh: false })
+    await started.promise
+    return read
+  }
+
+  function reportClaudeUsage() {
+    service.ingestLiveClaudeRateLimits({
+      configDir,
+      fiveHour: { used_percentage: 71, resets_at: resetsAt / 1_000 },
+      sevenDay: null
+    })
+  }
+
+  it('flushes the hidden desktop buffer on resume after a failed full snapshot', async () => {
+    const { window, send, show } = usageWindow(false)
+    service.attach(window)
+    reportClaudeUsage()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(send).not.toHaveBeenCalled()
+
+    const read = await beginFullSnapshot()
+    read.reject(new Error('snapshot read failed'))
+    await vi.advanceTimersByTimeAsync(0)
+    show()
+
+    expect(send.mock.calls).toEqual([
+      [
+        'rateLimits:usageUpdate',
+        [
+          expect.objectContaining({
+            provider: 'claude',
+            rateLimits: expect.objectContaining({
+              session: expect.objectContaining({ usedPercent: 71 })
+            })
+          })
+        ]
+      ]
+    ])
+  })
+
+  it('drains a usage update queued during a failed full snapshot without another trigger', async () => {
+    const { window, send } = usageWindow()
+    service.attach(window)
+    const onUsage = vi.fn()
+    const unsubscribe = service.onUsageChange(onUsage)
+    try {
+      const read = await beginFullSnapshot()
+      reportClaudeUsage()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(send).not.toHaveBeenCalled()
+
+      read.reject(new Error('snapshot read failed'))
+      await vi.advanceTimersByTimeAsync(0)
+
+      const usage = expect.objectContaining({
+        provider: 'claude',
+        rateLimits: expect.objectContaining({
+          session: expect.objectContaining({ usedPercent: 71 })
+        })
+      })
+      expect(send.mock.calls).toEqual([['rateLimits:usageUpdate', [usage]]])
+      expect(onUsage).toHaveBeenCalledExactlyOnceWith([usage], [usage], 1)
+    } finally {
+      unsubscribe()
+    }
+  })
 })

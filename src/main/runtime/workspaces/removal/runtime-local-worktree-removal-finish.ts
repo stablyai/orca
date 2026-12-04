@@ -1,6 +1,7 @@
 import {
   CheckoutIdentityRefusal,
-  isCheckoutRegisteredOrUnknown
+  isCheckoutRegisteredOrUnknown,
+  worktreeRemovalOutcome
 } from '../../../workspaces/removal/worktree-removal-leftover'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
@@ -107,7 +108,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
           await args.finishRemoval(undefined, false, refreshed.head)
         }
         completed = true
-        return { result: {}, notifyRemoved: !skipPurge }
+        return worktreeRemovalOutcome(undefined, skipPurge)
       } else {
         throw new Error(formatWorktreeRemovalError(error, canonicalPath, args.force))
       }
@@ -125,8 +126,8 @@ export async function finishRuntimeLocalWorktreeRemoval(
       }
     }
     // Omit preservedBranch when skipPurge skipped saving its cleanup target so force-delete is not offered.
-    return { result: skipPurge ? {} : (removalResult ?? {}), notifyRemoved: !skipPurge }
+    return worktreeRemovalOutcome(removalResult, skipPurge)
   } finally {
-    await gate.finish(completed)
+    await gate.finish(completed && !skipPurge)
   }
 }

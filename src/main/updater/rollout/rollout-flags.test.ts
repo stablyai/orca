@@ -1,10 +1,16 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  initializeSharedCodexServerRollout,
+  sharedCodexServersEnabled
+} from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
+import {
+  cachedRolloutConfig,
   latestRolloutConfig,
+  loadCachedRolloutConfig,
   onRolloutConfigReceived,
   parseRolloutConfig,
   recordRolloutPayload,
@@ -35,6 +41,59 @@ vi.mock('../../persistence/loading-store/user-data-path', () => ({
 
 const flags = (entry: unknown) =>
   parseRolloutConfig({ rollout: { version: 1, flags: { 'mac-menu-bar-helper': entry } } })
+
+it('ignores an oversized rollout cache before parsing it at launch', async () => {
+  userData.dir = mkdtempSync(join(tmpdir(), 'rollout-flags-'))
+  resetRolloutConfigForTests()
+  try {
+    writeFileSync(
+      join(userData.dir, 'rollout-flags.json'),
+      `${' '.repeat(64 * 1024)}{"shared-codex-servers":{"state":"on"}}`
+    )
+    await loadCachedRolloutConfig()
+    expect(cachedRolloutConfig()).toBeNull()
+  } finally {
+    rmSync(userData.dir, { recursive: true, force: true })
+    userData.dir = '/nonexistent'
+    resetRolloutConfigForTests()
+  }
+})
+
+it.runIf(process.platform !== 'win32')(
+  'keeps the launch assignment for implicit Codex settings and honors a live opt-out',
+  async () => {
+    const name = 'shared-codex-servers'
+    const installId = 'install'
+    const appVersion = '1.4.290'
+    expect(resolveRolloutFlag(name, { config: null, appVersion, installId })).toBe(false)
+    expect(resolveRolloutFlag(name, { config: null, appVersion: '1.4.290-rc.3', installId })).toBe(
+      true
+    )
+    expect(sharedCodexServersEnabled({ experimentalSharedCodexServers: true })).toBe(true)
+
+    userData.dir = mkdtempSync(join(tmpdir(), 'rollout-flags-'))
+    resetRolloutConfigForTests()
+    try {
+      writeFileSync(
+        join(userData.dir, 'rollout-flags.json'),
+        JSON.stringify({ [name]: { state: 'on', percent: 100 } })
+      )
+      await initializeSharedCodexServerRollout(appVersion, installId)
+      const legacyDefault = { experimentalSharedCodexServers: false }
+      expect(sharedCodexServersEnabled(legacyDefault)).toBe(true)
+
+      await recordRolloutPayload({ rollout: { version: 1, flags: { [name]: { state: 'off' } } } })
+      expect(sharedCodexServersEnabled(legacyDefault)).toBe(true)
+      expect(
+        sharedCodexServersEnabled({ ...legacyDefault, experimentalSharedCodexServersUserSet: true })
+      ).toBe(false)
+    } finally {
+      rmSync(userData.dir, { recursive: true, force: true })
+      userData.dir = '/nonexistent'
+      resetRolloutConfigForTests()
+    }
+  }
+)
 
 describe('mac-menu-bar-helper rollout', () => {
   it('bakes on only for prerelease builds and lets the kill switch win everywhere', () => {

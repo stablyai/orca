@@ -100,6 +100,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     const navigateAfterCreate =
       args.waitForRegistration === true && args.url && args.url !== 'about:blank'
     const created = unwrapRuntimeRpcResult(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: browser.tabCreate RPC returns BrowserTabCreateResult on success; restored pre-#53177 call site.
       (await context.callEnvironment({
         method: 'browser.tabCreate',
         params: {
@@ -242,6 +243,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (failure.cleanupPageId) {
       try {
         const closeResult = unwrapRuntimeRpcResult(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: browser.tabClose RPC returns { closed: boolean } on success; restored pre-#53177 call site.
           (await context.callEnvironment({
             method: 'browser.tabClose',
             params: {

@@ -1,0 +1,262 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { getUsageWindowSections } from '../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  COPILOT_AIC_BUCKET_NAME,
+  COPILOT_CHAT_BUCKET_NAME,
+  COPILOT_COMPLETIONS_BUCKET_NAME
+} from '../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
+import {
+  normalizeGitHubHost,
+  readCopilotCliLogin,
+  readCopilotCliUserCache,
+  resolveCopilotConfigPaths,
+  resolveCopilotUserCachePaths
+} from './copilot-cli-config'
+import { resolveCopilotUsage } from './copilot-fetcher'
+import { mapCopilotUserToRateLimits } from './copilot-usage-mapping'
+
+const tempDirs: string[] = []
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-copilot-usage-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe('Copilot CLI AI credits usage provider (#47203)', () => {
+  it('parses JSONC config.json (lastLoggedInUser and loggedInUsers) and resolves cross-platform paths', async () => {
+    const dir = makeTempDir()
+    const configPath = join(dir, 'config.json')
+    writeFileSync(
+      configPath,
+      [
+        '// Copilot CLI configuration',
+        '{',
+        '  "lastLoggedInUser": {',
+        '    "host": "https://ghe.example.com",',
+        '    "login": "WorkUser",',
+        '  },',
+        '}'
+      ].join('\n')
+    )
+    expect(await readCopilotCliLogin(configPath)).toEqual({
+      login: 'WorkUser',
+      host: 'ghe.example.com'
+    })
+    expect(normalizeGitHubHost(undefined)).toBe('github.com')
+
+    const fallbackConfigPath = join(dir, 'fallback-config.json')
+    writeFileSync(
+      fallbackConfigPath,
+      JSON.stringify({
+        loggedInUsers: [{ host: 'https://github.com', login: 'CamelUser' }]
+      })
+    )
+    expect(await readCopilotCliLogin(fallbackConfigPath)).toEqual({
+      login: 'CamelUser',
+      host: 'github.com'
+    })
+
+    const linuxPaths = resolveCopilotConfigPaths('linux', { XDG_CONFIG_HOME: '/xdg/cfg' })
+    expect(linuxPaths.at(-1)).toBe(join('/xdg/cfg', 'copilot', 'config.json'))
+    expect(resolveCopilotConfigPaths('darwin', { COPILOT_HOME: '/custom/copilot' })).toEqual([
+      join('/custom/copilot', 'config.json')
+    ])
+    expect(resolveCopilotUserCachePaths('linux', { XDG_CACHE_HOME: '/xdg/cache' })).toEqual([
+      join('/xdg/cache', 'copilot', 'copilot-user-cache.json')
+    ])
+  })
+
+  it('filters copilot-user-cache.json strictly by login, host, freshness, and billing reset', async () => {
+    const dir = makeTempDir()
+    const cachePath = join(dir, 'copilot-user-cache.json')
+    const nowMs = Date.parse('2026-12-03T15:00:00.000Z')
+    writeFileSync(
+      cachePath,
+      JSON.stringify({
+        copilotUserCache: {
+          staleWork: {
+            retrievedAt: '2026-11-01T00:00:00.000Z',
+            response: {
+              login: 'workuser',
+              copilot_plan: 'business',
+              endpoints: { api: 'https://api.ghe.example.com' },
+              quota_reset_date_utc: '2027-01-01T00:00:00.000Z',
+              quota_snapshots: { premium_interactions: { percent_remaining: 50 } }
+            }
+          },
+          expiredPeriod: {
+            retrievedAt: '2026-12-03T14:00:00.000Z',
+            response: {
+              login: 'workuser',
+              copilot_plan: 'business',
+              endpoints: { api: 'https://api.ghe.example.com' },
+              quota_reset_date_utc: '2026-12-01T00:00:00.000Z',
+              quota_snapshots: { premium_interactions: { percent_remaining: 0 } }
+            }
+          },
+          wrongHostSameLogin: {
+            retrievedAt: '2026-12-03T14:30:00.000Z',
+            response: {
+              login: 'workuser',
+              copilot_plan: 'individual_max',
+              endpoints: { api: 'https://api.individual.githubcopilot.com' },
+              quota_reset_date_utc: '2027-01-01T00:00:00.000Z',
+              quota_snapshots: { premium_interactions: { percent_remaining: 95 } }
+            }
+          },
+          freshWork: {
+            retrievedAt: '2026-12-03T12:00:00.000Z',
+            response: {
+              login: 'workuser',
+              copilot_plan: 'business',
+              endpoints: { api: 'https://api.ghe.example.com' },
+              quota_reset_date_utc: '2027-01-01T00:00:00.000Z',
+              quota_snapshots: { premium_interactions: { percent_remaining: 7 } }
+            }
+          },
+          personalNewer: {
+            retrievedAt: '2026-12-03T13:00:00.000Z',
+            response: {
+              login: 'personaluser',
+              copilot_plan: 'individual_max',
+              endpoints: { api: 'https://api.individual.githubcopilot.com' },
+              quota_reset_date_utc: '2027-01-01T00:00:00.000Z',
+              quota_snapshots: { premium_interactions: { percent_remaining: 99 } }
+            }
+          }
+        }
+      })
+    )
+
+    // Matches login + host, skips stale (>7d), skips expired reset period, and skips github.com entry.
+    const matched = await readCopilotCliUserCache('WorkUser', {
+      expectedHost: 'ghe.example.com',
+      cachePaths: [cachePath],
+      nowMs
+    })
+    expect(matched?.response.login).toBe('workuser')
+    expect(matched?.response.quota_snapshots?.premium_interactions?.percent_remaining).toBe(7)
+
+    // Once >7 days elapse, even freshWork is rejected as stale.
+    const tooOld = await readCopilotCliUserCache('WorkUser', {
+      expectedHost: 'ghe.example.com',
+      cachePaths: [cachePath],
+      nowMs: Date.parse('2026-12-15T00:00:00.000Z')
+    })
+    expect(tooOld).toBeNull()
+
+    // Without an expected login, an ambiguous multi-account cache is refused instead of guessing.
+    expect(await readCopilotCliUserCache(null, { cachePaths: [cachePath], nowMs })).toBeNull()
+  })
+
+  it('maps AIC, Chat, and Completions snapshots cleanly into buckets without an empty weekly row', () => {
+    const limits = mapCopilotUserToRateLimits({
+      login: 'nwparker',
+      host: 'github.com',
+      credentialSource: 'gh-cli',
+      response: {
+        login: 'nwparker',
+        copilot_plan: 'individual_max',
+        quota_reset_date_utc: '2027-01-01T00:00:00.000Z',
+        quota_snapshots: {
+          premium_interactions: {
+            entitlement: 20000,
+            remaining: 19959,
+            percent_remaining: 99.7,
+            unlimited: false
+          },
+          chat: { percent_remaining: 100, unlimited: true },
+          completions: { percent_remaining: 100, unlimited: true }
+        }
+      }
+    })
+    expect(limits.status).toBe('ok')
+    expect(limits.planType).toBe('Max')
+    expect(limits.buckets?.map((b) => [b.name, b.usedPercent])).toEqual([
+      [COPILOT_AIC_BUCKET_NAME, 0.3],
+      [COPILOT_CHAT_BUCKET_NAME, 0],
+      [COPILOT_COMPLETIONS_BUCKET_NAME, 0]
+    ])
+    expect(
+      getUsageWindowSections(limits).map((section) =>
+        section.kind === 'bucket' ? section.name : section.kind
+      )
+    ).toEqual([COPILOT_AIC_BUCKET_NAME, COPILOT_CHAT_BUCKET_NAME, COPILOT_COMPLETIONS_BUCKET_NAME])
+  })
+
+  it('pins host on gh fetch, rejects mismatched gh accounts, and falls back to verified CLI cache', async () => {
+    const seenHosts: string[] = []
+    const cliLogin = async () => ({ login: 'work-user', host: 'github.com' })
+    const wrongGh = async (host: string) => {
+      seenHosts.push(host)
+      return {
+        status: 'ok' as const,
+        login: 'personal-user',
+        response: {
+          login: 'personal-user',
+          copilot_plan: 'individual_pro',
+          quota_snapshots: { premium_interactions: { percent_remaining: 99 } }
+        }
+      }
+    }
+
+    // With matching cache: uses Copilot CLI cache (7% remaining -> 93% used), never personal-user's 99%.
+    const withCache = await resolveCopilotUsage({
+      readCliLogin: cliLogin,
+      readCliCache: async () => ({
+        retrievedAtMs: 1_796_300_000_000,
+        response: {
+          login: 'work-user',
+          copilot_plan: 'business',
+          quota_snapshots: { premium_interactions: { percent_remaining: 7 } }
+        }
+      }),
+      fetchGh: wrongGh
+    })
+    expect(seenHosts).toEqual(['github.com'])
+    expect(withCache.accountStatus.source).toBe('cli-cache')
+    expect(withCache.accountStatus.login).toBe('work-user')
+    expect(withCache.accountStatus.mismatchLogin).toBe('personal-user')
+    expect(withCache.rateLimits.buckets?.[0]?.usedPercent).toBe(93)
+
+    // Without matching cache: reports mismatch instead of leaking personal-user's quota.
+    const withoutCache = await resolveCopilotUsage({
+      readCliLogin: cliLogin,
+      readCliCache: async () => null,
+      fetchGh: wrongGh
+    })
+    expect(withoutCache.rateLimits.status).toBe('unavailable')
+    expect(withoutCache.rateLimits.buckets).toEqual([])
+    expect(withoutCache.accountStatus.mismatchLogin).toBe('personal-user')
+    expect(withoutCache.accountStatus.error).toContain('@personal-user')
+    expect(withoutCache.accountStatus.error).toContain('@work-user')
+  })
+
+  it('does not spawn gh when no Copilot CLI login or cache exists', async () => {
+    let ghCalled = false
+    const result = await resolveCopilotUsage({
+      readCliLogin: async () => null,
+      readCliCache: async () => null,
+      fetchGh: async () => {
+        ghCalled = true
+        return { status: 'error', message: 'should not run', failureKind: 'unknown' }
+      }
+    })
+    expect(ghCalled).toBe(false)
+    expect(result.configured).toBe(false)
+    expect(result.rateLimits.status).toBe('unavailable')
+  })
+})
