@@ -29,7 +29,10 @@ import type { StructuredAgentId } from '../../../../shared/agent-session/lifecyc
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 
-type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
+type CreateSupportOptions = Pick<
+  Parameters<typeof structuredAgentCreateSupportAt>[0],
+  'requireInstalledChatProgram' | 'operation'
+>
 type CreateSupport = StructuredAgentCreateSupportReply & {
   installation?: AgentCliInstallationProblem
 }

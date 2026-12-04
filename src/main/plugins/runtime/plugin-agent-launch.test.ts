@@ -61,11 +61,12 @@ function launchFixture({
   const runtime = {
     getRuntimeId: () => 'fixture-runtime',
     requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: preferChat } }) }),
-    getStructuredAgentSessionCreateSupport: async () =>
+    getStructuredAgentSessionCreateSupport: vi.fn(async () =>
       resolveStructuredAgentSessionCreateSupport({
         location,
         adapterSupportsCreate: connectionId === null
-      }),
+      })
+    ),
     resolveStructuredAgentSessionCreateIntent: async ({
       envelope,
       agent
@@ -181,6 +182,7 @@ function launchFixture({
     paused: paused.promise,
     resume: resume.resolve,
     settled: settled.promise,
+    probeChatSupport: runtime.getStructuredAgentSessionCreateSupport,
     ensureChatHost: runtime.ensureStructuredAgentSessionHost,
     terminals,
     writtenPrompts,
@@ -248,6 +250,9 @@ it.each([
         value: { sessionId: expect.any(String) }
       })
       expect(fixture.publishedChats).toEqual([{ sessionId: expect.any(String), activate: false }])
+      expect(rig.store.listVisibleSessionIds()).toEqual(
+        fixture.publishedChats.map(({ sessionId }) => sessionId)
+      )
       await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledOnce())
       expect(fixture.terminals).toEqual([])
     } finally {
@@ -299,6 +304,20 @@ it.each(['abort', 'revoke'] as const)(
     fixture[cancellation]()
     fixture.resume()
     await expect(launch).resolves.toMatchObject({ ok: false })
+    expect(fixture.terminals).toEqual([])
+  }
+)
+
+it.each(['abort', 'revoke'] as const)(
+  'does not probe Chat support after %s during workspace resolution',
+  async (cancellation) => {
+    const fixture = launchFixture({ pauseBeforeSpawn: true })
+    const launch = fixture.launch(prompt, 'chat')
+    await fixture.paused
+    fixture[cancellation]()
+    fixture.resume()
+    await expect(launch).resolves.toMatchObject({ ok: false })
+    expect(fixture.probeChatSupport).not.toHaveBeenCalled()
     expect(fixture.terminals).toEqual([])
   }
 )
@@ -382,6 +401,23 @@ it('rechecks approval inside the queued Chat tab write', async () => {
     expect(rig.store.listVisibleSessionIds()).toEqual([])
     expect(fixture.publishedChats).toEqual([])
     expect(rig.adapter.dispatch).not.toHaveBeenCalled()
+  } finally {
+    await rig.dispose()
+  }
+})
+
+it('refuses a Chat whose tab visibility cannot be saved and withdraws its prompt', async () => {
+  const rig = await createRestTestRig()
+  vi.spyOn(Date, 'now').mockReturnValue(rig.clock.now)
+  try {
+    const fixture = launchFixture({ host: rig.host })
+    vi.spyOn(rig.store, 'setSessionTabVisibility').mockRejectedValueOnce(new Error('SQLITE_IOERR'))
+
+    await expect(fixture.launch(prompt, 'chat')).resolves.toMatchObject({ ok: false })
+    expect(fixture.publishedChats).toEqual([])
+    expect(rig.store.listVisibleSessionIds()).toEqual([])
+    expect(rig.adapter.dispatch).not.toHaveBeenCalled()
+    expect(fixture.terminals).toEqual([])
   } finally {
     await rig.dispose()
   }

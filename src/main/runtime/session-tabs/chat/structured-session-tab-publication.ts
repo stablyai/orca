@@ -99,12 +99,17 @@ export async function admitStructuredSessionTabPublication(
       })
       .catch((error: unknown) => {
         check()
+        if (input.beforeCommit) {
+          throw error
+        }
         openingHost.deps.logger.warn('recording an opened chat tab failed', {
           scope: 'tab-visibility-open',
           sessionId: input.sessionId,
           error
         })
       })
+  } else if (input.beforeCommit) {
+    throw new Error('Chat tab inventory is unavailable')
   }
   const current = host?.getSessionTabId(input.sessionId)
   if (isReopenedChatTabId(tabId) ? current !== tabId : current && isReopenedChatTabId(current)) {

@@ -191,8 +191,8 @@ export async function foundConversation(
   // before that, and a withdrawal that fails leaves the chat closed and unregistered.
   const keep = () => existing || context.sessions.set(sessionId, session)
   const unsaved = () => (committed = false)
-  const register = () =>
-    settleOpeningThenRegister(session.journal, replayed ? {} : options, fence, unsaved, keep)
+  const register = (admission = options) =>
+    settleOpeningThenRegister(session.journal, replayed ? {} : admission, fence, unsaved, keep)
   let installation: Awaited<ReturnType<typeof importAdoptedTranscript>>
   try {
     options.assertActive?.()
@@ -274,7 +274,7 @@ export async function foundConversation(
       options.assertActive?.()
       await options.publishTab?.()
     } catch (error) {
-      await register()
+      await register(options.assertActive ? { ...options, beforeDelivery: () => false } : options)
       options.assertActive?.()
       deps.logger.warn('publishing the tab of a created chat failed', {
         scope: 'create-tab-publication',
