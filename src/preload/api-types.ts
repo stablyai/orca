@@ -71,6 +71,7 @@ import type { SlackHandOffApi } from './api/slack-hand-off-api'
 import type { SharedBotHostsApi } from './api/shared-bot-hosts-api'
 import type { AvatarGenerationApi } from '../shared/avatar-generation/avatar-generation-contract'
 import type { SpeechApi } from './api/speech/speech-api'
+import type { WakaTimeApi } from './api/wakatime/wakatime-api'
 import type { SshApi } from './api/ssh/ssh-api'
 import type { PlainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
 import type { LegacyRelayBridgeApi } from './api/mobile/legacy-relay-bridge-api'
@@ -214,6 +215,8 @@ export type PreloadApi = {
   agentStatus: AgentStatusApi
   mobile: MobileApi
   speech: SpeechApi
+  /** Desktop only: WakaTime coding activity tracking and CLI diagnostics. */
+  wakatime?: WakaTimeApi
 }
 
 declare global {

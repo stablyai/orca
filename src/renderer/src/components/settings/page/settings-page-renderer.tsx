@@ -28,6 +28,7 @@ import {
   renderSetupGuideSettingsSection,
   renderShareSkillsSettingsSection,
   renderSharedLinksSettingsSection,
+  renderHourTrackingSettingsSection,
   renderWorkspaceCleanupSettingsSection
 } from './settings-setup-workflow-section-renderers'
 import {
@@ -197,6 +198,7 @@ export function renderSettingsPage(
                     {renderShareSkillsSettingsSection(context, t)}
                     {renderSharedLinksSettingsSection(context, t)}
                     {renderSessionHistorySettingsSection(context, t)}
+                    {renderHourTrackingSettingsSection(context, t)}
                     {renderGitSettingsSection(context, t)}
                     {renderTasksSettingsSection(context, t)}
                     {renderTerminalSettingsSection(context, t)}

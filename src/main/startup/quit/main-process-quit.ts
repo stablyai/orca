@@ -157,6 +157,12 @@ function installWillQuitHandler(): void {
               promise: import('../../updater/lifecycle/serve-supervisor-install-park').then(
                 ({ pendingServeSupervisorQuitCommit }) => pendingServeSupervisorQuitCommit()
               )
+            },
+            {
+              name: 'wakatime-flush',
+              promise: import('../../wakatime/wakatime-service')
+                .then(({ wakatimeService }) => wakatimeService.dispose())
+                .catch(() => {})
             }
           ],
           deadlineMs: quitTeardownDeadlineMs(updateQuitInProgress),

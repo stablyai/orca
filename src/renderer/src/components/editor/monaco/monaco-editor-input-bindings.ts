@@ -18,6 +18,7 @@ import {
   type MonacoMarkdownSelectionAnnotationTarget
 } from '../markdown-source-tools/monaco/monaco-markdown-selection-annotation'
 import { handleMonacoLargeTextPaste, MONACO_PASTE_MAX_BYTES } from './monaco-large-text-paste'
+import { emitWakaTimeEditorSignal } from '@/runtime/wakatime/wakatime-editor-signal'
 import type { MarkdownCommentPopoverState } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import type { MonacoEditorPropsRef } from './monaco-editor-mount-params'
 
@@ -161,6 +162,46 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   }
   pasteCaptureNode.addEventListener('paste', onLargeTextPaste, { capture: true })
 
+  const emitEditorActivity = (kind: 'edit' | 'cursor' | 'read' | 'focus'): void => {
+    const model = editorInstance.getModel()
+    if (!model) {
+      return
+    }
+    const filePath = model.uri.fsPath || model.uri.path
+    if (!filePath) {
+      return
+    }
+    const position = editorInstance.getPosition()
+    emitWakaTimeEditorSignal({
+      filePath,
+      worktreeId,
+      lineNumber: position?.lineNumber,
+      cursorPos: position?.column,
+      linesInFile: model.getLineCount(),
+      language: model.getLanguageId(),
+      kind
+    })
+  }
+  const wakatimeContentSub = editorInstance.onDidChangeModelContent(() => {
+    emitEditorActivity('edit')
+  })
+  const wakatimeCursorSub = editorInstance.onDidChangeCursorPosition(() => {
+    emitEditorActivity('cursor')
+  })
+  const wakatimeSelectionSub = editorInstance.onDidChangeCursorSelection((event) => {
+    if (!event.selection.isEmpty()) {
+      emitEditorActivity('read')
+    }
+  })
+  const wakatimeFocusSub = editorInstance.onDidFocusEditorText(() => {
+    emitEditorActivity('focus')
+  })
+  const wakatimeScrollSub = editorInstance.onDidScrollChange((event) => {
+    if (event.scrollTopChanged) {
+      emitEditorActivity('read')
+    }
+  })
+
   return {
     disposeInputBindings: () => {
       cleanupSaveShortcut()
@@ -169,6 +210,11 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       pasteCaptureNode.removeEventListener('paste', onLargeTextPaste, { capture: true })
       searchInFilesAction.dispose()
       addToChatAction.dispose()
+      wakatimeContentSub.dispose()
+      wakatimeCursorSub.dispose()
+      wakatimeSelectionSub.dispose()
+      wakatimeFocusSub.dispose()
+      wakatimeScrollSub.dispose()
     }
   }
 }

@@ -1,0 +1,142 @@
+import { Input } from '@/components/ui/input'
+import { useTranslate } from '@/i18n/use-translate'
+import type {
+  WakaTimeBrowserTrackMode,
+  WakaTimeSettings
+} from '../../../../../shared/wakatime/wakatime-types'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
+
+type WakaTimeTrackingGroupProps = {
+  waka: WakaTimeSettings
+  patchWakaTime: (patch: Partial<WakaTimeSettings>) => void
+}
+
+export function WakaTimeTrackingGroup({
+  waka,
+  patchWakaTime
+}: WakaTimeTrackingGroupProps): React.JSX.Element {
+  const t = useTranslate()
+
+  return (
+    <SettingsGroup
+      title={t('wakatime.settings.trackingGroup', 'Tracked Activities')}
+      description={t(
+        'wakatime.settings.trackingGroupDescription',
+        'Choose which Orca surfaces emit heartbeats.'
+      )}
+    >
+      <SettingsSwitchRow
+        label={t('wakatime.settings.trackEditor', 'Code editor')}
+        description={t(
+          'wakatime.settings.trackEditorDesc',
+          'File edits, saves, cursor movement, and code reading (researching).'
+        )}
+        checked={waka.trackEditor}
+        onChange={() => patchWakaTime({ trackEditor: !waka.trackEditor })}
+      />
+      <SettingsSwitchRow
+        label={t('wakatime.settings.trackTerminal', 'Terminals')}
+        description={t(
+          'wakatime.settings.trackTerminalDesc',
+          'Active terminal tabs and interactive shell work.'
+        )}
+        checked={waka.trackTerminal}
+        onChange={() => patchWakaTime({ trackTerminal: !waka.trackTerminal })}
+      />
+      <SettingsSwitchRow
+        label={t('wakatime.settings.trackAgents', 'AI agent sessions & chat')}
+        description={t(
+          'wakatime.settings.trackAgentsContinuousDesc',
+          'Continuously send heartbeats while AI agents are working (including in the background) and during agent chat.'
+        )}
+        checked={waka.trackAgents}
+        onChange={() => patchWakaTime({ trackAgents: !waka.trackAgents })}
+      />
+      <SettingsSwitchRow
+        label={t('wakatime.settings.syncAiHeartbeats', 'Sync AI heartbeats via CLI')}
+        description={t(
+          'wakatime.settings.syncAiHeartbeatsDesc',
+          'Invoke wakatime-cli --sync-ai-heartbeats after AI agent activity.'
+        )}
+        checked={waka.syncAiHeartbeats}
+        onChange={() => patchWakaTime({ syncAiHeartbeats: !waka.syncAiHeartbeats })}
+      />
+      <SettingsSwitchRow
+        label={t('wakatime.settings.trackGitReview', 'Git diffs & PR review')}
+        description={t(
+          'wakatime.settings.trackGitReviewDesc',
+          'Categorize diff views, conflict reviews, and check details as code reviewing or debugging.'
+        )}
+        checked={waka.trackGitReview}
+        onChange={() => patchWakaTime({ trackGitReview: !waka.trackGitReview })}
+      />
+      <SettingsSwitchRow
+        label={t('wakatime.settings.trackBrowser', 'Embedded browser')}
+        description={t(
+          'wakatime.settings.trackBrowserDesc',
+          'Track browsing time inside Orca browser tabs.'
+        )}
+        checked={waka.trackBrowser}
+        onChange={() => patchWakaTime({ trackBrowser: !waka.trackBrowser })}
+      />
+      {waka.trackBrowser ? (
+        <SettingsRow
+          label={t('wakatime.settings.browserMode', 'Browser entity detail')}
+          description={t(
+            'wakatime.settings.browserModeDesc',
+            'Domain only keeps URL paths private.'
+          )}
+          control={
+            <SettingsSegmentedControl<WakaTimeBrowserTrackMode>
+              value={waka.browserTrackMode}
+              onChange={(browserTrackMode) => patchWakaTime({ browserTrackMode })}
+              options={[
+                { value: 'domain', label: t('wakatime.settings.domainOnly', 'Domain only') },
+                { value: 'url', label: t('wakatime.settings.fullUrl', 'Full URL') }
+              ]}
+            />
+          }
+        />
+      ) : null}
+      <SettingsSwitchRow
+        label={t('wakatime.settings.relayModeTitle', 'Relay mode (continuous keepalive)')}
+        description={t(
+          'wakatime.settings.relayModeDesc',
+          'Periodically send heartbeats while Orca is open for every project with at least one open tab, regardless of input focus.'
+        )}
+        checked={waka.relayModeEnabled}
+        onChange={() => patchWakaTime({ relayModeEnabled: !waka.relayModeEnabled })}
+      />
+      {waka.relayModeEnabled ? (
+        <SettingsRow
+          label={t('wakatime.settings.relayIntervalTitle', 'Relay interval (minutes)')}
+          description={t(
+            'wakatime.settings.relayIntervalDesc',
+            'How often Relay mode sends keepalive heartbeats for open projects (1 to 30 minutes).'
+          )}
+          control={
+            <Input
+              type="number"
+              variant="code"
+              min={1}
+              max={30}
+              value={waka.relayIntervalMinutes}
+              onChange={(event) => {
+                const parsed = Number.parseInt(event.target.value, 10)
+                if (Number.isFinite(parsed)) {
+                  patchWakaTime({ relayIntervalMinutes: parsed })
+                }
+              }}
+              className="h-8 w-24"
+            />
+          }
+        />
+      ) : null}
+    </SettingsGroup>
+  )
+}
