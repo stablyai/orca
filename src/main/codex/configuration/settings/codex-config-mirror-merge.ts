@@ -1,4 +1,12 @@
 import { readMcpServerTomlOwnership } from '../toml/config-toml-mcp-servers'
+import { preserveRuntimeConflictValues } from './codex-config-settings-preservation'
+import { applyMeasuredRuntimeOwnedConfig } from './codex-config-runtime-owned-values'
+import {
+  guardSystemConfigForRuntimeMerge,
+  prepareSystemConfigForFreshRuntimeMirror,
+  prepareSystemConfigForRuntimeMirror
+} from './codex-config-mirror-source'
+import type { CodexSettingsPromotionPlan } from './config-settings-promotion'
 import {
   deduplicateProjectTomlSections,
   getHookTrustTomlSectionKeys,
@@ -105,4 +113,95 @@ export function mergeSystemCodexConfigIntoRuntime(
       .filter((section) => !placed.has(section))
       .map((section) => section.block)
   ])
+}
+
+export function buildFreshRuntimeConfigFromSystem(
+  rawSystemConfig: string,
+  runtimeHomePath: string,
+  realHomes: CodexConfigMirrorHomes,
+  resourceLinkHome: string | undefined,
+  daemonGuarded: boolean
+): {
+  content: string
+  mirroredMcpServerNames: ReadonlySet<string>
+  mirroredMcpServerRoot: boolean
+} {
+  const content = applyMeasuredRuntimeOwnedConfig(
+    prepareSystemConfigForFreshRuntimeMirror(rawSystemConfig, realHomes.system, resourceLinkHome),
+    runtimeHomePath,
+    null,
+    daemonGuarded
+  )
+  const ownership = readMcpServerTomlOwnership(content)
+  return {
+    content,
+    mirroredMcpServerNames: ownership.names,
+    mirroredMcpServerRoot: ownership.ownsRoot
+  }
+}
+
+export function buildMergedRuntimeConfigFromSystem(
+  runtimeConfig: string,
+  rawSystemConfig: string,
+  runtimeHomePath: string,
+  realHomes: CodexConfigMirrorHomes,
+  resourceLinkHome: string | undefined,
+  daemonGuarded: boolean,
+  promotionPlan: CodexSettingsPromotionPlan
+): {
+  content: string
+  preservedConflictKeys: ReadonlySet<string>
+  mirroredMcpServerNames: ReadonlySet<string>
+  mirroredMcpServerRoot: boolean
+} {
+  const systemConfig = guardSystemConfigForRuntimeMerge(
+    prepareSystemConfigForRuntimeMirror(rawSystemConfig, realHomes.system, resourceLinkHome),
+    runtimeHomePath,
+    daemonGuarded
+  )
+  const { names: mirroredMcpServerNames, ownsRoot: mirroredMcpServerRoot } =
+    readMcpServerTomlOwnership(systemConfig)
+  const preserved = preserveRuntimeConflictValues(
+    mergeSystemCodexConfigIntoRuntime(
+      runtimeConfig,
+      systemConfig,
+      realHomes,
+      promotionPlan.mirroredMcpServers,
+      promotionPlan.mirroredMcpServerRoot
+    ),
+    promotionPlan.runtimeValuesToPreserve
+  )
+  return {
+    content: applyMeasuredRuntimeOwnedConfig(
+      preserved.content,
+      runtimeHomePath,
+      runtimeConfig,
+      daemonGuarded
+    ),
+    preservedConflictKeys: preserved.keys,
+    mirroredMcpServerNames,
+    mirroredMcpServerRoot
+  }
+}
+
+export function buildLegacySharedRuntimeConfig(
+  runtimeConfigBeforeMirror: string | null,
+  rawSystemConfig: string,
+  runtimeHomePath: string,
+  realHomes: CodexConfigMirrorHomes,
+  daemonGuarded: boolean,
+  mcpOwnership: [mirroredMcpServerNames: ReadonlySet<string>, mirroredMcpServerRoot: boolean]
+): string {
+  return runtimeConfigBeforeMirror !== null
+    ? mergeSystemCodexConfigIntoRuntime(
+        runtimeConfigBeforeMirror,
+        guardSystemConfigForRuntimeMerge(
+          prepareSystemConfigForRuntimeMirror(rawSystemConfig, realHomes.system, realHomes.runtime),
+          runtimeHomePath,
+          daemonGuarded
+        ),
+        realHomes,
+        ...mcpOwnership
+      )
+    : prepareSystemConfigForFreshRuntimeMirror(rawSystemConfig, realHomes.system, realHomes.runtime)
 }

@@ -270,7 +270,7 @@
 9 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
 2 src/main/codex/configuration/settings/codex-config-guest-carry-forward.ts # writeFileAtomicallyIfUnchanged, writeCodexSettingsBaseline: one-time migration of kept values per WSL home, run by the guest helper inside the distro
 2 src/main/codex/configuration/settings/codex-config-mirror-source.ts # moved from codex-config-mirror.ts with the system-config preparation helpers; no new calls
-25 src/main/codex/configuration/settings/codex-config-mirror.ts
+24 src/main/codex/configuration/settings/codex-config-mirror.ts
 1 src/main/codex/configuration/settings/codex-config-runtime-owned-values.ts
 1 src/main/codex/configuration/settings/codex-native-source-check.ts # retireCodexNativeSourceMark, only after the background ~/.codex check finds it now leads into a WSL distro (never on clean passes)
 5 src/main/codex/configuration/settings/config-settings-baseline.ts # same one sync write, now temp file plus rename so a cut-off write keeps the old baseline; +2 retireCodexNativeSourceMark: one baseline read plus a compare-and-swap write, only after a background check finds a trusted native ~/.codex now leads into a WSL distro

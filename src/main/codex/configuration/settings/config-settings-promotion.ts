@@ -9,7 +9,6 @@ import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/co
 import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
 import {
   PROMOTED_STRUCTURED_KEYS,
-  readPromotedSettingValues,
   readPromotedSettingValuesFromContent
 } from '../toml/config-toml-promoted-setting-values'
 import { recoverInterruptedGuardedFileOperation } from '../../../filesystem/atomic-file-publication'
@@ -44,6 +43,8 @@ export type CodexSettingsBaselineSnapshotOptions = {
   nativeSource?: boolean
   /** Source config whose native-source mark this pass trusted without resolving it. */
   confirmNativeSource?: string
+  /** Exact runtime config observed or published by the mirror pass, avoiding a stale post-write re-read. */
+  runtimeConfig?: string
 }
 
 /** Snapshot only after a successful mirror so pending runtime changes remain promotable. */
@@ -52,13 +53,15 @@ export function snapshotCodexRuntimeSettingsBaseline(
   options: CodexSettingsBaselineSnapshotOptions = {}
 ): boolean {
   try {
-    const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
-    // An empty baseline lets the first Codex write be detected and promoted.
-    const observation = observeAgentStateFile(runtimeTomlPath)
-    if (observation.kind === 'indeterminate') {
-      throw observation.error
+    let runtimeConfig = options.runtimeConfig
+    if (runtimeConfig === undefined) {
+      // An empty baseline lets the first Codex write be detected and promoted.
+      const observation = observeAgentStateFile(join(runtimeHomePath, 'config.toml'))
+      if (observation.kind === 'indeterminate') {
+        throw observation.error
+      }
+      runtimeConfig = observation.kind === 'present' ? observation.value : ''
     }
-    const runtimeConfig = observation.kind === 'present' ? observation.value : ''
     const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
     const runtimeValues = readPromotedSettingValuesFromContent(runtimeConfig)
     const settings = new Map<string, string | null>()
@@ -105,6 +108,8 @@ export type CodexSettingsPromotionPlan = {
   /** A pass found ~/.codex outside any WSL distro; the baseline records it to skip that check later. */
   nativeSource?: boolean
   confirmNativeSource?: string
+  /** Raw runtime config observed when this promotion plan was computed (null when absent). */
+  observedRuntimeConfig?: string | null
 }
 
 function getHostPromotionHomes(): CodexSettingsPromotionHomes {
@@ -177,9 +182,10 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   if (runtimeTomlObservation.kind === 'absent') {
+    const absentPlan = { ...emptyPromotionPlan(), observedRuntimeConfig: null }
     return hostSource
-      ? { ...emptyPromotionPlan(), nativeSource: 'path' in hostSource.writeTarget }
-      : { ...emptyPromotionPlan(), nativeSource: true, confirmNativeSource: systemTomlPath }
+      ? { ...absentPlan, nativeSource: 'path' in hostSource.writeTarget }
+      : { ...absentPlan, nativeSource: true, confirmNativeSource: systemTomlPath }
   }
   if (baselineObservation.kind === 'indeterminate') {
     // An unreadable baseline cannot authorize mirroring over possible runtime edits.
@@ -210,7 +216,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     systemConfig = systemObservation.kind === 'present' ? systemObservation.value : null
     collectPromotionChanges({
       baseline,
-      runtimeValues: readPromotedSettingValues(runtimeTomlPath),
+      runtimeValues: readPromotedSettingValuesFromContent(runtimeTomlObservation.value),
       systemValues: readPromotedSettingValuesFromContent(systemConfig ?? ''),
       updates,
       conflicts,
@@ -231,7 +237,13 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
           baseline?.registrations ?? new Map()
         ).length === 0))
   const clean = nothingToWrite && conflicts.size === 0 && runtimeValuesToPreserve.size === 0
-  const pending = { conflicts, runtimeValuesToPreserve, mirroredMcpServers, mirroredMcpServerRoot }
+  const pending = {
+    conflicts,
+    runtimeValuesToPreserve,
+    mirroredMcpServers,
+    mirroredMcpServerRoot,
+    observedRuntimeConfig: runtimeTomlObservation.value
+  }
   if (clean && knownNative) {
     return { ...pending, nativeSource: true, confirmNativeSource: systemTomlPath }
   }
@@ -286,10 +298,19 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   // Promotion never rotated the user's config.toml.bak; keep it that way.
   // Defense in depth: never publish over \\wsl$, even if ~/.codex became a link into a distro
   // after the check above; the retry then finds the link and pauses the sync.
+  const isWriteTargetCurrent = (): boolean => {
+    const current = resolveHostSource()
+    return (
+      !current.guest &&
+      'path' in current.writeTarget &&
+      current.writeTarget.path === writeTarget.path
+    )
+  }
   if (
     !writeTomlConfigAtomically(writeTarget.path, nextContent, computedFrom, {
       backup: false,
-      refuseWslTarget: true
+      refuseWslTarget: true,
+      isCurrent: isWriteTargetCurrent
     })
   ) {
     return null
