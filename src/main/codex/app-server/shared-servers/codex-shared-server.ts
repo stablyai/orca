@@ -217,12 +217,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   }
 
   private async stopLeaseWork(lease: CodexSharedServerLease): Promise<CodexLeaseRelease> {
-    if (lease.handedOff) {
-      return { writerStopped: false, workloadGone: false }
-    }
     const physical = this.physicalConnection
-    if (!physical) {
-      return { writerStopped: true, workloadGone: true }
+    if (!physical || lease.handedOff) {
+      return { writerStopped: !lease.handedOff, workloadGone: !lease.handedOff }
     }
     if (this.closed && !this.hasExited) {
       // A broken transport proves nothing about the process or its turns; only its exit does.
@@ -232,10 +229,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       return this.reapedVerdict()
     }
     const writerStopped = await stopSharedServerLeaseWriter(this, lease, RELEASE_REQUEST_TIMEOUT_MS)
-    if (lease.handedOff) {
-      return { writerStopped: false, workloadGone: false }
-    }
-    if (!writerStopped && !this.hasExited) {
+    if (!writerStopped && !this.hasExited && !lease.handedOff) {
       await stopSharedCodexServerIfAlone(this, lease, this.deadlineMissed)
     }
     if (this.hasExited) {
@@ -243,7 +237,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       // can prove this chat's commands are gone.
       return this.reapedVerdict()
     }
-    if (!writerStopped) {
+    if (!writerStopped || lease.handedOff) {
       return { writerStopped: false, workloadGone: false }
     }
     // Only now do the chat's threads stop routing to it; their late frames are refused.
@@ -310,10 +304,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
 
   /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
   workloadVerdict(): DescendantTreeVerdict {
-    if (!this.physicalConnection) {
-      return 'exited'
-    }
-    return this.physicalConnection.closeResult?.tree ?? 'unverifiable'
+    return this.physicalConnection
+      ? (this.physicalConnection.closeResult?.tree ?? 'unverifiable')
+      : 'exited'
   }
 
   /** Settles once an exited server's process tree has been reaped and judged. */
