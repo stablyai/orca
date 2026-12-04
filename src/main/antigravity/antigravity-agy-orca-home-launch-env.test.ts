@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -139,8 +139,11 @@ it('applies a saved Gemini API key to an existing host-home chat via ACP authent
   ).rejects.toMatchObject({ reason: 'notSignedIn' })
 })
 
-it('leaves an existing host-home chat on agy own Google login under oauth-personal', async () => {
+it('clears stale API-key ACP auth and inherited keys when switching host chats to Google', async () => {
   const home = folder()
+  const stateFile = join(home, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
+  mkdirSync(join(home, '.gemini', 'antigravity-cli', 'cache'), { recursive: true })
+  writeFileSync(stateFile, JSON.stringify({ methodId: 'gemini-api-key' }))
   const invocation = await resolveAcpLaunchInvocation(
     ANTIGRAVITY_LAUNCH_SPEC,
     antigravityHostAccountHome(home),
@@ -148,11 +151,12 @@ it('leaves an existing host-home chat on agy own Google login under oauth-person
       resolveEnvironment: async () => ({ PATH: '/usr/bin', HOME: home, GEMINI_API_KEY: 'env-key' }),
       resolveCommandSettings: () => ({ antigravityChatAuth: { method: 'oauth-personal' } }),
       resolveCommand: () => '/opt/agy/bin/agy',
-      inheritedEnv: {},
+      inheritedEnv: { GEMINI_API_KEY: 'inherited-key' },
       dataDirectory: folder()
     }
   )
-  expect(invocation.env.GEMINI_API_KEY).toBe('env-key')
+  expect(invocation.env).not.toHaveProperty('GEMINI_API_KEY')
+  expect(invocation.envToDelete).toContain('GEMINI_API_KEY')
   expect(invocation.spec.dialect.signInAccount).toBe('system')
   expect(
     invocation.spec.authMethod?.({
@@ -161,6 +165,8 @@ it('leaves an existing host-home chat on agy own Google login under oauth-person
       antigravityChatAuth: invocation.antigravityChatAuth
     })
   ).toBeUndefined()
+  await invocation.spec.account.prepare?.(invocation.env, invocation.antigravityChatAuth)
+  expect(() => readFileSync(stateFile, 'utf8')).toThrow()
   expect(invocation.spec.launchAccount?.usedBy?.(invocation)).toBe(true)
   expect(invocation.spec.launchAccount?.launchedId?.(invocation, '')).toBe('auth:oauth-personal')
   expect(invocation.spec.launchAccount?.launchedId?.(invocation, 'acct-1')).toBe('acct-1')

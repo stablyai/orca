@@ -41,6 +41,8 @@ import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from './antigravity-transcript-import'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
+import { scrubAntigravityAcpEnvironment } from './antigravity-acp-environment-sanitizer'
+import { clearAntigravityNonGoogleAcpAuthState } from './antigravity-acp-auth-state'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import {
@@ -161,7 +163,10 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   scrubEnvironment: (env, inherited, auth) =>
     savedChatAuthOverridesAgyHost(auth)
       ? scrubAgyOrcaHomeEnvironment(env, inherited, auth)
-      : scrubAgyHostEnvironment(env, inherited),
+      : [
+          ...scrubAgyHostEnvironment(env, inherited),
+          ...scrubAntigravityAcpEnvironment(env, inherited, auth)
+        ],
   dialect: { ...ANTIGRAVITY_ACP_DIALECT, signInAccount: 'system' },
   dialectForAuth: (auth) =>
     savedChatAuthOverridesAgyHost(auth)
@@ -195,10 +200,18 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     },
     // An agy still on a previous account may have written its login back over the selected one
     // (#50100); API-key and Agent Platform overrides verify their credentials without touching it.
-    prepare: (env, config, _assertCurrent, purpose, envToDelete) =>
-      savedChatAuthOverridesAgyHost(config)
-        ? prepareAntigravityOverrideAuth(env, config, purpose)
-        : restoreSelectedAntigravityAccount(env, envToDelete)
+    prepare: async (env, config, assertCurrent, purpose, envToDelete) => {
+      if (savedChatAuthOverridesAgyHost(config)) {
+        return prepareAntigravityOverrideAuth(env, config, purpose)
+      }
+      if (savedChatAuthUsesAgyLogin(config)) {
+        await clearAntigravityNonGoogleAcpAuthState(
+          join(antigravityUserHome(env), '.gemini'),
+          assertCurrent
+        )
+      }
+      return restoreSelectedAntigravityAccount(env, envToDelete)
+    }
   },
   minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
   installDirectories: ({ env, homePath }) => [
