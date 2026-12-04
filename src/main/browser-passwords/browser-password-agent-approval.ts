@@ -8,7 +8,6 @@ import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identi
 import { decideAgentSecretUse } from '../agent-secrets/agent-secret-approval'
 import {
   describeAgentSecretCaller,
-  lowerFirst,
   type AgentSecretDecision
 } from '../agent-secrets/agent-secret-caller'
 import { translateMain } from '../i18n/main-i18n'
@@ -17,6 +16,8 @@ export type BrowserPasswordAgentUse = {
   caller: RpcCallerIdentity | undefined
   /** Display only: the chat the CLI says it acts for. Never used to allow anything. */
   agentSessionId: string | undefined
+  /** Set only for a bot main verified by its token; the prompt names it. */
+  botName?: string
   origin: string
   username: string
   entryId: string
@@ -24,10 +25,8 @@ export type BrowserPasswordAgentUse = {
 
 export type BrowserPasswordAgentDecision = AgentSecretDecision
 
-export const describeBrowserPasswordAgentCaller = describeAgentSecretCaller
-
 export function browserPasswordAgentDialogOptions(use: BrowserPasswordAgentUse): MessageBoxOptions {
-  const who = describeAgentSecretCaller(use.caller, use.agentSessionId)
+  const who = describeAgentSecretCaller(use, translateMain)
   return {
     type: 'warning',
     buttons: [
@@ -43,7 +42,7 @@ export function browserPasswordAgentDialogOptions(use: BrowserPasswordAgentUse):
       'Allow sign-in with a saved password?'
     ),
     detail: [
-      translateMain('browserPasswords.agentApproval.who', 'Who: {{caller}}', { caller: who }),
+      translateMain('browserPasswords.agentApproval.who', 'Who: {{caller}}', { caller: who.start }),
       translateMain('browserPasswords.agentApproval.site', 'Site: {{site}}', { site: use.origin }),
       use.username
         ? translateMain('browserPasswords.agentApproval.account', 'Account: {{account}}', {
@@ -63,18 +62,18 @@ export function browserPasswordAgentDialogOptions(use: BrowserPasswordAgentUse):
 export function decideBrowserPasswordAgentUse(
   use: BrowserPasswordAgentUse
 ): Promise<BrowserPasswordAgentDecision> {
-  const who = describeAgentSecretCaller(use.caller, use.agentSessionId)
+  const who = describeAgentSecretCaller(use, translateMain)
   return decideAgentSecretUse({
     touchIdReason: use.username
       ? translateMain(
           'browserPasswords.agentApproval.touchId',
           'let {{caller}} sign in to {{site}} as {{account}}',
-          { caller: lowerFirst(who), site: use.origin, account: use.username }
+          { caller: who.middle, site: use.origin, account: use.username }
         )
       : translateMain(
           'browserPasswords.agentApproval.touchIdNoAccount',
           'let {{caller}} sign in to {{site}} as a saved account',
-          { caller: lowerFirst(who), site: use.origin }
+          { caller: who.middle, site: use.origin }
         ),
     dialog: browserPasswordAgentDialogOptions(use)
   })
