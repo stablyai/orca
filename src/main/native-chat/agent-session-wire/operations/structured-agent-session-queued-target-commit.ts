@@ -7,6 +7,23 @@ import {
   sessionOwesWorkForProviderSwitch,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
+import {
+  filterSupportedSwitchOptions,
+  resolveCompatiblePermissionMode
+} from './structured-agent-session-provider-handoff'
+import { resettleOpenStructuredAgentSessionConversation } from '../host/structured-agent-session-conversation-open'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+
+/** A rewind or /clear in flight owns the conversation; the card waits for it like owed work. */
+function conversationEditInFlight(record: AgentSessionRecord): boolean {
+  return (
+    record.rewind?.phase === 'prepared' ||
+    record.rewind?.phase === 'provider-succeeded' ||
+    (record.conversationCommand?.command === 'clear' &&
+      (record.conversationCommand.phase === 'prepared' ||
+        record.conversationCommand.state === 'unknown'))
+  )
+}
 
 /** `deferred`: the card must wait, unclaimed, until the current agent owes no work. */
 export type QueuedTargetCommit = 'committed' | 'unchanged' | 'deferred'
@@ -18,7 +35,7 @@ export async function commitQueuedStructuredAgentSessionTarget(
   target: StructuredAgentSessionTargetSelection,
   messageId: string
 ): Promise<QueuedTargetCommit> {
-  const record = context.deps.store.getRecord(sessionId)
+  let record = context.deps.store.getRecord(sessionId)
   const session = context.sessions.get(sessionId)
   if (!record || !session || target.agent === record.provider) {
     return 'unchanged'
@@ -37,8 +54,20 @@ export async function commitQueuedStructuredAgentSessionTarget(
   if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
     throw new Error(`Could not resolve ${target.agent} for this queued message.`)
   }
+  // After a crash the dead lease must be reconciled first, or the commit refuses ownership.
+  if (!session.child && record.lease.unreconciled && context.reconcileLeases) {
+    await context.reconcileLeases(sessionId)
+    await resettleOpenStructuredAgentSessionConversation(context.deps, sessionId, session)
+    record = context.deps.store.getRecord(sessionId)
+    if (!record || target.agent === record.provider) {
+      return 'unchanged'
+    }
+  }
   // Before resolving: a launch-scoped account read prepares the agent, too costly per drain wake.
-  if (await sessionOwesWorkForProviderSwitch(context, sessionId, session)) {
+  if (
+    conversationEditInFlight(record) ||
+    (await sessionOwesWorkForProviderSwitch(context, sessionId, session))
+  ) {
     return 'deferred'
   }
   if (!context.deps.resolveSwitchAccountHome) {
@@ -54,11 +83,30 @@ export async function commitQueuedStructuredAgentSessionTarget(
   if (session.child) {
     await context.stopAgent(sessionId, { cause: 'evict', resting: true })
   }
-  await commitProviderSwitchOnRecord(context, sessionId, session, record, {
+  const latest = context.deps.store.getRecord(sessionId)
+  if (!latest || target.agent === latest.provider) {
+    return 'unchanged'
+  }
+  if (
+    session.child !== null ||
+    latest.lease.ownerProcess !== null ||
+    latest.lease.claimStatus !== 'released' ||
+    conversationEditInFlight(latest) ||
+    (await sessionOwesWorkForProviderSwitch(context, sessionId, session))
+  ) {
+    return 'deferred'
+  }
+  const options = filterSupportedSwitchOptions(context.deps.agents, target.agent, target.options)
+  const permissionMode = resolveCompatiblePermissionMode(
+    target.agent,
+    target.permissionMode,
+    latest.permissionMode
+  )
+  await commitProviderSwitchOnRecord(context, sessionId, session, latest, {
     provider: target.agent,
     accountHome,
-    ...(target.options ? { options: { ...target.options } } : {}),
-    ...(target.permissionMode ? { permissionMode: target.permissionMode } : {}),
+    ...(options ? { options } : {}),
+    ...(permissionMode ? { permissionMode } : {}),
     keepQueuedMessageId: messageId
   })
   return 'committed'

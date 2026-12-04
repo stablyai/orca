@@ -137,7 +137,8 @@ export async function liftStructuredQueueRestartHold(
 export async function holdProviderSwitchQueuedTurns(
   journal: StructuredAgentSessionHostSession['journal'],
   fence: number,
-  /** The card whose own pick this switch is; it runs on the new agent instead of waiting. */
+  /** The card whose own pick this switch is; it runs on the new agent instead of waiting. Cards
+   *  carrying their own pick are never held: each dispatches to the agent chosen for it. */
   keepMessageId?: string
 ): Promise<boolean> {
   let changed = false
@@ -160,7 +161,10 @@ export async function holdProviderSwitchQueuedTurns(
     const messageIds = cards
       .filter(
         (card) =>
-          card.state === 'waiting' && card.holdReason === null && card.messageId !== keepMessageId
+          card.state === 'waiting' &&
+          card.holdReason === null &&
+          card.messageId !== keepMessageId &&
+          !card.targetSelection
       )
       .map((card) => card.messageId)
     if (messageIds.length > 0) {

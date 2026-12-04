@@ -44,6 +44,8 @@ export type QueuedMessageDrainDeps = {
     target: StructuredAgentSessionTargetSelection,
     messageId: string
   ) => Promise<QueuedTargetCommit>
+  /** Unreleased, the drain never reads targets, so gate-off dispatch stays exactly as before. */
+  isProviderSwitchReleased?: () => boolean
   logger: StructuredAgentSessionLogger
 }
 
@@ -107,7 +109,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
         return
       }
     }
-    const targetCard = await journal.queuedMessages.nextInputCard()
+    const targetCard = this.deps.isProviderSwitchReleased?.()
+      ? await journal.queuedMessages.nextInputCard()
+      : undefined
     if (targetCard?.targetSelection) {
       try {
         const commit = await this.deps.commitTargetSelection?.(

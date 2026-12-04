@@ -199,9 +199,43 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
     })
     expect(await queued.result).toMatchObject({ ok: true })
-    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
-    expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
+  })
+
+  it('never holds a later card that carries its own pick when an earlier pick switches', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome
+      }
+    })
+    rig = current
+
+    const running = await current.workingSend()
+    const first = current.send('First on Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    })
+    expect(await first.result).toMatchObject({ ok: true })
+    const second = await current.send('Second on Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    }).result
+    if (!second.ok || !('queued' in second.value)) {
+      throw new Error('expected the second pick to queue')
+    }
+    const secondId = second.value.queued.messageId
+    await current.settleAccepted(running, 'running')
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(
+      await current.host
+        .collaboratorsForTests()
+        .sessions.get(SESSION)!
+        .journal.queuedMessages.get(secondId)
+    ).toMatchObject({ state: 'waiting', holdReason: null })
   })
 
   it('drops a stray target while the gate is off and sends on the current agent', async () => {

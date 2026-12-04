@@ -8,6 +8,7 @@ import { captureHostStructuredAgentSessionWork } from '../observations/structure
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
 import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
 import { commitQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
   resumeStructuredAgentQueue,
@@ -101,6 +102,8 @@ export function wireStructuredAgentSessionQueuedMessages(
       commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
     commitTargetSelection: (sessionId, target, messageId) =>
       commitQueuedStructuredAgentSessionTarget(context(), sessionId, target, messageId),
+    isProviderSwitchReleased: () =>
+      context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */
