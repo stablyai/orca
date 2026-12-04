@@ -60,12 +60,13 @@ describe('BrowserPasswordLoginTracker outcome listener', () => {
     expect(t.onLoginSucceeded).toHaveBeenCalledTimes(1)
   })
 
-  it('hears failed when the same form stays up for 6 s', () => {
+  it('hears unconfirmed, not failed, when the same form stays up for 6 s', () => {
     const t = setup()
     t.listen()
     t.tracker.submitted(ORIGIN, capture)
     t.fire(6000)
-    expect(t.outcomes).toEqual(['failed'])
+    expect(t.outcomes).toEqual(['unconfirmed'])
+    expect(t.onLoginSucceeded).not.toHaveBeenCalled()
   })
 
   it('hears failed when the form comes back on the next page', () => {
@@ -113,6 +114,38 @@ describe('BrowserPasswordLoginTracker outcome listener', () => {
     t.fire(6000)
     t.tracker.submitted(ORIGIN, capture)
     t.fire(6000)
-    expect(t.outcomes).toEqual(['failed'])
+    expect(t.outcomes).toEqual(['unconfirmed'])
+  })
+
+  it('keeps a second registration of the same function when the first is cancelled', () => {
+    const t = setup()
+    const hear = (outcome: BrowserPasswordLoginOutcome) => t.outcomes.push(outcome)
+    const cancelFirst = t.tracker.awaitNextAttemptOutcome(hear)
+    t.tracker.awaitNextAttemptOutcome(hear)
+    cancelFirst()
+    t.tracker.submitted(ORIGIN, capture)
+    t.fire(6000)
+    expect(t.outcomes).toEqual(['unconfirmed'])
+  })
+
+  it('tells a replaced attempt once, even when its listener calls back in', () => {
+    const t = setup()
+    t.tracker.awaitNextAttemptOutcome((outcome) => {
+      t.outcomes.push(outcome)
+      t.tracker.dispose()
+    })
+    t.tracker.submitted(ORIGIN, capture)
+    t.tracker.submitted(ORIGIN, capture)
+    expect(t.outcomes).toEqual(['abandoned'])
+  })
+
+  it('offers to save a login whose listener throws', () => {
+    const t = setup()
+    t.tracker.awaitNextAttemptOutcome(() => {
+      throw new Error('listener broke')
+    })
+    t.tracker.submitted(ORIGIN, capture)
+    expect(() => t.tracker.formGone(capture.formSignature)).toThrow('listener broke')
+    expect(t.onLoginSucceeded).toHaveBeenCalledTimes(1)
   })
 })

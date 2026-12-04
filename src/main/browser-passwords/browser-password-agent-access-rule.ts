@@ -22,10 +22,13 @@ import {
   type BrowserPasswordAgentEntryChoice
 } from './browser-password-agent-login-rules'
 
-/** Who a bot token names: none (the owner's own terminal or agent), a bot, or one that ended. */
+/**
+ * Who a bot token names: none (the owner's own terminal or agent), a bot, or one that ended. A bot's
+ * name is for the approval prompt; only its id is matched or recorded.
+ */
 export type BrowserPasswordAgentBot =
   | { kind: 'owner' }
-  | { kind: 'bot'; botId: string }
+  | { kind: 'bot'; botId: string; name: string }
   | { kind: 'ended' }
 
 export const BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL =
@@ -101,19 +104,24 @@ export function chooseBrowserPasswordEntryForAgent(
  */
 export async function approveBrowserPasswordAgentUse(
   decide: (use: BrowserPasswordAgentUse) => Promise<BrowserPasswordAgentDecision>,
-  input: Pick<BrowserPasswordAgentUse, 'caller' | 'agentSessionId'>,
+  input: Pick<BrowserPasswordAgentUse, 'caller' | 'agentSessionId'> & {
+    bot: BrowserPasswordAgentBot
+  },
   caller: BrowserPasswordAgentAuditCaller,
   entry: BrowserPasswordEntrySummary,
   trail: Pick<BrowserPasswordAgentAuditTrail, 'approval'>
 ): Promise<string | null> {
   const access = decideBrowserPasswordAgentAccess(entry.agentAccess, caller)
-  trail.approval = access === 'allow' ? 'allow-rule' : 'denied'
   if (access !== 'ask') {
+    trail.approval = access === 'allow' ? 'allow-rule' : 'denied'
     return access === 'allow' ? null : BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL
   }
+  // Recorded only once a person answered: a prompt that throws leaves the trail at 'none'.
   const decision = await decide({
     caller: input.caller,
     agentSessionId: input.agentSessionId,
+    // Only a bot main verified by its token is named; the prompt never repeats what a caller claims.
+    botName: input.bot.kind === 'bot' ? input.bot.name : undefined,
     origin: entry.origin,
     username: entry.username,
     entryId: entry.id
@@ -122,7 +130,8 @@ export async function approveBrowserPasswordAgentUse(
   if (decision.allowed) {
     return null
   }
+  // 'unavailable' covers Touch ID that cannot prompt and a dialog that failed to open alike.
   return decision.reason === 'declined'
     ? 'The user declined. Nothing was filled.'
-    : 'Orca could not ask the user (Touch ID is set up but cannot prompt right now). Nothing was filled.'
+    : 'Orca could not ask the user right now. Nothing was filled.'
 }
