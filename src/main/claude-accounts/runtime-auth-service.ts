@@ -117,6 +117,11 @@ export class ClaudeRuntimeAuthService {
     return { configDir: home, readPath: toWindowsWslPath(home, wsl.distro) }
   }
 
+  /** Quit: start no further startup account refresh; resolves when the current one finishes. */
+  stopStartupRefresh(): Promise<void> {
+    return this.refresh.stop()
+  }
+
   async removeAccountFolder(
     accountId: string,
     target: ClaudeAccountSelectionTarget

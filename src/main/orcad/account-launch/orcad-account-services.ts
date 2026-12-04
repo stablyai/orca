@@ -65,9 +65,11 @@ export function createOrcadAccountServices(args: {
   const services = createProviderAccountServices(store, {
     setClaudeStatusLineListener: args.setClaudeStatusLineListener
   })
-  args.registerCleanup(() => {
+  args.registerCleanup(async () => {
     services.rateLimits.stop()
     args.setClaudeStatusLineListener(null)
+    // Before the data-root lock is released, so the next owner never shares an account folder.
+    await services.claudeRuntimeAuth.stopStartupRefresh()
   })
   const { codexRuntimeHome } = services
   const prepareCodexHome = createCodexRuntimeHomeLaunchPreparation({

@@ -16,6 +16,8 @@ export function fenceDesktopCore(core: DesktopCore, releaseAgentAwake: () => voi
   core.repoMaintenanceShutdown = awaitPackedRefsLockRelease()
   // Delay PTY cleanup until scrollback capture; exit events otherwise unmount the renderer callbacks.
   core.rateLimits?.stop()
+  // A vetoed quit only loses the rest of the one-time startup refresh; launches still refresh.
+  void core.claudeRuntimeAuth?.stopStartupRefresh()
   // History GC is idempotent and rescheduled next launch; a vetoed quit costs only a deferred sweep.
   cancelHistoryGc()
 }

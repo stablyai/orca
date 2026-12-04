@@ -24,7 +24,8 @@ const account = (id: string): ClaudeManagedAccount => ({
   lastAuthenticatedAt: 1
 })
 
-it.each([2, 20])('startup refresh brings all %i prepared accounts up to date', async (count) => {
+/** `count` prepared accounts plus one never set up; settings.json changes after preparation. */
+async function setUpHost(count: number) {
   const root = mkdtempSync(join(tmpdir(), 'orca-claude-refresh-'))
   roots.push(root)
   const userHome = join(root, 'user')
@@ -34,7 +35,7 @@ it.each([2, 20])('startup refresh brings all %i prepared accounts up to date', a
   save(1)
   const prepared = Array.from({ length: count }, (_, index) => `acct-${index}`)
   const ids = [...prepared, 'never-used']
-  const stats = { runs: 0, running: 0, maxRunning: 0 }
+  const stats = { runs: 0, running: 0, maxRunning: 0, onRun: () => {} }
   const router = new ClaudeProfileRouter({
     dataRoot: join(root, 'data'),
     userHome,
@@ -49,6 +50,7 @@ it.each([2, 20])('startup refresh brings all %i prepared accounts up to date', a
     runSetup: async (job) => {
       stats.runs += 1
       stats.maxRunning = Math.max(stats.maxRunning, ++stats.running)
+      stats.onRun()
       try {
         return await provisionClaudeAccountProfile({ ...job, installHooks: null })
       } finally {
@@ -62,20 +64,44 @@ it.each([2, 20])('startup refresh brings all %i prepared accounts up to date', a
   // Saved while Orca was closed; no account launches afterwards.
   save(2)
   stats.runs = 0
+  const value = (id: string): unknown =>
+    JSON.parse(readFileSync(join(router.accountHome(id), 'settings.json'), 'utf8')).value
+  return { router, prepared, ids, stats, value, refresh: new ClaudePreparedAccountRefresh(router) }
+}
 
-  const refresh = new ClaudePreparedAccountRefresh(router)
+it.each([2, 20])('startup refresh brings all %i prepared accounts up to date', async (count) => {
+  const { router, prepared, ids, stats, value, refresh } = await setUpHost(count)
   // Removal started for this one; the refresh must not prepare (and so recreate) it.
   const removed = prepared[0]
   refresh.fence(removed)
   const refreshed = prepared.slice(1)
+
   await refresh.run(ids)
 
-  const value = (id: string): unknown =>
-    JSON.parse(readFileSync(join(router.accountHome(id), 'settings.json'), 'utf8')).value
   expect(refreshed.map(value)).toEqual(refreshed.map(() => 2))
   expect(value(removed)).toBe(1)
-  // One setup per prepared account, never two at once; an account never set up stays absent.
+  // In this harness nothing else sets accounts up, so the pass runs them one at a time.
   expect(stats.runs).toBe(count - 1)
   expect(stats.maxRunning).toBe(1)
   expect(existsSync(router.accountHome('never-used'))).toBe(false)
+})
+
+it('starts no further account after stop', async () => {
+  const { ids, stats, refresh } = await setUpHost(3)
+  stats.onRun = () => void refresh.stop()
+
+  await refresh.run(ids)
+
+  expect(stats.runs).toBe(1)
+})
+
+it('a fence lasts only for the pass it was set for', async () => {
+  const { prepared, stats, value, refresh } = await setUpHost(1)
+  refresh.fence(prepared[0])
+  await refresh.run(prepared)
+  expect(stats.runs).toBe(0)
+
+  await refresh.run(prepared)
+
+  expect(value(prepared[0])).toBe(2)
 })

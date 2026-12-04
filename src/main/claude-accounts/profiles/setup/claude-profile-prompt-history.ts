@@ -64,7 +64,7 @@ function appendHistory(destination: string, lines: string[]): void {
 }
 
 // Retain the renamed file until a later drain finds no appends from handles opened before the swap.
-function drainHistory(pending: string, destination: string, shared: Set<string>): void {
+function drainHistory(pending: string, destination: string, readShared: () => Set<string>): void {
   const content = readFileSync(pending)
   const cursor = `${pending}.offset`
   let offset = 0
@@ -87,6 +87,7 @@ function drainHistory(pending: string, destination: string, shared: Set<string>)
     return
   }
   // CLI rewrites can replay shared lines; append only missing ones.
+  const shared = readShared()
   const lines = content
     .subarray(offset)
     .toString('utf8')
@@ -176,7 +177,7 @@ export function mergeClaudeProfilePromptHistory(
   }
   for (const { name } of pendings) {
     try {
-      drainHistory(join(profile, name), destination, shared())
+      drainHistory(join(profile, name), destination, shared)
     } catch (error) {
       // A failed drain must not prevent linking the profile.
       warnClaudeProfile(report, HISTORY, error)
@@ -209,6 +210,10 @@ export function mergeClaudeProfilePromptHistory(
   }
   let aside: string | undefined
   if (current) {
+    if (!replaced) {
+      // Read before moving the account's history: a bad shared file must fail with it in place.
+      shared()
+    }
     aside = nextFreePath(join(profile, replaced ? `${HISTORY}.orca-profile-conflict` : PENDING))
     renameFileWithWindowsRetry(source, aside)
   }
@@ -235,7 +240,7 @@ export function mergeClaudeProfilePromptHistory(
     const detail = `Shared prompt history was replaced; the old copy is kept at ${aside}`
     warnClaudeProfile(report, HISTORY, new ClaudeProfileSurfaceError('retained-conflict', detail))
   } else if (aside) {
-    drainHistory(aside, destination, shared())
+    drainHistory(aside, destination, shared)
   }
   return 'linked'
 }
