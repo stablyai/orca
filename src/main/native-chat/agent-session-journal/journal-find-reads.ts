@@ -26,13 +26,22 @@ export type JournalFindTextsRead = {
   foldedQuery: string
   foldSearchVariants: boolean
 }
+/** Another bot's question or handoff in Orca's exact format (botRequestMail): the row's text without
+ *  Orca's notes, which the chat shows instead once the host confirms the request reached it. */
+export type JournalFindBotRequest = { messageId: string; mailbox: string } & (
+  | { text: string }
+  | { count: number }
+)
 export type JournalFindTextsResult = {
   kind: 'find-texts'
   epoch: string
   /** How many requested IDs this page covered, including IDs that no longer exist. */
   consumed: number
   /** Large projections return their count. Null means the row could not be searched. */
-  texts: ({ itemId: string; revision: number } & ({ text: string } | { count: number | null }))[]
+  texts: ({ itemId: string; revision: number; request?: JournalFindBotRequest } & (
+    | { text: string }
+    | { count: number | null }
+  ))[]
 }
 
 export type JournalSqlFindReads = {

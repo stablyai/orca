@@ -18,21 +18,18 @@ import { useNativeChatFindMatches } from '../../viewport/find/use-native-chat-fi
 import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
 import { nativeChatRowCopyText } from '../actions/native-chat-message-copy-text'
 
+// What the host says of each request: admitted or not; an older host names only the chat.
+type Reading = { chatId?: string | null; admitted?: boolean }
 const host = vi.hoisted(() => {
-  const chats = new Map<string, string | null | undefined>()
-  return { chats }
+  const readings = new Map<string, Reading>()
+  return { readings }
 })
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (
     _target: unknown,
     _method: string,
     { messageId }: { messageId: string }
-  ) => ({
-    outcome: null,
-    answer: null,
-    mailIds: [],
-    chatId: host.chats.get(messageId)
-  })
+  ) => ({ outcome: null, answer: null, mailIds: [], ...host.readings.get(messageId) })
 }))
 
 const { NativeChatAgentMessageCard } = await import('./NativeChatAgentMessageCard')
@@ -85,22 +82,33 @@ function NativeChatCard({ message }: { message: Mail }) {
 }
 
 let next = 0
+const ADMITTED: Reading = { chatId: BOT_REQUEST_FIXTURE_CHAT, admitted: true }
+
 /** A bot chat showing one request mail; with Find open (`find`) every row unfolds. */
 async function show(
-  chatId: string | null | undefined,
+  reading: Reading,
   {
     delivered,
     purpose = 'question',
-    find = true
+    find = true,
+    mailbox,
+    confirmed = reading === ADMITTED
   }: {
     delivered?: 'rule' | 'answers-there'
     purpose?: 'question' | 'handoff'
     find?: boolean
+    mailbox?: string
+    confirmed?: boolean
   } = {}
 ) {
   next += 1
-  const message = botRequestMailFixture({ purpose, messageId: `msg_find_${next}`, delivered })
-  host.chats.set(message.id, chatId)
+  const message = botRequestMailFixture({
+    purpose,
+    messageId: `msg_find_${next}`,
+    delivered,
+    mailbox
+  })
+  host.readings.set(message.id, reading)
   let count = -1
   const at = (query: string) => (
     <TooltipProvider>
@@ -117,7 +125,6 @@ async function show(
   if (!find) {
     fireEvent.click(view.getByRole('button', { expanded: false }))
   }
-  const confirmed = chatId === BOT_REQUEST_FIXTURE_CHAT
   // The host is asked once; a confirmed request redraws without the notes.
   await waitFor(() => expect(view.container.textContent?.includes(NOTE)).toBe(confirmed))
   if (!confirmed) {
@@ -152,7 +159,7 @@ afterEach(() => {
 
 it("shows a request this chat's host confirms without Orca's notes, and Find agrees", async () => {
   for (const delivered of [undefined, 'rule', 'answers-there'] as const) {
-    const row = await show(BOT_REQUEST_FIXTURE_CHAT, { delivered })
+    const row = await show(ADMITTED, { delivered })
     expect(row.text()).toContain('Check the Linux tarball steps against the new layout.')
     expect(row.text()).not.toContain('botRequest')
     expect(row.text()).not.toContain('Status never wakes')
@@ -168,7 +175,7 @@ it("shows a request this chat's host confirms without Orca's notes, and Find agr
 })
 
 it("says a handoff's meaning, and keeps both lines outside the details' cut", async () => {
-  const row = await show(BOT_REQUEST_FIXTURE_CHAT, { purpose: 'handoff', find: false })
+  const row = await show(ADMITTED, { purpose: 'handoff', find: false })
   const said = (words: string) =>
     [...row.view.container.querySelectorAll('p')].find((node) => node.textContent === words)
   const body = [...row.view.container.querySelectorAll('[data-native-chat-find-entry]')][0]
@@ -181,9 +188,28 @@ it("says a handoff's meaning, and keeps both lines outside the details' cut", as
   expect(await row.matches('owns the job')).toBe(0)
 })
 
-it('shows the whole mail as today when the host names another chat or none', async () => {
-  for (const chatId of ['another-chat', null, undefined]) {
-    const row = await show(chatId)
+it("shows a request a Run's coordinator read through the Run's mailbox without the notes", async () => {
+  // The record names the Run's mailbox, so it names no chat.
+  const row = await show(
+    { chatId: null, admitted: true },
+    { mailbox: 'run:run_docs', confirmed: true }
+  )
+  expect(row.text()).not.toContain('botRequest')
+  expect(await row.matches('tarball')).toBe(1)
+  expect(await row.matches('answerAppears')).toBe(0)
+})
+
+it('shows the whole mail as today when the host admitted no such request for this chat', async () => {
+  for (const [reading, mailbox] of [
+    [{ chatId: null, admitted: false }, undefined],
+    [{ chatId: null, admitted: true }, 'orca_session_id:33333333-3333-4333-8333-333333333333'],
+    // Older hosts: another chat, none, or nothing said; and a Run's mail they cannot confirm.
+    [{ chatId: 'another-chat' }, undefined],
+    [{ chatId: null }, undefined],
+    [{}, undefined],
+    [{ chatId: null }, 'run:run_docs']
+  ] as const) {
+    const row = await show(reading, { mailbox })
     expect(row.text()).toContain('botRequest')
     expect(row.text()).not.toContain(NOTE)
     expect(row.text()).not.toContain(HANDOFF)
