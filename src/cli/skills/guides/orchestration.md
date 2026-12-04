@@ -38,7 +38,7 @@ Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
 
 ```text
-ORCA orchestration worker-start --environment local --spec "<task>" --worktree current --agent <agent>
+ORCA orchestration worker-start --environment local --spec "<task>" --worktree current
 ```
 
 `--environment local` keeps a command on this machine's Orca whatever
@@ -53,9 +53,9 @@ For one Task's latest Dispatch, run
 every Task's ID and status in a Run, including undispatched ones, run
 `ORCA orchestration task-list --environment local --run <run_id>`.
 
-`<agent>` is an Orca agent id: one the user named, else the agent you are
-running as when the worker shares your execution host. Otherwise, such as a
-different SSH/WSL host or `--on`, ask the user. `worker-start` does not check
+`<agent>` is an Orca agent id. `worker-start` takes it as an optional
+`--agent`: omit it to launch the worker host's Settings default agent, and name
+one only when the user or task calls for it. `worker-start` does not check
 that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 
 - Start independent workers at the same time, up to about 4 at once, and

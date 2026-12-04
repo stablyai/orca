@@ -1,6 +1,7 @@
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   isTuiAgentEnabled,
+  resolveEnabledDefaultTuiAgent,
   TUI_AGENT_AUTO_PICK_ORDER
 } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { listedAgentIds } from '../../../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
@@ -125,12 +126,8 @@ export function validateFederatedWorkerStartPlacement(
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
   }
-  if (!params.terminal && !params.agent) {
-    throw new OrchestrationError(
-      'agent_unconfigured',
-      'A configured --agent is required when remote worker-start creates a terminal.'
-    )
-  }
+  // Why: an omitted --agent uses the worker host's Settings default, and only that host can
+  // resolve a configured command alias, so the name is validated there.
 }
 
 export async function prepareLocalWorkerStart(args: {
@@ -165,7 +162,8 @@ export async function prepareLocalWorkerStart(args: {
     model: params.model,
     effort: params.effort,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
-    missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
+    missingAgentMessage:
+      'An enabled --agent (or an enabled default agent in Settings) is required when worker-start creates a terminal.'
   })
 }
 
@@ -205,7 +203,7 @@ export async function prepareFederationAttachmentWorkerStart(args: {
     model: params.model,
     effort: params.effort,
     missingAgentMessage:
-      'A configured --agent is required when federated worker-start creates a terminal.'
+      'An enabled --agent (or an enabled default agent in Settings) is required when federated worker-start creates a terminal.'
   })
 }
 
@@ -221,11 +219,19 @@ async function resolveWorkerStartAgent(args: {
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
-  const agent = args.agent
-    ? isTuiAgent(args.agent)
-      ? args.agent
-      : args.runtime.resolveOrchestrationAgentLauncher?.(args.agent)
-    : undefined
+  const agent = args.terminal
+    ? undefined
+    : args.agent === undefined
+      ? resolveDefaultWorkerAgent(args.runtime)
+      : resolveNamedWorkerAgent(args.runtime, args.agent)
+  // Why: only an omitted --agent falls back to the Settings default; a mistyped, empty, or
+  // unconfigured name must fail rather than silently launch a different agent.
+  if (!args.terminal && args.agent !== undefined && !agent) {
+    throw new OrchestrationError(
+      'agent_unconfigured',
+      `--agent "${args.agent}" is not an agent id or a configured command alias.`
+    )
+  }
   if (!args.terminal && !agent) {
     const { disabledTuiAgents } = args.runtime.getClientSettings()
     const enabled = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
@@ -271,4 +277,30 @@ async function resolveWorkerStartAgent(args: {
       receipt: createWorkerLaunchReceipt({ agent: null })
     }
   }
+}
+
+/** Fills an omitted --agent before anything reads it: the start mode and OpenCode model probe both do. */
+export function withDefaultWorkerAgent<T extends { agent?: string; terminal?: string }>(
+  runtime: Pick<OrcaRuntimeService, 'getClientAgentLaunchSettings'>,
+  params: T
+): T {
+  if (params.agent !== undefined || params.terminal) {
+    return params
+  }
+  const agent = resolveDefaultWorkerAgent(runtime)
+  return agent ? { ...params, agent } : params
+}
+
+function resolveNamedWorkerAgent(runtime: OrcaRuntimeService, name: string): TuiAgent | undefined {
+  if (isTuiAgent(name)) {
+    return name
+  }
+  return name ? runtime.resolveOrchestrationAgentLauncher?.(name) : undefined
+}
+
+// Matches the new-workspace picker: a disabled default is never swapped for another agent.
+function resolveDefaultWorkerAgent(
+  runtime: Pick<OrcaRuntimeService, 'getClientAgentLaunchSettings'>
+): TuiAgent | undefined {
+  return resolveEnabledDefaultTuiAgent(runtime.getClientAgentLaunchSettings()) ?? undefined
 }

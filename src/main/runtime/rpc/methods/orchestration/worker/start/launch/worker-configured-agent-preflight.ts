@@ -1,15 +1,22 @@
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import { prepareFederationAttachmentWorkerStart } from './worker-start-validation'
+import {
+  prepareFederationAttachmentWorkerStart,
+  withDefaultWorkerAgent
+} from './worker-start-validation'
 
 type WorkerAgentTarget = { repo?: string; worktree?: string }
 
-export async function resolveWorkerConfiguredAgentParams<T extends { agent?: string }>(
+export async function resolveWorkerConfiguredAgentParams<
+  T extends { agent?: string; terminal?: string }
+>(
   runtime: OrcaRuntimeService,
-  params: T,
+  given: T,
   resolveTarget: () => Promise<WorkerAgentTarget>
 ): Promise<T> {
+  // Why here: the OpenCode model probe reads the agent before validation would default it.
+  const params = withDefaultWorkerAgent(runtime, given)
   if (!params.agent || isTuiAgent(params.agent)) {
     return params
   }
