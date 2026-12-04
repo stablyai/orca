@@ -28820,7 +28820,6 @@
         "short": "Noch keine Elemente. Wenn {{bot}} etwas übernimmt, erscheint es hier."
       },
       "field": {
-        "chat": "Chat",
         "description": "Beschreibung",
         "doneMeans": "Abschlusskriterium",
         "doneMeansLower": "Abschlusskriterium",

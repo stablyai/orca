@@ -28724,7 +28724,6 @@
         "short": "項目はまだありません。{{bot}} が何かを引き受けると、ここに表示されます。"
       },
       "field": {
-        "chat": "チャット",
         "description": "説明",
         "doneMeans": "完了の条件",
         "doneMeansLower": "完了の条件",

@@ -31515,7 +31515,6 @@
         "short": "No items yet. When {{bot}} takes something on, it shows up here."
       },
       "field": {
-        "chat": "Chat",
         "description": "description",
         "doneMeans": "Done means",
         "doneMeansLower": "done means",

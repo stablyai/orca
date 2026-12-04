@@ -29404,7 +29404,6 @@
         "short": "아직 항목이 없습니다. {{bot}}이(가) 일을 맡으면 여기에 표시됩니다."
       },
       "field": {
-        "chat": "채팅",
         "description": "설명",
         "doneMeans": "완료 기준",
         "doneMeansLower": "완료 기준",
