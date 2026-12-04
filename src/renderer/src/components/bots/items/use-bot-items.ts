@@ -15,6 +15,7 @@ import type {
 } from '../../../../../shared/bots/bot-items'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import { BOT_ITEM_LIMITS } from '../../../../../shared/bots/bot-items'
+import { PromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
 import {
   loadBotItemsList,
   type BotItemsListCall
@@ -242,13 +243,49 @@ export type BotItemShow = {
   earlierCursor?: string
 }
 
+// A remote call's 15 s limit starts only once it leaves the queue; a read stuck before must still end in Retry.
+export const ITEM_READ_DEADLINE_MS = 30_000
+
+// Calls still out per read (host, bot, item, page), stuck ones included: a read past this many waits
+// for one to end, then sends its own, so stuck reads can't fill the host's call queue.
+const ITEM_READ_CALLS_OUT_LIMIT = 2
+const itemReadCallsOut = new Map<string, Set<Promise<BotItemShow>>>()
+
 /** Events after `after`, or with `newest` the newest page (before `before`). */
 export function showBotItem(
   bot: BotRef,
   uid: string,
   page: { after: string } | { newest: true; before?: string }
 ): Promise<BotItemShow> {
-  return callBotRpc(bot, 'bots.items.owner.show', { item: uid, ...page })
+  const key = `${botRefKey(bot)}\u0000${uid}\u0000${JSON.stringify(page)}`
+  let abandoned = false
+  const send = (): Promise<BotItemShow> => {
+    if (abandoned) {
+      return Promise.reject(new Error('bot_item_read_timeout'))
+    }
+    const out = itemReadCallsOut.get(key) ?? new Set<Promise<BotItemShow>>()
+    if (out.size >= ITEM_READ_CALLS_OUT_LIMIT) {
+      return Promise.race(out).then(send, send)
+    }
+    const call = callBotRpc<BotItemShow>(bot, 'bots.items.owner.show', { item: uid, ...page })
+    out.add(call)
+    itemReadCallsOut.set(key, out)
+    const forget = (): void => {
+      out.delete(call)
+      if (out.size === 0 && itemReadCallsOut.get(key) === out) {
+        itemReadCallsOut.delete(key)
+      }
+    }
+    void call.then(forget, forget)
+    return call
+  }
+  return new PromiseSettlementWaiters(send()).wait({
+    timeoutMs: ITEM_READ_DEADLINE_MS,
+    createTimeoutError: () => new Error('bot_item_read_timeout'),
+    onAbandon: () => {
+      abandoned = true
+    }
+  })
 }
 
 /** `images`: chat-attachment paths on the bot's host; files ride in `text` as `@path`. `requestId`:
