@@ -16,9 +16,11 @@ import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { useImeTextFieldProps } from '@/lib/text-input/ime/ime-text-field'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { DialogOverlay } from '@/components/ui/dialog'
+import { observeCommandPaletteScrollbarGutter } from './command-palette-gutter'
 import {
   COMMAND_ITEM_BASE_CLASS,
   commandGroupVariants,
+  commandInputVariants,
   commandItemVariants,
   commandSeparatorVariants
 } from './command-list-variants'
@@ -151,19 +153,6 @@ function CommandDialog({
   )
 }
 
-const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
-  variants: {
-    variant: {
-      default: 'border-b border-border',
-      framed: 'rounded-md border border-input',
-      menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0',
-      palette:
-        'rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
-    }
-  },
-  defaultVariants: { variant: 'default' }
-})
-
 function withoutTrailingEllipsis(value: string | undefined): string | undefined {
   return value
     ?.trim()
@@ -280,6 +269,13 @@ function CommandList({
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+
+  // Mount-scoped so cmdk's per-render composeRefs never rebuilds the observer or re-writes on keystrokes.
+  React.useLayoutEffect(() => {
+    const el = variant === 'palette' ? internalRef.current : null
+    return el ? (observeCommandPaletteScrollbarGutter(el) ?? undefined) : undefined
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- mount-scoped; CommandList variant is static per instance.
   }, [])
 
   const mergedRef = React.useCallback(
