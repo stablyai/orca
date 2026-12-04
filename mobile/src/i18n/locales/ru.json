@@ -2989,6 +2989,13 @@
       "name": "Уведомления с компьютера",
       "silentName": "Беззвучные уведомления Orca"
     },
+    "watchPrompt": {
+      "approve": "Разрешить",
+      "deny": "Отклонить",
+      "placeholder": "Сообщение",
+      "reply": "Ответить",
+      "send": "Отправить"
+    },
     "notificationDeliverySection": {
       "sound": "Звук уведомлений",
       "onlyWhenAgentNeedsInput": "Только когда агенту нужно моё участие",

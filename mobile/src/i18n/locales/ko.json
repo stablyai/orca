@@ -2855,6 +2855,13 @@
       "name": "데스크톱 알림",
       "silentName": "Orca 무음 알림"
     },
+    "watchPrompt": {
+      "approve": "승인",
+      "deny": "거부",
+      "placeholder": "메시지",
+      "reply": "답장",
+      "send": "보내기"
+    },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "에이전트가 내 응답을 기다릴 때만",
       "pauseFooter": "7일 동안 이 앱을 열지 않으면 알림이 일시 중지됩니다.",
