@@ -2,16 +2,15 @@ export const MAX_UNBROKEN_RUN = 1_024
 export const MAX_CONTAINER_CHARS = 16_000
 export const MAX_CONTAINER_DELIMITERS = 256
 const MAX_LINK_DEST_PARENS = 32
-
 export type LinkDestinationScan =
   | { status: 'none' }
   | { status: 'exhausted' }
   | { status: 'matched'; end: number; safeExempt: boolean; delims: number }
-
 const INLINE_DELIMITERS = new Set([42, 95, 126, 96, 91, 93, 60, 36, 92, 38, 64])
 const SAFE_URL_PREFIX = /^(?:https?:\/\/|mailto:|file:\/\/|\/|#|\.\.?\/)/i
-const SAFE_DATA_IMAGE_BASE64 = /^data:image\/[a-z0-9.+-]{1,50};base64,[A-Za-z0-9+/=]+$/i
-
+const SAFE_DATA_IMAGE_PREFIX = /^data:image\/[a-z0-9.+-]{1,50};base64,/i
+const isBase64 = (c: number): boolean =>
+  (c | 32) >= 97 ? (c | 32) <= 122 : c >= 48 ? c <= 57 || c === 61 : c === 43 || c === 47
 export const isInlineDelimiter = (code: number): boolean => INLINE_DELIMITERS.has(code)
 export const isMarkdownWhitespace = (code: number): boolean =>
   code === 32 || code === 9 || code === 10 || code === 13
@@ -97,13 +96,39 @@ export function scanCompleteLinkDestination(
   }
   const pointed = text.charCodeAt(pos) === 60
   const destStart = pointed ? pos + 1 : pos
+  const dataMatch =
+    (text.charCodeAt(destStart) | 32) === 100
+      ? SAFE_DATA_IMAGE_PREFIX.exec(text.slice(destStart, destStart + 70))
+      : null
+  if (dataMatch) {
+    let i = destStart + dataMatch[0].length
+    const dataStart = i
+    while (i <= lastCloseParen && isBase64(text.charCodeAt(i))) {
+      i++
+    }
+    const c = i <= lastCloseParen ? text.charCodeAt(i) : -1
+    const ok = i > dataStart && (pointed ? c === 62 : c === 41 || isMarkdownWhitespace(c))
+    const tail = ok
+      ? scanOptionalLinkTail(text, i + (pointed ? 1 : 0), lastCloseParen, budget)
+      : null
+    if (tail && tail !== 'exhausted') {
+      return {
+        status: 'matched',
+        end: tail.end,
+        safeExempt: true,
+        delims: (pointed ? 1 : 0) + tail.delims
+      }
+    }
+    if (tail === 'exhausted' || (budget.remaining -= i - destStart) < 0) {
+      return { status: 'exhausted' }
+    }
+  }
   let destEnd = -1
   let depth = 0
   let escaped = false
   let destDelims = pointed ? 1 : 0
   let destDots = 0
   let hasNonAscii = false
-
   for (let i = destStart; i <= lastCloseParen; i++) {
     if (--budget.remaining < 0) {
       return { status: 'exhausted' }
@@ -158,15 +183,12 @@ export function scanCompleteLinkDestination(
   }
   const delims = destDelims + tail.delims
   const destLen = destEnd - destStart
-  const bounded = delims <= MAX_CONTAINER_DELIMITERS && destDots <= MAX_CONTAINER_DELIMITERS
   const safeExempt =
-    (bounded &&
-      (destLen <= MAX_UNBROKEN_RUN ||
-        (destLen <= MAX_CONTAINER_CHARS &&
-          !hasNonAscii &&
-          SAFE_URL_PREFIX.test(text.slice(destStart, destStart + 8))))) ||
-    (destLen > 19 &&
-      text.slice(destStart, destStart + 11).toLowerCase() === 'data:image/' &&
-      SAFE_DATA_IMAGE_BASE64.test(text.slice(destStart, destEnd)))
+    delims <= MAX_CONTAINER_DELIMITERS &&
+    destDots <= MAX_CONTAINER_DELIMITERS &&
+    (destLen <= MAX_UNBROKEN_RUN ||
+      (destLen <= MAX_CONTAINER_CHARS &&
+        !hasNonAscii &&
+        SAFE_URL_PREFIX.test(text.slice(destStart, destStart + 8))))
   return { status: 'matched', end: tail.end, safeExempt, delims }
 }

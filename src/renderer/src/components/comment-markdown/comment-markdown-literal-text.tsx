@@ -5,7 +5,6 @@ import {
   NATIVE_CHAT_UNKERNED_CSS,
   nativeChatTextHasUnkernedRun
 } from '../native-chat/composer/editor/native-chat-unkerned-runs'
-
 export function withMarkdownLiteralText(Span: Components['span'] = 'span') {
   return function MarkdownLiteralText({
     node,

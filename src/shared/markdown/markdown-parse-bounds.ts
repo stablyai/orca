@@ -24,16 +24,12 @@ import {
   serializeMicromarkChunks,
   type InlineParseBudget
 } from './markdown-inline-budget'
-
 export type { InlineParseBudget }
 export type MarkdownBudgetCheckpoint = { offset: number; budget: InlineParseBudget }
 export const MARKDOWN_LITERAL_TEXT_CLASS = 'markdown-literal-text'
-
 const INIT_CONSTRUCT_NAME = 'orcaParseBoundsInit'
 const DEFAULT_DOCUMENT_CODES = [42, 43, 45, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 62, 91]
-
 type MarkdownLiteralTextNode = Literal & { type: 'markdownLiteralText'; data?: Data }
-
 /* oxlint-disable typescript/consistent-type-definitions -- Declaration merging registers custom parser/mdast nodes. */
 declare module 'micromark-util-types' {
   interface TokenTypeMap {
@@ -55,7 +51,6 @@ declare module 'mdast' {
   }
 }
 /* oxlint-enable typescript/consistent-type-definitions */
-
 type BufferedWrite = { skip: Point | undefined; chunks: Chunk[]; tasklist: boolean }
 
 function installBoundsOnParser(
@@ -72,11 +67,8 @@ function installBoundsOnParser(
   const openContainers: number[] = []
   const wrappedCache = new WeakMap<Construct, Construct>()
   const wrapOnce = (c: Construct): Construct => {
-    let w = wrappedCache.get(c)
-    if (!w) {
-      wrappedCache.set(c, (w = wrapContainerConstruct(c, openContainers)))
-    }
-    return w
+    const w = wrappedCache.get(c) ?? wrapContainerConstruct(c, openContainers)
+    return (wrappedCache.set(c, w), w)
   }
   for (const key of Object.keys(parser.constructs.document)) {
     const list = parser.constructs.document[key]
@@ -98,7 +90,6 @@ function installBoundsOnParser(
     delims: initialBudget?.delims ?? 0,
     excessWork: initialBudget?.excessWork ?? 0
   }
-
   parser.text = (from) => {
     const events: Event[] = []
     const writes: BufferedWrite[] = []
@@ -187,7 +178,6 @@ let runState: {
   budget: InlineParseBudget | null
   checkpoints: MarkdownBudgetCheckpoint[] | null
 } = { allowTables: true, budget: null, checkpoints: null }
-
 /** Runs a parse carrying an earlier settled prefix's budget and records per-container checkpoints. */
 export function runWithMarkdownParseBudget<T>(
   initialBudget: InlineParseBudget | undefined,
@@ -202,7 +192,6 @@ export function runWithMarkdownParseBudget<T>(
     runState = prev
   }
 }
-
 // Installs bounds before line 1 parses and immediately delegates to the wrapped document constructs.
 const initConstruct: Construct = {
   name: INIT_CONSTRUCT_NAME,
@@ -211,7 +200,6 @@ const initConstruct: Construct = {
     return effects.attempt(this.parser.constructs.document, ok, nok)
   }
 }
-
 const literalTextFromMarkdown: FromMarkdownExtension = {
   enter: {
     markdownLiteralText(token) {
@@ -236,7 +224,6 @@ const literalTextFromMarkdown: FromMarkdownExtension = {
     }
   }
 }
-
 /** Bounds runaway Markdown at micromark's real block-to-inline boundary with zero pre-scanning. */
 export function remarkMarkdownParseBounds(this: Processor): void {
   const data = this.data()
@@ -262,8 +249,7 @@ export function remarkMarkdownParseBounds(this: Processor): void {
       }
       const idx = active.indexOf(initExtension)
       if (idx !== -1 && idx !== active.length - 1) {
-        active.splice(idx, 1)
-        active.push(initExtension)
+        active.push(...active.splice(idx, 1))
       }
     }
     const prev = runState

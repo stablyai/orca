@@ -14,10 +14,8 @@ const MAX_DOCUMENT_EXCESS_WORK = 16_384
 const EXCESS_WORK_BASELINE = 16
 const MAX_LINK_DEST_SCAN = 262_144
 const MAX_UNCLOSED_HTML_COMMENTS = 64
-
 const HTTP_BARE_URL_PREFIX = /^https?:\/\//i
 const CHUNK_ESCAPES: Record<number, string> = { [-5]: '\r', [-4]: '\n', [-3]: '\r\n', [-2]: '\t' }
-
 export type InlineParseBudget = { delims: number; excessWork: number }
 type OpenLabelFrame = { isImage: boolean; hasLink: boolean }
 
@@ -57,7 +55,6 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
     runHasNonAscii = false
     return exceeds
   }
-
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i)
     const inCodeSpan = codeSpanCloseAt !== -1
@@ -87,7 +84,6 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
       i = runEnd - 1
       continue
     }
-
     if (!inCodeSpan && !wasEscaped && code === 91) {
       let j = i - 1
       let isImage = false
@@ -134,7 +130,6 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
         }
       }
     }
-
     if (isMarkdownWhitespace(code)) {
       if (flushRun(i) || ++effectiveLen > MAX_CONTAINER_CHARS) {
         return true
@@ -144,7 +139,7 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
     runStart = runStart < 0 ? i : runStart
     runHasNonAscii ||= code < 0x21 || code > 0x7e
     runDots += code === 46 ? 1 : 0
-    if (code === 60 && !inCodeSpan && text.startsWith('<!--', i)) {
+    if (code === 60 && !inCodeSpan && !wasEscaped && text.startsWith('<!--', i)) {
       lastCommentClose = lastCommentClose === -2 ? text.lastIndexOf('-->') : lastCommentClose
       if (i > lastCommentClose && ++unclosedHtmlComments > MAX_UNCLOSED_HTML_COMMENTS) {
         return true
@@ -158,7 +153,6 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
       return true
     }
   }
-
   if (flushRun(text.length)) {
     return true
   }

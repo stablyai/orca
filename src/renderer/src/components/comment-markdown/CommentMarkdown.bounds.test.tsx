@@ -136,6 +136,13 @@ describe('CommentMarkdown renderer, SSR, and live splitter parse bounds', () => 
       expect(streamedLiterals).toBe(reopenedLiterals)
       cleanup()
     }
+
+    // Preserving unchanged block identity without a cached tree avoids reparsing BOM streams on tail appends.
+    const bomPrefix = `\uFEFF**prefix**\n\n${'word '.repeat(500)}\n\ntail`
+    const split1 = splitMarkdownTopLevelBlocks(bomPrefix, null, true)
+    const split2 = splitMarkdownTopLevelBlocks(`${bomPrefix} more`, split1, true)
+    const split3 = splitMarkdownTopLevelBlocks(`${bomPrefix} more again`, split2, true)
+    expect(split3.blocks[1]).toBe(split2.blocks[1])
   })
 
   it('preserves ordinary indented code, long bold lists, long tables, and escapes hostile HTML in SSR', () => {

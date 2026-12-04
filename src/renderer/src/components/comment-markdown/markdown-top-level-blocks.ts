@@ -176,12 +176,15 @@ export function splitMarkdownTopLevelBlocks(
         : {})
     }
     const prior = grewFromPrevious ? previous.blocks[settled.length + index] : undefined
+    const wantsTree = Boolean(parse && child && (index === 0 || points[index]?.column === 1))
     if (
-      prior?.tree &&
+      prior &&
+      Boolean(prior.tree) === wantsTree &&
       prior.start === block.start &&
       prior.text === text &&
       prior.literalMath === block.literalMath &&
       prior.literalText === block.literalText &&
+      prior.closedFence === (parse && child ? isClosedFence(child, text, start) : undefined) &&
       prior.budgetBefore?.delims === block.budgetBefore?.delims &&
       prior.budgetBefore?.excessWork === block.budgetBefore?.excessWork &&
       prior.budgetAfter?.delims === block.budgetAfter?.delims &&

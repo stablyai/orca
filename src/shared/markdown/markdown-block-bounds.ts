@@ -1,9 +1,7 @@
 import type { Code, Construct, State } from 'micromark-util-types'
-
 const MAX_CONTAINER_DEPTH = 32
 const MAX_TABLE_ROW_CHARS = 16_384
 const MAX_TABLE_COLUMNS = 256
-
 // Strictly O(n): every valid GFM table delimiter row pairs a '-' run with '|' or ':' on the same line.
 export function hasGfmTableDelimiterHint(doc: string): boolean {
   for (let i = doc.indexOf('-'); i !== -1; i = doc.indexOf('-', i)) {
@@ -28,7 +26,6 @@ export function hasGfmTableDelimiterHint(doc: string): boolean {
   }
   return false
 }
-
 export function wrapTableConstruct(orig: Construct): Construct {
   return {
     ...orig,
@@ -59,7 +56,6 @@ export function wrapTableConstruct(orig: Construct): Construct {
     }
   }
 }
-
 export function wrapContainerConstruct(orig: Construct, openContainers: number[]): Construct {
   // Drop entries whose tokens were rolled back by micromark's effects.check() lookahead.
   const syncDepth = (eventsLen: number): number => {

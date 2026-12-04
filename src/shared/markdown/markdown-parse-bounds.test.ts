@@ -135,8 +135,10 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
     const pointedLongLink = `[link](<${longUrl}>)`
     const titledLongLink = `[link](${longUrl} "Title")`
     const dataImage = `![seed](data:image/png;base64,${'A'.repeat(17_000)})`
+    const largeDataImage = `![screenshot](data:image/webp;base64,${'A'.repeat(700_000)})`
     const titledDataImage = `![seed](data:image/png;base64,${'A'.repeat(17_000)} "Title")`
     const incompleteImage = `![seed](data:image/png;base64,${'A'.repeat(1_500)}`
+    const incompleteLargeImage = `![screenshot](data:image/webp;base64,${'A'.repeat(700_000)}`
     const plainLabel = `[${'x'.repeat(1_100)}](${longSafeDest})`
     const nestedImageInLink = `[![alt](img.png)](${longSafeDest})`
     const runawayLabel = `[${'*x'.repeat(2_000)}](${longSafeDest})`
@@ -158,6 +160,7 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
       pointedLongLink,
       titledLongLink,
       dataImage,
+      largeDataImage,
       titledDataImage,
       plainLabel,
       nestedImageInLink
@@ -168,6 +171,7 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
     expect(nativeChatFindText(titledLongLink)).toBe('link')
     for (const bounded of [
       incompleteImage,
+      incompleteLargeImage,
       runawayLabel,
       hostileBareUrl,
       cjkFloodUrl,
@@ -241,6 +245,9 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
         'markdownLiteralText'
       )
     ).toBe(0)
+    const escapedComments = `prefix ${'\\<!-- '.repeat(65)}**bold**`
+    expect(countMdastType(mdastProcessor.parse(escapedComments), 'markdownLiteralText')).toBe(0)
+    expect(countMdastType(mdastProcessor.parse(escapedComments), 'strong')).toBe(1)
 
     expect(nativeChatFindText('A*_A_*').split('\0')).toEqual(['A*', 'A', '*'])
   })
