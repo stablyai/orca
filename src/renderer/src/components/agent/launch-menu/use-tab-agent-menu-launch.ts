@@ -115,6 +115,8 @@ export function useTabAgentMenuLaunch({
           : {}),
         worktreeId,
         groupId,
+        // The group belongs to one host's copy; the session must start on that same copy.
+        ...(taskGroup?.group ? { workspaceExecutionHostId: taskGroup.launchExecutionHostId } : {}),
         ...(taskGroup?.group
           ? taskGroupFolderLaunchArgs(
               taskGroup.group.folderPath,

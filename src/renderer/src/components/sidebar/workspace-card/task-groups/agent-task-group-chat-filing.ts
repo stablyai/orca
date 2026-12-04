@@ -12,6 +12,7 @@ import {
 } from '@/store/slices/ui/agent-task-group-source'
 import { getWorkspacePath } from '@/components/terminal-pane/account-restart/detached/detached-pane-restart-spawn-context'
 import { checkTaskGroupFolder } from './agent-task-group-folder'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
@@ -79,14 +80,18 @@ export function fileChatInTaskGroupWhenSettled(args: {
   )
 }
 
-/** A paired host reports the terminal tab it created for this launch; file exactly that tab. */
+/**
+ * A paired host reports the terminal tab it created for this launch; file exactly that tab, unless
+ * the user filed it elsewhere while the completion waited on prompt delivery.
+ */
 function fileReportedHostTab(
   completion: Promise<AgentTerminalLaunchCompletion>,
-  assign: (tabId: string) => void
+  assign: (tabId: string) => void,
+  filedElsewhere: (tabId: string) => boolean
 ): void {
   void completion.then(
     (done) => {
-      if (done.outcome.status === 'created' && done.tabId) {
+      if (done.outcome.status === 'created' && done.tabId && !filedElsewhere(done.tabId)) {
         assign(done.tabId)
       }
     },
@@ -94,16 +99,18 @@ function fileReportedHostTab(
   )
 }
 
-/** The root of the workspace copy on this host; another host can list a workspace with the same id. */
+/**
+ * The root of the workspace copy on this host. A git workspace's root comes only from this host's
+ * row, since another host can list a workspace with the same id; without that row there is none.
+ */
 export function taskGroupWorkspaceRoot(
   state: AppState,
   worktreeId: string,
   executionHostId: ExecutionHostId | undefined
 ): string | null {
-  return (
-    agentTaskGroupHostRow(state, worktreeId, executionHostId)?.path ??
-    getWorkspacePath(state, worktreeId)
-  )
+  return parseWorkspaceKey(worktreeId)?.type === 'folder'
+    ? getWorkspacePath(state, worktreeId)
+    : (agentTaskGroupHostRow(state, worktreeId, executionHostId)?.path ?? null)
 }
 
 /**
@@ -150,7 +157,7 @@ export function fileLaunchInTaskGroup(args: {
   if (outcome.surface.kind !== 'host-published') {
     assign(outcome.surface.tabId)
   } else if (outcome.terminalCompletion) {
-    fileReportedHostTab(outcome.terminalCompletion, assign)
+    fileReportedHostTab(outcome.terminalCompletion, assign, filedElsewhere)
   }
   // A launch that waits for its host reports the chat or terminal it opened through its settlement.
   if (outcome.structuredSettlement) {
