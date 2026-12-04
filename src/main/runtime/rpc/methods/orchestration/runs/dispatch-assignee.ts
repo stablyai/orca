@@ -16,7 +16,7 @@ export function resolveDispatchTerminal(
     handle.startsWith('term_') &&
     !dispatchAuthority &&
     !assigneePaneKey &&
-    !runtime.getTerminalPtyIdForHandle(handle)
+    !runtime.hasMailboxTerminalHandle(handle)
   ) {
     throw new OrchestrationError(
       'invalid_argument',
