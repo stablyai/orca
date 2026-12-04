@@ -120,19 +120,24 @@ export async function attachConvertingImages(
     }
   }
   const { pages, failed } = refused
-  const notice = pages.length
-    ? translate(
-        'components.native-chat.composer.imageConversionPages',
-        '{{files}} has several pages, so it attached as a file instead of one JPEG.',
-        { files: pages.join(', ') }
-      )
-    : failed.length
+  const notice = [
+    pages.length
+      ? translate(
+          'components.native-chat.composer.imageConversionPages',
+          '{{files}} has several pages, so it attached as a file instead of one JPEG.',
+          { files: pages.join(', ') }
+        )
+      : '',
+    failed.length
       ? translate(
           'components.native-chat.composer.imageConversionFailed',
           "Couldn't convert {{files}} to JPEG, so it attached as a file. The image may be damaged.",
           { files: failed.join(', ') }
         )
-      : null
+      : ''
+  ]
+    .filter(Boolean)
+    .join(' ')
   // Last, since attaching clears notices; an attach failure's own notice wins.
   if (notice && !noticed) {
     args.setNotice(notice)
