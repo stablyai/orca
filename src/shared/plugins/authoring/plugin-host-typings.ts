@@ -144,13 +144,22 @@ ${renderPluginHostMethodMembers('    ')}  }
     [M in HostMethodName]: S extends HostMethods[M]['surfaces'] ? M : never
   }[HostMethodName]
   export type HostParams<M extends HostMethodName> = HostMethods[M]['params']
-  export type HostResult<M extends HostMethodName> = HostMethods[M]['result']
+  // The original agent.launch signature always returns a terminal handle.
+  export type HostResult<M extends HostMethodName> = M extends 'agent.launch'
+    ? Extract<HostMethods[M]['result'], { terminalId: string }>
+    : HostMethods[M]['result']
   export type HostCallArgs<M extends HostMethodName> = undefined extends HostParams<M>
     ? [params?: HostParams<M>, options?: HostCallOptions]
     : [params: HostParams<M>, options?: HostCallOptions]
   export type HostApi<S extends HostSurface> = {
     /** Rejects with a {@link HostCallError}. */
-    call<M extends HostMethodFor<S>>(method: M, ...args: HostCallArgs<M>): Promise<HostResult<M>>
+    call<M extends HostMethodFor<S>>(
+      method: M,
+      ...args: M extends 'agent.launch'
+        ? [params: HostParams<M> & { surface?: 'terminal' }, options?: HostCallOptions]
+        : HostCallArgs<M>
+    ): Promise<HostResult<M>>
+    call<M extends HostMethodFor<S>>(method: M, ...args: HostCallArgs<M>): Promise<HostMethods[M]['result']>
     /** Synchronous: whether this Orca offers \`method\` on this surface. */
     has(method: string): boolean
   }

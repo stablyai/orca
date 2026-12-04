@@ -1,4 +1,11 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentLaunchSurface } from '../../../shared/agent-launch/contracts/agent-launch-surface'
+import type { PluginHostParams } from '../../../shared/plugins/workers/plugin-host-api'
+import { resolveStructuredAgentSessionCreateSupport } from '../../native-chat/agent-launch/structured-agent-session-create-support'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createRestTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
+import { stopStructuredAgentSessionRuntime } from '../../runtime/agent-session/installation/structured-agent-session-runtime'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { pluginHostCallRevoked } from '../workers/host-api/plugin-host-call-scope'
@@ -12,27 +19,82 @@ const workspaceId = 'fixture-worktree'
 const terminalId = 'term_fixture'
 const prompt = 'Summarize this workspace'
 
-afterEach(() => clearPluginOpenedTerminals(plugin))
+afterEach(() => {
+  setStructuredAgentSessionHost(null)
+  clearPluginOpenedTerminals(plugin)
+  vi.restoreAllMocks()
+})
 
-function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } = {}) {
+function launchFixture({
+  pauseBeforeSpawn = false,
+  pauseBeforePrompt = false,
+  pauseDuringChatPreparation = false,
+  preferChat = true,
+  connectionId = null,
+  host = null
+}: {
+  pauseBeforeSpawn?: boolean
+  pauseBeforePrompt?: boolean
+  pauseDuringChatPreparation?: boolean
+  preferChat?: boolean
+  connectionId?: string | null
+  host?: StructuredAgentSessionHost | null
+} = {}) {
   const controller = new AbortController()
   const paused = Promise.withResolvers<void>()
   const resume = Promise.withResolvers<void>()
   const settled = Promise.withResolvers<void>()
   const terminals: string[] = []
   const writtenPrompts: string[] = []
+  const publishedChats: { sessionId: string; activate?: boolean }[] = []
   let approved = true
 
+  const location = {
+    workspaceId,
+    workspaceKind: 'git-worktree' as const,
+    executionHostId: connectionId ? `ssh:${connectionId}` : 'local',
+    wslDistro: null
+  }
   const runtime = {
     getRuntimeId: () => 'fixture-runtime',
-    requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: true } }) }),
-    getStructuredAgentSessionCreateSupport: async () => ({ supported: true }),
+    requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: preferChat } }) }),
+    getStructuredAgentSessionCreateSupport: async () =>
+      resolveStructuredAgentSessionCreateSupport({
+        location,
+        adapterSupportsCreate: connectionId === null
+      }),
+    resolveStructuredAgentSessionCreateIntent: async ({
+      envelope,
+      agent
+    }: Parameters<OrcaRuntimeService['resolveStructuredAgentSessionCreateIntent']>[0]) => {
+      if (pauseDuringChatPreparation) {
+        paused.resolve()
+        await resume.promise
+      }
+      return {
+        envelope,
+        agent,
+        provider: agent,
+        location,
+        runtimeKind: 'native' as const,
+        accountHome: { variable: 'CODEX_HOME', path: '/fixture-codex' }
+      }
+    },
+    ensureStructuredAgentSessionHost: vi.fn(async () => {
+      if (!host) {
+        throw new Error('fixture has no chat host')
+      }
+      setStructuredAgentSessionHost(host)
+    }),
+    publishStructuredAgentSessionTab: async (tab: { sessionId: string; activate?: boolean }) => {
+      publishedChats.push({ sessionId: tab.sessionId, activate: tab.activate })
+    },
     showTerminalWorkspaceLaunchScope: async () => {
       if (pauseBeforeSpawn) {
         paused.resolve()
         await resume.promise
       }
-      return { id: workspaceId, path: '/fixture-worktree', connectionId: null }
+      return { id: workspaceId, path: '/fixture-worktree', connectionId }
     },
     createTerminal: async (selector: string) => {
       terminals.push(selector)
@@ -86,13 +148,26 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     }
   }))
   return {
-    launch: (firstPrompt?: string) =>
+    launch: (firstPrompt?: string, surface?: PluginHostParams<'agent.launch'>['surface']) =>
       hostCall(
         plugin,
         'agent.launch',
-        { workspaceId, agent: 'codex', ...(firstPrompt ? { prompt: firstPrompt } : {}) },
+        {
+          workspaceId,
+          agent: 'codex',
+          ...(firstPrompt === undefined ? {} : { prompt: firstPrompt }),
+          ...(surface ? { surface } : {})
+        },
         'worker'
       ),
+    launchNative: (surface?: AgentLaunchSurface, firstPrompt?: string) =>
+      callRuntime('agent.launch', {
+        target: { kind: 'existing', worktree: `id:${workspaceId}` },
+        agent: 'codex',
+        ...(surface ? { surface } : {}),
+        ...(firstPrompt ? { prompt: { text: firstPrompt, delivery: 'submit' } } : {}),
+        presentation: 'background'
+      }),
     revoke: () => {
       approved = false
     },
@@ -100,21 +175,114 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     paused: paused.promise,
     resume: resume.resolve,
     settled: settled.promise,
+    ensureChatHost: runtime.ensureStructuredAgentSessionHost,
     terminals,
-    writtenPrompts
+    writtenPrompts,
+    publishedChats
   }
 }
 
-it.each([undefined, prompt])(
-  'returns a legacy terminal handle under Chat preference (prompt %s)',
-  async (firstPrompt) => {
+it('opens a promptless legacy terminal and returns its handle when Chat is preferred', async () => {
+  const fixture = launchFixture()
+  await expect(fixture.launch()).resolves.toEqual({ ok: true, value: { terminalId } })
+  await fixture.settled
+  expect(fixture.terminals).toEqual([`id:${workspaceId}`])
+  expect(fixture.writtenPrompts).toEqual([])
+})
+
+it('returns the legacy terminal handle before delivering a prompt under Chat preference', async () => {
+  const fixture = launchFixture()
+  await expect(fixture.launch(prompt)).resolves.toEqual({ ok: true, value: { terminalId } })
+  await fixture.settled
+  expect(fixture.terminals).toEqual([`id:${workspaceId}`])
+  expect(fixture.writtenPrompts).toEqual([prompt])
+})
+
+it('keeps explicit terminal launches promptless, and follows CLI preference on opt-in', async () => {
+  await expect(launchFixture().launch(undefined, 'terminal')).resolves.toEqual({
+    ok: true,
+    value: { terminalId }
+  })
+  await expect(
+    launchFixture({ preferChat: false }).launch(undefined, 'preferred')
+  ).resolves.toEqual({
+    ok: true,
+    value: { terminalId }
+  })
+  await expect(launchFixture().launchNative('terminal')).resolves.toMatchObject({
+    outcome: { kind: 'terminal', handle: terminalId }
+  })
+})
+
+it.each(['chat', 'preferred'] as const)(
+  'requires a prompt when %s opens Chat for a plugin',
+  async (surface) => {
     const fixture = launchFixture()
-    await expect(fixture.launch(firstPrompt)).resolves.toEqual({ ok: true, value: { terminalId } })
-    await fixture.settled
-    expect(fixture.terminals).toEqual([`id:${workspaceId}`])
-    expect(fixture.writtenPrompts).toEqual(firstPrompt ? [firstPrompt] : [])
+    await expect(fixture.launch(undefined, surface)).resolves.toMatchObject({
+      ok: false,
+      code: 'invalid_params'
+    })
+    expect(fixture.terminals).toEqual([])
+    expect(fixture.publishedChats).toEqual([])
   }
 )
+
+it.each([
+  { surface: 'chat', preferChat: false },
+  { surface: 'preferred', preferChat: true }
+] as const)(
+  'launches a background plugin Chat with its opening prompt via $surface',
+  async ({ surface, preferChat }) => {
+    const rig = await createRestTestRig()
+    vi.spyOn(Date, 'now').mockReturnValue(rig.clock.now)
+    try {
+      const fixture = launchFixture({ host: rig.host, preferChat })
+      await expect(fixture.launch(prompt, surface)).resolves.toEqual({
+        ok: true,
+        value: { sessionId: expect.any(String) }
+      })
+      expect(fixture.publishedChats).toEqual([{ sessionId: expect.any(String), activate: false }])
+      await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledOnce())
+      expect(fixture.terminals).toEqual([])
+    } finally {
+      await rig.dispose()
+    }
+  }
+)
+
+it.each(['chat', undefined] as const)(
+  'keeps native Chat routing for surface %s',
+  async (surface) => {
+    const rig = await createRestTestRig()
+    vi.spyOn(Date, 'now').mockReturnValue(rig.clock.now)
+    try {
+      const fixture = launchFixture({ host: rig.host, preferChat: surface === undefined })
+      await expect(fixture.launchNative(surface, prompt)).resolves.toMatchObject({
+        outcome: { kind: 'structured', sessionId: expect.any(String) },
+        prompt: { outcome: 'journaled' }
+      })
+      expect(fixture.terminals).toEqual([])
+    } finally {
+      await rig.dispose()
+    }
+  }
+)
+
+it('preserves remote terminal handles and refuses explicit Chat when the host cannot start it', async () => {
+  const fixture = launchFixture({ connectionId: 'fixture-ssh' })
+  for (const surface of [undefined, 'terminal', 'preferred'] as const) {
+    await expect(fixture.launch(undefined, surface)).resolves.toEqual({
+      ok: true,
+      value: { terminalId }
+    })
+  }
+  await expect(fixture.launch(prompt, 'chat')).resolves.toMatchObject({ ok: false })
+  await expect(fixture.launchNative('chat', prompt)).rejects.toMatchObject({
+    code: 'agent_launch_surface_unavailable'
+  })
+  expect(fixture.terminals).toEqual(Array<string>(3).fill(`id:${workspaceId}`))
+  expect(fixture.publishedChats).toEqual([])
+})
 
 it.each(['abort', 'revoke'] as const)(
   'does not spawn after %s during workspace resolution',
@@ -138,3 +306,22 @@ it('withholds the prompt when approval is revoked while the composer opens', asy
   await fixture.settled
   expect(fixture.writtenPrompts).toEqual([])
 })
+
+it.each(['abort', 'revoke', 'shutdown'] as const)(
+  'refuses an in-flight Chat when %s occurs during preparation',
+  async (interruption) => {
+    const fixture = launchFixture({ pauseDuringChatPreparation: true })
+    const launch = fixture.launch(prompt, 'chat')
+    await fixture.paused
+    const stopped = interruption === 'shutdown' ? stopStructuredAgentSessionRuntime() : undefined
+    if (interruption !== 'shutdown') {
+      fixture[interruption]()
+    }
+    fixture.resume()
+    await expect(launch).resolves.toMatchObject({ ok: false })
+    await stopped
+    expect(fixture.ensureChatHost).not.toHaveBeenCalled()
+    expect(fixture.terminals).toEqual([])
+    expect(fixture.publishedChats).toEqual([])
+  }
+)
