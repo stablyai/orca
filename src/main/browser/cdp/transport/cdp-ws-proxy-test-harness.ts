@@ -25,6 +25,7 @@ export type MockWebContents = {
     debugger: MockDebugger
     isDestroyed: () => boolean
     isCrashed: () => boolean
+    once: Mock<(event: string, listener: () => void) => void>
     focus: Mock<() => void>
     // Offscreen by default; use 'webview' for guest-direct input.
     getType: Mock<() => string>
@@ -77,6 +78,8 @@ export function createMockWebContents(): MockWebContents {
       debugger: debuggerObj,
       isDestroyed: () => destroyed,
       isCrashed: () => false,
+      // Callers that outlive the page watch for its destruction, as on a real WebContents.
+      once: vi.fn(),
       focus: vi.fn(),
       getType: vi.fn(() => 'window'),
       sendInputEvent: vi.fn(),

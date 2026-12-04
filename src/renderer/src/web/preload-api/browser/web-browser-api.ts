@@ -26,6 +26,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     isGuestRegistered: () => Promise.resolve(false),
     repairGuestRegistration: () => Promise.resolve(false),
     unregisterGuest: () => Promise.resolve(),
+    adoptOpenedPageDrive: () => Promise.resolve(),
     getGuestDiscardProtection: () => Promise.resolve(null),
     onGuestDiscardProtectionChanged: () => () => {},
     openDevTools: () => Promise.resolve(false),

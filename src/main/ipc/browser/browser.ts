@@ -55,6 +55,7 @@ export function registerBrowserHandlers(
 ): void {
   resetLazyGrabModeState()
   ipcMain.removeHandler('browser:registerGuest')
+  ipcMain.removeHandler('browser:adoptOpenedPageDrive')
   ipcMain.removeHandler('browser:isGuestRegistered')
   ipcMain.removeHandler('browser:getGuestMetadata')
   ipcMain.removeHandler('browser:repairGuestRegistration')
@@ -110,6 +111,19 @@ export function registerBrowserHandlers(
 
   ipcMain.handle('browser:registerGuest', (event, args: BrowserGuestArgs) =>
     registerGuest(event, args, false)
+  )
+  ipcMain.handle(
+    'browser:adoptOpenedPageDrive',
+    (event, args: { expectedPageId?: unknown; browserPageId?: unknown }) => {
+      const { expectedPageId, browserPageId } = args ?? {}
+      if (
+        isTrustedBrowserRenderer(event.sender) &&
+        typeof expectedPageId === 'string' &&
+        typeof browserPageId === 'string'
+      ) {
+        browserManager.adoptOpenedPageDrive(expectedPageId, browserPageId)
+      }
+    }
   )
 
   ipcMain.handle(

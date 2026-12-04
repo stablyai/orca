@@ -230,7 +230,8 @@ export class CdpWsProxy {
     if (this.discovery.handleCommand(client, clientId, msg)) {
       return
     }
-    noteCdpProxyPageCommand(this.webContents.id)
+    // A late message on a closed page marks nothing.
+    noteCdpProxyPageCommand(this.webContents)
     const effectiveSessionId = this.sessions.resolveDebuggerSessionId(msg.sessionId)
     this.domFocusReplay.invalidateForMethod(msg.method, effectiveSessionId)
     // Acknowledge activation without taking the user's keyboard focus (#20595).

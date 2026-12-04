@@ -14,7 +14,11 @@ import {
   cancelBrowserPagePrompts,
   showBrowserPagePromptsAwaitingRegistration
 } from '../../prompts/browser-page-prompts'
-import { retireAllBrowserGuestAttachments } from '../../prompts/browser-external-app-guest-state'
+import {
+  adoptBrowserPageDrive,
+  moveExpectedBrowserPageDrive,
+  retireAllBrowserGuestAttachments
+} from '../../prompts/browser-external-app-guest-state'
 import {
   clearBrowserPasskeyRequestForPage,
   syncBrowserPasskeyRequestForGuest
@@ -88,6 +92,8 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     }
     this.webContentsIdByTabId.set(browserTabId, webContentsId)
     this.tabIdByWebContentsId.set(webContentsId, browserTabId)
+    // In the same turn it becomes a tab, so a page an agent or driven page opened never asks unmarked.
+    adoptBrowserPageDrive(browserTabId, guest)
     if (workspaceId) {
       this.workspaceIdByPageId.set(browserTabId, workspaceId)
     }
@@ -122,6 +128,13 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     // Events before registration named no page; the row reads the page whole now.
     this.windowPageRows.changed(worktreeId)
     return true
+  }
+
+  /** The renderer reports the page a tab main named in advance became, when it could not use the name. */
+  adoptOpenedPageDrive(expectedPageId: string, browserPageId: string): void {
+    const webContentsId = this.webContentsIdByTabId.get(browserPageId)
+    const guest = webContentsId === undefined ? null : webContents.fromId(webContentsId)
+    moveExpectedBrowserPageDrive(expectedPageId, browserPageId, guest ?? null)
   }
 
   unregisterGuest(

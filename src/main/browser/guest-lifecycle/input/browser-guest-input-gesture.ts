@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
-import { releaseCdpProxyDrive } from '../prompts/browser-external-app-guest-state'
+import { releaseBrowserGuestDrive } from '../prompts/browser-external-app-guest-state'
 import {
   BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL,
   type BrowserGuestLinkChordClick
@@ -202,7 +202,7 @@ export function trackBrowserGuestInputGesture(
       lastGestureFromThisDesktop =
         !lastGestureByAgent || isAgentCommandShownHere?.(guest.id) === true
       if (!lastGestureByAgent) {
-        releaseCdpProxyDrive(guest.id)
+        releaseBrowserGuestDrive(guest)
       }
       noteSessionInput(guest, lastGestureAt, lastGestureByAgent)
       onActivatingInput?.(lastGestureByAgent)

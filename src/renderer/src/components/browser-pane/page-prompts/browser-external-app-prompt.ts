@@ -47,7 +47,7 @@ function externalAppAlwaysAllowLabel(rememberSite: string, scheme: string): stri
 }
 
 export const externalAppPrompt: BrowserPagePromptHandler<'external-app'> = {
-  ask: async (confirm, { appName, scheme, origin, rememberSite }, signal) => {
+  ask: async (confirm, { appName, scheme, origin, rememberSite, alreadyAllowed }, signal) => {
     let always = false
     const open = await confirm({
       signal,
@@ -72,14 +72,16 @@ export const externalAppPrompt: BrowserPagePromptHandler<'external-app'> = {
       cancelLabel: translate('auto.components.browserPane.externalApp.cancel', 'Cancel'),
       // Why: the click or Enter that made the page ask must not answer for the user.
       ignoresOpeningGesture: true,
-      dontAskAgain: rememberSite
-        ? {
-            label: externalAppAlwaysAllowLabel(rememberSite, scheme),
-            onConfirmed: () => {
-              always = true
+      // Already allowed: a checkbox here would save nothing.
+      dontAskAgain:
+        rememberSite && !alreadyAllowed
+          ? {
+              label: externalAppAlwaysAllowLabel(rememberSite, scheme),
+              onConfirmed: () => {
+                always = true
+              }
             }
-          }
-        : undefined
+          : undefined
     })
     if (!open) {
       return null

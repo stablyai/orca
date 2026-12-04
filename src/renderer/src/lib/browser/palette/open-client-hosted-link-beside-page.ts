@@ -74,6 +74,8 @@ export function openClientHostedUrlBesideBrowserPage(args: {
   worktreeId: string
   url: string
   activate: boolean
+  /** Used when the link opens locally; a paired host names its own tab and reports it via onOpened. */
+  browserPageId?: string
   onOpened?: (pageId: string) => void
 }): void {
   const store = useAppStore.getState()
