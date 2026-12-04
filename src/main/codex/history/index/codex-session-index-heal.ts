@@ -55,6 +55,8 @@ export type CodexSessionIndexHealOptions = {
   readsPerServerSession?: number
   readConcurrency?: number
   interBatchDelayMs?: number
+  /** Optional host/distro scope for the in-memory failed-thread cache. */
+  failureCacheScope?: string
   /** Runs after each batch with the reads it settled; a failure is logged, not fatal. */
   afterBatch?: (settled: readonly CodexSettledThreadRead[]) => Promise<void>
 }

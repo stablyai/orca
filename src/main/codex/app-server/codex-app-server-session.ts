@@ -45,6 +45,7 @@ export type CodexAppServerInvocation = {
   treeKillOnFinish?: boolean
   allowHost?: boolean
   usePortableSupervisor?: boolean
+  resolveMissingWriterGroup?: () => number | null
 }
 
 type JsonRpcResponse = {
@@ -316,7 +317,7 @@ async function runCodexAppServerSessionOnce<T>(
       clearTimeout(deadline)
       invocation.signal?.removeEventListener('abort', onAbort)
       if (invocation.usePortableSupervisor && managed.supervised) {
-        await waitForPortableWriterRetirement(managed)
+        await waitForPortableWriterRetirement(managed, invocation.resolveMissingWriterGroup)
       }
     }
   }

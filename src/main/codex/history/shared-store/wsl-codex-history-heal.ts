@@ -4,8 +4,13 @@ import type { WslHistoryGuestSession } from './wsl-codex-history-guest'
 
 type HealBatch = { id: number; signal: AbortSignal; names: readonly string[] }
 
+export function wslHealFailureCacheScope(distro: string): string {
+  return `wsl:${distro.trim().toLowerCase()}`
+}
+
 /** Both the Codex process and the publication lock live inside the existing guest session. */
 export async function healWslCodexHistory(
+  distro: string,
   storeHome: string,
   rollouts: readonly string[],
   session: WslHistoryGuestSession,
@@ -99,6 +104,7 @@ export async function healWslCodexHistory(
         })
       },
       runBatch,
+      failureCacheScope: wslHealFailureCacheScope(distro),
       shouldStop: () => signal.aborted || batch?.signal.aborted === true
     }
   })

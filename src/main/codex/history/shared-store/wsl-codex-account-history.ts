@@ -290,11 +290,9 @@ export class WslCodexAccountHistoryLaunches {
     ) {
       return
     }
-    if (work.allowHeal && work.recover) {
-      startHistoryHeal(work, session, () => this.pump(work))
-    } else if (work.requested) {
+    if (work.requested) {
       startHistoryImport(work, session, work.requested, () => this.pump(work))
-    } else if (work.allowHeal && work.pending.size > 0) {
+    } else if (work.allowHeal && (work.recover || work.pending.size > 0)) {
       startHistoryHeal(work, session, () => this.pump(work))
     } else {
       // Durable markers remain when this launch cannot finish healing.

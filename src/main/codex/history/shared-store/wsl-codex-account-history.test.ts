@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@orca/process-host'
 import type * as UncPathAccess from '../../../wsl/filesystem/unc-path-access'
@@ -11,7 +15,11 @@ import { getWslSelectionKey } from '../../../../shared/agent-accounts/codex/code
 import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
 import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
 import { prepareRuntimePtySpawn } from '../../../ipc/pty/runtime/spawn-preflight'
-import { assertPrivateWslCodexHistoryForRestore } from './wsl-private-codex-history'
+import {
+  assertPrivateWslCodexHistoryForRestore,
+  createWslPrivateHistoryEvidence
+} from './wsl-private-codex-history'
+import { healWslCodexHistory } from './wsl-codex-history-heal'
 import { WslCodexAccountHistoryLaunches } from './wsl-codex-account-history'
 import type { WslHistoryGuestSession } from './wsl-codex-history-guest'
 import type { WslHistoryRequest, WslHistoryResult } from './wsl-codex-history-protocol'
@@ -148,7 +156,7 @@ it('defers recovery after a guest disconnect until the next explicit launch', as
   await history.prepareLaunch(launch, Promise.resolve())
   await second.closed
   expect(open).toHaveBeenCalledTimes(2)
-  expect(operations).toEqual(['pass', 'import', 'has-markers', 'import'])
+  expect(operations).toEqual(['pass', 'import', 'import'])
 })
 
 it('cancels an import when its source becomes ineligible and retires the drained guest', async () => {
@@ -489,4 +497,159 @@ it('holds a paired pane without a ready socket and only adopts a live match prov
     closeRemoteRuntimeRequestConnection(environmentId)
     await server.stop()
   }
+})
+
+it('does not trust stale on-disk private-history markers across restarts or downgrades', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'orca-wsl-private-downgrade-'))
+  try {
+    const markerDir = join(userData, 'wsl-private-codex-history')
+    const key = createHash('sha256')
+      .update(launch.distro.trim().toLowerCase())
+      .update('\0')
+      .update(launch.launchedHome)
+      .digest('hex')
+    await mkdir(markerDir, { recursive: true })
+    await writeFile(join(markerDir, key), '')
+    const evidence = createWslPrivateHistoryEvidence(() => userData)
+    await expect(
+      assertPrivateWslCodexHistoryForRestore(
+        privateWslSettings(),
+        { runtime: 'wsl', wslDistro: launch.distro },
+        evidence
+      )
+    ).rejects.toThrow('terminal_spawn_deferred:user_resume_required')
+  } finally {
+    await rm(userData, { recursive: true, force: true })
+  }
+})
+
+it('scopes failed heal-thread caching per WSL distro', async () => {
+  const rollout = 'rollout-2026-12-04T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a59.jsonl'
+  const storeHome = '/home/alice/.codex'
+  const ubuntuReads: string[] = []
+  const debianReads: string[] = []
+  const debianCleared: string[] = []
+  const healGuest = (
+    handle: (request: WslHistoryRequest) => WslHistoryResult | Promise<WslHistoryResult>
+  ): WslHistoryGuestSession => {
+    const closed = Promise.withResolvers<void>()
+    return {
+      closed: closed.promise,
+      retired: closed.promise,
+      close: closed.resolve,
+      request: (request) => ({
+        id: 1,
+        ready: Promise.resolve(request.op === 'heal-open'),
+        result: Promise.resolve().then(() => handle(request))
+      })
+    }
+  }
+  const ubuntuSession = healGuest((request) => {
+    if (request.op === 'heal-open') {
+      return { result: 'healed' }
+    }
+    if (request.op === 'heal-read') {
+      ubuntuReads.push(request.threadId)
+      throw new Error('codex app-server thread/read failed: no rollout found')
+    }
+    if (request.op === 'heal-clear') {
+      return { result: 'cleared' }
+    }
+    return { result: 'pending' }
+  })
+  const debianSession = healGuest((request) => {
+    if (request.op === 'heal-open') {
+      return { result: 'healed' }
+    }
+    if (request.op === 'heal-read') {
+      debianReads.push(request.threadId)
+      return { result: 'read' }
+    }
+    if (request.op === 'heal-clear') {
+      debianCleared.push(...request.names)
+      return { result: 'cleared' }
+    }
+    return { result: 'pending' }
+  })
+  const controller = new AbortController()
+  await healWslCodexHistory('Ubuntu', storeHome, [rollout], ubuntuSession, controller.signal)
+  await healWslCodexHistory('Debian', storeHome, [rollout], debianSession, controller.signal)
+  expect(ubuntuReads).toEqual(['0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a59'])
+  expect(debianReads).toEqual(['0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a59'])
+  expect(debianCleared).toEqual([rollout])
+})
+
+it('runs retried import before recovery heal and keeps cached failures across unchanged imports', async () => {
+  const retried = 'rollout-2026-12-04T11-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60.jsonl'
+  const failed = 'rollout-2026-12-04T11-00-01-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61.jsonl'
+  const retriedId = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60'
+  const failedId = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61'
+  const events: string[] = []
+  const makeSession = (
+    handle: (request: WslHistoryRequest) => WslHistoryResult | Promise<WslHistoryResult>
+  ): WslHistoryGuestSession => {
+    const closed = Promise.withResolvers<void>()
+    return {
+      closed: closed.promise,
+      retired: closed.promise,
+      close: closed.resolve,
+      request: (request) => ({
+        id: 1,
+        ready: Promise.resolve(request.op === 'heal-open'),
+        result: Promise.resolve().then(() => handle(request))
+      })
+    }
+  }
+  const failOnce = makeSession((request) => {
+    if (request.op === 'heal-open') {
+      return { result: 'healed' }
+    }
+    if (request.op === 'heal-read') {
+      throw new Error('codex app-server thread/read failed: invalid rollout')
+    }
+    return { result: 'cleared' }
+  })
+  await healWslCodexHistory(
+    launch.distro,
+    launch.storeHome,
+    [failed],
+    failOnce,
+    new AbortController().signal
+  )
+
+  const importing = Promise.withResolvers<WslHistoryResult>()
+  const first = makeSession((request) => {
+    if (request.op === 'import') {
+      return importing.promise
+    }
+    return { result: 'shared' }
+  })
+  const second = makeSession((request) => {
+    events.push(request.op)
+    if (request.op === 'import') {
+      return { result: 'imported', pending: [retried, failed] }
+    }
+    if (request.op === 'heal-open') {
+      return { result: 'healed' }
+    }
+    if (request.op === 'heal-read') {
+      expect(request.threadId).toBe(retriedId)
+      expect(request.threadId).not.toBe(failedId)
+      return { result: 'read' }
+    }
+    if (request.op === 'heal-clear') {
+      return { result: 'cleared' }
+    }
+    return { result: 'pending' }
+  })
+  const open = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+  const history = new WslCodexAccountHistoryLaunches(open)
+  await history.prepareLaunch(launch, Promise.resolve())
+  first.close()
+  await first.closed
+  importing.resolve({ result: 'stopped' })
+
+  await history.prepareLaunch(launch, Promise.resolve())
+  await second.closed
+  expect(events).toEqual(['import', 'heal-open', 'heal-read', 'heal-clear'])
 })

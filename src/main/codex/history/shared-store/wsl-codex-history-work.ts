@@ -157,6 +157,7 @@ async function heal(
   }
   if (work.pending.size > 0) {
     const healed = await healWslCodexHistory(
+      work.target.distro,
       work.target.storeHome,
       [...work.pending],
       session,

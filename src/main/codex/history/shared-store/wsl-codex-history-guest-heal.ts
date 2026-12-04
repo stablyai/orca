@@ -61,21 +61,30 @@ export async function serveHealBatch(
   try {
     // Observe foreground ownership before the first read, while publication is already held.
     const watcher = watchHealPreemption(signal, preempt)
+    let launchToken: string | undefined
+    let disarmed = false
     try {
       if ((await foreground.run(async () => true)) === null) {
         preempt()
       }
       signal.throwIfAborted()
+      const { args, token } = await fence.prepareLaunch(
+        buildWslCodexAppServerCommand(storeHome, CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS)
+      )
+      launchToken = token
       await runCodexAppServerSession(
         {
           command: process.execPath,
-          args: await fence.launchArgs(
-            buildWslCodexAppServerCommand(storeHome, CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS)
-          ),
+          args,
           cliPath: null,
           timeoutMs,
           signal,
-          usePortableSupervisor: true
+          usePortableSupervisor: true,
+          resolveMissingWriterGroup: () => {
+            const group = fence.disarmBatch(token)
+            disarmed = true
+            return group
+          }
         },
         async (rpc) => {
           const done = Promise.withResolvers<void>()
@@ -86,6 +95,13 @@ export async function serveHealBatch(
       )
       return { result: 'healed' }
     } finally {
+      if (launchToken && !disarmed) {
+        try {
+          fence.disarmBatch(launchToken)
+        } catch {
+          // Transient fence contention leaves canPublish to fence any committed writer.
+        }
+      }
       indexerRetired()
       await batches.get(id)?.clearing?.catch(() => {})
       batches.get(id)?.finish()

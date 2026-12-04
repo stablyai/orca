@@ -1,8 +1,5 @@
-import { createHash } from 'node:crypto'
-import { lstat, mkdir, rm, writeFile } from 'node:fs/promises'
-import { join, posix } from 'node:path'
+import { posix } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
@@ -12,6 +9,8 @@ import {
 } from '../../../codex-accounts/account-management/runtime-selection'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import { TerminalSpawnDeferredError } from '../../../daemon/admission/terminal-spawn-deferred-error'
+
+const verifiedByUserData = new Map<string, Set<string>>()
 
 export type WslPrivateHistoryEvidence = ReturnType<typeof createWslPrivateHistoryEvidence>
 
@@ -28,37 +27,32 @@ export async function awaitPrivateHistoryProof(
   }
 }
 
+/** Process-scoped proof; never survives restarts or downgrades that may re-share the home. */
 export function createWslPrivateHistoryEvidence(
   userData = () => getAppEnvironment().getPath('userData')
 ) {
-  const dir = (): string => join(userData(), 'wsl-private-codex-history')
-  const marker = (distro: string, home: string): string => {
-    const key = createHash('sha256')
-      .update(distro.trim().toLowerCase())
-      .update('\0')
-      .update(posix.normalize(home).replace(/\/$/, ''))
-      .digest('hex')
-    return join(dir(), key)
-  }
+  const key = (distro: string, home: string): string =>
+    `${distro.trim().toLowerCase()}\0${posix.normalize(home).replace(/\/$/, '')}`
   return {
     async has(distro: string, home: string): Promise<boolean> {
-      return lstat(marker(distro, home)).then(
-        (file) => file.isFile() && file.size === 0,
-        () => false
-      )
+      return verifiedByUserData.get(userData())?.has(key(distro, home)) ?? false
     },
     async invalidate(distro: string, home: string): Promise<void> {
-      await rm(marker(distro, home), { force: true })
+      const scope = userData()
+      const entries = verifiedByUserData.get(scope)
+      entries?.delete(key(distro, home))
+      if (entries?.size === 0) {
+        verifiedByUserData.delete(scope)
+      }
     },
     async record(distro: string, home: string): Promise<void> {
-      await mkdir(dir(), { recursive: true })
-      try {
-        await writeFile(marker(distro, home), '', { flag: 'wx', mode: 0o600 })
-      } catch (error) {
-        if (errnoCodeOrUnknown(error) !== 'EEXIST') {
-          throw error
-        }
+      const scope = userData()
+      let entries = verifiedByUserData.get(scope)
+      if (!entries) {
+        entries = new Set<string>()
+        verifiedByUserData.set(scope, entries)
       }
+      entries.add(key(distro, home))
     }
   }
 }

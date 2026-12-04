@@ -10,6 +10,7 @@ import { expect, it } from 'vitest'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { readPosixProcessRow } from '../../../provider-process/provider-process-row-read'
+import { WslCodexHistoryIndexerFence } from './wsl-codex-history-indexer-fence'
 
 async function bundleGuest(home: string): Promise<string> {
   const bundled = join(home, 'history.cjs')
@@ -59,6 +60,7 @@ fs.readFile = async (...args) => {
           '--history-indexer',
           String(process.pid),
           owner.startedAt,
+          'fixture-batch-token',
           'exit 0'
         ],
         env: { ...process.env, HOME: home },
@@ -72,6 +74,47 @@ fs.readFile = async (...args) => {
       try {
         expect(await closed).toEqual([1, null])
         expect(stderr).toContain('WSL history indexer owner retired before execution')
+      } finally {
+        child.stdin.end()
+      }
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(process.platform !== 'linux')(
+  'revokes leftover launch tokens on successor admission before delayed exec',
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-history-revoke-batch-'))
+    try {
+      const bundled = await bundleGuest(home)
+      const stateDir = join(home, '.local', 'share', 'orca', 'codex-account-history')
+      const ran = join(home, 'delayed-ran')
+      await mkdir(stateDir, { recursive: true })
+      const fence = new WslCodexHistoryIndexerFence(stateDir)
+      let args: string[]
+      try {
+        ;({ args } = await fence.prepareLaunch(`printf ran > ${quotePosixShell(ran)}`))
+        expect(fence.canPublish()).toBe(true)
+      } finally {
+        fence.close()
+      }
+      const child = spawnProcess({
+        program: process.execPath,
+        args: [bundled, ...args.slice(1)],
+        env: { ...process.env, HOME: home },
+        detached: true
+      })
+      const closed = once(child, 'close')
+      let stderr = ''
+      child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+        stderr = (stderr + chunk.slice(-4096)).slice(-4096)
+      })
+      try {
+        expect(await closed).toEqual([1, null])
+        expect(stderr).toContain('WSL history indexer batch was disarmed before execution')
+        await expect(readFile(ran, 'utf8')).rejects.toThrow()
       } finally {
         child.stdin.end()
       }
@@ -333,4 +376,193 @@ process.kill = (pid, signal) => {
     }
   },
   15_000
+)
+
+it.skipIf(process.platform !== 'linux')(
+  'retires publication when a portable supervisor dies before reporting its writer group',
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-history-supervisor-kill-'))
+    try {
+      const bundled = await bundleGuest(home)
+      const storeHome = join(home, 'store')
+      const storeDb = join(
+        home,
+        '.local',
+        'share',
+        'orca',
+        'codex-account-history',
+        'publication.sqlite'
+      )
+      const preload = join(home, 'kill-supervisor.cjs')
+      const ran = join(home, 'writer-ran')
+      await mkdir(storeHome)
+      await writeFile(
+        join(home, 'codex'),
+        `#!/bin/sh\nprintf ran > ${quotePosixShell(ran)}\nexit 0\n`,
+        { mode: 0o700 }
+      )
+      await writeFile(
+        preload,
+        `const cp = require('node:child_process')
+const spawn = cp.spawn
+let killed = false
+cp.spawn = (...args) => {
+  const child = spawn.apply(cp, args)
+  const options = args[2]
+  if (!killed && options && options.env && options.env.ORCA_PROVIDER_SUPERVISOR_SPEC && child.pid) {
+    killed = true
+    try { process.kill(child.pid, 'SIGKILL') } catch {}
+  }
+  return child
+}
+`
+      )
+      const child = spawnProcess({
+        program: process.execPath,
+        args: ['--require', preload, bundled],
+        env: { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH ?? ''}` }
+      })
+      const closed = once(child, 'close')
+      const lines = createInterface({ input: child.stdout })
+      const entries = lines[Symbol.asyncIterator]()
+      try {
+        expect((await entries.next()).value).toBe('{"id":0,"event":"ready"}')
+        child.stdin.write(
+          `${JSON.stringify({ id: 1, op: 'heal-open', storeHome, timeoutMs: 8000 })}\n`
+        )
+        const reply = await waitForPromiseWithSignal(entries.next(), AbortSignal.timeout(5_000))
+        expect(JSON.parse(reply.value ?? 'null')).toMatchObject({
+          id: 1,
+          error: expect.any(String)
+        })
+        child.stdin.end()
+        expect(await waitForPromiseWithSignal(closed, AbortSignal.timeout(5_000))).toEqual([
+          0,
+          null
+        ])
+        const next = new DatabaseSync(storeDb)
+        try {
+          next.exec('BEGIN IMMEDIATE; ROLLBACK')
+        } finally {
+          next.close()
+        }
+        await expect(readFile(ran, 'utf8')).rejects.toThrow()
+      } finally {
+        child.stdin.end()
+        lines.close()
+        child.kill('SIGKILL')
+        await closed.catch(() => {})
+      }
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+  20_000
+)
+
+it.skipIf(process.platform !== 'linux')(
+  'bounds helper exit while keeping indexer fence when an unconfirmed group lingers',
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-history-linger-group-'))
+    try {
+      const bundled = await bundleGuest(home)
+      const storeHome = join(home, 'store')
+      const groupAbsent = join(home, 'group-absent')
+      const preload = join(home, 'linger-group.cjs')
+      const indexerScript = join(home, 'indexer.cjs')
+      const shell = join(home, 'sh')
+      await mkdir(storeHome)
+      await writeFile(shell, '#!/bin/sh\nexec /bin/sh -c "$2"\n', { mode: 0o700 })
+      await writeFile(
+        join(home, 'getent'),
+        `#!/bin/sh\nprintf '%s\\n' 'fixture:x:1:1:fixture:${home}:${shell}'\n`,
+        { mode: 0o700 }
+      )
+      await writeFile(
+        indexerScript,
+        `const input = require('node:readline').createInterface({ input: process.stdin })
+input.on('line', (line) => {
+  const { id } = JSON.parse(line)
+  if (id) console.log(JSON.stringify({ id, result: {} }))
+})
+setInterval(() => {}, 60_000)
+`
+      )
+      await writeFile(
+        join(home, 'codex'),
+        `#!/bin/sh\nexec ${quotePosixShell(process.execPath)} ${quotePosixShell(indexerScript)} "$@"\n`,
+        { mode: 0o700 }
+      )
+      await writeFile(
+        preload,
+        `const fs = require('node:fs')
+const kill = process.kill
+process.kill = (pid, signal) => {
+  if (pid < 0 && signal === 0 && !fs.existsSync(${JSON.stringify(groupAbsent)})) {
+    return true
+  }
+  return kill.call(process, pid, signal)
+}
+`
+      )
+      const child = spawnProcess({
+        program: process.execPath,
+        args: ['--require', preload, bundled],
+        env: { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH ?? ''}` }
+      })
+      const closed = once(child, 'close')
+      const lines = createInterface({ input: child.stdout })
+      const entries = lines[Symbol.asyncIterator]()
+      try {
+        expect((await entries.next()).value).toBe('{"id":0,"event":"ready"}')
+        child.stdin.write(
+          `${JSON.stringify({ id: 1, op: 'heal-open', storeHome, timeoutMs: 8000 })}\n`
+        )
+        expect((await entries.next()).value).toBe('{"id":1,"event":"ready"}')
+        const markers = join(home, '.local', 'share', 'orca', 'codex-index-pending')
+        await mkdir(markers, { recursive: true })
+        await writeFile(join(markers, 'rollout-linger'), '')
+        child.stdin.end()
+        expect(await waitForPromiseWithSignal(closed, AbortSignal.timeout(12_000))).toEqual([
+          0,
+          null
+        ])
+      } finally {
+        child.stdin.end()
+        lines.close()
+        child.kill('SIGKILL')
+        await closed.catch(() => {})
+      }
+
+      const successor = spawnProcess({
+        program: process.execPath,
+        args: ['--require', preload, bundled],
+        env: { ...process.env, HOME: home }
+      })
+      const successorClosed = once(successor, 'close')
+      const successorLines = createInterface({ input: successor.stdout })
+      const replies = successorLines[Symbol.asyncIterator]()
+      const inspect = async (id: number): Promise<unknown> => {
+        successor.stdin.write(`${JSON.stringify({ id, op: 'has-markers', storeHome })}\n`)
+        return JSON.parse((await replies.next()).value ?? 'null')
+      }
+      try {
+        expect((await replies.next()).value).toBe('{"id":0,"event":"ready"}')
+        expect(await inspect(1)).toEqual({ id: 1, result: 'pending', pendingIncomplete: true })
+        await writeFile(groupAbsent, 'confirmed')
+        expect(await inspect(2)).toEqual({
+          id: 2,
+          result: 'pending',
+          pending: ['rollout-linger']
+        })
+      } finally {
+        successor.stdin.end()
+        successorLines.close()
+        await successorClosed
+      }
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+  25_000
 )
