@@ -22,6 +22,8 @@ export type SampleBudget = {
   budgetHit: boolean
 }
 
+type Heaviest = { indexes: number[]; weights: number[] }
+
 export function sampleWindowCap(budget: SampleBudget): number {
   return Math.min(SAMPLE_WINDOW, Math.max(SAMPLE_TARGET, budget.childrenLeft))
 }
@@ -53,8 +55,8 @@ export function estimateChildrenBytes(
     children[spread ? Math.floor((index * available) / windowLength) : index]
   const kinds = new Uint8Array(windowLength)
   const weights = new Float64Array(windowLength)
-  const heavy = { indexes: [] as number[], weights: [] as number[] }
-  const heavyLeaves = { indexes: [] as number[], weights: [] as number[] }
+  const heavy: Heaviest = { indexes: [], weights: [] }
+  const heavyLeaves: Heaviest = { indexes: [], weights: [] }
   let leafTotal = 0
   let nested = 0
   let knownWeight = 0
@@ -206,11 +208,7 @@ function estimateGuarded(estimateChild: (child: unknown) => number, child: unkno
   }
 }
 
-function trackHeaviest(
-  heaviest: { indexes: number[]; weights: number[] },
-  index: number,
-  weight: number
-): void {
+function trackHeaviest(heaviest: Heaviest, index: number, weight: number): void {
   const { indexes, weights } = heaviest
   let at = weights.length
   while (at > 0 && weights[at - 1] < weight) {
