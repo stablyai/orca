@@ -455,7 +455,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "附加的圖片",
-      "image": "圖片",
       "openImageHint": "以原始大小開啟圖片"
     },
     "nativeChatToolLine": {
@@ -1288,7 +1287,11 @@
       "once": "允許一次",
       "always": "一律允許 {{server}}",
       "deny": "拒絕",
-      "thisServer": "此伺服器"
+      "thisServer": "此伺服器",
+      "onThisServer": "此伺服器",
+      "serverAccess": "允許 {{server}} 上的代理傳送訊息給這裡的機器人嗎？",
+      "allow": "允許",
+      "notNow": "稍後再說"
     },
     "mcp": {
       "status": {
@@ -7498,7 +7501,8 @@
       "runningCount": "{{count}} 個執行中",
       "needsYouCount": "{{count}} 個需要你",
       "open": "開啟",
-      "delete": "刪除聊天"
+      "delete": "刪除聊天",
+      "noMessages": "尚無訊息"
     },
     "panel": {
       "needYou_other": "{{count}} 個需要你",
@@ -7603,13 +7607,6 @@
       "composioKeyNeedsPermission": "此 Composio 金鑰缺少一項權限。它需要 {{permission}}。",
       "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 需要的權限。"
     },
-    "pairedServers": {
-      "heading": "已配對的伺服器",
-      "remove": "移除",
-      "removeServer": "移除 {{server}}",
-      "unnamed": "已配對的伺服器",
-      "footer": "它們的代理程式不需你核准即可提問。"
-    },
     "automations": {
       "couldNotFinish": "無法完成",
       "runNow": "立即執行",
@@ -7631,7 +7628,8 @@
       "waitingCount": "等待中的事件：{{count}}",
       "waitingFor": "正在等待 {{label}}",
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
-      "idle": "閒置"
+      "idle": "閒置",
+      "permissionNeeded": "需要權限"
     },
     "apps": {
       "line": {
@@ -7815,7 +7813,6 @@
       "updatedAt": "更新於 {{date}}",
       "upToDate": "已是最新",
       "changedSince": "機器人此後已更改",
-      "copy": "複製",
       "copyLink": "複製連結",
       "secretFoundTitle": "發現機密資訊",
       "secretWhere": "{{flag}}，位於 {{where}} 第 {{line}} 行",
@@ -7920,11 +7917,21 @@
       "linkNoLongerAvailable": "此分享連結已不可用。",
       "signInOtherSite": "電腦傳來的是其他網站的登入連結，因此沒有開啟。",
       "original": {
-        "sharedBy": "由 {{who}} 分享",
+        "copiedFrom": "複製自 {{who}}",
         "viewOriginal": "檢視原始版本",
-        "originalGone": "已不可用"
+        "originalGone": "已不可用",
+        "sharedBy": "由 {{who}} 分享"
       },
-      "sameLinkShort": "已建立的副本保持不變。"
+      "sameLinkShort": "已建立的副本保持不變。",
+      "invite": {
+        "invitedYou": "{{owner}} 邀請了你",
+        "view": "查看邀請",
+        "sharedWithYou": "{{owner}} 與你分享了它",
+        "ownWorkspace": "你會在 {{owner}} 的電腦上擁有自己的聊天、終端機和瀏覽器分頁，並使用 {{owner}} 的帳號。",
+        "everyoneSeesChats": "所有有權存取的人都能看到 {{name}} 的全部聊天。",
+        "pausesThere": "那台電腦關機時它會暫停。",
+        "uses": "使用"
+      }
     },
     "settingsView": {
       "sharing": "分享",

@@ -476,12 +476,6 @@
             "selectedCount_one": "{{count}} selected",
             "selectedCount_other": "{{count}} selected"
           },
-          "Search": {
-            "fileCount_one": "{{count}} file",
-            "fileCount_other": "{{count}} files",
-            "resultCount_one": "{{count}} result",
-            "resultCount_other": "{{count}} results"
-          },
           "SourceControl": {
             "branchFilesChangedVsBase_one": "{{count}} file changed vs {{ref}}",
             "branchFilesChangedVsBase_other": "{{count}} files changed vs {{ref}}",
@@ -1858,7 +1852,6 @@
     },
     "items": {
       "activity": {
-        "anotherAgent": "Another agent",
         "onPr": "on PR #{{number}}",
         "setWait": "set wait {{name}}",
         "startedAfterActor": "started:",
@@ -1955,6 +1948,7 @@
       "youAndOthers_other": "You and {{count}} others"
     },
     "share": {
+      "ownersComputer": "{{name}}’s computer",
       "review": {
         "files_one": "{{count}} file",
         "files_other": "{{count}} files"
@@ -3572,6 +3566,20 @@
       "suspendExitedWithoutCode": "Suspend exited with code unknown."
     }
   },
+  "fileExplorer": {
+    "combinedSearch": {
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, collapsed",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, collapsed",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} match, collapsed",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} matches, collapsed",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, expanded",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, expanded",
+      "fileOptionExpanded_one": "{{name}}, {{count}} match, expanded",
+      "fileOptionExpanded_other": "{{name}}, {{count}} matches, expanded",
+      "textMatchCount_one": "{{count}} text match",
+      "textMatchCount_other": "{{count}} text matches"
+    }
+  },
   "jira": {
     "workspace": {
       "linkedCount_one": "{{count}} workspace linked to {{key}}",
@@ -4271,6 +4279,7 @@
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
       "automaticInstallTerminalBusy": "Some terminals would end on restart. Orca will try again on a later update check.",
       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",
+      "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
       "invalidReleaseTag": "\"{{tag}}\" is not a valid release tag.",
       "linuxPackageExternallyManaged": "This copy of Orca is managed by your system package manager, so Orca cannot install updates itself. Update Orca through your distribution instead.",
       "linuxPackageHashMismatch": "The downloaded package no longer matches the verified release, so Orca will not hand it to a package manager. Download the update again, or get it from the official release page.",

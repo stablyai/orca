@@ -11,6 +11,8 @@ import {
 } from './pairing/device-entry'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
+import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
+import { viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 import type {
   DelegatedPhone,
   DelegatedMobileDeviceSyncResult
@@ -22,6 +24,7 @@ import type {
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 import { droppedDelegatedPhones } from './pairing/delegated-mobile-devices'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
+import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
 import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
 
 // Why: below dispatch so a caller-bound RPC context can revoke and mint mobile devices.
@@ -72,7 +75,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   }
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */
-  protected announcePairedDevicesChanged(): void {
+  protected override announcePairedDevicesChanged(): void {
     this.queueRelayPhonesChanged()
     this.onPairedDevicesChanged?.()
   }
@@ -149,11 +152,15 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     }
     // Keep cleanup facts in the registry if the Relay outbox cannot accept the revoke.
     for (const device of plan) {
+      // Any device Relay admits (a phone, or a computer paired over Relay) loses its credential there.
+      if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
+        return false
+      }
       if (device.scope === 'mobile') {
-        if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
-          return false
-        }
-        this.queuePushUnregister(device.deviceId, device.pushRegistration?.registrationId)
+        const { deviceId } = device
+        this.queuePushUnregister(deviceId, device.pushRegistration?.registrationId)
+        // Its keys to agents shared with this computer's account end on their hosts too.
+        void sharedHostPhoneGrants().then((phones) => phones?.forgetPhone(deviceId))
       }
     }
     registry.removeDevices(revokedIds)
@@ -162,7 +169,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     }
     for (const device of plan) {
       const { deviceId } = device
-      if (device.scope === 'mobile') {
+      if (device.scope === 'mobile' || device.relayBinding) {
         this.mobileRelayPairingProvider?.onDemandStateChanged?.()
       }
       this.runtime.forgetClientNavigationState(deviceId)
@@ -175,11 +182,28 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return true
   }
 
+  /** What a paired device is called: its row's name, or for a teammate's device (which has no row
+   *  here) the teammate's name. */
+  pairedDeviceName(deviceId: string): string | null {
+    // A teammate's view of another's workspace is named as the device it runs beside.
+    const device = viewerDeviceOfView(deviceId) ?? deviceId
+    const share = this.botShareDevices?.get(device)
+    return share
+      ? (this.pairedDeviceTypist(device)?.name ?? null)
+      : (this.deviceRegistry?.getDevice(device)?.name ?? null)
+  }
   /** Who typed a paired device's message; see `pairedDeviceTypistOf`. */
   pairedDeviceTypist(
     deviceId: string,
     connectionClaim?: DeviceOrcaAccount | null
   ): PairedDeviceTypist | null {
+    // A shared agent's teammate (their desktop or its phone) types as the account the share names,
+    // in another teammate's workspace too.
+    const teammate = this.botShareDevices?.get(viewerDeviceOfView(deviceId) ?? deviceId)
+    if (teammate) {
+      const bot = this.runtime.bots.list().find((entry) => entry.id === teammate.botId)
+      return { id: teammate.accountId, name: botSharePersonName(bot ?? {}, teammate.accountId) }
+    }
     const registry = this.deviceRegistry
     return registry
       ? pairedDeviceTypistOf(

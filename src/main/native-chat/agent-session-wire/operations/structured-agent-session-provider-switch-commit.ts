@@ -28,7 +28,8 @@ import {
   appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
   ensureCommittedProviderSwitchDivider,
-  hasConversationHistorySinceClear
+  hasConversationHistorySinceClear,
+  queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
 
 export type ProviderSwitchHostContext = Pick<
@@ -256,7 +257,10 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
     provider: pending.provider,
     accountHome: pending.accountHome,
     options: pending.options,
-    permissionMode: pending.permissionMode
+    // A live downgrade after a queued pick staged holds through its commit.
+    permissionMode: pending.forSubmission
+      ? queuedPickPermissionMode(pending.provider, pending.permissionMode, latest.permissionMode)
+      : pending.permissionMode
   })
   return true
 }

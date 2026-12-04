@@ -177,11 +177,15 @@ export class DaemonRequestRouter {
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)
         return {}
-      case 'listSessions':
+      case 'listSessions': {
+        const ids = request.payload?.sessionIds
+        // A malformed target lists everything: a caller filtering the reply still finds its rows.
+        const targeted = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
         return {
-          sessions: this.options.host.listSessions(),
+          sessions: this.options.host.listSessions(targeted ? ids : undefined),
           ...this.options.relays.sessionCounts()
         }
+      }
       case 'shutdownIfIdle':
         return answerShutdownIfIdle(this.options, clientId, request.id)
       case 'getSnapshot':

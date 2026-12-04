@@ -1,4 +1,4 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { usableAgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
@@ -110,7 +110,7 @@ export async function readHostAgentStartupSettings(
   }
   const settings = result.settings
   const platform = lastVerifiedRuntimeStatus(
-    readRuntimeStatuses().get(owner.environmentId)
+    readRuntimeHostStatusEntry(owner.environmentId)
   )?.hostPlatform
   return { ...settings, ...migrateAgentPermissionChoice(settings, platform) }
 }
@@ -127,7 +127,7 @@ export async function readHostAgentLaunchDefaults(
   })
   if (usableAgentPickerDefaultSettings(snapshot)) {
     const platform = lastVerifiedRuntimeStatus(
-      readRuntimeStatuses().get(owner.environmentId)
+      readRuntimeHostStatusEntry(owner.environmentId)
     )?.hostPlatform
     return { settings: hostAgentLaunchSettingsSource(snapshot, platform), structuredKnown: false }
   }

@@ -33,6 +33,7 @@ import type { VoiceSettings } from '../../../../shared/speech/speech-types'
 import { dictationShortcutModeSettings } from '../../../../shared/speech/dictation/dictation-shortcut-mode'
 import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
+import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -142,7 +143,7 @@ export function normalizeLoadedGlobalSettings(
     compactWorktreeCards: loadedCompactWorktreeCards,
     experimentalCompactWorktreeCards: undefined,
     terminalMacOptionAsAlt: migratedOptionAsAlt,
-    terminalMacOptionAsAltMigrated: true,
+    ...ONE_SHOT_MIGRATION_MARKERS.settings,
     localWindowsRuntimeDefault: migratedWindowsRuntimeDefault,
     localAccountRuntime: migratedLocalAccountRuntime,
     localAccountRuntimeDefaultedToAutoForAllUsers: true,

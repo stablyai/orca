@@ -1,4 +1,4 @@
-// The bot side of the inbox: which bots have items new to you, those items, and pending access requests.
+// The bot side of the inbox: which bots have items in Needs you, those items, and pending access requests.
 import { recomputeOn } from '@/lib/recompute-on'
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
@@ -18,20 +18,15 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChangeKind } from '../../../../../shared/bots/bot-change-scope'
 import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
-  botItemGroupOf,
   botItemStaleDays,
   botItemsNeedingOwnerByBot
 } from '../../../../../shared/bots/bot-item-groups'
 import {
-  botHasNewNeedingYou,
   readActivityInboxBots,
   subscribeToBotsAndSeen,
   type ActivityInboxBot
 } from './activity-inbox'
-import {
-  botsWithItemMarkedUnread,
-  type BotItemActivityMarks
-} from './activity-inbox-bot-item-marks'
+import { botItemsInNeedsYou } from './activity-inbox-bot-item-reads'
 import { useLiveAccessRequests } from './use-live-access-requests'
 
 // Inbox rows show Needs you items only, never worker badges, so worker notices do not need item re-reads.
@@ -43,25 +38,6 @@ function readBotsNeedingYouKey(): string {
   return readActivityInboxBots(selectBotsEnabled(useAppStore.getState()))
     .map(({ bot, count }) => `${botRefKey(bot)}\u0000${count}`)
     .join('\u0001')
-}
-
-// An items notice can make a bot new without changing its count or the bot list, so the reader set keys on this too.
-function readNewBotsKey(): string {
-  if (!selectBotsEnabled(useAppStore.getState())) {
-    return ''
-  }
-  let key = ''
-  for (const bot of readBots()) {
-    if (botHasNewNeedingYou(bot)) {
-      key += `${botRefKey(bot)}\u0001`
-    }
-  }
-  return key
-}
-
-/** The counted bots holding something new to you, as one primitive. */
-export function useActivityInboxNewBotsKey(): string {
-  return useSyncExternalStore(subscribeToBotsAndSeen, readNewBotsKey)
 }
 
 export type ActivityInboxBotSources = {
@@ -84,31 +60,6 @@ export function useActivityInboxBotSources(): ActivityInboxBotSources {
   )
   const requests = useLiveAccessRequests()
   return { bots, requests: botsEnabled ? requests : NO_REQUESTS }
-}
-
-/**
- * Which counted bots to read. Under Unreads (`marks` given) only a bot with something new or an item marked unread
- * can list a row; a bot once read stays read for the visit, so a row you just read never vanishes or re-reads.
- */
-export function createActivityInboxReaderSelector() {
-  const reading = new Set<string>()
-  return (
-    bots: readonly ActivityInboxBot[],
-    countedBotsByKey: ReadonlyMap<string, Bot>,
-    marks: BotItemActivityMarks | null
-  ): ActivityInboxBot[] => {
-    const markedUnread = marks
-      ? new Set(botsWithItemMarkedUnread(marks, new Set(countedBotsByKey.keys())))
-      : null
-    return bots.filter(({ bot }) => {
-      const key = botRefKey(bot)
-      if (!markedUnread || reading.has(key) || markedUnread.has(key) || botHasNewNeedingYou(bot)) {
-        reading.add(key)
-        return true
-      }
-      return false
-    })
-  }
 }
 
 /**
@@ -192,10 +143,9 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
       deadline = cached.deadline
     } else {
       // Grouped as the list lands (staleness reads the clock), not during render.
-      items = read
-        ? read.items.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you')
-        : null
-      open = read ? read.items.filter((item) => item.status === 'needs_you') : null
+      const listed = read ? botItemsInNeedsYou(read.items, staleDays, now) : null
+      items = listed?.items ?? null
+      open = listed?.open ?? null
       const { staleInMs } = botItemsNeedingOwnerByBot(
         (open ?? []).map((item) => ({
           botId: key,

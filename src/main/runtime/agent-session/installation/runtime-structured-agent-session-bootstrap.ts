@@ -50,6 +50,7 @@ type PrWatchSourcesRuntime = Parameters<typeof prWatchWorkspaceSources>[0]
 
 export type RuntimePullRequestWatchBootstrapContext = PrWatchSourcesRuntime & {
   legacySessionTabIds: readonly string[]
+  teammateHomeBots: StructuredHostDeps['teammateHomeBots']
 }
 
 export function startRuntimePullRequestWatches(
@@ -60,6 +61,7 @@ export function startRuntimePullRequestWatches(
     {
       stateDirectory: getProfileUserDataPath(),
       legacySessionTabIds: context.legacySessionTabIds,
+      teammateHomeBots: context.teammateHomeBots,
       hostId: LOCAL_EXECUTION_HOST_ID,
       logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger()),
       ...prWatchWorkspaceSources({
@@ -73,6 +75,7 @@ export function startRuntimePullRequestWatches(
 
 export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   legacySessionTabIds: StructuredHostDeps['legacySessionTabIds']
+  teammateHomeBots: StructuredHostDeps['teammateHomeBots']
   claimKeyId: StructuredHostDeps['claimKeyId']
   requireStore: () => RuntimeStore & FirstWorkRenameStore & NamingStore
   resolveRuntimeFileTarget: PrWatchSourcesRuntime['resolveRuntimeFileTarget']
@@ -157,6 +160,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
     )
     return {
       legacySessionTabIds: context.legacySessionTabIds,
+      teammateHomeBots: context.teammateHomeBots,
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,
       logger,
@@ -171,8 +175,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
-      resolveSwitchAccountHome: (agent, record) =>
-        context.resolveStructuredAgentSwitchAccountHome(agent, record),
+      resolveSwitchAccountHome: (agent, record, permissionMode) =>
+        context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>
         hostAntigravityChatCanSwitchAccount(
           record,

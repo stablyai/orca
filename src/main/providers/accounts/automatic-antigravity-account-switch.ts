@@ -46,7 +46,7 @@ export type HostAutomaticAccountSwitchRequest = Omit<AutomaticAccountSwitchReque
 export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & { movedTo?: string }
 type History = AutomaticAccountSwitchHistory['antigravity']
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
-const unavailable = new WeakSet<ProviderRateLimits>()
+const unavailable = new WeakMap<ProviderRateLimits, { until: number; version: number }>()
 const missingTranscriptUntil = new WeakMap<AutomaticAccountSwitchCut['record'], number>()
 export async function switchAntigravityAfterLimit(
   input: HostAutomaticAccountSwitchRequest,
@@ -55,7 +55,8 @@ export async function switchAntigravityAfterLimit(
     rateLimits: Pick<
       RateLimitService,
       'readAntigravityQuotaEvidence' | 'antigravityAutomaticReading'
-    >
+    > &
+      Partial<Pick<RateLimitService, 'antigravitySwitchEvidenceVersion'>>
     settings: () => AccountSwitchSettings
     saveHistory: (history: History) => void
     flushHistory: () => Promise<void>
@@ -71,9 +72,11 @@ export async function switchAntigravityAfterLimit(
     return undefined
   }
   const reading = deps.rateLimits.antigravityAutomaticReading()
+  const failed = reading && unavailable.get(reading)
+  const version = deps.rateLimits.antigravitySwitchEvidenceVersion?.() ?? 0
   if (
     !reading ||
-    unavailable.has(reading) ||
+    (failed && failed.version === version && failed.until > now) ||
     !savedChatAuthIsPersonal(settings.antigravityChatAuth) ||
     antigravitySignInHoldsNativeLogin()
   ) {
@@ -151,7 +154,7 @@ export async function switchAntigravityAfterLimit(
     const candidate = evidence?.accountId === source ? choose(evidence) : undefined
     if (!candidate || !current()) {
       if (!candidate) {
-        unavailable.add(reading)
+        unavailable.set(reading, { version, until: now + 15_000 })
       }
       return undefined
     }
@@ -183,6 +186,7 @@ export async function switchAntigravityAfterLimit(
                 return undefined
               }
               recorded = {
+                ...previous,
                 through,
                 advances: [
                   ...advances.filter(({ accountId }) => accountId !== source),

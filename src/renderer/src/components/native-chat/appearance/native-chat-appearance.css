@@ -17,8 +17,14 @@
   letter-spacing: 0;
 }
 
+/* Message prose (paragraphs, lists, quotes) follows Line height without stretching UI chrome. */
+.native-chat-appearance .native-chat-markdown.text-sm {
+  line-height: var(--chat-prose-line-height, var(--chat-line-height, calc(1.25 / 0.875)));
+}
+
 .native-chat-markdown pre {
   font-size: var(--text-chat-code);
+  line-height: var(--text-chat-code--line-height);
 }
 
 /* On the root only: descendants inherit it as highlight styles, which costs no per-element style work. */

@@ -19,7 +19,10 @@ import {
 } from '../providers/shell-launch/macos/tcc-login-shell'
 import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-session-death-watch'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
-import { readCurrentDaemonReadyIdentity } from './endpoint/identity/daemon-ready-identity'
+import {
+  readCurrentDaemonReadyIdentity,
+  reportDaemonReady
+} from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
 import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
 import {
@@ -237,10 +240,7 @@ async function main(): Promise<void> {
   })
   deathWatch?.start()
 
-  if (process.send) {
-    process.send({ type: 'ready', ...readyIdentity })
-  }
-  daemonLog.log('ready')
+  reportDaemonReady(readyIdentity, daemonLog)
 
   warmWindowsConptyOnce()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.

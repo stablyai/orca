@@ -455,7 +455,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "Ekli görsel",
-      "image": "görsel",
       "openImageHint": "Görseli tam boyutta açar"
     },
     "nativeChatToolLine": {
@@ -1349,7 +1348,11 @@
       "once": "Bir kez izin ver",
       "always": "{{server}} için her zaman izin ver",
       "deny": "Reddet",
-      "thisServer": "bu sunucu"
+      "thisServer": "bu sunucu",
+      "onThisServer": "bu sunucu",
+      "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
+      "allow": "İzin ver",
+      "notNow": "Şimdi değil"
     }
   },
   "common": {
@@ -8152,7 +8155,8 @@
       "runningCount": "{{count}} çalışıyor",
       "needsYouCount": "{{count}} sizi bekliyor",
       "open": "Aç",
-      "delete": "Sohbeti sil"
+      "delete": "Sohbeti sil",
+      "noMessages": "Henüz mesaj yok"
     },
     "panel": {
       "backTo": "{{name}} ekranına dön",
@@ -8258,13 +8262,6 @@
       "composioKeyNeedsPermission": "Bu Composio anahtarında bir izin eksik. {{permission}} izni gerekir.",
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik."
     },
-    "pairedServers": {
-      "heading": "Eşleştirilmiş sunucular",
-      "remove": "Kaldır",
-      "removeServer": "{{server}} sunucusunu kaldır",
-      "unnamed": "Eşleştirilmiş sunucu",
-      "footer": "Bu sunucuların ajanları onayınız olmadan sorabilir."
-    },
     "automations": {
       "paused": "Duraklatıldı",
       "newDraft": "Şunu yapan bir otomasyon kur: ",
@@ -8286,7 +8283,8 @@
       "replying": "Yanıtlıyor",
       "waitingCount": "Beklenen olay sayısı: {{count}}",
       "waitingFor": "{{label}} bekleniyor",
-      "waitingForUntil": "{{label}} bekleniyor · {{time}} saatine kadar"
+      "waitingForUntil": "{{label}} bekleniyor · {{time}} saatine kadar",
+      "permissionNeeded": "İzin gerekiyor"
     },
     "apps": {
       "line": {
@@ -8376,10 +8374,20 @@
     },
     "share": {
       "signInOtherSite": "Bilgisayar başka bir site için oturum açma bağlantısı gönderdi, bu yüzden açılmadı.",
+      "invite": {
+        "invitedYou": "{{owner}} sizi davet etti",
+        "view": "Daveti gör",
+        "sharedWithYou": "{{owner}} sizinle paylaştı",
+        "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
+        "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "pausesThere": "O bilgisayar kapalıyken duraklar.",
+        "uses": "Kullanır"
+      },
       "original": {
-        "sharedBy": "Paylaşan: {{who}}",
         "viewOriginal": "Orijinali görüntüle",
-        "originalGone": "Artık kullanılamıyor"
+        "originalGone": "Artık kullanılamıyor",
+        "copiedFrom": "Kopyalandığı kişi: {{who}}",
+        "sharedBy": "Paylaşan: {{who}}"
       },
       "sameLinkShort": "Daha önce oluşturulan kopyalar olduğu gibi kalır.",
       "receive": {
@@ -8421,7 +8429,6 @@
       "updatedAt": "Güncelleme: {{date}}",
       "upToDate": "Güncel",
       "changedSince": "Bot o zamandan beri değişti",
-      "copy": "Kopyala",
       "copyLink": "Bağlantıyı kopyala",
       "secretFoundTitle": "Gizli bilgi bulundu",
       "secretWhere": "{{where}}, satır {{line}}: {{flag}}",

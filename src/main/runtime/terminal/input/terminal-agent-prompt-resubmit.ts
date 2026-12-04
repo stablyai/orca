@@ -97,6 +97,9 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       if (this.isPtyStopRequested(ptyId)) {
         throw new Error('terminal_not_writable')
       }
+      if (this.isPtyBlockedForMailDelivery(ptyId)) {
+        throw new Error('agent_prompt_blocked')
+      }
     }
     const held: HeldAgentPrompt = {
       baseline,

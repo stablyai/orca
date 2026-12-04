@@ -7,8 +7,8 @@ import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { MarkdownPreview, RichMarkdownEditor } from '../editor-lazy-views'
 import {
   extractFrontMatter,
-  markdownFrontMatterInner,
-  prependFrontMatter
+  frontMatterRichEditing,
+  markdownFrontMatterInner
 } from '../markdown/source-scanning/markdown-frontmatter'
 import { exceedsMarkdownRenderOverrideSizeLimit } from '../markdown/render-mode/markdown-rich-size-limit'
 import type { MarkdownRenderState } from '../markdown/render-mode/markdown-render-mode'
@@ -94,13 +94,13 @@ export function EditorMarkdownFileSurface({
   }
   if (renderMode === 'rich-editor') {
     const frontMatter = extractFrontMatter(currentContent)
-    const editorContent = frontMatter ? frontMatter.body : currentContent
-    const onContentChange = frontMatter
-      ? (body: string): void => handleContentChange(prependFrontMatter(frontMatter.raw, body))
+    const richEditing = frontMatter ? frontMatterRichEditing(frontMatter) : null
+    const editorContent = richEditing ? richEditing.body : currentContent
+    const onContentChange = richEditing
+      ? (body: string): void => handleContentChange(richEditing.join(body))
       : handleContentChange
-    const onSave = frontMatter
-      ? (body: string): Promise<boolean> =>
-          markdownDocuments.mdSave(prependFrontMatter(frontMatter.raw, body))
+    const onSave = richEditing
+      ? (body: string): Promise<boolean> => markdownDocuments.mdSave(richEditing.join(body))
       : markdownDocuments.mdSave
 
     return (

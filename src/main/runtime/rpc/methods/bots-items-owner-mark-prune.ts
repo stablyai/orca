@@ -9,18 +9,25 @@ import {
 } from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
-import type { ProducerRevision } from '../../sidebar-inputs/producer-revision'
+import type {
+  BotItemsRevision,
+  BotItemWriteRevisions
+} from '../../../bots/bot-item-write-revisions'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
 export type BotItemMarkFactRow = Awaited<ReturnType<BotItemsRemote['markFacts']>>[number]
-/** The items host as a prune reads it: its store, and the count of item writes sent to it. */
-export type BotItemMarkFactsHost = { store: () => BotItemsRemote; itemWrites: ProducerRevision }
-/** A prune's items read, with what it was read against: any item write sent since, a profile switch, or another
- *  items host leaves the rows unproven. */
+/** The items host as a prune reads it: its store, and the item writes sent to it, per item. */
+export type BotItemMarkFactsHost = {
+  store: () => BotItemsRemote
+  itemWrites: BotItemWriteRevisions
+}
+/** A prune's items read, with what it was read against: a write sent since to any item it read (or one naming no
+ *  item), a profile switch, or another items host leaves the rows unproven. Other items' writes, such as another
+ *  bot's on a busy host, leave it standing. */
 export type BotItemMarkFactsRead = {
   facts: ReadonlyMap<string, BotItemMarkFactRow>
   host: BotItemMarkFactsHost
-  itemWrites: number
+  itemWrites: BotItemsRevision
   profile: string
 }
 
@@ -69,8 +76,9 @@ export async function readBotItemMarkFacts(
     )
     return null
   }
-  // Writes sent before this read are answered before it in the worker queue; any sent after count against it.
-  const itemWrites = host.itemWrites.value
+  // Writes sent before this read are answered before it in the worker queue; any sent after to these items count
+  // against it. A reassign names its item, so a read for the bot it left or the bot it joined sees it.
+  const itemWrites = host.itemWrites.itemsRevision(uids)
   const profile = getProfileUserDataPath()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -105,14 +113,14 @@ export async function readBotItemMarkFacts(
   }
 }
 
-/** The read's rows, while nothing has written the items since it was sent; null once they may be out of date. */
+/** The read's rows, while nothing has written its items since it was sent; null once they may be out of date. */
 export function currentBotItemMarkFacts(
   read: BotItemMarkFactsRead | null,
   host: BotItemMarkFactsHost
 ): ReadonlyMap<string, BotItemMarkFactRow> | null {
   return read &&
     read.host === host &&
-    host.itemWrites.value === read.itemWrites &&
+    host.itemWrites.itemsUnchanged(read.itemWrites) &&
     getProfileUserDataPath() === read.profile
     ? read.facts
     : null

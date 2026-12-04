@@ -32,6 +32,7 @@ import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/li
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
 import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-turn-stops'
 import { ChatWorkerModelWait } from '../../workers/turn-stops/chat-worker-model-wait'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptAgentWakes {
   protected terminalIdentitySources = () => ({
@@ -82,19 +83,17 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     return makePaneKey(record.tabId, record.leafId)
   }
 
+  /** The workspace a terminal runs in (a teammate's own runs in its Home), as orchestration and
+   *  automations address it. */
   getTerminalWorktreeIdForHandle(
     handle: string,
     context?: TerminalIdentityReadContext
   ): string | null {
-    const livePty = this.getLivePtyForHandle(handle, context)
-    if (livePty?.pty.worktreeId) {
-      return livePty.pty.worktreeId
-    }
     const record = this.handles.get(handle)
-    if (!record || record.runtimeId !== this.runtimeId) {
-      return null
-    }
-    return record.worktreeId
+    const filed =
+      this.getLivePtyForHandle(handle, context)?.pty.worktreeId ||
+      (record?.runtimeId === this.runtimeId ? record.worktreeId : null)
+    return filed ? physicalWorkspaceOf(filed) : null
   }
 
   protected setPtyManagementTitleFromObservedTitle(

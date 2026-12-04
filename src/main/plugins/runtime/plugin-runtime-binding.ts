@@ -1,4 +1,5 @@
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
+import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
@@ -92,6 +93,19 @@ export function pluginRuntimeDelegate(
   }
 }
 
+/** The agent statuses plugins read (`listAgentStatuses`, `agent.listSessions`). A teammate's agent
+ *  on this host is listed as a paired computer's is, in the Home it runs in; any other row is the
+ *  hook server's own. */
+export function pluginAgentStatuses(hookServer: {
+  getStatusSnapshot(): readonly PluginAgentStatusRow[]
+}): () => readonly PluginAgentStatusRow[] {
+  return () =>
+    hookServer.getStatusSnapshot().map((row) => {
+      const home = row.worktreeId ? toWireWorkspaceId(row.worktreeId) : row.worktreeId
+      return home === row.worktreeId ? row : { ...row, worktreeId: home }
+    })
+}
+
 /** Binds the plugin host to main's runtime: its delegate, and the hooks Orca's own code runs. */
 export function bindPluginRuntime(
   service: PluginService,
@@ -102,7 +116,7 @@ export function bindPluginRuntime(
     | Pick<DispatcherOptions, 'methods' | 'lazyGroups'> = DEFAULT_RPC_DISPATCH_CONFIG,
   lazyGroups?: DispatcherOptions['lazyGroups']
 ): PluginRuntimeDelegate {
-  const statuses = () => hookServer.getStatusSnapshot()
+  const statuses = pluginAgentStatuses(hookServer)
   const resolved =
     'methods' in methodsOrConfig ? methodsOrConfig : { methods: methodsOrConfig, lazyGroups }
   const delegate = pluginRuntimeDelegate(

@@ -1,3 +1,4 @@
+import type { TabListRef } from '../../bots/team-share/teammate-rules'
 import { RuntimeAgentStatusReadContract } from './runtime-agent-status-read-contract'
 import type { TerminalIdentityReadContext as IdentityRead } from '../terminal/query/terminal-identity-read-context'
 import type * as Calls from './runtime-host-service-calls'
@@ -99,8 +100,8 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
 
   protected abstract handleGraphReloadTimeout(windowId: number): void
   protected abstract flushScheduledMobileSessionTabsChanged(worktreeId: string): void
-  abstract touchMobileSessionTabsForWorktree(
-    worktreeId: string,
+  abstract touchSessionTabList(
+    list: TabListRef,
     options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; terminalOnly?: boolean }
   ): void
   protected abstract readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>

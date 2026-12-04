@@ -3,6 +3,7 @@ import { AGENT_CHAT_PERMISSION_MODES } from '../../../src/shared/agent-launch/pe
 import { BotMemberSchema, BotNotificationsSchema, BotSchema } from '../../../src/shared/bot-types'
 import type { WorkspaceLineage, WorktreeLineage } from '../../../src/shared/worktree/lineage-types'
 import { salvagedOptional, salvagingArray } from '../../../src/shared/validation/zod-salvage'
+import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/workspace-scope'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
@@ -48,6 +49,7 @@ export const phoneBotSchema = z.looseObject({
   // Its offer cards' answers and the bots made from them, so a card reads how it ended.
   offerAnswers: BotSchema.shape.offerAnswers,
   acceptedOffers: BotSchema.shape.acceptedOffers,
+  shareViewer: BotSchema.shape.shareViewer,
   // The link a bot was made from, so opening that link again offers it.
   sharedFrom: BotSchema.shape.sharedFrom,
   createdAt: salvagedOptional('createdAt', z.number()),
@@ -185,6 +187,21 @@ export const botUpNextUnseenRead = bindDeferredRpcOperation(
   })
 )
 
+const ids = () => salvagingArray(z.string()).catch([])
+// Each part salvaged on its own: one the phone can't read leaves out nothing, as an older host's.
+const botOthersWorkSchema = z.looseObject({
+  chatIds: ids(),
+  paneKeys: ids(),
+  dispatchIds: ids(),
+  automationIds: ids(),
+  workspaces: salvagingArray(
+    z.looseObject({
+      key: z.string().transform((key) => workspaceKeyOfRow(key)),
+      environmentId: z.string().optional().catch(undefined)
+    })
+  ).catch([])
+})
+
 // A chat the line can't read is dropped, not the bot's others.
 const botOwnChatSchema = z.looseObject({ paneKey: z.string(), title: z.string() })
 
@@ -197,7 +214,11 @@ export const botOwnChatsRead = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: rpcResultVariant(
       'bot-own-chats',
-      z.looseObject({ chats: z.record(z.string(), salvagingArray(botOwnChatSchema)) })
+      z.looseObject({
+        chats: z.record(z.string(), salvagingArray(botOwnChatSchema)),
+        // Other people's work, which the status leaves out; absent from an older host.
+        othersWork: z.record(z.string(), botOthersWorkSchema).optional().catch(undefined)
+      })
     )
   })
 )

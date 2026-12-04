@@ -167,7 +167,16 @@ async function readAccountCandidates(input: {
     }
     const included = reading?.session ?? reading?.weekly ?? reading?.monthly
     const paid = reading?.extraUsage?.enabled
-    if (assertCurrent && (reading?.status !== 'ok' || paid || !included)) {
+    const needsReading = [
+      reading?.session,
+      reading?.weekly,
+      reading?.monthly,
+      input.modelWindow ? reading?.[input.modelWindow] : null
+    ].some(
+      (window) =>
+        window && window.usedPercent >= 100 && window.resetsAt !== null && window.resetsAt <= now
+    )
+    if (assertCurrent && (reading?.status !== 'ok' || paid || !included || needsReading)) {
       continue
     }
     const failure = reading?.usageMetadata?.failureKind
@@ -255,7 +264,7 @@ export async function resolveNextAccountForHost(
   }
   const { id, home } = activeAccount
   const usageId = activeAccount.coveredBySystemDefault ? null : id
-  const observations = deps.rateLimits?.cachedAccountUsage(provider)
+  const observations = deps.rateLimits?.cachedAccountUsage(provider, true)
   const reading = freshAccountReading(observations, usageId, deps.now)
   const modelWindow = recoveryModelWindow(affectedChats)
   const spentUntil = subscriptionSpentUntil(reading, modelWindow, deps.now)
@@ -283,7 +292,7 @@ export async function resolveNextAccountForHost(
     holds,
     assertCurrent: input.assertCurrent
   })
-  const latest = deps.rateLimits?.cachedAccountUsage(provider)
+  const latest = deps.rateLimits?.cachedAccountUsage(provider, true)
   if (deps.settings() !== settings || freshAccountReading(latest, usageId, deps.now) !== reading) {
     return undefined
   }

@@ -13,6 +13,7 @@ import {
   type RemoteRuntimeSocketLivenessOptions
 } from './remote-runtime-socket-liveness'
 import { RemoteRuntimeSubscriptionOutbound } from './requests/remote-runtime-subscription-outbound'
+import { pairedRuntimeTokenCredential } from './pairing/paired-runtime-connection'
 import { openSealedFrame, SEALED_FRAME_FAILURE_MESSAGES } from './remote-runtime-sealed-frame'
 
 export type RemoteRuntimePassthroughSocket = {
@@ -137,7 +138,7 @@ export function openRemoteRuntimePassthroughSocket(
         state = 'awaiting_authenticated'
         void sendRemoteRuntimeTokenAuth({
           handshake,
-          deviceToken: connection.credential.deviceToken,
+          credential: pairedRuntimeTokenCredential(connection),
           clientCapabilities,
           stillAwaiting: () => state === 'awaiting_authenticated',
           send: (authFrame) => ws.send(authFrame),

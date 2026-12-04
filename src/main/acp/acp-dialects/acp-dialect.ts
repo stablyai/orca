@@ -169,6 +169,8 @@ export type AcpTurnEnding = {
   hookBlock?: AcpHookBlock
   /** Orca asked the agent to stop this prompt, whatever reason it then gave, and why. */
   cancel?: AcpPromptCancel
+  /** The concurrent steer opening synchronously after this turn yields, keeping live tasks in the dock. */
+  nextTurn?: string
 }
 
 /** Why Orca cancelled a prompt: a Stop, or to take a newer message (an agent without steering). */
@@ -283,7 +285,9 @@ export type AcpDialect = {
   promptFailure?(
     error: AcpAgentError,
     at: number
-  ): Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure'> | undefined
+  ):
+    | Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure' | 'failureFrame'>
+    | undefined
   authenticationRequired?(error: AcpAgentError): boolean
   /** The agent dropped this session; only a new child can reopen it. */
   sessionLost?(error: AcpAgentError, sessionId: string): boolean

@@ -27,7 +27,11 @@ import { MobileNativeChatBotIdentityContext } from '../session/native-chat/mobil
 import { MobileNativeChatTurnStatus } from '../session/native-chat/transcript/messages/MobileNativeChatTurnStatus'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
-import { stylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import {
+  scaledType,
+  stylesSheet
+} from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { typography } from '../theme/mobile-theme'
 import {
   nativeChatTurnFold,
   nativeChatTurnFoldRow
@@ -138,6 +142,7 @@ export const MobileBotGroupReader = memo(function Reader({
 export function MobileBotGroupTurn({
   turn,
   session,
+  fontScale,
   onStop,
   onReply,
   client,
@@ -147,6 +152,7 @@ export function MobileBotGroupTurn({
   client: RpcClient
   folderId?: string
   session?: MobileBotGroupSession
+  fontScale: number
   onStop: () => void
   onReply: () => void
 }) {
@@ -264,6 +270,7 @@ export function MobileBotGroupTurn({
                 workedSeconds={clock && working ? null : (clock?.durationMs ?? 0) / 1000}
                 verdict={clock?.outcome}
                 expanded={expanded}
+                fontScale={fontScale}
                 onToggleExpanded={
                   fold.foldableTurnKeys.has(turn.operationId)
                     ? () => setExpanded(!expanded)
@@ -292,7 +299,13 @@ export function MobileBotGroupTurn({
                 }
               />
               {turn.error ? (
-                <Text style={[styles.notice, styles.turnNotice]}>
+                <Text
+                  style={[
+                    styles.notice,
+                    styles.turnNotice,
+                    scaledType(typography.metaSize, fontScale, 4)
+                  ]}
+                >
                   {botCodedText(turn.error, turn.failure, t)}
                 </Text>
               ) : null}
@@ -300,6 +313,7 @@ export function MobileBotGroupTurn({
                 <MobileNativeChatMessage
                   key={message.id}
                   message={message}
+                  fontScale={fontScale}
                   activeTurnIsWorking={working}
                   mayStillGrow={working}
                   withoutMeta
@@ -318,7 +332,7 @@ export function MobileBotGroupTurn({
                       messages.findLast((message) => message.timestamp)?.timestamp ??
                       (clock?.state === 'completed' ? clock.completedAt : null)
                     }
-                    fontScale={1}
+                    fontScale={fontScale}
                   />
                   <Pressable
                     accessibilityRole="button"

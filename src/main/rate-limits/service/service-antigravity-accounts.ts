@@ -24,6 +24,9 @@ type AntigravityAccountRead = {
 }
 
 export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceAntigravityQuotaEvidence {
+  private switchEvidenceVersion = 0
+
+  antigravitySwitchEvidenceVersion = () => this.switchEvidenceVersion
   protected abstract fetchAntigravityOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
@@ -79,6 +82,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       }
       if (!sameAntigravityAccountList(this.antigravityAccounts, snapshot.accounts)) {
         this.antigravityAccounts = snapshot.accounts
+        if (target.runtime === 'host') {
+          this.switchEvidenceVersion += 1
+          this.notifySwitchUsage('antigravity')
+        }
         this.pushToRenderer()
       }
     } catch {

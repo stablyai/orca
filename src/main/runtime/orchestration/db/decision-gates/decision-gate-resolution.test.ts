@@ -34,4 +34,17 @@ describe('decision gate resolution', () => {
     expect(db.resolveGate(gate.id, 'yes')).toMatchObject({ status: 'resolved', resolution: 'yes' })
     expect(db.getTask(task.id)?.status).toBe('failed')
   })
+
+  it('keeps a task with an unfinished dependency pending until the dependency completes', () => {
+    db = new OrchestrationDb(':memory:')
+    const dependency = db.createTask({ runId, spec: 'first' })
+    const task = db.createTask({ runId, spec: 'second', deps: [dependency.id] })
+    const gate = db.createGate({ taskId: task.id, question: 'Proceed?' })
+
+    db.resolveGate(gate.id, 'yes')
+    expect(db.getTask(task.id)?.status).toBe('pending')
+
+    db.updateTaskStatus(dependency.id, 'completed')
+    expect(db.getTask(task.id)?.status).toBe('ready')
+  })
 })

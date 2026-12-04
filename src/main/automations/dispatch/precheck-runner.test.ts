@@ -1,8 +1,11 @@
-import { spawn, type SpawnOptions } from 'node:child_process'
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import type * as ChildProcessModule from 'node:child_process'
 import { once } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import {
+  childProcessHasExited,
+  processGroupExists
+} from '@orca/process-host/process-tree-termination'
 import { runAutomationPrecheck } from './precheck-runner'
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -31,15 +34,26 @@ afterEach(() => {
 // Like `start /b`: the shell exits at once while a background child that ignores SIGTERM keeps its output pipes.
 const ORPHAN =
   'process.on("SIGTERM", () => {}); console.log(process.pid); setInterval(() => {}, 1000)'
-const ROOT = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(ORPHAN)}], { stdio: "inherit" }).unref()`
+const spawnOrphan = (options: SpawnOptions): string =>
+  `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(ORPHAN)}], ${JSON.stringify(options)})`
+const ROOTS = {
+  'holds-pipes': `${spawnOrphan({ stdio: 'inherit' })}.unref()`,
+  'own-session': `${spawnOrphan({ stdio: 'inherit', detached: true })}.unref()`,
+  // The root holds the pipes until SIGTERM ends it; the orphan stays in its group.
+  'released-pipes': `${spawnOrphan({ stdio: ['ignore', 'pipe', 'ignore'] })}.stdout.pipe(process.stdout); setInterval(() => {}, 1000)`
+}
 
-async function startPrecheckWithOrphan(): Promise<{
+async function startPrecheckWithOrphan(orphan: keyof typeof ROOTS = 'holds-pipes'): Promise<{
   result: ReturnType<typeof runAutomationPrecheck>
+  root: ChildProcess
 }> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub only serves runLocalPrecheck's (command, options) overload.
   vi.mocked(spawn).mockImplementationOnce(((_command: string, options: SpawnOptions) =>
-    realSpawn(process.execPath, ['-e', ROOT], { ...options, shell: false })) as typeof spawn)
+    realSpawn(process.execPath, ['-e', ROOTS[orphan]], {
+      ...options,
+      shell: false
+    })) as typeof spawn)
   const result = runAutomationPrecheck({
     precheck: { command: 'start /b npm run dev', timeoutSeconds: 5 },
     target: { type: 'local', cwd: process.cwd() }
@@ -50,10 +64,22 @@ async function startPrecheckWithOrphan(): Promise<{
   }
   const [pidChunk] = await once(root.stdout, 'data')
   orphanPid = Number(String(pidChunk).trim())
-  if (!childProcessHasExited(root)) {
+  if (orphan !== 'released-pipes' && !childProcessHasExited(root)) {
     await once(root, 'exit')
   }
-  return { result }
+  return { result, root }
+}
+
+async function flushTurns(): Promise<void> {
+  for (let turn = 0; turn < 10; turn++) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+// The SIGKILL grace runs on the fake clock; the group-quiescence probes after it run on real time.
+function passKillGrace(): void {
+  vi.advanceTimersByTime(2000)
+  vi.useRealTimers()
 }
 
 it('times out a Windows precheck whose shell exited while an orphan holds its output pipes', async () => {
@@ -79,12 +105,45 @@ it.skipIf(process.platform === 'win32')(
     })
 
     vi.advanceTimersByTime(5000)
-    for (let turn = 0; turn < 10; turn++) {
-      await new Promise((resolve) => setImmediate(resolve))
-    }
+    await flushTurns()
     expect(settled).toBe(false)
 
-    vi.advanceTimersByTime(2000)
+    passKillGrace()
     await expect(result).resolves.toMatchObject({ timedOut: true })
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'SIGKILLs a group member that ignored SIGTERM after the root released the pipes',
+  async () => {
+    const { result, root } = await startPrecheckWithOrphan('released-pipes')
+    let settled = false
+    void result.then(() => {
+      settled = true
+    })
+
+    vi.advanceTimersByTime(5000)
+    await once(root, 'close')
+    await flushTurns()
+    expect(settled).toBe(false)
+
+    passKillGrace()
+    await expect(result).resolves.toMatchObject({ timedOut: true })
+    await vi.waitFor(() => expect(processGroupExists(Number(root.pid))).toBe(false))
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'settles a timed-out POSIX precheck while a descendant in its own session holds the pipes',
+  async () => {
+    const { result } = await startPrecheckWithOrphan('own-session')
+
+    vi.advanceTimersByTime(5000)
+
+    await expect(result).resolves.toMatchObject({
+      exitCode: null,
+      timedOut: true,
+      error: 'Precheck timed out after 5s.'
+    })
   }
 )

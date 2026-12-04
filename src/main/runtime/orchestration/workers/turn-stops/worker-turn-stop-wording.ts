@@ -234,7 +234,7 @@ function describeNextStep(
   }
   if (stop.restartsOnMail) {
     return [
-      `The Dispatch is still open and its chat keeps its history. A message restarts it: your Orca CLI's \`orchestration send --to dispatch:${dispatchId} --subject "<topic>" --body "<guidance>"\`. Or stop the worker, then retry it or tell the user.`
+      `The Dispatch is still open and its chat keeps its history. A message restarts it: your Orca CLI's \`orchestration send --to dispatch:${dispatchId} --subject '<topic>' --body '<guidance>'\`. Or stop the worker, then retry it or tell the user.`
     ]
   }
   if (stop.reason === 'start-blocked') {
@@ -290,7 +290,7 @@ function describeNextStep(
               : `No one has been shown this prompt in Orca. Tell the user that worker ${stop.from} is waiting for permission in its terminal.`
       } Don't block on it: carry on with other work. You'll get a message when it's answered. Don't message this worker until then.`,
       allowedActions.includes('deny')
-        ? `If this is holding up the task, deny it with a reason so the worker continues another way: \`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason "<what to do instead>"\`.`
+        ? `If this is holding up the task, deny it with a reason so the worker continues another way: \`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\`.`
         : 'If this is holding up the task, stop the worker or tell the user.'
     ]
   }
@@ -300,6 +300,6 @@ function describeNextStep(
     ]
   }
   return [
-    `The Dispatch is still open. Answer it with your Orca CLI's \`orchestration send --to dispatch:${dispatchId} --subject "<topic>" --body "<guidance>"\`, retry it, or stop the worker.`
+    `The Dispatch is still open. Answer it with your Orca CLI's \`orchestration send --to dispatch:${dispatchId} --subject '<topic>' --body '<guidance>'\`, retry it, or stop the worker.`
   ]
 }

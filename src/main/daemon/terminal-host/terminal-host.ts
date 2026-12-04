@@ -312,8 +312,8 @@ export class TerminalHost {
   }
 
   isKilled = (sessionId: string): boolean => this.killedTombstones.has(sessionId)
-  listSessions = (): SessionInfo[] =>
-    listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners)
+  listSessions = (sessionIds?: readonly string[]): SessionInfo[] =>
+    listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners, sessionIds)
   hasLiveSessions = (): boolean => hasLiveTerminalHostSessions(this.sessions)
 
   /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */

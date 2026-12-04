@@ -182,6 +182,8 @@ export type ClaudeSession = {
   optionMutationSequence: number
   /** Latest resume point written at a turn end; close and exit persist after it settles. */
   resumePointWrite?: { leafUuid: string; settled: Promise<void> }
+  /** Last `{ providerSessionId, leafUuid }` durably saved for this session. */
+  persistedHandle?: { providerSessionId: string; leafUuid: string | null }
   /** Shared durable-close write; a failed write clears this for a retry. */
   closePersistence?: Promise<void>
   /** Shared full close/finalization operation; a failed operation clears this for a retry. */
@@ -354,5 +356,6 @@ export type ClaudeAcquireCallbacks = {
   handleExit: (sessionId: string, attempt: ClaudeAcquisitionAttempt, error: Error) => void
   /** The root exited during a close Orca began: finishes that close for this exact child. */
   finishClose: (sessionId: string, attempt: ClaudeAcquisitionAttempt) => void
+  trackBackgroundWrite?: (write: Promise<void>) => void
   settleExit: (sessionId: string, exit: ClaudeSessionExit) => Promise<void>
 }

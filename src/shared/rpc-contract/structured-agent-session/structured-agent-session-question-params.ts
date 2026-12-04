@@ -1,6 +1,8 @@
 import { MAX_PROMPT_BYTES } from './structured-agent-session-message-params'
 import { Identifier } from './structured-agent-session-identifiers'
 import * as z from 'zod'
+// Buffer-free: phones parse these too.
+import { measureUtf8ByteLength } from '../../text/utf8-byte-limits'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
@@ -28,7 +30,10 @@ const QuestionAnswer = lazyZodSchema(() =>
         .string()
         .max(AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES)
         .refine(
-          (value) => Buffer.byteLength(value, 'utf8') <= AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
+          (value) =>
+            !measureUtf8ByteLength(value, {
+              stopAfterBytes: AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES
+            }).exceededLimit,
           'Answer is too large'
         )
         .optional()
@@ -53,7 +58,8 @@ export const RespondToQuestionParams = lazyZodSchema(() =>
       }
       if (
         value.answers !== undefined &&
-        Buffer.byteLength(JSON.stringify(value.answers), 'utf8') > MAX_PROMPT_BYTES
+        measureUtf8ByteLength(JSON.stringify(value.answers), { stopAfterBytes: MAX_PROMPT_BYTES })
+          .exceededLimit
       ) {
         ctx.addIssue({ code: 'custom', message: 'Answer is too large' })
       }

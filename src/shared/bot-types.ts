@@ -41,31 +41,6 @@ export {
   type BotLinearLink
 } from './bots/bot-record-schemas'
 
-/** Agents the previous release's bot schema reads; it drops bots on any other agent when it loads. */
-const BOT_AGENTS_OLDER_BUILDS_READ: ReadonlySet<string> = new Set([
-  'claude',
-  'codex',
-  'grok',
-  'opencode',
-  'omp',
-  'pi',
-  'antigravity'
-])
-
-/** Bots saved where an older build, after a rollback, cannot drop them: it ignores keys it does not know. */
-export function splitBotsByOlderBuildSupport(bots: readonly Bot[]): {
-  readable: Bot[]
-  newer: Bot[]
-} {
-  const readable: Bot[] = []
-  const newer: Bot[] = []
-  for (const bot of bots) {
-    const side = BOT_AGENTS_OLDER_BUILDS_READ.has(bot.agent) ? readable : newer
-    side.push(bot)
-  }
-  return { readable, newer }
-}
-
 export function isBotAgent(agent: string): agent is BotAgent {
   return BOT_AGENTS.some((entry) => entry === agent)
 }
@@ -133,8 +108,12 @@ export function withSlackMembersTagged<T extends Pick<Bot, 'members' | 'slack' |
 /** The Slack people allowed to ask the bot in one of its Slack workspaces. */
 export function slackMembersOf(
   bot: Pick<Bot, 'slack' | 'slackApps'> & { members: readonly BotMember[] },
-  teamId: string
+  /** None: every Slack member, as when its app was removed. */
+  teamId?: string
 ): BotMember[] {
+  if (teamId === undefined) {
+    return botMembersFrom(bot.members, 'slack')
+  }
   const first = botSlackApps(bot)[0]?.teamId
   return botMembersFrom(bot.members, 'slack').filter((member) =>
     member.workspaceId === undefined ? teamId === first : member.workspaceId === teamId
@@ -194,8 +173,12 @@ export function withGitHubMembersTagged<T extends Pick<Bot, 'members' | 'github'
 /** The GitHub people allowed to ask the bot in one installation; one saved with none (not yet tagged), in every one. */
 export function gitHubMembersOf(
   members: readonly BotMember[],
-  installationId: string
+  /** None: every GitHub member, GitHub as a whole. */
+  installationId?: string
 ): BotMember[] {
+  if (installationId === undefined) {
+    return botMembersFrom(members, 'github')
+  }
   return botMembersFrom(members, 'github').filter(
     (member) => member.workspaceId === undefined || member.workspaceId === installationId
   )

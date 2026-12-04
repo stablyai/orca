@@ -12,6 +12,7 @@ import {
   createAntigravityFileCredentialBackend,
   forcesAntigravityFileStore
 } from './native-file-credentials'
+import { ANTIGRAVITY_CREDENTIAL_CONFLICT, markPublishedError } from './native-file-credential-stage'
 import type { AntigravityCredentialBackend } from './native-account-service'
 
 const nativeTarget = 'gemini:antigravity'
@@ -120,6 +121,39 @@ export function isAntigravityWindowsFileHost(env: NodeJS.ProcessEnv): boolean {
   return forcesAntigravityFileStore(env, 'win32')
 }
 
+function compareAndWriteNativeWith(
+  addon: Pick<WindowsSecurityAddon, 'compareAndWriteGenericCredential' | 'hasNativeExport'>,
+  contents: string,
+  expected: string | null,
+  target: string
+): void {
+  const bytes = Buffer.from(contents, 'utf8')
+  if (bytes.length > 2560) {
+    throw new Error('Antigravity credentials exceed the Windows credential size limit.')
+  }
+  const expectedBytes = expected === null ? null : Buffer.from(expected, 'utf8')
+  if (expectedBytes !== null && expectedBytes.length > 2560) {
+    throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+  }
+  // Never fall back to blind writeGenericCredential if a stale addon lacks the CAS export.
+  if (!addon.hasNativeExport('compareAndWriteGenericCredential')) {
+    throw new Error('The Antigravity Windows credential store could not be updated safely.', {
+      cause: new Error('windows-security addon is missing compareAndWriteGenericCredential')
+    })
+  }
+  let wrote: boolean
+  try {
+    wrote = addon.compareAndWriteGenericCredential(target, 'antigravity', bytes, expectedBytes)
+  } catch (error) {
+    throw new Error('The Antigravity Windows credential store could not be updated.', {
+      cause: error
+    })
+  }
+  if (!wrote) {
+    throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+  }
+}
+
 export function createAntigravityWindowsCredentialBackend(
   home: string,
   isFileHost = isAntigravityWindowsFileHost
@@ -128,17 +162,18 @@ export function createAntigravityWindowsCredentialBackend(
     join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
     parseAntigravityWindowsSnapshot
   )
-  async function effective() {
-    if (isFileHost(process.env)) {
-      return { current: await file.read(), file: true }
-    }
+  function readNativeEffective(addon: Pick<WindowsSecurityAddon, 'readGenericCredential'>) {
     let nativeError: unknown
     try {
-      const bytes = await readNativeBytes(nativeTarget)
+      const bytes = readNativeBytesWith(addon, nativeTarget)
       if (bytes !== null) {
         const decoded = decodeAntigravityWindowsToken(bytes)
         if (decoded) {
-          return { current: projectAntigravityWindowsToken(bytes, decoded), file: false }
+          return {
+            ok: true as const,
+            current: projectAntigravityWindowsToken(bytes, decoded),
+            file: false as const
+          }
         }
         nativeError = new Error('The Antigravity Windows credential store could not be decoded.')
       }
@@ -148,28 +183,63 @@ export function createAntigravityWindowsCredentialBackend(
       }
       nativeError = error
     }
+    return { ok: false as const, nativeError }
+  }
+  async function effectiveFileFallback(nativeError: unknown) {
     const current = await file.read()
     if (!current && nativeError) {
       throw nativeError
     }
     return { current, file: current !== null }
   }
+  async function effectiveWith(
+    addon?: Pick<WindowsSecurityAddon, 'readGenericCredential'>,
+    fileHost = isFileHost(process.env)
+  ) {
+    if (fileHost) {
+      return { current: await file.read(), file: true }
+    }
+    const native = readNativeEffective(addon ?? (await security()))
+    return native.ok
+      ? { current: native.current, file: false }
+      : effectiveFileFallback(native.nativeError)
+  }
   return {
     parse: parseAntigravityWindowsSnapshot,
     async read() {
-      return (await effective()).current
+      return (await effectiveWith()).current
     },
     async write(contents, expected) {
       parseAntigravityWindowsSnapshot(contents)
-      const route = await effective()
-      if ((route.current?.contents ?? null) !== expected) {
-        throw new Error(
-          'The native Antigravity credential changed during selection; refresh before retrying.'
-        )
+      const fileHost = isFileHost(process.env)
+      let addon: Awaited<ReturnType<typeof security>> | undefined
+      if (fileHost) {
+        const current = await file.read()
+        if ((current?.contents ?? null) !== expected) {
+          throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+        }
+        await file.write(contents, expected)
+      } else {
+        addon = await security()
+        const native = readNativeEffective(addon)
+        const route = native.ok
+          ? { current: native.current, file: false }
+          : await effectiveFileFallback(native.nativeError)
+        if ((route.current?.contents ?? null) !== expected) {
+          throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+        }
+        if (route.file) {
+          await file.write(contents, expected)
+        } else {
+          compareAndWriteNativeWith(addon, contents, expected, nativeTarget)
+        }
       }
-      await (route.file ? file.write(contents, expected) : writeNative(contents, nativeTarget))
-      if ((await effective()).current?.contents !== contents) {
-        throw new Error('The Antigravity Windows credential update could not be verified.')
+      try {
+        if ((await effectiveWith(addon, fileHost)).current?.contents !== contents) {
+          throw new Error('The Antigravity Windows credential update could not be verified.')
+        }
+      } catch (error) {
+        throw markPublishedError(error)
       }
     }
   }

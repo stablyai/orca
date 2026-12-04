@@ -96,7 +96,10 @@ export async function respondAfterAgentToolPluginHooks(
   owner: AgentToolCallOwner | null
 ): Promise<void> {
   // The usual case: no plugin listens, so answer at once without reading the call.
-  if (!owner || (!pluginHookWanted('agent.tool.before') && !pluginHookWanted('agent.tool.after'))) {
+  const wantsToolHooks =
+    pluginHookWanted('agent.tool.before') || pluginHookWanted('agent.tool.after')
+  res.setHeader('x-orca-tool-hooks', wantsToolHooks ? '1' : '0')
+  if (!owner || !wantsToolHooks) {
     res.writeHead(204)
     res.end()
     return

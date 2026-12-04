@@ -71,6 +71,8 @@ export async function dispatchTaskToWorker(params: {
   // Return circuit breaks to the coordinator that owns the failed-task list.
   onCircuitBroken: (taskId: string) => void
   nestedWorkerMaxDepth: number
+  /** Whose the coordinator Run is, as stamped when it started; its Dispatches carry it. */
+  starter: string | null
 }): Promise<TaskDispatchResult> {
   const { db, runtime, task, targetHandle, baseDrift, onLog } = params
   // Refuse stale bases before creating dispatch context so recoverable drift cannot consume circuit-breaker budget.
@@ -95,7 +97,7 @@ export async function dispatchTaskToWorker(params: {
     assigneeHandle: targetHandle,
     ...assigneeAuthority(runtime, targetHandle),
     // This authenticated host-local loop is a system root, independent of CLI callers.
-    creator: { kind: 'system' },
+    creator: { kind: 'system', ...(params.starter ? { starter: params.starter } : {}) },
     maxDepth: params.nestedWorkerMaxDepth
   })
 

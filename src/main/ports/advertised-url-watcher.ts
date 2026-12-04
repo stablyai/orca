@@ -18,6 +18,7 @@ import {
   shouldEvictAdvertisedUrlAfterScan
 } from './advertised-url-reconciliation'
 import { ownRetainedString } from '../../shared/text/own-retained-string'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 
 export const MAX_ADVERTISED_URL_SCAN_SNAPSHOTS = 512
 export type HostKind = 'custom' | 'loopback' | 'private-ip' | 'public-ip'
@@ -106,9 +107,10 @@ export class AdvertisedUrlWatcher {
   }
 
   forgetWorktree(worktreeId: string): void {
-    // Reused worktree IDs must not inherit removed-worktree scan baselines.
+    // Reused worktree IDs must not inherit removed-worktree scan baselines. A teammate's own
+    // terminals (bound under their key) go with the Home they run in.
     for (const [ptyId, boundWorktreeId] of this.ptyToWorktree) {
-      if (boundWorktreeId !== worktreeId) {
+      if (physicalWorkspaceOf(boundWorktreeId) !== worktreeId) {
         continue
       }
       this.ptyToWorktree.delete(ptyId)
@@ -119,13 +121,13 @@ export class AdvertisedUrlWatcher {
     const removedEvents: AdvertisedUrlChangeEvent[] = []
     for (const [key, entry] of this.cache) {
       const entryWorktreeId = worktreeIdFromCacheKey(key, entry.port)
-      if (entryWorktreeId !== worktreeId) {
+      if (physicalWorkspaceOf(entryWorktreeId) !== worktreeId) {
         continue
       }
       this.cache.delete(key)
       this.validationBaselines.delete(key)
       this.startupAbsentAllowances.delete(key)
-      removedEvents.push({ worktreeId, port: entry.port })
+      removedEvents.push({ worktreeId: entryWorktreeId, port: entry.port })
     }
     for (const event of dedupeChangeEvents(removedEvents)) {
       this.emitChange(event)

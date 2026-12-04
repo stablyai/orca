@@ -50,8 +50,6 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '--no-config',
     '--json',
     '--hidden',
-    '--glob',
-    '!.git',
     '--max-filesize',
     `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`
   ]
@@ -72,6 +70,8 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
       args.push('--glob', `!${pat}`)
     }
   }
+  // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
+  args.push('--glob', '!{.git,.jj}')
   args.push('--', query, target)
   return args
 }

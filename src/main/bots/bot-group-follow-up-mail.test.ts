@@ -317,4 +317,55 @@ describe("a room worker's follow-up reports", () => {
     const mail = report(start())
     expect(narrowGroupMailBatch(groups, 'bot-chat-scout', [mail]).messages).toEqual([mail])
   })
+
+  it('delivers a cross-machine peer reply bound to the originating room turn and survives Stop', () => {
+    const { groups } = room()
+    const group = groups.store.get('room-1')
+    groups.store.put({
+      ...group,
+      members: [...group.members, { botId: 'bot-1', sessionId: 'bot-group-member-writer' }]
+    })
+    const conversation = db.openHomePeerMailConversation({
+      environmentId: 'env_remote',
+      peerFingerprint: 'fp-remote',
+      localParty: `orca_session_id:${SESSION}`,
+      localPaneKey: null
+    })
+    groups.store.bindPeerMail('msg_ask_1', 'op-1')
+    const { message: reply } = db.insertPeerMailMessage({
+      conversationId: conversation.conversation_id,
+      remoteParty: 'orca_session_id:remote-bot',
+      message: {
+        id: 'msg_reply_1',
+        from: 'RemoteBot on Mac mini',
+        to: `orca_session_id:${SESSION}`,
+        subject: 'Re: Spec',
+        body: 'Here is the spec.',
+        threadId: 'thread-spec',
+        replyTo: 'msg_ask_1'
+      }
+    })
+    expect(reply).toBeDefined()
+    expect(narrowGroupMailBatch(groups, SESSION, [reply!]).messages).toEqual([reply])
+    const member = groups.store.memberOf(SESSION)!.member
+    expect(mailRoot(groups, 'room-1', member, reply!)?.rootRequestId).toBe('post-1')
+    // Another member in the same group never receives Scout's cross-machine reply.
+    expect(narrowGroupMailBatch(groups, 'bot-group-member-writer', [reply!]).messages).toEqual([])
+
+    // Stopping the room ends the local turn, not the remote bot: its late reply still wakes Scout.
+    const through = groups.store.message('post-1')!.sequence
+    groups.store.put({
+      ...groups.store.get('room-1'),
+      members: groups.store
+        .get('room-1')
+        .members.map((entry) =>
+          entry.sessionId === SESSION ? { ...entry, stoppedThroughSequence: through } : entry
+        )
+    })
+    const stoppedMember = groups.store.memberOf(SESSION)!.member
+    expect(narrowGroupMailBatch(groups, SESSION, [reply!]).messages).toEqual([reply])
+    expect(mailRoot(groups, 'room-1', stoppedMember, reply!)?.rootRequestId).toBe(
+      `reports:${SESSION}`
+    )
+  })
 })

@@ -44,6 +44,15 @@ describe('Google read output', () => {
     )
   })
 
+  it('does not split an emoji at the 1,000-code-unit subject cut', () => {
+    const a999 = 'a'.repeat(999)
+    const text = formatGmailRead(
+      { account: 'ada@acme.dev', ref: 'gmail:thread:t1', subject: `${a999}😀tail`, messages: [] },
+      'gmail:thread:t1'
+    )
+    expect(text).toContain(`<<<\n${a999}\n>>>`)
+  })
+
   it('shows an attachment of a megabyte or more in MB, as drive list does', () => {
     const attachmentLine = (size: number) =>
       formatGmailRead(

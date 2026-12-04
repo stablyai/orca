@@ -79,6 +79,10 @@ export function normalizeKimiEvent(
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     // Why: Kimi ends a cancelled turn with Interrupt and never sends Stop for it.
-    interrupted: eventName === 'Interrupt' ? true : undefined
+    interrupted: eventName === 'Interrupt' ? true : undefined,
+    mainAgent:
+      eventName === 'StopFailure'
+        ? { state: 'done', outcome: 'failure', stateStartedAt: Date.now() }
+        : undefined
   })
 }

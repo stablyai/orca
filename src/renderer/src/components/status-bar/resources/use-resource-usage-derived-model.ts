@@ -7,6 +7,7 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { mergeSnapshotAndSessions } from './workspace-attribution/merge-snapshot-and-sessions'
+import { teammateResourceRows } from './workspace-attribution/resource-teammate-rows'
 import { createResourceMergeCache } from './workspace-attribution/resource-chat-row-groups'
 import {
   resolveResourceFolderWorkspace,
@@ -162,6 +163,12 @@ export function useResourceUsageDerivedModel({
     ]
   )
 
+  const teammates = resourceSnapshot?.teammates
+  const teammateRows = useMemo(
+    () => (open && teammates ? teammateResourceRows(teammates, t) : null),
+    [open, teammates, t]
+  )
+
   // Why: open-only and keyed to the 2 s snapshot and daemon inventory; agent status is read here
   // rather than subscribed because it churns many times a second.
   const ownerSplit = useMemo(
@@ -250,6 +257,7 @@ export function useResourceUsageDerivedModel({
 
   return {
     unifiedRepos,
+    teammateRows,
     ownerSplit,
     sharedAgentUsage,
     orphanCount,

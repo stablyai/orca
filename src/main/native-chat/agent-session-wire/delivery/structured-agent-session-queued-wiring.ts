@@ -7,7 +7,10 @@ import { structuredAgentSessionConversationFence } from '../host/structured-agen
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
 import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
-import { stageQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
+import {
+  resolveQueuedStructuredAgentSessionTarget,
+  stageResolvedStructuredAgentSessionTarget
+} from '../operations/structured-agent-session-queued-target-commit'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
@@ -91,6 +94,9 @@ export function wireStructuredAgentSessionQueuedMessages(
             ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
         ...(record?.providerSwitchedAt
           ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
+          : {}),
+        ...((ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+          ? { cardPicksApply: true as const }
           : {})
       }
     },
@@ -100,13 +106,15 @@ export function wireStructuredAgentSessionQueuedMessages(
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
     commitPendingProviderSwitch: (sessionId) =>
       commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
-    stageTargetSelection: (sessionId, target, clientMessageId, closed) =>
-      stageQueuedStructuredAgentSessionTarget(
+    resolveTargetSelection: (sessionId, target) =>
+      resolveQueuedStructuredAgentSessionTarget(context(), sessionId, target),
+    stageTargetSelection: (sessionId, target, clientMessageId, accountHome) =>
+      stageResolvedStructuredAgentSessionTarget(
         context(),
         sessionId,
         target,
         clientMessageId,
-        closed
+        accountHome
       ),
     isProviderSwitchReleased: () =>
       context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
