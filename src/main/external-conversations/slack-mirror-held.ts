@@ -32,7 +32,8 @@ const HeldTurnEnd = lazyZodSchema(() =>
     links: z.array(ConnectorWorkLink).optional(),
     mirror: z.literal(true).optional(),
     // Whom the turn acts for, decided when it ended: kept across the hold, never decided again.
-    turnFor: z.enum(['owner', 'someone_else', 'none']).optional()
+    turnFor: z.enum(['owner', 'someone_else', 'none']).optional(),
+    ownerDm: z.literal(true).optional()
   })
 )
 

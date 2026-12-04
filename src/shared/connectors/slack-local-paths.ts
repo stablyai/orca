@@ -8,6 +8,7 @@ import {
   type MarkdownValidation
 } from './markdown-reference-bounds'
 import {
+  decodedPathOf,
   displayPathOf,
   FILE_URL_PREFIX,
   formatLocalReference,
@@ -19,7 +20,7 @@ const SEGMENT = String.raw`[^\s\\/()<>\[\]{}\x60"'|*]+`
 const END = String.raw`(?=[\\/]|$|[^\p{L}\p{N}_.-]|\.(?![\p{L}\p{N}_-]))`
 const HOME = String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${SEGMENT}|[A-Za-z]:[\\/]Users[\\/]${SEGMENT})`
 const FILE_SCHEME = String.raw`[fF][iI][lL][eE]:`
-const FILE_AUTHORITY = String.raw`(?:[lL][oO][cC][aA][lL][hH][oO][sS][tT])?`
+const FILE_AUTHORITY = String.raw`(?:[lL][oO][cC][aA][lL][hH][oO][sS][tT](?=\/))?`
 const ROOT = String.raw`(?:${FILE_SCHEME}\/\/${FILE_AUTHORITY}(?:\/(?=[A-Za-z]:))?)?(?:${HOME}|\/(?:Users|home|tmp|private|var\/folders|var\/tmp)|\/mnt\/[A-Za-z]\/Users|[A-Za-z]:[\\/]Users)${END}`
 const PATH_CHARS = String.raw`[^\s()<>\[\]{}\x60"'|*]{0,4096}`
 // CommonMark-style: one level of balanced brackets in a label, parentheses in a destination.
@@ -33,6 +34,7 @@ const REFERENCE = new RegExp(
     String.raw`\[(?<label>${LABEL})\]\((?<link>${DESTINATION})(?<!\\)\)`,
     String.raw`<(?<slack>[^<>|\n]{1,4096})(?:\|(?<slackLabel>[^<>\n]{0,1000}))?>`,
     String.raw`(?<remote>(?<![\w.+-])(?!${FILE_SCHEME})[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)`,
+    String.raw`(?<bareFile>(?<![\w.+-])${FILE_SCHEME}\/\/${PATH_CHARS})`,
     String.raw`(?<bare>(?<![\w./:~$%-])${ROOT}${PATH_CHARS})`
   ].join('|'),
   'gu'
@@ -49,8 +51,9 @@ function targetOf(raw: string): string {
 /** A local path's file name; the home folder itself is `~`. Never empty. */
 function nameOf(path: string): string {
   const local = FILE_URL_PREFIX.test(path) ? displayPathOf(path) : path
-  const home = HOME_PREFIX.exec(local)?.[0]
-  if (home !== undefined && /^[\\/]*$/.test(local.slice(home.length))) {
+  const decoded = FILE_URL_PREFIX.test(path) ? decodedPathOf(path) : path
+  const home = HOME_PREFIX.exec(decoded)?.[0]
+  if (home !== undefined && /^[\\/]*$/.test(decoded.slice(home.length))) {
     return '~'
   }
   return local.split(/[\\/]+/).findLast(Boolean) ?? '~'
@@ -59,7 +62,7 @@ function nameOf(path: string): string {
 const isLocal = (target: string): boolean =>
   STARTS_LOCAL.test(target) ||
   WSL_FILE_URL.test(target) ||
-  (FILE_URL_PREFIX.test(target) && STARTS_LOCAL.test(displayPathOf(target)))
+  (FILE_URL_PREFIX.test(target) && STARTS_LOCAL.test(decodedPathOf(target)))
 
 // Read a label as it sits before its `]`, so a trailing escape of that bracket survives.
 const redactLabel = (label: string): string => redactLocalPaths(`${label}]`).slice(0, -1)
@@ -104,13 +107,17 @@ function localReferenceText(
     }
     return label === undefined ? whole : `<${groups.slack}|${label}>`
   }
+  if (groups.bareFile !== undefined) {
+    const trailing = TRAILING_PUNCTUATION.exec(whole)?.[0] ?? ''
+    const url = whole.slice(0, whole.length - trailing.length)
+    if (preserveLocalPaths) {
+      return inCode ? whole : displayPathOf(url) + trailing
+    }
+    return isLocal(url) ? nameOf(url) + trailing : whole
+  }
   if (groups.bare !== undefined) {
     if (preserveLocalPaths) {
-      if (!FILE_URL_PREFIX.test(whole) || inCode) {
-        return whole
-      }
-      const trailing = TRAILING_PUNCTUATION.exec(whole)?.[0] ?? ''
-      return displayPathOf(whole.slice(0, whole.length - trailing.length)) + trailing
+      return whole
     }
     const trailing = TRAILING_PUNCTUATION.exec(whole)?.[0] ?? ''
     return nameOf(whole.slice(0, whole.length - trailing.length)) + trailing
@@ -187,7 +194,8 @@ function transformSlackLocalPaths(text: string, preserveLocalPaths: boolean): st
       preserveLocalPaths ||
       groups.image !== undefined ||
       groups.link !== undefined ||
-      groups.slack !== undefined
+      groups.slack !== undefined ||
+      groups.bareFile !== undefined
     const replacement = localReferenceText(whole, groups, {
       preserveLocalPaths,
       inCode: needsCodeCheck ? isInCode(match.index) : false,

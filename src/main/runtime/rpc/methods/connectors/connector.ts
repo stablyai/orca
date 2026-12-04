@@ -103,6 +103,7 @@ export const CONNECTOR_METHODS = [
         turnId: target.turnId,
         text,
         turnFor,
+        ...(target.ownerDm ? { ownerDm: true as const } : {}),
         ...(review ? { review } : {}),
         ...keyed
       })

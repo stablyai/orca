@@ -14,11 +14,7 @@ import {
   REPLY_ONLY_REFUSAL
 } from '../../../bots/bot-look-around-policy'
 import { postConnectorAction } from '../../../connector-cloud/connector-actions'
-import {
-  actionGoesToSlack,
-  isOwnerSlackDirectMessage,
-  slackActionArgs
-} from '../../../connector-cloud/connector-slack-text'
+import { actionGoesToSlack, slackActionArgs } from '../../../connector-cloud/connector-slack-text'
 import { cloudConversation } from '../../../../shared/connectors/connector-cloud-contract'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 import { defineMethod, type RpcContext } from '../core'
@@ -262,8 +258,7 @@ export async function actAsBot(
     )
   }
   const toSlack = actionGoesToSlack({ verb, ref, title: args.title, conversation })
-  const preserveLocalPaths =
-    verb === 'reply' && isOwnerSlackDirectMessage({ conversation, turnFor })
+  const preserveLocalPaths = verb === 'reply' && target?.ownerDm === true
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
   // and a staged file or scheduled post hasn't posted yet.
   const staging = args.upload !== undefined || args.stage === true

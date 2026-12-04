@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { CONNECTOR_REPLIES_OUTBOX_FEATURE } from '../../shared/connectors/connector-cloud-contract'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { isOwnerSlackDmLink } from '../external-conversations/external-conversation-types'
 import type { ConnectorFailure } from './connector-cloud-request'
 import { ConnectorTurnEvents } from './connector-turn-events'
 
@@ -77,7 +78,7 @@ it('holds a reply refused as invalid until the next hello, and keeps sending one
   })
 })
 
-it('preserves full file:// paths on owner DM outbox replies while redacting non-owner DMs and channels', async () => {
+it('preserves full file:// paths on owner DM and DM-thread outbox replies while redacting non-owner DMs and channels', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-reply-owner-dm-'))
   dirs.push(dir)
   const prose = 'Edit [ov.conf](file:///Users/stometa/.openviking/server/ov.conf).'
@@ -88,6 +89,13 @@ it('preserves full file:// paths on owner DM outbox replies while redacting non-
       conversation: { source: 'slack', externalId: 'T0TEAM:D0OWNER:D0OWNER:U0BOT' },
       ownerAsked: true,
       fill: { outcome: 'answered', answerDeliveryId: 'owner-dm', prose, filledAt: 1 }
+    },
+    {
+      ...row,
+      deliveryId: 'owner-dm-thread',
+      conversation: { source: 'slack', externalId: 'T0TEAM:D0OWNER:1712.1:U0BOT' },
+      ownerAsked: true,
+      fill: { outcome: 'answered', answerDeliveryId: 'owner-dm-thread', prose, filledAt: 1 }
     },
     {
       ...row,
@@ -125,7 +133,58 @@ it('preserves full file:// paths on owner DM outbox replies while redacting non-
   events.clear()
   expect(byId).toEqual({
     'owner-dm': 'Edit `/Users/stometa/.openviking/server/ov.conf`.',
+    'owner-dm-thread': 'Edit `/Users/stometa/.openviking/server/ov.conf`.',
     'other-dm': 'Edit ov.conf.',
     'owner-channel': 'Edit ov.conf.'
   })
+})
+
+it('proves owner DM recipient from link/delivery identity and rejects owner-typed turns in another user DM', () => {
+  const dmLink = { source: 'slack' as const, externalId: 'T1:D1:D1:UBOT' }
+  const dmThreadLink = { source: 'slack' as const, externalId: 'T1:D1:1712.1:UBOT' }
+  const localOwnerOpener = {
+    itemId: 'u1',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'hi' }],
+      typedBy: { by: 'host' as const }
+    }
+  }
+  // Member's DM with owner typing locally in Orca must NOT preserve local paths.
+  expect(
+    isOwnerSlackDmLink({ ...dmLink, opener: { role: 'member', dm: true } }, localOwnerOpener)
+  ).toBe(false)
+  // Shared bot-chat DM link with no opener metadata and a local turn must fail closed.
+  expect(isOwnerSlackDmLink(dmLink, localOwnerOpener)).toBe(false)
+  // Verified owner DM (top-level and DM thread) passes.
+  expect(
+    isOwnerSlackDmLink({ ...dmLink, opener: { role: 'owner', dm: true } }, localOwnerOpener)
+  ).toBe(true)
+  expect(
+    isOwnerSlackDmLink({ ...dmThreadLink, opener: { role: 'owner', dm: true } }, localOwnerOpener)
+  ).toBe(true)
+  // Shared bot-chat DM opened by an owner connector delivery for this exact DM passes.
+  expect(
+    isOwnerSlackDmLink(dmLink, {
+      ...localOwnerOpener,
+      body: {
+        kind: 'message',
+        role: 'user',
+        origin: 'connector',
+        blocks: [{ type: 'text', text: 'hi' }],
+        asker: {
+          source: 'slack',
+          userId: 'U_OWNER',
+          name: 'Owner',
+          role: 'owner',
+          place: { kind: 'direct_message', id: 'D1' }
+        },
+        connectorDelivery: { account: 'a', conversation: dmLink, deliveryId: 'd1' }
+      }
+    })
+  ).toBe(true)
 })

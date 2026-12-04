@@ -773,30 +773,52 @@ describe('Slack-bound words from the client', () => {
     client.stop()
   })
 
-  it('preserves full file:// paths only for owner Slack DMs, still redacting channels and non-owner DMs', async () => {
+  it('preserves full file:// paths only for verified owner Slack DMs and DM threads, never from turnFor alone', async () => {
     const { client } = startClient()
     await settle()
     const dm = { source: 'slack', externalId: 'T1:D1:D1:UBOT' } as const
+    const dmThread = { source: 'slack', externalId: 'T1:D1:1712.1:UBOT' } as const
     const text = 'Config: [ov.conf](file:///Users/stometa/.openviking/server/ov.conf)'
-    await client.reply({ replyId: 'owner-dm', conversation: dm, turnId: 7, text, turnFor: 'owner' })
     await client.reply({
-      replyId: 'other-dm',
+      replyId: 'owner-dm',
       conversation: dm,
       turnId: 7,
       text,
-      turnFor: 'someone_else'
+      turnFor: 'owner',
+      ownerDm: true
+    })
+    await client.reply({
+      replyId: 'owner-dm-thread',
+      conversation: dmThread,
+      turnId: 7,
+      text,
+      turnFor: 'owner',
+      ownerDm: true
+    })
+    // Owner-typed reply into another person's DM has turnFor='owner' but ownerDm is absent: must redact.
+    await client.reply({
+      replyId: 'other-dm-owner-typed',
+      conversation: dm,
+      turnId: 7,
+      text,
+      turnFor: 'owner'
     })
     await client.reply({
       replyId: 'owner-channel',
       conversation,
       turnId: 7,
       text,
-      turnFor: 'owner'
+      turnFor: 'owner',
+      ownerDm: true
     })
     expect(h.fake.replies.get('owner-dm')).toMatchObject({
       text: 'Config: `/Users/stometa/.openviking/server/ov.conf`'
     })
-    expect(h.fake.replies.get('other-dm')).toMatchObject({ text: 'Config: ov.conf' })
+    expect(h.fake.replies.get('owner-dm')).not.toHaveProperty('ownerDm')
+    expect(h.fake.replies.get('owner-dm-thread')).toMatchObject({
+      text: 'Config: `/Users/stometa/.openviking/server/ov.conf`'
+    })
+    expect(h.fake.replies.get('other-dm-owner-typed')).toMatchObject({ text: 'Config: ov.conf' })
     expect(h.fake.replies.get('owner-channel')).toMatchObject({ text: 'Config: ov.conf' })
     client.stop()
   })

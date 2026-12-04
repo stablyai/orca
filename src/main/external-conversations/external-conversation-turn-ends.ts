@@ -16,7 +16,11 @@ import type { AgentJournalItemBody } from '../../shared/agent-session/journal/ag
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
+import {
+  isSlackDirectMessage,
+  isSlackDirectMessageConversation
+} from '../../shared/connectors/slack-direct-message'
+import { isOwnerSlackDmLink } from './external-conversation-types'
 import type { TurnLeave } from './external-conversation-thread-leaves'
 export type { SlackMirrorTurn } from './slack-mirror'
 
@@ -85,6 +89,7 @@ export function endMirroredTurn(
     mirrored.release({
       ...end.ended,
       ...end.turnFor(read),
+      ...(isOwnerSlackDmLink(link, read.opener ?? null) ? { ownerDm: true as const } : {}),
       origin: 'local',
       mirror: true,
       ...(message ? { lastAssistantMessage: message } : {}),
@@ -248,6 +253,14 @@ function stampsName(
         stamp.conversation.externalId === link.externalId &&
         (!ownerOnly || stamp.ownerAsked)
     )
+  )
+}
+
+/** Whether the conversation recipient is verified as the bot owner's Slack DM (including DM threads). */
+export function isOwnerSlackDmTurn(link: ExternalConversationLink, turn: EndedChatTurn): boolean {
+  return (
+    isSlackDirectMessageConversation(link) &&
+    (isOwnerSlackDmLink(link, turn.opener ?? null) || stampsName(turn, link, true))
   )
 }
 

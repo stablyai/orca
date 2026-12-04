@@ -8,8 +8,8 @@ import {
   type ConnectorEvent,
   type ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
-import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
-import { markOwnerDmReplyEvent } from './connector-slack-text'
+import { isSlackDirectMessageConversation } from '../../shared/connectors/slack-direct-message'
+import { markOwnerDmEvent } from './connector-slack-text'
 import type {
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
@@ -116,7 +116,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
     const { answerDeliveryId, outcome, prose, failure, links, tookMs, turnStartedAt, toolsRan } =
       first.fill
     const isOwnerDm =
-      isSlackDirectMessage(conversation) && group.every((row) => row.ownerAsked === true)
+      isSlackDirectMessageConversation(conversation) &&
+      group.every((row) => row.ownerAsked === true)
     // Each event names the answer's own delivery among its ids.
     const others = group.map((row) => row.deliveryId).filter((id) => id !== answerDeliveryId)
     const room = CONNECTOR_CLIENT_LIMITS.maxReplyDeliveryIds - 1
@@ -135,7 +136,7 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
         ...(outcome === 'no_answer' && toolsRan ? { toolsRan } : {})
       }
       if (isOwnerDm) {
-        markOwnerDmReplyEvent(event)
+        markOwnerDmEvent(event)
       }
       events.push(event)
     }
@@ -311,7 +312,9 @@ export class ConnectorReplyOutbox {
             outcome === 'answered' && prose
               ? prose
               : outcomeSentence(outcome, client.hostName(), toolsRan),
-          ...(row.ownerAsked ? { turnFor: 'owner' as const } : {}),
+          ...(row.ownerAsked && isSlackDirectMessageConversation(conversation)
+            ? { ownerDm: true as const }
+            : {}),
           answerDeliveryId
         })
         if (this.retired) {

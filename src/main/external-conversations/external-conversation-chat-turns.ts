@@ -16,6 +16,7 @@ import {
   endAdoptedTurn,
   endMirroredTurn,
   endRepliedTurn,
+  isOwnerSlackDmTurn,
   legacyTurnWords,
   readOnce,
   turnFailure,
@@ -323,6 +324,7 @@ export class ChatTurns {
       ;(mirrored ? mirrored.release : this.deps.emit)({
         ...ended,
         ...end.turnFor(turn),
+        ...(isOwnerSlackDmTurn(linked.link, turn) ? { ownerDm: true as const } : {}),
         origin: reported ? 'delivery' : origin,
         ...(words ? { lastAssistantMessage: words } : {}),
         ...turnFailure(end, turn),

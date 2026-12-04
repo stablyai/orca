@@ -7,12 +7,9 @@ import {
   type SlackCardBlock
 } from '../../shared/connector-slack-card'
 import type { ConnectorReview } from '../../shared/connector-review-contract'
-import type {
-  ConnectorEvent,
-  ConnectorTurnFor
-} from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorEvent } from '../../shared/connectors/connector-cloud-contract'
 import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
-import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
+import { isSlackDirectMessageConversation } from '../../shared/connectors/slack-direct-message'
 import {
   formatOwnerSlackLocalPaths,
   redactLocalPaths
@@ -23,23 +20,17 @@ export const isSlackConversation = (conversation: { source: string } | null | un
 
 export const isOwnerSlackDirectMessage = (input: {
   conversation?: { source: string; externalId?: string } | null
-  turnFor?: ConnectorTurnFor
-}): boolean =>
-  input.turnFor === 'owner' &&
-  input.conversation?.externalId !== undefined &&
-  isSlackDirectMessage({
-    source: input.conversation.source,
-    externalId: input.conversation.externalId
-  })
+  ownerDm?: boolean
+}): boolean => input.ownerDm === true && isSlackDirectMessageConversation(input.conversation)
 
-const ownerDmReplyEvents = new WeakSet<ConnectorEvent>()
+const ownerDmEvents = new WeakSet<ConnectorEvent>()
 
-export function markOwnerDmReplyEvent(event: ConnectorEvent): void {
-  ownerDmReplyEvents.add(event)
+export function markOwnerDmEvent(event: ConnectorEvent): void {
+  ownerDmEvents.add(event)
 }
 
-export const isOwnerDmReplyEvent = (event: ConnectorEvent): boolean =>
-  event.kind === 'reply' && ownerDmReplyEvents.has(event)
+export const isOwnerDmEvent = (event: ConnectorEvent): boolean =>
+  (event.kind === 'reply' || event.kind === 'turn-ended') && ownerDmEvents.has(event)
 
 export const slackText = (text: string, preserveLocalPaths = false): string =>
   preserveLocalPaths ? formatOwnerSlackLocalPaths(text) : redactLocalPaths(text)
@@ -213,7 +204,7 @@ export function slackReplyBody<
     conversation: { source: string; externalId?: string }
     text: string
     review?: ConnectorReview
-    turnFor?: ConnectorTurnFor
+    ownerDm?: boolean
   }
 >(body: T): T {
   if (!isSlackConversation(body.conversation)) {
@@ -221,7 +212,7 @@ export function slackReplyBody<
   }
   const preserve = isOwnerSlackDirectMessage({
     conversation: body.conversation,
-    turnFor: body.turnFor
+    ownerDm: body.ownerDm
   })
   return {
     ...body,

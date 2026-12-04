@@ -473,12 +473,20 @@ describe('redactLocalPaths', () => {
       'ov.conf'
     )
     expect(redactLocalPaths('[ov.conf](file:///%55sers/ada/ov.conf)')).toBe('ov.conf')
+    expect(redactLocalPaths('[ov.conf](file:///%55sers/ada/a%0Ab.conf)')).toBe('ov.conf')
+    expect(redactLocalPaths('file://localhost/Users/ada/ov.conf')).toBe('ov.conf')
+    expect(redactLocalPaths('file://wsl.localhost/Ubuntu/home/ada/ov.conf')).toBe('ov.conf')
+    expect(redactLocalPaths('file:///%55sers/ada/a%0Ab.conf')).toBe('a%0Ab.conf')
+    expect(redactLocalPaths('file:///etc/hosts')).toBe('file:///etc/hosts')
   })
 
   it('formats non-private file:// links as readable paths while still scrubbing private labels and titles', () => {
     expect(redactLocalPaths('See [hosts](file:///etc/hosts).')).toBe('See `/etc/hosts`.')
     expect(redactLocalPaths('See [system hosts](file:///etc/hosts).')).toBe(
       'See system hosts (`/etc/hosts`).'
+    )
+    expect(redactLocalPaths('See [report](file://localhost-backup/share/report.pdf).')).toBe(
+      'See report (`//localhost-backup/share/report.pdf`).'
     )
     expect(redactLocalPaths('See <file:///opt/app/ov.conf|ov.conf> and <file:///opt/app/a>.')).toBe(
       'See `/opt/app/ov.conf` and `/opt/app/a`.'
@@ -539,7 +547,7 @@ describe('formatOwnerSlackLocalPaths', () => {
     expect(formatOwnerSlackLocalPaths(expected)).toBe(expected)
   })
 
-  it('handles Windows, WSL, localhost, and percent-encoded file:// URLs', () => {
+  it('handles Windows, WSL, localhost, hostnames, and percent-encoded file:// URLs', () => {
     expect(
       formatOwnerSlackLocalPaths('[report.pdf](file:///C:/Users/ada/My%20Docs/report.pdf)')
     ).toBe('`C:/Users/ada/My Docs/report.pdf`')
@@ -547,8 +555,19 @@ describe('formatOwnerSlackLocalPaths', () => {
       formatOwnerSlackLocalPaths('[ov.conf](file://localhost/Users/ada/.config/ov.conf)')
     ).toBe('`/Users/ada/.config/ov.conf`')
     expect(
+      formatOwnerSlackLocalPaths('[report.pdf](file://localhost-backup/share/report.pdf)')
+    ).toBe('`//localhost-backup/share/report.pdf`')
+    expect(
       formatOwnerSlackLocalPaths('[ov.conf](file://wsl.localhost/Ubuntu/home/ada/ov.conf)')
     ).toBe('`//wsl.localhost/Ubuntu/home/ada/ov.conf`')
+    expect(formatOwnerSlackLocalPaths('[note](file:///%55sers/ada/a%0Ab.txt)')).toBe(
+      'note (`/Users/ada/a%0Ab.txt`)'
+    )
+    expect(
+      formatOwnerSlackLocalPaths(
+        'Standalone: file:///etc/hosts and file://wsl.localhost/Ubuntu/home/ada/report.pdf.'
+      )
+    ).toBe('Standalone: /etc/hosts and //wsl.localhost/Ubuntu/home/ada/report.pdf.')
   })
 
   it('keeps bare paths, code spans, fenced blocks, escapes, and http(s) links intact', () => {
@@ -561,5 +580,14 @@ describe('formatOwnerSlackLocalPaths', () => {
     expect(formatOwnerSlackLocalPaths('[cfg](file:///Users/ada/a`b.conf)')).toBe(
       'cfg (/Users/ada/a`b.conf)'
     )
+    // Escaped backtick in prose never opens a code span, while backslash inside code still closes it.
+    expect(formatOwnerSlackLocalPaths('\\` literal [cfg](file:///tmp/cfg) `sample`')).toBe(
+      '\\` literal `/tmp/cfg` `sample`'
+    )
+    expect(formatOwnerSlackLocalPaths('`foo\\` [cfg](file:///tmp/cfg)')).toBe('`foo\\` `/tmp/cfg`')
+    // Unmatched backtick before a fenced block never pairs with an inline span after the fence.
+    expect(
+      formatOwnerSlackLocalPaths('unmatched `\n```\ncode\n```\n[cfg](file:///tmp/cfg) `sample`')
+    ).toBe('unmatched `\n```\ncode\n```\n`/tmp/cfg` `sample`')
   })
 })

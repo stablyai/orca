@@ -17,9 +17,10 @@ import { SLACK_MIRROR_FEATURE } from '../../shared/connectors/connector-slack-mi
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { capAnswer, jsonBytes, unsupported } from './connector-snapshot'
 import {
-  isOwnerDmReplyEvent,
+  isOwnerDmEvent,
   isOwnerSlackDirectMessage,
   isSlackConversation,
+  markOwnerDmEvent,
   slackText
 } from './connector-slack-text'
 
@@ -80,42 +81,46 @@ export function toConnectorEvent(
         at: event.at,
         ...(event.deliveryId ? { deliveryId: event.deliveryId } : {})
       }
-    case 'turn-ended':
+    case 'turn-ended': {
       // Without its start the cloud cannot place the turn; the next snapshot marks it unverifiable.
-      return event.turnId === null
-        ? null
-        : {
-            kind: 'turn-ended',
-            conversation,
-            paneKey,
-            turnId: event.turnId,
-            at: event.at,
-            stopReason: event.stopReason,
-            ...(event.lastAssistantMessage
-              ? {
-                  // Kept whole to the long cap: what goes is cut to the cloud it goes to.
-                  lastAssistantMessage: capAnswer(
-                    shown(
-                      event.lastAssistantMessage,
-                      isOwnerSlackDirectMessage({ conversation, turnFor: event.turnFor })
-                    ),
-                    CONNECTOR_LONG_ANSWER_BYTES
-                  )
-                }
-              : {}),
-            ...(event.origin ? { origin: event.origin } : {}),
-            ...(event.failure ? { failure: event.failure } : {}),
-            ...(event.links?.length ? { links: event.links } : {}),
-            // A cloud without the mirror would read the reply as withheld anyway; it never gets the flag.
-            ...(event.mirror && cloudFeatures.has(SLACK_MIRROR_FEATURE) ? { mirror: true } : {}),
-            // Any deployed cloud honours it, whatever its hello lists (design item 125 §3).
-            ...(event.stateOnly ? { stateOnly: true } : {}),
-            // A cloud without the paused line would read it as nothing; only one that lists it.
-            ...(event.resumes && cloudFeatures.has(CONNECTOR_REPLIES_PAUSED_FEATURE)
-              ? { resumes: true }
-              : {}),
-            ...(event.turnFor ? { turnFor: event.turnFor } : {})
-          }
+      if (event.turnId === null) {
+        return null
+      }
+      const ownerDm = isOwnerSlackDirectMessage({ conversation, ownerDm: event.ownerDm })
+      const wire: ConnectorEvent = {
+        kind: 'turn-ended',
+        conversation,
+        paneKey,
+        turnId: event.turnId,
+        at: event.at,
+        stopReason: event.stopReason,
+        ...(event.lastAssistantMessage
+          ? {
+              // Kept whole to the long cap: what goes is cut to the cloud it goes to.
+              lastAssistantMessage: capAnswer(
+                shown(event.lastAssistantMessage, ownerDm),
+                CONNECTOR_LONG_ANSWER_BYTES
+              )
+            }
+          : {}),
+        ...(event.origin ? { origin: event.origin } : {}),
+        ...(event.failure ? { failure: event.failure } : {}),
+        ...(event.links?.length ? { links: event.links } : {}),
+        // A cloud without the mirror would read the reply as withheld anyway; it never gets the flag.
+        ...(event.mirror && cloudFeatures.has(SLACK_MIRROR_FEATURE) ? { mirror: true } : {}),
+        // Any deployed cloud honours it, whatever its hello lists (design item 125 §3).
+        ...(event.stateOnly ? { stateOnly: true } : {}),
+        // A cloud without the paused line would read it as nothing; only one that lists it.
+        ...(event.resumes && cloudFeatures.has(CONNECTOR_REPLIES_PAUSED_FEATURE)
+          ? { resumes: true }
+          : {}),
+        ...(event.turnFor ? { turnFor: event.turnFor } : {})
+      }
+      if (ownerDm) {
+        markOwnerDmEvent(wire)
+      }
+      return wire
+    }
     case 'workers':
       return cloudFeatures.has('workers' satisfies ConnectorCloudFeature)
         ? { kind: 'workers', conversation, paneKey, running: event.running }
@@ -156,9 +161,7 @@ export function answerFor(
   // One already within the cap goes as the same object: what binds to a sent event still finds it.
   if (event.kind === 'turn-ended' && event.lastAssistantMessage !== undefined) {
     // Again here: a turn end saved to disk before it was scrubbed is sent from there.
-    const preserve =
-      options?.preserveLocalPaths ??
-      isOwnerSlackDirectMessage({ conversation: event.conversation, turnFor: event.turnFor })
+    const preserve = options?.preserveLocalPaths ?? isOwnerDmEvent(event)
     const said = isSlackConversation(event.conversation)
       ? slackText(event.lastAssistantMessage, preserve)
       : event.lastAssistantMessage
@@ -176,7 +179,7 @@ export function answerFor(
     return { ...event, outcome: 'withdrawn' }
   }
   if (event.kind === 'reply' && event.prose !== undefined) {
-    const preserve = options?.preserveLocalPaths ?? isOwnerDmReplyEvent(event)
+    const preserve = options?.preserveLocalPaths ?? isOwnerDmEvent(event)
     const said = isSlackConversation(event.conversation)
       ? slackText(event.prose, preserve)
       : event.prose

@@ -1,6 +1,59 @@
+import { escapedAt } from './markdown-reference-bounds'
+
 export type CodeRange = readonly [start: number, end: number]
 
-/** Non-overlapping byte ranges of fenced code blocks and inline backtick spans, in linear time. */
+function findInlineCodeSpans(text: string, from: number, to: number): CodeRange[] {
+  const runs: { start: number; len: number; escaped: boolean }[] = []
+  const byLen = new Map<number, number[]>()
+  for (let pos = from; pos < to;) {
+    if (text[pos] === '`') {
+      const start = pos
+      while (pos < to && text[pos] === '`') {
+        pos++
+      }
+      const len = pos - start
+      const runIndex = runs.length
+      runs.push({ start, len, escaped: escapedAt(text, start) })
+      const list = byLen.get(len)
+      if (list) {
+        list.push(runIndex)
+      } else {
+        byLen.set(len, [runIndex])
+      }
+      continue
+    }
+    pos++
+  }
+
+  const spans: CodeRange[] = []
+  const cursors = new Map<number, number>()
+  for (let r = 0; r < runs.length; r++) {
+    const run = runs[r]!
+    // An escaped backtick in prose cannot open a span, though it still closes an open one.
+    const openLen = run.escaped ? run.len - 1 : run.len
+    if (openLen <= 0) {
+      continue
+    }
+    const list = byLen.get(openLen)
+    if (!list) {
+      continue
+    }
+    let cursor = cursors.get(openLen) ?? 0
+    while (cursor < list.length && list[cursor]! <= r) {
+      cursor++
+    }
+    cursors.set(openLen, cursor)
+    if (cursor < list.length) {
+      const closeIdx = list[cursor]!
+      const close = runs[closeIdx]!
+      spans.push([run.escaped ? run.start + 1 : run.start, close.start + close.len])
+      r = closeIdx
+    }
+  }
+  return spans
+}
+
+/** Non-overlapping ranges of fenced code blocks and inline backtick spans, in linear time. */
 export function findCodeRanges(text: string): CodeRange[] {
   if (!text.includes('`') && !text.includes('~')) {
     return []
@@ -55,71 +108,18 @@ export function findCodeRanges(text: string): CodeRange[] {
     index = lineEnd < text.length ? lineEnd + 1 : text.length
   }
 
-  const runs: { start: number; len: number }[] = []
-  const byLen = new Map<number, number[]>()
-  let fenceIdx = 0
-  for (let pos = 0; pos < text.length;) {
-    while (fenceIdx < fences.length && pos >= fences[fenceIdx]![1]) {
-      fenceIdx++
+  // Pair inline backticks only within each prose segment between fenced blocks.
+  const ranges: CodeRange[] = []
+  let cursor = 0
+  for (const fence of fences) {
+    if (fence[0] > cursor) {
+      ranges.push(...findInlineCodeSpans(text, cursor, fence[0]))
     }
-    if (fenceIdx < fences.length && pos >= fences[fenceIdx]![0]) {
-      pos = fences[fenceIdx]![1]
-      continue
-    }
-    if (text[pos] === '`') {
-      const start = pos
-      while (pos < text.length && text[pos] === '`') {
-        pos++
-      }
-      const len = pos - start
-      const runIndex = runs.length
-      runs.push({ start, len })
-      const list = byLen.get(len)
-      if (list) {
-        list.push(runIndex)
-      } else {
-        byLen.set(len, [runIndex])
-      }
-      continue
-    }
-    pos++
+    ranges.push(fence)
+    cursor = fence[1]
   }
-
-  const spans: CodeRange[] = []
-  const cursors = new Map<number, number>()
-  for (let r = 0; r < runs.length; r++) {
-    const run = runs[r]!
-    const list = byLen.get(run.len)!
-    let cursor = cursors.get(run.len) ?? 0
-    while (cursor < list.length && list[cursor]! <= r) {
-      cursor++
-    }
-    cursors.set(run.len, cursor)
-    if (cursor < list.length) {
-      const closeIdx = list[cursor]!
-      const close = runs[closeIdx]!
-      spans.push([run.start, close.start + close.len])
-      r = closeIdx
-    }
+  if (cursor < text.length) {
+    ranges.push(...findInlineCodeSpans(text, cursor, text.length))
   }
-
-  if (fences.length === 0) {
-    return spans
-  }
-  if (spans.length === 0) {
-    return fences
-  }
-  const merged: CodeRange[] = []
-  let f = 0
-  let s = 0
-  while (f < fences.length && s < spans.length) {
-    merged.push(fences[f]![0] <= spans[s]![0] ? fences[f++]! : spans[s++]!)
-  }
-  while (f < fences.length) {
-    merged.push(fences[f++]!)
-  }
-  while (s < spans.length) {
-    merged.push(spans[s++]!)
-  }
-  return merged
+  return ranges
 }

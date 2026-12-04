@@ -13,3 +13,13 @@ export function isSlackDirectMessage(conversation: {
   const place = slackPlaceOf(conversation.externalId)
   return place !== null && place.threadTs === null && place.channelId.startsWith('D')
 }
+
+/** Whether a conversation is a Slack DM or a thread inside a Slack DM (`D…` channel). */
+export function isSlackDirectMessageConversation(
+  conversation: { source: string; externalId?: string } | null | undefined
+): boolean {
+  if (conversation?.source !== 'slack' || conversation.externalId === undefined) {
+    return false
+  }
+  return slackPlaceOf(conversation.externalId)?.channelId.startsWith('D') ?? false
+}
