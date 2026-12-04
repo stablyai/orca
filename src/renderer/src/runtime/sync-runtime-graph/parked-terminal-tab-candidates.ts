@@ -60,8 +60,10 @@ function collectTabPtyIds(ptyIdsByLeafId: PtyIdsByLeafId): string[] {
   return ptyIds
 }
 
+// Why: both lists are deduped, so equal length + containment is set equality; leaf order
+// in a re-persisted snapshot can differ without changing PTY membership.
 function samePtyIds(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((ptyId, i) => ptyId === b[i])
+  return a.length === b.length && a.every((ptyId) => b.includes(ptyId))
 }
 
 /** True when every saved tab still maps to the same PTY set; refreshes per-tab refs in place. */

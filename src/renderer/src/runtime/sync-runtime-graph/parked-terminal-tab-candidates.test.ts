@@ -101,6 +101,13 @@ describe('parked-terminal-tab-candidates', () => {
     }
     expect(indexTerminalTabIdsByPtyId(resnapshotted)).toBe(index)
 
+    // Re-persisted snapshot with reordered leaves keeps the same PTY membership.
+    const reordered = {
+      ...resnapshotted,
+      'tab-1': layout('leaf-2', { 'leaf-2': 'pty-2', 'leaf-1': 'pty-1' })
+    }
+    expect(indexTerminalTabIdsByPtyId(reordered)).toBe(index)
+
     // PTY membership change rebuilds.
     const rebound = {
       ...resnapshotted,
