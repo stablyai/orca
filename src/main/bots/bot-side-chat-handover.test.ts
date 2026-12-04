@@ -378,6 +378,19 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     })
     expect(await deleteOrcaChat(failingHomeRt, fallbackSide)).toEqual({ outcome: 'deleted' })
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(fbRun.id)!)).toBe(HOME)
+
+    // Suppressed bot-chat delete still retires any still-bound Runs via retireChatRuns fallback.
+    const suppressedSide = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1205')
+    expect(
+      await attachRig(rig.host, suppressedSide, 'thread-suppressed', botLocation)
+    ).toMatchObject({ ok: true })
+    const supDelRun = createCoordRun(db, 'suppressed delete run', suppressedSide)
+    const supDelTask = db.createTask({ runId: supDelRun.id, spec: 'pending' })
+    addDispatch(db, supDelTask.id, 'term_sup_del')
+    expect(await withoutBotHandover(bot.id, () => deleteOrcaChat(runtime, suppressedSide))).toEqual(
+      { outcome: 'deleted' }
+    )
+    expect(currentRunCoordinatorOrcaSessionId(db.getRun(supDelRun.id)!)).toBeNull()
     expect(messagesFor(db, HOME).some((m) => m.payload?.includes(fallbackSide))).toBe(true)
   })
 
@@ -511,6 +524,11 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     )
     expect(suppressedResult.handedOver).toBe(false)
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(suppressedRun.id)!)).toBe(IDLE_SIDE)
+    // Replacement handover fallback retires Runs if handover returned early.
+    await withoutBotHandover(bot.id, () =>
+      handOverReplacedBotChatRuns(runtime, currentBot, IDLE_SIDE, nextHome)
+    )
+    expect(currentRunCoordinatorOrcaSessionId(db.getRun(suppressedRun.id)!)).toBeNull()
 
     // External callers cannot spoof BOT_SIDE_CHAT_NOTICE_SENDER.
     expect(() => callerMailProvenance({ from: BOT_SIDE_CHAT_NOTICE_SENDER })).toThrow(

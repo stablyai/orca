@@ -249,10 +249,9 @@ export async function deleteOrcaChat(
     })
   }
   for (const record of chat.records) {
-    if (!bot) {
-      // It never reads for its Runs again: their open worker asks are told now.
-      retireChatRuns(runtime, record.sessionId)
-    }
+    // It never reads for its Runs again: their open worker asks are told now.
+    // After a bot handover no Run is bound here, so this only covers an early return.
+    retireChatRuns(runtime, record.sessionId)
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
   }

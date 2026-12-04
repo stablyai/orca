@@ -8,6 +8,7 @@ import {
   type StructuredAgentSessionCloseOutcome
 } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
 import { carryQueuedMessages, type QueuedCarryHost } from './bot-chat-queued-carry'
 import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
 import { handOverBotChatToHome } from './bot-side-chat-handover'
@@ -43,6 +44,8 @@ export async function handOverReplacedBotChatRuns(
     reason: 'replaced',
     targetSessionId: nextSessionId
   })
+  // After a handover no Run is bound here; if handover returned early, retire as before.
+  retireChatRuns(runtime, replacedSessionId)
 }
 
 /** Retired first so failure restores the old tab and leaves the bot pointing at its old Chat. */
