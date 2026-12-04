@@ -8,6 +8,12 @@ import { ORCAD_WINDOWS_SECURITY_FILENAME } from '../remote-runtime/orcad-distrib
 import { isBunCompiledExecutable } from '../runtime/bun-compiled-executable'
 
 export type WindowsSecurityAddon = typeof WindowsSecurityModule
+/** Raw staged `.node` binaries omit `index.js`'s `hasNativeExport` wrapper, and stale builds may lack newer exports. */
+export type RawWindowsSecurityBinding = Omit<
+  WindowsSecurityAddon,
+  'hasNativeExport' | 'compareAndWriteGenericCredential'
+> &
+  Partial<Pick<WindowsSecurityAddon, 'hasNativeExport' | 'compareAndWriteGenericCredential'>>
 
 /** The addon (every path namespaced, async writes ordered per path) and the token's user SID. */
 export type WindowsSecurity = {
@@ -153,7 +159,7 @@ function isInsidePackageRoot(real: string, root: string): boolean {
 
 /** Namespace paths once for MAX_PATH-limited Win32 APIs. Serialize async writes per path so a read/merge grant cannot race a re-lock and restore broader access.
  * Sync grants finish on main before restrictAsync’s post-apply verification; a broader result fails verification and evicts the directory for bounded retry. */
-function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
+function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
   const writes = new Map<string, Promise<unknown>>()
   const inPathOrder = (path: string, write: (namespaced: string) => Promise<void>) => {
     const namespaced = toNamespacedPath(path)
@@ -182,6 +188,12 @@ function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
       readGenericCredential: (target) => raw.readGenericCredential(target),
       writeGenericCredential: (target, user, data) =>
         raw.writeGenericCredential(target, user, data),
+      compareAndWriteGenericCredential: (target, user, data, expected) => {
+        if (typeof raw.compareAndWriteGenericCredential !== 'function') {
+          throw new Error('compareAndWriteGenericCredential is unavailable in windows-security')
+        }
+        return raw.compareAndWriteGenericCredential(target, user, data, expected)
+      },
       grantAccess: (path, sid, mask, options) =>
         raw.grantAccess(toNamespacedPath(path), sid, mask, options),
       grantAccessAsync: (path, sid, mask, options) =>
@@ -192,14 +204,18 @@ function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
-      hasNativeExport: (name) => raw.hasNativeExport(name)
+      // Staged orcad binaries are loaded directly (.node) without index.js's hasNativeExport wrapper.
+      hasNativeExport: (name) =>
+        typeof raw.hasNativeExport === 'function'
+          ? raw.hasNativeExport(name)
+          : typeof Object.getOwnPropertyDescriptor(raw, name)?.value === 'function'
     }
   }
 }
 
 /** Wrap fake addons identically to production; null simulates a load failure with `loadError`. */
 export function setWindowsSecurityForTests(
-  addon: WindowsSecurityAddon | null,
+  addon: RawWindowsSecurityBinding | null,
   loadError = 'disabled for tests'
 ): void {
   loaded = addon ? prepare(addon) : { error: loadError }

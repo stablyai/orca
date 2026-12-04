@@ -2,12 +2,15 @@ import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
-import { readFile } from 'node:fs/promises'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
-import { spawnTokenFromEnvironBlock } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
 import { serveKeptToolGrants } from '../bots/tool-relay/kept-tool-grants'
+import { readProviderRelaySpawnToken } from './provider-relay-spawn-token-read'
 import { scheduleProviderRelayRelist } from './provider-relay-relist'
-import { providerRelayRunAskUnfenced, providerRelayRunUnknown } from './provider-relay-run-verdicts'
+import {
+  providerRelayRunAskCurrent,
+  providerRelayRunAskUnfenced,
+  providerRelayRunUnknown
+} from './provider-relay-run-verdicts'
 export {
   beginProviderRelayRunAsk,
   forgetIdleProviderRelayRunVerdict,
@@ -18,23 +21,39 @@ export {
   providerRelayRunUnknown
 } from './provider-relay-run-verdicts'
 
+import { providerRelayAgentShared } from './provider-relay-shared-agents'
 import {
-  providerRelayAgentShared,
-  registerSharedProviderRelayAgent,
-  type SharedProviderRelayAgent
-} from './provider-relay-shared-agents'
+  keptProviderRelayAttachable,
+  keptProviderRelayOutstanding,
+  providerRelayAgentReattachable
+} from './provider-relay-agent-capabilities'
+export {
+  keptProviderRelayAttachable,
+  keptProviderRelayOutstanding,
+  keptProviderRelayUnread,
+  providerRelayAgentOpensEnded,
+  providerRelayAgentReattachable,
+  providerRelayMayKeep,
+  registerReattachableProviderRelayAgent
+} from './provider-relay-agent-capabilities'
 
 const LIST_TIMEOUT_MS = 3_000
 /** Launch waits this long for the daemon before treating its relays as unknown (not absent). */
 const DAEMON_WAIT_MS = 10_000
 
-export type KeptProviderRelay = { channel: ProviderRelayChannel; info: ProviderRelayInfo }
+export type KeptProviderRelay = {
+  channel: ProviderRelayChannel
+  info: ProviderRelayInfo
+  daemonInstance?: string
+  reportsOutputEnded?: boolean
+}
 
 /**
  * The relay this app will reattach for each chat: placed only once the chat's own run placement
  * named it and its daemon start listed it (or this app handed it back), never from another daemon.
  */
 const listed = new Map<string, KeptProviderRelay>()
+const placedAsks = new Map<string, number>()
 let listing: Promise<void> | null = null
 let firstListing: Promise<void> | null = null
 let launchListed = false
@@ -48,68 +67,6 @@ const idleStoppedThisRun = new Set<string>()
 
 /** The kept agent's own spawn token, so its reattach records the identity the process carries. */
 const spawnTokens = new Map<string, string>()
-
-/** Agent integrations this build can reattach; a relay of any other is ended at launch. */
-const reattachableAgents = new Set<string>()
-
-/** Integrations whose open works on an ended agent: handed one once, to show its unread output. */
-const opensEndedAgents = new Set<string>()
-
-/** Chat providers (record `provider`) whose agent can be kept: only their chats wait on a listing. */
-const keepableProviders = new Set<string>()
-
-export function registerReattachableProviderRelayAgent(
-  agent: string,
-  options: {
-    opensEnded?: boolean
-    provider?: string
-    /** One agent serves many chats; it hears a chat (deleted) that no longer wants its part. */
-    shared?: SharedProviderRelayAgent
-  } = {}
-): void {
-  reattachableAgents.add(agent)
-  if (options.provider) {
-    keepableProviders.add(options.provider)
-  }
-  if (options.opensEnded) {
-    opensEndedAgents.add(agent)
-  }
-  if (options.shared) {
-    registerSharedProviderRelayAgent(agent, options.shared)
-  }
-}
-
-/** Output the agent printed that no app took. */
-export function keptProviderRelayUnread(info: ProviderRelayInfo): boolean {
-  return info.nextSeq - 1 > info.ackedSeq
-}
-
-export function providerRelayAgentReattachable(agent: string): boolean {
-  return reattachableAgents.has(agent)
-}
-
-export function providerRelayAgentOpensEnded(agent: string | null): boolean {
-  return agent !== null && opensEndedAgents.has(agent)
-}
-
-/**
- * Its agent still runs, or ended with unread output its integration can open an ended agent to
- * show. Any other ended agent can't answer a reattach's open: its chat recovers as ended.
- */
-export function keptProviderRelayOutstanding(info: ProviderRelayInfo): boolean {
-  return (
-    info.exit === null ||
-    info.treeCloseUnproven === true ||
-    (providerRelayAgentOpensEnded(info.agent) && keptProviderRelayUnread(info))
-  )
-}
-
-/** Outstanding, with a process to attach to. */
-export function keptProviderRelayAttachable(
-  info: ProviderRelayInfo
-): info is ProviderRelayInfo & { pid: number } {
-  return info.pid !== null && keptProviderRelayOutstanding(info)
-}
 
 /**
  * A relay someone else is attached to belongs to another running app. One this build can't
@@ -126,7 +83,7 @@ async function keep(channel: ProviderRelayChannel, relays: readonly ProviderRela
       !newer &&
       !info.attached &&
       typeof info.agent === 'string' &&
-      !reattachableAgents.has(info.agent)
+      !providerRelayAgentReattachable(info.agent)
     ) {
       await channel.close(info.relayId).catch(() => {})
       continue
@@ -144,57 +101,41 @@ export async function placeKeptProviderRelay(
   relay: KeptProviderRelay,
   ask: number
 ) {
-  const placed = () => listed.get(chatKey)?.info.relayId === relay.info.relayId
-  if (!providerRelayRunAskUnfenced(chatKey, ask) || placed()) {
+  const refresh = () => {
+    if (listed.get(chatKey)?.info.relayId !== relay.info.relayId) {
+      return false
+    }
+    if (providerRelayRunAskCurrent(chatKey, ask) && ask >= (placedAsks.get(chatKey) ?? 0)) {
+      listed.set(chatKey, relay)
+      placedAsks.set(chatKey, ask)
+      if (relay.info.exit !== null) {
+        spawnTokens.delete(chatKey)
+      }
+    }
+    return true
+  }
+  if (!providerRelayRunAskUnfenced(chatKey, ask) || refresh()) {
     return
   }
   // The row and its token are published together, so no ask ever sees a row whose token is pending.
   // A shared agent carries the token of whichever chat started it, never this chat's.
   const token = providerRelayAgentShared(relay.info.agent)
     ? null
-    : await sharedTokenRead(chatKey, relay.info)
-  if (!providerRelayRunAskUnfenced(chatKey, ask) || placed()) {
+    : await readProviderRelaySpawnToken(chatKey, relay.info)
+  if (!providerRelayRunAskUnfenced(chatKey, ask) || refresh()) {
     return
   }
   listed.set(chatKey, relay)
-  if (token) {
-    spawnTokens.set(chatKey, token)
-  } else {
-    spawnTokens.delete(chatKey)
-  }
-}
-
-/** One token read in flight per chat and relay, however many asks overlap it. */
-const tokenReads = new Map<string, { relayId: string; read: Promise<string | null> }>()
-
-function sharedTokenRead(chatKey: string, info: ProviderRelayInfo): Promise<string | null> {
-  const inFlight = tokenReads.get(chatKey)
-  if (inFlight?.relayId === info.relayId) {
-    return inFlight.read
-  }
-  const entry = {
-    relayId: info.relayId,
-    read: info.pid !== null && info.exit === null ? readSpawnToken(info.pid) : Promise.resolve(null)
-  }
-  tokenReads.set(chatKey, entry)
-  void entry.read.finally(() => {
-    if (tokenReads.get(chatKey) === entry) {
-      tokenReads.delete(chatKey)
-    }
-  })
-  return entry.read
-}
-
-async function readSpawnToken(pid: number): Promise<string | null> {
-  if (process.platform !== 'linux') {
-    return null
-  }
-  return readFile(`/proc/${pid}/environ`, 'utf-8').then(spawnTokenFromEnvironBlock, () => null)
+  placedAsks.set(chatKey, ask)
+  void (token ? spawnTokens.set(chatKey, token) : spawnTokens.delete(chatKey))
 }
 
 /** Linux only (where identity probes read it back); elsewhere the start time proves identity. */
 export function keptProviderRelaySpawnToken(chatKey: string): string | null {
-  return listed.has(chatKey) ? (spawnTokens.get(chatKey) ?? null) : null
+  const relay = listed.get(chatKey)
+  return relay && keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded)
+    ? (spawnTokens.get(chatKey) ?? null)
+    : null
 }
 
 /** One daemon start's listing, shared by every caller and fresh this long after it settles. */
@@ -203,13 +144,15 @@ type InstanceListing = {
   settledAt: number
   /** Only an answer is reused; an unanswered listing is asked again by the next caller. */
   answered: boolean
+  /** This daemon emits `outputEnded` on finished relays (`closesFinishedRelays: true`). */
+  reportsOutputEnded: boolean
   listing: Promise<ReadonlyMap<string, ProviderRelayInfo> | null>
   /** The answer's cleanup, run once by the first ask that acts on it; an observer never runs it. */
   kept: Promise<void> | null
   /** Its cleanup is still running: every ask joins this listing until it ends, fresh or not. */
   cleaning: boolean
   /** The answer once it arrived, for reads that need no ask. */
-  answer: ReadonlyMap<string, ProviderRelayInfo> | null
+  answer: Map<string, ProviderRelayInfo> | null
   keep: () => Promise<void>
 }
 /** By daemon start; bounded by the daemons this app has talked to. */
@@ -256,6 +199,7 @@ function instanceListing(client: DaemonClient, instance: string, fresh: boolean)
   const entry: InstanceListing = {
     settledAt: Number.POSITIVE_INFINITY,
     answered: false,
+    reportsOutputEnded: cached?.reportsOutputEnded ?? false,
     listing: Promise.resolve(null),
     kept: null,
     cleaning: false,
@@ -274,6 +218,7 @@ function instanceListing(client: DaemonClient, instance: string, fresh: boolean)
       }
       entry.keep = () => keep(channel, result.relays)
       entry.answered = true
+      entry.reportsOutputEnded = result.closesFinishedRelays === true
       entry.answer = new Map(result.relays.map((info) => [info.relayId, info]))
       return entry.answer
     })
@@ -336,11 +281,6 @@ export function listKeptProviderRelays(clients: () => Promise<DaemonClient[]>): 
   return firstListing ?? Promise.resolve()
 }
 
-/** Only a local chat of a keepable provider that had an agent at its last run can have one kept. */
-export function providerRelayMayKeep(provider: string, ownerOnLocalHost: boolean): boolean {
-  return ownerOnLocalHost && keepableProviders.has(provider)
-}
-
 export function providerRelayChatsIdleStoppedThisRun(): ReadonlySet<string> {
   return idleStoppedThisRun
 }
@@ -351,11 +291,13 @@ export function keptProviderRelay(chatKey: string): KeptProviderRelay | undefine
 
 export function rememberKeptProviderRelay(chatKey: string, relay: KeptProviderRelay): void {
   listed.set(chatKey, relay)
+  placedAsks.delete(chatKey)
 }
 
 /** The chat's run isn't kept (or isn't relayed): no relay of another daemon or run is reattached. */
 export function forgetListedProviderRelayChat(chatKey: string): void {
   listed.delete(chatKey)
+  placedAsks.delete(chatKey)
   spawnTokens.delete(chatKey)
 }
 
@@ -365,16 +307,27 @@ export function providerRelayListedIdleStopped(instance: string, relayId: string
 }
 
 export function forgetKeptProviderRelay(chatKey: string, relay: KeptProviderRelay): void {
-  if (listed.get(chatKey) === relay) {
+  if (listed.get(chatKey)?.info.relayId === relay.info.relayId) {
     listed.delete(chatKey)
+    placedAsks.delete(chatKey)
     spawnTokens.delete(chatKey)
   }
 }
 
-/** The pid of the chat's agent the daemon kept running, until this app reattaches it. */
+export function providerRelayInstanceReportsOutputEnded(instance: string): boolean {
+  return instanceListings.get(instance)?.reportsOutputEnded === true
+}
+
+export function forgetProviderRelayListingEntry(instance: string, relayId: string): void {
+  instanceListings.get(instance)?.answer?.delete(relayId)
+}
+
+/** The pid of the chat's attachable kept agent, until this app reattaches it. */
 export function keptRunningProviderRelayPid(chatKey: string): number | null {
   const relay = keptProviderRelay(chatKey)
-  return relay && keptProviderRelayOutstanding(relay.info) ? relay.info.pid : null
+  return relay && keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded)
+    ? relay.info.pid
+    : null
 }
 
 /** Chats whose agent this app reattached from the last run; it stays true after that agent ends. */
@@ -390,9 +343,10 @@ export function noteProviderRelayReattachedFromLastRun(chatKey: string): void {
  * Its turns ended here, never by quit.
  */
 export function providerRelayKeptFromLastRun(chatKey: string): boolean {
+  const relay = keptProviderRelay(chatKey)
   return (
     reattachedFromLastRun.has(chatKey) ||
     providerRelayRunUnknown(chatKey) ||
-    keptRunningProviderRelayPid(chatKey) !== null
+    (relay !== undefined && keptProviderRelayOutstanding(relay.info))
   )
 }
