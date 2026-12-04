@@ -226,9 +226,9 @@ describe('orchestration db perf contracts', () => {
       }
       const short = capture()
       db.db.prepare('UPDATE dispatch_contexts SET brief_context = ?').run('x'.repeat(64 * 1024))
-    const long = capture()
-    expect(long.byteLength).toBe(short.byteLength)
-    expect(long.equals(short)).toBe(true)
+      const long = capture()
+      expect(long.byteLength).toBe(short.byteLength)
+      expect(long.equals(short)).toBe(true)
     }
   )
 

@@ -36,11 +36,10 @@ export type CompletionBatch = { rows: PresentationDispatchCandidate[]; fingerpri
 export type CompletionRows = CompletionBatch & { localTimes: CompletionTime[] }
 
 // Presentation never reads the stored brief. Retain the optional field in the row shape.
-const COMPLETION_COLUMNS =
-  selectColumns(
-    DISPATCH_CONTEXT_COLUMNS.filter((column) => column !== 'brief_context'),
-    'd'
-  ) + ', NULL AS brief_context'
+const COMPLETION_COLUMNS = `${selectColumns(
+  DISPATCH_CONTEXT_COLUMNS.filter((column) => column !== 'brief_context'),
+  'd'
+)}, NULL AS brief_context`
 
 function completionBatch(rows: PresentationDispatchCandidate[]): CompletionBatch {
   if (rows.length === 0) {

@@ -6,34 +6,22 @@ import {
 } from '../db/worker-terminal/worker-terminal-attention-query'
 import {
   installProjectionInvalidations,
-  projectionDirtyKeys,
-  trackProjectionKey
+  projectionDirtyKeys
 } from './orchestration-projection-invalidations'
 import { acknowledgeProjectionDebt, readProjectionDebt } from './orchestration-projection-debt'
 import { PresentationDispatchIndex } from './presentation-dispatch-index'
 import {
   isRecentPresentationDispatch,
   readActivePresentationDispatches,
-  readPresentationCompletions,
-  type PresentationDispatchCandidate
+  readPresentationCompletions
 } from '../db/dispatch-context/presentation-completion-source'
 import { orchestrationDbFile } from '../db/reader-worker/orchestration-reader-client'
-import { readFilePresentationCompletions } from '../db/reader-worker/presentation-completion-read'
+import {
+  PresentationCompletionReader,
+  presentationTimeZone
+} from './presentation-completion-reader'
+import { OrchestrationDispatchFactCache } from './orchestration-dispatch-fact-cache'
 
-const COMPLETION_REFRESH_DELAY_MS = 1_000
-const COMPLETION_RETRY_DELAYS_MS = [1_000, 4_000, 16_000]
-const COMPLETION_RETRY_COOLDOWN_MS = 5 * 60_000
-const COMPLETION_QUEUE_DEADLINE_MS = 12_000
-
-type CompletionRead = { version: unknown; zone: string; now: number }
-type PendingRead = CompletionRead & { keys: Set<string>; replayOverflow: boolean; capacity: number }
-type CompletionSnapshot = PendingRead & {
-  rows: PresentationDispatchCandidate[]
-  fingerprint: string
-}
-
-const timeZone = () => `${process.env.TZ ?? ''}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`
-type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<string> }
 const sources = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 const views = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 
@@ -41,24 +29,11 @@ const views = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 export class OrchestrationProjectionFacts {
   readonly view: OrchestrationDb
   private readonly candidates: PresentationDispatchIndex
-  private readonly facts = new Map<string, Fact>()
-  private readonly dependencies = new Map<string, Set<string>>()
-  private readonly owned = new Map<string, Set<string>>()
-  private owner: string | undefined
+  private readonly factCache: OrchestrationDispatchFactCache
   private version: unknown
   private zone: string | undefined
-  private readonly readerLifetime: AbortController | undefined
+  private readonly reader: PresentationCompletionReader | undefined
   private tracking = false
-  private completionDirty = false
-  private pending: PendingRead | undefined
-  private ready: CompletionSnapshot | undefined
-  private lastCompleted: CompletionRead | undefined
-  private retryAfter = -Infinity
-  private failures = 0
-  private scheduledRead: ReturnType<typeof setTimeout> | undefined
-  private stopWatchingTransaction: (() => void) | undefined
-  private completionFingerprint: string | undefined = ''
-  completionRevision = 0
   private cold = true
   private previousNow = -Infinity
   /** Counts refreshes that consumed a change, so a reader sees one another reader drained. */
@@ -68,21 +43,22 @@ export class OrchestrationProjectionFacts {
     private readonly db: OrchestrationDb,
     private readonly transient = false
   ) {
+    this.factCache = new OrchestrationDispatchFactCache(db, transient, (id) =>
+      this.candidates.has(id)
+    )
     this.candidates = new PresentationDispatchIndex(
       db,
       (owner, key, dependencies, read) =>
-        this.withDispatch(owner, () => this.memo(key, dependencies, read)),
-      (id) => this.release(id)
+        this.factCache.withDispatch(owner, () => this.factCache.memo(key, dependencies, read)),
+      (id) => this.factCache.release(id)
     )
     if (!transient && orchestrationDbFile(db)) {
-      const lifetime = new AbortController()
-      this.readerLifetime = lifetime
-      db.onClose(() => {
-        this.ready = this.lastCompleted = undefined
-        clearTimeout(this.scheduledRead)
-        this.stopWatchingTransaction?.()
-        lifetime.abort()
-      })
+      this.reader = new PresentationCompletionReader(
+        db,
+        this.candidates,
+        () => this.ensureTracking(),
+        () => this.changes++
+      )
     }
     // This facade is used only by projection readers; mutations and admission retain the real DB.
     this.view = Object.create(db, {
@@ -172,19 +148,8 @@ export class OrchestrationProjectionFacts {
 
   insideTransaction(now: number): OrchestrationProjectionFacts {
     const transient = this.transient ? this : new OrchestrationProjectionFacts(this.db, true)
-    if (this.readerLifetime) {
-      const version = this.db.db.pragma('data_version', { simple: true })
-      const published = this.ready ?? this.lastCompleted
-      if (
-        !published ||
-        published.version !== version ||
-        published.zone !== timeZone() ||
-        now < published.now
-      ) {
-        this.completionDirty = true
-        this.scheduleCompletionRead(now)
-      }
-      const rows = this.ready?.rows ?? [...this.candidates.rows()]
+    if (this.reader) {
+      const rows = this.reader.rowsDuringTransaction(now)
       transient.candidates.seed(
         rows.filter((row) => isRecentPresentationDispatch(row, now)),
         now
@@ -201,7 +166,7 @@ export class OrchestrationProjectionFacts {
 
   private refreshSnapshot(now: number): void {
     const { version, queued, rebuild } = readProjectionDebt(this.db)
-    const zone = timeZone()
+    const zone = presentationTimeZone()
     const cold = this.cold
     const changed =
       this.cold ||
@@ -211,32 +176,18 @@ export class OrchestrationProjectionFacts {
       now < this.previousNow
     const dirty = queued ? projectionDirtyKeys(this.db) : []
     const previousSize = this.candidates.size
-    const pending = this.pending ?? this.ready
-    if (pending) {
-      // Record keyed writes before retiring the live projection's debt. Overflow needs a second
-      // snapshot, but the successful read still advances presentation while that read is pending.
-      pending.replayOverflow ||= rebuild
-      for (const key of dirty) {
-        if (!pending.replayOverflow && key.startsWith('candidate:')) {
-          pending.keys.add(key)
-          pending.replayOverflow = pending.keys.size > pending.capacity
-        }
-      }
-    }
-    const ready = this.ready
-    this.ready = undefined
-    const usable = ready && ready.zone === zone && ready.now <= now
+    const ready = this.reader?.takeSnapshot(rebuild, dirty)
+    const usable = ready?.zone === zone && ready.now <= now
     if (changed || usable) {
-      this.clearFacts()
+      this.factCache.clear()
     } else {
-      this.releaseDirtyFacts(dirty)
+      this.factCache.releaseDirty(dirty)
     }
     if (usable) {
       this.candidates.clear()
       this.candidates.seed(ready.rows, now)
-      this.lastCompleted = { version: ready.version, now: ready.now, zone: ready.zone }
-      this.completionFingerprint = ready.replayOverflow ? undefined : ready.fingerprint
-    } else if (changed && !this.readerLifetime) {
+      this.reader?.recordInstalled(ready)
+    } else if (changed && !this.reader) {
       this.candidates.clear()
       this.candidates.seed(readPresentationCompletions(this.db, now).rows, now)
     }
@@ -252,146 +203,11 @@ export class OrchestrationProjectionFacts {
     this.version = version
     this.zone = zone
     this.previousNow = now
-    if (this.readerLifetime) {
-      const completed = this.lastCompleted
-      this.completionDirty =
-        (!usable && (this.completionDirty || cold)) ||
-        !completed ||
-        completed.version !== version ||
-        completed.zone !== zone ||
-        now < completed.now ||
-        rebuild ||
-        Boolean(usable && ready.replayOverflow)
-      if (this.completionDirty) {
-        if (ready) {
-          this.retryAfter = performance.now() + COMPLETION_REFRESH_DELAY_MS
-        }
-        this.requestCompletionRead({ version, zone, now })
-      }
-    }
+    this.reader?.refresh(version, zone, now, cold, rebuild, ready, usable)
   }
 
-  private releaseDirtyFacts(dirty: readonly string[]): void {
-    const affected = new Set<string>()
-    for (const key of dirty) {
-      for (const factKey of this.dependencies.get(key) ?? []) {
-        for (const owner of this.facts.get(factKey)?.owners ?? []) {
-          affected.add(owner)
-        }
-      }
-    }
-    for (const owner of affected) {
-      this.release(owner)
-    }
-  }
-
-  private scheduleCompletionRead(now: number, retry = false): void {
-    if (this.pending || this.scheduledRead || this.stopWatchingTransaction) {
-      return
-    }
-    const delay = Math.max(0, Math.ceil(this.retryAfter - performance.now()))
-    if (this.failures && !retry && delay > 0) {
-      return
-    }
-    this.scheduledRead = setTimeout(() => {
-      this.scheduledRead = undefined
-      if (this.readerLifetime?.signal.aborted || !this.completionDirty) {
-        return
-      }
-      try {
-        if (this.db.db.isTransaction) {
-          this.waitForWriter(now, retry)
-          return
-        }
-        this.ensureTracking()
-        const { version } = readProjectionDebt(this.db)
-        this.requestCompletionRead({ version, zone: timeZone(), now }, retry)
-      } catch {
-        this.retryCompletionRead(now)
-      }
-    }, delay)
-    this.scheduledRead.unref?.()
-  }
-
-  private waitForWriter(now: number, retry: boolean): void {
-    const resume = () => {
-      this.stopWatchingTransaction?.()
-      this.stopWatchingTransaction = undefined
-      clearTimeout(this.scheduledRead)
-      this.scheduledRead = undefined
-      if (!this.readerLifetime?.signal.aborted && this.completionDirty) {
-        this.scheduleCompletionRead(now, retry)
-      }
-    }
-    this.stopWatchingTransaction = this.db.db.onTransactionEnd(resume)
-    this.scheduledRead = setTimeout(() => {
-      this.scheduledRead = undefined
-      if (!this.db.db.isTransaction) {
-        resume()
-      }
-      // A long transaction retains its one-shot commit wake after the sweep.
-    }, COMPLETION_QUEUE_DEADLINE_MS)
-    this.scheduledRead.unref?.()
-  }
-
-  private requestCompletionRead(read: CompletionRead, retry = false): void {
-    const lifetime = this.readerLifetime?.signal
-    if (
-      !lifetime ||
-      lifetime.aborted ||
-      this.pending ||
-      this.scheduledRead ||
-      this.stopWatchingTransaction
-    ) {
-      return
-    }
-    if (performance.now() < this.retryAfter) {
-      this.completionDirty = true
-      this.scheduleCompletionRead(read.now, retry)
-      return
-    }
-    const pending = {
-      ...read,
-      keys: new Set<string>(),
-      replayOverflow: false,
-      capacity: Math.max(64, this.candidates.size)
-    }
-    this.pending = pending
-    const signal = AbortSignal.any([lifetime, AbortSignal.timeout(COMPLETION_QUEUE_DEADLINE_MS)])
-    void readFilePresentationCompletions(this.db, read.now, signal).then(
-      ({ rows, fingerprint }) => {
-        this.pending = undefined
-        if (lifetime.aborted) {
-          return
-        }
-        this.failures = 0
-        this.retryAfter = -Infinity
-        const previousFingerprint = this.ready?.fingerprint ?? this.completionFingerprint
-        this.ready = { ...pending, rows, fingerprint }
-        this.changes++
-        if (previousFingerprint !== fingerprint || pending.replayOverflow) {
-          this.completionRevision++
-          this.db.presentationCompletionsChanged?.()
-          this.db.crewChanges.notify(new Set(['presentation-completions']))
-        }
-      },
-      () => {
-        this.pending = undefined
-        if (!lifetime.aborted) {
-          this.retryCompletionRead(read.now)
-        }
-      }
-    )
-  }
-
-  private retryCompletionRead(now: number): void {
-    this.completionDirty = true
-    const delay = COMPLETION_RETRY_DELAYS_MS[this.failures]
-    this.failures = Math.min(this.failures + 1, COMPLETION_RETRY_DELAYS_MS.length)
-    this.retryAfter = performance.now() + (delay ?? COMPLETION_RETRY_COOLDOWN_MS)
-    if (delay !== undefined) {
-      this.scheduleCompletionRead(now, true)
-    }
+  get completionRevision(): number {
+    return this.reader?.revision ?? 0
   }
 
   /** Unread commits or a worker result the next projection will consume. */
@@ -402,15 +218,10 @@ export class OrchestrationProjectionFacts {
     const debt = readProjectionDebt(this.db)
     return (
       this.cold ||
-      Boolean(this.ready) ||
       debt.queued ||
       debt.rebuild ||
       debt.version !== this.version ||
-      (this.completionDirty &&
-        !this.pending &&
-        !this.scheduledRead &&
-        !this.stopWatchingTransaction &&
-        performance.now() >= this.retryAfter)
+      Boolean(this.reader?.hasUnreadChanges())
     )
   }
 
@@ -419,17 +230,11 @@ export class OrchestrationProjectionFacts {
   }
 
   withDispatch<T>(id: string, read: () => T): T {
-    const previous = this.owner
-    this.owner = id
-    try {
-      return read()
-    } finally {
-      this.owner = previous
-    }
+    return this.factCache.withDispatch(id, read)
   }
 
   private attention(ids: readonly string[], now: number) {
-    const missing = ids.filter((id) => !this.facts.has(`attention:${id}`))
+    const missing = ids.filter((id) => !this.factCache.get(`attention:${id}`))
     if (missing.length) {
       for (const [id, input] of readWorkerAttentionInputs(this.db, missing)) {
         this.withDispatch(id, () =>
@@ -439,7 +244,7 @@ export class OrchestrationProjectionFacts {
     }
     return new Map(
       ids.flatMap((id) => {
-        const fact = this.facts.get(`attention:${id}`)
+        const fact = this.factCache.get(`attention:${id}`)
         return fact
           ? [
               [
@@ -462,72 +267,7 @@ export class OrchestrationProjectionFacts {
     read: () => T,
     valueDependencies?: (value: T) => readonly string[]
   ): T {
-    let fact = this.facts.get(key)
-    if (!this.owner || !this.candidates.has(this.owner)) {
-      return read()
-    }
-    if (!fact) {
-      const value = read()
-      dependencies = [...dependencies, ...(valueDependencies?.(value) ?? [])]
-      fact = { value, dependencies, owners: new Set() }
-      this.facts.set(key, fact)
-      for (const dependency of dependencies) {
-        const keys = this.dependencies.get(dependency) ?? new Set()
-        if (keys.size === 0 && !this.transient) {
-          trackProjectionKey(this.db, dependency, true)
-        }
-        keys.add(key)
-        this.dependencies.set(dependency, keys)
-      }
-    }
-    fact.owners.add(this.owner)
-    const keys = this.owned.get(this.owner) ?? new Set()
-    keys.add(key)
-    this.owned.set(this.owner, keys)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each concrete domain key is written by one typed read function.
-    return fact.value as T
-  }
-
-  private forget(key: string): void {
-    const fact = this.facts.get(key)
-    if (!fact) {
-      return
-    }
-    for (const owner of fact.owners) {
-      this.owned.get(owner)?.delete(key)
-    }
-    for (const dependency of fact.dependencies) {
-      const keys = this.dependencies.get(dependency)
-      keys?.delete(key)
-      if (keys?.size === 0) {
-        this.dependencies.delete(dependency)
-        if (!this.transient) {
-          trackProjectionKey(this.db, dependency, false)
-        }
-      }
-    }
-    this.facts.delete(key)
-  }
-
-  private release(id: string): void {
-    for (const key of this.owned.get(id) ?? []) {
-      const fact = this.facts.get(key)
-      fact?.owners.delete(id)
-      if (fact?.owners.size === 0) {
-        this.forget(key)
-      }
-    }
-    this.owned.delete(id)
-  }
-
-  private clearFacts(): void {
-    if (!this.transient) {
-      // Rollback can restore SQL memberships after a failed refresh cleared the JS owners.
-      this.db.db.prepare('DELETE FROM temp.orchestration_projection_tracked').run()
-    }
-    this.facts.clear()
-    this.dependencies.clear()
-    this.owned.clear()
+    return this.factCache.memo(key, dependencies, read, valueDependencies)
   }
 }
 
