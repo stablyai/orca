@@ -248,3 +248,46 @@ it('delivers a remembered refusal to launch callers without waiting for slow mem
     await _internals.drainDerivationsForTesting()
   }
 })
+
+it('supersedes stale memo hashes when a binary is replaced and refused during async memo read', async () => {
+  const versionA = 'codex-cli swap-before'
+  const versionB = 'codex-cli swap-after-refused'
+  const codexBin = await writeProbe('codex', versionA)
+  const otherB = await writeProbe('other-b', versionB)
+  const refusalB = { kind: 'refused', codexVersion: versionB, failure: 'b refused' } as const
+  await memoizeCodexHookAnswerAsync(codexBin, fingerprintCodexSync(codexBin)!, command, {
+    kind: 'hashes',
+    codexVersion: versionA,
+    hashes
+  })
+  await memoizeCodexHookAnswerAsync(otherB, fingerprintCodexSync(otherB)!, command, refusalB)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  const readPaused = Promise.withResolvers<void>()
+  const allowRead = Promise.withResolvers<void>()
+  memoRead.hold = {
+    path: getCodexHookTrustMemoPath(),
+    pause: () => {
+      readPaused.resolve()
+      return allowRead.promise
+    }
+  }
+
+  const pending = readKnownCodexHookAnswerAsync(codexBin)
+  try {
+    await readPaused.promise
+    // Replace codexBin on disk with versionB (different content/size) and remember its refusal.
+    await writeFile(
+      codexBin,
+      windows
+        ? `@echo ${versionB}\r\n@rem swapped binary payload\r\n`
+        : `#!/bin/sh\n# swapped binary payload\nprintf '%s\\n' '${versionB}'\n`,
+      { mode: 0o700 }
+    )
+    expect(await resolveCodexHookAnswer(codexBin)).toEqual(refusalB)
+  } finally {
+    allowRead.resolve()
+    await pending.catch(() => undefined)
+  }
+  expect(await pending).toEqual(refusalB)
+})
