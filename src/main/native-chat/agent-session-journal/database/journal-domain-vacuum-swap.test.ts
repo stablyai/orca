@@ -169,7 +169,7 @@ test('the expiry sweep cleans a lost child exit notification without racing a li
 })
 
 test('rejects both a logical-only mismatch and a checkpointed update with the same rowid', async () => {
-  const source = await fixture(false)
+  const source = await fixture()
   const mismatched = await stage(source, 2)
   expect(await applyPendingJournalVacuumSwap(source.path, mismatched)).toEqual({
     status: 'discarded',
@@ -178,7 +178,7 @@ test('rejects both a logical-only mismatch and a checkpointed update with the sa
   const staged = await stage(source)
   const other = new Database(source.path)
   try {
-    other.exec("UPDATE journal_items SET value = 'new commit'")
+    other.exec("UPDATE journal_items SET value = 'new commit'; PRAGMA wal_checkpoint(TRUNCATE)")
   } finally {
     other.close()
   }
