@@ -1,7 +1,6 @@
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
-import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -27,11 +26,7 @@ import {
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
-import {
-  queuedCardPicksOtherAgent,
-  queuedSendWaits,
-  stageQueuedSendPick
-} from './structured-agent-session-queued-send-pick'
+import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
@@ -145,26 +140,30 @@ export function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
-      const picksOtherAgent = queuedCardPicksOtherAgent(context, record, row)
-      if (await queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)) {
+      const picksOtherAgent = queuedPick.queuedCardPicksOtherAgent(context, record, row)
+      const pickRefusal = picksOtherAgent
+        ? queuedPick.queuedSendPickRefusal(caller, row, work)
+        : null
+      if (pickRefusal) {
+        return invalid(pickRefusal)
+      }
+      if (
+        await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)
+      ) {
         const card =
           (await ctx.journal.queuedMessages.steerWhenReady(messageId, picksOtherAgent)) ?? row
         return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
       }
       const submissionId = operationId
       const unstaged = picksOtherAgent
-        ? await stageQueuedSendPick(context, ctx.sessionId, row, submissionId)
+        ? await queuedPick.stageQueuedSendPick(context, ctx.sessionId, row, submissionId)
         : null
       if (unstaged) {
         return invalid(unstaged)
       }
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        const effectiveOptions = queuedCardTurnOptions(
-          row,
-          context.deps.isProviderSwitchReleased?.(),
-          record ?? undefined
-        )
+        const effectiveOptions = queuedPick.queuedSendOptions(context, record, row, picksOtherAgent)
         await ctx.journal.appendSubmission(
           {
             clientMessageId: submissionId,
@@ -179,6 +178,9 @@ export function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt
         )
       } catch (error) {
+        if (picksOtherAgent) {
+          await queuedPick.unstageQueuedSendPick(context, ctx.sessionId, submissionId)
+        }
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }

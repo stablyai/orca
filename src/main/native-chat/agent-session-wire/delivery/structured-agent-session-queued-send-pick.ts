@@ -4,7 +4,10 @@ import type { QueuedMessageRow } from '../../agent-session-journal/queued-messag
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { stageQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
+import { queuedCardOptionsSupersededByProviderSwitch } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
+import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
+import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 
 /** Whether a manual Send must switch agents first, exactly as the queue would at dispatch. */
 export function queuedCardPicksOtherAgent(
@@ -73,4 +76,67 @@ export async function stageQueuedSendPick(
   } catch (error) {
     return error instanceof Error ? error.message : String(error)
   }
+}
+
+/** Why a manual Send of a pick can't go: a caller that can't use the picked agent, or a returned
+ *  card the queue won't pick up after the running turn. */
+export function queuedSendPickRefusal(
+  caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
+  row: QueuedMessageRow,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+): string | null {
+  const agent = row.targetSelection?.agent
+  if (agent && caller.readsAgent?.(agent) === false) {
+    return `This device can't use ${agent}. Send this message from a device that can.`
+  }
+  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+  return row.state === 'returned' && busy
+    ? 'Send this message again once the current turn ends.'
+    : null
+}
+
+/** A manual Send's options: a pick's own, filtered for its agent, never the outgoing agent's saved
+ *  on the card; otherwise the card's, unless a later switch superseded them. */
+export function queuedSendOptions(
+  context: StructuredAgentSessionMutationContext,
+  record: AgentSessionRecord | null,
+  row: QueuedMessageRow,
+  picksOtherAgent: boolean
+): Record<string, string> | undefined {
+  if (picksOtherAgent && row.targetSelection) {
+    return filterSupportedSwitchOptions(
+      context.deps.agents,
+      row.targetSelection.agent,
+      row.targetSelection.options
+    )
+  }
+  // Unreleased, a saved pick is ignored, and so are the options chosen for it.
+  if (
+    row.targetSelection &&
+    !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+  ) {
+    return undefined
+  }
+  return row.options &&
+    !queuedCardOptionsSupersededByProviderSwitch(row.queuedAt, record?.providerSwitchedAt)
+    ? row.options
+    : undefined
+}
+
+/** A Send whose hand-off never landed leaves no switch staged for it. */
+export async function unstageQueuedSendPick(
+  context: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  submissionId: string
+): Promise<void> {
+  if (
+    context.deps.store.getRecord(sessionId)?.pendingProviderSwitch?.forSubmission !== submissionId
+  ) {
+    return
+  }
+  await context.deps.store.updateRecord(sessionId, {
+    kind: 'clear-pending-provider-switch',
+    now: context.now()
+  })
+  context.publishWorkChanged(sessionId)
 }
