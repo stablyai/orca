@@ -6148,7 +6148,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}}개 유휴",
       "offlineTitle": "{{desktop}}이(가) 오프라인입니다",
       "offlineMessage": "이 에이전트를 열려면 데스크톱을 다시 연결하세요.",
       "actions": "{{title}} 관련 작업",

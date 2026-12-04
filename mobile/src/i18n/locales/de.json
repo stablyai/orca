@@ -6135,7 +6135,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} inaktiv",
       "offlineTitle": "{{desktop}} ist offline",
       "offlineMessage": "Erneut verbinden, um diesen Agenten zu öffnen.",
       "actions": "Aktionen für {{title}}",

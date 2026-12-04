@@ -8636,7 +8636,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} 个空闲",
       "offlineTitle": "{{desktop}} 已离线",
       "offlineMessage": "重新连接后即可打开此智能体",
       "actions": "{{title}} 的操作",

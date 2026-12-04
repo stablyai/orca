@@ -1,10 +1,18 @@
 import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native'
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import { NavBar, NavBarTitleButton } from '../../components/nav-bar/NavBar'
 import { PageTitle, useCollapsingTitle } from '../../components/nav-bar/PageTitle'
 import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTabComputer'
 
 export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
+
+/** A tab's ScrollView, or a SectionList, which scrolls through its responder. */
+type TabScrollable = {
+  getScrollResponder():
+    | { scrollTo(options: { y: number; animated: boolean }): void }
+    | null
+    | undefined
+}
 
 // Whether the page title has slid under the bar; only the bar reads it, so a fold never redraws the list.
 function createFoldStore() {
@@ -31,11 +39,12 @@ function createFoldStore() {
 
 /** A Home tab's fold, as a computer's page: its list's title slides under the bar and the bar's title fades in. */
 export function useMobileHomeTabTitle(options: { refreshable?: boolean } = {}) {
-  const scrollRef = useRef<ScrollViewInstance | null>(null)
+  const scrollRef = useRef<TabScrollable | null>(null)
   const titleHeight = useRef(0)
   const [fold] = useState(createFoldStore)
   const scrollTo = useCallback(
-    (offset: number) => scrollRef.current?.scrollTo({ y: offset, animated: true }),
+    (offset: number) =>
+      scrollRef.current?.getScrollResponder()?.scrollTo({ y: offset, animated: true }),
     []
   )
   const onOffset = useCallback(
@@ -45,7 +54,7 @@ export function useMobileHomeTabTitle(options: { refreshable?: boolean } = {}) {
   const collapsing = useCollapsingTitle(scrollTo, { onOffset, refreshable: options.refreshable })
   const { reset, onTitleLayout: measureTitle } = collapsing
   const ref = useCallback(
-    (node: ScrollViewInstance | null) => {
+    (node: TabScrollable | null) => {
       scrollRef.current = node
       // An empty state replaced the list, so nothing sits under the bar any more.
       if (!node) {

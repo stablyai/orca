@@ -9010,7 +9010,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Простаивает: {{count}}",
       "offlineTitle": "{{desktop}} не в сети",
       "offlineMessage": "Подключитесь к нему заново, чтобы открыть этого агента.",
       "actions": "Действия для {{title}}",
