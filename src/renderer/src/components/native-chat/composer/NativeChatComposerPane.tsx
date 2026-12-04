@@ -397,6 +397,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             {...sendButton}
             {...{ isWorking, isStopping, afterStop, attachDisabled, imeEnterGesture }}
             {...Dictation.nativeChatDictationFieldProps(dict)}
+            voiceCallMessages={pending ? undefined : recallSource?.messages}
             {...draftEvents}
             onKeyDown={handleKeyDown}
             onPaste={handlePasteEvent}

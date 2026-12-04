@@ -146,6 +146,10 @@ export type VoiceSettings = {
   aiCleanupInstructions?: string
   /** Said to take back what came just before it; only AI cleanup acts on it. Absent = "scratch that". */
   dictationCorrectionWord?: string
+  /** voiceURI of the system voice a bot voice call speaks replies with; absent = the first voice for the dictation language. */
+  callReplyVoice?: string
+  /** Speaking rate for voice call replies, 0.5 to 2. Absent = 1. */
+  callReplyRate?: number
 }
 
 /** Where a dictation goes: an engine in the desktop's own process takes repoTerms, a host resolves worktreeId itself. */

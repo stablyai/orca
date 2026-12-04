@@ -16,6 +16,7 @@ import {
 } from './voice-dictation-toggle'
 import { VoiceWordsSettings } from './VoiceWordsSettings'
 import { VoiceCleanupSettings } from './VoiceCleanupSettings'
+import { VoiceCallSettings } from './VoiceCallSettings'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { VoiceInputSettings } from './VoiceInputSettings'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
@@ -357,6 +358,11 @@ export function VoicePane({
         voiceSettings={voiceSettings}
         onUpdateVoiceSettings={updateVoiceSettings}
         writeSourceControlAiSettings={writeSourceControlAiSettings}
+      />
+
+      <VoiceCallSettings
+        voiceSettings={voiceSettings}
+        onUpdateVoiceSettings={updateVoiceSettings}
       />
 
       <SettingsGroup title={t('components.settings.voice.advanced.title', 'Advanced')}>
