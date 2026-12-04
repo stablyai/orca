@@ -1,9 +1,6 @@
 import { useAppStore } from '@/store/index'
-import {
-  sendLayoutApply,
-  type LayoutApplyHandlers,
-  type WindowLayoutCommand
-} from './layout-apply-send'
+import type { LayoutApplyHandlers } from './layout-apply-handlers'
+import { sendLayoutApply, type WindowLayoutCommand } from './layout-apply-send'
 
 /** `sendLayoutApply` against the current store. */
 export function sendLayoutCommandToOwner(

@@ -22843,11 +22843,33 @@
           "left": "Close tabs to the left?",
           "editors": "Close all editor tabs?",
           "description": "The selected tabs will be closed. Pinned tabs will stay open.",
-          "confirm": "Close tabs"
+          "confirm": "Close tabs",
+          "group": "Close this group?"
         },
         "chatRename": {
           "empty": "A chat name can't be empty",
           "failed": "Couldn't rename this chat"
+        },
+        "TabClusterChip": {
+          "rename": "Rename group",
+          "expand": "Expand {{name}}",
+          "collapse": "Collapse {{name}}",
+          "menu": "Group options",
+          "renameGroup": "Rename group",
+          "expandGroup": "Expand group",
+          "collapseGroup": "Collapse group",
+          "color": "Group color",
+          "ungroup": "Ungroup",
+          "close": "Close group",
+          "moveLeft": "Move group left",
+          "moveRight": "Move group right"
+        },
+        "TabClusterMenu": {
+          "expandGroup": "Expand \"{{name}}\"",
+          "collapseGroup": "Collapse \"{{name}}\"",
+          "remove": "Remove from Group",
+          "new": "New Group with Tab",
+          "addTo": "Add to Group"
         }
       }
     },

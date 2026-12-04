@@ -124,6 +124,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
                   isExpanded={false}
                   dropIndicator={null}
                   includeTopTabBorder
+                  clusterColor={null}
                   canToggleViewMode={false}
                   isChatView
                   viewModeTabId={undefined}

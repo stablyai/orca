@@ -135,13 +135,20 @@ export type StructuredSessionRawPublicationInput = Pick<
 > & { eligible?: () => boolean; savedOrder?: MainSessionTabRows }
 
 export function projectStructuredSessionTab(
-  runtime: Pick<OrcaRuntimeService, 'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot' | 'getWorkspaceSessionForWorktree'
+  >,
   input: StructuredSessionRawPublicationInput,
   emit: (snapshot: RuntimeMobileSessionTabsSnapshot) => void
 ): void {
   const existing = runtime.mobileSessionTabsByWorktree.get(input.workspaceId)
   const id =
     input.tabId && isReopenedChatTabId(input.tabId) ? input.tabId : mobileChatTabId(input.sessionId)
+  const sessionTabs = runtime.getWorkspaceSessionForWorktree(input.workspaceId)?.unifiedTabs?.[
+    input.workspaceId
+  ]
+  const sessionTab = sessionTabs?.find((tab) => tab.id === id || tab.entityId === input.sessionId)
   if (existing?.tabs.some((tab) => tab.id === id)) {
     // Background republish does not write/emit; healing missing client mirrors needs activate or explicit republish.
     if (!input.activate) {
@@ -169,7 +176,17 @@ export function projectStructuredSessionTab(
             )
           }
         : {}),
-      tabs: existing.tabs.map((tab) => ({ ...tab, isActive: tab.id === id }))
+      tabs: existing.tabs.map((tab) => {
+        const next = { ...tab, isActive: tab.id === id }
+        if (tab.id === id && sessionTabs) {
+          if (sessionTab?.cluster && sessionTab.isPinned !== true) {
+            next.cluster = sessionTab.cluster
+          } else {
+            delete next.cluster
+          }
+        }
+        return next
+      })
     }
     if (input.eligible?.() === false) {
       throw new Error('Chat tab publication was superseded')
@@ -189,6 +206,7 @@ export function projectStructuredSessionTab(
     title: defaultAgentChatLabel(input.agent),
     sessionId: input.sessionId,
     agent: input.agent,
+    ...(sessionTab?.cluster && sessionTab.isPinned !== true ? { cluster: sessionTab.cluster } : {}),
     isActive: input.activate
   }
   const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({

@@ -214,6 +214,9 @@ export function buildMirroredTerminalTabs(
         ...(launchAgent ? { launchAgent } : {})
       },
       hostTabId: parentTabId,
+      ...(activeSurface.isPinned !== true && activeSurface.cluster
+        ? { cluster: activeSurface.cluster }
+        : {}),
       ptyIds,
       layout,
       ...(retainedSurfaceByPrunedLeafId ? { retainedSurfaceByPrunedLeafId } : {})

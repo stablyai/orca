@@ -9,6 +9,8 @@ import type {
   WorkspaceVisibleTabType
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TabCluster } from '../../../../../shared/workspace-layout/tab-groups/tab-cluster'
+import { tabClusterOf } from '../../../../../shared/workspace-layout/tab-groups/tab-cluster-runs'
 import { resolveTerminalTabTitle } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
@@ -20,38 +22,34 @@ import { resolveTabIndicatorEdges } from '../../tab-group/drag/tab-insertion'
 import type { HoveredTabInsertion } from '../../tab-group/drag/tab-insertion'
 import type { Translate } from '@/i18n/use-translate'
 
+type TabBarItemIdentity = {
+  id: string
+  unifiedTabId: string
+  isPinned: boolean
+  /** Chrome-style group membership, absent when ungrouped. */
+  cluster?: TabCluster
+}
+
 export type TabBarItem =
-  | {
+  | (TabBarItemIdentity & {
       type: 'terminal'
-      id: string
-      unifiedTabId: string
-      isPinned: boolean
       data: TerminalTab & { unifiedTabId?: string }
-    }
-  | {
+    })
+  | (TabBarItemIdentity & {
       type: 'editor'
-      id: string
-      unifiedTabId: string
-      isPinned: boolean
       data: OpenFile & { tabId?: string }
-    }
-  | {
+    })
+  | (TabBarItemIdentity & {
       type: 'browser'
-      id: string
-      unifiedTabId: string
-      isPinned: boolean
       data: BrowserWorkspace & { tabId?: string }
-    }
-  | { type: 'simulator'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
+    })
+  | (TabBarItemIdentity & { type: 'simulator'; data: Tab })
   /** A bot group's room, drawn from its unified tab alone like the simulator. */
-  | { type: 'room'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
-  | {
+  | (TabBarItemIdentity & { type: 'room'; data: Tab })
+  | (TabBarItemIdentity & {
       type: 'agent-session'
-      id: string
-      unifiedTabId: string
-      isPinned: boolean
       data: Tab & { contentType: 'agent-session' }
-    }
+    })
 
 /** The terminal tab as the strip shows it: its title resolved against the generated-titles setting. */
 export function resolveTerminalItemTab(
@@ -110,16 +108,19 @@ export function getTabLayoutSignature(
       : null,
     t
   )
+  const cluster = item.cluster
+    ? `:${item.cluster.id}:${item.cluster.name}:${item.cluster.color}:${item.cluster.collapsed === true}`
+    : ''
   if (item.type === 'terminal') {
-    return `${item.type}:${item.id}:${item.isPinned}:${isExpanded}:${Boolean(item.data.color)}:${label}`
+    return `${item.type}:${item.id}:${item.isPinned}:${isExpanded}:${Boolean(item.data.color)}:${label}${cluster}`
   }
   if (item.type === 'browser') {
-    return `${item.type}:${item.id}:${item.isPinned}:${item.data.loading}:${Boolean(item.data.loadError)}:${label}`
+    return `${item.type}:${item.id}:${item.isPinned}:${item.data.loading}:${Boolean(item.data.loadError)}:${label}${cluster}`
   }
   if (item.type === 'editor') {
-    return `${item.type}:${item.id}:${item.isPinned}:${item.data.isDirty}:${item.data.isPreview}:${item.data.externalMutation ?? ''}:${status ?? ''}:${label}`
+    return `${item.type}:${item.id}:${item.isPinned}:${item.data.isDirty}:${item.data.isPreview}:${item.data.externalMutation ?? ''}:${status ?? ''}:${label}${cluster}`
   }
-  return `${item.type}:${item.id}:${item.isPinned}:${label}`
+  return `${item.type}:${item.id}:${item.isPinned}:${label}${cluster}`
 }
 
 export function createUnifiedTabLookup(tabs: readonly Tab[], groupId: string): Map<string, Tab> {
@@ -181,6 +182,7 @@ export function buildOrderedTabItems({
         id,
         unifiedTabId: terminal.unifiedTabId ?? unifiedTab?.id ?? terminal.id,
         isPinned: unifiedTab?.isPinned === true,
+        cluster: tabClusterOf(unifiedTab),
         data: terminal
       })
       continue
@@ -193,6 +195,7 @@ export function buildOrderedTabItems({
         id,
         unifiedTabId: file.tabId ?? unifiedTab?.id ?? file.id,
         isPinned: unifiedTab?.isPinned === true,
+        cluster: tabClusterOf(unifiedTab),
         data: file
       })
       continue
@@ -205,6 +208,7 @@ export function buildOrderedTabItems({
         id,
         unifiedTabId: browserTab.tabId ?? unifiedTab?.id ?? browserTab.id,
         isPinned: unifiedTab?.isPinned === true,
+        cluster: tabClusterOf(unifiedTab),
         data: browserTab
       })
       continue
@@ -216,6 +220,7 @@ export function buildOrderedTabItems({
         id,
         unifiedTabId: recordless.id,
         isPinned: recordless.isPinned === true,
+        cluster: tabClusterOf(recordless),
         data: recordless
       })
       continue
@@ -227,6 +232,7 @@ export function buildOrderedTabItems({
         id,
         unifiedTabId: agentSession.id,
         isPinned: agentSession.isPinned === true,
+        cluster: tabClusterOf(agentSession),
         data: agentSession
       })
     }

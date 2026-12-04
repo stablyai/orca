@@ -49,6 +49,10 @@ export function buildHeadlessMobileSessionTerminalTabs(
   return rows
     .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
     .flatMap((tab, index) => {
+      const unifiedTab = session.unifiedTabs?.[worktreeId]?.find(
+        (candidate) => candidate.id === tab.id || candidate.entityId === tab.id
+      )
+      const cluster = tab.isPinned ? undefined : unifiedTab?.cluster
       const layout = session.terminalLayoutsByTabId?.[tab.id]
       const leafIds = collectPersistedTerminalLeafIds(layout)
       if (leafIds.length === 0) {
@@ -91,6 +95,7 @@ export function buildHeadlessMobileSessionTerminalTabs(
             ...(tab.color != null ? { color: tab.color } : {}),
             ...(tab.isPinned ? { isPinned: true } : {}),
             ...(tab.viewMode ? { viewMode: tab.viewMode } : {}),
+            ...(cluster ? { cluster } : {}),
             isActive: isPersistedTerminalLeafActive(selection, worktreeId, tab.id, leafId, layout)
           }
         ]

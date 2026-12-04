@@ -1,6 +1,7 @@
 import type { AiVaultSessionTitle } from '../../ai-vault/contracts/ai-vault-session-title'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { TabCluster } from './tab-cluster'
 
 export type TabGroupSplitDirection = 'horizontal' | 'vertical'
 
@@ -88,6 +89,8 @@ export type Tab = {
   viewMode?: 'terminal' | 'chat'
   /** Timestamp when the tab was last focused / activated by the user. */
   lastFocusedAt?: number
+  /** Chrome-style group membership; absent means ungrouped. */
+  cluster?: TabCluster
 }
 
 export type TabGroup = {

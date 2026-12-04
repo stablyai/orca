@@ -36,6 +36,8 @@ export type SortableTabProps = {
   dragData: TabDragItemData
   dropIndicator?: DropIndicator
   includeTopTabBorder?: boolean
+  /** The tab's group color, drawn as the expanded run's top band. */
+  clusterColor?: string
   /** True when this agent terminal can switch between the terminal and native chat views; surfaces the "Switch view" context-menu item. */
   canToggleViewMode?: boolean
   isChatView?: boolean

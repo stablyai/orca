@@ -18,26 +18,26 @@ import {
   serverLayoutApplyFor
 } from '@/runtime/workspace-layout/server/server-layout-apply'
 import type { ServerMoveDrawnTabs } from '@/runtime/workspace-layout/server/server-layout-apply'
-import {
-  LOCAL_LAYOUT_APPLY_ORIGIN,
-  type LayoutApplyOrigin
-} from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { LOCAL_LAYOUT_APPLY_ORIGIN } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { SplitRatioIntent } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
 import type { PaneSide } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { LayoutEditorFile } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import type { LayoutEditorView } from '../../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
+import type { WindowTabClusterCommand } from './layout-apply-cluster-commands'
+import type { LayoutApplyHandlers, WindowRefusalCode } from './layout-apply-handlers'
 import type { EditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type {
   CommandOf,
   EditorFileRename,
   GroupSide,
   LayoutApplyReply,
-  LayoutCommandResult,
   NewGroupSplit,
   TabTitle
 } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+
+export type { LayoutApplyHandlers, WindowRefusalCode } from './layout-apply-handlers'
 
 /** What a window sends `layout.apply`; main mints any new id but one the window already drew. */
 export type WindowLayoutCommand =
@@ -107,6 +107,11 @@ export type WindowLayoutCommand =
       sessionPartition: string | null
     }
   | {
+      type: 'renameEditorFiles'
+      renames: EditorFileRename[]
+      alsoIn?: { workspace: string; renames: EditorFileRename[] }[]
+    }
+  | {
       type: 'openEditorTab'
       tabId: string
       fileId: string
@@ -131,6 +136,7 @@ export type WindowLayoutCommand =
       createdAt?: number
       split?: NewGroupSplit
     }
+  | WindowTabClusterCommand
   | { type: 'promotePreviewTab'; tabId: string }
   | {
       type: 'openRoomTab'
@@ -159,11 +165,6 @@ export type WindowLayoutCommand =
       file?: LayoutEditorFile
     }
   | {
-      type: 'renameEditorFiles'
-      renames: EditorFileRename[]
-      alsoIn?: { workspace: string; renames: EditorFileRename[] }[]
-    }
-  | {
       type: 'sleep'
       tabId: string
       paneKeys: string[]
@@ -179,17 +180,6 @@ export type WindowLayoutCommand =
   | { type: 'setDefaultTabsApplied' }
   | (Omit<CommandOf<'createTerminalTab'>, 'workspace'> & { tabId: string; leafId: string })
 
-/** `call_failed`: the call threw, and a thrown write is rolled back. */
-export type WindowRefusalCode = Extract<LayoutApplyReply, { ok: false }>['code'] | 'call_failed'
-
-export type LayoutApplyHandlers = {
-  apply: (result: LayoutCommandResult, origin: LayoutApplyOrigin) => void
-  asToday: () => void
-  refused?: (code: WindowRefusalCode) => void
-  /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
-  drawn?: true
-}
-
 /** The tabs, by workspace, that a command the window already drew changes. */
 function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand): DrawnTabHold[] {
   switch (command.type) {
@@ -200,6 +190,9 @@ function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand): DrawnT
     case 'moveTab':
     case 'renameTab':
     case 'setTabProps':
+    case 'setTabCluster':
+    case 'updateTabCluster':
+    case 'moveTabCluster':
     case 'createTerminalTab':
       return [{ workspace: worktreeId, ids: [command.tabId] }]
     case 'setGroupRatios':

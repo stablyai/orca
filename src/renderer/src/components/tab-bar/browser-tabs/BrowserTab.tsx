@@ -39,6 +39,8 @@ import {
 } from '../../browser-pane/agent-cursor/browser-agent-activity-state'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
+import { TabClusterMenuSection } from '../cluster-tabs/TabClusterMenuSection'
+import { TabClusterBand } from '../cluster-tabs/TabClusterBand'
 import { useAppStore } from '@/store/index'
 
 import { formatBrowserTabUrlLabel, getBrowserTabLabel } from './browser-tab-label'
@@ -58,7 +60,8 @@ export default function BrowserTab({
   onTogglePin,
   dragData,
   dropIndicator,
-  includeTopTabBorder = true
+  includeTopTabBorder = true,
+  clusterColor
 }: {
   tab: BrowserWorkspace
   isActive: boolean
@@ -77,6 +80,8 @@ export default function BrowserTab({
   dragData: TabDragItemData
   dropIndicator?: DropIndicator
   includeTopTabBorder?: boolean
+  /** The tab's group color, drawn as the expanded run's top band. */
+  clusterColor?: string
 }): React.JSX.Element {
   const t = useTranslate()
   // Keep dragged tabs anchored; only the insertion bar moves.
@@ -169,6 +174,7 @@ export default function BrowserTab({
       }}
     >
       {isActive && <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />}
+      {clusterColor ? <TabClusterBand color={clusterColor} /> : null}
       {/* Keep browser identity distinct on inactive tabs too; muted icons look disabled. */}
       {agentDriving ? (
         // Why: the dimmed favicon keeps the site recognizable under the agent's arrow.
@@ -288,6 +294,8 @@ export default function BrowserTab({
           </ContextMenuItem>
         ) : null}
         <CopyTabIdMenuItem menuKind="context" unifiedTabId={dragData.unifiedTabId} />
+        <ContextMenuSeparator />
+        <TabClusterMenuSection unifiedTabId={dragData.unifiedTabId} groupId={dragData.groupId} />
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={() => !isPinned && onClose()} disabled={isPinned}>
           <X className="size-3.5" />

@@ -14,17 +14,24 @@ export function WindowedTabStrip({
   subscribeToStripResize,
   sortableIds,
   activeVisibleTabId,
+  disabled = false,
   renderStrip
 }: {
   stripRef: RefObject<HTMLDivElement | null>
   subscribeToStripResize: (listener: () => void) => () => void
   sortableIds: string[]
   activeVisibleTabId: string | null
+  /** Group chips break the fixed slot-width assumption, so a grouped strip renders every row. */
+  disabled?: boolean
   /** Renders the scroller (which must attach `stripRef`) with these mounted runs of the tabs. */
   renderStrip: (segments: readonly TabStripSegment[]) => React.ReactNode
 }): React.JSX.Element {
   const count = sortableIds.length
-  const { range, focusedSlotId } = useTabStripWindowState(stripRef, count, subscribeToStripResize)
+  const { range, focusedSlotId } = useTabStripWindowState(
+    stripRef,
+    disabled ? 0 : count,
+    subscribeToStripResize
+  )
   const activeDragVisibleTabId = useActiveDragVisibleTabId()
   const windowed = range !== null
   // Why keyed on sortableIds: they change only when tabs open, close or move, not on every tab write.

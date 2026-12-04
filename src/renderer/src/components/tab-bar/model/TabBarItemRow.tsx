@@ -52,6 +52,8 @@ type TabBarItemRowProps = {
   isExpanded: boolean
   dropIndicator: DropIndicator
   includeTopTabBorder: boolean
+  /** The tab's group color; expanded members draw it on their top edge. */
+  clusterColor: string | null
   canToggleViewMode: boolean
   isChatView: boolean
   /** Unified tab whose view mode the terminal tab toggles; absent when it has none. */
@@ -75,6 +77,7 @@ function TabBarItemRow({
   isExpanded,
   dropIndicator,
   includeTopTabBorder,
+  clusterColor,
   canToggleViewMode,
   isChatView,
   viewModeTabId,
@@ -143,7 +146,8 @@ function TabBarItemRow({
     onCloseSplitPane: canCloseSplitPane ? actions.closeSplitPane : undefined,
     dragData,
     dropIndicator,
-    includeTopTabBorder
+    includeTopTabBorder,
+    clusterColor: clusterColor ?? undefined
   }
   const sortableTabProps = {
     ...shared,

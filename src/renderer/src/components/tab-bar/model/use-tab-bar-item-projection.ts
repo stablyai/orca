@@ -12,6 +12,7 @@ import {
 } from './tab-bar-item-model'
 import type { DropIndicator } from '../strip/drop-indicator'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
+import { buildTabBarClusterRows, type TabClusterHead } from './tab-bar-cluster-rows'
 
 export type TabBarItemProjection = {
   orderedItems: TabBarItem[]
@@ -21,6 +22,7 @@ export type TabBarItemProjection = {
   /** The active item's unified tab id; resolved here so strip re-renders don't search every tab. */
   activeUnifiedTabId: string | null
   tabStripLayoutKey: string
+  clusterHeadByAnchorTabId: Map<string, TabClusterHead>
 }
 
 export function useTabBarItemProjection({
@@ -120,24 +122,7 @@ export function useTabBarItemProjection({
       unifiedTabByVisibleId
     ]
   )
-  const orderedIds = useMemo(() => orderedItems.map((item) => item.id), [orderedItems])
-  // Why: dnd-kit re-renders every tab when this array's identity changes, and the items rebuild on any tab write.
-  const [sortableIds, setSortableIds] = useState(orderedIds)
-  // Compare once per rebuilt id list: a windowed strip re-renders on scroll without any tab change.
-  const [comparedIds, setComparedIds] = useState(orderedIds)
-  if (comparedIds !== orderedIds) {
-    setComparedIds(orderedIds)
-    if (!sameStringArray(sortableIds, orderedIds)) {
-      setSortableIds(orderedIds)
-    }
-  }
-  const activeIndicator =
-    hoveredTabInsertion?.groupId === resolvedGroupId ? hoveredTabInsertion : null
-  const dropIndicatorByVisibleId = useMemo(
-    () => buildTabDropIndicators(orderedItems, activeIndicator),
-    [activeIndicator, orderedItems]
-  )
-  const activeVisibleTabId = useMemo(
+  const fullActiveVisibleTabId = useMemo(
     () =>
       findActiveVisibleTabId(orderedItems, {
         activeTabId,
@@ -155,29 +140,57 @@ export function useTabBarItemProjection({
       orderedItems
     ]
   )
+  const clusterRows = useMemo(
+    () => buildTabBarClusterRows(orderedItems, fullActiveVisibleTabId),
+    [fullActiveVisibleTabId, orderedItems]
+  )
+  const visibleItems = clusterRows.items
+  const orderedIds = useMemo(() => visibleItems.map((item) => item.id), [visibleItems])
+  // Why: dnd-kit re-renders every tab when this array's identity changes, and the items rebuild on any tab write.
+  const [sortableIds, setSortableIds] = useState(orderedIds)
+  // Compare once per rebuilt id list: a windowed strip re-renders on scroll without any tab change.
+  const [comparedIds, setComparedIds] = useState(orderedIds)
+  if (comparedIds !== orderedIds) {
+    setComparedIds(orderedIds)
+    if (!sameStringArray(sortableIds, orderedIds)) {
+      setSortableIds(orderedIds)
+    }
+  }
+  const activeIndicator =
+    hoveredTabInsertion?.groupId === resolvedGroupId ? hoveredTabInsertion : null
+  const dropIndicatorByVisibleId = useMemo(
+    () => buildTabDropIndicators(visibleItems, activeIndicator),
+    [activeIndicator, visibleItems]
+  )
+  const activeVisibleTabId =
+    fullActiveVisibleTabId !== null &&
+    visibleItems.some((item) => item.id === fullActiveVisibleTabId)
+      ? fullActiveVisibleTabId
+      : null
   const activeUnifiedTabId = useMemo(
-    () => orderedItems.find((item) => item.id === activeVisibleTabId)?.unifiedTabId ?? null,
-    [activeVisibleTabId, orderedItems]
+    () => visibleItems.find((item) => item.id === activeVisibleTabId)?.unifiedTabId ?? null,
+    [activeVisibleTabId, visibleItems]
   )
   const chatNames = useStructuredChatTabNames()
   const tabStripLayoutKey = useMemo(
     () =>
       buildTabStripLayoutKey(
-        orderedItems,
+        visibleItems,
         generatedTabTitlesEnabled,
         expandedPaneByTabId,
         statusByRelativePath,
         chatNames
       ),
-    [expandedPaneByTabId, generatedTabTitlesEnabled, orderedItems, statusByRelativePath, chatNames]
+    [expandedPaneByTabId, generatedTabTitlesEnabled, visibleItems, statusByRelativePath, chatNames]
   )
 
   return {
-    orderedItems,
+    orderedItems: visibleItems,
     sortableIds,
     dropIndicatorByVisibleId,
     activeVisibleTabId,
     activeUnifiedTabId,
-    tabStripLayoutKey
+    tabStripLayoutKey,
+    clusterHeadByAnchorTabId: clusterRows.headByAnchorTabId
   }
 }

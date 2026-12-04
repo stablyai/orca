@@ -21,6 +21,7 @@ import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayou
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
+import { TabClusterMenuSection } from '../cluster-tabs/TabClusterMenuSection'
 
 type EditorFileTabContextMenuProps = {
   file: OpenFile & { tabId?: string }
@@ -128,6 +129,8 @@ export function EditorFileTabContextMenu({
           : t('auto.components.tab.bar.EditorFileTabContextMenu.fdd29eb669', 'Pin Tab')}
       </ContextMenuItem>
       <CopyTabIdMenuItem menuKind="context" unifiedTabId={unifiedTabId} />
+      <ContextMenuSeparator />
+      <TabClusterMenuSection unifiedTabId={unifiedTabId} groupId={groupId} />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => !isPinned && onClose()} disabled={isPinned}>
         <X className="size-3.5" />

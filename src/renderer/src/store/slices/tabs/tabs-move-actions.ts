@@ -5,6 +5,10 @@ import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab
 import { pickNextActiveTab, pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import {
+  normalizeTabClusterRuns,
+  withoutTabCluster
+} from '../../../../../shared/workspace-layout/tab-groups/tab-cluster-runs'
+import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
@@ -42,6 +46,13 @@ export function createTabsMoveActions(
           Math.min(opts?.index ?? targetOrder.length, targetOrder.length)
         )
         targetOrder.splice(targetIndex, 0, tabId)
+        // A cross-pane move starts ungrouped, then joins the run it lands between.
+        const movedTabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
+          candidate.id === tabId
+            ? withoutTabCluster({ ...candidate, groupId: targetGroupId })
+            : candidate
+        )
+        const normalized = normalizeTabClusterRuns(targetOrder, movedTabs, tabId)
         let nextActiveGroupId = opts?.activate
           ? targetGroupId
           : state.activeGroupIdByWorktree[worktreeId]
@@ -106,12 +117,7 @@ export function createTabsMoveActions(
           [worktreeId, filteredGroups]
         ])
         const nextUnifiedTabsByWorktree = replaceTabBuckets(state.unifiedTabsByWorktree, [
-          [
-            worktreeId,
-            (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
-              candidate.id === tabId ? { ...candidate, groupId: targetGroupId } : candidate
-            )
-          ]
+          [worktreeId, normalized.tabs]
         ])
         return {
           unifiedTabsByWorktree: nextUnifiedTabsByWorktree,

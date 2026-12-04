@@ -22,7 +22,8 @@ export function useBulkTabCloseConfirmation() {
             others: translate('components.tab.bar.bulkClose.others', COPY.title.others),
             right: translate('components.tab.bar.bulkClose.right', COPY.title.right),
             left: translate('components.tab.bar.bulkClose.left', COPY.title.left),
-            editors: translate('components.tab.bar.bulkClose.editors', COPY.title.editors)
+            editors: translate('components.tab.bar.bulkClose.editors', COPY.title.editors),
+            group: translate('components.tab.bar.bulkClose.group', 'Close this group?')
           }
           return confirm({
             title: titles[scope],

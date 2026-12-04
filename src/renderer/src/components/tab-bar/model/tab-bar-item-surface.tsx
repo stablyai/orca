@@ -11,6 +11,8 @@ import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from './use-tab-bar-runtime-model'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import TabBarItemRow from './TabBarItemRow'
+import TabClusterChip, { TabClusterChipSlot } from '../cluster-tabs/TabClusterChip'
+import type { TabClusterHead } from './tab-bar-cluster-rows'
 import { TAB_STRIP_WINDOW_SLOT_PX, type TabStripSegment } from '../strip/tab-strip-window'
 
 export type TabBarItemSurfaceProps = Pick<
@@ -43,6 +45,7 @@ export function renderTabBarItems({
   runtime,
   actions,
   dropIndicatorByVisibleId,
+  clusterHeadByAnchorTabId,
   includeTopTabBorder,
   activeClientHostedBrowserRowId,
   segments
@@ -54,6 +57,7 @@ export function renderTabBarItems({
   runtime: TabBarItemSurfaceRuntime
   actions: TabBarItemActions
   dropIndicatorByVisibleId: Map<string, DropIndicator>
+  clusterHeadByAnchorTabId: Map<string, TabClusterHead>
   includeTopTabBorder: boolean
   activeClientHostedBrowserRowId: string | null
 }): React.ReactNode[] {
@@ -141,6 +145,9 @@ export function renderTabBarItems({
         isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
         dropIndicator={dropIndicatorByVisibleId.get(item.id) ?? null}
         includeTopTabBorder={includeTopTabBorder}
+        clusterColor={
+          clusterHeadByAnchorTabId.get(item.id)?.cluster.color ?? item.cluster?.color ?? null
+        }
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}
         viewModeTabId={viewModeTabId}
@@ -170,7 +177,32 @@ export function renderTabBarItems({
       continue
     }
     for (let index = segment.start; index < segment.end; index++) {
-      rows.push(renderRow(items[index], index))
+      const item = items[index]!
+      const head = clusterHeadByAnchorTabId.get(item.id)
+      if (head?.anchorOnly) {
+        rows.push(
+          <TabClusterChipSlot
+            key={item.id}
+            anchorTabId={item.id}
+            worktreeId={worktreeId}
+            groupId={resolvedGroupId}
+            head={head}
+          />
+        )
+        continue
+      }
+      if (head) {
+        rows.push(
+          <TabClusterChip
+            key={`cluster:${item.id}`}
+            anchorTabId={item.id}
+            worktreeId={worktreeId}
+            groupId={resolvedGroupId}
+            head={head}
+          />
+        )
+      }
+      rows.push(renderRow(item, index))
     }
   }
   return rows

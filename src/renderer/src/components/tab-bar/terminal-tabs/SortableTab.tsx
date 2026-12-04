@@ -43,6 +43,7 @@ import {
 } from '../session-actions/NativeChatNamingFailure'
 import { ForkMarkedName } from '../../native-chat/fork/ForkMarkedName'
 import { BOT_HOME_TAB_LABEL_CLASSES, BotHomeTabAccent } from '../../bots/home-chat/BotHomeTabAccent'
+import { TabClusterBand } from '../cluster-tabs/TabClusterBand'
 
 export default function SortableTab({
   tab,
@@ -68,6 +69,7 @@ export default function SortableTab({
   dragData,
   dropIndicator,
   includeTopTabBorder = true,
+  clusterColor,
   canToggleViewMode = false,
   isChatView = false,
   onToggleViewMode,
@@ -233,6 +235,7 @@ export default function SortableTab({
       }}
     >
       {isActive && <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />}
+      {clusterColor ? <TabClusterBand color={clusterColor} /> : null}
       {isBotHome && <BotHomeTabAccent />}
       {showUnreadActivity && (
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.

@@ -97,6 +97,7 @@ export function saveTabBarEntry(
     label,
     ...(tab.generatedTitle !== undefined ? { generatedLabel: tab.generatedTitle } : {}),
     ...pickStoredFields(tab, SHARED_OPTIONAL_FIELDS),
+    ...(tab.cluster !== undefined ? { cluster: tab.cluster } : {}),
     customLabel: tab.customTitle,
     color: tab.color,
     sortOrder: placement.sortOrder,

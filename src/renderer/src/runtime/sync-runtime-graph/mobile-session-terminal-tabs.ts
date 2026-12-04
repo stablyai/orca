@@ -25,6 +25,9 @@ export function buildMobileTerminalSurfaceTabs(
   unifiedTabId?: string
 ): RuntimeMobileSessionSnapshotTab[] {
   const capture = inputs.mountedSurfaceCaptureByTabId.get(terminal.id)
+  const unifiedTab = unifiedTabId
+    ? inputs.unifiedTabs.find((tab) => tab.id === unifiedTabId || tab.entityId === unifiedTabId)
+    : undefined
   const isDesktopTabActive = unifiedTabId
     ? isUnifiedTabActiveInActiveGroup(inputs, unifiedTabId)
     : inputs.activeTerminalTabId === terminal.id
@@ -131,6 +134,9 @@ export function buildMobileTerminalSurfaceTabs(
           }
         : {}),
       parentLayout,
+      ...(unifiedTab?.cluster && unifiedTab.isPinned !== true
+        ? { cluster: unifiedTab.cluster }
+        : {}),
       isActive: isDesktopTabActive && leafId === activeLeafId
     }
   })

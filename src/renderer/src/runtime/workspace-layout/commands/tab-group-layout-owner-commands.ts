@@ -36,7 +36,9 @@ export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): bool
   if (ORCA_LAYOUT_OWNER_IS_MAIN && dropTabThroughLayoutOwner(worktreeId, reorder)) {
     return true
   }
-  useAppStore.getState().reorderUnifiedTabs(reorder.groupId, reorder.tabOrder)
+  useAppStore
+    .getState()
+    .reorderUnifiedTabs(reorder.groupId, reorder.tabOrder, { movedTabId: reorder.tabId })
   mirrorWebRuntimeTabMove({
     kind: 'reorder',
     worktreeId,
@@ -148,7 +150,10 @@ function moveAsToday(worktreeId: string, drop: TabDrop): boolean {
   const { tabId, groupId: targetGroupId } = drop
   if (drop.kind === 'reorder') {
     // Mark ownership handled to avoid submitting the same reorder again.
-    state.reorderUnifiedTabs(targetGroupId, drop.tabOrder, { layoutOwnerHandled: true })
+    state.reorderUnifiedTabs(targetGroupId, drop.tabOrder, {
+      layoutOwnerHandled: true,
+      movedTabId: tabId
+    })
     mirrorWebRuntimeTabMove({
       kind: 'reorder',
       worktreeId,

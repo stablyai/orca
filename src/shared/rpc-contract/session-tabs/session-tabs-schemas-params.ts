@@ -153,7 +153,17 @@ export const SetTabProps = WorktreeTabSelector.extend({
   // undefined = leave unchanged; no "clear" semantic (absence means default 'terminal').
   viewMode: z.enum(['terminal', 'chat']).optional(),
   // A terminal tab's manual name; null clears it. Older hosts strip it and change nothing.
-  customTitle: z.string().max(512).nullable().optional()
+  customTitle: z.string().max(512).nullable().optional(),
+  // undefined = unchanged; null = leave the group. Older hosts strip it and change nothing.
+  cluster: z
+    .object({
+      id: z.string().min(1),
+      name: z.string().trim().min(1).max(60),
+      color: z.string().regex(/^#[0-9a-f]{6}$/i),
+      collapsed: z.boolean().optional()
+    })
+    .nullable()
+    .optional()
 })
 
 export const CreateTerminalTab = WorktreeTabSelector.extend({

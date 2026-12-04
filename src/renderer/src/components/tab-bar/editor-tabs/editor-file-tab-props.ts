@@ -23,4 +23,6 @@ export type EditorFileTabProps = {
   dragData: TabDragItemData
   dropIndicator?: DropIndicator
   includeTopTabBorder?: boolean
+  /** The tab's group color, drawn as the expanded run's top band. */
+  clusterColor?: string
 }

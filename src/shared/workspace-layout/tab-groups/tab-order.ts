@@ -1,6 +1,7 @@
+import { tabClusterRunEndId } from './tab-cluster-runs'
 import type { Tab } from './tab-types'
 
-type PinnedTab = Pick<Tab, 'id' | 'isPinned'>
+type PinnedTab = Pick<Tab, 'id' | 'isPinned' | 'cluster'>
 
 export function dedupeTabOrder(tabIds: string[]): string[] {
   const seen = new Set<string>()
@@ -94,7 +95,12 @@ export function insertTabIdIntoOrder(
   const order = dedupeTabOrder([...tabOrder]).filter((id) => id !== tabId)
   const firstUnpinnedIndex = order.findIndex((id) => !tabById.get(id)?.isPinned)
   const pinnedPrefixEnd = firstUnpinnedIndex === -1 ? order.length : firstUnpinnedIndex
-  const anchorIndex = anchorTabId ? order.indexOf(anchorTabId) : -1
+  // A new, unclustered tab opens outside the anchor's cluster run, never inside it.
+  const snappedAnchor =
+    anchorTabId && !tabById.get(tabId)?.cluster
+      ? (tabClusterRunEndId(order, tabs, anchorTabId) ?? anchorTabId)
+      : anchorTabId
+  const anchorIndex = snappedAnchor ? order.indexOf(snappedAnchor) : -1
   const anchorIsPinned = anchorIndex !== -1 && tabById.get(order[anchorIndex])?.isPinned === true
   let index = isPinned ? pinnedPrefixEnd : order.length
   if (anchorIndex !== -1) {

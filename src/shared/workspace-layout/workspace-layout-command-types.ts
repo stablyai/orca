@@ -7,6 +7,9 @@ import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agen
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import type { AiVaultSessionTitle } from '../ai-vault/contracts/ai-vault-session-title'
 import type { TabContentType, TabGroupLayoutNode } from './tab-groups/tab-types'
+import type { TabClusterCommand } from './workspace-layout-cluster-command-types'
+import type { WindowPaneDetach } from './window-pane-detach'
+export type { WindowPaneDetach } from './window-pane-detach'
 import type {
   TerminalGrid,
   TerminalPaneLayoutNode,
@@ -19,15 +22,6 @@ import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
 import type * as LayoutModel from './workspace-layout-model'
 
 type On = { workspace: string }
-
-/** Desktop drag-out trusts the displayed PTY over stale bindings and permits moving the last known pane because the window may hold unseen siblings. */
-export type WindowPaneDetach = {
-  ptyId: string | null
-  /** The new tab's id, the same in every partition holding the pane; minted when absent. */
-  tabId?: string
-  /** The pane's folder, for the shell an unbound pane starts in its new tab. Older mains drop it. */
-  startupCwd?: string
-}
 
 export type LayoutCommand =
   | (On & {
@@ -90,11 +84,7 @@ export type LayoutCommand =
     })
   | (On & { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide })
   /** `ratios`, or from a window older than them, `groupLayout`: exactly one. */
-  | (On & {
-      type: 'setGroupRatios'
-      groupLayout?: TabGroupLayoutNode
-      ratios?: SplitRatioIntent[]
-    })
+  | (On & { type: 'setGroupRatios'; groupLayout?: TabGroupLayoutNode; ratios?: SplitRatioIntent[] })
   /** `ratios`, or from a window older than them, `root`: exactly one. */
   | (On & {
       type: 'setPaneRatios'
@@ -128,6 +118,7 @@ export type LayoutCommand =
       /** The tab's agent launched and ended: a restore must not launch it again. */
       clearLaunchAgent?: true
     })
+  | TabClusterCommand
   | (On & { type: 'setChatPane'; tabId: string; leafId: string | null })
   | (On & {
       type: 'openEditorTab'

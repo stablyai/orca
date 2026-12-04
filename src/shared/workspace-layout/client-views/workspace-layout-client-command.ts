@@ -160,6 +160,9 @@ export function clientLayoutCommand(
     case 'setPaneGrid':
     case 'releasePaneTerminal':
     case 'setTabProps':
+    case 'setTabCluster':
+    case 'updateTabCluster':
+    case 'moveTabCluster':
     case 'setChatPane':
     case 'promotePreviewTab':
     case 'renameEditorFiles':

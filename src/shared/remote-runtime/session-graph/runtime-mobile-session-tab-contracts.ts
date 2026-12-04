@@ -8,6 +8,7 @@ import type { TerminalColorOverrides } from '../../terminal-themes/terminal-colo
 import type { TerminalLayoutSnapshot, TerminalTab } from '../../workspace-layout/terminal-tab-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { StructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { TabCluster } from '../../workspace-layout/tab-groups/tab-cluster'
 
 export type RuntimeMobileSessionTerminalTab = {
   type: 'terminal'
@@ -42,6 +43,8 @@ export type RuntimeMobileSessionTerminalTab = {
   color?: string | null
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
+  /** Chrome-style group membership; absent on older hosts and ungrouped tabs. */
+  cluster?: TabCluster
   launchDraft?: string
   launchDraftCreatedAt?: number
   isActive: boolean
@@ -72,6 +75,7 @@ export type RuntimeMobileSessionMarkdownTab = {
   documentVersion: string
   color?: string | null
   isPinned?: boolean
+  cluster?: TabCluster
   /** The paired server the file lives on. Its publisher sets it; runtimes strip it before serving. */
   hostRuntimeEnvironmentId?: string
 }
@@ -89,6 +93,7 @@ export type RuntimeMobileSessionFileTab = {
   isDirty: boolean
   color?: string | null
   isPinned?: boolean
+  cluster?: TabCluster
   isActive: boolean
   /** The paired server the file lives on. Its publisher sets it; runtimes strip it before serving. */
   hostRuntimeEnvironmentId?: string
@@ -121,6 +126,7 @@ export type RuntimeMobileSessionBrowserTab = {
   agentDriving?: true
   color?: string | null
   isPinned?: boolean
+  cluster?: TabCluster
   isActive: boolean
   /** The paired server the page runs on. Its publisher sets it; runtimes strip it before serving. */
   hostRuntimeEnvironmentId?: string
@@ -142,6 +148,7 @@ export type RuntimeMobileSessionAgentTab = {
   unread?: true
   color?: string | null
   isPinned?: boolean
+  cluster?: TabCluster
   isActive: boolean
 }
 

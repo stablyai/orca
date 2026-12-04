@@ -1,5 +1,6 @@
 import type { AppState } from '../../types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TabCluster } from '../../../../../shared/workspace-layout/tab-groups/tab-cluster'
 import { findTabAndWorktree } from './tab-group-state'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { locateTerminalTab } from '../../terminals/ownership/terminal-tab-location'
@@ -34,6 +35,22 @@ export function mirrorTabPinnedToHost(state: AppState, tabId: string, isPinned: 
   const worktreeId = found.worktreeId
   void import('@/runtime/hosted-terminals/actions/web-runtime-tab-properties').then(
     ({ setWebRuntimeTabProps }) => setWebRuntimeTabProps({ worktreeId, tabId, isPinned })
+  )
+}
+
+// Persist group membership on a paired host so a reconnect does not lose the group.
+export function mirrorTabClusterToHost(
+  state: AppState,
+  tabId: string,
+  cluster: TabCluster | null
+): void {
+  const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
+  if (!found || !runtimeEnvironmentIdOrLocalUnlessTwin(state, found.worktreeId)) {
+    return
+  }
+  const worktreeId = found.worktreeId
+  void import('@/runtime/hosted-terminals/actions/web-runtime-tab-properties').then(
+    ({ setWebRuntimeTabProps }) => setWebRuntimeTabProps({ worktreeId, tabId, cluster })
   )
 }
 

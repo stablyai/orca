@@ -1,5 +1,6 @@
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { runtimeEnvironmentIdUnlessTwin } from '../../../lib/workspace/ownership/resolve-owner'
+import type { TabCluster } from '../../../../../shared/workspace-layout/tab-groups/tab-cluster'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -20,6 +21,7 @@ export function setWebRuntimeTabProps(args: {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   customTitle?: string | null
+  cluster?: TabCluster | null
 }): boolean {
   const environmentId = runtimeEnvironmentIdUnlessTwin(
     useAppStore.getState(),
@@ -47,7 +49,8 @@ export function setWebRuntimeTabProps(args: {
           ...(args.color !== undefined ? { color: args.color } : {}),
           ...(args.isPinned !== undefined ? { isPinned: args.isPinned } : {}),
           ...(args.viewMode !== undefined ? { viewMode: args.viewMode } : {}),
-          ...(args.customTitle !== undefined ? { customTitle: args.customTitle } : {})
+          ...(args.customTitle !== undefined ? { customTitle: args.customTitle } : {}),
+          ...(args.cluster !== undefined ? { cluster: args.cluster } : {})
         },
         timeoutMs: 15_000
       })

@@ -1,13 +1,14 @@
 // Desktop and mobile share when bulk tab close asks first and its English wording.
 
-export type BulkTabCloseScope = 'others' | 'right' | 'left' | 'editors'
+export type BulkTabCloseScope = 'others' | 'right' | 'left' | 'editors' | 'group'
 
 export const BULK_TAB_CLOSE_COPY = {
   title: {
     others: 'Close other tabs?',
     right: 'Close tabs to the right?',
     left: 'Close tabs to the left?',
-    editors: 'Close all editor tabs?'
+    editors: 'Close all editor tabs?',
+    group: 'Close this group?'
   },
   description: 'The selected tabs will be closed. Pinned tabs will stay open.',
   confirm: 'Close tabs'

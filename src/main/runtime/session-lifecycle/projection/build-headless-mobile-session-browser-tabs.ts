@@ -13,7 +13,6 @@ import type {
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { holdAgentSessionInventory } from '../../session-tabs/inventory/structured-agent-session-inventory-hold'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   captureTerminalCloseRequest,
   resolveTerminalCloseTarget,
@@ -31,6 +30,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/iden
 import { captureAcknowledgedTerminalTabRetirement } from '../../terminal/surface/workspace-session-terminal-tab-retirement-identity'
 import { closeLeafOrTab } from '../../../persistence/terminal-topology/terminal-topology-commit'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
+import { persistedUnifiedSessionTabProps } from '../../session-tabs/restoration/persisted-session-tab-props'
 
 export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithPersistTerminalSurfaceRetirements {
   protected abstract terminalCloseLeafIds(
@@ -65,7 +65,8 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
         : []
     const publishedServerTabs = serverTabs.map((tab) => {
       const navigation = this.agentBrowserBridge?.getPageNavigationState(tab.browserPageId)
-      const persistedProps = this.getPersistedUnifiedSessionTabProps(
+      const persistedProps = persistedUnifiedSessionTabProps(
+        this.getWorkspaceSessionForWorktree(worktreeId),
         worktreeId,
         this.serveBrowserTabs.unifiedTabId(worktreeId, tab.browserPageId)
       )
@@ -85,7 +86,13 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
         loadError: tab.loadError ?? undefined,
         certificateFailure: tab.certificateFailure ?? undefined,
         ...this.agentBrowserBridge?.getPageRowFields(tab.browserPageId),
-        ...(persistedProps && { ...persistedProps, isPinned: persistedProps.isPinned === true }),
+        ...(persistedProps && {
+          ...persistedProps,
+          isPinned: persistedProps.isPinned === true,
+          ...(persistedProps.cluster && persistedProps.isPinned !== true
+            ? { cluster: persistedProps.cluster }
+            : {})
+        }),
         isActive: tab.active === true
       }
     })
@@ -94,17 +101,6 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
       getBrowserHostLeaseRegistry(this)
     )
     return [...publishedServerTabs, ...publishedClientTabs]
-  }
-
-  protected getPersistedUnifiedSessionTabProps(
-    worktreeId: string,
-    tabId: string
-  ): Pick<Tab, 'color' | 'isPinned'> | null {
-    const tab =
-      this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs?.[worktreeId]?.find(
-        (candidate) => candidate.id === tabId || candidate.entityId === tabId
-      ) ?? null
-    return tab ? { color: tab.color, isPinned: tab.isPinned } : null
   }
 
   protected captureTerminalTabRetirement(worktreeId: string, tabId: string) {

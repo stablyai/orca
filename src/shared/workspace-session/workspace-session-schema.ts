@@ -79,6 +79,13 @@ const executionHostIdSchema = z.custom<ExecutionHostId>(
   (value) => typeof value === 'string' && Boolean(parseExecutionHostId(value))
 )
 
+const tabClusterSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1).max(60),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  collapsed: z.boolean().optional()
+})
+
 const tabSchema = z.object({
   id: z.string(),
   entityId: z.string(),
@@ -114,7 +121,9 @@ const tabSchema = z.object({
   isPreview: z.boolean().optional(),
   isPinned: z.boolean().optional(),
   // Preserve chat mode on restore; unknown future values degrade to terminal and missing legacy values remain absent.
-  viewMode: z.enum(['terminal', 'chat']).catch('terminal').optional()
+  viewMode: z.enum(['terminal', 'chat']).catch('terminal').optional(),
+  // A corrupt group drops only its own field, never the persisted tab.
+  cluster: tabClusterSchema.optional().catch(undefined)
 })
 
 const tabGroupSchema = z.object({

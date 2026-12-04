@@ -7,6 +7,7 @@ import {
   buildHeadlessTabGroupSplit
 } from '../tab-groups/tab-group-moves'
 import { moveGroupLeafBeside, moveGroupLeafBesideBranch } from '../tab-groups/tab-group-layout-tree'
+import { normalizeTabClustersInWorkspace, withoutTabCluster } from '../tab-groups/tab-cluster-runs'
 import {
   applied,
   findTab,
@@ -67,7 +68,14 @@ export function moveTab(
       group.id === source.id ? { ...group, tabOrder } : group
     )
     return applied(
-      withWorkspace(model, command.workspace, withMovedPin({ ...workspace, groups }, command))
+      withWorkspace(
+        model,
+        command.workspace,
+        normalizeTabClustersInWorkspace(
+          withMovedPin({ ...workspace, groups }, command),
+          command.tabId
+        )
+      )
     )
   }
   const tab = findTab(workspace, command.tabId)
@@ -84,13 +92,25 @@ export function moveTab(
   if (!moved) {
     return refuse('invalid_params')
   }
+  // Clusters never span split panes: a cross-group move leaves the tab ungrouped.
+  const tabs = workspace.tabs.map((entry) =>
+    entry.id === command.tabId ? withoutTabCluster(entry) : entry
+  )
   return applied(
     withWorkspace(
       model,
       command.workspace,
-      withMovedPin(
-        { ...workspace, groups: moved.groups, groupLayout: moved.layout ?? undefined },
-        command
+      normalizeTabClustersInWorkspace(
+        withMovedPin(
+          {
+            ...workspace,
+            tabs,
+            groups: moved.groups,
+            groupLayout: moved.layout ?? undefined
+          },
+          command
+        ),
+        command.tabId
       )
     )
   )
@@ -151,12 +171,20 @@ export function splitGroup(
     // Splitting a group's only tab off itself would leave nothing behind.
     return refuse('invalid_params')
   }
+  const tabs = workspace.tabs.map((entry) =>
+    entry.id === command.tabId ? withoutTabCluster(entry) : entry
+  )
   return applied(
-    withWorkspace(model, command.workspace, {
-      ...workspace,
-      groups: split.groups,
-      groupLayout: split.layout
-    }),
+    withWorkspace(
+      model,
+      command.workspace,
+      normalizeTabClustersInWorkspace({
+        ...workspace,
+        tabs,
+        groups: split.groups,
+        groupLayout: split.layout
+      })
+    ),
     {
       groupId: split.newGroupId
     }

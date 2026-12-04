@@ -1,5 +1,6 @@
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TabCluster } from '../../../../shared/workspace-layout/tab-groups/tab-cluster'
 
 export type SessionTabProps = {
   tabId: string
@@ -7,6 +8,7 @@ export type SessionTabProps = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   customTitle?: string | null
+  cluster?: TabCluster | null
 }
 
 export async function renameStructuredSessionTab<Props extends { customTitle?: string | null }>(

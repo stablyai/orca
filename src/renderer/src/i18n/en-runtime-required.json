@@ -1249,6 +1249,22 @@
           }
         }
       },
+      "tab": {
+        "bar": {
+          "SortableTabContextMenu": {
+            "03cf6dab1a": "Pink",
+            "20baa43c05": "None",
+            "620aec6729": "Red",
+            "69682e2ce4": "Yellow",
+            "7703990447": "Gray",
+            "845576bed1": "Teal",
+            "a47629b3cf": "Orange",
+            "be905e9b0a": "Green",
+            "c2d8b0991f": "Purple",
+            "cb3eadefd2": "Blue"
+          }
+        }
+      },
       "task": {
         "project": {
           "source": {

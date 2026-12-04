@@ -31,6 +31,7 @@ function contentFields(entry: Tab) {
       'isPreview',
       'agentSessionAgent'
     ]),
+    ...(entry.cluster !== undefined ? { cluster: entry.cluster } : {}),
     ...(entry.generatedLabel !== undefined ? { generatedTitle: entry.generatedLabel } : {})
   }
 }

@@ -1,5 +1,6 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { filterRecord, omitStoredFields, withoutKey } from '../persistence/stored-record-fields'
+import { normalizeTabClustersInWorkspace } from '../tab-groups/tab-cluster-runs'
 import { canReplacePreviewContentType, partitionPinnedTabOrder } from '../tab-groups/tab-order'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
@@ -202,6 +203,9 @@ export function setTabProps(
     command.clearLaunchAgent && tab.kind === 'terminal'
       ? { ...tab, ...props, terminal: omitStoredFields(tab.terminal, ['launchAgent']) }
       : { ...tab, ...props }
+  if (command.isPinned === true && next.cluster !== undefined) {
+    delete next.cluster
+  }
   let updated = {
     ...workspace,
     tabs: workspace.tabs.map((entry) => (entry.id === tab.id ? next : entry))
@@ -217,7 +221,13 @@ export function setTabProps(
       )
     }
   }
-  return applied(withWorkspace(model, command.workspace, updated))
+  return applied(
+    withWorkspace(
+      model,
+      command.workspace,
+      normalizeTabClustersInWorkspace(updated, command.isPinned === true ? tab.id : undefined)
+    )
+  )
 }
 
 export function setChatPane(

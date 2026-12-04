@@ -13,6 +13,11 @@ import {
 import { randomUUID } from 'node:crypto'
 import { withSelectedTabs } from './headless-tab-group-selection'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabCluster } from '../../../../shared/workspace-layout/tab-groups/tab-cluster'
+import {
+  clearSnapshotTabCluster,
+  normalizeSnapshotTabClusters
+} from './mobile-session-tab-clusters'
 import type { RuntimeMobileSessionTabOrder } from './mobile-session-tab-order'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 
@@ -51,8 +56,10 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     }
     const targetGroup = this.requireHeadlessTargetGroup(snapshot, move.targetGroupId)
     const tabOrder = this.normalizeMobileSessionTabOrder(snapshot, targetGroup, move.tabOrder)
+    // Mobile reorders a flat order: a moved member leaves its group, and a split group keeps one run.
+    const clusterNormalized = normalizeSnapshotTabClusters(snapshot, tabOrder, hostTabId)
     const orderIndexByParentTabId = new Map(tabOrder.map((tabId, index) => [tabId, index]))
-    const nextTabs = [...snapshot.tabs].sort((a, b) => {
+    const nextTabs = [...clusterNormalized.tabs].sort((a, b) => {
       const aParent = a.type === 'terminal' ? a.parentTabId : a.id
       const bParent = b.type === 'terminal' ? b.parentTabId : b.id
       const aIndex = orderIndexByParentTabId.get(aParent) ?? Number.MAX_SAFE_INTEGER
@@ -73,7 +80,12 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       tabGroups: nextGroups,
       tabs: nextTabs
     })
-    this.persistHeadlessTabGroups(worktreeId, nextGroups, snapshot.tabGroupLayout)
+    this.persistHeadlessTabGroups(
+      worktreeId,
+      nextGroups,
+      snapshot.tabGroupLayout,
+      clusterNormalized.clusterByTabId
+    )
     // Storing can place a bot's Home; publish what was stored.
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
     return { moved: true }
@@ -104,6 +116,8 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       return { moved: true }
     }
     const groups = withSelectedTabs(snapshot.tabGroups ?? [], split.groups, hostTabId)
+    // A split moves the tab to another pane, which leaves its cluster.
+    const cleared = clearSnapshotTabCluster(snapshot, hostTabId)
     // Top-level selection follows the new group's, so Home placement on store cannot reclaim focus.
     const nextSnapshot: RuntimeMobileSessionTabsSnapshot = normalizeMobileSessionTabSelection({
       ...snapshot,
@@ -111,9 +125,10 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       snapshotVersion: snapshot.snapshotVersion + 1,
       activeGroupId: split.newGroupId,
       tabGroups: groups,
-      tabGroupLayout: split.layout
+      tabGroupLayout: split.layout,
+      tabs: cleared.tabs
     })
-    this.persistHeadlessTabGroups(worktreeId, groups, split.layout)
+    this.persistHeadlessTabGroups(worktreeId, groups, split.layout, cleared.clusterByTabId)
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
     return { moved: true }
   }
@@ -142,15 +157,18 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     }
     const layout = moved.layout ?? { type: 'leaf' as const, groupId: move.targetGroupId }
     const groups = withSelectedTabs(snapshot.tabGroups ?? [], moved.groups, hostTabId)
+    // A cross-pane move leaves the tab's cluster; dropping inside a run is a desktop-only result.
+    const cleared = clearSnapshotTabCluster(snapshot, hostTabId)
     const nextSnapshot: RuntimeMobileSessionTabsSnapshot = normalizeMobileSessionTabSelection({
       ...snapshot,
       publicationEpoch: `headless:${Date.now().toString(36)}`,
       snapshotVersion: snapshot.snapshotVersion + 1,
       activeGroupId: move.targetGroupId,
       tabGroups: groups,
-      tabGroupLayout: layout
+      tabGroupLayout: layout,
+      tabs: cleared.tabs
     })
-    this.persistHeadlessTabGroups(worktreeId, groups, layout)
+    this.persistHeadlessTabGroups(worktreeId, groups, layout, cleared.clusterByTabId)
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
     return { moved: true }
   }
@@ -173,7 +191,8 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
   protected persistHeadlessTabGroups(
     worktreeId: string,
     groups: readonly RuntimeMobileSessionTabGroup[],
-    layout: TabGroupLayoutNode | null | undefined
+    layout: TabGroupLayoutNode | null | undefined,
+    clusterByTabId?: ReadonlyMap<string, TabCluster>
   ): void {
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
     if (!session || !this.store?.setWorkspaceSession) {
@@ -190,10 +209,25 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
         ? {
             unifiedTabs: {
               ...session.unifiedTabs,
-              [worktreeId]: entries.map((entry) => ({
-                ...entry,
-                groupId: groupIdByTabId.get(entry.id) ?? entry.groupId
-              }))
+              [worktreeId]: entries.map((entry) => {
+                const next = {
+                  ...entry,
+                  groupId: groupIdByTabId.get(entry.id) ?? entry.groupId
+                }
+                if (!clusterByTabId) {
+                  return next
+                }
+                const cluster = clusterByTabId.get(entry.id) ?? clusterByTabId.get(entry.entityId)
+                if (cluster) {
+                  return { ...next, cluster }
+                }
+                if (next.cluster === undefined) {
+                  return next
+                }
+                const cleared = { ...next }
+                delete cleared.cluster
+                return cleared
+              })
             }
           }
         : {}),

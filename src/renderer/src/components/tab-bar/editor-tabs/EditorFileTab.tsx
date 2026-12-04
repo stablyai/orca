@@ -39,6 +39,7 @@ import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-acc
 import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
+import { TabClusterBand } from '../cluster-tabs/TabClusterBand'
 
 export default function EditorFileTab({
   file,
@@ -59,7 +60,8 @@ export default function EditorFileTab({
   onTogglePin,
   dragData,
   dropIndicator,
-  includeTopTabBorder = true
+  includeTopTabBorder = true,
+  clusterColor
 }: EditorFileTabProps): React.JSX.Element {
   const t = useTranslate()
   const placedElsewhere = useAppStore((state) =>
@@ -249,6 +251,7 @@ export default function EditorFileTab({
       }}
     >
       {isActive && <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />}
+      {clusterColor ? <TabClusterBand color={clusterColor} /> : null}
       {isConflictReview ? (
         <ShieldAlert
           className={`w-3 h-3 mr-1 shrink-0 ${isActive ? 'text-orange-400' : 'text-orange-400/70'}`}

@@ -1,6 +1,7 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { checkRunDetailsOwnerScope } from '../../source-control/checks/check-run-details-owner-scope'
 import type { Tab } from '../tab-groups/tab-types'
+import { normalizeTabClustersInWorkspace } from '../tab-groups/tab-cluster-runs'
 import { normalizeTerminalLayoutPtyOwnership } from '../terminal-topology/terminal-layout-pty-ownership'
 import { sanitizeTerminalLayoutPaneTitles } from '../terminal-topology/terminal-pane-title-sanitization'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../terminal-tab-types'
@@ -280,7 +281,8 @@ export function loadWorkspace(
     }
     workspace.editorViews = editorViews
   }
-  return workspace
+  // Persisted drift degrades here: pinned tabs lose groups and split runs keep only their first pane.
+  return normalizeTabClustersInWorkspace(workspace)
 }
 
 function loadEditorViews(

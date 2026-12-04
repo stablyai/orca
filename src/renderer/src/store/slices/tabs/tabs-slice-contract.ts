@@ -7,6 +7,7 @@ import type {
   TabGroupLayoutNode
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { TabCluster } from '../../../../../shared/workspace-layout/tab-groups/tab-cluster'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 
 export type TabSplitDirection = 'left' | 'right' | 'up' | 'down'
@@ -122,6 +123,8 @@ export type TabsSlice = {
     opts?: {
       recordInteraction?: boolean
       projectedMoveTabId?: string
+      /** The tab the user dragged: it joins the run it lands between or leaves the one it left. */
+      movedTabId?: string
       layoutOwnerHandled?: boolean
     }
   ) => void
@@ -141,6 +144,24 @@ export type TabsSlice = {
   ) => void
   pinTab: (tabId: string, opts?: { recordInteraction?: boolean }) => void
   unpinTab: (tabId: string, opts?: { recordInteraction?: boolean }) => void
+  /** Joins a cluster, or leaves it with null. A pinned tab refuses to join. */
+  setTabCluster: (
+    tabId: string,
+    cluster: TabCluster | null,
+    opts?: { recordInteraction?: boolean }
+  ) => void
+  createTabCluster: (tabId: string, opts?: { recordInteraction?: boolean }) => TabCluster | null
+  updateTabCluster: (
+    tabId: string,
+    patch: Partial<Pick<TabCluster, 'name' | 'color' | 'collapsed'>>,
+    opts?: { recordInteraction?: boolean }
+  ) => void
+  /** Moves the cluster run to a gap in its group, counted without the run. */
+  moveTabCluster: (tabId: string, index: number, opts?: { recordInteraction?: boolean }) => void
+  /** Collapsing activates a tab outside the run, or refuses when the group has none. */
+  toggleTabClusterCollapsed: (tabId: string, opts?: { recordInteraction?: boolean }) => boolean
+  ungroupTabCluster: (tabId: string, opts?: { recordInteraction?: boolean }) => void
+  closeTabCluster: (tabId: string, opts?: { recordInteraction?: boolean }) => void
   closeOtherTabs: (tabId: string) => string[]
   closeTabsToRight: (tabId: string) => string[]
   closeTabsToLeft: (tabId: string) => string[]

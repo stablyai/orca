@@ -7,6 +7,7 @@ import type { PersistedClientHostedBrowserPage } from '../workspace-session/clie
 import type { ClosedTerminalPanesByPaneKey } from './terminal-surfaces/closed-terminal-panes'
 import type { ClosedTerminalTabTombstone } from './terminal-surfaces/closed-terminal-tab-tombstones'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { TabCluster } from './tab-groups/tab-cluster'
 import type { TabContentType, TabGroupLayoutNode } from './tab-groups/tab-types'
 import type { TerminalGrid, TerminalPaneLayoutNode, TerminalTab } from './terminal-tab-types'
 import type { PersistedOpenFile } from '../workspace-session/workspace-session-state-types'
@@ -32,6 +33,7 @@ type LayoutTabFields = {
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
   agentSessionAgent?: AgentType
+  cluster?: TabCluster
 }
 
 export type LayoutTerminalCreation = Pick<

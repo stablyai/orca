@@ -102,7 +102,13 @@ export function renderTabBarSurface(
     queueFocusAfterNewTabMenuClose,
     showStaticCreateMenuItems
   } = createMenu
-  const { orderedItems, dropIndicatorByVisibleId, sortableIds, activeVisibleTabId } = itemProjection
+  const {
+    orderedItems,
+    dropIndicatorByVisibleId,
+    sortableIds,
+    activeVisibleTabId,
+    clusterHeadByAnchorTabId
+  } = itemProjection
   const clientHostedBrowserRows = props.clientHostedBrowserRows ?? EMPTY_CLIENT_HOSTED_ROWS
   const {
     tabStripRef,
@@ -120,6 +126,7 @@ export function renderTabBarSurface(
       runtime,
       actions: itemActions,
       dropIndicatorByVisibleId,
+      clusterHeadByAnchorTabId,
       includeTopTabBorder,
       activeClientHostedBrowserRowId,
       segments
@@ -159,6 +166,7 @@ export function renderTabBarSurface(
         subscribeToStripResize={subscribeToStripResize}
         sortableIds={sortableIds}
         activeVisibleTabId={activeVisibleTabId}
+        disabled={clusterHeadByAnchorTabId.size > 0}
         renderStrip={(segments) => (
           // Why no-drag: tab interactions must work inside the titlebar's drag region (outer container stays window-draggable).
           <div

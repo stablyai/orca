@@ -38,14 +38,19 @@ export function prepareWebSessionTabsSnapshotUnified(
     hostGroupIdByTabId,
     targetGroupId
   } = base
-  const mirroredTerminalUnifiedTabs = mirroredTerminalTabs.map((entry) =>
-    buildTerminalUnifiedTab(
+  const existingUnifiedTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  const mirroredTerminalUnifiedTabs = mirroredTerminalTabs.map((entry) => {
+    const existingUnifiedTab = existingUnifiedTabs.find(
+      (tab) => tab.id === entry.tab.id || tab.entityId === entry.hostTabId
+    )
+    return buildTerminalUnifiedTab(
       entry.tab,
       hostGroupIdByTabId.get(entry.hostTabId) ?? targetGroupId,
       environmentId,
-      entry.tab.viewMode ?? existingViewModeByTabId.get(entry.tab.id)
+      entry.tab.viewMode ?? existingViewModeByTabId.get(entry.tab.id),
+      entry.cluster ?? existingUnifiedTab?.cluster
     )
-  )
+  })
   const mirroredBrowserUnifiedTabs = mirroredBrowserTabs.map((entry) => entry.unifiedTab)
   const mirroredEditorUnifiedTabs = mirroredEditorTabs.map((entry) => entry.unifiedTab)
   const mirroredAgentUnifiedTabs = mirroredAgentTabs.map((entry) => entry.unifiedTab)

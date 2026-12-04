@@ -15,6 +15,7 @@ import type {
   BrowserWorkspace
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabCluster } from '../../../../shared/workspace-layout/tab-groups/tab-cluster'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
@@ -210,6 +211,7 @@ export type MirroredAgentTab = { hostTabId: string; unifiedTab: Tab }
 export type MirroredTerminalTab = {
   tab: TerminalTab
   hostTabId: string
+  cluster?: TabCluster
   ptyIds: string[]
   layout: TerminalLayoutSnapshot
   retainedSurfaceByPrunedLeafId?: ReadonlyMap<string, RuntimeMobileSessionTerminalClientTab>

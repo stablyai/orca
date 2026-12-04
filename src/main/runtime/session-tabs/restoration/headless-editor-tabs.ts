@@ -64,6 +64,7 @@ function editorTab(
       editorTabNamesFile(editorWorkspace(session, worktreeId), activeFileId, file),
     color: unifiedTab?.color ?? null,
     isPinned: unifiedTab?.isPinned === true,
+    ...(!unifiedTab?.isPinned && unifiedTab?.cluster ? { cluster: unifiedTab.cluster } : {}),
     ...editorRowHost(file)
   }
   if (file.language === 'markdown') {

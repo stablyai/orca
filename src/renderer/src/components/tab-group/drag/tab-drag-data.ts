@@ -1,3 +1,4 @@
+import type { TabCluster } from '../../../../../shared/workspace-layout/tab-groups/tab-cluster'
 import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { TabSplitDirection } from '../../../store/slices/tabs/tabs-slice-contract'
@@ -23,6 +24,16 @@ export type TabPaneDropData = {
   kind: 'pane-body'
   worktreeId: string
   groupId: string
+}
+
+/** A collapsed or expanded chip: dropping on it joins the run after its last member. */
+export type TabClusterDropData = {
+  kind: 'tab-cluster'
+  worktreeId: string
+  groupId: string
+  clusterId: string
+  lastTabId: string | null
+  cluster: TabCluster
 }
 
 export function canDropTabIntoPaneBody({
@@ -55,5 +66,14 @@ export function isTabDragData(value: unknown): value is TabDragItemData {
 export function isPaneDropData(value: unknown): value is TabPaneDropData {
   return (
     Boolean(value) && typeof value === 'object' && (value as TabPaneDropData).kind === 'pane-body'
+  )
+}
+
+export function isTabClusterDropData(value: unknown): value is TabClusterDropData {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dnd-kit stores arbitrary drag data; the kind check is the discriminant.
+    (value as TabClusterDropData).kind === 'tab-cluster'
   )
 }

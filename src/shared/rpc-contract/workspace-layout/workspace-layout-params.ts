@@ -5,6 +5,11 @@ import { RenameTabsCommand } from './workspace-layout-rename-tabs-params'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
 import { SetGroupRatiosCommand, SetPaneRatiosCommand } from './workspace-layout-ratio-params'
 import {
+  MoveTabClusterCommand,
+  SetTabClusterCommand,
+  UpdateTabClusterCommand
+} from './workspace-layout-cluster-params'
+import {
   ApplyDefaultTabsCommand,
   CreateTerminalTabCommand,
   NewGroupSplit
@@ -320,6 +325,9 @@ export const LayoutApplyParams = z.object({
     RenameTabCommand,
     RenameTabsCommand,
     SetTabPropsCommand,
+    SetTabClusterCommand,
+    UpdateTabClusterCommand,
+    MoveTabClusterCommand,
     MovePaneToNewTabCommand,
     OpenBrowserTabCommand,
     OpenBrowserPageCommand,

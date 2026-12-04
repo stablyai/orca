@@ -16,7 +16,8 @@ export function buildTerminalUnifiedTab(
   groupId: string,
   environmentId: string,
   // Why: viewMode is host-tracked but the client's optimistic toggle must win during the echo window; callers pass the reconciled value.
-  viewMode?: Tab['viewMode']
+  viewMode?: Tab['viewMode'],
+  cluster?: Tab['cluster']
 ): Tab {
   return {
     id: tab.id,
@@ -35,7 +36,8 @@ export function buildTerminalUnifiedTab(
     createdAt: tab.createdAt,
     isPreview: false,
     isPinned: tab.isPinned === true,
-    ...(viewMode ? { viewMode } : {})
+    ...(viewMode ? { viewMode } : {}),
+    ...(cluster && tab.isPinned !== true ? { cluster } : {})
   }
 }
 
@@ -66,7 +68,15 @@ export function buildBrowserUnifiedTab(
     isPinned:
       hostTab.isPinned !== undefined
         ? hostTab.isPinned === true
-        : existingUnifiedTab?.isPinned === true
+        : existingUnifiedTab?.isPinned === true,
+    // Older hosts omit cluster: keep what the client already shows.
+    ...(hostTab.isPinned === true
+      ? {}
+      : hostTab.cluster
+        ? { cluster: hostTab.cluster }
+        : existingUnifiedTab?.cluster && existingUnifiedTab.isPinned !== true
+          ? { cluster: existingUnifiedTab.cluster }
+          : {})
   }
 }
 
@@ -95,7 +105,12 @@ export function buildEditorUnifiedTab(
     createdAt,
     isPreview: false,
     isPinned:
-      tab.isPinned !== undefined ? tab.isPinned === true : existingUnifiedTab?.isPinned === true
+      tab.isPinned !== undefined ? tab.isPinned === true : existingUnifiedTab?.isPinned === true,
+    ...(tab.cluster
+      ? { cluster: tab.cluster }
+      : existingUnifiedTab?.cluster && tab.isPinned !== true
+        ? { cluster: existingUnifiedTab.cluster }
+        : {})
   }
 }
 

@@ -11,6 +11,12 @@ import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
 } from '../../../../shared/workspace-layout/terminal-tab-types'
+import {
+  withSnapshotTabProps,
+  withTerminalRowProps,
+  withUnifiedTabProps,
+  type HeadlessSessionTabProps
+} from './headless-session-tab-props'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { cloneTerminalLayoutSnapshot } from '../../terminal/surface/mobile-session-layout-projection'
 import {
@@ -86,6 +92,10 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     const customTitle =
       args.customTitle === undefined ? undefined : args.customTitle?.trim() || null
     if (authoritativeWindow) {
+      // Group metadata is window-owned but persists here so a reconnecting window restores it.
+      if (args.cluster !== undefined) {
+        this.persistHeadlessSessionTabProps(worktreeId, hostTabId, { cluster: args.cluster })
+      }
       if (customTitle !== undefined) {
         this.notifier?.renameTerminal(hostTabId, customTitle)
       }
@@ -132,52 +142,26 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
   protected persistHeadlessSessionTabProps(
     worktreeId: string,
     tabId: string,
-    props: { color?: string | null; isPinned?: boolean; viewMode?: 'terminal' | 'chat' }
+    props: HeadlessSessionTabProps
   ): void {
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
     if (!session || !this.store?.setWorkspaceSession) {
       return
     }
-    const tabs = session.tabsByWorktree[worktreeId]
     const nextSession: WorkspaceSessionState = { ...session }
-    let changed = false
-    if (tabs?.some((tab) => tab.id === tabId)) {
-      changed = true
-      nextSession.tabsByWorktree = {
-        ...session.tabsByWorktree,
-        [worktreeId]: tabs.map((tab) =>
-          tab.id === tabId
-            ? {
-                ...tab,
-                ...(props.color !== undefined ? { color: props.color } : {}),
-                ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {}),
-                ...(props.viewMode !== undefined ? { viewMode: props.viewMode } : {})
-              }
-            : tab
-        )
-      }
+    const terminalRows = session.tabsByWorktree[worktreeId]
+    const nextRows = terminalRows && withTerminalRowProps(terminalRows, tabId, props)
+    if (nextRows) {
+      nextSession.tabsByWorktree = { ...session.tabsByWorktree, [worktreeId]: nextRows }
     }
-
-    const unifiedTabs = session.unifiedTabs?.[worktreeId]
     // A browser row is named by its page; a window keys the tab's props by the saved tab.
     const unifiedId = this.serveBrowserTabs.unifiedTabId(worktreeId, tabId)
-    if (unifiedTabs?.some((tab) => tab.id === unifiedId || tab.entityId === unifiedId)) {
-      changed = true
-      nextSession.unifiedTabs = {
-        ...session.unifiedTabs,
-        [worktreeId]: unifiedTabs.map((tab) =>
-          tab.id === unifiedId || tab.entityId === unifiedId
-            ? {
-                ...tab,
-                ...(props.color !== undefined ? { color: props.color } : {}),
-                ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {})
-              }
-            : tab
-        )
-      }
+    const unifiedTabs = session.unifiedTabs?.[worktreeId]
+    const nextUnifiedTabs = unifiedTabs && withUnifiedTabProps(unifiedTabs, unifiedId, props)
+    if (nextUnifiedTabs) {
+      nextSession.unifiedTabs = { ...session.unifiedTabs, [worktreeId]: nextUnifiedTabs }
     }
-
-    if (!changed) {
+    if (!nextRows && !nextUnifiedTabs) {
       return
     }
     this.setWorkspaceSessionForWorktree(worktreeId, nextSession)
@@ -186,35 +170,18 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
   protected applyHeadlessSessionTabPropsToSnapshot(
     worktreeId: string,
     tabId: string,
-    props: {
-      title?: string
-      customTitle?: string | null
-      color?: string | null
-      isPinned?: boolean
-      viewMode?: 'terminal' | 'chat'
-    }
+    props: HeadlessSessionTabProps
   ): void {
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     if (!snapshot) {
       return
     }
-    let changed = false
-    const tabs = snapshot.tabs.map((tab) => {
-      if (this.getMobileSessionTopLevelTabId(tab) !== tabId) {
-        return tab
-      }
-      changed = true
-      return {
-        ...tab,
-        ...(props.title !== undefined ? { title: props.title } : {}),
-        ...(props.customTitle !== undefined && tab.type === 'terminal'
-          ? { customTitle: props.customTitle }
-          : {}),
-        ...(props.color !== undefined ? { color: props.color } : {}),
-        ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {}),
-        ...(props.viewMode !== undefined ? { viewMode: props.viewMode } : {})
-      }
-    })
+    const { tabs, changed } = withSnapshotTabProps(
+      snapshot.tabs,
+      tabId,
+      (tab) => this.getMobileSessionTopLevelTabId(tab),
+      props
+    )
     if (!changed) {
       return
     }

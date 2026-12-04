@@ -45,6 +45,7 @@ export function buildMobileBrowserTab(
       : {}),
     color: unifiedTab?.color ?? null,
     isPinned: unifiedTab?.isPinned === true,
+    ...(unifiedTab?.cluster && unifiedTab.isPinned !== true ? { cluster: unifiedTab.cluster } : {}),
     isActive: unifiedTabId
       ? isUnifiedTabActiveInActiveGroup(inputs, unifiedTabId)
       : inputs.activeBrowserWorkspaceId === workspace.id,

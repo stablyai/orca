@@ -29,7 +29,8 @@ function layoutTab(tab: PublishedTab): LayoutTab {
       'isPinned',
       'viewMode',
       'isPreview',
-      'agentSessionAgent'
+      'agentSessionAgent',
+      'cluster'
     ])
   }
   if (tab.kind !== 'terminal') {

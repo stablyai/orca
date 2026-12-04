@@ -9,7 +9,13 @@ import {
   resolveActivePaneColumnSplitTarget,
   type TabGroupPanelGeometrySnapshot
 } from './tab-group-panel-split-target'
-import { isPaneDropData, isTabDragData, type TabDragItemData } from './tab-drag-data'
+import {
+  isPaneDropData,
+  isTabClusterDropData,
+  isTabDragData,
+  type TabDragItemData
+} from './tab-drag-data'
+import { tabClusterMemberIds } from '../../../../../shared/workspace-layout/tab-groups/tab-cluster-runs'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   dropTabThroughLayoutOwner,
@@ -91,6 +97,48 @@ export function commitTabDragDrop({
   }
 
   if (!event.over) {
+    finishDrag(true)
+    return
+  }
+
+  if (isTabClusterDropData(overData)) {
+    const targetGroup = (state.groupsByWorktree[worktreeId] ?? []).find(
+      (group) => group.id === overData.groupId
+    )
+    const targetTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+    const activeTab = targetTabs.find((tab) => tab.id === activeData.unifiedTabId)
+    if (activeTab?.isPinned) {
+      finishDrag(true)
+      return
+    }
+    const members = targetGroup
+      ? tabClusterMemberIds(targetGroup.tabOrder, targetTabs, overData.clusterId)
+      : []
+    if (!targetGroup || overData.worktreeId !== worktreeId || members.length === 0) {
+      finishDrag(true)
+      return
+    }
+    if (activeData.groupId !== targetGroup.id) {
+      const moved = moveTabToGroup(
+        {
+          worktreeId,
+          unifiedTabId: activeData.unifiedTabId,
+          groupId: targetGroup.id,
+          index: targetGroup.tabOrder.indexOf(members.at(-1)!) + 1
+        },
+        dropUnifiedTab
+      )
+      if (!moved) {
+        finishDrag(true)
+        return
+      }
+      // A window-owned move is answered before this command reaches main; both address the tab by id.
+      useAppStore.getState().setTabCluster(activeData.unifiedTabId, overData.cluster)
+      finishDrag(moved !== 'moved', activeData)
+      return
+    }
+    // Same pane: joining relocates the tab after the run's last member.
+    useAppStore.getState().setTabCluster(activeData.unifiedTabId, overData.cluster)
     finishDrag(true)
     return
   }

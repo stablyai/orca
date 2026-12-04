@@ -7,7 +7,8 @@ import type {
   LayoutCommandResult
 } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '@/store/types'
-import type { LayoutApplyHandlers, WindowLayoutCommand } from '../commands/layout-apply-send'
+import type { LayoutApplyHandlers } from '../commands/layout-apply-handlers'
+import type { WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
 import { serverEditorFileId } from './server-layout-frame-ids'
 

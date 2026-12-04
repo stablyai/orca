@@ -50,6 +50,11 @@ import {
   setChatPane,
   setTabProps
 } from './commands/workspace-layout-tab-commands'
+import {
+  moveTabCluster,
+  setTabCluster,
+  updateTabCluster
+} from './commands/workspace-layout-cluster-commands'
 import { renameTab } from './commands/workspace-layout-tab-rename'
 import { moveTabToWorkspace } from './editor-tabs/workspace-layout-workspace-move'
 import { applyDefaultTabs } from './commands/workspace-layout-default-tabs'
@@ -149,6 +154,12 @@ function applyCommand(
       return releasePaneTerminal(model, command)
     case 'setTabProps':
       return setTabProps(model, command)
+    case 'setTabCluster':
+      return setTabCluster(model, command)
+    case 'updateTabCluster':
+      return updateTabCluster(model, command)
+    case 'moveTabCluster':
+      return moveTabCluster(model, command, context)
     case 'setChatPane':
       return setChatPane(model, command)
     case 'openEditorTab':
