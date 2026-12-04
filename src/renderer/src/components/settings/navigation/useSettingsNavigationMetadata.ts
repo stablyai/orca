@@ -17,6 +17,7 @@ import {
   useWindowsTerminalCapabilities
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { isRexBackendSettingAvailable } from '@/components/settings/terminal/rex-backend-search'
 import { useAppStore } from '@/store/index'
 import {
   isWorktreeCardStyleInSettings,
@@ -67,6 +68,7 @@ export function buildSettingsNavigationMetadata(
     isLocalWindowsHost = isWindows,
     isWindowsTerminalHost = isWindows,
     isWebClient,
+    isRexTerminalHost = false,
     botsEnabled = true,
     hostQueuesMessages = false,
     typedChatPermissions = false,
@@ -92,6 +94,7 @@ export function buildSettingsNavigationMetadata(
     isLocalWindowsHost?: boolean
     isWindowsTerminalHost?: boolean
     isWebClient: boolean
+    isRexTerminalHost?: boolean
     botsEnabled?: boolean
     hostQueuesMessages?: boolean
     typedChatPermissions?: boolean
@@ -115,18 +118,12 @@ export function buildSettingsNavigationMetadata(
   t?: Translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
-    { isWindows, isWindowsTerminalHost, isMac },
+    { isWindows, isWindowsTerminalHost, isMac, isRexTerminalHost },
     t
   )
   const runtimeEnvironmentsSearchEntry = isWebClient
     ? getWebRuntimeEnvironmentsSearchEntry()
     : getRuntimeEnvironmentsSearchEntry()
-  const reposById = new Map<string, Repo>()
-  for (const repo of repos) {
-    if (!reposById.has(repo.id)) {
-      reposById.set(repo.id, repo)
-    }
-  }
   const options: SettingsNavigationBuildOptions = {
     isMac,
     isWindows,
@@ -165,7 +162,7 @@ export function buildSettingsNavigationMetadata(
     ...buildRemoteSettingsSections(options, runtimeEnvironmentsSearchEntry, t),
     // Directly above Projects, as bots sit above the projects in the sidebar.
     ...buildBotSettingsSections(options),
-    ...buildProjectSettingsSections(options, reposById, t)
+    ...buildProjectSettingsSections(options, t)
   ]
 }
 
@@ -234,6 +231,9 @@ export function useSettingsNavigationMetadata(
         ? windowsTerminalCapabilities.hostPlatform
         : null
   })
+  // Why: the palette has no host picker, so it follows the host Settings opens on.
+  const isRexTerminalHost =
+    !isWebClient && isRexBackendSettingAvailable(pickedHost ?? runtimeTarget)
   const isWindowsTerminalHost = isWindowsTerminalCapabilityHost({
     isWindowsRenderer: isWindows,
     isWebClient,
@@ -251,6 +251,7 @@ export function useSettingsNavigationMetadata(
               isLocalWindowsHost,
               isWindowsTerminalHost,
               isWebClient,
+              isRexTerminalHost,
               botsEnabled,
               hostQueuesMessages,
               typedChatPermissions,
@@ -284,6 +285,7 @@ export function useSettingsNavigationMetadata(
       isLocalWindowsHost,
       isWindowsTerminalHost,
       isWebClient,
+      isRexTerminalHost,
       botsEnabled,
       hostQueuesMessages,
       typedChatPermissions,

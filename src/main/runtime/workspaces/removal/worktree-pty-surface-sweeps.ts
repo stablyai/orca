@@ -1,6 +1,6 @@
 /** Sweep provider sessions and local registry independently of the teardown entrypoint to avoid a dependency cycle. */
 
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { LocalPtyLifecycleProvider } from '../../../providers/pty/local-lifecycle-provider'
 import { listRegisteredPtys } from '../../../memory/pty-registry'
 import { worktreePtyOwnership } from '../../../providers/pty/worktree-ownership'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
@@ -11,7 +11,7 @@ const WORKTREE_TEARDOWN_CONCURRENCY = 32
 
 export async function sweepProviderByPrefix(
   worktreeId: string,
-  provider: IPtyProvider,
+  provider: LocalPtyLifecycleProvider,
   deadline: number,
   stopPty: (
     ptyId: string,
@@ -20,6 +20,25 @@ export async function sweepProviderByPrefix(
   onPtyStopped?: (ptyId: string) => void,
   failClosed = false
 ): Promise<number> {
+  const owners = provider.inventoryOwners?.()
+  if (owners) {
+    // Start each owner's stop sweep independently; a slow or failed Rex census
+    // must not prevent standard-owned stops (or vice versa).
+    const results = await Promise.allSettled(
+      owners.map((owner) =>
+        sweepProviderByPrefix(worktreeId, owner, deadline, stopPty, onPtyStopped, failClosed)
+      )
+    )
+    let total = 0
+    for (const result of results) {
+      if (result.status === 'fulfilled') {
+        total += result.value
+      } else if (failClosed) {
+        throw result.reason
+      }
+    }
+    return total
+  }
   const rpcDeadline = teardownRpcDeadline(deadline)
   const sessions = failClosed
     ? await provider.listProcesses({ deadlineMs: rpcDeadline, worktreeId })
@@ -56,7 +75,7 @@ export async function sweepProviderByPrefix(
 
 export async function sweepRegistryForWorktree(
   worktreeId: string,
-  localProvider: IPtyProvider,
+  localProvider: LocalPtyLifecycleProvider,
   deadline: number,
   stopPty: (
     ptyId: string,

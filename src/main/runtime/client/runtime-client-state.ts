@@ -13,7 +13,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import type { IPtyProvider } from '../../providers/pty/provider-contract'
+import type { LocalPtyLifecycleProvider } from '../../providers/pty/local-lifecycle-provider'
 import { killAllProcessesForWorktree } from '../workspaces/removal/lazy-worktree-teardown'
 import type { MemorySnapshot, StatsSummary } from '../../../shared/diagnostics/process-stats-types'
 import { collectMemorySnapshot } from '../../memory/collector'
@@ -146,7 +146,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     })
   }
 
-  getLocalProvider(): IPtyProvider | null {
+  getLocalProvider(): LocalPtyLifecycleProvider | null {
     return this.getLocalProviderFn ? this.getLocalProviderFn() : null
   }
 
