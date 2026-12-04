@@ -14,16 +14,18 @@ import {
 } from './runtime-browser-client-automation'
 import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
+import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser-host-request-registry'
 import {
   routeDesktopBrowserBridgeRpc,
   type DesktopBrowserBridgeRoute
 } from '../../desktop-browser-bridge/desktop-browser-bridge-route'
 import {
   getDesktopBrowserBridgeRegistry,
-  isDesktopBrowserBridgeHostEnabled
+  isDesktopBrowserBridgeHostEnabled,
+  peekDesktopBrowserBridgeRegistry
 } from '../../desktop-browser-bridge/desktop-browser-bridge-registry'
 import { runtimeBrowserCommandsFactoryIsAvailable } from '../installation/runtime-browser-commands-factory'
-import { hasPairedPageHost } from './browser-client-page-opening'
+import { canPlacePairedPage } from './browser-client-page-opening'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RpcContext } from '../../rpc/core'
 import { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
@@ -91,6 +93,17 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
       caller,
       pages: getRuntimeBrowserPageRegistry(this),
       leases: getBrowserHostLeaseRegistry(this),
+      hasLocalBrowser: () =>
+        Boolean(this.hasAuthoritativeWindow()) ||
+        Boolean(this.offscreenBrowserBackend) ||
+        runtimeBrowserCommandsFactoryIsAvailable() ||
+        (isDesktopBrowserBridgeHostEnabled() &&
+          Boolean(peekDesktopBrowserBridgeRegistry(this)?.hasAttachment())),
+      canPlacePairedPage: () =>
+        canPlacePairedPage({
+          getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this),
+          getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this)
+        }),
       resolveExecutionHostKey: (id) => this.resolveBrowserExecutionHostKeyForWorkspace(id),
       notifyWorkspace: (id) => this.notifyMobileSessionTabsChanged(id),
       resolveWorkspace: (selector) =>
@@ -112,10 +125,13 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
       hostEnabled: isDesktopBrowserBridgeHostEnabled(),
       registry: getDesktopBrowserBridgeRegistry(this),
       // This runtime lists/retires desktop-hosted pages even while their desktop is gone, so those commands need no bridge.
-      localBrowserAvailable:
+      localBrowserAvailable: () =>
         runtimeBrowserCommandsFactoryIsAvailable() ||
         getRuntimeBrowserPageRegistry(this).listPages().length > 0 ||
-        hasPairedPageHost({ getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this) }),
+        canPlacePairedPage({
+          getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this),
+          getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this)
+        }),
       resolveWorkspace: (selector) => this.resolveBrowserWorkspace(selector)
     })
   }
