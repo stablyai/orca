@@ -8,7 +8,6 @@ import type {
   LinearConnectionStatus,
   LinearWorkspace
 } from '../../../../../shared/linear/workspace-types'
-import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { clearRuntimeEnvironmentConnectionGenerations } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { useHostLinearConnection } from './use-host-linear-connection'
 
@@ -124,17 +123,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('sends every change to the picked host, never to the default host the store follows', async () => {
-  // The store last published host-a's status, but the default host has since moved to host-b.
+it('sends every change to the picked host, never through the default-host actions', async () => {
   const connectLinear = vi.fn()
   const testLinearConnection = vi.fn()
   const disconnectLinearWorkspace = vi.fn()
+  const checkLinearConnection = vi.fn(async () => {})
   useAppStore.setState({
-    linearStatus: connected,
-    linearStatusChecked: true,
-    linearStatusObserved: true,
-    linearStatusContextKey: getEnvironmentRuntimeContextKey('host-a'),
-    checkLinearConnection: vi.fn(async () => {}),
+    checkLinearConnection,
     connectLinear,
     testLinearConnection,
     disconnectLinearWorkspace
@@ -151,16 +146,21 @@ it('sends every change to the picked host, never to the default host the store f
   expect(sent('host-a', 'linear.connect')).toBe(1)
   expect(sent('host-a', 'linear.testConnection')).toBe(1)
   expect(sent('host-a', 'linear.disconnect')).toBe(1)
-  expect(hostCall.mock.calls.filter(([call]) => call.environmentId === 'host-b')).toEqual([])
-  expect(connectLinear).not.toHaveBeenCalled()
-  expect(testLinearConnection).not.toHaveBeenCalled()
-  expect(disconnectLinearWorkspace).not.toHaveBeenCalled()
-  expect(localLinear.connect).not.toHaveBeenCalled()
-  expect(localLinear.disconnect).not.toHaveBeenCalled()
+  expect(hostCall.mock.calls.filter(([call]) => call.environmentId !== 'host-a')).toEqual([])
+  for (const action of [
+    checkLinearConnection,
+    connectLinear,
+    testLinearConnection,
+    disconnectLinearWorkspace,
+    localLinear.connect,
+    localLinear.disconnect,
+    localLinear.status
+  ]) {
+    expect(action).not.toHaveBeenCalled()
+  }
 })
 
 it('reads the host once after a change it made, and never for a host the card has left', async () => {
-  useAppStore.setState({ linearStatusContextKey: null, linearStatusChecked: false })
   const card = renderHook(
     (props: { environmentId: string }) =>
       useHostLinearConnection({
@@ -203,7 +203,6 @@ it('reads the host once after a change it made, and never for a host the card ha
 })
 
 it('shows only the latest-issued read of a host', async () => {
-  useAppStore.setState({ linearStatusContextKey: null, linearStatusChecked: false })
   const answers: ((value: unknown) => void)[] = []
   hostCall.mockImplementation(({ method }: HostCall) =>
     method === 'linear.status'
@@ -225,7 +224,6 @@ it('shows only the latest-issued read of a host', async () => {
 })
 
 it('offers no change or test on a host that does not say it checks who asks', async () => {
-  useAppStore.setState({ linearStatusContextKey: null, linearStatusChecked: false })
   const card = await renderCard('host-old')
   expect(card.result.current.status.connected).toBe(true)
   expect(card.result.current.writeBlockedNote).not.toBeNull()

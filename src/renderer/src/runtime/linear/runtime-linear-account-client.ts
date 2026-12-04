@@ -1,6 +1,7 @@
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { captureRuntimeEnvironmentRequestRevision } from '../rpc/environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { LinearConnectionStatus } from '../../../../shared/linear/workspace-types'
 import type { LinearConnectResult } from './runtime-linear-client'
 
 // Linear access on a host named by the caller (the Settings Host menu), never the focused default.
@@ -12,6 +13,19 @@ export function linearHostWritePin(environmentId: string): LinearHostWritePin {
   return {
     expectedEnvironmentPairingRevision: captureRuntimeEnvironmentRequestRevision(environmentId)
   }
+}
+
+/** `leaving` withdraws a read not yet sent; one already sent still completes. */
+export async function linearStatusOfHost(
+  target: RuntimeClientTarget,
+  leaving: AbortSignal
+): Promise<LinearConnectionStatus> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc<LinearConnectionStatus>(target, 'linear.status', undefined, {
+        timeoutMs: 15_000,
+        admissionSignal: leaving
+      })
+    : window.api.linear.status()
 }
 
 export async function linearConnectForTarget(

@@ -4,10 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { AlertCircle, CheckCircle2, LoaderCircle, Unlink } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
-import {
-  LinearApiKeyDialog,
-  type LinearApiKeyDialogHost
-} from '@/components/integrations/task-trackers/linear-api-key-dialog'
+import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
@@ -23,15 +20,14 @@ import {
 } from '../presentation/integration-card-shell'
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 import { LinearAgentSkillInstallCta } from '../../skills/setup/linear-agent-skill-install-cta'
-import type { ProviderHostScope } from '../../provider-accounts/provider-account-scope'
 import {
   useIntegrationHostScope,
   useProviderAccountScope
 } from '../../provider-accounts/use-provider-host-scope'
-import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
-import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import { isSameHost, type LinearCardConnection } from './linear-card-connection'
 import { useHostLinearConnection } from './use-host-linear-connection'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
@@ -39,35 +35,25 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type VerificationResult = { state: 'ok' | 'error'; error?: string }
 
-type LinearCardConnection = {
-  /** Changes with the owning host; the open dialog and test results belong to one host. */
-  hostKey: string
-  status: LinearConnectionStatus
-  checking: boolean
-  connected: boolean
-  scope: ProviderHostScope
-  followsHostPicker: boolean
-  /** The owning host gave no answer; shown with a retry in place of the account. */
-  unreachableNote: string | null
-  /** Why access cannot be added or removed here; the account is still shown. */
-  writeBlockedNote: string | null
-  recheck: () => void
-  test: (workspaceId: string) => Promise<Pick<LinearConnectResult, 'ok'> & { error?: string }>
-  disconnect: (workspaceId: string) => Promise<void>
-  /** Set when the key goes to an explicitly picked host rather than the default one. */
-  dialogHost?: LinearApiKeyDialogHost
-}
-
 /** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
 export function LinearIntegrationCard({
   hostScope
 }: {
   hostScope?: SettingsHostScope
 }): React.JSX.Element {
-  return hostScope ? (
+  const settings = useAppStore((s) => s.settings)
+  const defaultHost = defaultScopeHost(settings)
+  const picked = hostScope?.target
+  // The default host's Linear access is the app's own (Tasks shows it), so picking that host
+  // changes it exactly as before; only another host needs its own reads and writes.
+  const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
+  return hostScope && !pickedIsDefault ? (
     <PickedHostLinearIntegrationCard hostScope={hostScope} />
   ) : (
-    <DefaultHostLinearIntegrationCard />
+    <DefaultHostLinearIntegrationCard
+      defaultHost={defaultHost}
+      followsHostPicker={hostScope !== undefined}
+    />
   )
 }
 
@@ -99,7 +85,13 @@ function PickedHostLinearIntegrationCard({
   )
 }
 
-function DefaultHostLinearIntegrationCard(): React.JSX.Element {
+function DefaultHostLinearIntegrationCard({
+  defaultHost,
+  followsHostPicker
+}: {
+  defaultHost: RuntimeClientTarget
+  followsHostPicker: boolean
+}): React.JSX.Element {
   const linearStatus = useAppStore((s) => s.linearStatus)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
   const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
@@ -112,7 +104,8 @@ function DefaultHostLinearIntegrationCard(): React.JSX.Element {
     getProviderRuntimeContextKey(settings)
   )
   const contextMatches = linearStatusContextKey === providerRuntimeContextKey
-  const scope = useProviderAccountScope(defaultScopeHost(settings))
+  const accountScope = useProviderAccountScope(defaultHost)
+  const pickedScope = useIntegrationHostScope(defaultHost)
   return (
     <LinearIntegrationCardView
       connection={{
@@ -120,8 +113,8 @@ function DefaultHostLinearIntegrationCard(): React.JSX.Element {
         status: linearStatus,
         checking: !contextMatches || !linearStatusChecked,
         connected: contextMatches && linearStatus.connected,
-        scope,
-        followsHostPicker: false,
+        scope: followsHostPicker ? pickedScope : accountScope,
+        followsHostPicker,
         unreachableNote: null,
         writeBlockedNote: null,
         recheck: () => void checkLinearConnection(true),
@@ -402,7 +395,7 @@ function ProviderAccountScopeRow({
   scope,
   followsHostPicker
 }: {
-  scope: ProviderHostScope
+  scope: LinearCardConnection['scope']
   followsHostPicker: boolean
 }) {
   const t = useTranslate()

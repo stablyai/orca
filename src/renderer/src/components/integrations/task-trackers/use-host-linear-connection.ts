@@ -1,20 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
-import {
-  linearStatusForTarget,
-  type LinearConnectResult
-} from '@/runtime/linear/runtime-linear-client'
+import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
 import {
   type LinearHostWritePin,
   linearConnectForTarget,
   linearDisconnectForTarget,
   linearHostWritePin,
+  linearStatusOfHost,
   linearTestConnectionForTarget
 } from '@/runtime/linear/runtime-linear-account-client'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { looksLikeAuthError } from '@/store/slices/linear/linear-cache'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -49,6 +45,8 @@ type ShownRead = { hostKey: string; read: HostRead } | null
 type HostRequestOrder = {
   issued: MutableRefObject<number>
   visit: MutableRefObject<number>
+  /** Aborted on leaving the host, so a read not yet sent to it never is. */
+  left: MutableRefObject<AbortController>
 }
 
 // Same fence as the host-setting hook's `generation`: only the latest-issued read is shown, and
@@ -66,7 +64,7 @@ function readHostStatus(
       show({ hostKey, read })
     }
   }
-  return linearStatusForTarget(target).then(
+  return linearStatusOfHost(target, order.left.current.signal).then(
     (status) => settle({ state: 'ready', status }),
     () => settle({ state: 'error' })
   )
@@ -95,15 +93,22 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
   const { target, available } = hostScope
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const hostKey = environmentId ?? LOCAL_HOST_KEY
-  const hostContextKey = useEnvironmentRuntimeContextKey(environmentId)
   const hostLabel = useScopeServerName(target) ?? getLocalExecutionHostLabel()
   const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId ? isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry)) : true
   )
   // Regained contact re-reads; contact lost while the card is open needs no read to show as unavailable.
-  const [contact, setContact] = useState({ connected: hostConnected, regained: 0, lost: false })
-  if (contact.connected !== hostConnected) {
+  const [contact, setContact] = useState({
+    hostKey,
+    connected: hostConnected,
+    regained: 0,
+    lost: false
+  })
+  if (contact.hostKey !== hostKey) {
+    setContact({ hostKey, connected: hostConnected, regained: 0, lost: false })
+  } else if (contact.connected !== hostConnected) {
     setContact({
+      hostKey,
       connected: hostConnected,
       regained: contact.regained + (hostConnected ? 1 : 0),
       lost: !hostConnected
@@ -117,40 +122,33 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     read: readLinearWrites,
     updateFailedMessage: ''
   })
-  // When the default host is the picked one, the store already holds its status; the card reads none.
-  const stored = useAppStore((s) =>
-    s.linearStatusContextKey === hostContextKey && s.linearStatusChecked ? s.linearStatus : null
-  )
   const [read, setRead] = useState<ShownRead>(null)
-  const storedObserved = useAppStore((s) => s.linearStatusObserved)
-  const storeShown = stored !== null
   const issued = useRef(0)
   const visit = useRef(0)
+  const left = useRef(new AbortController())
+  const order = { issued, visit, left }
 
+  useLayoutEffect(() => {
+    const leaving = new AbortController()
+    left.current = leaving
+    // Leaving the host (or the page) drops every answer still on its way: no update, no re-read.
+    return () => {
+      visit.current += 1
+      leaving.abort()
+    }
+  }, [hostKey, available])
   useEffect(() => {
-    if (available && !storeShown) {
+    if (available) {
       void readHostStatus(
         environmentId ? { kind: 'environment', environmentId } : { kind: 'local' },
         hostKey,
-        { issued, visit },
+        { issued, visit, left },
         setRead
       )
     }
-  }, [environmentId, hostKey, available, storeShown, regainedContact])
-  useLayoutEffect(() => {
-    const visits = visit
-    // Leaving the host (or the page) drops every answer still on its way: no update, no re-read.
-    return () => void (visits.current += 1)
-  }, [hostKey, available])
+  }, [environmentId, hostKey, available, regainedContact])
 
-  const shown: HostRead = stored
-    ? // The store keeps a "not connected" placeholder for a host it could not read.
-      storedObserved
-      ? { state: 'ready', status: stored }
-      : { state: 'error' }
-    : read?.hostKey === hostKey
-      ? read.read
-      : { state: 'loading' }
+  const shown: HostRead = read?.hostKey === hostKey ? read.read : { state: 'loading' }
   const unsupportedNote = t(
     'components.integrations.linear.updateHostToChange',
     'Update Orca on {{host}} to change its Linear access from here.',
@@ -184,15 +182,10 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     return { pin: environmentId ? linearHostWritePin(environmentId) : undefined }
   }
   // The one read after a change the host made, unless the card has left that host since.
-  const refreshAfterChange = (startedVisit: number): Promise<void> => {
-    if (visit.current !== startedVisit) {
-      return Promise.resolve()
-    }
-    const store = useAppStore.getState()
-    return store.linearStatusContextKey === hostContextKey
-      ? store.checkLinearConnection(true).then(() => undefined)
-      : readHostStatus(target, hostKey, { issued, visit }, setRead)
-  }
+  const refreshAfterChange = (startedVisit: number): Promise<void> =>
+    visit.current === startedVisit
+      ? readHostStatus(target, hostKey, order, setRead)
+      : Promise.resolve()
   return {
     hostKey,
     hostLabel,
@@ -215,13 +208,12 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     writeBlockedNote:
       gated && writes.setting.state === 'ready' && !writes.setting.value ? unsupportedNote : null,
     recheck: () => {
-      writes.retry()
-      if (storeShown) {
-        void useAppStore.getState().checkLinearConnection(true)
+      if (!available) {
         return
       }
+      writes.retry()
       setRead(null)
-      void readHostStatus(target, hostKey, { issued, visit }, setRead)
+      void readHostStatus(target, hostKey, order, setRead)
     },
     connect: async (apiKey) => {
       const admission = admit()
