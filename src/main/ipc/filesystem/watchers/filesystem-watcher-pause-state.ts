@@ -2,12 +2,10 @@ import type { WebContents } from 'electron'
 import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
 import type { FsWatchPausedPayload } from '../../../../shared/file-watch/filesystem-change-event'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
-import { isLinuxHomeWatcherRoot } from './filesystem-watcher-ignore'
 
 // Why derived, not stored: every input already has an owner, so a missed clear cannot strand "paused".
 const lastPublished = new Map<string, { rootPath: string; paused: boolean }>()
 let localDeliveryStalled = false
-let homeDeliveryStalled = false
 // Roots dropped by a non-fuse watcher error: nothing retries them until a renderer subscribes again.
 const erroredRoots = new Set<string>()
 
@@ -20,10 +18,8 @@ function isLocalWatchPaused(rootKey: string): boolean {
   if (!root && erroredRoots.has(rootKey)) {
     return true
   }
-  if (!root || isWslPath(root.rootPath)) {
-    return false
-  }
-  return isLinuxHomeWatcherRoot(root.rootPath) ? homeDeliveryStalled : localDeliveryStalled
+  // Only Parcel roots share the stalled child; WSL roots poll inside the distro.
+  return localDeliveryStalled && root !== undefined && !isWslPath(root.rootPath)
 }
 
 function rootListeners(rootKey: string): Map<number, WebContents> {
@@ -110,15 +106,11 @@ export function noteLocalWatchErrored(
   }
 }
 
-export function setLocalWatcherDeliveryStalled(stalled: boolean, home = false): void {
-  if ((home ? homeDeliveryStalled : localDeliveryStalled) === stalled) {
+export function setLocalWatcherDeliveryStalled(stalled: boolean): void {
+  if (localDeliveryStalled === stalled) {
     return
   }
-  if (home) {
-    homeDeliveryStalled = stalled
-  } else {
-    localDeliveryStalled = stalled
-  }
+  localDeliveryStalled = stalled
   for (const [rootKey, root] of watcherLifecycleState.watchedRoots) {
     publishLocalWatchPause(rootKey, root.rootPath)
   }
@@ -128,5 +120,4 @@ export function resetLocalWatchPauseState(): void {
   lastPublished.clear()
   erroredRoots.clear()
   localDeliveryStalled = false
-  homeDeliveryStalled = false
 }

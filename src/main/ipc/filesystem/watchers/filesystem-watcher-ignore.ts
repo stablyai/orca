@@ -1,8 +1,3 @@
-import { homedir } from 'node:os'
-import { resolve } from 'node:path'
-import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
-import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
-
 // FSEvents rejects all exclusions above eight paths; regex filtering covers the remaining names at every depth.
 export const MACOS_FSEVENTS_EXCLUSION_PATH_LIMIT = 8
 
@@ -40,22 +35,5 @@ export function buildParcelWatcherIgnoreOptions(
     ignore: [...daemonExcludedDirs],
     // Plain exclusions cover only the root; regex also prunes nested generated directories.
     ignoreGlobs: [buildNestedDirectoryRegex(ignoreDirs)]
-  }
-}
-export function isLinuxHomeWatcherRoot(rootPath: string): boolean {
-  return process.platform === 'linux' && rootPath === resolve(homedir())
-}
-
-export function getLocalWatcherOptions(rootPath: string) {
-  // inotify crawls and registers each directory. Bound that work for the initial home view.
-  return {
-    nativeOptions: {
-      ...buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS),
-      // Pin Windows backend to avoid Parcel's noisy Watchman probe.
-      ...(process.platform === 'win32' ? { backend: 'windows' as const } : {})
-    },
-    subscribeTimeoutMs: isLinuxHomeWatcherRoot(rootPath)
-      ? RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS
-      : undefined
   }
 }

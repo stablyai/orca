@@ -27,14 +27,13 @@ export function installPendingSubscribeControls(
 
 export function startPendingSubscribeTimeout(
   record: WatcherProcessSubscriptionRecord,
-  cancel: (error: WatcherProcessFailure) => void,
-  crawlStarted = true
+  cancel: (error: WatcherProcessFailure) => void
 ): void {
   const pending = record.pendingSubscribe
   if (!pending) {
     return
   }
-  record.crawlStarted ||= crawlStarted
+  record.crawlStarted = true
   if (pending.timer || record.hooks.subscribeTimeoutMs === undefined) {
     return
   }
@@ -80,7 +79,7 @@ export function resetPendingSubscribeAttempt(record: WatcherProcessSubscriptionR
     record.resubscribeTimer = undefined
   }
   const pending = record.pendingSubscribe
-  if (pending?.timer && !record.hooks.boundSubscribeBeforeStart) {
+  if (pending?.timer) {
     clearTimeout(pending.timer)
     pending.timer = undefined
   }

@@ -61,9 +61,6 @@ export async function startWatcherDeliveryCanary(
   onHealthChange: (health: WatcherDeliveryHealth) => void = () => undefined
 ): Promise<void> {
   const configuredCanaryDir = process.env.ORCA_WATCHER_CANARY_DIR
-  if (configuredCanaryDir === '') {
-    return
-  }
   let canaryDir: string
   let lastEventAt = 0
   try {

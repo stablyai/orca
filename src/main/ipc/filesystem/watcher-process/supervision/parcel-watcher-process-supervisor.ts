@@ -173,7 +173,7 @@ export class WatcherProcessSupervisor {
         }
       },
       (child, code, signal) => this.handleChildGone(child, code, signal),
-      this.options
+      this.options.entryPath === undefined
     )
     if (!launched) {
       this.slot.canaryDir = null
@@ -194,10 +194,10 @@ export class WatcherProcessSupervisor {
   }
 
   private handleChildMessage(sourceChild: ChildProcess, message: WatcherToHostMessage): void {
-    if (this.slot.child === sourceChild) {
-      this.deliveryHealth.observe(message, this.options.disableIdleDeliveryCanary)
-    }
     if (message.op === 'delivery-health') {
+      if (this.slot.child === sourceChild) {
+        this.deliveryHealth.update(message.state)
+      }
       return
     }
     const disposalRevision = this.shutdown.disposalRevision

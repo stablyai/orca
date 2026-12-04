@@ -9,8 +9,7 @@ import {
 import { subscribeWithInProcessWatcher } from '../native-subscriptions/parcel-watcher-in-process-fallback'
 import {
   installPendingSubscribeControls,
-  resetPendingSubscribeAttempt,
-  startPendingSubscribeTimeout
+  resetPendingSubscribeAttempt
 } from './parcel-watcher-pending-subscribe'
 import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
 import {
@@ -181,11 +180,7 @@ export function subscribeThroughWatcherSupervisor({
         ),
       reject
     }
-    const cancel = (error: WatcherProcessFailure) => cancelPendingSubscribe(record, error)
-    installPendingSubscribeControls(record, cancel)
+    installPendingSubscribeControls(record, (error) => cancelPendingSubscribe(record, error))
     sendSubscribe(child, record)
-    if (hooks.boundSubscribeBeforeStart) {
-      startPendingSubscribeTimeout(record, cancel, false)
-    }
   })
 }
