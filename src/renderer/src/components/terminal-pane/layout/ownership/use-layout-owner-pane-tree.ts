@@ -56,33 +56,16 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
   }, [zoomed, tabId])
 
   const lastReconciledRef = useRef<ReconciledLayoutRecord | null>(null)
-  const latestRef = useRef({
-    closePaneLocally,
-    isolatedPaneKey,
-    persistLayoutSnapshot,
-    redraws,
-    terminalManager,
-    worktreeId
-  })
-  latestRef.current = {
-    closePaneLocally,
-    isolatedPaneKey,
-    persistLayoutSnapshot,
-    redraws,
-    terminalManager,
-    worktreeId
-  }
 
   const reconcileLayout = useCallback(
     (layout: TerminalLayoutSnapshot, isZoomed: boolean, redrawCount: number): void => {
-      const latest = latestRef.current
       const manager = managerRef.current
       if (
-        !latest.terminalManager ||
-        manager !== latest.terminalManager ||
+        !terminalManager ||
+        manager !== terminalManager ||
         isTabPaneTreeHeld(tabId) ||
         // By host kind, as frames decide it: a paired-server tab may not have bound a remote PTY yet.
-        pairedServerMirrors(useAppStore.getState())(latest.worktreeId) ||
+        pairedServerMirrors(useAppStore.getState())(worktreeId) ||
         isHostAuthoritativeLayout({
           isWebClient: isWebClientLocation(),
           ptyIdsByLeafId: layout.ptyIdsByLeafId
@@ -106,7 +89,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
         layout,
         closePane: (paneId, leafId, kind) => {
           if (kind === 'user') {
-            latest.closePaneLocally(paneId, leafId, 'user')
+            closePaneLocally(paneId, leafId, 'user')
           } else {
             // An exited pane closes as the window's exit path closes it: no user-close clean-up.
             manager.closePane(paneId)
@@ -116,7 +99,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
         isAttached: (paneId) => Boolean(paneTransportsRef.current.get(paneId)?.getPtyId())
       })
       if (changed) {
-        latest.persistLayoutSnapshot()
+        persistLayoutSnapshot()
       }
       lastReconciledRef.current = {
         manager,
@@ -126,7 +109,16 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
         redraws: redrawCount
       }
     },
-    [expandedPaneIdRef, managerRef, paneTransportsRef, tabId]
+    [
+      closePaneLocally,
+      expandedPaneIdRef,
+      managerRef,
+      paneTransportsRef,
+      persistLayoutSnapshot,
+      tabId,
+      terminalManager,
+      worktreeId
+    ]
   )
 
   useLayoutEffect(
@@ -136,11 +128,10 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
         if (!layout) {
           return
         }
-        const latest = latestRef.current
-        const nextZoomed = layout.expandedLeafId != null || latest.isolatedPaneKey !== null
-        reconcileLayout(layout, nextZoomed, latest.redraws)
+        const nextZoomed = layout.expandedLeafId != null || isolatedPaneKey !== null
+        reconcileLayout(layout, nextZoomed, redraws)
       }),
-    [reconcileLayout, tabId]
+    [isolatedPaneKey, reconcileLayout, redraws, tabId]
   )
 
   // Before paint: a pane main's frame adds is drawn in the frame that brought it, not one later.

@@ -20,10 +20,10 @@ import {
   type SessionSnapshotOperationsRuntime
 } from './session-snapshot-operations-context'
 
-import { setHostWorkspaceSession } from './host-workspace-session-publication'
 import {
   type SessionHostPartitionOperations,
   resolveHostId,
+  setHostWorkspaceSession,
   withRequiredWorkspaceSessionMaps
 } from './session-host-partitions'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
