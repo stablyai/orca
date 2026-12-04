@@ -18,6 +18,11 @@ import type { AutomationsPageLocalState } from './use-automations-page-local-sta
 import type { AutomationsPageStoreState } from './use-automations-page-store-state'
 import { useTranslate } from '../../i18n/use-translate'
 import { translateLocalExecutionHostLabel } from '../../runtime/hosts/display/execution-host-label'
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 
 /** Display labels and action availability derived from the selected host row. */
 export function useAutomationsPagePresentationState({
@@ -35,16 +40,26 @@ export function useAutomationsPagePresentationState({
 }) {
   const t = useTranslate()
   const {
+    repos,
+    projectGroups,
     projectHostSetups,
+    worktreeCatalogAuthorityByRepoHost,
+    repoCatalogByHost,
+    folderWorkspaceCatalogByHost,
+    startupWorktreeRefreshCompleted,
     sshConnectionStates,
     sshStateByEnvironment,
     runtimeStatusByEnvironmentId,
     sshTargetLabels,
     runtimeEnvironments,
+    removedRuntimeEnvironmentIds,
     settings,
     repoForRow,
     worktreeForRow
   } = store
+  const worktreesByRepo = selectWorktreesByRepo(store)
+  const detectedWorktreesByRepo = selectDetectedWorktreesByRepo(store)
+  const folderWorkspaces = selectFolderWorkspaces(store)
   const { editingAutomationId, draftAtOpen, draft, activePaneTab, setActivePaneTab } = local
   const { selected, selectedRow } = list
   const { automationHostTargetFor } = destination
@@ -72,33 +87,39 @@ export function useAutomationsPagePresentationState({
   const targetAbsenceContext = useMemo<AutomationTargetAbsenceContext>(
     () => ({
       catalogState: {
-        repos: store.repos,
-        worktreesByRepo: store.worktreesByRepo,
-        detectedWorktreesByRepo: store.detectedWorktreesByRepo,
-        worktreeCatalogAuthorityByRepoHost: store.worktreeCatalogAuthorityByRepoHost,
+        repos,
+        projectGroups,
+        folderWorkspaces,
+        worktreesByRepo,
+        detectedWorktreesByRepo,
+        worktreeCatalogAuthorityByRepoHost,
         sshConnectionStates,
         runtimeEnvironments,
-        repoCatalogByHost: store.repoCatalogByHost,
-        folderWorkspaceCatalogByHost: store.folderWorkspaceCatalogByHost
+        removedRuntimeEnvironmentIds,
+        repoCatalogByHost,
+        folderWorkspaceCatalogByHost
       },
       runtimeStatusByEnvironmentId,
       failedAuthorityKeys: local.failedAuthorityKeys,
-      startupWorktreeRefreshCompleted: store.startupWorktreeRefreshCompleted,
+      startupWorktreeRefreshCompleted,
       isLoadingList: local.isLoading
     }),
     [
+      detectedWorktreesByRepo,
+      folderWorkspaceCatalogByHost,
+      folderWorkspaces,
       local.failedAuthorityKeys,
       local.isLoading,
+      projectGroups,
+      removedRuntimeEnvironmentIds,
+      repoCatalogByHost,
+      repos,
       runtimeEnvironments,
       runtimeStatusByEnvironmentId,
       sshConnectionStates,
-      store.detectedWorktreesByRepo,
-      store.folderWorkspaceCatalogByHost,
-      store.repoCatalogByHost,
-      store.repos,
-      store.startupWorktreeRefreshCompleted,
-      store.worktreeCatalogAuthorityByRepoHost,
-      store.worktreesByRepo
+      startupWorktreeRefreshCompleted,
+      worktreeCatalogAuthorityByRepoHost,
+      worktreesByRepo
     ]
   )
   const selectedTargetAbsenceStatus = selected

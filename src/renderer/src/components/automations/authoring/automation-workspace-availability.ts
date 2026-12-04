@@ -10,13 +10,22 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import {
+  getRuntimeTargetHostId,
+  ipcOrRuntimeTargetForHostId
+} from '@/runtime/rpc/targets/runtime-client-target'
+import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
 import type { AppState } from '@/store/types'
-import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
+import {
+  workspaceCatalogConfirmsAbsence,
+  type WorkspaceCatalogAbsenceState
+} from '@/store/workspaces/catalog/workspace-catalog-absence'
 import type { WorktreeFetchOptions } from '@/store/slices/worktrees/listing/worktree-fetch-options'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
@@ -39,17 +48,17 @@ export type AutomationTargetAbsenceStatus =
   | { kind: 'failed' }
   | { kind: 'unknown' }
 
-export type WorktreeCatalogConfirmationState = Pick<
-  AppState,
-  | 'repos'
-  | 'worktreesByRepo'
-  | 'detectedWorktreesByRepo'
-  | 'worktreeCatalogAuthorityByRepoHost'
-  | 'sshConnectionStates'
-  | 'runtimeEnvironments'
-  | 'repoCatalogByHost'
-  | 'folderWorkspaceCatalogByHost'
->
+export type WorktreeCatalogConfirmationState = WorkspaceCatalogAbsenceState &
+  Pick<AppState, 'repoCatalogByHost'>
+
+function repoCatalogConfirmsAbsence(
+  state: WorktreeCatalogConfirmationState,
+  hostId: ExecutionHostId | null
+): boolean {
+  const target = ipcOrRuntimeTargetForHostId(hostId)
+  const catalog = target && state.repoCatalogByHost[getRuntimeTargetHostId(target)]
+  return Boolean(catalog && isHostCatalogIdentityCurrent(state, catalog))
+}
 
 export type AutomationTargetAbsenceContext = {
   catalogState: WorktreeCatalogConfirmationState
@@ -102,7 +111,7 @@ export function automationWorkspaceRefreshKey(repoId: string, hostId: ExecutionH
 
 /**
  * Host-qualified workspace status for the edit dialog.
- * Delegates absence proof to canonical `worktreeCatalogConfirmsAbsence` so fallback listings,
+ * Delegates absence proof to canonical `workspaceCatalogConfirmsAbsence` so fallback listings,
  * host-generation changes, and hidden detected worktrees never claim deletion.
  */
 export function resolveAutomationWorkspaceStatus(input: {
@@ -114,7 +123,7 @@ export function resolveAutomationWorkspaceStatus(input: {
   targetHostId: ExecutionHostId | null
   projectInHostCatalog: boolean
   worktrees: readonly Pick<Worktree, 'id'>[]
-  folderWorkspaces: readonly Pick<FolderWorkspace, 'id'>[]
+  folderWorkspaces: readonly FolderWorkspace[]
   refreshStatus: AutomationWorkspaceRefreshStatus
   catalogState: WorktreeCatalogConfirmationState
 }): AutomationWorkspaceStatus {
@@ -136,22 +145,28 @@ export function resolveAutomationWorkspaceStatus(input: {
   }
   const parsedWorkspace = parseWorkspaceKey(workspaceId)
   if (parsedWorkspace?.type === 'folder') {
-    if (folderWorkspaces.some((workspace) => workspace.id === parsedWorkspace.folderWorkspaceId)) {
+    if (!targetHostId) {
+      return 'unknown'
+    }
+    if (
+      folderWorkspaces.some(
+        (workspace) =>
+          workspace.id === parsedWorkspace.folderWorkspaceId &&
+          getFolderWorkspaceHostId(workspace, catalogState.projectGroups) === targetHostId
+      )
+    ) {
       return 'present'
     }
-    if (refreshStatus === 'error') {
-      return 'error'
-    }
-    if (refreshStatus === 'loading') {
-      return 'loading'
-    }
-    const parsedHost = parseExecutionHostId(targetHostId)
-    const catalogHostId: ExecutionHostId =
-      parsedHost?.kind === 'runtime' ? parsedHost.id : LOCAL_EXECUTION_HOST_ID
-    return catalogState.folderWorkspaceCatalogByHost[catalogHostId] ? 'confirmed-absent' : 'unknown'
+    return workspaceCatalogConfirmsAbsence(catalogState, workspaceId, targetHostId)
+      ? 'confirmed-absent'
+      : 'unknown'
   }
   if (worktrees.some((worktree) => worktree.id === workspaceId)) {
     return 'present'
+  }
+  // Recognize an absent project before surfacing a worktree refresh error for it.
+  if (!projectId || !targetHostId || !projectInHostCatalog) {
+    return 'unknown'
   }
   if (refreshStatus === 'error') {
     return 'error'
@@ -159,18 +174,15 @@ export function resolveAutomationWorkspaceStatus(input: {
   if (refreshStatus === 'loading') {
     return 'loading'
   }
-  if (!projectId || !targetHostId || !projectInHostCatalog) {
-    return 'unknown'
-  }
-  return worktreeCatalogConfirmsAbsence(catalogState, workspaceId, targetHostId)
+  return workspaceCatalogConfirmsAbsence(catalogState, workspaceId, targetHostId)
     ? 'confirmed-absent'
     : 'unknown'
 }
 
 /**
  * One shared target-absence status used by both list and detail views.
- * Never reports 'loading' unless a refresh is actually in flight, and only reports
- * 'confirmed-absent' when the selected host's catalog positively confirms absence.
+ * Never reports 'loading' unless a refresh or connection is actively in flight, and only reports
+ * 'confirmed-absent' when the selected host's current, generation-matched catalog proves absence.
  */
 export function resolveAutomationTargetAbsenceStatus(input: {
   automation: Pick<
@@ -226,17 +238,18 @@ export function resolveAutomationTargetAbsenceStatus(input: {
   if (parsedHost?.kind === 'runtime') {
     const entry = runtimeStatusByEnvironmentId?.get(parsedHost.environmentId)
     if (!entry) {
+      return isLoadingList ? { kind: 'loading' } : { kind: 'unknown' }
+    }
+    if (entry.snapshot?.verification === 'checking' || entry.snapshot?.transport === 'connecting') {
       return { kind: 'loading' }
     }
     if (!entry.status || entry.status.graphStatus !== 'ready') {
       return { kind: 'disconnected' }
     }
   }
-  const catalogHostId: ExecutionHostId =
-    parsedHost?.kind === 'runtime' ? parsedHost.id : LOCAL_EXECUTION_HOST_ID
 
   if (availability.reason === 'missing-project') {
-    if (catalogState.repoCatalogByHost[catalogHostId]) {
+    if (!repo && repoCatalogConfirmsAbsence(catalogState, hostId)) {
       return { kind: 'confirmed-absent', target: 'project' }
     }
     return isLoadingList || !startupWorktreeRefreshCompleted
@@ -244,15 +257,8 @@ export function resolveAutomationTargetAbsenceStatus(input: {
       : { kind: 'unknown' }
   }
 
-  if (parseWorkspaceKey(automation.workspaceId ?? '')?.type === 'folder') {
-    if (catalogState.folderWorkspaceCatalogByHost[catalogHostId]) {
-      return { kind: 'confirmed-absent', target: 'workspace' }
-    }
-    return !startupWorktreeRefreshCompleted ? { kind: 'loading' } : { kind: 'unknown' }
-  }
-
-  if (repo && hostId && automation.workspaceId) {
-    if (worktreeCatalogConfirmsAbsence(catalogState, automation.workspaceId, hostId)) {
+  if (hostId && automation.workspaceId) {
+    if (workspaceCatalogConfirmsAbsence(catalogState, automation.workspaceId, hostId)) {
       return { kind: 'confirmed-absent', target: 'workspace' }
     }
   }

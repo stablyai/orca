@@ -10,8 +10,22 @@ import {
   ipcOrRuntimeTargetForHostId
 } from '../../../runtime/rpc/targets/runtime-client-target'
 
+export type WorkspaceCatalogAbsenceState = Pick<
+  AppState,
+  | 'repos'
+  | 'projectGroups'
+  | 'folderWorkspaces'
+  | 'worktreesByRepo'
+  | 'detectedWorktreesByRepo'
+  | 'worktreeCatalogAuthorityByRepoHost'
+  | 'sshConnectionStates'
+  | 'runtimeEnvironments'
+  | 'removedRuntimeEnvironmentIds'
+  | 'folderWorkspaceCatalogByHost'
+>
+
 export function workspaceCatalogConfirmsAbsence(
-  state: AppState,
+  state: WorkspaceCatalogAbsenceState,
   workspaceId: string,
   hostId: ExecutionHostId
 ): boolean {

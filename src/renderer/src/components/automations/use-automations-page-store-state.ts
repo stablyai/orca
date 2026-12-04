@@ -54,6 +54,7 @@ export function useAutomationsPageStoreState() {
   const sshStateByEnvironment = useAppStore((s) => s.sshStateByEnvironment)
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const removedRuntimeEnvironmentIds = useAppStore((s) => s.removedRuntimeEnvironmentIds)
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const settings = useAppStore((s) => s.settings)
   const selectedId = useAppStore((s) => s.selectedAutomationId)
@@ -113,6 +114,7 @@ export function useAutomationsPageStoreState() {
     sshStateByEnvironment,
     sshTargetLabels,
     runtimeEnvironments,
+    removedRuntimeEnvironmentIds,
     runtimeStatusByEnvironmentId,
     settings,
     selectedId,

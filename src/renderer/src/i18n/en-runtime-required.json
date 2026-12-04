@@ -212,7 +212,6 @@
       },
       "automations": {
         "AutomationDetail": {
-          "checkingTarget": "Checking target availability…",
           "graceHours_one": "{{count}} hour",
           "graceHours_other": "{{count}} hours",
           "graceMinutes_one": "{{count}} minute",
@@ -237,7 +236,6 @@
           "f0202f3a89": "Daily"
         },
         "AutomationsPage": {
-          "checkingWorkspace": "Checking workspace…",
           "moveOriginalKept": "Created on {host}, but the original could not be deleted. Remove it on the old host.",
           "moveOriginalUnverified": "Created on {host}, but the original deletion could not be verified. Check the old host before retrying.",
           "runUsageSummaryTokens_one": "{{cost}} est. · {{tokens}} token",

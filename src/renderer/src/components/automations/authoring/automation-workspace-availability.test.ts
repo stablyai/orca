@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
+import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type {
   SshConnectionState,
   SshProviderEpoch
 } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { DetectedWorktree } from '../../../../../shared/worktree/types'
-import type { HostCatalogIdentity } from '@/store/host-catalog/host-catalog-fence'
+import {
+  claimHostCatalogFence,
+  withHostCatalogIdentity,
+  type HostCatalogIdentity
+} from '@/store/host-catalog/host-catalog-fence'
+import { advanceRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { worktreeCatalogVersionKey } from '@/store/slices/worktrees/listing/worktree-catalog-version-state'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
 import type { WorktreeCatalogAuthority } from '@/store/slices/worktrees/listing/worktree-slice-types'
@@ -101,16 +108,58 @@ const LOCAL_CATALOG_IDENTITY: HostCatalogIdentity = {
   sshStateGeneration: null
 }
 
+function makeReadyRuntimeStatus(environmentId: string): RuntimeEnvironmentStatus {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only inspect snapshot verification/transport and status.graphStatus.
+  return {
+    checkedAt: 1,
+    status: { graphStatus: 'ready' } as RuntimeEnvironmentStatus['status'],
+    snapshot: {
+      environmentId,
+      pairingRevision: 1,
+      sequence: 1,
+      checkedAt: 1,
+      status: { graphStatus: 'ready' } as RuntimeEnvironmentStatus['status'],
+      verification: 'verified',
+      transport: 'ready'
+    }
+  }
+}
+
+function makeFolderWorkspace(
+  id: string,
+  executionHostId?: FolderWorkspace['executionHostId']
+): FolderWorkspace {
+  return {
+    id,
+    projectGroupId: 'group-1',
+    name: id,
+    folderPath: `/folders/${id}`,
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 1,
+    createdAt: 1,
+    updatedAt: 1,
+    ...(executionHostId ? { executionHostId } : {})
+  }
+}
+
 function emptyCatalogState(
   overrides: Partial<WorktreeCatalogConfirmationState> = {}
 ): WorktreeCatalogConfirmationState {
   return {
     repos: [LOCAL_REPO, SSH_REPO],
+    projectGroups: [],
+    folderWorkspaces: [],
     worktreesByRepo: {},
     detectedWorktreesByRepo: {},
     worktreeCatalogAuthorityByRepoHost: {},
     sshConnectionStates: new Map(),
     runtimeEnvironments: [],
+    removedRuntimeEnvironmentIds: new Set<string>(),
     repoCatalogByHost: {},
     folderWorkspaceCatalogByHost: {},
     ...overrides
@@ -324,6 +373,71 @@ describe('resolveAutomationWorkspaceStatus (canonical absence proof)', () => {
       })
     ).toBe('error')
   })
+
+  it('returns unknown (never host error) when editing an automation whose project is absent', () => {
+    expect(
+      resolveAutomationWorkspaceStatus({
+        ...baseInput,
+        projectInHostCatalog: false,
+        refreshStatus: 'error',
+        catalogState: emptyCatalogState()
+      })
+    ).toBe('unknown')
+  })
+
+  it('uses canonical host-qualified absence proof for folder workspaces across generation changes', () => {
+    const envId = 'env-folder-edit'
+    const hostId = `runtime:${envId}` as const
+    const target = { kind: 'environment' as const, environmentId: envId }
+    const storeGetter = () => ({ removedRuntimeEnvironmentIds: new Set<string>() })
+    const fence = claimHostCatalogFence(storeGetter, 'folder-workspaces', target)
+    const appliedCatalog = withHostCatalogIdentity({}, hostId, fence)
+
+    const presentFolder = makeFolderWorkspace('fw-1', hostId)
+    expect(
+      resolveAutomationWorkspaceStatus({
+        ...baseInput,
+        workspaceId: 'folder:fw-1',
+        targetHostId: hostId,
+        folderWorkspaces: [presentFolder],
+        refreshStatus: 'idle',
+        catalogState: emptyCatalogState({
+          folderWorkspaces: [presentFolder],
+          folderWorkspaceCatalogByHost: appliedCatalog
+        })
+      })
+    ).toBe('present')
+
+    expect(
+      resolveAutomationWorkspaceStatus({
+        ...baseInput,
+        workspaceId: 'folder:fw-deleted',
+        targetHostId: hostId,
+        folderWorkspaces: [],
+        refreshStatus: 'idle',
+        catalogState: emptyCatalogState({
+          folderWorkspaces: [],
+          folderWorkspaceCatalogByHost: appliedCatalog
+        })
+      })
+    ).toBe('confirmed-absent')
+
+    // After a reconnect advances the runtime connection generation, the stale catalog cannot prove absence.
+    advanceRuntimeEnvironmentConnectionGeneration(envId)
+    expect(
+      resolveAutomationWorkspaceStatus({
+        ...baseInput,
+        workspaceId: 'folder:fw-deleted',
+        targetHostId: hostId,
+        folderWorkspaces: [],
+        refreshStatus: 'idle',
+        catalogState: emptyCatalogState({
+          folderWorkspaces: [],
+          folderWorkspaceCatalogByHost: appliedCatalog
+        })
+      })
+    ).toBe('unknown')
+  })
 })
 
 describe('resolveAutomationTargetAbsenceStatus (shared list and detail status)', () => {
@@ -454,5 +568,152 @@ describe('resolveAutomationTargetAbsenceStatus (shared list and detail status)',
       }
     })
     expect(status).toEqual({ kind: 'confirmed-absent', target: 'workspace' })
+  })
+
+  it('returns unknown (never loading) when a runtime status entry is missing and no request is in flight', () => {
+    const status = resolveAutomationTargetAbsenceStatus({
+      automation: {
+        workspaceId: null,
+        runContext: {
+          kind: 'workspace-run',
+          projectId: 'p1',
+          hostId: 'runtime:env-missing-status',
+          projectHostSetupId: 's1',
+          repoId: 'r1',
+          path: '/app'
+        },
+        executionTargetType: 'local',
+        executionTargetId: 'local'
+      },
+      availability: missingProjectAvailability,
+      repo: null,
+      context: {
+        catalogState: emptyCatalogState(),
+        runtimeStatusByEnvironmentId: new Map(),
+        startupWorktreeRefreshCompleted: true,
+        isLoadingList: false
+      }
+    })
+    expect(status).toEqual({ kind: 'unknown' })
+  })
+
+  it('invalidates runtime repo and folder absence proof after a reconnect generation change', () => {
+    const envId = 'env-reconnect-proof'
+    const hostId = `runtime:${envId}` as const
+    const target = { kind: 'environment' as const, environmentId: envId }
+    const storeGetter = () => ({ removedRuntimeEnvironmentIds: new Set<string>() })
+    const repoFence = claimHostCatalogFence(storeGetter, 'repos', target)
+    const folderFence = claimHostCatalogFence(storeGetter, 'folder-workspaces', target)
+    const repoCatalogByHost = withHostCatalogIdentity({}, hostId, repoFence)
+    const folderWorkspaceCatalogByHost = withHostCatalogIdentity({}, hostId, folderFence)
+    const runtimeStatusByEnvironmentId = new Map([[envId, makeReadyRuntimeStatus(envId)]])
+    const runtimeAutomation = {
+      workspaceId: 'folder:fw-gone',
+      runContext: {
+        kind: 'workspace-run' as const,
+        projectId: 'p1',
+        hostId,
+        projectHostSetupId: 's1',
+        repoId: 'r1',
+        path: '/srv/app'
+      },
+      executionTargetType: 'local' as const,
+      executionTargetId: 'local'
+    }
+
+    expect(
+      resolveAutomationTargetAbsenceStatus({
+        automation: runtimeAutomation,
+        availability: missingProjectAvailability,
+        repo: null,
+        context: {
+          catalogState: emptyCatalogState({ repoCatalogByHost }),
+          runtimeStatusByEnvironmentId,
+          startupWorktreeRefreshCompleted: true
+        }
+      })
+    ).toEqual({ kind: 'confirmed-absent', target: 'project' })
+
+    expect(
+      resolveAutomationTargetAbsenceStatus({
+        automation: runtimeAutomation,
+        availability: missingWorkspaceAvailability,
+        repo: null,
+        context: {
+          catalogState: emptyCatalogState({ folderWorkspaceCatalogByHost }),
+          runtimeStatusByEnvironmentId,
+          startupWorktreeRefreshCompleted: true
+        }
+      })
+    ).toEqual({ kind: 'confirmed-absent', target: 'workspace' })
+
+    // Reconnect bumps connection generation: stale catalogs must yield unknown, not confirmed-absent.
+    advanceRuntimeEnvironmentConnectionGeneration(envId)
+
+    expect(
+      resolveAutomationTargetAbsenceStatus({
+        automation: runtimeAutomation,
+        availability: missingProjectAvailability,
+        repo: null,
+        context: {
+          catalogState: emptyCatalogState({ repoCatalogByHost }),
+          runtimeStatusByEnvironmentId,
+          startupWorktreeRefreshCompleted: true
+        }
+      })
+    ).toEqual({ kind: 'unknown' })
+
+    expect(
+      resolveAutomationTargetAbsenceStatus({
+        automation: runtimeAutomation,
+        availability: missingWorkspaceAvailability,
+        repo: null,
+        context: {
+          catalogState: emptyCatalogState({ folderWorkspaceCatalogByHost }),
+          runtimeStatusByEnvironmentId,
+          startupWorktreeRefreshCompleted: true
+        }
+      })
+    ).toEqual({ kind: 'unknown' })
+  })
+
+  it('does not claim missing-workspace for a hidden worktree still present in detectedWorktreesByRepo', () => {
+    const currentAuthority: WorktreeCatalogAuthority = {
+      executionHostId: 'ssh:prod-ssh',
+      directSshAuthority: {
+        targetId: 'prod-ssh',
+        providerEpoch: EPOCH_1,
+        connectionGeneration: 3
+      }
+    }
+    const status = resolveAutomationTargetAbsenceStatus({
+      automation: {
+        workspaceId: HIDDEN_WORKTREE.id,
+        runContext: null,
+        executionTargetType: 'ssh',
+        executionTargetId: 'prod-ssh'
+      },
+      availability: missingWorkspaceAvailability,
+      repo: SSH_REPO,
+      context: {
+        catalogState: emptyCatalogState({
+          sshConnectionStates: new Map([['prod-ssh', makeConnectedSsh('prod-ssh', 3)]]),
+          worktreesByRepo: { 'repo-twin': [] },
+          detectedWorktreesByRepo: {
+            'repo-twin': {
+              repoId: 'repo-twin',
+              worktrees: [HIDDEN_WORKTREE],
+              authoritative: true,
+              source: 'git'
+            }
+          },
+          worktreeCatalogAuthorityByRepoHost: {
+            [worktreeCatalogVersionKey('repo-twin', 'ssh:prod-ssh')]: currentAuthority
+          }
+        }),
+        startupWorktreeRefreshCompleted: true
+      }
+    })
+    expect(status).toEqual({ kind: 'unknown' })
   })
 })

@@ -30,6 +30,7 @@ export function AutomationsPageEditorDialog({
   } = controller
   const {
     repos,
+    projectGroups,
     projectHostSetups,
     repoMap,
     settings,
@@ -38,6 +39,7 @@ export function AutomationsPageEditorDialog({
     worktreeCatalogAuthorityByRepoHost,
     sshConnectionStates,
     runtimeEnvironments,
+    removedRuntimeEnvironmentIds,
     repoCatalogByHost,
     folderWorkspaceCatalogByHost,
     folderWorkspaces
@@ -95,11 +97,14 @@ export function AutomationsPageEditorDialog({
         : 'idle',
     catalogState: {
       repos,
+      projectGroups,
+      folderWorkspaces,
       worktreesByRepo,
       detectedWorktreesByRepo,
       worktreeCatalogAuthorityByRepoHost,
       sshConnectionStates,
       runtimeEnvironments,
+      removedRuntimeEnvironmentIds,
       repoCatalogByHost,
       folderWorkspaceCatalogByHost
     }

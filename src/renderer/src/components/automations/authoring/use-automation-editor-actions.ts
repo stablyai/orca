@@ -1,5 +1,7 @@
 import { useCallback } from 'react'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { useAppStore } from '@/store/index'
 import { buildAutomationEditDraft } from './automation-edit-draft'
 import { AUTOMATION_DEFAULT_TIME, getDefaultWorktree } from './automation-draft-model'
@@ -145,12 +147,17 @@ export function useAutomationEditorActions({
     setTargetEdited(movingToServer)
     setCreateOpen(!headless)
     const refreshRequestId = (workspaceRefreshRequestRef.current += 1)
-    if (!headless && !latest.bot && latest.projectId) {
+    const isFolderWorkspace = parseWorkspaceKey(latest.workspaceId ?? '')?.type === 'folder'
+    if (!headless && !latest.bot && latest.projectId && !isFolderWorkspace) {
       const fetchOptions = automationEditWorktreeFetchOptions({
         automation: latest,
         destination: initialDestination
       })
-      if (fetchOptions?.executionHostId) {
+      const repoPresentOnHost =
+        fetchOptions?.executionHostId !== undefined &&
+        findIndexedRepoOwnerForHost(store.repos, latest.projectId, fetchOptions.executionHostId) !==
+          null
+      if (fetchOptions?.executionHostId && repoPresentOnHost) {
         const refreshKey = automationWorkspaceRefreshKey(
           latest.projectId,
           fetchOptions.executionHostId
