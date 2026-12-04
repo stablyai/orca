@@ -16,6 +16,7 @@ import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { workerIdentityEnv } from '../../../../../../../../shared/orchestration/worker-identity-env'
 
 export type WorkerEffect = {
   kind: 'worktree' | 'terminal' | 'setup' | 'dispatch_input'
@@ -76,6 +77,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   worktreeId: string
   agent: TuiAgent
   launchPreferences?: AgentLaunchPreferences
+  dispatchId: string
   taskId: string
   effects: WorkerEffect[]
 }): Promise<RuntimeTerminalCreate> {
@@ -87,7 +89,9 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
     title: `worker-${args.taskId}`,
     // Worker creation is background work and must not pull the sidebar away.
-    surfaceOwner: false
+    surfaceOwner: false,
+    // Worker identity rides last, ahead of account routing and caller env (#53938).
+    orchestrationEnv: workerIdentityEnv(args.dispatchId, args.taskId)
   })
   args.effects.push({
     kind: 'terminal',

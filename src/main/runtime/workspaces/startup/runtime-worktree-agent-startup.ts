@@ -295,10 +295,18 @@ export async function resolveWorktreeCreateAgentStartup(
     ...(args.startupLaunchSource ? { launchSource: args.startupLaunchSource } : {}),
     ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {})
   })
-  return args.startupAccountEnv
+  return args.startupAccountEnv || args.startupOrchestrationEnv
     ? {
         ...built,
-        startup: { ...built.startup, env: { ...built.startup.env, ...args.startupAccountEnv } }
+        startup: {
+          ...built.startup,
+          env: {
+            ...built.startup.env,
+            ...args.startupAccountEnv,
+            // Worker identity outranks account routing and caller env (#53938).
+            ...args.startupOrchestrationEnv
+          }
+        }
       }
     : built
 }

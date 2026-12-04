@@ -174,6 +174,7 @@ async function launchWorkerAgent(
             runtime: args.runtime,
             db: args.db,
             dispatchId: args.dispatchId,
+            taskId: args.taskId,
             requestedWorktree: args.requestedWorktree,
             target: requirePlacement(args.creationTarget),
             orchestrationContext: {
@@ -282,6 +283,7 @@ function workerSurfaceFactory(
         worktreeId,
         agent,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        dispatchId: args.dispatchId,
         taskId: args.taskId,
         effects: args.effects
       })

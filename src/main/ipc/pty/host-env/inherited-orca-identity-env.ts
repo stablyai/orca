@@ -17,6 +17,10 @@ import {
   ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV,
   ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV
 } from '../../../../shared/orchestration/orchestration-compatibility-evidence'
+import {
+  ORCA_DISPATCH_ID_ENV,
+  ORCA_TASK_ID_ENV
+} from '../../../../shared/orchestration/worker-identity-env'
 import { AGENT_PANE_HOOK_ENV_KEYS, ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from './spawn-env-keys'
 
 export { REMOTE_RUNTIME_SELECTOR_ENV_KEYS }
@@ -26,6 +30,9 @@ export const AGENT_TEAMS_TEAM_ID_ENV = 'ORCA_AGENT_TEAMS_TEAM_ID'
 
 export const INHERITED_ORCA_IDENTITY_ENV_KEYS = [
   'ORCA_TERMINAL_HANDLE',
+  // A stale dispatch identity from an inherited shell would pass a lead off as a worker (#53938).
+  ORCA_DISPATCH_ID_ENV,
+  ORCA_TASK_ID_ENV,
   ...AGENT_PANE_HOOK_ENV_KEYS,
   ...ORCA_AGENT_SESSION_CALLER_ENV_KEYS,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
