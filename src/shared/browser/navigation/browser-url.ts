@@ -314,7 +314,7 @@ export function normalizeBrowserNavigationUrl(
     // Why not a digit-led path: `intranet:8080/docs page` is host:port, and searching it would leak an internal address.
     return ['http:', 'https:', 'file:'].includes(parsed.protocol)
       ? parsed.toString()
-      : searchEnabled && trimmed.includes(' ') && !/^\d+(?:[/\\]|$)/.test(parsed.pathname)
+      : searchEnabled && trimmed.includes(' ') && !/^\d+(\s|%20)*([/\\]|$)/.test(parsed.pathname)
         ? buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options)
         : null
   } catch {
