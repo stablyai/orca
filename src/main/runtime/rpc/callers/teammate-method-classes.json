@@ -1260,6 +1260,7 @@
     "workspaceCleanup.scan",
     "workspaceCleanup.scanStream",
     "workspacePorts.probePage",
+    "worktree.archiveHookApproval",
     "worktree.persistSortOrder",
     "worktree.releaseBotHome",
     "worktree.resolveCallerParent"
