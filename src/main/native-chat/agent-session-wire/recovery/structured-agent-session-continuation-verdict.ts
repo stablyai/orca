@@ -159,7 +159,7 @@ async function awaitWithinBudget(
       return attempt.ok ? attempt.value : undefined
     }
     const remainingMs = deadlineAt - performance.now()
-    if (remainingMs <= 0) {
+    if (!(remainingMs > 0)) {
       return undefined
     }
     if (!(await waitDelayWithSignal(Math.min(remainingMs, retryDelayMs), signal))) {
@@ -167,7 +167,7 @@ async function awaitWithinBudget(
     }
     retryDelayMs = Math.min(retryDelayMs * 2, SETTLEMENT_RETRY_MAX_MS)
     const afterSleepMs = deadlineAt - performance.now()
-    if (afterSleepMs <= 0) {
+    if (!(afterSleepMs > 0)) {
       finalCheck = true
       nextBudgetMs = 0
     } else {
@@ -189,7 +189,8 @@ export async function settledVerdict(
   if (signal?.aborted) {
     return verdictOf(sessionId, fallback)
   }
-  const deadlineAt = budgetMs === undefined ? undefined : performance.now() + budgetMs
+  const deadlineAt =
+    budgetMs !== undefined && Number.isFinite(budgetMs) ? performance.now() + budgetMs : undefined
   const settled = await awaitWithinBudget(
     deps.awaitSettlement,
     sessionId,

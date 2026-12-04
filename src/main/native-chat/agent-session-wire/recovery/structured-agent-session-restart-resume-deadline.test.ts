@@ -22,6 +22,7 @@ import {
 import { createStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { claudeAndCodexDeclared } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import { settledVerdict } from './structured-agent-session-continuation-verdict'
 import {
   continuationDeps,
   RESTART_CONTINUATION_UNANSWERED,
@@ -287,8 +288,10 @@ async function createRestartHarness(input: {
           settlement.publish(sessionId, settlementJournal(sessionId))
         }
         const delayMs = delays.get(sessionId) ?? 10
+        const schedule = (fn: () => Promise<void>) =>
+          delayMs === 0 ? fn() : void setTimeout(() => void fn(), delayMs)
         if (behavior === 'accept') {
-          const accept = () =>
+          await schedule(() =>
             item.journal
               .resolveDispatch({
                 clientMessageId,
@@ -301,15 +304,9 @@ async function createRestartHarness(input: {
                 fence: item.fence
               })
               .then(() => settlement.publish(sessionId, settlementJournal(sessionId)))
-          if (delayMs === 0) {
-            await accept()
-          } else {
-            setTimeout(() => {
-              void accept()
-            }, delayMs)
-          }
+          )
         } else if (behavior === 'reject') {
-          const reject = () =>
+          await schedule(() =>
             item.journal
               .resolveDispatch({
                 clientMessageId,
@@ -320,13 +317,7 @@ async function createRestartHarness(input: {
                 fence: item.fence
               })
               .then(() => settlement.publish(sessionId, settlementJournal(sessionId)))
-          if (delayMs === 0) {
-            await reject()
-          } else {
-            setTimeout(() => {
-              void reject()
-            }, delayMs)
-          }
+          )
         } else if (behavior === 'attempt-ended-unanswered') {
           setTimeout(() => {
             endedSessions.add(sessionId)
@@ -734,12 +725,10 @@ describe('restart resume bounded post-handover deadline invariants', () => {
 
   it('keeps pending waits open until the answer budget when the shared settlement pool is full, while completing terminal verdicts immediately', async () => {
     const fillPool = (settlement: StructuredAgentSessionSendSettlement): void => {
-      for (let sessionIndex = 0; sessionIndex < 16; sessionIndex += 1) {
-        for (let waiterIndex = 0; waiterIndex < 64; waiterIndex += 1) {
+      for (let s = 0; s < 16; s += 1) {
+        for (let w = 0; w < 64; w += 1) {
           void settlement
-            .wait(`pool-filler-${sessionIndex}`, `filler-msg-${waiterIndex}`, {
-              budgetMs: 60_000
-            })
+            .wait(`pool-filler-${s}`, `filler-msg-${w}`, { budgetMs: 60_000 })
             .catch(() => undefined)
         }
       }
@@ -760,23 +749,14 @@ describe('restart resume bounded post-handover deadline invariants', () => {
       undefined,
       'owner-pool-terminal'
     )
-    const terminalElapsedMs = performance.now() - terminalStart
-    const terminalBySession = new Map(
-      terminalResult.continued.map((entry) => [entry.sessionId, entry.outcome])
-    )
+    const terminalBySession = new Map(terminalResult.continued.map((e) => [e.sessionId, e.outcome]))
     expect(terminalBySession.get('chat-pool-immediate-accept')).toBe('continued')
     expect(terminalBySession.get('chat-pool-immediate-reject')).toBe('refused')
-    expect(terminalElapsedMs).toBeLessThan(1_000)
+    expect(performance.now() - terminalStart).toBeLessThan(1_000)
 
+    const pendingIds = ['chat-pool-delayed-accept', 'chat-pool-hang'] as const
     const pendingHarness = await createRestartHarness({
-      sessions: [
-        {
-          sessionId: 'chat-pool-delayed-accept',
-          behavior: 'hang',
-          queuedPause: true
-        },
-        { sessionId: 'chat-pool-hang', behavior: 'hang', queuedPause: true }
-      ],
+      sessions: pendingIds.map((sessionId) => ({ sessionId, behavior: 'hang', queuedPause: true })),
       answerWaitMs: 400
     })
     fillPool(pendingHarness.settlement)
@@ -786,30 +766,31 @@ describe('restart resume bounded post-handover deadline invariants', () => {
       undefined,
       'owner-pool-pending'
     )
-
     try {
-      // Wait until both continuations have handed over and either re-checked after the full-pool return or settled early.
       await vi.waitFor(
         async () => {
-          for (const sessionId of ['chat-pool-delayed-accept', 'chat-pool-hang']) {
+          for (const sessionId of pendingIds) {
             expect(pendingHarness.handedOverSessions.has(sessionId)).toBe(true)
             const item = pendingHarness.byId.get(sessionId)!
             const state = (await item.journal.reads.submission(item.clientMessageId!))
               ?.dispatchState
-            const attempts = pendingHarness.answeredSettlementWaits.get(sessionId) ?? 0
-            expect(attempts >= 2 || state !== 'pending').toBe(true)
+            expect(
+              (pendingHarness.answeredSettlementWaits.get(sessionId) ?? 0) >= 2 ||
+                state !== 'pending'
+            ).toBe(true)
           }
         },
         { interval: 10 }
       )
-      for (const sessionId of ['chat-pool-delayed-accept', 'chat-pool-hang']) {
+      for (const sessionId of pendingIds) {
         const item = pendingHarness.byId.get(sessionId)!
         expect(pendingHarness.answeredSettlementWaits.get(sessionId)).toBeGreaterThanOrEqual(2)
         expect((await item.journal.reads.submission(item.clientMessageId!))?.dispatchState).toBe(
           'pending'
         )
-        const pauses = await item.journal.queuedMessages.pauses()
-        expect(pauses.some((pause) => pause.reason === 'restarted')).toBe(true)
+        expect(
+          (await item.journal.queuedMessages.pauses()).some((p) => p.reason === 'restarted')
+        ).toBe(true)
       }
 
       // Provider accepts one chat mid-budget while the shared settlement pool is still full.
@@ -830,29 +811,50 @@ describe('restart resume bounded post-handover deadline invariants', () => {
       )
 
       const pendingResult = await runPromise
-      const pendingElapsedMs = performance.now() - pendingStart
-      const pendingBySession = new Map(
-        pendingResult.continued.map((entry) => [entry.sessionId, entry.outcome])
-      )
+      const pendingBySession = new Map(pendingResult.continued.map((e) => [e.sessionId, e.outcome]))
       expect(pendingBySession.get('chat-pool-delayed-accept')).toBe('continued')
       expect(pendingBySession.get('chat-pool-hang')).toBe('unknown')
-      expect(pendingElapsedMs).toBeGreaterThanOrEqual(300)
-
+      expect(performance.now() - pendingStart).toBeGreaterThanOrEqual(300)
       expect(
         (await delayedItem.journal.reads.submission(delayedItem.clientMessageId!))?.dispatchState
       ).toBe('accepted')
       const hangItem = pendingHarness.byId.get('chat-pool-hang')!
-      const hangSubmission = await hangItem.journal.reads.submission(hangItem.clientMessageId!)
-      expect(hangSubmission?.dispatchState).toBe('unknown')
-      expect(hangSubmission?.reason).toBe(RESTART_CONTINUATION_UNANSWERED)
-      for (const sessionId of ['chat-pool-delayed-accept', 'chat-pool-hang']) {
-        const pausesAfter = await pendingHarness.byId
-          .get(sessionId)!
-          .journal.queuedMessages.pauses()
-        expect(pausesAfter.some((pause) => pause.reason === 'restarted')).toBe(false)
+      const hangSub = await hangItem.journal.reads.submission(hangItem.clientMessageId!)
+      expect(hangSub?.dispatchState).toBe('unknown')
+      expect(hangSub?.reason).toBe(RESTART_CONTINUATION_UNANSWERED)
+      for (const sessionId of pendingIds) {
+        expect(
+          (await pendingHarness.byId.get(sessionId)!.journal.queuedMessages.pauses()).some(
+            (p) => p.reason === 'restarted'
+          )
+        ).toBe(false)
       }
     } finally {
       await runPromise.catch(() => undefined)
+    }
+  })
+
+  it('completes after one check without spinning retries when budgetMs is NaN or non-finite', async () => {
+    for (const budgetMs of [Number.NaN, 0, -50, Number.POSITIVE_INFINITY]) {
+      const awaitSettlement = vi.fn(async () => undefined)
+      const awaitDispatched = vi.fn(async () => undefined)
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+      try {
+        const outcome = await settledVerdict(
+          { awaitSettlement, awaitDispatched },
+          'chat-non-finite',
+          'msg-non-finite',
+          { dispatchState: 'pending' },
+          undefined,
+          budgetMs
+        )
+        expect(outcome).toEqual({ sessionId: 'chat-non-finite', outcome: 'pending' })
+        expect(awaitSettlement).toHaveBeenCalledTimes(1)
+        expect(awaitDispatched).not.toHaveBeenCalled()
+        expect(setTimeoutSpy).not.toHaveBeenCalled()
+      } finally {
+        setTimeoutSpy.mockRestore()
+      }
     }
   })
 })
