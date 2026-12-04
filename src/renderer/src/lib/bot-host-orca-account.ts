@@ -154,27 +154,30 @@ function isSameAccount(account: OrcaAccountServerStatus | null, ownEmail: string
   return account?.state === 'signed-in' && !!account.email && account.email === ownEmail
 }
 
-/** Reads both sign-ins for a decision that must not use a cached account. */
-export async function readBotHostOnOwnAccount(hostId: ExecutionHostId): Promise<boolean> {
+/** The account both computers just reported. Older hosts do not report a user ID. */
+export async function readSharedBotHostAccount(hostId: ExecutionHostId): Promise<string | null> {
   if (hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()) {
-    return false
+    return null
   }
   const generation = botHostGeneration(hostId)
   const before = useAppStore.getState().orcaProfileAuthStatus
-  await refreshBotHostOrcaAccount(hostId, { fresh: true })
-  // The paired read can be slow enough for the desktop to switch accounts while it waits.
   const own = await window.api.orcaProfiles?.authStatus().catch(() => null)
+  if (own?.state !== 'connected' || !own.cloud?.userId) {
+    return null
+  }
+  const userId = own.cloud.userId
+  await refreshBotHostOrcaAccount(hostId, { fresh: true })
   const after = useAppStore.getState().orcaProfileAuthStatus
-  return (
-    generation === botHostGeneration(hostId) &&
-    own?.state === 'connected' &&
+  const host = hosts.get(hostId)?.status
+  return generation === botHostGeneration(hostId) &&
+    host?.state === 'signed-in' &&
+    host.userId === userId &&
     (before === after ||
       (after?.state === 'connected' &&
         own.activeProfileId === after.activeProfileId &&
-        own.cloud?.userId === after.cloud?.userId &&
-        own.cloud?.email === after.cloud?.email)) &&
-    isSameAccount(hosts.get(hostId)?.status ?? null, own.cloud?.email ?? null)
-  )
+        after.cloud?.userId === userId))
+    ? userId
+    : null
 }
 
 /** The last read of several hosts' sign-ins, in order; each host's own `useBotHostOrcaAccount` reads it. */

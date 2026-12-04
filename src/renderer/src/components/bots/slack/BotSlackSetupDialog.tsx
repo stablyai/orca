@@ -178,11 +178,11 @@ function BotSlackSetupFlow({
               icon: <SlackIcon />,
               label: (
                 <SlackTeamName
-                  hostId={step.fromDesktop ? LOCAL_EXECUTION_HOST_ID : bot.hostId}
+                  hostId={step.sharedAccountId ? LOCAL_EXECUTION_HOST_ID : bot.hostId}
                   teamId={pickTeamId}
                 />
               ),
-              onPick: () => void setUp(pickTeamId, step.fromDesktop)
+              onPick: () => void setUp(pickTeamId, step.sharedAccountId)
             }))}
             another={
               <Button variant="ghost" onClick={() => pasteToken()}>
@@ -196,7 +196,7 @@ function BotSlackSetupFlow({
           <SlackSetupPrepare
             update={step.update}
             onContinue={() =>
-              void (step.handOff ? handOff(step.teamId) : setUp(step.teamId, step.fromDesktop))
+              void (step.handOff ? handOff(step.teamId) : setUp(step.teamId, step.sharedAccountId))
             }
             onClose={onClose}
           />

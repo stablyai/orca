@@ -113,10 +113,15 @@ function stub(scene: Scene): void {
         case 'bots.list':
           return answered({ bots: [scene.long ? longBot : base] })
         case 'orcaAccount.status':
-          return answered({ state: 'signed-in', email: scene.serverEmail ?? 'builder@example.com' })
+          return answered({
+            state: 'signed-in',
+            email: scene.serverEmail ?? 'builder@example.com',
+            userId: scene.serverEmail === 'alex@example.com' ? 'u1' : 'u2'
+          })
         case 'bots.slack.state':
           return ok(scene.server)
         case 'bots.slack.setUpApp':
+        case 'bots.slack.setUpAppForAccount':
           return ok({
             appId: 'A1',
             authorizeUrl: AUTHORIZE,
@@ -141,7 +146,6 @@ function stub(scene: Scene): void {
     redeem: async () => ({ ok: true, value: { appId: 'A1', authorizeUrl: AUTHORIZE } })
   })
   Reflect.set(window.api, 'orcaProfiles', {
-    ...existing(window.api.orcaProfiles),
     authStatus: async () => store.orcaProfileAuthStatus
   })
 }

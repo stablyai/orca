@@ -12,8 +12,14 @@ import { setupTeams } from './slack-setup-teams'
 
 export type BotSlackSetupStep =
   | { kind: 'checking' }
-  | { kind: 'pick'; teamIds: string[]; fromDesktop?: true }
-  | { kind: 'prepare'; teamId: string; update: boolean; handOff?: boolean; fromDesktop?: true }
+  | { kind: 'pick'; teamIds: string[]; sharedAccountId?: string }
+  | {
+      kind: 'prepare'
+      teamId: string
+      update: boolean
+      handOff?: boolean
+      sharedAccountId?: string
+    }
   /**
    * `teamId`: the workspace whose token lapsed. `mine`: that token is this desktop's own Orca
    * account's, from a hand-off; the new one is saved there and the hand-off runs again.
@@ -96,12 +102,12 @@ export async function initialSlackSetupStep(
     case 'grant_expired':
       return { kind: 'token', reconnect: true, error: null, teamId: slack.teamId }
     case 'not_created': {
-      const { teamIds, fromDesktop } = await setupTeams(bot, target)
+      const { teamIds, sharedAccountId } = await setupTeams(bot, target)
       if (teamIds.length > 1) {
-        return { kind: 'pick', teamIds, fromDesktop }
+        return { kind: 'pick', teamIds, sharedAccountId }
       }
       return teamIds[0]
-        ? { kind: 'prepare', teamId: teamIds[0], update: false, handOff, fromDesktop }
+        ? { kind: 'prepare', teamId: teamIds[0], update: false, handOff, sharedAccountId }
         : { kind: 'token', reconnect: false, error: null }
     }
   }

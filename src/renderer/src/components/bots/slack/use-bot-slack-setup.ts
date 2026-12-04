@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBots } from '@/lib/bot-catalog'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
-import { readBotHostOnOwnAccount } from '@/lib/bot-host-orca-account'
+import { refreshBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import { refreshBotSlack, slackReturnUrl, type BotSlackView } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -13,6 +13,7 @@ import {
   type BotSlackResult,
   type ConnectorBotSlackAppResponse
 } from '../../../../../shared/connector-bot-slack-contract'
+import { CONNECT_ACCOUNT_CHANGED } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { useBotHostLabel } from '../use-bot-host-label'
@@ -40,7 +41,7 @@ export function useBotSlackSetup(
   view: BotSlackView
   /** Check state again, on Try again or on recovery from an outage. */
   retry: (teamId?: string, handOff?: boolean) => Promise<void>
-  setUp: (teamId: string, fromDesktop?: true) => Promise<void>
+  setUp: (teamId: string, sharedAccountId?: string) => Promise<void>
   /** This desktop's own Orca account creates the app with its token for `teamId`. */
   handOff: (teamId: string) => Promise<void>
   submitToken: (token: string) => Promise<void>
@@ -138,31 +139,36 @@ export function useBotSlackSetup(
 
   const setUp = useCallback(
     // `mount` is the one the action began in.
-    async (teamId: string, mount: SetupMount | null, openNow = false, fromDesktop?: true) => {
+    async (teamId: string, mount: SetupMount | null, openNow = false, sharedAccountId?: string) => {
       if (mount === null || mounted.current !== mount) {
         return
       }
       setStep({ kind: 'setting-up' })
-      if (fromDesktop) {
-        const sameAccount = await readBotHostOnOwnAccount(bot.hostId)
-        if (mounted.current !== mount) {
-          return
-        }
-        if (!sameAccount) {
-          setStep({ kind: 'token', reconnect: false, error: null })
-          return
-        }
-      }
-      const result = await botSlackCalls(bot.hostId).setUpApp({
-        botId: bot.id,
-        teamId
-      })
+      const host = botSlackCalls(bot.hostId)
+      const result = sharedAccountId
+        ? await host.setUpAppForAccount({
+            botId: bot.id,
+            teamId,
+            expectedAccountId: sharedAccountId
+          })
+        : await host.setUpApp({ botId: bot.id, teamId })
       if (result.ok) {
         await install(teamId, installLink(result.value), mount, openNow)
         return
       }
+      if (sharedAccountId && result.error === CONNECT_ACCOUNT_CHANGED) {
+        void refreshBotHostOrcaAccount(bot.hostId, { fresh: true })
+        setStep({ kind: 'token', reconnect: false, error: null })
+        return
+      }
       if (result.error !== 'grant_expired') {
-        setStep({ kind: 'failed', code: result.error, teamId, detail: result.detail })
+        setStep({
+          kind: 'failed',
+          code: result.error,
+          // Rediscover a desktop workspace after a failure so it cannot become an unguarded retry.
+          teamId: sharedAccountId ? undefined : teamId,
+          detail: result.detail
+        })
         return
       }
       // A token lapsed only where this bot's app was made with one; other bots' workspaces may
@@ -328,8 +334,8 @@ export function useBotSlackSetup(
     step: shown,
     view,
     retry: start,
-    setUp: (setupTeam: string, fromDesktop?: true) =>
-      setUp(setupTeam, mounted.current, false, fromDesktop),
+    setUp: (setupTeam: string, sharedAccountId?: string) =>
+      setUp(setupTeam, mounted.current, false, sharedAccountId),
     handOff: (handOffTeam: string) => handOff(handOffTeam, mounted.current),
     submitToken,
     pasteToken,
