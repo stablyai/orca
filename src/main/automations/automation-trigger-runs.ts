@@ -20,6 +20,14 @@ export type AutomationOnceEffects = {
   remove(automationId: string): Promise<unknown>
 }
 
+export type AutomationPrWatchEffects = {
+  admit(
+    automation: Automation,
+    event: AutomationRunEvent
+  ): Promise<'run' | 'run_and_delete' | 'skip'>
+  remove(automationId: string): Promise<unknown>
+}
+
 export type AutomationTriggerRunContext = {
   store: Pick<
     Store,
@@ -48,6 +56,7 @@ export type AutomationTriggerRunContext = {
     afterCreate?: () => Promise<unknown>
   ): void
   once: AutomationOnceEffects | null
+  prWatch?: AutomationPrWatchEffects | null
 }
 
 export async function runScheduledOccurrence(
@@ -156,6 +165,7 @@ export type EventRunOptions = EventStartGate | EventInTurn
 type EventAdmission = {
   run: AutomationRun
   launch?: { automation: Automation; target: AutomationRunTargetResult }
+  deleteAfterDispatch?: true
 }
 
 /** Dedupe on the source's key, fold repeats on a subject, apply Grace, then run as a schedule would. */
@@ -171,9 +181,18 @@ export async function runForEvent(
   // Admit one event at a time, so two on one subject cannot both miss the run to fold into.
   const admitted = await ctx.inLane(automationId, () => admitEvent(ctx, automationId, event, gate))
   if (!admitted?.launch) {
+    if (admitted?.deleteAfterDispatch) {
+      await ctx.prWatch?.remove(automationId).catch(() => undefined)
+    }
     return admitted?.run ?? null
   }
-  return await ctx.dispatch(admitted.launch.automation, admitted.run, admitted.launch.target)
+  try {
+    return await ctx.dispatch(admitted.launch.automation, admitted.run, admitted.launch.target)
+  } finally {
+    if (admitted.deleteAfterDispatch) {
+      await ctx.prWatch?.remove(automationId).catch(() => undefined)
+    }
+  }
 }
 
 async function admitEvent(
@@ -182,20 +201,32 @@ async function admitEvent(
   event: AutomationRunEvent,
   gate: EventStartGate | undefined
 ): Promise<EventAdmission | null> {
-  const automation = takingAutomation(ctx.store, automationId, event)
+  let automation = takingAutomation(ctx.store, automationId, event)
   // A wait whose run started, on an event or its deadline, takes nothing more.
   if (!automation || (automation.once && onceClaimed(ctx.store.listAutomationRuns(automationId)))) {
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
-  const folded = seen ?? (await ctx.runs.foldEvent(automationId, event))
+  if (seen) {
+    return { run: seen }
+  }
+  const prWatchAction = ctx.prWatch ? await ctx.prWatch.admit(automation, event) : 'run'
+  if (prWatchAction === 'skip') {
+    return null
+  }
+  automation = ctx.store.listAutomations().find((entry) => entry.id === automationId) ?? automation
+  const withDelete = (admission: EventAdmission): EventAdmission =>
+    prWatchAction === 'run_and_delete' ? { ...admission, deleteAfterDispatch: true } : admission
+  const folded = await ctx.runs.foldEvent(automationId, event)
   if (folded) {
-    return { run: folded }
+    return withDelete({ run: folded })
   }
   const scheduledFor = event.occurredAt
   // Events are never wake-gated, so no settle wait is credited.
   if (missedBeyondGrace({ automation, scheduledFor, now: Date.now(), wakeGateDelayMs: 0 })) {
-    return { run: await recordMissedRun({ runs: ctx.runs, automation, scheduledFor, event }) }
+    return withDelete({
+      run: await recordMissedRun({ runs: ctx.runs, automation, scheduledFor, event })
+    })
   }
   const target = ctx.resolveTarget(automation)
   const refusal = await ctx.describeRefusal(target)
@@ -203,7 +234,7 @@ async function admitEvent(
     ? await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event)
     : null
   if (repeated) {
-    return { run: repeated }
+    return withDelete({ run: repeated })
   }
   const reserved = refusal || !gate ? null : await gate.reserve(automation)
   if (reserved && !('event' in reserved)) {
@@ -219,7 +250,7 @@ async function admitEvent(
   if (reserved) {
     gate?.created(run)
   }
-  return { run, launch: { automation, target } }
+  return withDelete({ run, launch: { automation, target } })
 }
 
 /** The automation, while it takes the event; one from before it existed (a source's late resend) starts nothing. */

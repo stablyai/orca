@@ -196,6 +196,8 @@ export type AutomationRunEvent = {
    *  a bot request from the run is for that person. Absent on a webhook's call and older runs. */
   actorId?: string
   fromOwner?: true
+  /** PR head commit SHA when provided by the GitHub trigger delivery, used for takeover detection. */
+  prHeadSha?: string
   place?: string
   url?: string
   text?: string

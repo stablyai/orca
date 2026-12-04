@@ -60,7 +60,7 @@ type DispatchContext = Pick<
 }
 
 function definition(automation: Automation) {
-  const { lastRunAt: _last, updatedAt: _updated, nextRunAt: _next, ...configured } = automation
+  const { lastRunAt: _l, updatedAt: _u, nextRunAt: _n, prWatch: _p, ...configured } = automation
   return configured
 }
 

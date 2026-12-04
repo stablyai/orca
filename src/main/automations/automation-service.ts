@@ -42,6 +42,7 @@ import {
   latestAutomationEvent,
   runForEvent,
   type AutomationOnceEffects,
+  type AutomationPrWatchEffects,
   type AutomationTriggerRunContext,
   type EventRunOptions
 } from './automation-trigger-runs'
@@ -72,6 +73,7 @@ export class AutomationService {
   readonly runTerminalRetention: RunTerminalRetention | null
   /** A bot's waits: their cards in its Chat, their expiry and removal. */
   once: AutomationOnceEffects | null = null
+  prWatch: AutomationPrWatchEffects | null = null
   /** Other schedules on this tick, such as bots' Look around; called while the scheduler runs. */
   onTick: (() => void) | null = null
   private readonly publish: PublishAutomationsChanged | null
@@ -280,7 +282,8 @@ export class AutomationService {
         this.requestDispatch(automation, run, target, generation),
       launch: (automation, run, target, afterCreate) =>
         this.launchInLane(automation, run, target, generation, afterCreate),
-      once: this.once
+      once: this.once,
+      prWatch: this.prWatch
     }
   }
 

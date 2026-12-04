@@ -91,8 +91,8 @@ export function triggerRunEvent(
   delivery: Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
     Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
 ): AutomationRunEvent | null {
-  // The PR's head is not part of the run's event.
-  const { actorId, fromOwner, onOwnerMessage, webhook, pr: _head, ...event } = delivery.event
+  // Keep only the PR head SHA (used by persistent PR watches to detect external human pushes).
+  const { actorId, fromOwner, onOwnerMessage, webhook, pr, ...event } = delivery.event
   const automation = automations.find((entry) => entry.id === delivery.automationId)
   const bot = bots.find((entry) => entry.id === delivery.botId)
   const trigger =
@@ -120,7 +120,8 @@ export function triggerRunEvent(
     source: trigger.source,
     event: trigger.event,
     // A hook's actor id names the hook, not a person.
-    ...(trigger.source === 'webhook' ? {} : { actorId, ...(fromOwner ? { fromOwner } : {}) })
+    ...(trigger.source === 'webhook' ? {} : { actorId, ...(fromOwner ? { fromOwner } : {}) }),
+    ...(pr?.headSha ? { prHeadSha: pr.headSha } : {})
   }
   // Only a conversation the cloud bound to the event's thread is one a run may answer in.
   const { conversation, owner } = delivery
