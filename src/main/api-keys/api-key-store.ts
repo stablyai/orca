@@ -29,13 +29,16 @@ import {
   unsealApiKeyValue,
   type ApiKeyVaultFile
 } from './api-key-vault-file'
-import { sameApiKeyReach, withoutAskAccess } from './api-key-reach'
+import { apiKeyNameTaken, sameApiKeyReach, withoutAskAccess } from './api-key-reach'
 
-/** Today's count after a use was counted, or the count that is already at the limit. */
+/** Today's count after a use was counted, or the count that is already at the key's limit. */
 export type ApiKeyUseCount =
   | { ok: true; count: number }
-  | { ok: false; reason: 'over-limit'; count: number }
+  | { ok: false; reason: 'over-limit'; count: number; limit: number }
   | ApiKeyStoreFailure
+
+/** `within-limit`: the key's daily limit as stored when the use is counted applies. */
+export type ApiKeyUseLimit = 'within-limit' | 'no-limit'
 
 export const API_KEYS_DIRECTORY = 'api-keys'
 export const API_KEYS_FILE = 'api-keys.json'
@@ -132,12 +135,9 @@ export class ApiKeyStore {
       return { ok: false, reason: 'invalid', message: valueProblem }
     }
     const fields = checked.fields
-    if (read.value.entries.some((entry) => entry.name === fields.name)) {
-      return {
-        ok: false,
-        reason: 'duplicate',
-        message: `A key named ${fields.name} already exists.`
-      }
+    const taken = apiKeyNameTaken(read.value.entries, null, fields)
+    if (taken) {
+      return { ok: false, reason: 'duplicate', message: taken }
     }
     const id = this.newId()
     const sealed = sealApiKeyValue('api-key', id, input.value)
@@ -201,12 +201,9 @@ export class ApiKeyStore {
       return { ok: false, reason: 'invalid', message: checked.message }
     }
     const fields = checked.fields
-    if (read.value.entries.some((entry) => entry.id !== input.id && entry.name === fields.name)) {
-      return {
-        ok: false,
-        reason: 'duplicate',
-        message: `A key named ${fields.name} already exists.`
-      }
+    const taken = apiKeyNameTaken(read.value.entries, input.id, fields)
+    if (taken) {
+      return { ok: false, reason: 'duplicate', message: taken }
     }
     const values = { ...read.value.values }
     if (input.value !== undefined) {
@@ -282,16 +279,18 @@ export class ApiKeyStore {
   /**
    * Counts one use on the user's local day and stamps lastUsedAt, in one read and write that no other
    * call on this file runs between, so two calls in flight can't both take the last use under the
-   * limit. With a `limit`, a day already at it counts nothing and says so.
+   * limit. `within-limit` takes the limit from that same read, not from a copy the caller read
+   * before it waited, so a limit Settings lowered meanwhile applies. A day already at it counts
+   * nothing and says so.
    */
-  countUse(id: string, limit: number | null): Promise<ApiKeyUseCount> {
+  countUse(id: string, limit: ApiKeyUseLimit): Promise<ApiKeyUseCount> {
     return this.inOrder((file) => this.countUseIn(file, id, limit))
   }
 
   private async countUseIn(
     file: ApiKeyVaultFile,
     id: string,
-    limit: number | null
+    limit: ApiKeyUseLimit
   ): Promise<ApiKeyUseCount> {
     const read = await file.read()
     if (!read.ok) {
@@ -303,8 +302,9 @@ export class ApiKeyStore {
     }
     const at = this.now()
     const used = apiKeyUsesToday(current.usage, at)
-    if (limit !== null && used >= limit) {
-      return { ok: false, reason: 'over-limit', count: used }
+    const cap = limit === 'within-limit' ? current.dailyLimit : null
+    if (cap !== null && used >= cap) {
+      return { ok: false, reason: 'over-limit', count: used, limit: cap }
     }
     const usage = { day: apiKeyLocalDay(at), count: used + 1 }
     const written = await file.write({
