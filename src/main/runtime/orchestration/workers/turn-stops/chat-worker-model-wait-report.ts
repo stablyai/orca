@@ -13,6 +13,7 @@ export type ChatWorkerModelWaitDeps = WorkerTurnStopReportDeps & {
 export type ChatWorkerModelWaitReportState = {
   clearStalls: Set<() => void>
   reportedOwners: Set<string>
+  stopSuppressed?: boolean
 }
 
 export function clearChatWorkerModelWaitStalls(state: ChatWorkerModelWaitReportState): void {
@@ -22,7 +23,7 @@ export function clearChatWorkerModelWaitStalls(state: ChatWorkerModelWaitReportS
   state.clearStalls.clear()
 }
 
-/** True once every open Dispatch has this notice in mail, or end when ownership is gone. */
+/** True once eligible Dispatches have the notice, or end when ownership is gone. */
 export function reportChatWorkerModelWait(
   deps: ChatWorkerModelWaitDeps,
   sessionId: string,
@@ -30,6 +31,9 @@ export function reportChatWorkerModelWait(
   notice: Omit<WorkerModelWaitNotice, 'from'>,
   reported: boolean
 ): boolean | 'end' {
+  if (state.stopSuppressed) {
+    return false
+  }
   try {
     const db = deps.getDb()
     const owners = db ? chatWorkerDispatches(sessionId, db) : []
@@ -49,20 +53,32 @@ export function reportChatWorkerModelWait(
       }
       clearChatWorkerModelWaitStalls(state)
     }
-    if (
+    const quietToolPaused =
       notice.kind === 'tool-quiet' &&
       owners.some(
         ({ dispatch }) =>
           deps.isWaitingForMail(`dispatch:${dispatch.id}`) ||
           deps.isWaitingForQuestion?.(dispatch.id)
       )
-    ) {
-      return false
-    }
     let sent = true
+    let stopping = 0
     for (const { dispatch, from } of owners) {
-      sent =
-        reportWorkerModelWait(db, { kind: 'local', dispatch }, { ...notice, from }, deps) && sent
+      const result = reportWorkerModelWait(
+        db,
+        { kind: 'local', dispatch },
+        { ...notice, from },
+        deps,
+        quietToolPaused
+      )
+      if (result === 'stopping') {
+        stopping++
+      } else {
+        sent &&= result
+      }
+    }
+    if (stopping === owners.length) {
+      state.stopSuppressed = true
+      return false
     }
     if (sent && notice.kind === 'waiting') {
       state.reportedOwners = new Set(owners.map(({ dispatch }) => dispatch.id))

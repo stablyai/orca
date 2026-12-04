@@ -163,6 +163,7 @@ export class ChatWorkerModelWait {
       watch.retrySeed = undefined
       watch.reportedTool = undefined
       watch.recheckPending = false
+      watch.stopSuppressed = false
       watch.tools.clear()
       watch.paused.clear()
       this.recordActivity(watch)
@@ -172,6 +173,8 @@ export class ChatWorkerModelWait {
     if (started) {
       watch.turnKey = `${sessionId}:${started}`
       watch.retried = false
+      watch.recheckPending ||= watch.stopSuppressed === true
+      watch.stopSuppressed = false
     }
     for (const item of items) {
       this.classify(sessionId, watch, item)
@@ -250,7 +253,7 @@ export class ChatWorkerModelWait {
   }
 
   private elapsed(sessionId: string, watch: Watch): void {
-    if (this.watches.get(sessionId) !== watch) {
+    if (this.watches.get(sessionId) !== watch || watch.stopSuppressed) {
       return
     }
     watch.reportedTool = undefined
@@ -295,7 +298,7 @@ export class ChatWorkerModelWait {
     if (sent) {
       watch.reportedStretchKey = stretchKey
     }
-    if (this.watches.get(sessionId) !== watch) {
+    if (this.watches.get(sessionId) !== watch || watch.stopSuppressed) {
       return
     }
     watch.reportedTool = tool
@@ -313,8 +316,7 @@ export class ChatWorkerModelWait {
     const result = reportChatWorkerModelWait(this.deps, sessionId, watch, notice, reported)
     if (result === 'end') {
       this.end(sessionId)
-      return false
     }
-    return result
+    return result === true
   }
 }

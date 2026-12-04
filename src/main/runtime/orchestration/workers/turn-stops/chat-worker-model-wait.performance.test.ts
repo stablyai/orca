@@ -140,3 +140,67 @@ it('does not look up Dispatch ownership for each streaming tool commit', async (
   watch.dispose()
   db.close()
 })
+
+it.each(['stopping', 'stop_unknown'])('parks a quiet tool while its owner is %s', async (state) => {
+  const db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'ship',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+  })
+  const dispatch = createRootDispatch(
+    db,
+    db.createTask({ spec: 'work', runId: run.id }).id,
+    formatOrcaSessionAddress(SESSION)
+  )
+  db.db
+    .prepare("INSERT INTO worker_dispatches (dispatch_id, state) VALUES (?, 'ready')")
+    .run(dispatch.id)
+  db.beginWorkerStop(dispatch.id, 'epoch')
+  if (state === 'stop_unknown') {
+    db.markWorkerStopUnknown(dispatch.id, 'stop unproven')
+  }
+  const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
+  const watch = new ChatWorkerModelWait(
+    { getDb: () => db, notify: () => {}, isWaitingForMail: () => state === 'stop_unknown' },
+    {
+      observe: (_sessionId, listener) => {
+        feed.onItems = listener
+        return () => {}
+      }
+    }
+  )
+  onTestFinished(() => {
+    watch.dispose()
+    db.close()
+  })
+  const publish = (itemId: string, body: AgentJournalItemBody) =>
+    feed.onItems?.([{ itemId, body, revision: 1, observedAt: Date.now(), sequence: 1 }])
+  const tool: AgentJournalItemBody = {
+    kind: 'tool-call',
+    name: 'Bash',
+    input: { command: 'make' },
+    state: 'running'
+  }
+  watch.observe(SESSION, 'working')
+  publish('tool-1', tool)
+  const ownershipReads = vi.spyOn(db, 'getActiveDispatchForTerminal')
+  const stopReads = vi.spyOn(db, 'isWorkerStopRequested')
+  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  expect(ownershipReads).toHaveBeenCalledTimes(1)
+  expect(stopReads).toHaveBeenCalledTimes(1)
+  expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toEqual([])
+  expect(vi.getTimerCount()).toBe(0)
+
+  publish('tool-1', { ...tool, state: 'completed' })
+  await vi.advanceTimersByTimeAsync(120 * MINUTE)
+  expect(ownershipReads).toHaveBeenCalledTimes(1)
+  expect(stopReads).toHaveBeenCalledTimes(1)
+
+  publish('next-turn', { kind: 'turn', turnId: 'next-turn', state: 'running' })
+  publish('tool-2', tool)
+  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  expect(ownershipReads).toHaveBeenCalledTimes(2)
+  expect(stopReads).toHaveBeenCalledTimes(2)
+  expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toEqual([])
+})

@@ -52,20 +52,13 @@ const PAYLOAD_JSON = boundedStoredJsonSql('payload_json', 'payload_json', {
  *  running, walking the unsettled-row index rather than every row of the kind. `byAgent` keeps
  *  one subagent's rows (bound before the kind), found through the producer index. */
 export function itemsByKindHeadersSql(running: boolean, byAgent = false, byTurn = false): string {
-  if (byTurn) {
-    return `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_stop_turn
-      WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=?
-        ${byAgent ? 'AND producer_agent_id=?' : ''}
-        ${running ? "AND lifecycle_state='running'" : ''}
-        AND kind=? AND ordinal>?
-      ORDER BY ordinal LIMIT ?`
-  }
+  const turn = byTurn ? 'AND turn_item_id=?' : ''
   if (byAgent) {
     // Seeks journal_items_producer_ordinal where the journal's writer built it (not named: a
     // read-only open may lack it).
     return `SELECT item_id,ordinal FROM journal_items
       WHERE session_id=? AND epoch=? AND hidden=0 AND producer_agent_id IS NOT NULL
-        AND producer_agent_id=? AND kind=? AND ordinal>?
+        ${turn} AND producer_agent_id=? AND kind=? AND ordinal>?
         ${running ? "AND lifecycle_state='running'" : ''}
       ORDER BY ordinal LIMIT ?`
   }
@@ -73,10 +66,10 @@ export function itemsByKindHeadersSql(running: boolean, byAgent = false, byTurn 
     ? `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_unsettled
       WHERE session_id=? AND epoch=? AND hidden=0
         AND (lifecycle_state IN ('running','pending') OR live_work=1)
-        AND lifecycle_state='running' AND kind=? AND ordinal>?
+        ${turn} AND lifecycle_state='running' AND kind=? AND ordinal>?
       ORDER BY ordinal LIMIT ?`
     : `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
-      WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
+      WHERE session_id=? AND epoch=? AND hidden=0 ${turn} AND kind=? AND ordinal>?
       ORDER BY ordinal LIMIT ?`
 }
 

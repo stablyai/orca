@@ -40,12 +40,26 @@ export function canReportWorkerModelWait(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch
 ): boolean {
+  return workerModelWaitEligibility(db, target) === true
+}
+
+function workerModelWaitEligibility(
+  db: OrchestrationDb,
+  target: WorkerTurnStopDispatch,
+  quietTool?: { paused: boolean }
+): boolean | 'stopping' {
   const dispatchId = workerTurnStopDispatchId(target)
+  if (quietTool && db.isWorkerStopRequested(dispatchId)) {
+    return 'stopping'
+  }
+  if (quietTool?.paused) {
+    return false
+  }
   const presence = readWorkerPresence(db, dispatchId)?.presence
   // At rest or gone, the worker's own report says what happened.
   return (
     (presence === undefined || presence === 'working') &&
-    !db.isWorkerStopRequested(dispatchId) &&
+    (quietTool !== undefined || !db.isWorkerStopRequested(dispatchId)) &&
     (target.kind !== 'local' || isOpen(db, dispatchId))
   )
 }
@@ -55,11 +69,17 @@ export function reportWorkerModelWait(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
   notice: WorkerModelWaitNotice,
-  deps: WorkerTurnStopReportDeps
-): boolean {
+  deps: WorkerTurnStopReportDeps,
+  quietToolPaused = false
+): boolean | 'stopping' {
   const dispatchId = workerTurnStopDispatchId(target)
-  if (!canReportWorkerModelWait(db, target)) {
-    return false
+  const eligible = workerModelWaitEligibility(
+    db,
+    target,
+    notice.kind === 'tool-quiet' ? { paused: quietToolPaused } : undefined
+  )
+  if (eligible !== true) {
+    return eligible
   }
   const toolName = notice.toolName ? modelWaitLastSeenLine(notice.toolName) : undefined
   const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
