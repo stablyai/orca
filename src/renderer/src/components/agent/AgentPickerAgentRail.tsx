@@ -178,20 +178,29 @@ export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
 export function AgentPickerAgentRail({
   paneRef,
   searchRef,
+  searching,
   ...rail
 }: AgentPickerAgentRailProps & {
   paneRef: (node: HTMLElement | null) => void
   searchRef?: (node: HTMLElement | null) => void
+  searching?: boolean
 }) {
   return (
     // The picker body holds one height (agentPickerBodyHeight); this row takes what its footers leave.
     <div className="flex min-h-28 flex-1 flex-col">
-      {searchRef ? <div ref={searchRef} className="h-[38px] shrink-0" /> : null}
-      <div className="flex min-h-0 flex-1">
-        <div className="relative w-10 shrink-0">
-          <AgentPickerAgentList {...rail} />
-        </div>
-        <div className="relative min-w-0 flex-1 border-l border-border">
+      {searchRef ? <div ref={searchRef} className="shrink-0 px-2 pt-2 pb-1.5" /> : null}
+      <div className="flex min-h-0 flex-1 px-2 pb-1.5">
+        {!searching ? (
+          <div className="relative w-12 shrink-0">
+            <AgentPickerAgentList {...rail} />
+          </div>
+        ) : null}
+        <div
+          className={cn(
+            'relative min-w-0 flex-1 overflow-hidden rounded-lg',
+            searching ? 'bg-transparent' : 'bg-muted/55'
+          )}
+        >
           <div
             ref={paneRef}
             // The setup panel's surface marker, so portaled model rows keep its flat highlight.
@@ -228,7 +237,8 @@ function AgentPickerAgentList({
       role="tablist"
       aria-orientation="vertical"
       aria-label={t('agentPicker.agents', 'Agents')}
-      className="absolute inset-0 flex flex-col overflow-y-auto py-1 scrollbar-sleek data-[scroll-fade=both]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-20px),transparent)] data-[scroll-fade=bottom]:[mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)] data-[scroll-fade=top]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]"
+      // oxlint-disable-next-line renderer-scrollbar-style/require-styled-vertical-scrollbar -- rail uses edge fades instead of visible scrollbars
+      className="absolute inset-0 flex flex-col overflow-x-hidden overflow-y-auto py-1 scrollbar-none data-[scroll-fade=both]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-20px),transparent)] data-[scroll-fade=bottom]:[mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)] data-[scroll-fade=top]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           return
@@ -277,7 +287,7 @@ function AgentPickerAgentList({
               <SquareTerminal className="size-[18px]" />
             </AgentPickerRailTab>
           </AgentDefaultContextMenu>
-          <div aria-hidden className="mx-2 my-1 h-px shrink-0 bg-border" />
+          <div aria-hidden className="h-1 shrink-0" />
         </>
       ) : null}
       {entries.map((entry) => {
@@ -341,11 +351,11 @@ function AgentPickerRailTab({
           onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
           className={cn(
-            'relative mx-auto grid size-[30px] shrink-0 place-items-center rounded-md outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
-            // The selected agent sits on a faint rounded square, the model rows' highlight tone; hover a fainter one.
+            'relative flex h-[30px] shrink-0 items-center justify-start pl-2 outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            // Left-aligned with the search icon above; selected tab bridges flush into the right pane.
             selected
-              ? 'bg-foreground/8 text-foreground'
-              : 'text-muted-foreground hover:bg-foreground/4 hover:text-foreground',
+              ? 'w-full rounded-l-md rounded-r-none bg-muted/55 text-foreground'
+              : 'w-[42px] rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
             missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70'),
             dimmed && 'opacity-25 hover:opacity-[.78]'
           )}
