@@ -564,7 +564,8 @@
         "gitBlameKeywordAuthor": "auteur",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Afficher l'auteur et l'ancienneté de la ligne du curseur. Cliquez dessus pour ouvrir le commit.",
-        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif."
+        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif.",
+        "deepseekToggleDescription": "Afficher le solde prépayé de l’API DeepSeek."
       },
       "menuBarIcon": {
         "description": "Garder un raccourci Orca et un indicateur d'activité dans la barre de menus macOS.",
@@ -5886,7 +5887,8 @@
             "windowWeeks": "{{value0}} sem.",
             "museUsageMenu": "Utilisation de Muse",
             "staleCodexSessions_many": "{{count}} sessions Codex utilisent encore l’ancien compte.",
-            "antigravityUsageMenu": "Utilisation d’Antigravity"
+            "antigravityUsageMenu": "Utilisation d’Antigravity",
+            "deepseekUsageMenu": "Solde DeepSeek"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",
@@ -6328,6 +6330,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Afficher l’utilisation restante",
             "showUsed": "Afficher l’utilisation consommée"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Solde",
+            "noBalanceEntries": "Solde non communiqué",
+            "insufficientBalance": "Solde insuffisant pour les appels à l’API",
+            "currencyBalance": "Solde ({{currency}})",
+            "toppedUp": "Recharge : {{amount}}",
+            "granted": "Crédit accordé : {{amount}}",
+            "splitShort": "(Recharge : {{toppedUp}} · Crédit accordé : {{granted}})",
+            "insufficientShort": "Solde insuffisant"
           }
         }
       },

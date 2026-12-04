@@ -968,7 +968,8 @@
         "gitBlameKeywordAuthor": "автор",
         "gitBlameKeywordCommit": "коммит",
         "gitBlameToggleDescription": "Показывать автора и давность строки под курсором. Нажмите, чтобы открыть коммит.",
-        "antigravityToggleDescription": "Показывать использование подписки Antigravity для активного рабочего пространства."
+        "antigravityToggleDescription": "Показывать использование подписки Antigravity для активного рабочего пространства.",
+        "deepseekToggleDescription": "Показывать предоплаченный баланс API DeepSeek."
       },
       "menuBarIcon": {
         "description": "Держать значок Orca и индикатор активности в строке меню macOS.",
@@ -6357,7 +6358,8 @@
             "staleCodexSessions_other": "На старой учётной записи всё ещё остаётся {{count}} сессии Codex.",
             "windowWeeks": "{{value0}} нед.",
             "museUsageMenu": "Использование Muse",
-            "antigravityUsageMenu": "Использование Antigravity"
+            "antigravityUsageMenu": "Использование Antigravity",
+            "deepseekUsageMenu": "Баланс DeepSeek"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Подключить учётную запись",
@@ -6827,6 +6829,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Показать оставшийся лимит",
             "showUsed": "Показать использованный лимит"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Баланс",
+            "noBalanceEntries": "Данные о балансе не предоставлены",
+            "insufficientBalance": "Недостаточно средств для вызовов API",
+            "currencyBalance": "Баланс ({{currency}})",
+            "toppedUp": "Пополнено: {{amount}}",
+            "granted": "Начислено: {{amount}}",
+            "splitShort": "(Пополнено: {{toppedUp}} · Начислено: {{granted}})",
+            "insufficientShort": "Недостаточно средств"
           }
         }
       },

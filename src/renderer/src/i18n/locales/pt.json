@@ -1697,7 +1697,8 @@
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit.",
-        "antigravityToggleDescription": "Mostra o uso da assinatura do Antigravity para o espaço de trabalho ativo."
+        "antigravityToggleDescription": "Mostra o uso da assinatura do Antigravity para o espaço de trabalho ativo.",
+        "deepseekToggleDescription": "Mostra o saldo pré-pago da API DeepSeek."
       },
       "menuBarIcon": {
         "description": "Mantém um atalho do Orca e um indicador de atividade na barra de menus do macOS.",
@@ -4920,7 +4921,8 @@
             "staleCodexSessions_many": "{{count}} sessões do Codex ainda estão na conta antiga.",
             "signedOutAccounts": "Desconectado",
             "addAnotherAccount": "Adicionar outra conta…",
-            "antigravityUsageMenu": "Uso do Antigravity"
+            "antigravityUsageMenu": "Uso do Antigravity",
+            "deepseekUsageMenu": "Saldo do DeepSeek"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar uma conta",
@@ -5370,6 +5372,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Mostrar uso restante",
             "showUsed": "Mostrar uso consumido"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Saldo",
+            "noBalanceEntries": "Saldo não informado",
+            "insufficientBalance": "Saldo insuficiente para chamadas de API",
+            "currencyBalance": "Saldo ({{currency}})",
+            "toppedUp": "Recarregado: {{amount}}",
+            "granted": "Concedido: {{amount}}",
+            "splitShort": "(Recarregado: {{toppedUp}} · Concedido: {{granted}})",
+            "insufficientShort": "Saldo insuficiente"
           }
         }
       },

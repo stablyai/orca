@@ -912,7 +912,8 @@
         "gitBlameKeywordAuthor": "Autor",
         "gitBlameKeywordCommit": "Commit",
         "gitBlameToggleDescription": "Autor und Alter der Zeile am Cursor anzeigen. Klicke darauf, um den Commit zu öffnen.",
-        "antigravityToggleDescription": "Nutzung des Antigravity-Abonnements für den aktiven Arbeitsbereich anzeigen."
+        "antigravityToggleDescription": "Nutzung des Antigravity-Abonnements für den aktiven Arbeitsbereich anzeigen.",
+        "deepseekToggleDescription": "DeepSeek-API-Prepaid-Guthaben anzeigen."
       },
       "menuBarIcon": {
         "description": "Eine Orca-Verknüpfung und eine Aktivitätsanzeige in der macOS-Menüleiste anzeigen.",
@@ -6175,7 +6176,8 @@
             "staleCodexSessions_other": "{{count}} Codex-Sitzungen verwenden noch das alte Konto.",
             "windowWeeks": "{{value0}} Wo.",
             "museUsageMenu": "Muse-Nutzung",
-            "antigravityUsageMenu": "Antigravity-Nutzung"
+            "antigravityUsageMenu": "Antigravity-Nutzung",
+            "deepseekUsageMenu": "DeepSeek-Guthaben"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Konto verbinden",
@@ -6605,6 +6607,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Verbleibende Nutzung anzeigen",
             "showUsed": "Verbrauchte Nutzung anzeigen"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Guthaben",
+            "noBalanceEntries": "Kein Guthaben gemeldet",
+            "insufficientBalance": "Nicht genügend Guthaben für API-Aufrufe",
+            "currencyBalance": "Guthaben ({{currency}})",
+            "toppedUp": "Aufgeladen: {{amount}}",
+            "granted": "Gewährt: {{amount}}",
+            "splitShort": "(Aufgeladen: {{toppedUp}} · Gewährt: {{granted}})",
+            "insufficientShort": "Guthaben reicht nicht aus"
           }
         }
       },

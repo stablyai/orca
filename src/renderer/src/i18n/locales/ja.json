@@ -186,7 +186,8 @@
         "gitBlameKeywordAuthor": "作成者",
         "gitBlameKeywordCommit": "コミット",
         "gitBlameToggleDescription": "カーソル行を最後に変更した人と、その変更からの経過時間を表示します。クリックするとコミットを開きます。",
-        "antigravityToggleDescription": "アクティブなワークスペースの Antigravity サブスクリプション使用量を表示します。"
+        "antigravityToggleDescription": "アクティブなワークスペースの Antigravity サブスクリプション使用量を表示します。",
+        "deepseekToggleDescription": "DeepSeek API のプリペイド残高を表示します。"
       },
       "menuBarIcon": {
         "description": "macOS メニューバーに Orca のショートカットとアクティビティインジケーターを表示します。",
@@ -5388,7 +5389,8 @@
             "staleCodexSessions_other": "{{count}} 件の Codex セッションがまだ以前のアカウントを使用しています。",
             "windowWeeks": "{{value0}}週",
             "museUsageMenu": "Muse 使用量",
-            "antigravityUsageMenu": "Antigravity 使用量"
+            "antigravityUsageMenu": "Antigravity 使用量",
+            "deepseekUsageMenu": "DeepSeek の残高"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "アカウントを接続する",
@@ -5791,6 +5793,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "残りの使用量を表示",
             "showUsed": "使用済みの使用量を表示"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "残高",
+            "noBalanceEntries": "残高が報告されていません",
+            "insufficientBalance": "API 呼び出しに必要な残高が不足しています",
+            "currencyBalance": "残高（{{currency}}）",
+            "toppedUp": "チャージ分 {{amount}}",
+            "granted": "付与分 {{amount}}",
+            "splitShort": "（チャージ分 {{toppedUp}} · 付与分 {{granted}}）",
+            "insufficientShort": "残高不足"
           }
         }
       },

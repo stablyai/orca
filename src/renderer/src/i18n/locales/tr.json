@@ -912,7 +912,8 @@
         "gitBlameKeywordAuthor": "yazar",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın.",
-        "antigravityToggleDescription": "Etkin çalışma alanı için Antigravity abonelik kullanımını göster."
+        "antigravityToggleDescription": "Etkin çalışma alanı için Antigravity abonelik kullanımını göster.",
+        "deepseekToggleDescription": "DeepSeek API ön ödemeli bakiyesini gösterin."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğunda bir Orca kısayolu ve etkinlik göstergesi tutun.",
@@ -6175,7 +6176,8 @@
             "addAnotherAccount": "Başka hesap ekle…",
             "windowWeeks": "{{value0}} hf",
             "museUsageMenu": "Muse kullanımı",
-            "antigravityUsageMenu": "Antigravity Kullanımı"
+            "antigravityUsageMenu": "Antigravity Kullanımı",
+            "deepseekUsageMenu": "DeepSeek bakiyesi"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -6605,6 +6607,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Kalan kullanımı göster",
             "showUsed": "Kullanılan miktarı göster"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Bakiye",
+            "noBalanceEntries": "Bakiye bildirilmedi",
+            "insufficientBalance": "API çağrıları için bakiye yetersiz",
+            "currencyBalance": "Bakiye ({{currency}})",
+            "toppedUp": "Yüklenen: {{amount}}",
+            "granted": "Verilen: {{amount}}",
+            "splitShort": "(Yüklenen: {{toppedUp}} · Verilen: {{granted}})",
+            "insufficientShort": "Bakiye yetersiz"
           }
         }
       },

@@ -884,7 +884,8 @@
         "gitBlameKeywordAuthor": "作者",
         "gitBlameKeywordCommit": "提交",
         "gitBlameToggleDescription": "顯示游標所在行的作者，以及修改距今多久。點選即可開啟該提交。",
-        "antigravityToggleDescription": "顯示目前工作區的 Antigravity 訂閱用量。"
+        "antigravityToggleDescription": "顯示目前工作區的 Antigravity 訂閱用量。",
+        "deepseekToggleDescription": "顯示 DeepSeek API 的預付餘額。"
       },
       "menuBarIcon": {
         "description": "在 macOS 選單列中保留 Orca 捷徑和活動指示器。",
@@ -6095,7 +6096,8 @@
             "staleCodexSessions_other": "{{count}} 個 Codex 工作階段仍在使用舊帳戶。",
             "windowWeeks": "{{value0}} 週",
             "museUsageMenu": "Muse 用量",
-            "antigravityUsageMenu": "Antigravity 用量"
+            "antigravityUsageMenu": "Antigravity 用量",
+            "deepseekUsageMenu": "DeepSeek 餘額"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "連結帳戶",
@@ -6506,6 +6508,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "顯示剩餘用量",
             "showUsed": "顯示已用用量"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "餘額",
+            "noBalanceEntries": "未回報餘額",
+            "insufficientBalance": "餘額不足，無法呼叫 API",
+            "currencyBalance": "餘額（{{currency}}）",
+            "toppedUp": "儲值 {{amount}}",
+            "granted": "發放 {{amount}}",
+            "splitShort": "（儲值 {{toppedUp}} · 發放 {{granted}}）",
+            "insufficientShort": "餘額不足"
           }
         }
       },
