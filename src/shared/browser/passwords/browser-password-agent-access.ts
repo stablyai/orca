@@ -79,8 +79,9 @@ export type BrowserPasswordAgentAuditCaller = {
 
 /**
  * How the use was approved: by Touch ID or the confirm dialog, by the entry's allow rule, refused
- * (agent use is off, or the person declined or could not be asked), or `none` when the call ended
- * before any approval step (no matching login, page tainted, an error).
+ * (agent use is off, or the person declined), or `none` when nobody approved or refused it: the
+ * call ended before any approval step (no matching login, page tainted, an error), or Orca could
+ * not ask the person.
  */
 export type BrowserPasswordAgentAuditApproval =
   | 'touch-id'
