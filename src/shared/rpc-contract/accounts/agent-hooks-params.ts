@@ -32,6 +32,15 @@ export const AgentHookQuestionParams = lazyZodSchema(() =>
 export const AgentHookAnswerParams = lazyZodSchema(() =>
   z
     .object({
+      agent: z.string().max(64),
+      choice: z.enum(['install', 'install-all', 'not-now', 'dont-ask-again'])
+    })
+    .strict()
+)
+
+export const AgentHookAnswerOpenQuestionParams = lazyZodSchema(() =>
+  z
+    .object({
       // Left out to answer for every agent on the host; Install alone always names one.
       agent: z.string().max(64).optional(),
       choice: z.enum(['install', 'install-all', 'not-now', 'dont-ask-again']),

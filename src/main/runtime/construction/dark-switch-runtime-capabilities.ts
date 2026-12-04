@@ -1,5 +1,3 @@
-import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { AGENT_HOOK_QUESTION_RUNTIME_CAPABILITY } from '../../../shared/agent-hook-listener/configuration/agent-hook-question'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -18,10 +16,6 @@ export function darkSwitchRuntimeCapabilities(): RuntimeCapability[] {
   // Switch point: paired desktops may submit layout intents (layout-intents-capability.ts).
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
     capabilities.push(LAYOUT_INTENTS_RUNTIME_CAPABILITY, LAYOUT_REOPEN_HELD_PANES_CAPABILITY)
-  }
-  // Switch point: a host that may hold a hook question says so; no host does while the switch is off.
-  if (AGENT_HOOK_CONSENT_ACTIVE) {
-    capabilities.push(AGENT_HOOK_QUESTION_RUNTIME_CAPABILITY)
   }
   return capabilities
 }

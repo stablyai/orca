@@ -97,16 +97,28 @@ export async function readAgentHookOpenQuestion(
     : { open: false }
 }
 
-/** Applies an answer. Only Install and Install for all write agent files; Not now saves nothing. */
+/** Applies a terminal answer. Only Install and Install for all write agent files; Not now saves nothing. */
 export async function answerAgentHookQuestion(
   store: HostStore,
-  choice: AgentHookQuestionChoice,
-  agent?: AgentHookTarget,
-  pinned?: { hostId: string; questionId: string }
-): Promise<AgentHookAnswerResult> {
+  agent: AgentHookTarget,
+  choice: AgentHookQuestionChoice
+): Promise<AgentHookInstallStatus[]> {
   const service = await loadAgentHookConsentService(store, {
     shouldHydrateShellPath: getAppEnvironment().isPackaged()
   })
   // An answer counts only while the question is still open; a stale or replayed one changes nothing.
+  return choice === 'not-now' ? [] : ((await service.answerQuestion(choice, agent))?.statuses ?? [])
+}
+
+/** An answer to the host's question from its CLI or a connected client; null when this host is not asked. */
+export async function answerAgentHookOpenQuestion(
+  store: HostStore,
+  choice: AgentHookQuestionChoice,
+  agent?: AgentHookTarget,
+  pinned?: { hostId: string; questionId: string }
+): Promise<AgentHookAnswerResult | null> {
+  const service = await loadAgentHookConsentService(store, {
+    shouldHydrateShellPath: getAppEnvironment().isPackaged()
+  })
   return service.answerQuestion(choice, agent, pinned)
 }

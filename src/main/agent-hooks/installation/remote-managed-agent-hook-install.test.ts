@@ -131,16 +131,14 @@ it.each([
       pairedRuntimeConnectionFromOffer(parsePairingCode(remoteOffer.pairingUrl)!)
     )
     cleanups.push(() => remote.close())
-    const status = await remote.request('status.get', { probe: true }, 5000)
-    expect(status.ok).toBe(true)
+    expect((await remote.request('status.get', { probe: true }, 5000)).ok).toBe(true)
     // A host that already used Orca holds no question, says so to no one, and takes no answer.
-    expect(JSON.stringify(status)).not.toContain('agent-hooks.question')
     expect(await remote.request('agentHooks.openQuestion', undefined, 5000)).toMatchObject({
       ok: true,
       result: { open: false }
     })
     expect(
-      await remote.request('agentHooks.answer', { choice: 'dont-ask-again' }, 5000)
+      await remote.request('agentHooks.answerOpenQuestion', { choice: 'dont-ask-again' }, 5000)
     ).toMatchObject({ ok: false })
     expect(await readFile(configFile, 'utf8')).toBe(repairedConfig)
     expect(settings.agentHookConsent).toEqual({ codex: 'declined' })

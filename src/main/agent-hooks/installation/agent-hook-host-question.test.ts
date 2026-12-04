@@ -56,10 +56,7 @@ it('holds no question and takes no answer on a host that already used Orca', asy
     const { service, writes } = host(settings)
     expect(service.openQuestion('host-a')).toBeNull()
     for (const choice of ['install', 'install-all', 'not-now', 'dont-ask-again'] as const) {
-      expect(await service.answerQuestion(choice, 'claude')).toEqual({
-        outcome: 'not-asked',
-        statuses: []
-      })
+      expect(await service.answerQuestion(choice, 'claude')).toBeNull()
     }
     expect(writes).toEqual([])
   }

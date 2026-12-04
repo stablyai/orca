@@ -26,9 +26,6 @@ export type AgentHookQuestion =
       choices: typeof AGENT_HOOK_QUESTION_CHOICES
     }
 
-/** Published only by a host that can be asked, so a client that does not see it shows nothing. */
-export const AGENT_HOOK_QUESTION_RUNTIME_CAPABILITY = 'agent-hooks.question.v1' as const
-
 /** The one question a host that is new to Orca holds for all its agents, until someone answers. */
 export type AgentHookOpenQuestion =
   | { open: false }
@@ -43,11 +40,7 @@ export type AgentHookOpenQuestion =
     }
 
 /** `answered`: this answer was taken. Any other outcome changed nothing on the host. */
-export type AgentHookAnswerOutcome =
-  | 'answered'
-  | 'already-answered'
-  | 'question-changed'
-  | 'not-asked'
+export type AgentHookAnswerOutcome = 'answered' | 'already-answered' | 'question-changed'
 
 export function isAgentHookQuestionChoice(value: unknown): value is AgentHookQuestionChoice {
   return AGENT_HOOK_QUESTION_CHOICES.some((choice) => choice.id === value)

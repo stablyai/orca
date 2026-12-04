@@ -198,24 +198,28 @@ export function createAgentHookConsentService(
   }
 
   /**
-   * An answer from a terminal or a connected client. Checked in the queue, so of two answers the
-   * first wins and the second changes nothing. Without `agent` it answers for every agent asked about.
+   * An answer from a terminal or a connected client; null on a profile that is not asked first. Checked
+   * in the queue, so of two answers the first wins and the second changes nothing. Without `agent` it
+   * answers for every agent asked about. Not now saves nothing, so it never waits behind an install.
    */
   function answerQuestion(
     choice: AgentHookQuestionChoice,
     agent?: AgentHookTarget,
     pinned?: { hostId: string; questionId: string }
-  ): Promise<AgentHookAnswerResult> {
-    const apply = async (): Promise<AgentHookAnswerResult> => {
+  ): Promise<AgentHookAnswerResult | null> {
+    const apply = async (): Promise<AgentHookAnswerResult | null> => {
       const settings = store.getSettings()
       if (
         !isAgentHookConsentProfile(settings, options.active) ||
         !isAgentStatusHooksEnabled(settings)
       ) {
-        return { outcome: 'not-asked', statuses: [] }
+        return null
       }
       const asked = openQuestionAgents()
-      if (agent ? !asked.includes(agent) : asked.length === 0) {
+      const closed = agent
+        ? readAgentHookConsent(settings, agent) !== null || readAgentHookPrompt(settings) !== null
+        : asked.length === 0
+      if (closed) {
         const stored = {
           prompt: readAgentHookPrompt(settings),
           consent: settings.agentHookConsent ?? {}
@@ -235,6 +239,9 @@ export function createAgentHookConsentService(
       const statuses =
         choice === 'dont-ask-again' ? [] : await applyDecision(agent ? [agent] : asked, 'granted')
       return { outcome: 'answered', statuses }
+    }
+    if (choice === 'not-now') {
+      return apply()
     }
     const next = queue.then(apply, apply)
     queue = next.catch(() => undefined)
