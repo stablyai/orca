@@ -14,10 +14,12 @@ function captureNativeChatPasteDestination(
 ) {
   const destination = scope ? captureNativeChatEditDraftDestination(scope) : undefined
   const canComplete = (): boolean => (destination ? destination.active : canPaste())
-  const insertCapturedText = (text: string): void => {
-    if (!text || !canComplete()) {
+  const insertCapturedText = (pasted: string): void => {
+    if (!pasted || !canComplete()) {
       return
     }
+    // Once, before either route, so a refused live insert and its fallback never count twice.
+    const text = stripNativeChatAddedText(destination?.scopeKey ?? scope, pasted)
     if (
       (!destination || destination.scopeKey === currentDraftScope(scope ?? '')) &&
       lifetime.active &&
@@ -26,11 +28,7 @@ function captureNativeChatPasteDestination(
       return
     }
     if (destination) {
-      insertNativeChatComposerDraftText(
-        destination.scopeKey,
-        stripNativeChatAddedText(destination.scopeKey, text),
-        { paste: true }
-      )
+      insertNativeChatComposerDraftText(destination.scopeKey, text, { paste: true })
     } else {
       setNotice(nativeChatPasteUnavailableNotice())
     }

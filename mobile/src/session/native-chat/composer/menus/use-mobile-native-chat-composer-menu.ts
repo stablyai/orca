@@ -72,6 +72,8 @@ export function useMobileNativeChatComposerMenu(input: {
   skillsOnly?: boolean
   /** Picking `/goal` enters goal mode instead of inserting the command; an edit has no goal mode. */
   goalMode?: { hostSetsGoals: boolean; enter?: () => void }
+  /** The field's text after an edit, without hidden characters the edit put in (a paste). */
+  stripFieldEdit?: (before: string, after: string) => string
   focusField: () => void
 }) {
   const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions, skillDiscovery } =
@@ -96,7 +98,9 @@ export function useMobileNativeChatComposerMenu(input: {
     }
     onChangeText(next)
   }
-  const onFieldChange = (shown: string): void => {
+  const onFieldChange = (typed: string): void => {
+    // Phones have no paste event, so every field edit is read for what it put in.
+    const shown = input.stripFieldEdit?.(field.display.text, typed) ?? typed
     const edit = field.edit(shown)
     const draft = skillToken ? draftAfterSkillEdit(value, edit.draft, skillToken) : edit.draft
     setDraft(draft)

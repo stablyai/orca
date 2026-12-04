@@ -29,7 +29,6 @@ import { composerInputStylesSheet as inputStylesSheet } from '../../../component
 import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
 import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
 import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
-import { MobileNativeChatHiddenCharactersTab } from './hidden-characters/MobileNativeChatHiddenCharactersTab'
 import { MobileNativeChatEditActions } from './field/MobileNativeChatEditActions'
 import {
   MobileNativeChatContextLimitLine,
@@ -47,7 +46,7 @@ import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-nativ
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
 import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
-import { MobileNativeChatQuoteTab } from './quotes/MobileNativeChatQuoteTab'
+import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -68,7 +67,7 @@ export function MobileNativeChatComposer({
   editSession,
   onPickSkill,
   value,
-  onChangeText: onDraftChange,
+  onChangeText,
   onSend,
   sendSurfaceId,
   getSendCompletionGeneration,
@@ -118,8 +117,7 @@ export function MobileNativeChatComposer({
   )
   const picker = pickerState[0]
   const files = structured?.files ?? NO_FILES
-  const hidden = useMobileNativeChatHiddenCharacters(draftScopeKey, value, onDraftChange)
-  const onChangeText = hidden.changeText
+  const hidden = useMobileNativeChatHiddenCharacters(draftScopeKey, value, files.length)
   const onWebPaste = mobileNativeChatComposerPasteHandler({
     disabled: disabled || offline || editSession?.locked === true,
     onPasteImages,
@@ -176,6 +174,7 @@ export function MobileNativeChatComposer({
     onNeedSkills,
     onSlashMenuOpen: structured?.onSlashMenuOpen,
     onSlashMenuDemand: structured?.onSlashMenuDemand,
+    stripFieldEdit: hidden.stripEdit,
     focusField: () => fieldRef.current?.focus()
   })
   const dictation = useMobileNativeChatComposerDictation({
@@ -283,8 +282,7 @@ export function MobileNativeChatComposer({
         {editSession ? null : <MobileNativeChatMcpTray panel={structured?.mcpPanel} />}
         {orca.usageSheet}
         {goal.strip}
-        {editSession ? null : <MobileNativeChatQuoteTab {...{ value, onChangeText, fieldRef }} />}
-        <MobileNativeChatHiddenCharactersTab {...hidden} />
+        <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
         <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
           <View
             style={[styles.barContent, collapsed && styles.barContentPill]}

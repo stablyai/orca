@@ -54,7 +54,7 @@ import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStore } from '@/store'
 import {
-  stripNativeChatAddedSlice,
+  nativeChatAddedSliceProps,
   stripNativeChatAddedText
 } from '../controls/native-chat-hidden-characters'
 
@@ -99,6 +99,7 @@ function NativePromptEditor({
       position.pending = false
     }
   }
+  const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
   const { editor, historyPaths, selection } = useNativeChatComposerEditor(scopeKey ?? '', {
     extensions: [
       ...nativeChatPromptExtensions(),
@@ -139,8 +140,9 @@ function NativePromptEditor({
         }
         const text = event.clipboardData?.getData('text/plain')
         if (text == null) {
-          return false
+          return addedSlice.settlePaste(true)
         }
+        addedSlice.settlePaste(false)
         const content = editor?.schema.nodeFromJSON(
           promptTextContent(stripNativeChatAddedText(scopeKey, toLfPastedText(text)))
         )
@@ -150,8 +152,8 @@ function NativePromptEditor({
         view.dispatch(view.state.tr.replaceSelection(new Slice(content.content, 1, 1)))
         return true
       },
-      // Dropped text reaches the editor only here.
-      transformPasted: (slice) => stripNativeChatAddedSlice(scopeKey, slice),
+      transformPasted: addedSlice.transformPasted,
+      handleDrop: addedSlice.handleDrop,
       clipboardTextSerializer: (slice) =>
         resolveNativeChatPastedText(
           scopeKey ?? '',

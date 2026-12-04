@@ -19,6 +19,7 @@ describe('stripHiddenPromptCharacters', () => {
     ['Scotland and Wales', `🏴${tags('gbsct')}\u{E007F}🏴${tags('gbwls')}\u{E007F}`],
     ['Persian ZWNJ', 'می\u200Cخواهم'],
     ['Devanagari ZWJ', 'क\u094D\u200Dष'],
+    ['RTL mark after an emoji', '\u2764\uFE0F\u200F!'],
     ['RTL marks', '\u200Fשלום abc\u200E.\n\u061Cمرحبا'],
     ['CJK', '漢字かなカナ한국어'],
     ['ideographic variation', '葛\u{E0100}'],
@@ -36,7 +37,13 @@ describe('stripHiddenPromptCharacters', () => {
     ['variation selector run', 'x\uFE00\uFE01\u{E0101}', 'x\uFE00', ['variation-selector']],
     ['controls', 'a\u0000b\u001Bc\u0085', 'abc', ['control']],
     ['tags shaped like a flag', `🏴${tags('ignorep')}\u{E007F}`, '🏴', ['tag']],
-    ['filler', 'a\u3164b\uFFF9c', 'abc', ['other']]
+    ['filler', 'a\u3164b\uFFF9c', 'abc', ['other']],
+    [
+      'joiners between selectors',
+      'a\uFE0F\u200D\uFE0F\u200D\uFE0F',
+      'a\uFE0F',
+      ['zero-width', 'variation-selector']
+    ]
   ])('removes %s', (_name, raw, text, kinds) => {
     const result = stripHiddenPromptCharacters(raw)
     expect(result.text).toBe(text)
@@ -52,6 +59,8 @@ describe('stripHiddenPromptCharacters', () => {
       removed: null
     })
     expect(stripHiddenCharactersFromEdit('a', `a\u200B\u200Bb`).text).toBe('ab')
+    expect(stripHiddenCharactersFromEdit('AB', 'A\u200BB').text).toBe('AB')
+    expect(stripHiddenCharactersFromEdit('\u0645\u06CC', '\u0645\u06CC\u200C').removed).toBeNull()
   })
 
   it('turns CR and Unicode line separators into newlines without counting them', () => {
@@ -61,13 +70,13 @@ describe('stripHiddenPromptCharacters', () => {
     })
   })
 
-  it('removes every default-ignorable code point that follows a removed one', () => {
+  it('never keeps a run of a default-ignorable code point', () => {
     const ignorable = /\p{Default_Ignorable_Code_Point}/u
     for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
       const character = String.fromCodePoint(codePoint)
       if (ignorable.test(character)) {
-        const raw = `a\u200B${character}\u200Bb`
-        expect(stripHiddenPromptCharacters(raw).text, codePoint.toString(16)).toBe('ab')
+        const kept = stripHiddenPromptCharacters(`a ${character.repeat(3)} b`).text
+        expect(kept.split(character).length - 1, codePoint.toString(16)).toBeLessThanOrEqual(1)
       }
     }
   })

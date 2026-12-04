@@ -6,16 +6,18 @@ import {
   type HiddenCharacterRemoval
 } from '../../../../../../src/shared/text/prompt-hidden-characters'
 
-/**
- * Draft changes with hidden characters stripped from what they put in, and what went, until dismissed
- * or the draft empties. Phones have no paste event, so any change that adds more than one character
- * (a paste, a quote) is read as one; a single typed character stays as typed.
- */
+export type MobileNativeChatHiddenCharacters = ReturnType<
+  typeof useMobileNativeChatHiddenCharacters
+>
+
+/** What hidden characters left text added to this draft, until dismissed or the draft (text and
+ *  attachments) empties, and the strips that report into it. */
 export function useMobileNativeChatHiddenCharacters(
   scopeKey: string | null | undefined,
   draft: string,
-  onDraftChange: (text: string) => void
+  attachedCount = 0
 ) {
+  const holdsContent = draft !== '' || attachedCount > 0
   const [state, setState] = useState<{
     scopeKey: string | null | undefined
     removal: HiddenCharacterRemoval
@@ -36,20 +38,21 @@ export function useMobileNativeChatHiddenCharacters(
     [scopeKey]
   )
   const dismiss = useCallback(() => setState(null), [])
-  // A draft that held text and is now empty was sent or cleared.
-  const heldText = useRef(false)
+  // A draft that held something and is now empty was sent or cleared.
+  const held = useRef(false)
   useEffect(() => {
-    if (draft !== '') {
-      heldText.current = true
-    } else if (heldText.current) {
-      heldText.current = false
+    if (holdsContent) {
+      held.current = true
+    } else if (held.current) {
+      held.current = false
       setState(null)
     }
-  }, [draft])
-  const changeText = (next: string): void => {
-    const { text, removed } = stripHiddenCharactersFromEdit(draft, next)
+  }, [holdsContent])
+  /** `after` without hidden characters in what the edit from `before` put in. */
+  const stripEdit = (before: string, after: string): string => {
+    const { text, removed } = stripHiddenCharactersFromEdit(before, after)
     report(removed)
-    onDraftChange(text)
+    return text
   }
   /** A long paste the web build attaches as a file, stripped the same way. */
   const stripping = (attach: ((text: string) => void) | undefined) =>
@@ -59,5 +62,5 @@ export function useMobileNativeChatHiddenCharacters(
       report(removed)
       attach(text)
     })
-  return { removal, dismiss, changeText, stripping }
+  return { removal, report, dismiss, stripEdit, stripping }
 }

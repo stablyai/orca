@@ -31,7 +31,8 @@ const OTHER =
   // oxlint-disable-next-line no-misleading-character-class -- lone invisible marks are what this removes
   /[\u115F\u1160\u17B4\u17B5\u2065\u206A-\u206F\u3164\uFFA0\uFFF0-\uFFFB\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0080}-\u{E00FF}\u{E01F0}-\u{E0FFF}\uD800-\uDFFF]/u
 // oxlint-disable-next-line no-misleading-character-class -- VS16 alone before a joiner
-const EMOJI = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F]/u
+const EMOJI_BEFORE_JOINER = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F]/u
+const EMOJI = /\p{Extended_Pictographic}/u
 const NON_ASCII_LETTER = /(?![A-Za-z])[\p{L}\p{M}]/u
 const LINE_BREAKS = /\r\n?|[\u2028\u2029]/g
 
@@ -49,7 +50,11 @@ const visible = (character: string | undefined): boolean =>
   character !== undefined && !invisible(character) && !/\s/u.test(character)
 
 function joins(previous: string | undefined, character: string, next: string | undefined) {
-  if (character === '\u200D' && EMOJI.test(previous ?? '') && EMOJI.test(next ?? '')) {
+  if (
+    character === '\u200D' &&
+    EMOJI_BEFORE_JOINER.test(previous ?? '') &&
+    EMOJI.test(next ?? '')
+  ) {
     return true
   }
   return NON_ASCII_LETTER.test(previous ?? '') && (next === undefined || !invisible(next))
@@ -70,7 +75,8 @@ function hiddenKind(
     return 'direction'
   }
   if (DIRECTION_MARK.test(character)) {
-    return invisible(previous) ? 'direction' : null
+    // A selector belongs to the visible character before it; any other invisible one makes a run.
+    return invisible(previous) && !VARIATION_SELECTOR.test(previous!) ? 'direction' : null
   }
   if (JOINER.test(character)) {
     return joins(previous, character, next) ? null : 'zero-width'
@@ -123,18 +129,21 @@ export function stripHiddenPromptCharacters(
   }
   const kinds = new Set<HiddenCharacterKind>()
   let count = 0
+  // What a match follows is the last character kept, so removed characters never bridge a run.
+  let previousKept = around.before
+  let scanned = 0
   // Matches only candidates, so a long paste costs one scan plus work per hidden character.
   const text = normalized.replace(HIDDEN_OR_FLAG, (match, flag: string | undefined, at: number) => {
+    const previous = at > scanned ? characterBefore(normalized, at) : previousKept
+    scanned = at + match.length
     const kind = flag
       ? null
-      : hiddenKind(
-          at === 0 ? around.before : characterBefore(normalized, at),
-          match,
-          characterAt(normalized, at + match.length) ?? around.after
-        )
+      : hiddenKind(previous, match, characterAt(normalized, scanned) ?? around.after)
     if (!kind) {
+      previousKept = flag ? '\u{1F3F4}' : match
       return match
     }
+    previousKept = previous
     count++
     kinds.add(kind)
     return ''
@@ -142,12 +151,16 @@ export function stripHiddenPromptCharacters(
   return { text, removed: count === 0 ? null : { count, kinds: [...kinds] } }
 }
 
-/** `after` with hidden characters stripped from what an edit of `before` put in. One typed character
- *  stays as typed: keyboards type a lone ZWNJ between letters. */
+/** `after` with hidden characters stripped from what an edit of `before` put in, read against the
+ *  text around it: a ZWNJ a keyboard types after a letter still joins that letter. */
 export function stripHiddenCharactersFromEdit(
   before: string,
   after: string
 ): { text: string; removed: HiddenCharacterRemoval | null } {
+  // Typing into a draft with nothing hidden in it costs one native scan, not a diff.
+  if (!INVISIBLE.test(after)) {
+    return { text: after, removed: null }
+  }
   const shorter = Math.min(before.length, after.length)
   let start = 0
   while (start < shorter && before[start] === after[start]) {
@@ -168,9 +181,6 @@ export function stripHiddenCharactersFromEdit(
     end--
   }
   const inserted = after.slice(start, after.length - end)
-  if (Array.from(inserted).length <= 1) {
-    return { text: after, removed: null }
-  }
   const { text, removed } = stripHiddenPromptCharacters(
     inserted,
     textAround(after, start, after.length - end)

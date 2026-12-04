@@ -16,16 +16,13 @@ export function MobileNativeChatHiddenCharactersTab({
   removal,
   dismiss
 }: {
-  removal: HiddenCharacterRemoval | null
+  removal: HiddenCharacterRemoval
   dismiss: () => void
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const colors = useMobileColors()
   const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  if (!removal) {
-    return null
-  }
   return (
     <View
       style={[queuedMessageStyles.box, queuedMessageStyles.composerTab]}
