@@ -54,6 +54,7 @@ async function startProbe(
     signal?: AbortSignal
     perlPath?: string
     sweepViaStdin?: boolean
+    waitForIdle?: boolean
   } = {}
 ): Promise<LockHold | null> {
   options.signal?.throwIfAborted()
@@ -71,7 +72,11 @@ async function startProbe(
     return run({
       program: windowsPowerShellPath(),
       args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', POWERSHELL_PROBE],
-      env: { ...env, ORCA_CODEX_THREAD_LOCKS: dirs.join('|'), ORCA_CODEX_HOLD: hold ? '1' : '0' },
+      env: {
+        ...env,
+        ORCA_CODEX_THREAD_LOCKS: dirs.join('|'),
+        ORCA_CODEX_HOLD: options.waitForIdle ? 'wait' : hold ? '1' : '0'
+      },
       stdin
     })
   }
@@ -192,32 +197,34 @@ async function runProbe(
   if ((answer === null && failedToStart) || answer === 'no-flock') {
     return { answer: 'unavailable' }
   }
-  if (answer === 'ready' || timedOut) {
-    return null
-  }
-  return answer === 'held' || answer === 'idle' || answer === 'unknown' ? { answer } : null
+  return !timedOut && (answer === 'held' || answer === 'idle' || answer === 'unknown')
+    ? { answer }
+    : null
 }
 
 export type ThreadLockSweepResult = 'swept' | 'unavailable' | 'unknown'
 
 /** Sweeps named stale locks via stdin under `.coordination.lock`; skips per-lock shell fallback. */
 export async function sweepCodexThreadLockFolder(
-  locksDir: string,
+  locksDir: string | string[],
   sweepIds: readonly string[],
-  options: { signal?: AbortSignal; perlPath?: string } = {}
+  options: { signal?: AbortSignal; perlPath?: string; waitForIdle?: boolean } = {}
 ): Promise<ThreadLockSweepResult> {
   if (sweepIds.length === 0) {
     return 'swept'
   }
-  const probe = await startProbe([locksDir], false, [], undefined, sweepIds, {
-    allowShellFallback: false,
-    sweepViaStdin: true,
-    ...options
-  })
-  if (probe?.answer === 'unavailable') {
-    return 'unavailable'
+  const dirs = typeof locksDir === 'string' ? [locksDir] : locksDir
+  const answer = (
+    await startProbe(dirs, false, [], undefined, sweepIds, {
+      allowShellFallback: false,
+      sweepViaStdin: true,
+      ...options
+    })
+  )?.answer
+  if (answer === 'idle' || (answer === 'held' && !options.waitForIdle)) {
+    return 'swept'
   }
-  return probe?.answer === 'idle' || probe?.answer === 'held' ? 'swept' : 'unknown'
+  return answer === 'unavailable' ? answer : 'unknown'
 }
 
 /**
@@ -293,9 +300,6 @@ export type ThreadLockFoldersHold = {
   release: (killAfterMs?: number) => Promise<void>
 }
 
-// Matches no thread lock's name, so the helper counts none as held.
-const NO_THREAD = '-'
-
 /**
  * Holds Codex's coordination in every folder, after deleting free thread locks there as Codex does.
  * No Codex can take a thread lock while it lasts, so any thread lock file left in a folder is held,
@@ -308,7 +312,8 @@ export async function holdThreadLockFolders(
   /** Only these threads' locks are swept (all when empty), so other threads' are never tried. */
   sweepIds: readonly string[] = []
 ): Promise<ThreadLockFoldersHold | null> {
-  const hold = await startProbe(locksDirs, true, [NO_THREAD], onSpawn, sweepIds)
+  // '-' matches no thread lock, so the helper counts none as held.
+  const hold = await startProbe(locksDirs, true, ['-'], onSpawn, sweepIds)
   return hold && 'release' in hold && hold.stillHeld() ? hold : null
 }
 
@@ -326,10 +331,7 @@ function isStartingCodexError(error: unknown): boolean {
 // proves nothing. A folder that's missing, or a link (its target is swept on its own), has none.
 export async function holdsThreadLock(locks: string): Promise<boolean> {
   const folder = await lstatIfPresent(locks)
-  if (!folder || folder.isSymbolicLink()) {
-    return false
-  }
-  return sweepCodexThreadLocks(locks)
+  return !folder || folder.isSymbolicLink() ? false : sweepCodexThreadLocks(locks)
 }
 
 /** Any thread lock file at all, held or not (an unreadable folder may hold one). */

@@ -66,7 +66,6 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     getAuthoritativeBufferSnapshotCapabilities: (ids) =>
       Promise.resolve(ids.map((id) => ({ id, authoritative: false }))),
     hasPty: () => Promise.resolve(null),
-    isCodexRestartPtyProvenWsl: () => Promise.resolve(false),
     // Why: no local main owns a paired client's session, so the move stays in this window.
     moveLeafToNewTab: () => Promise.resolve({ status: 'not_held' }),
     getMainBufferSnapshot: () => Promise.resolve(null),

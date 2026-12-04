@@ -50,7 +50,6 @@ import type {
 } from '../../../shared/terminal/daemon/newer-daemon-hold'
 
 export type PtyApi = PtyPaneAttachApi & {
-  isCodexRestartPtyProvenWsl: (ptyId: string) => Promise<boolean>
   spawn: (opts: {
     cols: number
     rows: number

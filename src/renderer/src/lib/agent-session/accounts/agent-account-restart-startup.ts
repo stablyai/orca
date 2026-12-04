@@ -49,10 +49,10 @@ type AccountRestartPane = {
 
 type AccountRestartTarget = Pick<AccountRestartPane, 'worktreeId' | 'shellOverride'>
 
-export function refuseWindowsCodexAccountRestart(
+export function refuseUnverifiedWindowsCodexRestart(
   agent: AccountRestartAgent,
   ptyId: string
-): boolean | Promise<boolean> {
+): boolean {
   const state = useAppStore.getState()
   if (
     agent !== 'codex' ||
@@ -62,32 +62,20 @@ export function refuseWindowsCodexAccountRestart(
   ) {
     return false
   }
-  const notice = state.codexRestartNoticeByPtyId[ptyId]
-  return window.api.pty
-    .isCodexRestartPtyProvenWsl(ptyId)
-    .catch(() => false)
-    .then((provenWsl) => {
-      const current = useAppStore.getState()
-      if (current.codexRestartNoticeByPtyId[ptyId] !== notice) {
-        if (!current.pendingPaneAccountRestarts[ptyId]) {
-          current.reopenCodexRestartPrompt(ptyId)
-        }
-        return true
-      }
-      return !provenWsl && showWindowsCodexRestartRefusal(ptyId)
-    })
+  return showWindowsCodexRestartRefusal(ptyId)
 }
 
-function showWindowsCodexRestartRefusal(ptyId: string): true {
+export function showWindowsCodexRestartRefusal(ptyId: string): true {
   useAppStore.getState().dismissCodexRestartNotices([ptyId])
-  toast.error(
-    translate(
-      'terminal.codexRestart.sharedWindowsHistory',
-      'Orca can’t safely restart Codex with shared history on Windows. This session stays on its previous account.'
-    ),
-    { id: 'codex-restart-shared-windows-history' }
-  )
+  toast.error(windowsCodexRestartRefusalText(), { id: 'codex-restart-shared-windows-history' })
   return true
+}
+
+export function windowsCodexRestartRefusalText(t = translate): string {
+  return t(
+    'terminal.codexRestart.sharedWindowsHistory',
+    'Orca can’t safely restart Codex with shared history on Windows. This session stays on its previous account.'
+  )
 }
 
 /**

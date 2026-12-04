@@ -1,9 +1,4 @@
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import {
-  trustedCodexResumeHomes,
-  type CodexSessionResumePreparation
-} from './codex-session-resume-home'
+import { trustedCodexResumeHomes } from './codex-session-resume-home'
 import { prepareCodexSessionResume } from './codex-session-resume-preparation'
 import {
   prepareCodexAccountRestartResume,
@@ -23,6 +18,33 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { PrepareCodexSessionResume } from '../../../ipc/pty/host-env/types'
+import { sweepCodexThreadLockFolder, WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
+import { basename, join } from 'node:path'
+import { mkdir, realpath } from 'node:fs/promises'
+import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+
+/** The existing probe's 10 s watchdog bounds one helper, scoped to the resumed thread. */
+async function waitForWindowsCodexThreadWriter(
+  homes: string[],
+  threadId: string
+): Promise<boolean> {
+  try {
+    const dirs = new Map<string, string>()
+    for (const home of new Set(homes)) {
+      const locks = join(home, WRITER_LOCKS)
+      await mkdir(locks, { recursive: true })
+      const physical = await realpath(locks)
+      dirs.set(normalizeRuntimePathForComparison(physical), physical)
+    }
+    return (
+      (await sweepCodexThreadLockFolder([...dirs.values()], [threadId], { waitForIdle: true })) ===
+      'swept'
+    )
+  } catch {
+    return false
+  }
+}
 
 export function createCodexSessionResumeLaunchPreparation(deps: {
   getRuntimeHome: () => CodexRuntimeHomeService | null
@@ -56,12 +78,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     }
   }
 
-  async function prepareCodexSessionResumeForLaunch(args: {
-    providerSession: AgentProviderSessionMetadata
-    target: CodexAccountSelectionTarget
-    launchEnv?: NodeJS.ProcessEnv
-    useSelectedAccount?: boolean
-  }): Promise<CodexSessionResumePreparation | null> {
+  const prepareCodexSessionResumeForLaunch: PrepareCodexSessionResume = async (args) => {
     const runtimeHome = deps.getRuntimeHome()
     if (args.target.runtime === 'wsl' || !runtimeHome || !deps.getSettings()) {
       return null
@@ -70,6 +87,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     const trustedHomes = trustedCodexResumeHomes(runtimeHome, systemHomePath)
     // Refuse unreadable selections before provenance matching can choose another account.
     const selectedAccountCodexHome = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
+    const targetHome = selectedAccountCodexHome ?? systemHomePath
     await settleLegacySessionCopyBeforeResume(
       args.providerSession.transcriptPath,
       resolveOrcaManagedCodexHomePath()
@@ -82,6 +100,34 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
       resolveVerifiedResumeHome: async (sessionSource) => {
+        if (args.accountRestart) {
+          const { ptyId, homeRoute, stop } = args.accountRestart
+          const id = args.providerSession.id
+          const filename = basename(sessionSource.transcriptPath)
+            .toLowerCase()
+            .replace(/\.zst$/, '')
+          if (!filename.endsWith(`-${id.toLowerCase()}.jsonl`)) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+          const originalHomes =
+            homeRoute === 'real-home'
+              ? [systemHomePath]
+              : homeRoute
+                ? runtimeHome.getRetainedHostCodexHookHomePaths([ptyId])
+                : [sessionSource.homePath]
+          if (originalHomes.length === 0) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+          await stop()
+          if (
+            !(await waitForWindowsCodexThreadWriter(
+              [...originalHomes, sessionSource.homePath, targetHome],
+              id
+            ))
+          ) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+        }
         let migrated = { useRealCodexHome: false }
         try {
           migrated = await prepareLegacySharedCodexSessionResume(
@@ -113,7 +159,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           ? await prepareCodexAccountRestartResume({
               sourceHome: sessionSource.homePath,
               transcriptPath: sessionSource.transcriptPath,
-              targetHome: selectedAccountCodexHome ?? systemHomePath,
+              targetHome,
               systemCodexHomePath: systemHomePath
             })
           : migrated.useRealCodexHome

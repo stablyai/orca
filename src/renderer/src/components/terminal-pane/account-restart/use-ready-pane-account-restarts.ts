@@ -8,7 +8,8 @@ import {
 import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import type { usePaneAccountRestartStartup } from './use-pane-account-restart-startup'
-import { refuseWindowsCodexAccountRestart } from '@/lib/agent-session/accounts/agent-account-restart-startup'
+import { refuseUnverifiedWindowsCodexRestart } from '@/lib/agent-session/accounts/agent-account-restart-startup'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function useReadyPaneAccountRestarts({
   consumePendingPaneAccountRestart,
@@ -47,36 +48,16 @@ export function useReadyPaneAccountRestarts({
       if (!agent) {
         continue
       }
-      const restart = () => {
-        const startup = buildAccountRestartStartup(agent, pane.leafId)
-        if (startup) {
-          // Why: one Claude switch restarts many panes at once; none was the one the user clicked.
-          handleRestartPane(pane.id, startup, { focus: agent === 'codex' })
-        }
-      }
-      const refused = refuseWindowsCodexAccountRestart(agent, ptyId)
-      if (typeof refused === 'boolean') {
-        if (!refused) {
-          restart()
-        }
+      const startup = buildAccountRestartStartup(agent, pane.leafId)
+      if (!startup) {
         continue
       }
-      void refused
-        .then((blocked) => {
-          const state = useAppStore.getState()
-          if (blocked || state.pendingPaneAccountRestarts[ptyId]) {
-            return
-          }
-          if (
-            managerRef.current === manager &&
-            paneTransportsRef.current.get(pane.id)?.getPtyId() === ptyId
-          ) {
-            restart()
-          } else if (state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[pane.leafId] === ptyId) {
-            state.queuePaneAccountRestarts([ptyId], agent)
-          }
-        })
-        .catch(() => useAppStore.getState().reopenCodexRestartPrompt(ptyId))
+      // The main-owned layout's restart command does not carry a verified account resume yet.
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && refuseUnverifiedWindowsCodexRestart(agent, ptyId)) {
+        continue
+      }
+      // Why: one Claude switch restarts many panes at once; none was the one the user clicked.
+      handleRestartPane(pane.id, startup, { focus: agent === 'codex' })
     }
   }, [
     buildAccountRestartStartup,

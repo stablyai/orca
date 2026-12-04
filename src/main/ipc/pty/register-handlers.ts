@@ -104,7 +104,6 @@ export function registerPtyHandlers(
 
   // macOS window reactivation can re-register; remove old handlers first.
   ipcMain.removeHandler('pty:spawn')
-  ipcMain.removeHandler('pty:isCodexRestartPtyProvenWsl')
   ipcMain.removeHandler('pty:attachPane')
   ipcMain.removeHandler('pty:moveLeafToNewTab')
   ipcMain.removeHandler('pty:kill')

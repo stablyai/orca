@@ -6,7 +6,6 @@ import { getConnectionExecutionHostId } from '../../../../shared/execution-host/
 import { attachOnlyViewOf, attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { attachPaneView } from './attach-pane'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
-import { isCodexRestartPtyProvenWsl } from '../host-env/codex-restart-runtime'
 
 export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
   const ipcMain = getPtyIpc()
@@ -40,11 +39,4 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
     }
   })
   ipcMain.handle('pty:attachPane', (_event, request: unknown) => attachPaneView(deps, request))
-  ipcMain.handle('pty:isCodexRestartPtyProvenWsl', async (_event, ptyId: unknown) => {
-    if (process.platform !== 'win32' || typeof ptyId !== 'string' || !ptyId) {
-      return false
-    }
-    await getLocalPtyStartupPromise()
-    return isCodexRestartPtyProvenWsl(ptyId)
-  })
 }

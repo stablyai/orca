@@ -20,11 +20,77 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { isCodexRestartPtyProvenWsl } from '../host-env/codex-restart-runtime'
+import { readCodexRestartOwner } from '../host-env/codex-restart-runtime'
+import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
+import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { THREAD_LOCK_NAME } from '../../../codex/history/shared-store/codex-thread-lock-probe-scripts'
+import type { PreparedCodexResumeHome } from '../host-env/codex-resume'
+
+async function replacePty(
+  ctx: ReturnType<typeof createPtyIpcSpawnState>,
+  replacesPtyId: string
+): Promise<PreparedCodexResumeHome | null> {
+  const { deps, args } = ctx
+  const stop = async () => {
+    ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
+      replacesPtyId,
+      paneKey: resolveEarlyPaneKey(args),
+      worktreeId: args.worktreeId,
+      connectionId: args.connectionId
+    })
+  }
+  if (
+    process.platform !== 'win32' ||
+    args.launchAgent !== 'codex' ||
+    args.connectionId ||
+    deps.getSettings?.()?.codexShareHistoryAcrossAccounts === false
+  ) {
+    await stop()
+    return null
+  }
+  const owner = await readCodexRestartOwner(replacesPtyId)
+  if (owner.wsl) {
+    await stop()
+    return null
+  }
+  const providerSession = normalizeAgentProviderSession(args.resumeProviderSession)
+  if (
+    !providerSession?.transcriptPath ||
+    !THREAD_LOCK_NAME.test(`${providerSession.id}.lock`) ||
+    !args.command ||
+    dropAgentResumeArgvFromCommand({ command: args.command, agent: 'codex', providerSession })
+      .status !== 'dropped'
+  ) {
+    throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+  }
+  const prepared = deps.prepareCodexResumeHome({
+    launchAgent: 'codex',
+    providerSession,
+    target: { runtime: 'host' },
+    launchEnv: args.env,
+    useSelectedAccount: true,
+    accountRestart: {
+      ptyId: replacesPtyId,
+      homeRoute: owner.record?.homeRoute,
+      stop: async () => {
+        if (!owner.isCurrent()) {
+          throw new Error('terminal_pane_owner_changed')
+        }
+        await stop()
+      }
+    }
+  })
+  if (!prepared || (await prepared.preparation)?.outcome !== 'resume' || !ctx.replacedPaneOwner) {
+    throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+  }
+  return prepared
+}
 
 export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createPtyIpcSpawnState(deps, args)
+  let preparedCodexRestart: PreparedCodexResumeHome | null = null
   const admit = () => {
     triggerPtySpawnPushTargetMaterialization(deps, args)
     return checkPtyIpcLaunchPane(ctx)
@@ -53,6 +119,12 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
       }
       await preparePtyIpcSpawnPreflight(ctx)
       await assemblePtyIpcSpawnEnv(ctx)
+      if (
+        preparedCodexRestart &&
+        (!ctx.codexResumeHomeSelected || ctx.launchCommand !== args.command)
+      ) {
+        throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+      }
       await preparePtyIpcQoderCommand(ctx)
       await buildPtyIpcSpawnOptions(ctx)
     },
@@ -106,22 +178,11 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
     ...(args.replacesPtyId !== undefined
       ? {
           replace: async () => {
-            if (
-              process.platform === 'win32' &&
-              args.launchAgent === 'codex' &&
-              !args.connectionId &&
-              deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false &&
-              !(await isCodexRestartPtyProvenWsl(args.replacesPtyId!))
-            ) {
-              // Shell exit cannot prove the shared rollout's previous writer has stopped.
-              throw new Error('codex_windows_shared_history_restart_unavailable')
+            preparedCodexRestart = await replacePty(ctx, args.replacesPtyId!)
+            if (preparedCodexRestart) {
+              // This spawn already prepared the selected home under the replacement reservation.
+              ctx.deps = { ...deps, prepareCodexResumeHome: () => preparedCodexRestart }
             }
-            ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
-              replacesPtyId: args.replacesPtyId!,
-              paneKey: resolveEarlyPaneKey(args),
-              worktreeId: args.worktreeId,
-              connectionId: args.connectionId
-            })
             await admit()
           }
         }

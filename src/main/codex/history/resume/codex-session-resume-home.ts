@@ -1,5 +1,5 @@
-import { lstatSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { lstatSync, realpathSync, statSync } from 'node:fs'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import {
   getRuntimePathBasename,
   normalizeRuntimePathForComparison,
@@ -46,10 +46,6 @@ export function codexDatedRolloutRelativePath(
   return relativePath && ROLLOUT_RELATIVE_PATH.test(relativePath) ? relativePath : null
 }
 
-function isCodexRolloutInsideSessionsRoot(sessionsRoot: string, filePath: string): boolean {
-  return codexDatedRolloutRelativePath(sessionsRoot, filePath) !== null
-}
-
 function isRegularFile(filePath: string): boolean {
   try {
     return lstatSync(filePath).isFile()
@@ -87,20 +83,60 @@ function resolveTrustedCodexSessionResume(args: {
     return null
   }
 
+  const comparisonPath = toCodexTrustedPathComparisonCopy(persistedPath)
+  // Windows Codex may persist the physical path of a junction-backed home.
+  const canResolveAlias =
+    !args.fileIsRegular &&
+    comparisonPath &&
+    isAbsolute(comparisonPath) &&
+    (process.platform !== 'win32' || /^[a-z]:[\\/]/i.test(comparisonPath)) &&
+    claimsCodexRolloutLayout(persistedPath)
   for (const homePath of args.trustedCodexHomes) {
     const sessionsRoot = join(homePath, 'sessions')
-    if (!isCodexRolloutInsideSessionsRoot(sessionsRoot, persistedPath)) {
+    if (!codexDatedRolloutRelativePath(sessionsRoot, persistedPath)) {
       continue
     }
     const transcriptPath = resolveExistingRolloutPath(
       persistedPath,
       args.fileIsRegular ?? isRegularFile
     )
-    if (transcriptPath) {
+    if (
+      transcriptPath &&
+      (args.fileIsRegular ||
+        physicalRolloutTail(realpathIfPresent(sessionsRoot), realpathIfPresent(transcriptPath)))
+    ) {
       return { homePath, transcriptPath }
     }
   }
+  if (canResolveAlias) {
+    for (const homePath of args.trustedCodexHomes) {
+      const sessionsRoot = join(homePath, 'sessions')
+      const root = realpathIfPresent(sessionsRoot)
+      if (!root || !codexDatedRolloutRelativePath(root, persistedPath)) {
+        continue
+      }
+      const existing = resolveExistingRolloutPath(persistedPath, isRegularFile)
+      const tail = existing && physicalRolloutTail(root, realpathIfPresent(existing))
+      if (tail) {
+        // Downstream migrations use the owning home's dated layout.
+        return { homePath, transcriptPath: join(sessionsRoot, tail) }
+      }
+    }
+  }
   return null
+}
+
+function realpathIfPresent(path: string): string | null {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return null
+  }
+}
+
+function physicalRolloutTail(root: string | null, rollout: string | null): string | null {
+  const tail = root && rollout && relative(root, rollout).split(sep).join('/')
+  return tail && ROLLOUT_RELATIVE_PATH.test(tail) ? tail : null
 }
 
 export function trustedCodexResumeHomes(
@@ -205,8 +241,7 @@ function sessionsTreeIsPresent(sessionsRoot: string, isSelectedAccount: boolean)
     statSync(sessionsRoot)
     return true
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | null)?.code
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
+    if (isDefinitiveSessionTreeAbsence(error)) {
       return false
     }
     if (isSelectedAccount) {
@@ -290,7 +325,7 @@ export async function findTrustedCodexSessionResume(args: {
         .toLowerCase()
         .replace(/\.zst$/, '')
       if (
-        isCodexRolloutInsideSessionsRoot(sessionsRoot, preferredFilePath) &&
+        codexDatedRolloutRelativePath(sessionsRoot, preferredFilePath) &&
         plainFileName.endsWith(expectedSuffix)
       ) {
         return { homePath, transcriptPath: preferredFilePath }

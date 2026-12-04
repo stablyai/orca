@@ -9,7 +9,7 @@ import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { getLocalPtyProvider } from '../provider/registry'
 import { DaemonPtyInventoryObservation } from '../../../daemon/providers/adapter/daemon-pty-inventory-observation'
 
-it('keeps the old native Windows Codex PTY when shared history is enabled', async () => {
+it('keeps the old native Windows Codex PTY when its resume cannot be verified', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-restart-'))
   const realPlatform = process.platform
   vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
@@ -41,6 +41,13 @@ it('keeps the old native Windows Codex PTY when shared history is enabled', asyn
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     const deps: PtySpawnIpcDeps = {
       ...makeRuntimePtySpawnTestDeps(),
+      prepareCodexResumeHome: ({ providerSession }) =>
+        providerSession
+          ? {
+              providerSession,
+              preparation: Promise.resolve({ outcome: 'fresh', claimedCodexProvenance: true })
+            }
+          : null,
       getSettings: () => ({
         ...getDefaultSettings(dataDir),
         terminalWindowsShell: 'powershell.exe',

@@ -186,13 +186,15 @@ export function getCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | nul
   return readRegistry().panes[ptyId] ?? null
 }
 
-export async function readCodexPaneSelectionKey(ptyId: string): Promise<string | undefined> {
+export async function readCodexPaneAccount(
+  ptyId: string
+): Promise<CodexPaneAccountRecord | undefined> {
   if (!cachedRegistry && mutations.getPendingRecord(ptyId) === undefined) {
     await (registryReadInFlight ??= warmRegistryAsync())
   }
   // A spawn or teardown may have changed attribution during the read.
   const pending = mutations.getPendingRecord(ptyId)
-  return pending === undefined ? cachedRegistry?.panes[ptyId]?.selectionKey : pending?.selectionKey
+  return pending === undefined ? cachedRegistry?.panes[ptyId] : (pending ?? undefined)
 }
 
 function warmRegistryAsync(): Promise<void> {

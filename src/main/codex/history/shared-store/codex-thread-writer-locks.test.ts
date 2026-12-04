@@ -1,8 +1,10 @@
-import { getEventListeners } from 'node:events'
+import { getEventListeners, once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as ProcessHost from '@orca/process-host'
+import { spawnProcess } from '@orca/process-host'
+import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const spawnHook: {
@@ -73,6 +75,47 @@ describe('holdThreadLockFolders', () => {
 })
 
 describe('sweepCodexThreadLockFolder', () => {
+  it.runIf(process.platform === 'win32')(
+    'waits for a native writer and leaves other threads alone',
+    async () => {
+      const heldPath = join(locks, `${MINE}.lock`)
+      const unrelatedPath = join(locks, `${OTHER}.lock`)
+      writeFileSync(unrelatedPath, '')
+      const writer = spawnProcess({
+        program: windowsPowerShellPath(),
+        args: [
+          '-NoLogo',
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          "$f = [IO.File]::Open($env:ORCA_QA_LOCK, 'OpenOrCreate', 'ReadWrite', 'ReadWrite, Delete'); $f.Lock(0, 1); [Console]::WriteLine('held'); [void][Console]::ReadLine(); $f.Dispose()"
+        ],
+        env: { ...process.env, ORCA_QA_LOCK: heldPath },
+        stdio: 'pipe'
+      })
+      const closed = once(writer, 'close')
+      try {
+        const firstOutput = await Promise.race([once(writer.stdout, 'data'), closed])
+        expect(String(firstOutput[0]).trim()).toBe('held')
+        const waitForIdle = () => sweepCodexThreadLockFolder([locks], [MINE], { waitForIdle: true })
+        await expect(waitForIdle()).resolves.toBe('unknown')
+        expect(existsSync(heldPath)).toBe(true)
+
+        // Release only once the second probe has started.
+        spawnHook.onChild = () => writer.stdin.end('\n')
+        await expect(waitForIdle()).resolves.toBe('swept')
+        expect(existsSync(heldPath)).toBe(false)
+        expect(existsSync(unrelatedPath)).toBe(true)
+      } finally {
+        if (writer.exitCode === null) {
+          writer.kill()
+        }
+        await closed
+      }
+    },
+    25_000
+  )
+
   it('removes the abort listener when reading from the helper stdout stream rejects', async () => {
     const controller = new AbortController()
     spawnHook.onChild = (child) => {

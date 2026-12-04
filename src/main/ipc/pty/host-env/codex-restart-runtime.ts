@@ -1,21 +1,20 @@
-import { readCodexPaneSelectionKey } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { readCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { tryGetProviderForPty } from '../provider/registry'
 
-export async function isCodexRestartPtyProvenWsl(ptyId: string): Promise<boolean> {
+export async function readCodexRestartOwner(ptyId: string) {
   const provider = tryGetProviderForPty(ptyId)
   const incarnation = ptyIncarnationById.get(ptyId)
-  const recordedLane = await readCodexPaneSelectionKey(ptyId)
-  if (
-    !provider ||
-    tryGetProviderForPty(ptyId) !== provider ||
-    ptyIncarnationById.get(ptyId) !== incarnation
-  ) {
-    return false
-  }
-  if (recordedLane !== undefined) {
-    return recordedLane.startsWith('wsl:')
-  }
-  // Pinned resumes and older panes can lack an account record. Read launch facts the owner already has.
-  return provider.hasProvenWslPty?.(ptyId, incarnation) === true
+  const record = await readCodexPaneAccount(ptyId)
+  const isCurrent = () =>
+    Boolean(provider) &&
+    tryGetProviderForPty(ptyId) === provider &&
+    ptyIncarnationById.get(ptyId) === incarnation
+  const wsl =
+    isCurrent() &&
+    (record
+      ? record.selectionKey.startsWith('wsl:')
+      : // Older panes can lack a record. Read launch facts their owner already has.
+        provider?.hasProvenWslPty?.(ptyId, incarnation) === true)
+  return { record, isCurrent, wsl }
 }

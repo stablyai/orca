@@ -47,8 +47,6 @@ import type { TerminalPanePlacement } from '../../../shared/workspace-layout/ter
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
 
 export const ptySessionControlApi = {
-  isCodexRestartPtyProvenWsl: (ptyId: string): Promise<boolean> =>
-    ipcRenderer.invoke('pty:isCodexRestartPtyProvenWsl', ptyId),
   spawn: (opts: {
     cols: number
     rows: number

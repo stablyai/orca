@@ -6,7 +6,8 @@ import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/moun
 import {
   buildFreshAccountRestartStartup,
   buildPaneAccountRestartStartup,
-  refuseWindowsCodexAccountRestart
+  refuseUnverifiedWindowsCodexRestart,
+  showWindowsCodexRestartRefusal
 } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import { isForeignMachineCodexPtyId } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -20,7 +21,11 @@ import { collectLeafIds } from '../../../../../../shared/workspace-layout/termin
 import { buildPaneIdentityEnv, getWorkspacePath } from './detached-pane-restart-spawn-context'
 import { restartPaneOwner } from '../pane-ownership/codex-restart-main-pane'
 import { hasFreeDetachedRestartSlot, holdDetachedRestartSlot } from './detached-pane-restart-slots'
-import { restartsDetachedPaneInMain } from './detached-pane-restart-through-main'
+import {
+  mainRestartsDetachedPane,
+  restartsDetachedPaneInMain
+} from './detached-pane-restart-through-main'
+import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../../../../shared/agent-accounts/codex/codex-selection-lane'
 import {
   killReplacedCodexPanePty,
   reapUnboundCodexPty,
@@ -86,6 +91,10 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
     })
     await executeDetachedCodexPaneRestart(located, ptyId, agent)
   } catch (err) {
+    if (err instanceof Error && err.message.includes(CODEX_WINDOWS_RESTART_UNAVAILABLE)) {
+      showWindowsCodexRestartRefusal(ptyId)
+      return
+    }
     console.warn('[codex-restart] detached pane restart failed:', err)
     // Contain each bad claim so later panes still restart and this prompt cannot remain silently answered.
     if (located) {
@@ -129,10 +138,6 @@ async function executeDetachedCodexPaneRestart(
   ptyId: string,
   agent: AccountRestartAgent
 ): Promise<void> {
-  const refused = refuseWindowsCodexAccountRestart(agent, ptyId)
-  if (typeof refused === 'boolean' ? refused : await refused) {
-    return
-  }
   const state = useAppStore.getState()
   const { worktreeId, tab, leafId } = located
   if (!isLocatedCodexPaneCurrent(state, located, ptyId)) {
@@ -145,7 +150,7 @@ async function executeDetachedCodexPaneRestart(
   }
   if (!leafId) {
     // Why: Claude and agy cannot resume without a leaf's session, and a fresh one would lose the conversation.
-    if (agent !== 'codex') {
+    if (agent !== 'codex' || refuseUnverifiedWindowsCodexRestart(agent, ptyId)) {
       return
     }
     // Without a usable layout leaf, stop the old PTY and let the next mount run Codex startup.
@@ -191,6 +196,13 @@ async function executeDetachedCodexPaneRestart(
   }
   // A pane main starts restarts in main, as its mounted Restart does; the window spawns none.
   const reopen = () => reopenCurrentCodexRestartPrompt(located, ptyId)
+  if (
+    paneOwner === 'held' &&
+    mainRestartsDetachedPane(state, tab, leafId) &&
+    refuseUnverifiedWindowsCodexRestart(agent, ptyId)
+  ) {
+    return
+  }
   if (
     paneOwner === 'held' &&
     (await restartsDetachedPaneInMain(state, tab, leafId, ptyId, reopen))
