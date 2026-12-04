@@ -62,7 +62,7 @@ function isHomeChat(
 export class BotItemsHost {
   private readonly stores = new Map<string, TrackedBotItems>()
   readonly itemWrites = new ProducerRevision()
-  private readonly join: BotItemLinkJoin
+  readonly join: BotItemLinkJoin
   private readonly workerLinks: BotItemWorkerLinks
   private mailing: Promise<void> | null = null
   private readonly usageLimitWaits: BotItemUsageLimitWaits

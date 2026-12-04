@@ -212,7 +212,11 @@ export type RpcContext = {
     list(
       reader?: RelayPhoneReader
     ): MobileRelayHostsListResult | Promise<MobileRelayHostsListResult>
-    worktrees(hostId: string, reader?: RelayPhoneReader): Promise<MobileRelayHostWorktreesResult>
+    worktrees(
+      hostId: string,
+      reader?: RelayPhoneReader,
+      options?: { coarseActivity: true }
+    ): Promise<MobileRelayHostWorktreesResult>
     releaseRowHolds?(connectionId: string): void
   }
   // Authenticated runtime devices see which other desktops share this server.

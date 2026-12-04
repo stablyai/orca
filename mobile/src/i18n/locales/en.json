@@ -2282,8 +2282,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "Open on {{device}}",
-      "openOn": "Open on another computer",
+      "openOnNamed": "Showing on {{device}}",
+      "openOn": "Showing on another computer",
       "offlineNamed": "{{device}} is offline",
       "offline": "The computer showing this page is offline"
     },
@@ -2350,28 +2350,28 @@
       "openFailed": "Couldn't open an app for this {{scheme}} link.",
       "localFiles": "Local files",
       "ask": {
-        "camera": "Use your camera",
-        "microphone": "Use your microphone",
-        "location": "Know your location",
+        "camera": "Use the camera",
+        "microphone": "Use the microphone",
+        "location": "Get the computer’s location",
         "notifications": "Show notifications",
         "clipboard": "See text and images copied to the clipboard",
-        "midi": "Use your MIDI devices",
-        "windowManagement": "Manage windows on all your displays",
-        "idleDetection": "Know when you are actively using this device",
-        "localNetwork": "Access apps on this device and devices on your local network"
+        "midi": "Use connected MIDI devices",
+        "windowManagement": "Manage windows on all connected displays",
+        "idleDetection": "Know when someone is actively using the computer",
+        "localNetwork": "Access apps on the computer and devices on its local network"
       },
-      "fileTitle": "This file wants to",
-      "permissionTitle": "{{site}} wants to",
+      "fileTitle": "All local files in this browser share these permissions on the host computer",
+      "permissionTitle": "On the computer running this page, {{site}} wants to:",
       "block": "Block",
       "allow": "Allow",
       "signInTitle": "Sign in",
       "signInDescription": "{{origin}} is asking for a username and password.",
-      "signInInsecure": "Your connection to this site isn't private.",
+      "signInInsecure": "The computer running this page has an unencrypted connection to this site.",
       "signInRetry": "That username or password didn't work.",
       "signIn": "Sign in",
-      "openLinkTitle": "Open this {{scheme}} link?",
-      "openLinkDescription": "{{origin}} wants to open another application.",
-      "openLinkAnonymous": "A page in the browser wants to open another application.",
+      "openLinkTitle": "Open this {{scheme}} link on this device?",
+      "openLinkDescription": "{{origin}} wants to open another app on this device.",
+      "openLinkAnonymous": "A page in the browser wants to open another app on this device.",
       "openLink": "Open link",
       "username": "Username",
       "password": "Password"
@@ -3265,6 +3265,7 @@
       "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
       "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
       "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
+      "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
       "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must be a program path or name Orca can find, with no arguments or variables. Change it or reset it.",
       "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
       "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -3535,6 +3536,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "Memory edited outside this chat",
+      "soul": "Updated soul applied"
+    },
+    "tidyUp": {
+      "tidiedMemory": "Tidied memory",
+      "changes_one": "{{count}} change",
+      "changes_other": "{{count}} changes"
+    },
     "composer": {
       "addToMessage": "Add to message",
       "attachImage": "Attach image",
@@ -4547,6 +4557,10 @@
       "always": "Always allow {{server}}",
       "deny": "Deny",
       "thisServer": "this server"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
+      "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
     }
   },
   "sourceControl": {

@@ -1,5 +1,6 @@
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
+import { readAgyQuotaLaunch, witnessAgyQuotaPrompt } from './acp-antigravity-quota-witness'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -172,13 +173,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() =>
-        session.turns.dispatch(
-          {
-            clientMessageId: input.clientMessageId,
-            prompt,
-            requestedAt: input.requestedAt ?? this.now()
-          },
-          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
+        witnessAgyQuotaPrompt(session, input.clientMessageId, () =>
+          session.turns.dispatch(
+            {
+              clientMessageId: input.clientMessageId,
+              prompt,
+              requestedAt: input.requestedAt ?? this.now()
+            },
+            mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
+          )
         )
       )
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
@@ -286,6 +289,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return session ? childState.isAcpReadySession(session) && session.turns.running : false
   }
 
+  agyQuotaLaunch: NonNullable<SessionAdapter['agyQuotaLaunch']> = (id, fence, turnItemId) =>
+    readAgyQuotaLaunch(this.children.sessions.get(id), fence, turnItemId)
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)
     // One mail at a time: the host keeps later mail until a held steer settles.
@@ -314,8 +319,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   }
 
   acknowledgeSessionRelease = (sessionId: string): void => {
-    const session = this.children.sessions.get(sessionId)
-    if (session?.ended) {
+    if (this.children.sessions.get(sessionId)?.ended) {
       this.children.sessions.delete(sessionId)
     }
   }

@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "在 {{device}} 上開啟",
-      "openOn": "在其他電腦上開啟",
+      "openOnNamed": "正在 {{device}} 上顯示",
+      "openOn": "正在另一台電腦上顯示",
       "offlineNamed": "{{device}} 已離線",
       "offline": "顯示此頁面的電腦已離線"
     },
@@ -333,26 +333,26 @@
       "ask": {
         "camera": "使用相機",
         "microphone": "使用麥克風",
-        "location": "取得位置資訊",
+        "location": "取得電腦的位置資訊",
         "notifications": "顯示通知",
         "clipboard": "查看複製到剪貼簿的文字和圖片",
-        "midi": "使用 MIDI 裝置",
-        "windowManagement": "管理所有顯示器上的視窗",
-        "idleDetection": "得知你何時正在使用此裝置",
-        "localNetwork": "存取此裝置上的應用程式及區域網路上的裝置"
+        "midi": "使用已連接的 MIDI 裝置",
+        "windowManagement": "管理所有已連接顯示器上的視窗",
+        "idleDetection": "偵測何時有人正在使用電腦",
+        "localNetwork": "存取電腦上的應用程式及其區域網路上的裝置"
       },
-      "fileTitle": "此檔案要求執行以下操作",
-      "permissionTitle": "{{site}} 要求執行以下操作",
+      "fileTitle": "下列權限在執行頁面的電腦上生效，適用於此瀏覽器中的所有本機檔案",
+      "permissionTitle": "{{site}} 要求在執行此頁面的電腦上進行下列操作",
       "block": "封鎖",
       "allow": "允許",
       "signInTitle": "登入",
       "signInDescription": "{{origin}} 要求輸入使用者名稱和密碼。",
-      "signInInsecure": "與此網站的連線並非私人連線。",
+      "signInInsecure": "執行此頁面的電腦與此網站之間的連線未加密。",
       "signInRetry": "使用者名稱或密碼不正確。",
       "signIn": "登入",
-      "openLinkTitle": "要開啟此 {{scheme}} 連結嗎？",
-      "openLinkDescription": "{{origin}} 要求開啟另一個應用程式。",
-      "openLinkAnonymous": "瀏覽器中的網頁要求開啟另一個應用程式。",
+      "openLinkTitle": "要在此裝置上開啟這個 {{scheme}} 連結嗎？",
+      "openLinkDescription": "{{origin}} 想在此裝置上開啟另一個應用程式。",
+      "openLinkAnonymous": "瀏覽器中的網頁想在此裝置上開啟另一個應用程式。",
       "openLink": "開啟連結",
       "username": "使用者名稱",
       "password": "密碼"
@@ -2621,6 +2621,7 @@
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
       "upToDate": "已是最新",
+      "alreadyCurrent": "Orca 已是最新版本",
       "updateComputerFirst": "請先更新 {{computer}}"
     },
     "updateNotice": {

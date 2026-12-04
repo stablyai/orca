@@ -8,19 +8,24 @@ import {
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT,
   TERMINAL_THEME_NAME_MAX_LENGTH
 } from '../terminal-themes/terminal-theme-defaults'
 
+/** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
+export type SettingScope = 'host' | 'this-computer'
+
 export const AutomaticAccountSwitchingSchema = lazyZodSchema(() =>
   z.strictObject({ acceptedAt: z.number().int().positive() }).nullable()
 )
 export type AutomaticAccountSwitching = z.output<typeof AutomaticAccountSwitchingSchema>
+export type AutomaticAccountSwitchProvider = OrderedAccountProvider | 'antigravity'
 export type AutomaticAccountSwitchHistory = Partial<
   Record<
-    OrderedAccountProvider,
+    AutomaticAccountSwitchProvider,
     { through: number; advances: (AccountOrderAdvance & { exhaustedAt: number })[] }
   >
 >
@@ -36,7 +41,7 @@ export function automaticAccountSwitchAcceptedAt(settings?: AutomaticAccountSwit
 }
 export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
-  provider: OrderedAccountProvider
+  provider: AutomaticAccountSwitchProvider
 ): number {
   if (settings.experimentalAccountSwitching !== true) {
     return Infinity
@@ -75,7 +80,11 @@ const HostOwnedSettingsSchema = z.object({
   terminalUseSeparateLightTheme: z.boolean(),
   // Retired with Orca's Antigravity server; still accepted so older clients' updates don't fail.
   antigravityGoogleSignIn: z.enum(['auto', 'agy', 'orca']),
-  antigravityServerAutoUpdateEnabled: z.boolean()
+  antigravityServerAutoUpdateEnabled: z.boolean(),
+  artifactSharingEnabled: z.boolean(),
+  agentSkillSharingEnabled: z.boolean(),
+  nestedWorkerMaxDepth: z.number().int().min(1),
+  orchestrationWorkerAutoReleaseEnabled: z.boolean()
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
@@ -105,10 +114,74 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
   terminalUseSeparateLightTheme: true,
   antigravityGoogleSignIn: 'auto',
-  antigravityServerAutoUpdateEnabled: true
+  antigravityServerAutoUpdateEnabled: true,
+  artifactSharingEnabled: false,
+  agentSkillSharingEnabled: false,
+  nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
+  orchestrationWorkerAutoReleaseEnabled: true
 }
 
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
+
+/** A host without the service behind one of these leaves it out of its reply. */
+export type WithholdableHostOwnedSettingKey = 'artifactSharingEnabled' | 'agentSkillSharingEnabled'
+
+/** What a host reports: every key it has, each one it also accepts listed in `hostSettingWrites`. */
+export type ReportedHostOwnedSettings = Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey> &
+  Partial<Pick<HostOwnedSettings, WithholdableHostOwnedSettingKey>> & {
+    hostSettingWrites: HostOwnedSettingKey[]
+  }
+
+/** These limit what agents and the CLI may do, so only a person at a paired Orca desktop app may change them. */
+export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey[] = [
+  'artifactSharingEnabled',
+  'agentSkillSharingEnabled',
+  'nestedWorkerMaxDepth',
+  'orchestrationWorkerAutoReleaseEnabled'
+]
+
+// COMPAT(host-setting-writes): hosts older than `hostSettingWrites` accept exactly the keys they report from this set.
+const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOwnedSettingKey>([
+  'branchPrefix',
+  'branchPrefixCustom',
+  'nestWorkspaces',
+  'refreshLocalBaseRefOnWorktreeCreate',
+  'localBaseRefSuggestionDismissed',
+  'codexShareHistoryAcrossAccounts',
+  'deleteChatHistoryWithWorkspace',
+  'deleteOrcaChatsWithWorkspace',
+  'deleteAgentTranscriptsWithWorkspace',
+  'nativeChatAutoContinueAfterUsageLimit',
+  'nativeChatIdleStopMinutes',
+  'nativeChatInheritShellEnvironment',
+  'nativeChatShellEnvironmentVariables',
+  'agentDefaultSurface',
+  'terminalThemeDark',
+  'terminalThemeLight',
+  'terminalUseSeparateLightTheme',
+  'antigravityGoogleSignIn',
+  'antigravityServerAutoUpdateEnabled',
+  'experimentalAccountSwitching',
+  'providerAccountOrder',
+  'nativeChatAutoName'
+])
+
+/** `host` for every setting declared above. Host settings still on their own transports (agent launch,
+ *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */
+export function settingScope(key: keyof GlobalSettings): SettingScope {
+  return key in HostOwnedSettingsSchema.shape ? 'host' : 'this-computer'
+}
+
+/** Whether the host that sent `settings` accepts a write to `key` (settings.update is strict). */
+export function hostAcceptsSettingWrite(
+  settings: Readonly<Record<string, unknown>>,
+  key: HostOwnedSettingKey
+): boolean {
+  const accepted = settings.hostSettingWrites
+  return Array.isArray(accepted)
+    ? accepted.includes(key)
+    : HOST_SETTINGS_WRITABLE_WHEN_REPORTED.has(key)
+}
 
 /** Optional fields for the strict settings.update schema. */
 export const HOST_OWNED_SETTING_UPDATE_SHAPE = {
@@ -134,13 +207,18 @@ export function resolveHostOwnedSetting<K extends HostOwnedSettingKey>(
   return readHostOwnedSetting(settings, key) ?? HOST_OWNED_SETTING_FALLBACKS[key]
 }
 
-/** Every key, always present, so a client can tell this host accepts it (settings.update is strict). */
+/** Every key the host has, so a client can show its value; `withheld` names the ones it has no service for. */
 export function projectHostOwnedSettings(
-  settings: Readonly<Record<string, unknown>>
-): HostOwnedSettings {
-  return HostOwnedSettingsSchema.parse(
-    Object.fromEntries(
-      HOST_OWNED_SETTING_KEYS.map((key) => [key, resolveHostOwnedSetting(settings, key)])
-    )
-  )
+  settings: Readonly<Record<string, unknown>>,
+  withheld: readonly WithholdableHostOwnedSettingKey[] = []
+): ReportedHostOwnedSettings {
+  const withheldKeys: ReadonlySet<string> = new Set(withheld)
+  const reported = HOST_OWNED_SETTING_KEYS.filter((key) => !withheldKeys.has(key))
+  return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every key but the withheld ones is resolved to its schema type.
+    ...(Object.fromEntries(
+      reported.map((key) => [key, resolveHostOwnedSetting(settings, key)])
+    ) as Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey>),
+    hostSettingWrites: reported
+  }
 }
