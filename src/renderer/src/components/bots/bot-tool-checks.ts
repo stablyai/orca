@@ -179,12 +179,9 @@ function readsFor(bot: BotRef, agent: string | null): BotToolReads {
   return fresh
 }
 
-/** Asks the host to stop the bot's checks still under way, and forgets them. */
-function stopUnfinishedChecks(read: BotToolReads): void {
-  const unfinished = CHECK_SCOPES.filter((scope) => read.checks[scope]?.done === false)
-  if (unfinished.length === 0) {
-    return
-  }
+/** Asks the host to stop the bot's checks still under way (`scopes`, else all), and forgets them. */
+function stopUnfinishedChecks(read: BotToolReads, scopes = CHECK_SCOPES): void {
+  const unfinished = scopes.filter((scope) => read.checks[scope]?.done === false)
   for (const scope of unfinished) {
     const { requestId } = read.checks[scope] ?? {}
     delete read.checks[scope]
@@ -192,7 +189,9 @@ function stopUnfinishedChecks(read: BotToolReads): void {
       () => {}
     )
   }
-  checksChanged()
+  if (unfinished.length > 0) {
+    checksChanged()
+  }
 }
 
 /** Joins the scope's check, starting it if none runs; the release stops it once nobody shows it. */
@@ -234,9 +233,9 @@ function holdCheck(read: BotToolReads, scope: CheckScope): [Check, () => void] {
     held,
     () => {
       held.users -= 1
-      const all = Object.values(read.checks)
-      if (all.every((entry) => entry.users === 0)) {
-        stopUnfinishedChecks(read)
+      // The last reader of this check stops it, whoever still reads another scope's.
+      if (held.users === 0 && read.checks[scope] === held) {
+        stopUnfinishedChecks(read, [scope])
       }
     }
   ]
@@ -303,8 +302,9 @@ export function useBotTools(
         const [held, letGo] = holdCheck(read, scope)
         release = letGo
         // A check settles only the problems: the tools may have been read again since it started.
+        // Its answer, or its failure, shows only while the read is still the bot's current one.
         const showProblems = (problems: Problems): void => {
-          if (live) {
+          if (live && reads.get(botRefKey(ref)) === read) {
             setView((shown) => ({
               status: 'ready',
               tools: shown.status === 'ready' ? shown.tools : tools,

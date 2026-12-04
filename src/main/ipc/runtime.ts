@@ -25,6 +25,9 @@ import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 
+/** Unary calls that hold work while they wait, let go when the sender's document goes. */
+const DOCUMENT_BOUND_METHODS: ReadonlySet<string> = new Set(['bots.tools.problems'])
+
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<boolean>((resolve) => {
@@ -134,29 +137,37 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
-      return dispatcher.dispatch(
-        {
-          id: 'desktop-ipc',
-          authToken: 'desktop-ipc',
-          // The renderer ships with this main process, so it always speaks the current contract.
-          orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
-          method: args.method,
-          params: args.params,
-          ...(args.orchestration
-            ? {
-                orchestrationContractVersion: args.orchestration.contractVersion,
-                orchestrationRequestId: args.orchestration.requestId
-              }
-            : {})
-        },
-        {
-          clientId: 'desktop-renderer',
-          caller: DESKTOP_RPC_CALLER,
-          clientKind: 'runtime',
-          connectionId: desktopSenders.connectionIdFor(event.sender),
-          clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
-        }
-      )
+      // A bot's Tools check holds its servers while it waits: the window's document going (close,
+      // reload, crash) lets go of its interest, as a socket closing does. Only that call.
+      const held = DOCUMENT_BOUND_METHODS.has(args.method)
+        ? desktopSenders.requestSignalFor(event.sender)
+        : null
+      return dispatcher
+        .dispatch(
+          {
+            id: 'desktop-ipc',
+            authToken: 'desktop-ipc',
+            // The renderer ships with this main process, so it always speaks the current contract.
+            orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+            method: args.method,
+            params: args.params,
+            ...(args.orchestration
+              ? {
+                  orchestrationContractVersion: args.orchestration.contractVersion,
+                  orchestrationRequestId: args.orchestration.requestId
+                }
+              : {})
+          },
+          {
+            clientId: 'desktop-renderer',
+            caller: DESKTOP_RPC_CALLER,
+            clientKind: 'runtime',
+            connectionId: desktopSenders.connectionIdFor(event.sender),
+            clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
+            ...(held ? { signal: held.signal } : {})
+          }
+        )
+        .finally(() => held?.done())
     }
   )
 
