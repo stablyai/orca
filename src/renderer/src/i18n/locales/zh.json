@@ -26336,6 +26336,9 @@
     },
     "browserProcesses": "浏览器标签页",
     "sharedAgentProcesses": "共享智能体进程",
+    "memoryUnavailable": "内存不可用",
+    "terminalsNotMeasured_other": "{{count}} 个终端未测量",
+    "unmeasuredTerminals": "未测量的终端",
     "sharedWithTeammates": "与队友共享",
     "teammateTerminal": "终端",
     "killTeammateTerminal": "强制退出 {{name}} 的终端，窗格中所有未保存的工作都会丢失，这无法撤销"

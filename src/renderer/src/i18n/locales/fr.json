@@ -26387,6 +26387,11 @@
     },
     "browserProcesses": "Onglets du navigateur",
     "sharedAgentProcesses": "Processus d’agent partagés",
+    "memoryUnavailable": "Mémoire indisponible",
+    "terminalsNotMeasured_one": "{{count}} terminal non mesuré",
+    "terminalsNotMeasured_many": "{{count}} terminaux non mesurés",
+    "terminalsNotMeasured_other": "{{count}} terminaux non mesurés",
+    "unmeasuredTerminals": "Terminaux non mesurés",
     "sharedWithTeammates": "Partagé avec des coéquipiers",
     "teammateTerminal": "Terminal",
     "killTeammateTerminal": "Force la fermeture du terminal de {{name}}. Tout travail non enregistré dans le volet est perdu. Action irréversible."

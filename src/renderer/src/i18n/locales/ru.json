@@ -27537,6 +27537,12 @@
     },
     "browserProcesses": "Вкладки браузера",
     "sharedAgentProcesses": "Общие процессы агентов",
+    "memoryUnavailable": "Данные о памяти недоступны",
+    "terminalsNotMeasured_one": "{{count}} терминал не измерен",
+    "terminalsNotMeasured_few": "{{count}} терминала не измерены",
+    "terminalsNotMeasured_many": "{{count}} терминалов не измерены",
+    "terminalsNotMeasured_other": "{{count}} терминалов не измерены",
+    "unmeasuredTerminals": "Неизмеренные терминалы",
     "sharedWithTeammates": "Общий доступ с коллегами",
     "teammateTerminal": "Терминал",
     "killTeammateTerminal": "Принудительно завершает терминал пользователя {{name}}. Несохранённая работа в панели будет потеряна. Это действие нельзя отменить."

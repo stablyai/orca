@@ -26397,6 +26397,11 @@
     },
     "browserProcesses": "Pestañas del navegador",
     "sharedAgentProcesses": "Procesos de agentes compartidos",
+    "memoryUnavailable": "Memoria no disponible",
+    "terminalsNotMeasured_one": "{{count}} terminal sin medir",
+    "terminalsNotMeasured_many": "{{count}} terminales sin medir",
+    "terminalsNotMeasured_other": "{{count}} terminales sin medir",
+    "unmeasuredTerminals": "Terminales sin medir",
     "sharedWithTeammates": "Compartido con compañeros",
     "teammateTerminal": "Terminal",
     "killTeammateTerminal": "Fuerza el cierre del terminal de {{name}}. Cualquier trabajo sin guardar en el panel se perderá. Esto no se puede deshacer."

@@ -26262,6 +26262,9 @@
     },
     "browserProcesses": "瀏覽器分頁",
     "sharedAgentProcesses": "共用代理程式行程",
+    "memoryUnavailable": "無法取得記憶體資訊",
+    "terminalsNotMeasured_other": "{{count}} 個終端機未測量",
+    "unmeasuredTerminals": "未測量的終端機",
     "sharedWithTeammates": "與隊友共享",
     "teammateTerminal": "終端機",
     "killTeammateTerminal": "強制結束 {{name}} 的終端機。窗格中所有未儲存的工作都會遺失。這無法復原。"

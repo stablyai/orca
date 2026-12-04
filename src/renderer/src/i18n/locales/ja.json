@@ -26198,6 +26198,9 @@
     },
     "browserProcesses": "ブラウザタブ",
     "sharedAgentProcesses": "共有 Agent プロセス",
+    "memoryUnavailable": "メモリを取得できません",
+    "terminalsNotMeasured_other": "{{count}} 個のターミナルが未計測",
+    "unmeasuredTerminals": "未計測のターミナル",
     "sharedWithTeammates": "チームメイトと共有",
     "teammateTerminal": "ターミナル",
     "killTeammateTerminal": "{{name}} のターミナルを強制終了します。ペイン内の保存されていない作業はすべて失われます。これを元に戻すことはできません。"

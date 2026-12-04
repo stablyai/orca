@@ -26635,6 +26635,10 @@
     },
     "browserProcesses": "Tarayıcı sekmeleri",
     "sharedAgentProcesses": "Paylaşılan ajan işlemleri",
+    "memoryUnavailable": "Bellek kullanılamıyor",
+    "terminalsNotMeasured_one": "{{count}} terminal ölçülmedi",
+    "terminalsNotMeasured_other": "{{count}} terminal ölçülmedi",
+    "unmeasuredTerminals": "Ölçülmeyen terminaller",
     "sharedWithTeammates": "Takım arkadaşlarıyla paylaşılan",
     "teammateTerminal": "Terminal",
     "killTeammateTerminal": "{{name}} adlı kişinin terminalini zorla kapatır. Bölmedeki kaydedilmemiş tüm çalışmalar kaybolur. Bu işlem geri alınamaz."

@@ -26539,6 +26539,10 @@
     },
     "browserProcesses": "브라우저 탭",
     "sharedAgentProcesses": "공유 에이전트 프로세스",
+    "memoryUnavailable": "메모리를 사용할 수 없음",
+    "terminalsNotMeasured_one": "터미널 {{count}}개 측정되지 않음",
+    "terminalsNotMeasured_other": "터미널 {{count}}개 측정되지 않음",
+    "unmeasuredTerminals": "측정되지 않은 터미널",
     "sharedWithTeammates": "팀원과 공유됨",
     "teammateTerminal": "터미널",
     "killTeammateTerminal": "{{name}}님의 터미널을 강제 종료합니다. 패널에서 저장하지 않은 작업은 모두 손실됩니다. 이 작업은 취소할 수 없습니다."

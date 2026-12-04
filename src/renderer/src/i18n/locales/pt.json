@@ -27085,6 +27085,11 @@
     "ptys": "PTYs",
     "memory": "Memória",
     "trackedMemoryOfCapacity": "{{tracked}} contabilizados de um total de {{capacity}} de RAM física",
+    "memoryUnavailable": "Memória indisponível",
+    "terminalsNotMeasured_one": "{{count}} terminal não medido",
+    "terminalsNotMeasured_many": "{{count}} terminais não medidos",
+    "terminalsNotMeasured_other": "{{count}} terminais não medidos",
+    "unmeasuredTerminals": "Terminais não medidos",
     "sharedWithTeammates": "Compartilhado com colegas",
     "teammateTerminal": "Terminal",
     "killTeammateTerminal": "Força o encerramento do terminal de {{name}}. Qualquer trabalho não salvo no painel é perdido. Isso não pode ser desfeito."
