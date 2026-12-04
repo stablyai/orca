@@ -52,6 +52,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   copilot: 'copilot',
   zcode: 'zcode',
   muse: 'muse',
+  commandCode: 'command-code',
   deepseek: 'deepseek'
 }
 

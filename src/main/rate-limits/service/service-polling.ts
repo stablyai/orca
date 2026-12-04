@@ -82,6 +82,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       cursor: this.state.cursor,
       copilot: this.state.copilot,
       zcode: this.state.zcode,
+      'command-code': this.state.commandCode,
       muse: this.state.muse,
       deepseek: this.state.deepseek
     }

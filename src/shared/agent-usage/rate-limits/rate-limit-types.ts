@@ -134,6 +134,7 @@ export type ProviderRateLimits = {
     | 'copilot'
     | 'zcode'
     | 'muse'
+    | 'command-code'
     | 'deepseek'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
@@ -244,6 +245,10 @@ export type RateLimitState = {
   copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  /** Command Code monthly plan and credit balance; the key never leaves main. */
+  commandCode: ProviderRateLimits | null
+  /** Presence of the saved Command Code API key; the key itself stays in main. */
+  commandCodeApiKeyConfigured: boolean
   deepseek: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean

@@ -26,6 +26,7 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
   ['copilot', 'copilot'],
   ['zcode', 'zcode'],
   ['muse', 'muse'],
+  ['command-code', 'commandCode'],
   ['deepseek', 'deepseek']
 ]
 
@@ -183,6 +184,7 @@ export class ProviderUsageGate {
       copilot: this.signal('copilot'),
       zcode: this.signal('zcode'),
       muse: this.signal('muse'),
+      'command-code': this.signal('command-code'),
       deepseek: this.signal('deepseek')
     }
   }

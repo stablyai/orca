@@ -137,6 +137,7 @@ export type InternalRateLimitState = {
   copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  commandCode: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
 }
 

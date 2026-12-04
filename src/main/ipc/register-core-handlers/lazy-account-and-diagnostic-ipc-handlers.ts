@@ -43,6 +43,12 @@ const ZCODE_PLAN_CREDENTIALS_CHANNELS = [
   'zcodePlanCredentials:clearApiKey'
 ] as const
 
+const COMMAND_CODE_CREDENTIALS_CHANNELS = [
+  'commandCodeCredentials:getStatus',
+  'commandCodeCredentials:saveApiKey',
+  'commandCodeCredentials:clearApiKey'
+] as const
+
 const DEEPSEEK_CREDENTIALS_CHANNELS = [
   'deepseekCredentials:getStatus',
   'deepseekCredentials:saveApiKey',
@@ -92,6 +98,12 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
     const { registerZcodePlanCredentialsHandlers } =
       await import('../accounts/zcode-plan-credentials')
     registerZcodePlanCredentialsHandlers(rateLimits, ipc)
+  })
+
+  registerLazyIpcHandleGroup(COMMAND_CODE_CREDENTIALS_CHANNELS, async (ipc) => {
+    const { registerCommandCodeCredentialsHandlers } =
+      await import('../accounts/command-code-credentials')
+    registerCommandCodeCredentialsHandlers(rateLimits, ipc)
   })
 
   registerLazyIpcHandleGroup(DEEPSEEK_CREDENTIALS_CHANNELS, async (ipc) => {
