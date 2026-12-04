@@ -250,6 +250,11 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
       }
     }
   } else if (allowed && autoAdmissible && isNonStandaloneTabTarget(target) && !args.isAgentLed()) {
+    // Unasked launches trust that a frame's navigation attempts belong to the document it has
+    // committed. Verified on Electron 45.4.1 / Chromium 156.0.8078.100 by
+    // tests/tools/webview-principal-trace (load and commit races, same- and cross-site). Not covered:
+    // back/forward cache restores, prerendered or speculative frames, history traversals and other
+    // Electron versions. Rerun that trace whenever Electron is upgraded.
     // One page load that tries twice opens one app.
     if (previous !== undefined && isRecentBrowserGuestInput(previous.at, now)) {
       return true

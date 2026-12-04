@@ -91,7 +91,7 @@ export type BrowserApi = {
   }) => Promise<boolean>
   isGuestRegistered: (args: { browserPageId: string; webContentsId: number }) => Promise<boolean>
   repairGuestRegistration: BrowserApi['registerGuest']
-  /** No tab will open under this id main named in advance (a paired server names its own). */
+  /** No tab will open under this id main named in advance, so main frees it. */
   releaseExpectedPageDrive: (args: { browserPageId: string }) => Promise<void>
   unregisterGuest: (args: {
     browserPageId: string

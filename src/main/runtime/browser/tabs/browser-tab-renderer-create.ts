@@ -5,13 +5,16 @@ import type { RuntimeBrowserCommandHost } from '../commands/browser-command-cont
 import { BrowserError } from '../../../browser/browser-error'
 import {
   expectBrowserPageDrive,
-  forgetExpectedBrowserPageDrive
+  forgetExpectedBrowserPageDrive,
+  settleExpectedBrowserPageDrive
 } from '../../../browser/guest-lifecycle/prompts/browser-page-drive-expectations'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
 import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
+import { closeBrowserTabInRenderer } from './browser-tab-renderer-close'
 
 // Covers placement probe (15s) + browser.tabCreate (15s) + snapshot refresh (15s) + materialization (8s).
 const CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS = 60_000
+const TAB_CREATE_TIMEOUT_MESSAGE = 'Tab creation timed out'
 
 /** The renderer answered that it opened no tab; a timeout is not this, as the tab may still open. */
 class BrowserTabCreateRefusedError extends Error {}
@@ -25,6 +28,11 @@ export async function createDrivenBrowserTabInRenderer(
 ): Promise<{ browserPageId: string }> {
   const [host, url, worktreeId, profileId, sessionPartition, activate, requestedPageId, ...rest] =
     args
+  const windowId = host.getAuthoritativeWindowId()
+  // Checked in the turn the request is sent, so a window already gone holds no id.
+  if (!getRuntimeDesktopSurface().hasLiveRenderer(windowId)) {
+    throw new Error('renderer_unavailable')
+  }
   const expectedPageId = expectBrowserPageDrive(
     { agentOpened: true, cdpProxy: false },
     requestedPageId
@@ -36,8 +44,8 @@ export async function createDrivenBrowserTabInRenderer(
     )
   }
   try {
-    return await createBrowserTabInRenderer(
-      host,
+    const created = await createBrowserTabInRenderer(
+      { getAuthoritativeWindowId: () => windowId },
       url,
       worktreeId,
       profileId,
@@ -46,13 +54,34 @@ export async function createDrivenBrowserTabInRenderer(
       expectedPageId,
       ...rest
     )
+    settleExpectedBrowserPageDrive(expectedPageId)
+    return created
   } catch (error) {
-    // Only a refusal frees the id: a renderer that timed out may still open the tab under it.
     if (error instanceof BrowserTabCreateRefusedError) {
       forgetExpectedBrowserPageDrive(expectedPageId)
+    } else if (error instanceof Error && error.message === TAB_CREATE_TIMEOUT_MESSAGE) {
+      void cancelUnsettledBrowserTab(windowId, expectedPageId)
     }
+    // A renderer that went away may restore the tab as it reloads, so its id stays held.
     throw error
   }
+}
+
+/**
+ * The caller was told this tab failed, yet the renderer may still have opened it: it is closed,
+ * and its id freed only once the renderer confirms it is gone, so no late guest registers unmarked.
+ * The renderer handles requests in order, so its answer covers the create sent before it.
+ */
+async function cancelUnsettledBrowserTab(windowId: number, browserPageId: string): Promise<void> {
+  try {
+    await closeBrowserTabInRenderer(windowId, browserPageId, undefined)
+  } catch (error) {
+    if (!(error instanceof BrowserError && error.code === 'browser_tab_not_found')) {
+      // Unconfirmed: the id stays held until the tab registers or closes, or the window does.
+      return
+    }
+  }
+  forgetExpectedBrowserPageDrive(browserPageId)
 }
 
 export async function createBrowserTabInRenderer(
@@ -97,7 +126,7 @@ export async function createBrowserTabInRenderer(
     replyChannel: 'browser:tabCreateReply',
     payload: request,
     timeoutMs: clientHostedSourcePageId ? CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS : 10_000,
-    timeoutMessage: 'Tab creation timed out'
+    timeoutMessage: TAB_CREATE_TIMEOUT_MESSAGE
   })
   if (reply.error) {
     throw new BrowserTabCreateRefusedError(reply.error)

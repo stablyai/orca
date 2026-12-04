@@ -1,8 +1,10 @@
 import { resolveBrowserRouteGuestPopupOpener } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
 import {
-  clearExpectedBrowserPageDrives,
+  clearBrowserPageDrives,
   expectBrowserPageDrive,
-  takeExpectedBrowserPageDrive,
+  noteBrowserPageDrive,
+  releaseBrowserPageDrive,
+  takeBrowserPageDrive,
   type BrowserGuestDrive
 } from './browser-page-drive-expectations'
 
@@ -18,11 +20,15 @@ const driveByGuestId = new Map<number, BrowserGuestDrive>()
 const watchedForDestruction = new WeakSet<Electron.WebContents>()
 // Set by the desktop: Electron is not imported here, since the runtime also loads this module.
 let contentsById: (webContentsId: number) => Electron.WebContents | null = () => null
+let pageIdOf: (webContentsId: number) => string | null = () => null
 
 export function resolveBrowserGuestDriveContentsWith(
-  lookup: (webContentsId: number) => Electron.WebContents | null
+  lookup: (webContentsId: number) => Electron.WebContents | null,
+  /** The page a registered guest shows, whose later guests inherit its mark. */
+  pageLookup: (webContentsId: number) => string | null = () => null
 ): void {
   contentsById = lookup
+  pageIdOf = pageLookup
 }
 
 /** A guest's policies attached; a second attach of the same guest keeps its attachment. */
@@ -43,7 +49,7 @@ export function retireBrowserGuestAttachment(guestWebContentsId: number): void {
 
 export function retireAllBrowserGuestAttachments(): void {
   attachmentByGuestId.clear()
-  clearExpectedBrowserPageDrives()
+  clearBrowserPageDrives()
 }
 
 // Route popups run no guest policies, so they share their opener's mark.
@@ -59,10 +65,15 @@ function markOwner(owner: Electron.WebContents, drive: BrowserGuestDrive): void 
   }
   const id = owner.id
   const current = driveByGuestId.get(id)
-  driveByGuestId.set(id, {
+  const marked = {
     agentOpened: drive.agentOpened || current?.agentOpened === true,
     cdpProxy: drive.cdpProxy || current?.cdpProxy === true
-  })
+  }
+  driveByGuestId.set(id, marked)
+  const pageId = pageIdOf(id)
+  if (pageId) {
+    noteBrowserPageDrive(pageId, marked)
+  }
   if (!watchedForDestruction.has(owner)) {
     watchedForDestruction.add(owner)
     owner.once('destroyed', () => driveByGuestId.delete(id))
@@ -104,7 +115,12 @@ export function noteCdpProxyPageCommand(contents: Electron.WebContents): void {
 
 /** Only the desktop user's own input clears it: a paired viewer's relayed input travels the proxy too. */
 export function releaseBrowserGuestDrive(contents: Electron.WebContents): void {
-  driveByGuestId.delete(driveOwner(contents.id))
+  const owner = driveOwner(contents.id)
+  driveByGuestId.delete(owner)
+  const pageId = pageIdOf(owner)
+  if (pageId) {
+    releaseBrowserPageDrive(pageId)
+  }
 }
 
 export function browserGuestDrive(contents: Electron.WebContents): BrowserGuestDrive | null {
@@ -135,10 +151,17 @@ export function newTabDrive(
   return drive.agentOpened || drive.cdpProxy ? drive : null
 }
 
-/** Called as a page's guest registers, before it can ask for anything as a tab. */
+/**
+ * Called as a guest registers for a page, before it becomes the page's tab: it starts with the mark
+ * the page was opened with or its last guest held, and the page keeps any mark this guest had.
+ */
 export function adoptBrowserPageDrive(browserPageId: string, guest: Electron.WebContents): void {
-  const drive = takeExpectedBrowserPageDrive(browserPageId)
+  const drive = takeBrowserPageDrive(browserPageId)
   if (drive) {
     markDrive(guest, drive)
+  }
+  const own = driveByGuestId.get(guest.id)
+  if (own) {
+    noteBrowserPageDrive(browserPageId, own)
   }
 }

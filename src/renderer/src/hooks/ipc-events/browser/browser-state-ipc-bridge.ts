@@ -4,12 +4,7 @@ import {
   clearBrowserGuestMetadata
 } from '@/components/browser-pane/host-guest/metadata/browser-guest-metadata-cache'
 import { rememberLiveBrowserUrl } from '@/components/browser-pane/describe-page/live-browser-url-registry'
-import { findVisibleBrowserLinkTarget } from '@/lib/browser/navigation/visible-browser-link-target'
-import { openUrlInTabBesideBrowserPage } from '@/lib/browser/palette/browser-page-tab-opening'
-import {
-  isClientHostedBrowserSourcePage,
-  openClientHostedUrlBesideBrowserPage
-} from '@/lib/browser/palette/open-client-hosted-link-beside-page'
+import { openLinkInOrcaTabFromPage } from '@/lib/browser/palette/open-link-in-orca-tab-from-page'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { getLocalFloatingBrowserPageIds } from '../mobile-driver/mobile-driver-ipc-bridge'
@@ -21,7 +16,6 @@ import {
 } from '@/components/browser-pane/host-guest/retention/browser-automation-visibility-store'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import { listenForBrowserLoadStalls } from '@/components/browser-pane/navigate/use-browser-load-stall-status'
-import { markBrowserPageOpenedByPage } from '@/components/browser-pane/host-guest/lifecycle/browser-page-window-close'
 import { setBrowserPageAgentViewportSize } from '@/components/browser-pane/host-guest/viewport/browser-page-viewport'
 import {
   beginAgentInputFocusGuard,
@@ -261,42 +255,7 @@ export function registerBrowserStateIpcBridge(
   )
   unsubs.push(
     // Why no runtime guard: only guests in this process ask, so SSH-routed pages in a server-owned workspace open here too.
-    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate, newPageId }) => {
-      const store = useAppStore.getState()
-      const sourcePage = Object.values(store.browserPagesByWorkspace)
-        .flat()
-        .find((page) => page.id === browserPageId)
-      if (!sourcePage) {
-        return
-      }
-      // Client-hosted guests live on this desktop, so a paired worktree must not drop their popups.
-      if (isClientHostedBrowserSourcePage(browserPageId)) {
-        openClientHostedUrlBesideBrowserPage({
-          sourcePageId: browserPageId,
-          worktreeId: sourcePage.worktreeId,
-          url,
-          activate: activate ?? true,
-          browserPageId: newPageId,
-          onOpened: markBrowserPageOpenedByPage
-        })
-        return
-      }
-      const placement = findVisibleBrowserLinkTarget(store, sourcePage.worktreeId)
-      const openedPageId = openUrlInTabBesideBrowserPage({
-        sourcePageId: browserPageId,
-        worktreeId: sourcePage.worktreeId,
-        url,
-        activate: activate ?? true,
-        placement,
-        browserPageId: newPageId
-      })
-      if (openedPageId) {
-        markBrowserPageOpenedByPage(openedPageId)
-        if (placement && activate !== false) {
-          store.focusGroup(sourcePage.worktreeId, placement.targetGroupId)
-        }
-      }
-    })
+    window.api.browser.onOpenLinkInOrcaTab(openLinkInOrcaTabFromPage)
   )
   unsubs.push(
     window.api.browser.onSessionProfilesChanged(() => {
