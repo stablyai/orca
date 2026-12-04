@@ -95,6 +95,7 @@ export const GitGenerateCommitMessage = lazyZodSchema(() =>
 export const GitDiscoverCommitMessageModels = lazyZodSchema(() =>
   WorktreeSelector.extend({
     agentId: z.string().min(1, 'Missing agent id'),
+    expectedConnectionId: z.string().trim().min(1).max(1024).optional(),
     agentCmdOverrides: z.record(z.string(), z.string()).optional()
   })
 )

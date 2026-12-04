@@ -3,7 +3,10 @@ import { createDraftPasteReadyScanner } from './draft-paste-ready-scanner'
 import { createDraftPasteReadyScannerGroup } from './draft-paste-ready-scanner-group'
 import type { DraftPasteReadySignal } from '../../catalog/tui-agent-config-types'
 
-type SingleSignal = Exclude<DraftPasteReadySignal, 'opencode-agent-row' | 'codex-composer-prompt'>
+type SingleSignal = Exclude<
+  DraftPasteReadySignal,
+  'opencode-agent-row' | 'codex-composer-prompt' | 'doubao-composer-ready'
+>
 
 const SGR_RUN = '(?:\\x1b\\[[0-9;:]*m)*'
 const ANTIGRAVITY_RE = new RegExp(

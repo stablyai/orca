@@ -1319,6 +1319,19 @@
       "showAgentDetails": "Details zu {{agent}} anzeigen",
       "hideAgentDetails": "Details zu {{agent}} ausblenden",
       "newAgentsTitle": "Neue Agenten",
+      "doubaoSignIn": {
+        "doctorReady": "Doubao ist installiert und angemeldet.",
+        "doctorSignedOut": "Doubao ist nicht angemeldet.",
+        "doctorUnverified": "Die Anmeldung bei Doubao konnte nicht überprüft werden.",
+        "doctorLogin": "Führe in dieser Umgebung `doubao login` aus.",
+        "doctorVerify": "Führe in dieser Umgebung `doubao auth status --verify` aus.",
+        "check": "Anmeldung prüfen",
+        "checking": "Anmeldung wird geprüft…",
+        "verified": "Auf diesem Host angemeldet",
+        "signedOut": "Auf diesem Host anmelden",
+        "unverified": "Anmeldung auf diesem Host konnte nicht geprüft werden",
+        "copy": "Anmeldebefehl kopieren"
+      },
       "defaultSurfaceServerDescription": "Der Standard für Agenten, die {{host}} selbst startet, etwa über seine CLI oder Orchestrierungs-Worker. Agenten, die du von diesem Computer aus öffnest, folgen der Auswahl für „Dieser Computer“."
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -30741,6 +30754,10 @@
     }
   },
   "agentPicker": {
+    "doubaoSshModels": {
+      "action": "Doubao-Modelle anzeigen…",
+      "title": "Doubao-Modelle auf diesem SSH-Host"
+    },
     "refreshModels": "Modelle aktualisieren",
     "catalogUnsupportedLaunch": "Modelle für {{agent}} sind auf diesem Host nicht verfügbar. Deine aktuelle Auswahl gilt weiterhin.",
     "catalogLoadFailed": "Die Modelle für {{agent}} konnten nicht geladen werden.",
@@ -30763,6 +30780,9 @@
     "argumentsHint": "Gilt nur für CLI-Starts.",
     "launchChat": "Chat starten",
     "launchTerminal": "Terminal starten",
+    "resumeById": "Sitzung per ID fortsetzen",
+    "doubaoSessionId": "Sitzungs-ID, die Doubao beim Beenden anzeigt",
+    "resumeTerminal": "Fortsetzen",
     "select": "Agent auswählen",
     "promptPlaceholder": "Prompt hinzufügen (optional): / für Skills, @ für Dateien",
     "promptPlaceholderFilesOnly": "Prompt hinzufügen (optional): @ für Dateien",
