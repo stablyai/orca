@@ -9,6 +9,7 @@ it.each([100, 1_000])(
   'coalesces cut-triggered reads with %i accounts and honors a held backup',
   async (size) => {
     const service = new RateLimitService()
+    service.setProviderUsagePolicyResolver(() => 'disabled')
     const now = Date.now()
     const slot = (accountId: string) => ({ accountId, runtime: 'host' as const, wslDistro: null })
     const ids = Array.from({ length: size }, (_, index) => `backup-${size - index - 1}`)
@@ -75,6 +76,10 @@ it.each([100, 1_000])(
       expect(count(first)).toBe(1)
       expect(count(ids[1])).toBe(1)
       expect(reads).toHaveBeenCalledTimes(3)
+      expect(service.cachedAccountUsage('codex').size).toBe(0)
+      expect(
+        service.cachedAccountUsage('codex', true).get(JSON.stringify([ids[1], 'host']))?.status
+      ).toBe('ok')
       await service.refreshSwitchUsage('codex', ids, current)
       expect(count(first)).toBe(1)
       expect(count(ids[2]) + count(ids[3])).toBe(2)

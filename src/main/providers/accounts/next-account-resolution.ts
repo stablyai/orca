@@ -264,7 +264,7 @@ export async function resolveNextAccountForHost(
   }
   const { id, home } = activeAccount
   const usageId = activeAccount.coveredBySystemDefault ? null : id
-  const observations = deps.rateLimits?.cachedAccountUsage(provider)
+  const observations = deps.rateLimits?.cachedAccountUsage(provider, true)
   const reading = freshAccountReading(observations, usageId, deps.now)
   const modelWindow = recoveryModelWindow(affectedChats)
   const spentUntil = subscriptionSpentUntil(reading, modelWindow, deps.now)
@@ -292,7 +292,7 @@ export async function resolveNextAccountForHost(
     holds,
     assertCurrent: input.assertCurrent
   })
-  const latest = deps.rateLimits?.cachedAccountUsage(provider)
+  const latest = deps.rateLimits?.cachedAccountUsage(provider, true)
   if (deps.settings() !== settings || freshAccountReading(latest, usageId, deps.now) !== reading) {
     return undefined
   }

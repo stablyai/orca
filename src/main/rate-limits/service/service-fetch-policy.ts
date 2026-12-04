@@ -104,12 +104,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     this.providerUsageGate.abort(provider)
   }
 
-  protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
-    return AbortSignal.any([
-      signal,
-      this.claudeUsageAbortController.signal,
-      this.providerUsageAbortSignal('claude')
-    ])
+  protected claudeUsageFetchSignal(signal: AbortSignal, allowDisabled = false): AbortSignal {
+    const signals = [signal, this.claudeUsageAbortController.signal]
+    return AbortSignal.any(
+      allowDisabled ? signals : [...signals, this.providerUsageAbortSignal('claude')]
+    )
   }
 
   protected claudeUsageWithoutOAuth(): ProviderRateLimits {

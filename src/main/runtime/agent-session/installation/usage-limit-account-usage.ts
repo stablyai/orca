@@ -1,3 +1,5 @@
+import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
+import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
@@ -6,7 +8,6 @@ import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-r
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import type { UsageLimitAccountSwitching } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-types'
 import {
   agentSessionAccountHomePath,
@@ -174,7 +175,15 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
 export function switchUsageEvidence(deps: {
   settings: RuntimeStore['getSettings']
   store: Pick<RuntimeStore, 'onSettingsChanged'>
-  accounts: Pick<RuntimeAccountController, 'usageRateLimits' | 'hostAccountSelection'>
+  accounts: {
+    usageRateLimits: () => Pick<
+      RateLimitService,
+      'onSwitchUsageChanged' | 'refreshSwitchUsage'
+    > | null
+    hostAccountSelection: (
+      provider: 'claude' | 'codex'
+    ) => { accountMutationIdle: () => boolean } | undefined
+  }
   accountUsage: ReturnType<typeof usageLimitAccountSources>['accountUsage']
   isAntigravityHost: () => boolean
   resolveLaunchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
@@ -214,30 +223,72 @@ export function switchUsageEvidence(deps: {
         stopSettings?.()
       }
     },
-    refreshSwitchUsage: async (provider, trigger, isCurrent) => {
+    refreshSwitchUsage: async ({ provider, cuts, isCurrent, agyQuotaLaunch, commitAtCut }) => {
       const value = deps.settings()
       const rateLimits = deps.accounts.usageRateLimits()
-      if (!rateLimits || !isCurrent()) {
+      if (!rateLimits || !cuts.some(isCurrent)) {
         return
       }
+      const readAtCut = async (
+        trigger: (typeof cuts)[number],
+        ids: readonly string[],
+        selected: () => boolean
+      ) => {
+        const current = () => isCurrent(trigger) && deps.settings() === value && selected()
+        let read: Promise<void> | undefined
+        await commitAtCut(trigger, async () => {
+          if (current()) {
+            read = rateLimits.refreshSwitchUsage(provider, ids, current)
+          }
+        })
+        await read
+      }
       if (provider === 'antigravity') {
-        const accountId = trigger.record.launchedAccount?.accountId
-        if (
-          accountId &&
-          deps.isAntigravityHost() &&
-          savedChatAuthIsPersonal(value.antigravityChatAuth) &&
-          (await AGY_HOST_SELECTION.atLaunch()) === accountId
-        ) {
-          await rateLimits.refreshSwitchUsage(
-            provider,
-            [],
-            () => isCurrent() && AGY_HOST_SELECTION.current() === accountId
+        if (!deps.isAntigravityHost() || !savedChatAuthIsPersonal(value.antigravityChatAuth)) {
+          return
+        }
+        const id = await AGY_HOST_SELECTION.atLaunch()
+        const trigger =
+          id &&
+          cuts.find(
+            (cut) =>
+              isCurrent(cut) &&
+              cut.record.launchedAccount?.accountId === id &&
+              agyQuotaLaunch?.(cut)
           )
+        if (trigger) {
+          await readAtCut(trigger, [], () => AGY_HOST_SELECTION.current() === id)
         }
         return
       }
       const selection = deps.accounts.hostAccountSelection(provider)
       if (!selection?.accountMutationIdle()) {
+        return
+      }
+      const home = await deps.resolveLaunchHome(cuts[0].record)
+      const trigger = home && cuts.find((cut) => sameAccountHome(cut.home, home) && isCurrent(cut))
+      if (!home || !trigger) {
+        return
+      }
+      const scope = await deps.accountUsage(provider, home)
+      if (!scope?.account && !scope?.bootstrap) {
+        return
+      }
+      const reading = scope.account?.read()
+      const now = Date.now()
+      if (
+        reading?.status === 'ok' &&
+        reading.usageMetadata?.readingAccount?.runtime === 'host' &&
+        reading.updatedAt >= Math.max(trigger.cut.turnEndedAt, now - STALE_THRESHOLD_MS) &&
+        reading.updatedAt <= now &&
+        subscriptionSpentUntil(reading, undefined, now) === undefined &&
+        [reading.session, reading.weekly, reading.monthly].some(
+          (window) =>
+            window &&
+            window.usedPercent < 100 &&
+            (window.resetsAt === null || window.resetsAt > now)
+        )
+      ) {
         return
       }
       const id = (
@@ -249,20 +300,8 @@ export function switchUsageEvidence(deps: {
         (roster ?? []).filter(({ id: accountId }) => accountId !== id),
         value.providerAccountOrder?.[provider]
       ).map((account) => account.id)
-      if (!ids.length) {
-        return
-      }
-      const home = await deps.resolveLaunchHome(trigger.record)
-      const scope =
-        home && sameAccountHome(home, trigger.home)
-          ? await deps.accountUsage(provider, home)
-          : undefined
-      if (scope?.account || scope?.bootstrap) {
-        await rateLimits.refreshSwitchUsage(
-          provider,
-          ids,
-          () => isCurrent() && deps.settings() === value && selection.accountMutationIdle()
-        )
+      if (ids.length) {
+        await readAtCut(trigger, ids, selection.accountMutationIdle)
       }
     }
   }

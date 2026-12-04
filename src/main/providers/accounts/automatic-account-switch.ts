@@ -134,7 +134,7 @@ export async function switchAccountAfterLimit(
       throw superseded
     }
   }
-  const observations = deps.rateLimits.cachedAccountUsage(provider)
+  const observations = deps.rateLimits.cachedAccountUsage(provider, true)
   if (
     slot.accountId !== activeSlot.accountId ||
     getObservedAccountUsage(observations, activeSlot) !== reading ||
@@ -221,7 +221,7 @@ export async function switchAccountAfterLimit(
     let moved = false
     try {
       const selected = await deps.select(choice.id, (stillIdle) => {
-        const latest = deps.rateLimits.cachedAccountUsage(provider)
+        const latest = deps.rateLimits.cachedAccountUsage(provider, true)
         if (
           !stillIdle() ||
           !current() ||

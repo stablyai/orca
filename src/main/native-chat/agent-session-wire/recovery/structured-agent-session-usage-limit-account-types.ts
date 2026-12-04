@@ -6,7 +6,6 @@ import type {
   AutomaticAccountSwitchResult,
   HostAutomaticAccountSwitchRequest
 } from '../../../providers/accounts/automatic-antigravity-account-switch'
-import type { AutomaticAccountSwitchCut } from '../../../providers/accounts/automatic-account-switch'
 
 export type UsageLimitAccountSwitching = {
   readAccountRecovery?: (input: AccountRecoveryRead) => Promise<ChatAccountRecovery | undefined>
@@ -14,11 +13,7 @@ export type UsageLimitAccountSwitching = {
   switchAccountAfterLimit?: (
     input: HostAutomaticAccountSwitchRequest
   ) => Promise<AutomaticAccountSwitchResult | undefined>
-  refreshSwitchUsage?: (
-    provider: AutomaticAccountSwitchProvider,
-    trigger: AutomaticAccountSwitchCut,
-    isCurrent: () => boolean
-  ) => Promise<void>
+  refreshSwitchUsage?: (input: HostAutomaticAccountSwitchRequest) => Promise<void>
   subscribeSwitchEvidence?: (
     changed: (provider: AutomaticAccountSwitchProvider) => void
   ) => () => void

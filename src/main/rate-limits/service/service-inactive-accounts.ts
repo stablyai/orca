@@ -23,9 +23,10 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   ): Promise<void> {
     const isEnabled = (): boolean =>
       this.isClaudeOAuthUsageEnabled() &&
-      (nativeChatPreview
-        ? this.providerUsageGate.getPolicy('claude', false, true) !== 'disabled'
-        : this.isProviderUsageEnabled('claude'))
+      (request !== undefined ||
+        (nativeChatPreview
+          ? this.providerUsageGate.getPolicy('claude', false, true) !== 'disabled'
+          : this.isProviderUsageEnabled('claude')))
     if (!isEnabled() || this.inactiveClaudeFetchInFlight) {
       return
     }
@@ -49,7 +50,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
     const fetchGeneration = this.inactiveClaudeAccountsGeneration
     const controller = this.beginFetchCycle()
-    const signal = this.claudeUsageFetchSignal(controller.signal)
+    const signal = this.claudeUsageFetchSignal(controller.signal, request !== undefined)
     const readsByHome = this.claudeReadsByHome()
     const isCancelled = (): boolean =>
       signal.aborted ||
@@ -123,7 +124,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   }
 
   async fetchInactiveCodexAccountsOnOpen(request?: SwitchBackupRead): Promise<void> {
-    if (!this.isProviderUsageEnabled('codex')) {
+    if (!request && !this.isProviderUsageEnabled('codex')) {
       return
     }
     if (!request && Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
@@ -148,7 +149,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     // Switching can activate a previewed account mid-fetch; ignore its stale preview result.
     const fetchGeneration = this.inactiveCodexAccountsGeneration
     const controller = this.beginFetchCycle()
-    const signal = this.providerUsageFetchSignal('codex', controller.signal)
+    const signal = request
+      ? controller.signal
+      : this.providerUsageFetchSignal('codex', controller.signal)
     const isCancelled = (): boolean =>
       signal.aborted ||
       fetchGeneration !== this.inactiveCodexAccountsGeneration ||

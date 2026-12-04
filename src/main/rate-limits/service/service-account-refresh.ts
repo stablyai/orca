@@ -55,8 +55,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
   }
 
   /** Account recovery uses only attributed data already in memory. */
-  cachedAccountUsage(provider: 'claude' | 'codex') {
-    if (!this.isProviderUsageEnabled(provider)) {
+  cachedAccountUsage(provider: 'claude' | 'codex', forSwitch = false) {
+    if (!forSwitch && !this.isProviderUsageEnabled(provider)) {
       return indexAccountUsageObservations<ProviderRateLimits>(null, [])
     }
     const inactive = provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
@@ -64,6 +64,59 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       this.usageReading(provider),
       [...inactive].map(([accountId, rateLimits]) => ({ accountId, rateLimits }))
     )
+  }
+
+  /** When an automatic read of each provider was last admitted, and which account's reading
+   *  source the service held then; it counts only for that account. */
+  private readonly automaticReadingAt: Partial<
+    Record<
+      'claude' | 'codex',
+      { at: number; source: { home: string; provenance: string } | undefined }
+    >
+  > = {}
+
+  /** An automatic, non-forced read of one provider's selected account. It waits out Retry-After
+   *  and the failure backoff the poller keeps; with `notWithinMs` it also waits while a reading
+   *  or an admitted automatic read of that account is that recent, however many callers ask.
+   *  Returns whether it started a read. */
+  requestUsageReading(
+    provider: 'claude' | 'codex',
+    options: { notWithinMs?: number } = {}
+  ): boolean {
+    if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
+      return false
+    }
+    const limits = this.usageReading(provider)
+    const now = Date.now()
+    if (this.isFetching || this.isRetryAfterActive(limits)) {
+      return false
+    }
+    if (limits?.status === 'error' && !this.failureRetryDue(provider, now)) {
+      return false
+    }
+    if (options.notWithinMs !== undefined) {
+      const checkedAt = limits?.status === 'ok' ? this.providerCheckedAt(provider, limits) : null
+      const admitted = this.automaticReadingAt[provider]
+      // After a switch, another account's read says nothing about this one.
+      const sameAccount = admitted?.source === this.usageReadingAccounts[provider]
+      const last = Math.max(
+        (sameAccount && admitted?.at) || Number.NEGATIVE_INFINITY,
+        checkedAt ?? Number.NEGATIVE_INFINITY
+      )
+      if (now - last < options.notWithinMs) {
+        return false
+      }
+    }
+    this.automaticReadingAt[provider] = { at: now, source: this.usageReadingAccounts[provider] }
+    // Starts the failure clock as the poller's own retries do.
+    this.lastActiveFailureRetryAtByProvider[provider] = now
+    // Existing native chats recovering from a quota hold still need reads even if their TUI is disabled.
+    void (
+      provider === 'claude'
+        ? this.fetchClaudeOnly({ allowDisabled: true })
+        : this.fetchCodexOnly({ allowDisabled: true })
+    ).catch(() => {})
+    return true
   }
 
   private async refreshAndRead(fetch: Promise<void>): Promise<RateLimitState> {

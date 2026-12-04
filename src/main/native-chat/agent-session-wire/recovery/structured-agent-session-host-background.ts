@@ -139,30 +139,23 @@ function beginAccountSwitch(
                 agyCommit = undefined
               }
             })
-          const moved = await switchAccountAfterLimit({
+          const request = {
             provider,
             hostId: store.hostId,
             cuts: candidates,
             isCurrent,
             agyQuotaLaunch,
             commitAtCut
-          }).catch(warn)
-          if (!moved && attempt.read && auto.refreshSwitchUsage) {
-            const trigger = candidates.find(
-              (candidate) =>
-                isCurrent(candidate) &&
-                (provider !== 'antigravity' || agyQuotaLaunch(candidate) !== undefined)
-            )
-            if (trigger) {
-              const stillCurrent = () =>
-                isCurrent(trigger) && auto.automaticSwitchAfter?.(provider) === currentAfter
-              await commitAtCut(trigger, async () => {
-                if (stillCurrent()) {
-                  // Hold the chat lock for the cut check only, not for provider I/O.
-                  void auto.refreshSwitchUsage?.(provider, trigger, stillCurrent).catch(warn)
-                }
-              }).catch(warn)
-            }
+          }
+          const moved = await switchAccountAfterLimit(request).catch(warn)
+          if (!moved && attempt.read) {
+            void auto
+              .refreshSwitchUsage?.({
+                ...request,
+                isCurrent: (candidate) =>
+                  isCurrent(candidate) && auto.automaticSwitchAfter?.(provider) === currentAfter
+              })
+              .catch(warn)
           }
           if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
             retries.clear(provider)
