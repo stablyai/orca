@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { botRequestMailFixture } from '../../bot-request-mail.test-fixture'
+import {
+  BOT_REQUEST_FIXTURE_CHAT,
+  botRequestMailFixture
+} from '../../bot-request-mail.test-fixture'
 import { agentMessageTranscriptText } from './agent-message-display-text'
-import { BOT_REQUEST_MAIL_KINDS, botRequestMail } from './bot-request-mail'
+import { BOT_REQUEST_MAIL_KINDS, botRequestMail, botRequestMailShownHere } from './bot-request-mail'
 import { AGENT_STATUS_RULE } from '../../../orchestration/mailbox/agent-status-rule'
 
 type Mail = ReturnType<typeof botRequestMailFixture>
@@ -44,6 +47,7 @@ describe('botRequestMail', () => {
       expect(read(botRequestMailFixture({ purpose }))).toEqual({
         purpose,
         messageId: 'msg_bot_request',
+        mailbox: `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`,
         text: 'Is the 2.14 install page ready to publish?\n\nCheck the Linux tarball steps against the new layout.'
       })
     }
@@ -157,5 +161,57 @@ describe('botRequestMail', () => {
     expect(agentMessageTranscriptText(message.blocks, message.from)).toContain(
       'orca orchestration reply --id msg_bot_request --body \\"<your answer>\\"'
     )
+  })
+})
+
+describe('botRequestMailShownHere', () => {
+  const OTHER_CHAT = '33333333-3333-4333-8333-333333333333'
+  const request = (mailbox?: string) => {
+    const mail = read(botRequestMailFixture({ mailbox }))
+    if (!mail) {
+      throw new Error('fixture')
+    }
+    return mail
+  }
+
+  it('hides the notes in the chat Orca delivered an admitted request to, directly or through a Run', () => {
+    expect(botRequestMailShownHere(request(), { admitted: true }, BOT_REQUEST_FIXTURE_CHAT)).toBe(
+      true
+    )
+    // The Run's mailbox, read by its coordinator; the record now names no chat.
+    const run = request('run:run_docs')
+    expect(
+      botRequestMailShownHere(run, { admitted: true, chatId: null }, BOT_REQUEST_FIXTURE_CHAT)
+    ).toBe(true)
+  })
+
+  it("hides a Run's mail in each chat Orca delivered it to after the coordinator changes", () => {
+    // Orca writes the mail into a chat only as it delivers it there: the old coordinator's chat keeps
+    // what it got, and the new one gets the Run's unread mail through the same mailbox.
+    const run = request('run:run_docs')
+    expect(botRequestMailShownHere(run, { admitted: true }, BOT_REQUEST_FIXTURE_CHAT)).toBe(true)
+    expect(botRequestMailShownHere(run, { admitted: true }, OTHER_CHAT)).toBe(true)
+    // Mail Orca delivered to one chat's own mailbox, read anywhere else, keeps its notes.
+    expect(botRequestMailShownHere(request(), { admitted: true }, OTHER_CHAT)).toBe(false)
+  })
+
+  it('keeps the notes when the host admitted no such request', () => {
+    for (const mailbox of [undefined, 'run:run_docs']) {
+      expect(
+        botRequestMailShownHere(
+          request(mailbox),
+          { admitted: false, chatId: null },
+          BOT_REQUEST_FIXTURE_CHAT
+        )
+      ).toBe(false)
+    }
+    expect(botRequestMailShownHere(request(), null, BOT_REQUEST_FIXTURE_CHAT)).toBe(false)
+  })
+
+  it('reads an older host by the chat it names', () => {
+    const chat = BOT_REQUEST_FIXTURE_CHAT
+    expect(botRequestMailShownHere(request(), { chatId: chat }, chat)).toBe(true)
+    expect(botRequestMailShownHere(request(), { chatId: OTHER_CHAT }, chat)).toBe(false)
+    expect(botRequestMailShownHere(request('run:run_docs'), { chatId: null }, chat)).toBe(false)
   })
 })

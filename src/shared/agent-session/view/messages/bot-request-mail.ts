@@ -8,15 +8,42 @@ import type {
 import type { NativeChatBlock } from '../../../native-chat/native-chat-types'
 import { orchestrationMailDisplayText } from './orchestration-mail-display-text'
 import { AGENT_STATUS_RULE } from '../../../orchestration/mailbox/agent-status-rule'
+import { parseOrcaSessionAddress } from '../../identity/orca-session-address'
 
 export type BotRequestMailPurpose = 'question' | 'handoff'
 
 export type BotRequestMail = Readonly<{
   purpose: BotRequestMailPurpose
   messageId: string
+  /** The mailbox Orca delivered it from, as Orca wrote it into this chat's own record. */
+  mailbox: string
   /** The subject and body as the row shows them today, without the notes. */
   text: string
 }>
+
+/** What the host says of a request's message (BotRequestCardReading); both are absent from older hosts. */
+export type BotRequestMailHostReading = Readonly<{
+  /** True when Orca admitted this message as a bot request: it wrote the notes and the record. */
+  admitted?: boolean
+  /** The chat the request is now addressed to, when that is one chat. */
+  chatId?: string | null
+}>
+
+/** Whether a chat showing this request may hide Orca's notes. Orca records each mail's delivery in
+ *  the chat it reaches, so mail that came through a Run's mailbox counts in the chat it reached, even
+ *  after the Run's coordinator changes; mail addressed to one chat counts only there. A host from
+ *  before `admitted` confirms only mail still addressed to this very chat. */
+export function botRequestMailShownHere(
+  request: Pick<BotRequestMail, 'mailbox'>,
+  reading: BotRequestMailHostReading | null | undefined,
+  sessionId: string
+): boolean {
+  if (reading?.admitted === undefined) {
+    return reading?.chatId === sessionId
+  }
+  const chat = parseOrcaSessionAddress(request.mailbox)
+  return reading.admitted && (chat === null || chat === sessionId)
+}
 
 /** The `kind` Orca writes in a request's notes to the receiving agent (bot-request-view.ts). */
 export const BOT_REQUEST_MAIL_KINDS: Readonly<Record<BotRequestMailPurpose, string>> = {
@@ -69,17 +96,21 @@ export function botRequestMail(
     return null
   }
   const [member] = mail
-  const key = JSON.stringify([member.messageId, member.content])
+  const key = JSON.stringify([member.messageId, member.content, from.orchestration.mailbox])
   const cached = read.get(blocks)
   if (cached?.key === key) {
     return cached.mail
   }
-  const request = readBotRequestMail(block.text, member)
+  const request = readBotRequestMail(block.text, member, from.orchestration.mailbox)
   read.set(blocks, { key, mail: request })
   return request
 }
 
-function readBotRequestMail(text: string, member: OrchestrationMailMessage): BotRequestMail | null {
+function readBotRequestMail(
+  text: string,
+  member: OrchestrationMailMessage,
+  mailbox: string
+): BotRequestMail | null {
   const content = member.content
   // Ranges Orca's display reads today, or nothing.
   if (!content?.payload || orchestrationMailDisplayText(text, member, false) === undefined) {
@@ -128,7 +159,7 @@ function readBotRequestMail(text: string, member: OrchestrationMailMessage): Bot
     },
     false
   )
-  return shown === undefined ? null : { purpose, messageId: member.messageId, text: shown }
+  return shown === undefined ? null : { purpose, messageId: member.messageId, mailbox, text: shown }
 }
 
 /** Orca's closing rule, then nothing or only the notes Orca adds as it delivers. */

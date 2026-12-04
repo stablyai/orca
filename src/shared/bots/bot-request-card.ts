@@ -56,6 +56,8 @@ export type BotRequestCardReading = {
   chatId?: string | null
   /** An ask to a paired computer's agent: that agent's name as its answer gave it. */
   botName?: string
+  /** True when Orca admitted the message as a bot request; absent from hosts before it. */
+  admitted?: boolean
 }
 
 /** The line a client that can't draw the card shows instead. */

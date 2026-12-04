@@ -1,7 +1,7 @@
 // A question or handoff another bot sent: shown without Orca's notes to the agent only when the mail
-// matches Orca's format exactly and the host confirms the request was sent to this chat. The host
-// alone writes those notes and the request's record as it admits the mail, which is what ties the
-// sender and the notes to that request.
+// matches Orca's format exactly, the host confirms it admitted the request, and Orca's record of the
+// delivery in this chat agrees (botRequestMailShownHere). The host alone writes those notes and the
+// request's record as it admits the mail, which is what ties the sender and the notes to that request.
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { Translate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -11,7 +11,9 @@ import type { AgentMessageSource } from '../../../../../../shared/agent-session/
 import type { BotRequestCardReading } from '../../../../../../shared/bots/bot-request-card'
 import {
   botRequestMail,
+  botRequestMailShownHere,
   type BotRequestMail,
+  type BotRequestMailHostReading,
   type BotRequestMailPurpose
 } from '../../../../../../shared/agent-session/view/messages/bot-request-mail'
 import { createBotRequestMailAnswers } from '../../../../../../shared/agent-session/view/messages/bot-request-mail-answers'
@@ -22,14 +24,20 @@ const answers = createBotRequestMailAnswers()
 // Mail that is no request never redraws for an answer.
 const ignore = (): (() => void) => () => {}
 
+const keyOf = (target: RuntimeClientTarget, sessionId: string, request: BotRequestMail): string =>
+  JSON.stringify([target, sessionId, request.messageId, request.mailbox])
+
 /** For fixtures and tests: the host's answer for a request, as if it had been read. */
-export function rememberBotRequestMailChat(
+export function rememberBotRequestMailReading(
   target: RuntimeClientTarget,
   sessionId: string,
-  messageId: string,
-  chatId: string | null
+  request: BotRequestMail,
+  reading: BotRequestMailHostReading
 ): void {
-  answers.settle(JSON.stringify([target, sessionId, messageId]), chatId === sessionId)
+  answers.settle(
+    keyOf(target, sessionId, request),
+    botRequestMailShownHere(request, reading, sessionId)
+  )
 }
 
 /** The request, or null to show the mail as it always has; null until the host answers. */
@@ -41,9 +49,7 @@ export function useBotRequestMail(
   sessionId: string | undefined
 ): BotRequestMail | null {
   const request = useMemo(() => botRequestMail(blocks, from, shortened), [blocks, from, shortened])
-  const messageId = request?.messageId
-  const key =
-    messageId && target && sessionId ? JSON.stringify([target, sessionId, messageId]) : null
+  const key = request && target && sessionId ? keyOf(target, sessionId, request) : null
   const subscribe = useMemo(
     () => (key === null ? ignore : (listener: () => void) => answers.subscribe(key, listener)),
     [key]
@@ -51,16 +57,16 @@ export function useBotRequestMail(
   const confirmed = useSyncExternalStore(subscribe, () => key !== null && answers.confirmed(key))
   useEffect(() => (key === null ? undefined : answers.show(key)), [key])
   useEffect(() => {
-    if (!key || !messageId || !target || !sessionId || !answers.startAsking(key)) {
+    if (!key || !request || !target || !sessionId || !answers.startAsking(key)) {
       return
     }
-    void callRuntimeRpc<BotRequestCardReading>(target, 'bots.request.outcome', { messageId })
-      // The host names the request's chat only when it holds a request for this message; an older
-      // host names none, so its mail shows as it always has.
-      .then((reading) => answers.settle(key, reading?.chatId === sessionId))
+    void callRuntimeRpc<BotRequestCardReading>(target, 'bots.request.outcome', {
+      messageId: request.messageId
+    })
+      .then((reading) => answers.settle(key, botRequestMailShownHere(request, reading, sessionId)))
       // Unread, the mail shows as it always has; the next mount reads again.
       .catch(() => answers.settle(key, undefined))
-  }, [key, messageId, target, sessionId])
+  }, [key, request, target, sessionId])
   return confirmed ? request : null
 }
 

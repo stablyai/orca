@@ -1,11 +1,13 @@
 // A question or handoff another bot sent: shown without Orca's notes to the agent only when the mail
-// matches Orca's format exactly and the host confirms the request was sent to this chat, as on
-// desktop. The host alone writes those notes and the request's record as it admits the mail.
+// matches Orca's format exactly, the host confirms it admitted the request, and Orca's record of the
+// delivery in this chat agrees, as on desktop. The host alone writes those notes and the request's
+// record as it admits the mail.
 import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import {
   botRequestMail,
+  botRequestMailShownHere,
   type BotRequestMail,
   type BotRequestMailPurpose
 } from '../../../../../../src/shared/agent-session/view/messages/bot-request-mail'
@@ -45,8 +47,8 @@ export function useMobileBotRequestMail(
     () => botRequestMail(message.blocks, from, message.shortened),
     [message.blocks, from, message.shortened]
   )
-  const messageId = request?.messageId
-  const key = messageId && sessionId ? JSON.stringify([sessionId, messageId]) : null
+  const key =
+    request && sessionId ? JSON.stringify([sessionId, request.messageId, request.mailbox]) : null
   const answers = client === null || key === null ? null : answersOf(client)
   const subscribe = useMemo(
     () =>
@@ -64,19 +66,20 @@ export function useMobileBotRequestMail(
     [answers, key]
   )
   useEffect(() => {
-    if (!answers || !client || !key || !messageId || !sessionId || !answers.startAsking(key)) {
+    if (!answers || !client || !key || !request || !sessionId || !answers.startAsking(key)) {
       return
     }
     void botRequestOutcomeRead
-      .request(client, { messageId })
-      // The host names the request's chat only when it holds a request for this message; an older
-      // host names none, so its mail shows as it always has.
+      .request(client, { messageId: request.messageId })
       .then((response) =>
-        answers.settle(key, botRequestOutcomeRead.interpret(response).chatId === sessionId)
+        answers.settle(
+          key,
+          botRequestMailShownHere(request, botRequestOutcomeRead.interpret(response), sessionId)
+        )
       )
       // Unread, the mail shows as it always has; the next mount reads again.
       .catch(() => answers.settle(key, undefined))
-  }, [answers, client, key, messageId, sessionId])
+  }, [answers, client, key, request, sessionId])
   return confirmed ? request : null
 }
 

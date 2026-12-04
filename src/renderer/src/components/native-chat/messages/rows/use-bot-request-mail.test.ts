@@ -5,17 +5,18 @@ import {
   BOT_REQUEST_FIXTURE_CHAT,
   botRequestMailFixture
 } from '../../../../../../shared/agent-session/bot-request-mail.test-fixture'
+import { botRequestMail } from '../../../../../../shared/agent-session/view/messages/bot-request-mail'
 
 const rpc = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpc.call }))
 
-const { rememberBotRequestMailChat, useBotRequestMail } = await import('./use-bot-request-mail')
+const { rememberBotRequestMailReading, useBotRequestMail } = await import('./use-bot-request-mail')
 
 let next = 0
 // Each case reads its own message, so no host answer carries over.
-function mail(purpose: 'question' | 'status' = 'question') {
+function mail(purpose: 'question' | 'status' = 'question', mailbox?: string) {
   next += 1
-  return botRequestMailFixture({ purpose, messageId: `msg_case_${next}` })
+  return botRequestMailFixture({ purpose, messageId: `msg_case_${next}`, mailbox })
 }
 
 function read(message: ReturnType<typeof mail>, sessionId = BOT_REQUEST_FIXTURE_CHAT) {
@@ -35,7 +36,8 @@ it('shows the request once the host holds it for this chat', async () => {
     outcome: null,
     answer: null,
     mailIds: [],
-    chatId: BOT_REQUEST_FIXTURE_CHAT
+    chatId: BOT_REQUEST_FIXTURE_CHAT,
+    admitted: true
   })
   const { result } = read(message)
   expect(result.current).toBeNull()
@@ -45,9 +47,23 @@ it('shows the request once the host holds it for this chat', async () => {
   })
 })
 
+it("shows a request a Run's coordinator read through the Run's mailbox", async () => {
+  // The record names the Run's mailbox, so it names no chat.
+  rpc.call.mockResolvedValue({
+    outcome: null,
+    answer: null,
+    mailIds: [],
+    chatId: null,
+    admitted: true
+  })
+  const { result } = read(mail('question', 'run:run_docs'))
+  await waitFor(() => expect(result.current?.mailbox).toBe('run:run_docs'))
+})
+
 it('leaves the mail as it is when the host holds no such request for this chat', async () => {
   for (const reading of [
-    // Another chat's request, an unknown message, and a host from before chats were named.
+    // An unknown message, and older hosts naming another chat's request, none, or no chat at all.
+    { outcome: null, answer: null, mailIds: [], chatId: null, admitted: false },
     { outcome: null, answer: null, mailIds: [], chatId: 'another-chat' },
     { outcome: null, answer: null, mailIds: [], chatId: null },
     { outcome: null, answer: null, mailIds: [] }
@@ -79,23 +95,39 @@ it('asks the host nothing about an FYI or outside a chat', () => {
   expect(rpc.call).not.toHaveBeenCalled()
 })
 
+it("leaves mail delivered to another chat's own mailbox as it is", async () => {
+  rpc.call.mockResolvedValue({
+    outcome: null,
+    answer: null,
+    mailIds: [],
+    chatId: null,
+    admitted: true
+  })
+  const { result } = read(mail('question', 'orca_session_id:33333333-3333-4333-8333-333333333333'))
+  await waitFor(() => expect(rpc.call).toHaveBeenCalled())
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(result.current).toBeNull()
+})
+
 it('keeps a shown request when later answers fill the cache', async () => {
   rpc.call.mockResolvedValue({
     outcome: null,
     answer: null,
     mailIds: [],
-    chatId: BOT_REQUEST_FIXTURE_CHAT
+    chatId: BOT_REQUEST_FIXTURE_CHAT,
+    admitted: true
   })
   const { result } = read(mail())
   await waitFor(() => expect(result.current?.purpose).toBe('question'))
   act(() => {
     for (let index = 0; index < 600; index++) {
-      rememberBotRequestMailChat(
-        { kind: 'local' },
-        BOT_REQUEST_FIXTURE_CHAT,
-        `msg_later_${index}`,
-        null
-      )
+      const later = botRequestMailFixture({ messageId: `msg_later_${index}` })
+      const request = botRequestMail(later.blocks, later.from)
+      if (request) {
+        rememberBotRequestMailReading({ kind: 'local' }, BOT_REQUEST_FIXTURE_CHAT, request, {
+          admitted: false
+        })
+      }
     }
   })
   expect(result.current?.purpose).toBe('question')
