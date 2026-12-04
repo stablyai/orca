@@ -6,6 +6,7 @@ import type { BotChatTreeRead, BotChatTreeWorker } from '../../shared/bots/bot-c
 import {
   buildBotChatTree,
   placeBotChatDispatches,
+  type BotChatFacts,
   type BotChatTreeExtra
 } from '../../shared/bots/bot-chat-tree-model'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
@@ -124,10 +125,12 @@ export async function readBotChatTree(
   return (await readBotChatTreeParts(host, params)).tree
 }
 
-/** The tree with what it was built from: every Dispatch placed under its chat, and each session's chat. */
+/** The tree with what it was built from: every Dispatch placed under its chat, each worker chat
+ *  omitted from `tree.chats` because it lists only as a worker row, and each session's chat. */
 export type BotChatTreeParts = {
   tree: BotChatTreeRead
   placed: ReturnType<typeof placeBotChatDispatches>
+  workerChats: readonly BotChatFacts[]
   rootOf: (sessionId: string) => string
 }
 
@@ -172,6 +175,7 @@ export async function readBotChatTreeParts(
   const placed = everyPlaced.filter(
     ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
   )
+  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, rootOf)
   const page =
     params.chatId !== undefined
       ? {
@@ -182,7 +186,7 @@ export async function readBotChatTreeParts(
   // Handed-over agents, under Home.
   const extras: BotChatTreeExtra[] = []
   // Unreadable worker records must not hide the chats.
-  const dispatchIds = workerRecordDispatchIds(chats, placed, extras, page)
+  const dispatchIds = workerRecordDispatchIds(shownChats, placed, extras, page)
   const workers: OrchestrationSessionWorker[] = await (
     host.workerCache
       ? host.workerCache.read(
@@ -221,7 +225,7 @@ export async function readBotChatTreeParts(
     )
   }
   const built = buildBotChatTree({
-    chats,
+    chats: shownChats,
     placed,
     workers: new Map(
       workers.map((worker): [string, OrchestrationSessionWorker] => [worker.dispatchId, worker])
@@ -239,7 +243,33 @@ export async function readBotChatTreeParts(
         )
       }
     : built
-  return { tree, placed, rootOf }
+  return { tree, placed, workerChats, rootOf }
+}
+
+/** A worker started in the bot's home runs in a chat there too; it lists once, as the worker row under
+ *  the chat that started it, unless workers of its own sit under it. The omitted chats are kept for search. */
+function partitionWorkerChats<T extends { chatId: string }>(
+  chats: readonly T[],
+  placed: ReturnType<typeof placeBotChatDispatches>,
+  rootOf: (sessionId: string) => string
+): { shown: T[]; hidden: T[] } {
+  const workerChats = new Set(
+    placed.flatMap(({ dispatch, chatId }) => {
+      const own = dispatch.workerSessionId ? rootOf(dispatch.workerSessionId) : null
+      return own && own !== chatId ? [own] : []
+    })
+  )
+  const starters = new Set(placed.map(({ chatId }) => chatId))
+  const shown: T[] = []
+  const hidden: T[] = []
+  for (const chat of chats) {
+    if (!workerChats.has(chat.chatId) || starters.has(chat.chatId)) {
+      shown.push(chat)
+    } else {
+      hidden.push(chat)
+    }
+  }
+  return { shown, hidden }
 }
 
 const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeRead>()

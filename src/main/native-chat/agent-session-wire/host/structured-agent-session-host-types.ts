@@ -1,7 +1,7 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ChatAccountRecovery } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AccountRecoveryRead } from '../../../providers/accounts/next-account-resolution'
-import type { switchAccountAfterLimit } from '../../../providers/accounts/automatic-account-switch'
+import type { RunAutomaticAccountSwitch } from '../../../providers/accounts/automatic-account-switch'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -203,6 +203,13 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchEnv?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
+  /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
+  resolveSwitchAccountHome?: (
+    agent: StructuredAgentId,
+    record: AgentSessionRecord
+  ) => Promise<AgentSessionAccountHome>
+  /** Release gate for send-bound agent selections; production uses the shared gate. */
+  isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
@@ -216,9 +223,7 @@ export type StructuredAgentSessionHostDeps = {
     isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
     readAccountRecovery?: (input: AccountRecoveryRead) => Promise<ChatAccountRecovery | undefined>
     automaticSwitchAfter?: (provider: OrderedAccountProvider) => number
-    switchAccountAfterLimit?: (
-      input: Parameters<typeof switchAccountAfterLimit>[0]
-    ) => ReturnType<typeof switchAccountAfterLimit>
+    switchAccountAfterLimit?: RunAutomaticAccountSwitch
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
@@ -229,6 +234,8 @@ export type StructuredAgentSessionHostDeps = {
     /** The saved account a start of this chat would launch on now, where one home holds several
      *  (agy's); undefined when its agent names none. */
     launchAccountId?: (record: AgentSessionRecord) => string | undefined
+    /** Normalizes a persisted hit account ID (e.g. a prior-boot direct login) before attribution. */
+    normalizeHitAccountId?: (provider: AgentSessionRecord['provider'], accountId: string) => string
     /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
     legacyHitAccountId?: (
       record: AgentSessionRecord,
@@ -241,6 +248,8 @@ export type StructuredAgentSessionHostDeps = {
     ) => string | undefined
     /** Called when the provider's selected saved account changed; returns the unsubscribe. */
     subscribeAccounts?: (changed: () => void) => () => void
+    /** Called when the set of providers with an open usage-limited chat changes. */
+    setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -358,6 +367,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined
+  /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
+  clearProviderHandoff?: () => Promise<void>
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<

@@ -35,6 +35,9 @@ export type AutomaticAccountSwitchRequest = {
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
   commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
+export type RunAutomaticAccountSwitch = (
+  request: AutomaticAccountSwitchRequest
+) => Promise<AutomaticAccountSwitchCut | undefined>
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<GlobalSettings, 'automaticAccountSwitching' | 'automaticAccountSwitchHistory'>
 type Deps = {

@@ -11,7 +11,6 @@ import {
 } from '../../../../src/shared/bot-runtime-capabilities'
 import { botItemAttachmentTarget } from '../../../../src/shared/agent-session/agent-session-attachments'
 import {
-  formatBotItemNumber,
   isBotItemLive,
   isBotItemSnoozed,
   type BotItem
@@ -218,11 +217,8 @@ export function MobileBotItemPage({
               onMomentumScrollEnd={jump.tail.endMomentum}
               scrollEventThrottle={32}
             >
-              <View style={styles.head}>
-                <Text style={styles.title}>
-                  <Text style={styles.number}>{formatBotItemNumber(item.number)} </Text>
-                  {item.title}
-                </Text>
+              <View style={[styles.head, !item.description && styles.titleOnly]}>
+                <Text style={styles.title}>{item.title}</Text>
                 {item.description ? <MobileBotItemDescription text={item.description} /> : null}
               </View>
               {view.failed ? (
@@ -261,7 +257,7 @@ export function MobileBotItemPage({
                       <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
                     </View>
                   }
-                  navigates
+                  picker
                   disabled={!online || view.failed}
                   onPress={() => setSheet({ kind: 'status', item })}
                 />
@@ -275,7 +271,7 @@ export function MobileBotItemPage({
                         })}
                       </Text>
                     }
-                    navigates
+                    picker
                     disabled={!online || view.failed}
                     onPress={() => setSheet({ kind: 'snooze', items: [item] })}
                   />
@@ -314,6 +310,7 @@ export function MobileBotItemPage({
                 <MobileBotItemActivity
                   item={item}
                   events={view.events}
+                  botName={item.owner.name ?? bot.name}
                   attachments={{ client, onOpenFile }}
                   botAvatar={mobileBotAvatarSource(bot)}
                   pending={pending}
@@ -381,15 +378,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   scroll: { flex: 1 },
   content: { gap: spacing.sm, paddingBottom: spacing.lg },
   // Two edges: the groups' at the page inset, every text line at the rows' text. 16 below the header and,
-  // with the content gap, 16 above the first group.
-  head: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.sm,
-    gap: spacing.xs
-  },
+  // with the content gap, 16 above the first group; a description brings its own bottom pad (or its Show
+  // more row, whose height is that space).
+  head: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.lg, gap: spacing.xs },
+  titleOnly: { paddingBottom: spacing.sm },
   title: { ...type.detailTitle, color: colors.textPrimary },
-  number: { fontWeight: '400', color: colors.textMuted, fontVariant: ['tabular-nums'] },
   note: {
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.md,

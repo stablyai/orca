@@ -3,6 +3,7 @@ import type { StructuredAgentSessionClientDelivery } from '../publication/subscr
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 import {
+  readMigratedSavedUsageLimitCut,
   readSavedUsageLimitCut,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -11,6 +12,8 @@ import {
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
+import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
 import type { AutomaticAccountSwitchCut } from '../../../providers/accounts/automatic-account-switch'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
@@ -125,7 +128,16 @@ export function start(
     sessions: context.sessions,
     readLoadedCut: delivery.readUsageLimitCut,
     readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
+    readMigratedSavedCut: (id, options) =>
+      readMigratedSavedUsageLimitCut(context.deps.journalDatabase, id, options),
     serialize: context.serialize,
+    agentHasOpenWork: async (id, fence) => {
+      if (context.sessions.get(id)?.child?.fence !== fence) {
+        return false
+      }
+      const work = retainedStructuredAgentSessionWork(context, id)
+      return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
+    },
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
     beginAccountSwitch: beginAccountSwitch(context, host, delivery.readUsageLimitCut),

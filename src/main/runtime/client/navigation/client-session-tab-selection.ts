@@ -3,6 +3,7 @@ import {
   type RuntimeMobileSessionTabsResult
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
+import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   forgetClosedClientSessionTabsByWorktree,
   projectWithoutClosedClientSessionTabs
@@ -205,13 +206,58 @@ export class ClientSessionTabSelectionStore {
   /** The host published this tab again (a chat keeps its id), so no client may keep hiding it. */
   reopenForAllClients(worktreeId: string, tabId: string): void {
     for (const statesByWorktree of this.statesByClient.values()) {
-      const state = statesByWorktree.get(worktreeId)
-      if (!state?.closedTabIds.has(tabId)) {
-        continue
+      for (const [key, state] of statesByWorktree) {
+        if (
+          state.closedTabIds.size === 0 ||
+          !state.closedTabIds.has(tabId) ||
+          (key !== worktreeId && !worktreeIdsEqual(key, worktreeId))
+        ) {
+          continue
+        }
+        const closedTabIds = new Set(state.closedTabIds)
+        closedTabIds.delete(tabId)
+        statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
       }
-      const closedTabIds = new Set(state.closedTabIds)
-      closedTabIds.delete(tabId)
-      statesByWorktree.set(worktreeId, { ...state, revision: state.revision + 1, closedTabIds })
+    }
+  }
+
+  /** Batch variant for startup/crash recovery: indexes recovered worktrees once and skips empty hidden sets. */
+  reopenManyForAllClients(tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>): void {
+    if (tabIdsByWorktree.size === 0 || this.statesByClient.size === 0) {
+      return
+    }
+    const byIdentity = new Map<string, Set<string>>()
+    for (const [worktreeId, tabIds] of tabIdsByWorktree) {
+      const identity = worktreeIdentityKey(worktreeId)
+      let merged = byIdentity.get(identity)
+      if (!merged) {
+        merged = new Set()
+        byIdentity.set(identity, merged)
+      }
+      for (const tabId of tabIds) {
+        merged.add(tabId)
+      }
+    }
+    for (const statesByWorktree of this.statesByClient.values()) {
+      for (const [key, state] of statesByWorktree) {
+        if (state.closedTabIds.size === 0) {
+          continue
+        }
+        const tabIds = byIdentity.get(worktreeIdentityKey(key))
+        if (!tabIds) {
+          continue
+        }
+        let closedTabIds: Set<string> | null = null
+        for (const tabId of tabIds) {
+          if (state.closedTabIds.has(tabId)) {
+            closedTabIds ??= new Set(state.closedTabIds)
+            closedTabIds.delete(tabId)
+          }
+        }
+        if (closedTabIds) {
+          statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
+        }
+      }
     }
   }
 

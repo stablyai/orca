@@ -68,10 +68,40 @@ export function createLocalAdminFingerprintVerifier(
   repo: Pick<Repo, 'id' | 'path'>
 ): WorktreeCatalogVerifier {
   return {
-    ceilingMs: WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS,
-    probe: () => startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path),
+    ceilingMs: staggeredReconcileCeilingMs(repo.id),
+    probe: (options) =>
+      options?.fresh
+        ? startFreshRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
+        : startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path),
     onUnknown: (reason) => warnWorktreeAdminFingerprintUnknownOnce(repo.id, reason)
   }
+}
+
+/** Repos first scanned together would otherwise all hit the forced rescan on the same poll; only ever shortens it. */
+function staggeredReconcileCeilingMs(repoId: string): number {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < repoId.length; i += 1) {
+    hash = Math.imul(hash ^ repoId.charCodeAt(i), 0x01000193)
+  }
+  const fraction = (hash >>> 0) / 0x1_0000_0000
+  return Math.round(WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS * (1 - 0.25 * fraction))
+}
+
+/** A probe whose reads all start after this call: an older in-flight probe is awaited, never joined.
+ * One still wedged past its budget answers unknown instead of stacking a second probe on the mount. */
+async function startFreshRepoWorktreeAdminFingerprintProbe(
+  repoId: string,
+  repoPath: string
+): Promise<WorktreeAdminProbeResult> {
+  const stale = inFlightAdminFingerprintProbes.get(repoId)
+  if (stale) {
+    await stale
+    // Any other probe now in the map started after `stale` settled, hence after this call.
+    if (inFlightAdminFingerprintProbes.get(repoId) === stale) {
+      return { fingerprint: null }
+    }
+  }
+  return startSharedRepoWorktreeAdminFingerprintProbe(repoId, repoPath)
 }
 
 /** One outstanding probe per repo, joined by every reader: timeouts do not cancel readdir/stat, so
