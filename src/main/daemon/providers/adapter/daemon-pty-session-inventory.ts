@@ -36,10 +36,11 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
       // Share the teardown deadline so handshake cannot consume a fresh budget before inventory.
       return await this.withDaemonRetry(async () => {
         await this.ensureConnected(opts?.deadlineMs)
-        const inventory = this.ptyInventory.begin()
+        // A target read skips unrelated rows and never reconciles them as absent,
+        // so it takes no snapshot of every terminal this adapter owns.
+        const requested = opts?.targetOwnerOnly && opts.ptyIds ? new Set(opts.ptyIds) : undefined
+        const inventory = requested ? null : this.ptyInventory.begin()
         try {
-          // A target read skips unrelated rows and never reconciles them as absent.
-          const requested = opts?.targetOwnerOnly && opts.ptyIds ? new Set(opts.ptyIds) : undefined
           const target = requested && [...requested]
           const result = await this.client.request<ListSessionsResult>(
             'listSessions',
@@ -84,7 +85,7 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
               })
             )
           }
-          if (!requested) {
+          if (inventory) {
             this.ptyInventory.commit(inventory, aliveSessionIds)
             this.publishAuditObservation(
               recordAuthenticatedInventory(this.auditContext, this.exactDaemonIncarnation)
@@ -92,7 +93,9 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
           }
           return processes
         } finally {
-          this.ptyInventory.end(inventory)
+          if (inventory) {
+            this.ptyInventory.end(inventory)
+          }
         }
       })
     } catch (error) {

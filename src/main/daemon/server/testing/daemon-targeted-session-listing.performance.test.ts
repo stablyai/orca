@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
+import { DaemonPtyInventoryObservation } from '../../providers/adapter/daemon-pty-inventory-observation'
 import { DaemonServer } from '../daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
@@ -29,6 +30,7 @@ function createMockSubprocess(): SubprocessHandle {
 
 let stop: (() => Promise<void>) | undefined
 afterEach(async () => {
+  vi.restoreAllMocks()
   await stop?.()
   stop = undefined
 })
@@ -56,8 +58,11 @@ async function daemonWithTerminals(count: number) {
   }
   const listEverything = server.host.listSessions
   const listed = vi.spyOn(server.host, 'listSessions')
+  const snapshots = vi.spyOn(DaemonPtyInventoryObservation.prototype, 'begin')
   return {
     adapter,
+    /** Snapshots of every terminal the adapter owns, taken to reconcile a reply. */
+    ownerSnapshots: () => snapshots.mock.calls.length,
     rowsSent: () => listed.mock.results.map((result) => result.value.length),
     /** As a daemon from a build before targeted reads answers: the target is ignored. */
     ignoreTargets: () => listed.mockImplementation(() => listEverything())
@@ -68,10 +73,13 @@ async function daemonWithTerminals(count: number) {
 // send every terminal it hosts (one reattachment check against 300 terminals moved 300 rows).
 describe('a read that targets named terminals', () => {
   it('has the daemon send one row for one terminal among forty, and every row when untargeted', async () => {
-    const { adapter, rowsSent } = await daemonWithTerminals(40)
+    const { adapter, rowsSent, ownerSnapshots } = await daemonWithTerminals(40)
 
     const targeted = await adapter.listProcesses({ ptyIds: ['pty-7'], targetOwnerOnly: true })
+    // A targeted read reconciles nothing, so it copies no list of the adapter's forty terminals.
+    expect(ownerSnapshots()).toBe(0)
     const everything = await adapter.listProcesses()
+    expect(ownerSnapshots()).toBe(1)
 
     expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-7'])
     expect(everything).toHaveLength(40)
