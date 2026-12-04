@@ -34,7 +34,6 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
-import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { AgentHookConsentRows, HostAgentHookConsentRows } from './behavior/AgentHookConsentRows'
 
 type AgentSettingProps = {
@@ -82,9 +81,7 @@ export function AgentsPane({
           <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
         ) : null}
       </SettingsGroup>
-      {AGENT_HOOK_CONSENT_ACTIVE &&
-      hostScope.target.kind === 'environment' &&
-      hostScope.available ? (
+      {hostScope.target.kind === 'environment' && hostScope.available ? (
         <HostAgentHookConsentRows environmentId={hostScope.target.environmentId} />
       ) : null}
       <SettingsGroup title={translateLocalExecutionHostLabel()}>
@@ -150,9 +147,7 @@ function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps
         ariaLabel={getAgentStatusHooksTitle(t)}
       />
       {/* Install and Remove act on this computer's agent configs, which a paired browser can't reach. */}
-      {AGENT_HOOK_CONSENT_ACTIVE && enabled && !isPairedWebClientWindow() ? (
-        <AgentHookConsentRows />
-      ) : null}
+      {enabled && !isPairedWebClientWindow() ? <AgentHookConsentRows /> : null}
     </>
   )
 }

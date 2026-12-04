@@ -6,10 +6,7 @@ import {
   AgentHookDecideParams,
   PrepareCodexForWslPaneParams
 } from '../../../../../shared/rpc-contract/accounts/agent-hooks-params'
-import {
-  AGENT_HOOK_CONSENT_ACTIVE,
-  isAgentHookTarget
-} from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentHookTarget } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isWslHostOrcadProcessAsync } from '../../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 export const AGENT_HOOK_METHODS = [
@@ -19,9 +16,6 @@ export const AGENT_HOOK_METHODS = [
     params: null,
     // Paired clients' Settings › Agents rows show what this host has on disk.
     handler: async () => {
-      if (!AGENT_HOOK_CONSENT_ACTIVE) {
-        throw new Error('Agent hook consent is unavailable on this host.')
-      }
       // The desktop's WSL relay owns these hooks; its own Settings rows answer for them.
       if (await isWslHostOrcadProcessAsync()) {
         return { statuses: [], sharedWithDesktop: true }
@@ -42,11 +36,7 @@ export const AGENT_HOOK_METHODS = [
     params: AgentHookDecideParams,
     // A paired client's Install/Remove: the same install, failure rollback and removal as the card.
     handler: async (params, { runtime }) => {
-      if (
-        !AGENT_HOOK_CONSENT_ACTIVE ||
-        !isAgentHookTarget(params.agent) ||
-        (await isWslHostOrcadProcessAsync())
-      ) {
+      if (!isAgentHookTarget(params.agent) || (await isWslHostOrcadProcessAsync())) {
         throw new Error('Agent hooks for this agent are not managed here.')
       }
       const { decidePairedClientAgentHooks } =

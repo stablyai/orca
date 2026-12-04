@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { RemoteRuntimeSharedControlConnection } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
@@ -14,7 +15,7 @@ import { createOrcadRuntimeRpcServer } from '../../orcad/host-runtime/orcad-runt
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { WebSocketTransport } from '../../runtime/rpc/transports/websocket/ws-transport'
-import { reconcileStartupManagedAgentHooks } from './managed-agent-hook-startup'
+import { startHostManagedAgentHooks } from './managed-agent-hook-startup'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -30,9 +31,11 @@ afterEach(async () => {
 
 it.each([
   { mode: 'desktop', forwarded: true },
+  { mode: 'Electron serve', forwarded: false },
+  { mode: 'orcad serve', forwarded: false },
   { mode: 'orcad serve', forwarded: true }
 ] as const)(
-  'startup repairs hooks on $mode and pairing records no consent',
+  'remote pairing enables undecided hooks on $mode (forwarded: $forwarded)',
   async ({ mode, forwarded }) => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-remote-hooks-'))
     cleanups.push(() => rm(dir, { recursive: true, force: true }))
@@ -44,7 +47,6 @@ it.each([
     await mkdir(profile)
     vi.stubEnv('HOME', home)
     vi.stubEnv('USERPROFILE', home)
-    vi.stubEnv('ORCA_USER_DATA_PATH', profile)
     vi.stubEnv('CODEX_HOME', join(home, '.codex'))
     vi.stubEnv('CLAUDE_CONFIG_DIR', claudeConfig)
     vi.stubEnv('GROK_HOME', join(home, '.grok'))
@@ -71,7 +73,7 @@ it.each([
     let server: OrcaRuntimeRpcServer
     if (mode === 'orcad serve') {
       vi.stubEnv(ORCA_SERVE_DESKTOP_PROFILE_ENV, '1')
-      startOrcadManagedAgentHooks(
+      const hooks = startOrcadManagedAgentHooks(
         store,
         () => {},
         (cleanup: BackendServiceCleanup) => cleanups.push(() => cleanup({ failed: false }))
@@ -80,11 +82,11 @@ it.each([
         runtime,
         profile,
         { port: 0, pairingAddress: forwarded ? '127.0.0.1' : undefined },
-        '127.0.0.1'
+        '127.0.0.1',
+        hooks.onRemoteRuntimeClientReady
       )
     } else {
-      await reconcileStartupManagedAgentHooks({
-        getSettings: store.getSettings,
+      const installRemoteHooks = startHostManagedAgentHooks(store, {
         isQuitting: () => stopping,
         shouldHydrateShellPath: false
       })
@@ -92,7 +94,12 @@ it.each([
         runtime,
         userDataPath: profile,
         enableWebSocket: true,
-        wsPort: 0
+        wsPort: 0,
+        exposeNetworkByDefault: mode === 'Electron serve',
+        onRemoteRuntimeClientReady: installRemoteHooks && {
+          notify: installRemoteHooks,
+          includeForwardedPairings: forwarded
+        }
       })
     }
     cleanups.push(() => {
@@ -100,13 +107,23 @@ it.each([
       return server.stop()
     })
     await server.start()
-    let repairedConfig = ''
-    await vi.waitFor(async () => {
-      repairedConfig = await readFile(configFile, 'utf8')
-      expect(JSON.parse(repairedConfig)).toMatchObject(userConfig)
-      expect(repairedConfig).toContain('claude-hook')
-    }, 10000)
+    const offer = server.createPairingOffer({
+      address: '127.0.0.1',
+      scope: 'runtime',
+      name: 'Local',
+      reach: forwarded ? 'this-computer' : 'network'
+    })
+    if (!offer.available) {
+      throw new Error('Pairing unavailable')
+    }
+    const local = new RemoteRuntimeSharedControlConnection(
+      pairedRuntimeConnectionFromOffer(parsePairingCode(offer.pairingUrl)!)
+    )
+    cleanups.push(() => local.close())
+    expect((await local.request('status.get', { probe: true }, 5000)).ok).toBe(true)
+    await setImmediate()
     expect(settings.agentHookConsent).toEqual({ codex: 'declined' })
+    expect(JSON.parse(await readFile(configFile, 'utf8'))).toEqual(userConfig)
 
     if (!forwarded) {
       // Represent an off-computer client without binding a test listener to the LAN.
@@ -131,7 +148,11 @@ it.each([
     )
     cleanups.push(() => remote.close())
     expect((await remote.request('status.get', { probe: true }, 5000)).ok).toBe(true)
-    expect(await readFile(configFile, 'utf8')).toBe(repairedConfig)
-    expect(settings.agentHookConsent).toEqual({ codex: 'declined' })
+    await vi.waitFor(async () => {
+      const config = await readFile(configFile, 'utf8')
+      expect(JSON.parse(config)).toMatchObject(userConfig)
+      expect(config).toContain('claude-hook')
+    }, 10000)
+    expect(settings.agentHookConsent).toMatchObject({ claude: 'granted', codex: 'declined' })
   }
 )
