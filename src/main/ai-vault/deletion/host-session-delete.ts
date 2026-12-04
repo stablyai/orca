@@ -112,7 +112,8 @@ export async function deleteHostAiVaultSessionsPermanently(
   shouldDelete: (target: {
     agent: AiVaultAgent
     filePath: string
-  }) => Promise<boolean> = async () => true
+  }) => Promise<boolean> = async () => true,
+  signal?: AbortSignal
 ): Promise<{ deleted: number; failed: number; freedBytes: number }> {
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const deletedPaths: string[] = []
@@ -121,11 +122,16 @@ export async function deleteHostAiVaultSessionsPermanently(
   let freedBytes = 0
   // Measured per validated removal, so companion folders count and a refused removal doesn't.
   const removeAndMeasure: AiVaultSessionPathRemover = async (removal) => {
+    signal?.throwIfAborted()
     const sizeBytes = await measurePathBytes(removal.path)
+    signal?.throwIfAborted()
     await removeAiVaultSessionPathPermanently(removal)
     freedBytes += sizeBytes
   }
   for (const target of targets) {
+    if (signal?.aborted) {
+      break
+    }
     if (!(await shouldDelete(target))) {
       continue
     }

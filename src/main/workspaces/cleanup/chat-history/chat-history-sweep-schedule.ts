@@ -6,9 +6,14 @@ import type {
 import { deleteChatHistoryOfDeletedWorkspaces } from './deleted-workspace-chat-history'
 import { reportDeletedChatsSweep } from '../../../telemetry/deleted-chats-telemetry'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { withSpan } from '../../../observability/tracer'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Listing every transcript costs a stat and a cache read per file, so hourly runs sweep chats less often.
 const HOURLY_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000
+const CHAT_HISTORY_SWEEP_MINUTES = 15
+const CHAT_HISTORY_SWEEP_TIMEOUT_MS = CHAT_HISTORY_SWEEP_MINUTES * 60_000
 // Chats left for later are retried alone once conversion has copied them and gone quiet, never on a timer.
 const COPIES_SETTLE_MS = 30 * 1000
 // Each retry re-proves the catalog, so copies that trickle in share one retry per gap.
@@ -31,6 +36,7 @@ export class ChatHistorySweepSchedule {
   // A sweep supersedes a retry that overlaps it: its result is the fresher one.
   private generation = 0
   private sweeping = false
+  private readonly draining = new Set<Promise<unknown>>()
   private lastAttemptAt = Number.NEGATIVE_INFINITY
 
   constructor(
@@ -69,26 +75,22 @@ export class ChatHistorySweepSchedule {
     return this.lastSweptAt + HOURLY_SWEEP_INTERVAL_MS
   }
 
-  /** Undefined when not due or when the scan failed: that is not a failed cleanup run, and the next run tries again. */
+  /** A failed sweep leaves its due date unchanged so the next run can retry. */
   async sweepIfDue(
     trigger: WorkspaceCleanupRunTrigger,
-    now: number,
-    signal: AbortSignal
-  ): Promise<WorkspaceCleanupRun['chatHistory']> {
-    if (!this.isDue(trigger, now) || signal.aborted) {
-      return undefined
+    now: number
+  ): Promise<Pick<WorkspaceCleanupRun, 'chatHistory' | 'error'>> {
+    if (!this.isDue(trigger, now) || this.signal.aborted) {
+      return {}
     }
     this.generation += 1
     this.sweeping = true
     // Listening from the start: a chat skipped early may be copied before the sweep ends.
-    this.listenForCopies()
     try {
+      this.listenForCopies()
       const settings = this.store.getSettings()
       const started = performance.now()
-      const { transcripts, orcaChats } = await deleteChatHistoryOfDeletedWorkspaces(
-        this.store,
-        signal
-      )
+      const { transcripts, orcaChats } = await this.runSweep()
       this.lastSweptAt = now
       reportDeletedChatsSweep({
         trigger,
@@ -101,13 +103,14 @@ export class ChatHistorySweepSchedule {
       this.lastAttemptAt = performance.now()
       this.leaveSkipped(orcaChats.skipped ?? [])
       return {
-        deleted: transcripts.deleted + orcaChats.deleted,
-        failed: transcripts.failed + orcaChats.failed,
-        freedBytes: transcripts.freedBytes + orcaChats.freedBytes
+        chatHistory: {
+          deleted: transcripts.deleted + orcaChats.deleted,
+          failed: transcripts.failed + orcaChats.failed,
+          freedBytes: transcripts.freedBytes + orcaChats.freedBytes
+        }
       }
     } catch (error) {
-      console.warn('[workspace-cleanup] Chat history sweep failed', error)
-      return undefined
+      return this.signal.aborted ? {} : { error: errorMessage(error) }
     } finally {
       this.sweeping = false
       this.copied = new Set([...this.copied].filter((id) => this.skipped.has(id)))
@@ -117,6 +120,36 @@ export class ChatHistorySweepSchedule {
         this.stopListening()
       }
     }
+  }
+
+  private runSweep(onlyOrcaChats?: ReadonlySet<string>) {
+    return withSpan('workspaceCleanup.chatHistory', async () => {
+      if (this.draining.size > 0) {
+        throw new Error('Previous chat history sweep is still stopping.')
+      }
+      const deadline = new AbortController()
+      const signal = AbortSignal.any([this.signal, deadline.signal])
+      const timer = setTimeout(() => {
+        deadline.abort(
+          new DOMException(
+            `Chat history sweep timed out after ${CHAT_HISTORY_SWEEP_MINUTES} minutes.`,
+            'AbortError'
+          )
+        )
+      }, CHAT_HISTORY_SWEEP_TIMEOUT_MS)
+      const work = deleteChatHistoryOfDeletedWorkspaces(this.store, signal, onlyOrcaChats)
+      try {
+        return await waitForPromiseWithSignal(work, signal)
+      } finally {
+        clearTimeout(timer)
+        if (deadline.signal.aborted) {
+          // Some filesystem calls cannot be cancelled. Keep them from stacking up on retries.
+          this.draining.add(work)
+          const settled = () => this.draining.delete(work)
+          void work.then(settled, settled)
+        }
+      }
+    })
   }
 
   /** Waits, without polling, for these chats' copies; listens only while some are waiting. */
@@ -183,11 +216,7 @@ export class ChatHistorySweepSchedule {
     this.lastAttemptAt = performance.now()
     try {
       const started = performance.now()
-      const { transcripts, orcaChats } = await deleteChatHistoryOfDeletedWorkspaces(
-        this.store,
-        this.signal,
-        ids
-      )
+      const { transcripts, orcaChats } = await this.runSweep(ids)
       reportDeletedChatsSweep({
         trigger: 'retry',
         orcaChatsOn: true,
