@@ -83,13 +83,12 @@ export function useNativeChatSpellingFix(inputRef: RefObject<NativeChatComposerI
     if (
       !fix ||
       !suggestion ||
-      !input?.insertText ||
+      !input?.replaceText ||
       input.value.slice(fix.from, fix.to) !== fix.word
     ) {
       return
     }
-    input.setSelectionRange(fix.from, fix.to)
-    input.insertText(suggestion)
+    input.replaceText(fix.from, fix.to, suggestion)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): boolean => {

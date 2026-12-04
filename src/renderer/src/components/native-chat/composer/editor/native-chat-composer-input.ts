@@ -46,6 +46,8 @@ export type NativeChatComposerInput = Pick<
   isCaretOnVisualEdge?: (edge: 'start' | 'end') => boolean
   /** The typed text, without pills, as runs starting at their offset in `value`. */
   textRuns?: () => PromptTextRun[]
+  /** Replaces `from`..`to` with plain text as its own undo step. */
+  replaceText?: (from: number, to: number, text: string) => void
 }
 
 export type NativeChatPromptEditorProps = Omit<

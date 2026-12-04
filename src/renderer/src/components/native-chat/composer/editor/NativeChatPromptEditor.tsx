@@ -33,7 +33,8 @@ import {
   promptText,
   promptTextOffset,
   promptTextPosition,
-  promptTextRuns
+  promptTextRuns,
+  replacePromptText
 } from './native-chat-prompt-document'
 import { openingPromptContent, promptTextContent } from './native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
@@ -325,6 +326,7 @@ function NativePromptEditor({
             contains: (node) => mountedEditorView(editor)?.dom.contains(node) === true,
             isCaretOnVisualEdge: (edge) => nativeChatCaretOnVisualEdge(editor, edge),
             textRuns: () => promptTextRuns(editor.state.doc),
+            replaceText: (from, to, text) => replacePromptText(editor, from, to, text),
             select: () => {
               editor.commands.selectAll()
             },

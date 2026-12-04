@@ -202,6 +202,16 @@ export function promptTextOffset(doc: ProseMirrorNode, position: number): number
 
 export type PromptTextRun = { from: number; text: string }
 
+/** Replaces `from`..`to` (offsets in `promptText`) with plain text, as an undo step of its own. */
+export function replacePromptText(editor: Editor, from: number, to: number, text: string): void {
+  const { doc } = editor.state
+  editor.view.dispatch(closeHistory(editor.state.tr))
+  editor.view.dispatch(
+    editor.state.tr.insertText(text, promptTextPosition(doc, from), promptTextPosition(doc, to))
+  )
+  editor.view.dispatch(closeHistory(editor.state.tr))
+}
+
 /** The typed text without pills, each run at its offset in `promptText`. */
 export function promptTextRuns(doc: ProseMirrorNode): PromptTextRun[] {
   const runs: PromptTextRun[] = []
