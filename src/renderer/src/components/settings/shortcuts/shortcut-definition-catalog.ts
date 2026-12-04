@@ -1,7 +1,13 @@
 import {
   findKeybindingConflictsForDefinitions,
+  formatKeybinding,
   formatKeybindingList
 } from '../../../../../shared/keybindings/formatting'
+import { getEffectiveKeybindingsForAction } from '../../../../../shared/keybindings/effective'
+import { isPunctuationKeyToken } from '../../../../../shared/keybindings/input-key-identities'
+import { platformModifiers } from '../../../../../shared/keybindings/matching-key'
+import { parseKeybinding } from '../../../../../shared/keybindings/parser'
+import { nativeChatPromptClaimsShortcut } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 import type {
   KeybindingActionId,
   KeybindingDefinition,
@@ -26,6 +32,25 @@ export type ShortcutDefinitionCatalog = {
   definitionsByAction: Map<KeybindingActionId, KeybindingDefinition>
   ignoredConflictActionIds: KeybindingActionId[]
   conflictByAction: Map<KeybindingActionId, string[]>
+}
+
+function itemComposerClaimsBinding(binding: string, platform: NodeJS.Platform): boolean {
+  const parsed = parseKeybinding(binding)
+  if (!parsed || parsed.doubleTapModifier) {
+    return false
+  }
+  // The text-input policy expects the event's character for printable keys.
+  let key = parsed.key
+  if (key === 'Space') {
+    key = ' '
+  } else if (key.startsWith('Numpad') || isPunctuationKeyToken(key)) {
+    key = formatKeybinding(binding, platform).at(-1)?.slice(-1) ?? key
+  }
+  return nativeChatPromptClaimsShortcut(
+    { ...platformModifiers(parsed, platform), key },
+    platform,
+    'botItem.home'
+  )
 }
 
 export function buildShortcutDefinitionCatalog(
@@ -105,6 +130,21 @@ export function buildShortcutDefinitionCatalog(
     conflictByAction.set(conflict.actionId, [
       ...(conflictByAction.get(conflict.actionId) ?? []),
       options.missionControlConflictMessage
+    ])
+  }
+  const composerBindings = getEffectiveKeybindingsForAction(
+    'botItem.home',
+    options.platform,
+    options.keybindings
+  ).filter((binding) => itemComposerClaimsBinding(binding, options.platform))
+  if (composerBindings.length > 0) {
+    conflictByAction.set('botItem.home', [
+      ...(conflictByAction.get('botItem.home') ?? []),
+      t(
+        'auto.components.settings.shortcutDefinitionCatalog.itemComposerConflict',
+        'The item composer takes precedence for {{bindings}} while focused. Choose another shortcut to return to Home from the composer.',
+        { bindings: formatKeybindingList(composerBindings, options.platform) }
+      )
     ])
   }
   return {
