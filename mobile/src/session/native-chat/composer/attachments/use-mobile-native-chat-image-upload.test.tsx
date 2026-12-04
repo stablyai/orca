@@ -8,14 +8,15 @@ import type { PickedMobileImage } from '../../../../platform/media-picking/media
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   addMobileNativeChatDraftImages,
+  closeMobileNativeChatEditInputs,
   mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { useMobileNativeChatImageUpload } from './use-mobile-native-chat-image-upload'
 
 // Two picks can overlap: a second attach() starts while the first picture is still uploading. These
-// tests drive the hook's real attach() through the real uploader and hold one save open, so the
-// second pick lands in the gap between the first pick's slot check and its chip being published.
+// tests drive the hook's real attach() through the real uploader and hold saves open to pin the
+// reservation invariants across overlapping picks, multi-photo picks, failures, and draft moves.
 
 type Deferred = { promise: Promise<void>; resolve: () => void }
 function deferred(): Deferred {
@@ -27,6 +28,9 @@ function deferred(): Deferred {
 }
 
 const pickImages = vi.hoisted(() => vi.fn())
+const fitMobileAgentImagesMock = vi.hoisted(() =>
+  vi.fn<(image: PickedMobileImage, maxImages?: number) => Promise<PickedMobileImage[]>>()
+)
 vi.mock('../../../../platform/media-picking/media-picker', () => ({
   useMediaPicker: () => ({ pickImages })
 }))
@@ -43,7 +47,7 @@ vi.mock('../../../../files/attachments/mobile-agent-image-fit', async (importOri
   ...(await importOriginal<
     typeof import('../../../../files/attachments/mobile-agent-image-fit')
   >()),
-  fitMobileAgentImages: async (image: PickedMobileImage) => [image]
+  fitMobileAgentImages: fitMobileAgentImagesMock
 }))
 
 const save = vi.mocked(saveMobileClipboardImageAsTempFile)
@@ -62,11 +66,21 @@ afterEach(() => {
   container?.remove()
   container = undefined
   pickImages.mockReset()
+  fitMobileAgentImagesMock.mockReset()
   save.mockReset()
 })
 
-async function mountAttach() {
-  const scope = `upload-race-${++scopeSeq}`
+function fillDraft(scope: string, count: number): void {
+  for (let index = 0; index < count; index += 1) {
+    addMobileNativeChatDraftImages(mobileNativeChatDraftDestination(scope), [
+      { path: `/tmp/chip-${scope}-${index}.png`, previewUri: 'data:image/png;base64,QUJD' }
+    ])
+  }
+}
+
+async function mountAttach(scopeOverride?: string) {
+  const scope = scopeOverride ?? `upload-race-${++scopeSeq}`
+  const toasts: string[] = []
   let current: ReturnType<typeof useMobileNativeChatImageUpload> | undefined
 
   function Harness() {
@@ -77,7 +91,7 @@ async function mountAttach() {
       connState: 'connected',
       scopeKey: scope,
       structuredNativeChat: true,
-      showToast: () => {},
+      showToast: (message) => toasts.push(message),
       onImagesUploaded: addMobileNativeChatDraftImages
     })
     return null
@@ -87,6 +101,7 @@ async function mountAttach() {
   document.body.append(container)
   root = createRoot(container)
   act(() => root!.render(<Harness />))
+  fitMobileAgentImagesMock.mockImplementation(async (image) => [image])
   pickImages.mockImplementation(() =>
     (async function* () {
       yield picked
@@ -94,22 +109,15 @@ async function mountAttach() {
   )
   return {
     scope,
-    // Called outside act(): two picks overlap here, and a second act() opened inside the first
-    // never settles. The final flush below applies whatever the draft store queued.
+    toasts,
     attach: () => current!.attachImage('library')
   }
 }
 
-describe('two picks landing together', () => {
+describe('slot reservations across selections and overlapping picks', () => {
   it('counts the tiles another pick is still uploading against the slots left', async () => {
     const mounted = await mountAttach()
-    // One slot left: the pick that finishes first takes it, and the other must be refused rather
-    // than land beside it and leave the draft one over the per-message limit.
-    for (let index = 0; index < AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - 1; index += 1) {
-      addMobileNativeChatDraftImages(mobileNativeChatDraftDestination(mounted.scope), [
-        { path: `/tmp/chip-${index}.png`, previewUri: 'data:image/png;base64,QUJD' }
-      ])
-    }
+    fillDraft(mounted.scope, AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - 1)
     const firstSaveStarted = deferred()
     const finishFirstSave = deferred()
     save.mockImplementationOnce(async (_client, data) => {
@@ -118,12 +126,12 @@ describe('two picks landing together', () => {
       return data
     })
 
-    const first = mounted.attach()
-    await firstSaveStarted.promise
-    // The first pick holds the last slot while it saves; the second may not take it too.
-    await mounted.attach()
-    finishFirstSave.resolve()
+    let first!: Promise<void>
     await act(async () => {
+      first = mounted.attach()
+      await firstSaveStarted.promise
+      await mounted.attach()
+      finishFirstSave.resolve()
       await first
     })
 
@@ -131,5 +139,188 @@ describe('two picks landing together', () => {
     expect(readMobileNativeChatDraftInputs(mounted.scope).images).toHaveLength(
       AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
     )
+    expect(mounted.toasts).toEqual([
+      'Up to {{max}} images per message. Remove other images or split the screenshot.'
+    ])
+  })
+
+  it('keeps two normal images in one selection within the limit without reading the second photo', async () => {
+    const mounted = await mountAttach()
+    fillDraft(mounted.scope, AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - 1)
+    let yielded = 0
+    let closed = false
+    pickImages.mockImplementationOnce(() =>
+      (async function* () {
+        try {
+          yielded += 1
+          yield { base64: 'Zmlyc3Q=', mime: 'image/png', hasMore: true }
+          yielded += 1
+          yield { base64: 'c2Vjb25k', mime: 'image/png' }
+        } finally {
+          closed = true
+        }
+      })()
+    )
+    save.mockImplementation(async (_client, data) => data)
+
+    await act(async () => {
+      await mounted.attach()
+    })
+
+    expect(yielded).toBe(1)
+    expect(closed).toBe(true)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(readMobileNativeChatDraftInputs(mounted.scope).images).toHaveLength(
+      AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+    )
+    expect(mounted.toasts).toEqual([
+      'Up to {{max}} images per message. Remove other images or split the screenshot.'
+    ])
+  })
+
+  it('refuses before opening the picker when the draft is already at the image limit', async () => {
+    const mounted = await mountAttach()
+    fillDraft(mounted.scope, AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT)
+
+    await act(async () => {
+      await mounted.attach()
+    })
+
+    expect(pickImages).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+    expect(mounted.toasts).toEqual([
+      'Up to {{max}} images per message. Remove other images or split the screenshot.'
+    ])
+  })
+
+  it('reserves only actual demand so overlapping picks both succeed when space remains', async () => {
+    const mounted = await mountAttach()
+    const firstSaveStarted = deferred()
+    const finishFirstSave = deferred()
+    save
+      .mockImplementationOnce(async (_client, data) => {
+        firstSaveStarted.resolve()
+        await finishFirstSave.promise
+        return `${data}-1`
+      })
+      .mockImplementationOnce(async (_client, data) => `${data}-2`)
+
+    await act(async () => {
+      const first = mounted.attach()
+      await firstSaveStarted.promise
+      await mounted.attach()
+      finishFirstSave.resolve()
+      await first
+    })
+
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(readMobileNativeChatDraftInputs(mounted.scope).images).toHaveLength(2)
+    expect(mounted.toasts).toEqual([])
+  })
+
+  it('keeps buffered tiles counted while a later tile fails so an overlapping pick cannot overshoot', async () => {
+    const mounted = await mountAttach()
+    fillDraft(mounted.scope, AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - 2)
+    fitMobileAgentImagesMock
+      .mockResolvedValueOnce([
+        { base64: 'dGlsZTE=', mime: 'image/jpeg' },
+        { base64: 'dGlsZTI=', mime: 'image/jpeg' }
+      ])
+      .mockResolvedValueOnce([
+        { base64: 'YjE=', mime: 'image/jpeg' },
+        { base64: 'YjI=', mime: 'image/jpeg' }
+      ])
+    const secondTileStarted = deferred()
+    const failSecondTile = deferred()
+    save
+      .mockImplementationOnce(async (_client, data) => data)
+      .mockImplementationOnce(async () => {
+        secondTileStarted.resolve()
+        await failSecondTile.promise
+        throw new Error('upload failed')
+      })
+
+    await act(async () => {
+      const first = mounted.attach()
+      await secondTileStarted.promise
+      await mounted.attach()
+      failSecondTile.resolve()
+      await first
+    })
+
+    expect(readMobileNativeChatDraftInputs(mounted.scope).images).toHaveLength(
+      AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - 1
+    )
+    expect(mounted.toasts).toEqual([
+      'Up to {{max}} images per message. Remove other images or split the screenshot.',
+      'Attach failed'
+    ])
+  })
+
+  it('refuses to publish a tile when the draft redirects to a full destination mid-save', async () => {
+    const editScope = `upload-edit-${++scopeSeq}`
+    const chatScope = `upload-chat-${++scopeSeq}`
+    fillDraft(editScope, 1)
+    fillDraft(chatScope, AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - 1)
+    const mounted = await mountAttach(editScope)
+    const saveStarted = deferred()
+    const finishSave = deferred()
+    save.mockImplementationOnce(async (_client, data) => {
+      saveStarted.resolve()
+      await finishSave.promise
+      return data
+    })
+
+    await act(async () => {
+      const pending = mounted.attach()
+      await saveStarted.promise
+      closeMobileNativeChatEditInputs(editScope, chatScope)
+      finishSave.resolve()
+      await pending
+    })
+
+    expect(readMobileNativeChatDraftInputs(chatScope).images).toHaveLength(
+      AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+    )
+    expect(mounted.toasts).toEqual([
+      'Up to {{max}} images per message. Remove other images or split the screenshot.'
+    ])
+  })
+
+  it('revalidates previously buffered tiles when a multi-tile upload redirects onto a nearly full draft', async () => {
+    const editScope = `upload-edit-multi-${++scopeSeq}`
+    const chatScope = `upload-chat-multi-${++scopeSeq}`
+    fillDraft(chatScope, AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - 1)
+    const mounted = await mountAttach(editScope)
+    fitMobileAgentImagesMock.mockResolvedValueOnce([
+      { base64: 'dDE=', mime: 'image/jpeg' },
+      { base64: 'dDI=', mime: 'image/jpeg' },
+      { base64: 'dDM=', mime: 'image/jpeg' }
+    ])
+    const thirdStarted = deferred()
+    const finishThird = deferred()
+    save
+      .mockImplementationOnce(async (_client, data) => data)
+      .mockImplementationOnce(async (_client, data) => data)
+      .mockImplementationOnce(async (_client, data) => {
+        thirdStarted.resolve()
+        await finishThird.promise
+        return data
+      })
+
+    await act(async () => {
+      const pending = mounted.attach()
+      await thirdStarted.promise
+      closeMobileNativeChatEditInputs(editScope, chatScope)
+      finishThird.resolve()
+      await pending
+    })
+
+    expect(readMobileNativeChatDraftInputs(chatScope).images).toHaveLength(
+      AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+    )
+    expect(mounted.toasts).toEqual([
+      'Up to {{max}} images per message. Remove other images or split the screenshot.'
+    ])
   })
 })

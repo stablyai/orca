@@ -14,10 +14,14 @@ const draws: {
   dw: number
   dh: number
 }[] = []
+const canvases: { width: number; height: number }[] = []
+const imageSrcs: string[] = []
 let naturalSize = { width: 1080, height: 9200 }
 
 function installPageStubs(): void {
   draws.length = 0
+  canvases.length = 0
+  imageSrcs.length = 0
   vi.stubGlobal(
     'Image',
     class {
@@ -26,8 +30,9 @@ function installPageStubs(): void {
       #src = ''
       set src(value: string) {
         this.#src = value
-        this.naturalWidth = naturalSize.width
-        this.naturalHeight = naturalSize.height
+        imageSrcs.push(value)
+        this.naturalWidth = value ? naturalSize.width : 0
+        this.naturalHeight = value ? naturalSize.height : 0
       }
       get src(): string {
         return this.#src
@@ -54,13 +59,17 @@ function installPageStubs(): void {
     }
   }
   vi.stubGlobal('document', {
-    createElement: () => ({
-      width: 0,
-      height: 0,
-      getContext: () => context,
-      // 24 base64 chars stays far under AGENT_IMAGE_MAX_BYTES, so no retry shrinking happens.
-      toDataURL: () => 'data:image/jpeg;base64,AAAAAAAAAAAAAAAAAAAAAAAA'
-    })
+    createElement: () => {
+      const canvas = {
+        width: 0,
+        height: 0,
+        getContext: () => context,
+        // 24 base64 chars stays far under AGENT_IMAGE_MAX_BYTES, so no retry shrinking happens.
+        toDataURL: () => 'data:image/jpeg;base64,AAAAAAAAAAAAAAAAAAAAAAAA'
+      }
+      canvases.push(canvas)
+      return canvas
+    }
   })
 }
 
@@ -121,19 +130,79 @@ describe('fitMobileAgentImageBase64Sources', () => {
     }
   })
 
-  it('declines a 1080x9200 bot draft photo that cannot fit one readable chip', async () => {
+  it('clears the original URI on every tile and releases canvas and image memory', async () => {
     installPageStubs()
-    const { fitMobileBotDraftImage } = await import('./mobile-agent-image-fit')
-    await expect(fitMobileBotDraftImage({ base64: PNG_BASE64 })).rejects.toThrow(
-      'Clipboard image is too large'
-    )
-    expect(draws).toHaveLength(0)
+    const { fitMobileAgentImages } = await import('./mobile-agent-image-fit')
+    const fitted = await fitMobileAgentImages({
+      base64: PNG_BASE64,
+      mime: 'image/png',
+      uri: 'file:///uncut-long-screenshot.png'
+    })
+    expect(fitted).toHaveLength(5)
+    for (const tile of fitted) {
+      expect(tile.uri).toBeUndefined()
+      expect(tile.mime).toBe('image/jpeg')
+    }
+    expect(canvases).toHaveLength(5)
+    for (const canvas of canvases) {
+      expect(canvas.width).toBe(0)
+      expect(canvas.height).toBe(0)
+    }
+    expect(imageSrcs.at(-1)).toBe('')
   })
 
-  it('checks the remaining message slots before encoding tiles', async () => {
+  it('stops before drawing any tile canvas when cancelled during decode', async () => {
+    installPageStubs()
+    let active = true
+    const OriginalImage = globalThis.Image
+    vi.stubGlobal(
+      'Image',
+      class extends OriginalImage {
+        override async decode(): Promise<void> {
+          active = false
+        }
+      }
+    )
+    const { fitMobileAgentImages } = await import('./mobile-agent-image-fit')
+    const fitted = await fitMobileAgentImages({ base64: PNG_BASE64 }, 20, () => active)
+    expect(fitted).toEqual([])
+    expect(draws).toHaveLength(0)
+    expect(canvases).toHaveLength(0)
+    expect(imageSrcs.at(-1)).toBe('')
+  })
+
+  it('yields to the task queue between tiles so a queued cancellation stops remaining encodes', async () => {
+    installPageStubs()
+    let active = true
+    const OriginalCreate = document.createElement.bind(document)
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => {
+        const canvas = OriginalCreate(tag)
+        if (canvases.length === 1) {
+          setTimeout(() => {
+            active = false
+          }, 0)
+        }
+        return canvas
+      }
+    })
+    const { fitMobileAgentImages } = await import('./mobile-agent-image-fit')
+    const fitted = await fitMobileAgentImages({ base64: PNG_BASE64 }, 20, () => active)
+    expect(fitted).toEqual([])
+    expect(draws).toHaveLength(1)
+    expect(canvases).toHaveLength(1)
+    expect(canvases[0]!.width).toBe(0)
+    expect(canvases[0]!.height).toBe(0)
+  })
+
+  it('checks the remaining message slots before decoding or encoding tiles', async () => {
     installPageStubs()
     const { fitMobileAgentImages, MobileImageCountError } = await import('./mobile-agent-image-fit')
     await expect(fitMobileAgentImages({ base64: PNG_BASE64 }, 4)).rejects.toBeInstanceOf(
+      MobileImageCountError
+    )
+    expect(draws).toHaveLength(0)
+    await expect(fitMobileAgentImages({ base64: PNG_BASE64 }, 0)).rejects.toBeInstanceOf(
       MobileImageCountError
     )
     expect(draws).toHaveLength(0)

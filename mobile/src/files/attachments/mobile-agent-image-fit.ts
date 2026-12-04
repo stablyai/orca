@@ -13,6 +13,7 @@ import {
 } from '../../../../src/shared/agent-session/agent-session-attachments'
 import { detectImageFileSignature } from '../../../../src/shared/file-content/image-file-signature'
 import {
+  longImageTileCount,
   longImageTileIsLegible,
   longImageTiles,
   type LongImageTile
@@ -34,30 +35,36 @@ function drawJpegBase64(
   const canvas = document.createElement('canvas')
   canvas.width = size.width
   canvas.height = size.height
-  const context = canvas.getContext('2d')
-  if (context === null) {
-    throw new Error('Failed to encode image')
+  try {
+    const context = canvas.getContext('2d')
+    if (context === null) {
+      throw new Error('Failed to encode image')
+    }
+    // JPEG has no alpha, so transparent pixels would otherwise turn black.
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, size.width, size.height)
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(
+      image,
+      source.x,
+      source.y,
+      source.width,
+      source.height,
+      0,
+      0,
+      size.width,
+      size.height
+    )
+    const encoded = canvas.toDataURL('image/jpeg', JPEG_QUALITY).replace(DATA_URL_PREFIX_RE, '')
+    if (encoded.length === 0) {
+      throw new Error('Failed to encode image')
+    }
+    return encoded
+  } finally {
+    // Release the WebView canvas backing store immediately between tiles.
+    canvas.width = 0
+    canvas.height = 0
   }
-  // JPEG has no alpha, so transparent pixels would otherwise turn black.
-  context.fillStyle = '#ffffff'
-  context.fillRect(0, 0, size.width, size.height)
-  context.imageSmoothingQuality = 'high'
-  context.drawImage(
-    image,
-    source.x,
-    source.y,
-    source.width,
-    source.height,
-    0,
-    0,
-    size.width,
-    size.height
-  )
-  const encoded = canvas.toDataURL('image/jpeg', JPEG_QUALITY).replace(DATA_URL_PREFIX_RE, '')
-  if (encoded.length === 0) {
-    throw new Error('Failed to encode image')
-  }
-  return encoded
 }
 
 /** Fit one long-image tile inside both the edge and byte budget, cropping only that slice. */
@@ -79,6 +86,11 @@ async function encodeTileBase64(image: HTMLImageElement, tile: LongImageTile): P
   )
 }
 
+type FittedSource = {
+  readonly base64: string
+  readonly mime?: string
+}
+
 /**
  * Shrink a photo to what agents accept; small images in formats they read pass through unchanged.
  * A tall screenshot is cut into overlapping, readable tiles instead of being scaled down until its
@@ -87,9 +99,16 @@ async function encodeTileBase64(image: HTMLImageElement, tile: LongImageTile): P
 async function fitSources(
   data: string,
   mimeHint: string | undefined,
-  mode: 'split' | 'whole' | 'rejectTall',
-  maxImages = AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
-): Promise<string[]> {
+  mode: 'split' | 'whole',
+  maxImages = AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
+  canContinue?: () => boolean
+): Promise<FittedSource[]> {
+  if (canContinue?.() === false) {
+    return []
+  }
+  if (mode === 'split' && maxImages < 1) {
+    throw new MobileImageCountError()
+  }
   const base64 = data.replace(DATA_URL_PREFIX_RE, '')
   const signature = detectImageFileSignature(
     decodeBase64Bytes(base64.slice(0, SIGNATURE_BASE64_CHARS))
@@ -97,98 +116,131 @@ async function fitSources(
   const image = new Image()
   image.src = `data:${signature?.mimeType ?? mimeHint ?? 'image/png'};base64,${base64}`
   try {
-    await image.decode()
-  } catch (error) {
-    // A format agents read uploads as picked; anything else would reach them as an unreadable .png.
-    if (signature !== null) {
-      return [base64]
+    try {
+      await image.decode()
+    } catch (error) {
+      if (canContinue?.() === false) {
+        return []
+      }
+      // A format agents read uploads as picked; anything else would reach them as an unreadable .png.
+      if (signature !== null) {
+        return [{ base64, mime: signature.mimeType }]
+      }
+      throw error
     }
-    throw error
+    if (canContinue?.() === false) {
+      return []
+    }
+    const source = { width: image.naturalWidth, height: image.naturalHeight }
+    const size = clipboardImageSizeWithinEdge(source, AGENT_IMAGE_MAX_LONG_EDGE)
+    const unchanged = size.width === source.width && size.height === source.height
+    if (
+      unchanged &&
+      signature !== null &&
+      base64DecodedByteLength(base64) <= AGENT_IMAGE_MAX_BYTES
+    ) {
+      return [{ base64, mime: signature.mimeType }]
+    }
+    const whole = { x: 0, y: 0, ...source }
+    const tileCount = mode === 'whole' ? 1 : longImageTileCount(source, AGENT_IMAGE_MAX_LONG_EDGE)
+    if (tileCount === 0) {
+      throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
+    }
+    if (tileCount > 1) {
+      if (tileCount > maxImages) {
+        throw new MobileImageCountError()
+      }
+      if (!longImageTileIsLegible(source)) {
+        throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
+      }
+    }
+    const tiles = mode === 'whole' ? [whole] : longImageTiles(source, AGENT_IMAGE_MAX_LONG_EDGE)
+    if (tiles.length === 0) {
+      throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
+    }
+    // One tile is the old path exactly; several mean the width survived instead of collapsing.
+    if (tiles.length === 1) {
+      return [
+        {
+          base64: await encodeClipboardImageWithinLimit(
+            size,
+            (target) => drawJpegBase64(image, target, whole),
+            base64DecodedByteLength,
+            AGENT_IMAGE_MAX_BYTES
+          ),
+          mime: 'image/jpeg'
+        }
+      ]
+    }
+    const encoded: FittedSource[] = []
+    for (let index = 0; index < tiles.length; index += 1) {
+      if (index > 0) {
+        // Yield to the task queue so input and draft cancellation run between tile encodes.
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 0)
+        })
+      }
+      if (canContinue?.() === false) {
+        return []
+      }
+      encoded.push({ base64: await encodeTileBase64(image, tiles[index]!), mime: 'image/jpeg' })
+    }
+    return encoded
+  } finally {
+    image.src = ''
   }
-  const source = { width: image.naturalWidth, height: image.naturalHeight }
-  const size = clipboardImageSizeWithinEdge(source, AGENT_IMAGE_MAX_LONG_EDGE)
-  const unchanged = size.width === source.width && size.height === source.height
-  if (unchanged && signature !== null && base64DecodedByteLength(base64) <= AGENT_IMAGE_MAX_BYTES) {
-    return [base64]
-  }
-  const whole = { x: 0, y: 0, ...source }
-  const tiles = mode === 'whole' ? [whole] : longImageTiles(source, AGENT_IMAGE_MAX_LONG_EDGE)
-  // One tile is the old path exactly; several mean the width survived instead of collapsing.
-  if (tiles.length === 1) {
-    return [
-      await encodeClipboardImageWithinLimit(
-        size,
-        (target) => drawJpegBase64(image, target, whole),
-        base64DecodedByteLength,
-        AGENT_IMAGE_MAX_BYTES
-      )
-    ]
-  }
-  if (mode === 'rejectTall') {
-    throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
-  }
-  if (tiles.length > maxImages) {
-    throw new MobileImageCountError()
-  }
-  if (!tiles.every(longImageTileIsLegible)) {
-    throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
-  }
-  const encoded: string[] = []
-  for (const tile of tiles) {
-    encoded.push(await encodeTileBase64(image, tile))
-  }
-  return encoded
 }
 
 export class MobileImageCountError extends Error {}
 
-export function fitMobileAgentImageBase64Sources(
+export async function fitMobileAgentImageBase64Sources(
   data: string,
   mimeHint?: string
 ): Promise<string[]> {
-  return fitSources(data, mimeHint, 'split')
+  return (await fitSources(data, mimeHint, 'split')).map(({ base64 }) => base64)
 }
 
 /** One picked photo may become several tiles, so callers get them in source order. */
 export async function fitMobileAgentImages(
   image: PickedMobileImage,
-  maxImages = AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+  maxImages = AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
+  canContinue?: () => boolean
 ): Promise<PickedMobileImage[]> {
+  if (canContinue?.() === false) {
+    return []
+  }
   if (image.fileName !== undefined) {
+    if (maxImages < 1) {
+      throw new MobileImageCountError()
+    }
     return [image]
   }
-  const sources = await fitSources(image.base64, image.mime, 'split', maxImages)
-  return sources.map((base64, index) => ({
+  const sources = await fitSources(image.base64, image.mime, 'split', maxImages, canContinue)
+  const tiled = sources.length > 1
+  return sources.map(({ base64, mime }) => ({
     ...image,
     base64,
-    // Only the first tile keeps the picked preview; the rest are the same image, cut lower down.
-    ...(index === 0 ? {} : { uri: undefined })
+    ...(mime !== undefined ? { mime } : {}),
+    // Each tile is a cropped slice, so none of them should preview the uncut original URI.
+    ...(tiled ? { uri: undefined } : {})
   }))
 }
 
 /** A single terminal paste always includes the whole image. */
 export async function fitMobileAgentImageBase64(data: string, mimeHint?: string): Promise<string> {
   const [whole] = await fitSources(data, mimeHint, 'whole')
-  return whole
+  return whole.base64
 }
 
-/** Terminal photo picks have one destination; a bot draft can instead decline an unreadable single image. */
-async function fitSinglePick(
-  image: PickedMobileImage,
-  mode: 'whole' | 'rejectTall'
-): Promise<PickedMobileImage> {
+/** Files-app picks that aren't images carry a fileName and upload as-is. */
+export async function fitMobileAgentImage(image: PickedMobileImage): Promise<PickedMobileImage> {
   if (image.fileName !== undefined) {
     return image
   }
-  const [base64] = await fitSources(image.base64, image.mime, mode)
-  return { ...image, base64 }
-}
-
-export function fitMobileAgentImage(image: PickedMobileImage): Promise<PickedMobileImage> {
-  return fitSinglePick(image, 'whole')
-}
-
-/** One bot-draft chip represents one complete photo. Decline a screenshot that needs multiple tiles. */
-export function fitMobileBotDraftImage(image: PickedMobileImage): Promise<PickedMobileImage> {
-  return fitSinglePick(image, 'rejectTall')
+  const [whole] = await fitSources(image.base64, image.mime, 'whole')
+  return {
+    ...image,
+    base64: whole.base64,
+    ...(whole.mime !== undefined ? { mime: whole.mime } : {})
+  }
 }

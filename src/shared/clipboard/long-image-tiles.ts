@@ -13,6 +13,21 @@ export type LongImageTile = ClipboardImageDimensions & {
   y: number
 }
 
+/** O(1) tile count for admission checks before allocating tile geometry. */
+export function longImageTileCount(
+  { height, width }: ClipboardImageDimensions,
+  maxEdge: number
+): number {
+  if (!Number.isFinite(width * height) || width <= 0 || height <= 0) {
+    return 0
+  }
+  if (maxEdge <= 0 || height <= width * LONG_IMAGE_TILE_ASPECT_RATIO || height <= maxEdge) {
+    return 1
+  }
+  const step = Math.max(1, maxEdge - LONG_IMAGE_TILE_OVERLAP_PX)
+  return 1 + Math.ceil((height - maxEdge) / step)
+}
+
 /**
  * Split an image whose height far exceeds its width into overlapping vertical tiles that each fit
  * within `maxEdge`. Images at or under the aspect threshold come back as a single full-cover tile,

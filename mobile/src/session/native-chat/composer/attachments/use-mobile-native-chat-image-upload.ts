@@ -6,7 +6,7 @@ import {
 } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   countNativeChatDraftImagesInFlight,
-  reserveNativeChatDraftImagesInFlight
+  createNativeChatDraftImageReservation
 } from '../drafts/mobile-native-chat-draft-image-reservations'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
@@ -88,6 +88,23 @@ export function useMobileNativeChatImageUpload(args: {
         return
       }
       const destination = mobileNativeChatDraftDestination(scope)
+      const availableSlots = (): number =>
+        AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
+        readMobileNativeChatDraftInputs(destination.scope).images.length -
+        countNativeChatDraftImagesInFlight(destination.scope)
+      // Refuse before opening the picker or mutating pending state when no slot is left.
+      if (availableSlots() < 1) {
+        onError?.()
+        showToast(
+          translate(
+            'chat.useImageUpload.imageCountLimit',
+            'Up to {{max}} images per message. Remove other images or split the screenshot.',
+            { max: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
+          ),
+          3000
+        )
+        return
+      }
       updateMobileNativeChatDraftInputs(destination, (inputs) => ({
         ...inputs,
         pending: (inputs.pending ?? 0) + 1
@@ -95,9 +112,7 @@ export function useMobileNativeChatImageUpload(args: {
       let started = false
       const uploadedImages: UploadedNativeChatImage[] = []
       let uploadError: unknown = null
-      // Slots this pick holds until it lands; other picks' tiles in flight are counted the same way.
-      let reserved = 0
-      let releaseReserved = (): void => {}
+      const reservation = createNativeChatDraftImageReservation(destination)
       try {
         await uploadMobileNativeChatImages(source, {
           canContinue: () => destination.active,
@@ -107,27 +122,41 @@ export function useMobileNativeChatImageUpload(args: {
             typeof from === 'string'
               ? picker.pickImages(from)
               : readMobilePastedImages(from, clipboard),
-          // Tiles of another pick still uploading are not in the draft yet, so count them too: two
-          // picks must not each pass the limit check and land together over it.
-          remainingImageSlots: (buffered) =>
-            AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
-            readMobileNativeChatDraftInputs(destination.scope).images.length -
-            buffered -
-            countNativeChatDraftImagesInFlight(destination.scope) +
-            reserved,
+          // Reservations include this pick's own buffered and in-flight tiles as well as overlapping picks.
+          remainingImageSlots: availableSlots,
+          reserveImageSlots: (count) => {
+            if (count > availableSlots()) {
+              return null
+            }
+            reservation.add(count)
+            let unconfirmed = count
+            return {
+              confirmTile: () => {
+                // Re-check in case the destination redirected to a fuller draft during save.
+                const otherInFlight = reservation.countOtherInFlight()
+                const draftCount = readMobileNativeChatDraftInputs(destination.scope).images.length
+                if (
+                  draftCount + otherInFlight + uploadedImages.length + 1 >
+                  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+                ) {
+                  return false
+                }
+                unconfirmed -= 1
+                return true
+              },
+              releaseUnconfirmed: () => {
+                if (unconfirmed > 0) {
+                  reservation.add(-unconfirmed)
+                  unconfirmed = 0
+                }
+              }
+            }
+          },
           onImageUploaded: (image) => {
-            // These tiles only reach the draft after the whole selection lands, so the next photo's
-            // check must still count them or a multi-photo pick can pass it and overshoot the limit.
             uploadedImages.push(image)
-            // Another pick sees this tile as pending from now on; stop counting it as only ours.
-            reserved = Math.max(0, reserved - 1)
-            releaseReserved()
-            return false
           },
           onUploadStart: () => {
             started = true
-            reserved = AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
-            releaseReserved = reserveNativeChatDraftImagesInFlight(destination.scope, reserved)
             attachingCount.current += 1
             setIsAttaching(true)
             onUploadStart?.()
@@ -137,19 +166,29 @@ export function useMobileNativeChatImageUpload(args: {
       } catch (error) {
         uploadError = error
       } finally {
-        // Every tile this pick held, whether it landed, failed or never started.
-        releaseReserved()
+        // Release the reservation and revalidate buffered tiles against the final destination in one turn.
+        reservation.release()
+        if (uploadedImages.length > 0 && destination.active) {
+          const publishableSlots = Math.max(
+            0,
+            AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
+              readMobileNativeChatDraftInputs(destination.scope).images.length -
+              countNativeChatDraftImagesInFlight(destination.scope)
+          )
+          if (uploadedImages.length > publishableSlots) {
+            uploadError ??= new MobileImageCountError()
+          }
+          const toPublish = uploadedImages.slice(0, publishableSlots)
+          if (toPublish.length > 0) {
+            onImagesUploaded(destination, toPublish)
+          }
+        }
         if (started) {
           attachingCount.current -= 1
           if (attachingCount.current === 0) {
             setIsAttaching(false)
           }
         }
-      }
-      // Each tile reached the draft as it finished; read the moved draft once more so a tile that
-      // outlived a destination switch is not counted twice.
-      if (uploadedImages.length > 0) {
-        onImagesUploaded(destination, uploadedImages)
       }
       updateMobileNativeChatDraftInputs(destination, (inputs) => ({
         ...inputs,

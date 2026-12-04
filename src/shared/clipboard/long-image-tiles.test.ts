@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   LONG_IMAGE_TILE_MIN_WIDTH_PX,
   LONG_IMAGE_TILE_OVERLAP_PX,
+  longImageTileCount,
   longImageTileIsLegible,
   longImageTiles
 } from './long-image-tiles'
@@ -69,5 +70,19 @@ describe('longImageTiles', () => {
   it('returns no tiles for a degenerate size', () => {
     expect(longImageTiles({ width: 0, height: 9000 }, 2000)).toEqual([])
     expect(longImageTiles({ width: 1080, height: 0 }, 2000)).toEqual([])
+    expect(longImageTileCount({ width: 0, height: 9000 }, 2000)).toBe(0)
+  })
+
+  it('computes tile count in O(1) matching longImageTiles length, including extreme heights', () => {
+    for (const size of [
+      { width: 1170, height: 2532 },
+      { width: 1080, height: 3900 },
+      { width: 1080, height: 3901 },
+      { width: 1080, height: 9200 },
+      { width: 1080, height: 37500 }
+    ]) {
+      expect(longImageTileCount(size, 2000)).toBe(longImageTiles(size, 2000).length)
+    }
+    expect(longImageTileCount({ width: 1080, height: 3_800_000 }, 2000)).toBe(2000)
   })
 })
