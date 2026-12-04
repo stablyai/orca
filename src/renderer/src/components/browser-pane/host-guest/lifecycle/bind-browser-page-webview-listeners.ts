@@ -16,6 +16,7 @@ import { parkBrowserPageViewport } from '../viewport/browser-page-viewport'
 import { subscribeBrowserSystemResume } from '../recovery/browser-system-resume'
 import {
   BROWSER_GUEST_DISCARDED,
+  BROWSER_GUEST_LOST_DURING_DISCARD,
   isBrowserPageRendererRecoveryPending,
   moveFocusToRendererBeforeWebviewDetach
 } from '../webview-registry'
@@ -159,6 +160,7 @@ export function bindBrowserPageWebviewListeners({
   webview.addEventListener('dom-ready', handleDomReady)
   webview.addEventListener('render-process-gone', guestRecovery.recoverRenderer)
   webview.addEventListener('destroyed', handleGuestDestroyed)
+  webview.addEventListener(BROWSER_GUEST_LOST_DURING_DISCARD, guestRecovery.recoverRenderer)
   const restoreVisibleDiscard = (): void => {
     if (isPaintableRef.current) {
       setGuestRecoveryGeneration((generation) => generation + 1)
@@ -274,6 +276,7 @@ export function bindBrowserPageWebviewListeners({
     webview.removeEventListener('dom-ready', handleDomReady)
     webview.removeEventListener('render-process-gone', guestRecovery.recoverRenderer)
     webview.removeEventListener('destroyed', handleGuestDestroyed)
+    webview.removeEventListener(BROWSER_GUEST_LOST_DURING_DISCARD, guestRecovery.recoverRenderer)
     webview.removeEventListener(BROWSER_GUEST_DISCARDED, restoreVisibleDiscard)
     webview.removeEventListener('focus', dismissAddressBarSuggestions)
     webview.removeEventListener('did-start-navigation', handleDidStartNavigation)

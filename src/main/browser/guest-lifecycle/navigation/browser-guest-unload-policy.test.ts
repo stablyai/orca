@@ -101,6 +101,22 @@ describe('browser-guest-unload-policy', () => {
     expect(order).toEqual(['onDestroyed', 'existing-destroyed'])
   })
 
+  it('commits destruction when an abort arrives after close became irreversible', async () => {
+    const fixture = createGuestFixture(() => fixture.events.emit('close'))
+    const controller = new AbortController()
+    const committed = vi.fn()
+    const pending = attemptBrowserGuestUnload(fixture.guest, {
+      signal: controller.signal,
+      onDestroyed: committed
+    })
+
+    controller.abort()
+    fixture.markDestroyed()
+
+    expect(await pending).toBe('destroyed')
+    expect(committed).toHaveBeenCalledTimes(1)
+  })
+
   it('rechecks admission after a clean native reply before closing the guest', async () => {
     const { guest, events, close } = createGuestFixture()
     let hidden = true

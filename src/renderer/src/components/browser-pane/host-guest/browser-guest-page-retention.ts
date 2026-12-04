@@ -9,23 +9,40 @@ export async function requestBrowserGuestDiscard(
   browserPageId: string,
   webview: Electron.WebviewTag,
   webContentsId: number,
-  policyToken?: BrowserGuestIdleDiscardToken
+  policyToken?: BrowserGuestIdleDiscardToken,
+  recover?: () => void
 ): Promise<boolean> {
+  const cleanup = new AbortController()
+  let destroyed = false
   let finish!: (discarded: boolean) => void
-  const nativeRetirement = new Promise<boolean>((resolve) => {
-    finish = resolve
+  const nativeRetirement = new Promise<void>((resolve) => {
+    webview.addEventListener(
+      'destroyed',
+      () => {
+        destroyed = true
+        resolve()
+      },
+      { once: true, signal: cleanup.signal }
+    )
   })
-  const destroyed = (): void => finish(true)
-  webview.addEventListener('destroyed', destroyed)
-  const deadline = setTimeout(finish, BROWSER_GUEST_UNLOAD_TIMEOUT_MS + 1_000, false)
+  const timedOut = new Promise<boolean>((resolve) => (finish = resolve))
+  const deadline = setTimeout(() => finish(false), BROWSER_GUEST_UNLOAD_TIMEOUT_MS + 1_000)
+  let committed = false
   try {
-    return await Promise.race([
-      nativeRetirement,
+    committed = await Promise.race([
+      timedOut,
+      nativeRetirement.then(() =>
+        window.api.browser.acknowledgeGuestRemoval({ browserPageId, webContentsId })
+      ),
       window.api.browser.reserveGuestDiscard({ browserPageId, webContentsId, policyToken })
     ])
+    return committed
   } finally {
     clearTimeout(deadline)
-    webview.removeEventListener('destroyed', destroyed)
+    cleanup.abort()
+    if (destroyed && !committed) {
+      recover?.()
+    }
   }
 }
 

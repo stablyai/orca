@@ -72,7 +72,11 @@ function attach(
       getActiveIndex: () => 1,
       restore: vi.fn(() => load)
     },
-    close: () => {
+    close: ({ waitForBeforeUnload }: { waitForBeforeUnload?: boolean } = {}) => {
+      if (waitForBeforeUnload) {
+        events.emit('-before-unload-fired', { preventDefault: () => {} }, true)
+        return
+      }
       events.emit('close')
       destroyed = true
       events.emit('destroyed')

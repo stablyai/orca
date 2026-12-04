@@ -109,6 +109,10 @@ export class OffscreenPageIdleClock {
     this.track(browserPageId, contents, onIdle)
   }
 
+  isWaiting(browserPageId: string): boolean {
+    return this.timers.has(browserPageId)
+  }
+
   untrack(browserPageId: string): void {
     this.untracks.get(browserPageId)?.()
     this.untracks.delete(browserPageId)
@@ -179,6 +183,7 @@ export function probeOffscreenPageIdleFree(input: {
     input.isCurrent() &&
     input.isEnabled() &&
     !win.isDestroyed() &&
+    !input.idleClock.isWaiting(browserPageId) &&
     !rendererPublicationThrottle.isLeased(win.webContents) &&
     isSaved({ browserPageId, worktreeId }) &&
     !mustKeepOffscreenPage(browserPageId, win.webContents, {

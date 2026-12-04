@@ -104,8 +104,16 @@ export function attemptBrowserGuestUnload(
       }
       resolve(outcome)
     }
-    const abort = (): void => finish('aborted', true)
-    const rendererGone = (): void => finish('aborted')
+    const abort = (): void => {
+      if (!closing) {
+        finish('aborted', true)
+      }
+    }
+    const rendererGone = (): void => {
+      if (!closing) {
+        finish('aborted')
+      }
+    }
     const didStartNavigation = (
       details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
     ): void => {
