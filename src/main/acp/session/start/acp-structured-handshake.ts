@@ -16,9 +16,10 @@ import {
   acpIsBackendReplacementReason,
   acpReplacement,
   acpVerifyReplacementSession,
-  reopenAcpSession,
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
+import { acpReopenBreaker, reopenAcpSessionUnderBreaker } from './acp-reopen-breaker'
+import { acpSessionAuthOptions } from '../../protocol/acp-session-setup'
 import { acpStartWarningRows } from './acp-start-warning-rows'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
@@ -97,18 +98,9 @@ export async function initializeAcpStructuredSession(
   const meta = await spec.resolveSessionMeta?.({ initialized, cwd, env, signal: input.signal })
   assertStarting()
   // Choose authentication using the execution host's launch environment.
-  const authMethodId =
-    connection.kept && backend && resume?.cursor
-      ? undefined
-      : spec.authMethod?.({
-          advertised: (initialized.authMethods ?? []).map((method) => method.id),
-          env,
-          antigravityChatAuth: launch.antigravityChatAuth
-        })
   const setup = {
-    authMethodId,
-    ...(spec.authMethodBeforeSession ? { authenticateBeforeSession: true } : {}),
-    authMethodUnavailableMessage: spec.authMethodUnavailableMessage,
+    ...acpSessionAuthOptions(spec, initialized, env, launch.antigravityChatAuth),
+    ...(connection.kept && backend && resume?.cursor ? { authMethodId: undefined } : {}),
     resumePreference: spec.resumePreference
   }
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
@@ -139,6 +131,7 @@ export async function initializeAcpStructuredSession(
   } else if (resume && !connection.kept && backend?.movedBeforeResume?.(resume.cursor, launch)) {
     takeover = acpReplacement(resume.key, 'backend-changed', now())
   } else if (resume) {
+    const breaker = acpReopenBreaker({ ...input, spec, key: `${sessionId}\n${resume.key}`, now })
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
         async () => {
@@ -157,7 +150,8 @@ export async function initializeAcpStructuredSession(
                   meta,
                   sessionMetaRefused ? undefined : launch.resumeSessionMeta
                 ),
-                ...setup
+                ...setup,
+                ...(breaker ? { reopenTimeoutMs: breaker.timeoutMs } : {})
               },
               acceptSession
             )
@@ -169,7 +163,7 @@ export async function initializeAcpStructuredSession(
         },
         { signal: input.signal, assertCurrent: assertStarting }
       )
-    const outcome = await reopenAcpSession({
+    const outcome = await reopenAcpSessionUnderBreaker(breaker, {
       resume,
       dialect: spec.dialect,
       cwd,

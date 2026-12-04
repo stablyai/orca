@@ -184,7 +184,7 @@ export async function openSharedServerLeaseSession(input: {
     return await setupAcpSession(
       initialized,
       options,
-      (method, params, schema, onResponse) => {
+      (method, params, schema, onResponse, timeoutMs) => {
         if (
           method === 'authenticate' &&
           typeof params === 'object' &&
@@ -209,7 +209,7 @@ export async function openSharedServerLeaseSession(input: {
         if (resumingId) {
           input.sessions.add(resumingId)
         }
-        const req = input.call(method, params, schema, onResponse)
+        const req = input.call(method, params, schema, onResponse, timeoutMs)
         return resumingId
           ? req.catch((error: unknown) => {
               // Only drop teardown tracking if this call added it and the live server refused it.

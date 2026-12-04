@@ -36,19 +36,26 @@ export class AcpAgentError extends AcpRpcError {
   }
 }
 
-/** Only an agent-declared temporary answer permits retrying a saved conversation. */
-export function temporaryAcpProviderAnswer(error: unknown): boolean {
-  if (!(error instanceof AcpAgentError) || error.code !== -32603) {
-    return false
-  }
-  if (
+/** The agent declared its service unavailable for now; it did not refuse the saved conversation. */
+export function acpProviderOutageAnswer(error: unknown): boolean {
+  return (
+    error instanceof AcpAgentError &&
+    error.code === -32603 &&
     typeof error.data === 'object' &&
     error.data !== null &&
     'errorName' in error.data &&
     (error.data.errorName === 'ServerUnavailable' ||
       error.data.errorName === 'CatalogNotReady' ||
       error.data.errorName === 'ServiceUnavailableError')
-  ) {
+  )
+}
+
+/** Only an agent-declared temporary answer permits retrying a saved conversation. */
+export function temporaryAcpProviderAnswer(error: unknown): boolean {
+  if (!(error instanceof AcpAgentError) || error.code !== -32603) {
+    return false
+  }
+  if (acpProviderOutageAnswer(error)) {
     return true
   }
   // A mid-turn busy refusal clears once the active turn finishes, so it is temporary.

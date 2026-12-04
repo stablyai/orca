@@ -47,6 +47,8 @@ export type AcpSessionStartOptions = NewSessionRequest & {
   authMethodId?: string
   authenticateBeforeSession?: boolean
   authMethodUnavailableMessage?: string
+  /** Bounds each `session/load` or `session/resume` request; never sent to the agent. */
+  reopenTimeoutMs?: number
 }
 
 /** Auth setup options for `connection.start()`, shared by chat starts and discovery sessions. */
@@ -82,7 +84,8 @@ type Request = <T>(
   method: string,
   params: unknown,
   schema: z.ZodType<T>,
-  received?: (response: T) => void
+  received?: (response: T) => void,
+  timeoutMs?: number | null
 ) => Promise<T>
 
 async function authenticateAcpSession(
@@ -126,6 +129,7 @@ export async function setupAcpSession(
       authMethodId: _auth,
       authenticateBeforeSession: _before,
       authMethodUnavailableMessage: _unavailable,
+      reopenTimeoutMs = null,
       ...params
     } = options
     if (sessionId === undefined) {
@@ -145,7 +149,8 @@ export async function setupAcpSession(
           'session/load',
           { ...params, sessionId },
           loadSessionSchema,
-          (response) => received?.({ kind: 'load', sessionId, response })
+          (response) => received?.({ kind: 'load', sessionId, response }),
+          reopenTimeoutMs
         )
       }
     }
@@ -157,7 +162,8 @@ export async function setupAcpSession(
           'session/resume',
           { ...params, sessionId },
           resumeSessionSchema,
-          (response) => received?.({ kind: 'resume', sessionId, response })
+          (response) => received?.({ kind: 'resume', sessionId, response }),
+          reopenTimeoutMs
         )
       }
     }
