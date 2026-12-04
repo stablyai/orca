@@ -1,11 +1,14 @@
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { codexCollabRowAgentIds } from '../../../../../shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
+import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 
 export type RunningChatTool = {
   itemId: string
   name: string
   lastOutputAt: number
   quietFrom: number
+  waitingFor?: string[]
 }
 
 type ToolCallLink = { itemId: string; callId: string; parentRef: string | undefined }
@@ -15,23 +18,70 @@ export class ChatWorkerQuietTools {
   readonly running = new Map<string, RunningChatTool>()
   private readonly linksByItem = new Map<string, ToolCallLink>()
   private readonly linksByCall = new Map<string, ToolCallLink>()
+  private readonly waitsByAgent = new Map<string, Set<RunningChatTool>>()
   private pausedAt?: number
+  private turnItemId?: string
 
   clear(): void {
+    this.turnItemId = undefined
     this.running.clear()
     this.linksByItem.clear()
     this.linksByCall.clear()
+    this.waitsByAgent.clear()
     this.pausedAt = undefined
   }
 
+  observeTurns(items: readonly AgentJournalRenderItem[]): string | undefined {
+    let started: string | undefined
+    for (const item of items) {
+      const turn = readAgentJournalTurn(item.body)
+      if (!turn || !isRootAgentJournalItem(item)) {
+        continue
+      }
+      if (turn.state === 'running' && item.itemId !== this.turnItemId) {
+        this.clear()
+        this.turnItemId = item.itemId
+        started = item.itemId
+      } else if (turn.state !== 'running' && item.itemId === this.turnItemId) {
+        this.clear()
+      }
+    }
+    return started
+  }
+
+  isCurrent(item: AgentJournalRenderItem): boolean {
+    return item.turnScope?.kind !== 'turn' || item.turnScope.turnItemId === this.turnItemId
+  }
+
   remove(itemId: string): void {
-    this.running.delete(itemId)
+    this.removeRunning(itemId)
     const link = this.linksByItem.get(itemId)
     if (link) {
       this.linksByItem.delete(itemId)
       if (this.linksByCall.get(link.callId) === link) {
         this.linksByCall.delete(link.callId)
       }
+    }
+  }
+
+  private unindexWait(tool: RunningChatTool): void {
+    if (!tool.waitingFor) {
+      return
+    }
+    for (const agentId of tool.waitingFor) {
+      const waits = this.waitsByAgent.get(agentId)
+      waits?.delete(tool)
+      if (waits?.size === 0) {
+        this.waitsByAgent.delete(agentId)
+      }
+    }
+  }
+
+  private removeRunning(itemId: string): void {
+    const tool = this.running.get(itemId)
+    if (tool) {
+      this.unindexWait(tool)
+      this.running.delete(itemId)
     }
   }
 
@@ -51,20 +101,31 @@ export class ChatWorkerQuietTools {
       this.linksByCall.set(next.callId, next)
     }
     if (!isRootAgentJournalItem(item)) {
-      this.running.delete(itemId)
+      this.removeRunning(itemId)
       return
     }
-    const tool = this.running.get(itemId)
-    if (tool) {
-      tool.name = body.name
-    } else {
-      this.running.set(itemId, {
-        itemId,
-        name: body.name,
-        lastOutputAt: now,
-        quietFrom: now
-      })
+    const tool: RunningChatTool = this.running.get(itemId) ?? {
+      itemId,
+      name: body.name,
+      lastOutputAt: now,
+      quietFrom: now
     }
+    tool.name = body.name
+    this.running.set(itemId, tool)
+    if (body.name === 'wait_agent' || tool.waitingFor) {
+      const ids = body.name === 'wait_agent' ? codexCollabRowAgentIds(body.input) : []
+      this.unindexWait(tool)
+      tool.waitingFor = ids.length > 0 ? ids : undefined
+      for (const agentId of ids) {
+        const waits = this.waitsByAgent.get(agentId) ?? new Set<RunningChatTool>()
+        waits.add(tool)
+        this.waitsByAgent.set(agentId, waits)
+      }
+    }
+  }
+
+  waitersFor(agentId: string | undefined): ReadonlySet<RunningChatTool> | undefined {
+    return agentId === undefined ? undefined : this.waitsByAgent.get(agentId)
   }
 
   progressOwner(itemId: string, parentRef?: string): RunningChatTool | undefined {

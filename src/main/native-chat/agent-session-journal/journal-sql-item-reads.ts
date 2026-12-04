@@ -46,6 +46,7 @@ export type JournalSqlItemRead =
       kind: 'items-by-kind'
       kinds: readonly AgentJournalItemBody['kind'][]
       running?: boolean
+      turnItemId?: string
       agentId?: string
       afterOrdinal: number
       limit: number

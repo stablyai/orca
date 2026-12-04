@@ -51,7 +51,15 @@ const PAYLOAD_JSON = boundedStoredJsonSql('payload_json', 'payload_json', {
 /** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
  *  running, walking the unsettled-row index rather than every row of the kind. `byAgent` keeps
  *  one subagent's rows (bound before the kind), found through the producer index. */
-export function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
+export function itemsByKindHeadersSql(running: boolean, byAgent = false, byTurn = false): string {
+  if (byTurn) {
+    return `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_stop_turn
+      WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=?
+        ${byAgent ? 'AND producer_agent_id=?' : ''}
+        ${running ? "AND lifecycle_state='running'" : ''}
+        AND kind=? AND ordinal>?
+      ORDER BY ordinal LIMIT ?`
+  }
   if (byAgent) {
     // Seeks journal_items_producer_ordinal where the journal's writer built it (not named: a
     // read-only open may lack it).
@@ -76,10 +84,11 @@ export function itemsByKindHeadersSql(running: boolean, byAgent = false): string
 function itemsByKindHeaderArgs(
   prefix: readonly [sessionId: string, epoch: string],
   kind: string,
-  page: { agentId?: string; afterOrdinal: number; limit: number }
+  page: { turnItemId?: string; agentId?: string; afterOrdinal: number; limit: number }
 ): (string | number)[] {
+  const turn = page.turnItemId === undefined ? [] : [page.turnItemId]
   const agent = page.agentId !== undefined ? [page.agentId] : []
-  return [...prefix, ...agent, kind, page.afterOrdinal, page.limit + 1]
+  return [...prefix, ...turn, ...agent, kind, page.afterOrdinal, page.limit + 1]
 }
 
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */
@@ -140,13 +149,18 @@ export function readItemsByKind(
   page: {
     kinds: readonly AgentJournalRenderItem['body']['kind'][]
     running?: boolean
+    turnItemId?: string
     agentId?: string
     afterOrdinal: number
     limit: number
     outputs?: 'preview'
   }
 ): { items: AgentJournalRenderItem[]; nextOrdinal: number | null } {
-  const sql = itemsByKindHeadersSql(page.running === true, page.agentId !== undefined)
+  const sql = itemsByKindHeadersSql(
+    page.running === true,
+    page.agentId !== undefined,
+    page.turnItemId !== undefined
+  )
   const headers = [...new Set(page.kinds)]
     .flatMap((kind) => db.prepare(sql).all(...itemsByKindHeaderArgs(prefix, kind, page)))
     .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))

@@ -24,6 +24,7 @@ import {
 import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_THREAD } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { codexCollabAgentToolCallBody } from '../../../../codex/structured/items/codex-collab-agent-item-translation'
 import { createOrchestrationRpcHarness } from '../../../rpc/methods/orchestration/rpc-test-harness'
 
 const SESSION = testOrcaSessionId('3e9a6c21-4b7d-4f58-8a02-6d1c9e4b7f13')
@@ -45,24 +46,34 @@ function chatWorker(useHostJournal = false) {
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
-  const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
+  const feed: {
+    onItems?: Parameters<ChatModelWaitJournal['observe']>[1]
+    onSeed?: Parameters<ChatModelWaitJournal['observe']>[2]
+  } = {}
   const journal: ChatModelWaitJournal = {
-    observe: (_sessionId, listener) => {
+    observe: (_sessionId, listener, onSeed) => {
       feed.onItems = listener
+      feed.onSeed = onSeed
       return () => {
         delete feed.onItems
+        delete feed.onSeed
       }
     }
   }
   let sequence = 0
-  const write = (
+  const row = (
     itemId: string,
     body: AgentJournalItemBody,
-    linkage?: AgentJournalProducerLinkage
-  ) =>
-    feed.onItems?.([
-      { itemId, body, revision: ++sequence, sequence, observedAt: Date.now(), ...linkage }
-    ])
+    linkage?: AgentJournalProducerLinkage & Pick<AgentJournalRenderItem, 'turnScope'>
+  ): AgentJournalRenderItem => ({
+    itemId,
+    body,
+    revision: ++sequence,
+    sequence,
+    observedAt: Date.now(),
+    ...linkage
+  })
+  const write = (...args: Parameters<typeof row>) => feed.onItems?.([row(...args)])
   const remove = (...ids: string[]) => feed.onItems?.([], ids)
   const deps = {
     getDb: () => db,
@@ -83,7 +94,13 @@ function chatWorker(useHostJournal = false) {
     waiters,
     dispatchId,
     write,
+    commit: (...items: Parameters<typeof row>[]) =>
+      feed.onItems?.(items.map((item) => row(...item))),
     remove,
+    resetJournal: () => {
+      feed.onItems?.(null)
+      feed.onSeed?.('ready')
+    },
     watch,
     observing: () => feed.onItems !== undefined,
     mail: () => db.getUnreadRunMailbox(run.id, 100, ['escalation'])
@@ -111,6 +128,58 @@ const approval: AgentJournalItemBody = {
 }
 
 const output = { head: 'building', byteLength: 8, digest: 'digest', truncated: true }
+
+it('keeps a Codex wait quiet while the helper it names is producing output', async () => {
+  const worker = chatWorker()
+  const wait = codexCollabAgentToolCallBody({
+    type: 'collabAgentToolCall',
+    id: 'wait',
+    tool: 'wait',
+    status: 'inProgress',
+    receiverThreadIds: ['helper']
+  })
+  expect(wait).toMatchObject({ name: 'wait_agent', state: 'running' })
+  worker.write('wait', wait!)
+  await vi.advanceTimersByTimeAsync(14 * MINUTE)
+  worker.write(
+    'helper-output',
+    { kind: 'message', role: 'assistant', blocks: [] },
+    {
+      agentId: 'helper',
+      turnScope: { kind: 'turn', turnItemId: 'child-turn' }
+    }
+  )
+  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(worker.mail()[0]?.body).toContain('no tool output from wait_agent')
+})
+
+it('resumes monitoring when a commit settles both the approval and its turn', async () => {
+  const worker = chatWorker()
+  const scope = { turnScope: { kind: 'turn', turnItemId: 'turn-a' } } as const
+  worker.write('turn-a', { kind: 'turn', turnId: 'a', state: 'running' })
+  worker.write('approval', approval, scope)
+  worker.commit(
+    [
+      'approval',
+      {
+        ...approval,
+        resolution: {
+          state: 'cancelled',
+          selectedOptionId: null,
+          resolvedBy: null,
+          resolvedAt: null
+        }
+      },
+      scope
+    ],
+    ['turn-a', { kind: 'turn', turnId: 'a', state: 'completed' }]
+  )
+  worker.write('turn-b', { kind: 'turn', turnId: 'b', state: 'running' })
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(worker.mail().map(({ subject }) => subject)).toEqual(['Worker has made no progress'])
+})
 
 it('suppresses a quiet tool while ask waits on its question and resumes after the answer', async () => {
   const worker = chatWorker()
@@ -294,6 +363,23 @@ it('stops watching a reported tool when the session settles', async () => {
   expect(worker.mail().map(({ subject }) => subject)).toEqual(['Worker tool has gone quiet'])
   worker.watch.observe(SESSION, 'idle')
   expect(worker.observing()).toBe(false)
+})
+
+it('starts a fresh watchdog after a reported tool’s journal is replaced', async () => {
+  const worker = chatWorker()
+  worker.write('old', { ...toolCall('running'), name: 'Old tool' })
+  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  expect(worker.mail().map(({ subject }) => subject)).toEqual(['Worker tool has gone quiet'])
+
+  worker.resetJournal()
+  worker.write('new', { ...toolCall('running'), name: 'Current tool' })
+  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  expect(worker.mail()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(worker.mail().map(({ body }) => body)).toEqual([
+    expect.stringContaining('no tool output from Old tool'),
+    expect.stringContaining('no tool output from Current tool')
+  ])
 })
 
 it.each([false, true])(

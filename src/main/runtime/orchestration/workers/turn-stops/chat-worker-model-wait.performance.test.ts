@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -9,6 +12,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { HOST_TEST_THREAD } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { hostJournal } from './chat-model-wait-journal'
@@ -28,6 +32,12 @@ it.each([256, 2560])('bounds seed invalidations across %s intervening rows', asy
   })
   const sessions = rig.host.collaboratorsForTests().sessions
   const { journal } = sessions.get(SESSION)!
+  const fence = (await rig.store.getRecord(SESSION))!.lease.runtimeFence
+  await journal.appendItem(
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'live', ordinal: 0 },
+    { kind: 'turn', turnId: 'live', state: 'running' },
+    { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
   setStructuredAgentSessionHost(rig.host)
   const turning = vi.spyOn(journal.reads, 'runningTurn')
   const visit = vi.spyOn(journal.reads, 'visitItems').mockImplementationOnce(({ signal }) => {

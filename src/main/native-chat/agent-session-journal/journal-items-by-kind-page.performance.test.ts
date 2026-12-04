@@ -33,3 +33,16 @@ it("pages one subagent's rows by seeking its kind and ordinal, never sorting the
   }
   db.close()
 })
+
+it('seeks the owning turn before reading running-tool headers', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'running-tools-by-turn-'))
+  directories.push(directory)
+  const { db } = openJournalDomainDatabase(join(directory, 'journal.db'))
+  const plan = db
+    .prepare(`EXPLAIN QUERY PLAN ${itemsByKindHeadersSql(true, false, true)}`)
+    .all('chat', 'epoch', 'live-turn', 'tool-call', 0, 257)
+    .map((row) => String(row.detail))
+    .join('\n')
+  expect(plan).toContain('journal_items_stop_turn (session_id=? AND epoch=? AND turn_item_id=?)')
+  db.close()
+})

@@ -50,17 +50,20 @@ export const hostJournal: ChatModelWaitJournal = {
         if (signal.aborted) {
           return
         }
-        if (running && !current.sawTurnStart && !current.changed.has(running.item.itemId)) {
-          onItems([running.item])
-        }
-        await journal.reads.visitItems(
-          { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
-          (id, _sequence, _body, _attribution, item) => {
-            if (!signal.aborted && !current.changed.has(id) && item.turnScope?.kind === 'turn') {
-              onItems([item])
-            }
+        if (running) {
+          const turnItemId = running.item.itemId
+          if (!current.sawTurnStart && !current.changed.has(turnItemId)) {
+            onItems([running.item])
           }
-        )
+          await journal.reads.visitItems(
+            { kinds: ['tool-call'], running: true, turnItemId, outputs: 'preview', signal },
+            (id, _sequence, _body, _attribution, item) => {
+              if (!signal.aborted && !current.changed.has(id)) {
+                onItems([item])
+              }
+            }
+          )
+        }
         if (!signal.aborted) {
           onSeed('ready')
         }
