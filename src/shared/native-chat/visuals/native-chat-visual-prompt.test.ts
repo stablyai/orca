@@ -1,4 +1,4 @@
-import { runInNewContext } from 'node:vm'
+import { createContext, runInContext } from 'node:vm'
 import { expect, it } from 'vitest'
 import {
   buildNativeChatVisualDocument,
@@ -37,7 +37,8 @@ function bootVisual(channel: string) {
     }
   }
   const document = { addEventListener: () => {}, getElementById: () => null }
-  runInNewContext(script, { window, document, setTimeout })
+  const context = createContext({ window, document, setTimeout })
+  runInContext(script, context)
   const fire = (type: string, event: Record<string, unknown>) =>
     listeners.get(type)?.forEach((listener) => listener(event))
   const { sendPrompt } = globals
@@ -47,6 +48,8 @@ function bootVisual(channel: string) {
   return {
     sendPrompt,
     posted,
+    /** Runs the visual's own code in the frame's realm, after the shell script. */
+    runVisual: (code: string): unknown => runInContext(code, context),
     press: (isTrusted: boolean) => fire('pointerdown', { isTrusted }),
     reply: (data: unknown) => fire('message', { source: host, data })
   }
@@ -113,4 +116,22 @@ it('carries the gesture key once per trusted press inside the visual, never othe
   expect(await ask(2)).toBe('key')
   // One press, one key: a second call from the same click goes out without it.
   expect(await ask(3)).toBeNull()
+})
+
+it('never hands the gesture key to the visual through a setter it plants', async () => {
+  const visual = bootVisual('chan')
+  visual.runVisual(`
+    var leaked = []
+    ;['channel', 'gesture', 'type', 'id', 'params', 'url'].forEach(function (name) {
+      Object.defineProperty(Object.prototype, name, {
+        set: function () { leaked.push(this.gesture) },
+        configurable: true
+      })
+    })
+  `)
+  visual.press(true)
+  const sent = visual.sendPrompt('Explain this step')
+  visual.reply(nativeChatVisualPromptReply(1, 'chan'))
+  await sent
+  expect(visual.runVisual('leaked.filter(Boolean)')).toEqual([])
 })

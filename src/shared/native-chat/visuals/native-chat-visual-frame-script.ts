@@ -45,8 +45,8 @@ function takeGesture() {
 var host = window.parent
 // Nested under the phone shell's relay, the page that hosts the chat sits above it.
 var page = window.top !== host ? window.top : null
+// Each message is one literal with its channel: assigning a field later would run any setter the visual put on Object.prototype.
 function send(message) {
-  message.channel = C.channel
   try { host.postMessage(message, '*') } catch (_) { return false }
   // The page has no use for scroll input; only the desktop host forwards it to the transcript.
   if (page && message.type !== C.scroll) try { page.postMessage(message, '*') } catch (_) { return false }
@@ -62,14 +62,14 @@ window.sendPrompt = function (text) {
     if (text.length > C.maxPrompt) return reject(new Error('The message is longer than ' + C.maxPrompt + ' characters'))
     var params = { role: 'user', content: [{ type: 'text', text: text }] }
     request = { id: nextRequest++, resolve: resolve, reject: reject }
-    if (!send({ jsonrpc: '2.0', id: request.id, method: C.prompt, params: params, gesture: takeGesture() })) {
+    if (!send({ channel: C.channel, jsonrpc: '2.0', id: request.id, method: C.prompt, params: params, gesture: takeGesture() })) {
       request = null
       reject(new Error('The follow-up could not be sent'))
     }
   })
 }
 window.openLink = function (url) {
-  try { send({ type: C.link, url: new URL(String(url), document.baseURI).href, gesture: takeGesture() }) } catch (_) {}
+  try { send({ channel: C.channel, type: C.link, url: new URL(String(url), document.baseURI).href, gesture: takeGesture() }) } catch (_) {}
 }
 // Containment: a visual is a document, never a browsing context. The host also refuses navigation.
 if (window.navigation && typeof window.navigation.addEventListener === 'function') {
@@ -90,7 +90,7 @@ document.addEventListener('click', function (event) {
   if (!event.isTrusted) return
   var url
   try { url = new URL(href, document.baseURI) } catch (_) { return }
-  if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href, gesture: takeGesture() })
+  if (url.protocol === 'http:' || url.protocol === 'https:') send({ channel: C.channel, type: C.link, url: url.href, gesture: takeGesture() })
 }, true)
 document.addEventListener('submit', function (event) { event.preventDefault() }, true)
 // Only the host window may restyle the visual, or ask whether this document still runs the shell.
@@ -98,7 +98,7 @@ var themeStyle = document.getElementById('orca-visual-theme')
 window.addEventListener('message', function (event) {
   var data = event.data
   if (event.source !== host || !data || data.channel !== C.channel) return
-  if (data.type === C.ping) return send({ type: C.pong, id: data.id })
+  if (data.type === C.ping) return send({ channel: C.channel, type: C.pong, id: data.id })
   if (request && data.jsonrpc === '2.0' && data.id === request.id) {
     var answered = request
     request = null
@@ -128,10 +128,10 @@ function wheelCanLeaveVisual(event) {
 window.addEventListener('wheel', function (event) {
   if (event.ctrlKey || !event.deltaY || !wheelCanLeaveVisual(event)) return
   setTimeout(function () {
-    if (!event.defaultPrevented) send({ type: C.scroll, input: 'wheel', deltaY: event.deltaY })
+    if (!event.defaultPrevented) send({ channel: C.channel, type: C.scroll, input: 'wheel', deltaY: event.deltaY })
   }, 0)
 }, { capture: true, passive: true })
-window.addEventListener('touchmove', function () { send({ type: C.scroll, input: 'touch' }) }, { capture: true, passive: true })
+window.addEventListener('touchmove', function () { send({ channel: C.channel, type: C.scroll, input: 'touch' }) }, { capture: true, passive: true })
 // Height: report the document's own height whenever layout changes; the host fits the frame.
 var reported = -1
 var pending = false
@@ -145,7 +145,7 @@ function measure() {
   height = Math.ceil(height)
   if (height !== reported && height > 0) {
     reported = height
-    send({ type: C.size, height: height })
+    send({ channel: C.channel, type: C.size, height: height })
   }
 }
 function schedule() {
