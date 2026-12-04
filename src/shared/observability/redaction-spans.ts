@@ -7,7 +7,6 @@ export type RedactionSpan = { start: number; end: number; tag: string | null }
 
 /** Bytes that can be searched for other bytes, as a Buffer can. */
 type SearchableBytes = Uint8Array & { indexOf(value: Uint8Array, from: number): number }
-type Searchable = { indexOf(value: string | Uint8Array, from: number): number }
 
 /**
  * Every copy of each value as untagged spans (of a string or bytes). Copies of one value that
@@ -21,24 +20,39 @@ export function spansOfCopies(
   text: string | SearchableBytes,
   values: readonly (string | Uint8Array)[]
 ): RedactionSpan[] {
-  const spans = exactCopies(text as Searchable, values)
-  const folded = withUpperCaseEscapes(text)
-  if (folded !== text) {
-    // Same length, so a span found in the folded text is the same span of the original. The exact
-    // search above still runs: a value starting with hex digits right after a `%` only matches there.
-    spans.push(...exactCopies(folded as Searchable, values.map(withUpperCaseEscapes)))
+  if (typeof text === 'string') {
+    const strings = values.filter((value) => typeof value === 'string')
+    const spans = exactCopies(strings, (value, from) => text.indexOf(value, from))
+    const folded = stringWithUpperCaseEscapes(text)
+    if (folded !== text) {
+      // Same length, so a span found in the folded text is the same span of the original. The exact
+      // search above still runs: a value starting with hex digits right after a `%` only matches there.
+      const foldedValues = strings.map(stringWithUpperCaseEscapes)
+      spans.push(...exactCopies(foldedValues, (value, from) => folded.indexOf(value, from)))
+    }
+    return spans
+  }
+  const byteValues = values.filter((value) => typeof value !== 'string')
+  const spans = exactCopies(byteValues, (value, from) => text.indexOf(value, from))
+  const folded = bytesWithUpperCaseEscapes(text)
+  if (folded !== text && searchesLike(folded, text)) {
+    const foldedValues = byteValues.map(bytesWithUpperCaseEscapes)
+    spans.push(...exactCopies(foldedValues, (value, from) => folded.indexOf(value, from)))
   }
   return spans
 }
 
-function exactCopies(text: Searchable, values: readonly (string | Uint8Array)[]): RedactionSpan[] {
+function exactCopies<V extends { length: number }>(
+  values: readonly V[],
+  indexOf: (value: V, from: number) => number
+): RedactionSpan[] {
   const spans: RedactionSpan[] = []
   for (const value of values) {
     if (value.length === 0) {
       continue
     }
     let span: RedactionSpan | undefined
-    for (let at = text.indexOf(value, 0); at !== -1; at = text.indexOf(value, at + 1)) {
+    for (let at = indexOf(value, 0); at !== -1; at = indexOf(value, at + 1)) {
       if (span && at < span.end) {
         span.end = at + value.length
       } else {
@@ -50,21 +64,23 @@ function exactCopies(text: Searchable, values: readonly (string | Uint8Array)[])
   return spans
 }
 
+/** A typed array's copy is of its own class (a Buffer's is a Buffer), so it searches the same way. */
+function searchesLike(copy: Uint8Array, like: SearchableBytes): copy is SearchableBytes {
+  return copy.constructor === like.constructor
+}
+
 const PERCENT = 0x25
 const PERCENT_ESCAPE = /%[0-9a-fA-F]{2}/g
 
 const isHexDigit = (code: number): boolean =>
   (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x46) || (code >= 0x61 && code <= 0x66)
 
-/** The same text with each `%xx` escape's hex digits upper-cased; the text itself when none is lower. */
-function withUpperCaseEscapes<T extends string | Uint8Array>(text: T): T {
-  return (
-    typeof text === 'string'
-      ? text.replace(PERCENT_ESCAPE, (escape) => escape.toUpperCase())
-      : bytesWithUpperCaseEscapes(text as Uint8Array)
-  ) as T
+/** The text with each `%xx` escape's hex digits upper-cased; the text itself when none is lower. */
+function stringWithUpperCaseEscapes(text: string): string {
+  return text.replace(PERCENT_ESCAPE, (escape) => escape.toUpperCase())
 }
 
+/** As stringWithUpperCaseEscapes, for bytes: a copy only when some escape has a lower-case digit. */
 function bytesWithUpperCaseEscapes(bytes: Uint8Array): Uint8Array {
   let copy: Uint8Array | undefined
   for (let at = bytes.indexOf(PERCENT); at !== -1 && at + 2 < bytes.length;) {
