@@ -6,7 +6,10 @@ import {
 import { agentTaskGroupHostRow } from './agent-task-group-source'
 import { offerAgentTaskGroupsToHost } from './agent-task-group-host-offer'
 import { buildWorktreeMetaStateUpdate } from '../worktrees/metadata/worktree-meta-state-update'
-import { agentTaskGroupWriteInFlight } from './agent-task-group-host-write'
+import {
+  agentTaskGroupWriteInFlight,
+  noteAgentTaskGroupsSavedOnHost
+} from './agent-task-group-host-write'
 
 type GroupStore = {
   getState: () => AppState
@@ -64,6 +67,8 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
           return
         }
         hostAnsweredMove.add(workspaceKey)
+        // A listing that began before this answer may still carry the set from before the move.
+        noteAgentTaskGroupsSavedOnHost(workspaceKey)
         // The host's set (even an emptied one) wins; a kept device copy could later bring cleared groups back.
         store.setState((s) => {
           const shown = buildWorktreeMetaStateUpdate(s, {

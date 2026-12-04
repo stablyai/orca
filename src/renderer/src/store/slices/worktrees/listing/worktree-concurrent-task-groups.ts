@@ -2,17 +2,22 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
-  agentTaskGroupWriteInFlight,
-  agentTaskGroupWriteSentAt
+  agentTaskGroupsSavedOnHostAt,
+  agentTaskGroupWriteInFlight
 } from '../../ui/agent-task-group-host-write'
 
 /**
- * Keeps each row's task groups when they changed after the listing request started, while a
- * task-group write to that workspace is still pending, or when one was sent after the shared
- * listing began (`listingStartedAt`; a caller that joined it later took its snapshot too late).
- * Why: a task-group write does not advance the catalog version, so a listing built before the
- * write can still be applied after it. Its older groups would replace the newer set on the row,
- * and the next edit would build on them and send the host a set without the saved change.
+ * Keeps each row's task groups over a listing that may have read the host before this device's
+ * latest saved change. A listing's answer can lack a change unless the host confirmed saving it
+ * before the listing began, so the row keeps its groups when:
+ * - the host confirmed a save (an edit or the move) after the shared listing began
+ *   (`listingStartedAt`, which a caller joining the listing later shares);
+ * - a write to that workspace is still pending; or
+ * - the row's groups changed after this caller's request started.
+ * A refused write changed nothing on the host, so its refetch still restores the host's set.
+ * Why: a task-group write does not advance the catalog version, so an older listing can still be
+ * applied after it, and the next edit would build on its set and send the host one without the
+ * saved change.
  */
 export function preserveConcurrentAgentTaskGroups<T extends Worktree>(
   incoming: T[],
@@ -48,12 +53,12 @@ export function preserveConcurrentAgentTaskGroups<T extends Worktree>(
     const changedSinceStart =
       started !== undefined && started.agentTaskGroups !== latest.agentTaskGroups
     const workspaceKey = composeWorktreeHostIdentity(hostId, worktree.id)
-    const sentAt = agentTaskGroupWriteSentAt(workspaceKey)
-    const writtenSinceListingBegan =
-      listingStartedAt !== undefined && sentAt !== undefined && sentAt >= listingStartedAt
+    const savedAt = agentTaskGroupsSavedOnHostAt(workspaceKey)
+    const savedSinceListingBegan =
+      listingStartedAt !== undefined && savedAt !== undefined && savedAt >= listingStartedAt
     if (
       !changedSinceStart &&
-      !writtenSinceListingBegan &&
+      !savedSinceListingBegan &&
       !agentTaskGroupWriteInFlight(workspaceKey)
     ) {
       continue

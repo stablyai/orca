@@ -3,6 +3,7 @@ import type { AppState } from '@/store/types'
 import { createAgentTaskGroupActions } from './ui-slice-agent-task-group-actions'
 import { selectWorkspaceAgentTaskGroups } from './agent-task-group-source'
 import { moveDeviceAgentTaskGroupsToHosts } from './agent-task-group-host-move'
+import { agentTaskGroupsSavedOnHostAt } from './agent-task-group-host-write'
 import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { UISliceGet, UISliceSet } from './ui-slice-contract'
 
@@ -187,7 +188,12 @@ describe('task groups kept with the workspace on its host', () => {
     expect(h.updateWorktreeMeta).not.toHaveBeenCalled()
 
     // The host had no set, so it kept the moved one.
+    const savedBefore = agentTaskGroupsSavedOnHostAt(KEY) ?? -1
     offers.answer[0]({ groups: moved })
+    // Recorded as a confirmed save, so a listing that began before it keeps the moved groups.
+    await vi.waitFor(() =>
+      expect(agentTaskGroupsSavedOnHostAt(KEY) ?? -1).toBeGreaterThan(savedBefore)
+    )
     await vi.waitFor(() => expect(h.updateWorktreeMeta).toHaveBeenCalledTimes(1))
     const [, updates] = h.updateWorktreeMeta.mock.calls[0]
     expect(updates.agentTaskGroups).toMatchObject({

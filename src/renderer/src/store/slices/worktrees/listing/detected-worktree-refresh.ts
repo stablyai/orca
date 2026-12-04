@@ -35,12 +35,11 @@ const runtimeDetectedWorktreeRefreshesInFlight = new Map<
 >()
 
 /**
- * When each shared listing began, so a caller that joins it later still learns how old its answer
- * may be. Why: a change written after the listing began may be missing from its result.
+ * When each shared runtime listing began, kept with its promise for as long as callers can join it,
+ * so a caller that joins later still learns how old the answer may be.
+ * Why: a change saved after the listing began may be missing from its result.
  */
 const runtimeRefreshStartedAt = new WeakMap<Promise<DetectedWorktreeListResult>, number>()
-const providerRequestStartedAt = new Map<ProviderRequestId, number>()
-const PROVIDER_REQUEST_STARTS_KEPT = 64
 
 const STALE_RUNTIME_GENERATION_ERROR = 'runtime_environment_generation_changed'
 // Retry one stale generation; a second signals ongoing churn and must fail visibly instead of stalling.
@@ -226,20 +225,8 @@ export async function listDetectedWorktreesForRepoCoalesced(
   }
 
   const lease = acquireDetectedWorktreeRefreshLeaseForRepo(repoId, options)
-  // Leases that join one provider request share its id; the first one records when it began.
-  const listingStartedAt =
-    providerRequestStartedAt.get(lease.providerRequestId) ?? performance.now()
-  if (!providerRequestStartedAt.has(lease.providerRequestId)) {
-    providerRequestStartedAt.set(lease.providerRequestId, listingStartedAt)
-    // Why not forget on settle: a waiter that cancels early settles before the request does.
-    // Request ids only grow, so the oldest entry is the one no new lease can join.
-    if (providerRequestStartedAt.size > PROVIDER_REQUEST_STARTS_KEPT) {
-      const oldest = providerRequestStartedAt.keys().next().value
-      if (oldest !== undefined) {
-        providerRequestStartedAt.delete(oldest)
-      }
-    }
-  }
+  // Joined leases share the provider request's start, for as long as the request can be joined.
+  const { listingStartedAt } = lease
   let providerResult: HostQualifiedDetectedWorktreeResult
   try {
     providerResult = await lease.result
