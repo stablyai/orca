@@ -293,6 +293,20 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it.each([
+    ['src/a.ts#L10C5', 'src/a.ts', 10, 5],
+    ['/tmp/a.ts#L10C5-L12', '/tmp/a.ts', 10, 5],
+    ['/tmp/a.ts#L10', '/tmp/a.ts', 10, null],
+    ['src/a.ts:10#L20C5', 'src/a.ts', 20, 5]
+  ])(
+    'reads the line and column of Markdown destination %s',
+    (destination, pathText, line, column) => {
+      expect(extractTerminalFileLinks(`[a.ts](${destination})`)).toMatchObject([
+        { pathText, line, column }
+      ])
+    }
+  )
+
   describe('plain-text file:// URIs', () => {
     it('does not also emit a bare-path link for the URI body', () => {
       const links = extractTerminalFileLinks('file:///Users/dev/orca/report.html')
