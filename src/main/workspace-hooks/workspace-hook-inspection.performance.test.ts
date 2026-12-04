@@ -1,3 +1,4 @@
+import type * as FsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +7,23 @@ import type * as BoundedFileReader from '../../shared/file-content/node-bounded-
 
 const readCalls: string[] = []
 const blockers: (() => void)[] = []
+const accessBlockers: (() => void)[] = []
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    access: async (filePath: Parameters<typeof actual.access>[0], mode?: number) => {
+      if (String(filePath).includes('access-stall-')) {
+        await new Promise<void>((resolve) => {
+          accessBlockers.push(resolve)
+        })
+        return
+      }
+      return actual.access(filePath, mode)
+    }
+  }
+})
 
 vi.mock('../../shared/file-content/node-bounded-file-reader', async (importOriginal) => {
   const actual = await importOriginal<typeof BoundedFileReader>()
@@ -17,6 +35,9 @@ vi.mock('../../shared/file-content/node-bounded-file-reader', async (importOrigi
       options?: Parameters<typeof actual.readNodeFileWithinLimit>[2]
     ) => {
       readCalls.push(filePath)
+      if (filePath.includes('access-stall-')) {
+        throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+      }
       if (filePath.includes('blocker-')) {
         await new Promise<void>((resolve) => {
           blockers.push(resolve)
@@ -43,12 +64,16 @@ let dir = ''
 beforeEach(async () => {
   readCalls.length = 0
   blockers.length = 0
+  accessBlockers.length = 0
   dir = await mkdtemp(join(tmpdir(), 'orca-hook-inspect-'))
 })
 
 afterEach(async () => {
   while (blockers.length > 0) {
     blockers.shift()?.()
+  }
+  while (accessBlockers.length > 0) {
+    accessBlockers.shift()?.()
   }
   await rm(dir, { recursive: true, force: true })
 })
@@ -157,37 +182,53 @@ it('does not let two stalled active inspections block unrelated local removal ho
   }
   await Promise.all([holdA, holdB])
   expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
-  expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0 })
+  expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0, inFlightWaiters: 0 })
 })
 
 it.each([12, 120])(
-  'bounds native approval reads for N=%i expired requests alongside two stalled inspections while letting unrelated local removal progress',
+  'coalesces N=%i cold concurrent same-path approval reads into one read, detaches aborted waiters while stalled, and bounds native reads alongside stalled inspections',
   async (expiredCount) => {
     const blockerA = join(dir, 'blocker-held-a')
     const blockerB = join(dir, 'blocker-held-b')
     const stalledApproval = join(dir, 'blocker-approval-0')
+    const coldRepo = join(dir, 'cold-burst-repo')
     const unrelatedRepo = join(dir, 'unrelated-after-burst')
-    await Promise.all([blockerA, blockerB, stalledApproval, unrelatedRepo].map((p) => mkdir(p)))
+    await Promise.all(
+      [blockerA, blockerB, stalledApproval, coldRepo, unrelatedRepo].map((p) => mkdir(p))
+    )
     const yaml = 'scripts:\n  archive: echo done\n'
-    await writeFile(join(unrelatedRepo, 'orca.yaml'), yaml)
+    await Promise.all([
+      writeFile(join(coldRepo, 'orca.yaml'), yaml),
+      writeFile(join(unrelatedRepo, 'orca.yaml'), yaml)
+    ])
+
+    // Cold same-path burst registers before admission and performs exactly one disk read.
+    const coldResults = await Promise.all(
+      Array.from({ length: expiredCount }, () => readApprovalWorkspaceHookText(coldRepo))
+    )
+    expect(coldResults.every((text) => text === yaml)).toBe(true)
+    expect(readCalls.filter((p) => p.includes('cold-burst-repo'))).toHaveLength(1)
+    expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0, inFlightWaiters: 0 })
 
     const holdA = inspectWorkspaceHooks({ path: blockerA, kind: 'git' })
     const holdB = inspectWorkspaceHooks({ path: blockerB, kind: 'git' })
     await vi.waitFor(() => expect(blockers).toHaveLength(2))
 
-    // N expired approvals targeting an already-stalled inspection path coalesce with 0 extra native reads.
+    // N expired approvals targeting an already-stalled inspection path coalesce with 0 extra native reads and detach waiters while stalled.
     const samePathControllers = Array.from({ length: expiredCount }, () => new AbortController())
     const samePathReads = samePathControllers.map((c) =>
       readApprovalWorkspaceHookText(blockerA, c.signal)
     )
     expect(readCalls.filter((p) => p.includes('blocker-held-a'))).toHaveLength(1)
+    expect(getApprovalHookReadStats().inFlightWaiters).toBe(expiredCount)
     for (const c of samePathControllers) {
       c.abort()
     }
     const samePathSettled = await Promise.allSettled(samePathReads)
     expect(samePathSettled.every((r) => r.status === 'rejected')).toBe(true)
+    expect(getApprovalHookReadStats().inFlightWaiters).toBe(0)
 
-    // N expired approvals across distinct stalled paths admit at most 1 active approval read (2 + 1 = 3 total).
+    // N expired approvals across distinct stalled paths admit at most 1 active approval read (2 + 1 = 3 total) and detach waiters while stalled.
     const distinctControllers = Array.from({ length: expiredCount }, () => new AbortController())
     const distinctReads = distinctControllers.map((c, index) =>
       readApprovalWorkspaceHookText(join(dir, `blocker-approval-${index}`), c.signal)
@@ -200,7 +241,7 @@ it.each([12, 120])(
     const distinctSettled = await Promise.allSettled(distinctReads)
     expect(distinctSettled.every((r) => r.status === 'rejected')).toBe(true)
     expect(readCalls.filter((p) => p.includes('blocker-approval-'))).toHaveLength(1)
-    expect(getApprovalHookReadStats().pending).toBe(0)
+    expect(getApprovalHookReadStats()).toMatchObject({ pending: 0, inFlightWaiters: 0 })
 
     // Unrelated local removal still progresses while all 3 stalled native reads remain held.
     const owner = {
@@ -221,8 +262,40 @@ it.each([12, 120])(
     }
     await Promise.all([holdA, holdB])
     await vi.waitFor(() =>
-      expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0 })
+      expect(getApprovalHookReadStats()).toEqual({
+        pending: 0,
+        inFlightReads: 0,
+        inFlightWaiters: 0
+      })
     )
     expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
   }
 )
+
+it('keeps hookInspectionSlots charged through the non-absence error fallback access() probe', async () => {
+  const stallA = join(dir, 'access-stall-a')
+  const stallB = join(dir, 'access-stall-b')
+  const waitingRepo = join(dir, 'waiting-after-access-stall')
+  await Promise.all([stallA, stallB, waitingRepo].map((p) => mkdir(p)))
+  await writeFile(join(waitingRepo, 'orca.yaml'), 'scripts:\n  archive: echo after-access\n')
+
+  const inspectA = inspectWorkspaceHooks({ path: stallA, kind: 'git' })
+  const inspectB = inspectWorkspaceHooks({ path: stallB, kind: 'git' })
+  await vi.waitFor(() => expect(accessBlockers).toHaveLength(2))
+
+  // Both inspection slots remain held while access() is stalled, so a third inspection must queue.
+  const waitingPromise = inspectWorkspaceHooks({ path: waitingRepo, kind: 'git' })
+  expect(getHookInspectionQueueStats().pending).toBe(1)
+  expect(readCalls.filter((p) => p.includes('waiting-after-access-stall'))).toHaveLength(0)
+
+  while (accessBlockers.length > 0) {
+    accessBlockers.shift()?.()
+  }
+  const [resA, resB, resWaiting] = await Promise.all([inspectA, inspectB, waitingPromise])
+  expect(resA).toMatchObject({ status: 'ok', hasHooks: true, hooks: null })
+  expect(resB).toMatchObject({ status: 'ok', hasHooks: true, hooks: null })
+  expect(resWaiting).toMatchObject({ status: 'ok', hasHooks: true })
+  expect(resWaiting.hooks?.scripts.archive).toBe('echo after-access')
+  expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
+  expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0, inFlightWaiters: 0 })
+})

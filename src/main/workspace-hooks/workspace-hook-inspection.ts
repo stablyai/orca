@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { sharedPromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import { scopeHooksToRepoKind } from '../../shared/folder-workspaces/folder-workspace-hooks'
@@ -42,6 +47,7 @@ type InFlightOrcaYamlRead = {
   promise: Promise<string>
   controller: AbortController
   waiters: number
+  settled: boolean
 }
 // Coalesces concurrent inspection reads of the same orca.yaml so retries never multiply native I/O.
 const inFlightOrcaYamlReads = new Map<string, InFlightOrcaYamlRead>()
@@ -102,49 +108,30 @@ export function getHookInspectionQueueStats(): { pending: number; activeScopes: 
   return { pending: hookInspectionSlots.pendingCount, activeScopes: activeInspectionScopes.size }
 }
 
-export function getApprovalHookReadStats(): { pending: number; inFlightReads: number } {
+export function getApprovalHookReadStats(): {
+  pending: number
+  inFlightReads: number
+  inFlightWaiters: number
+} {
+  let inFlightWaiters = 0
+  for (const entry of inFlightOrcaYamlReads.values()) {
+    inFlightWaiters += sharedPromiseSettlementWaiters(entry.promise).waiterCount
+  }
   return {
     pending: approvalHookReadSlots.pendingCount,
-    inFlightReads: inFlightOrcaYamlReads.size
+    inFlightReads: inFlightOrcaYamlReads.size,
+    inFlightWaiters
   }
-}
-
-function createAbortError(signal: AbortSignal): unknown {
-  return signal.reason ?? new DOMException('Aborted', 'AbortError')
-}
-
-function raceWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) {
-    return promise
-  }
-  if (signal.aborted) {
-    return Promise.reject(createAbortError(signal))
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => {
-      reject(createAbortError(signal))
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort)
-        resolve(value)
-      },
-      (error) => {
-        signal.removeEventListener('abort', onAbort)
-        reject(error)
-      }
-    )
-  })
 }
 
 async function attachToInFlightRead(
   entry: InFlightOrcaYamlRead,
   signal?: AbortSignal
 ): Promise<string> {
+  throwIfSignalAborted(signal)
   entry.waiters += 1
   try {
-    return await raceWithSignal(entry.promise, signal)
+    return await waitForPromiseWithSignal(entry.promise, signal)
   } finally {
     entry.waiters -= 1
     if (entry.waiters === 0) {
@@ -153,20 +140,24 @@ async function attachToInFlightRead(
   }
 }
 
-function startInFlightOrcaYamlRead(yamlPath: string, onSettled?: () => void): InFlightOrcaYamlRead {
+function registerInFlightOrcaYamlRead(
+  yamlPath: string,
+  run: (signal: AbortSignal) => Promise<string>
+): InFlightOrcaYamlRead {
   const controller = new AbortController()
   const entry: InFlightOrcaYamlRead = {
     controller,
     waiters: 0,
+    settled: false,
     promise: Promise.resolve('')
   }
-  const readPromise = readOrcaYamlText(yamlPath, controller.signal).finally(() => {
+  const readPromise = run(controller.signal).finally(() => {
+    entry.settled = true
     if (inFlightOrcaYamlReads.get(yamlPath) === entry) {
       inFlightOrcaYamlReads.delete(yamlPath)
     }
-    onSettled?.()
   })
-  // Prevent unhandled rejections if every waiter aborts before the underlying native read fails.
+  // Prevent unhandled rejections if every waiter aborts before the underlying native read settles.
   readPromise.catch(() => {})
   entry.promise = readPromise
   inFlightOrcaYamlReads.set(yamlPath, entry)
@@ -178,28 +169,25 @@ export function readWorkspaceHookText(repoPath: string, signal?: AbortSignal): P
   return readOrcaYamlText(orcaYamlPath(repoPath), signal)
 }
 
-/** Bounded, identity-coalesced read for approval pre-checks; keeps permits charged until native I/O settles. */
-export async function readApprovalWorkspaceHookText(
+/** Bounded, identity-coalesced read for approval pre-checks; registered before admission so cold bursts share one read. */
+export function readApprovalWorkspaceHookText(
   repoPath: string,
   signal?: AbortSignal
 ): Promise<string> {
+  throwIfSignalAborted(signal)
   const yamlPath = orcaYamlPath(repoPath)
   const existing = inFlightOrcaYamlReads.get(yamlPath)
   if (existing) {
     return attachToInFlightRead(existing, signal)
   }
-  signal?.throwIfAborted()
-  const release = await approvalHookReadSlots.acquire(0, signal)
-  const coalesced = inFlightOrcaYamlReads.get(yamlPath)
-  if (coalesced) {
-    release()
-    return attachToInFlightRead(coalesced, signal)
-  }
-  if (signal?.aborted) {
-    release()
-    signal.throwIfAborted()
-  }
-  const entry = startInFlightOrcaYamlRead(yamlPath, release)
+  const entry = registerInFlightOrcaYamlRead(yamlPath, async (readSignal) => {
+    const release = await approvalHookReadSlots.acquire(0, readSignal)
+    try {
+      return await readOrcaYamlText(yamlPath, readSignal)
+    } finally {
+      release()
+    }
+  })
   return attachToInFlightRead(entry, signal)
 }
 
@@ -225,7 +213,7 @@ export async function inspectWorkspaceHooks(
   } catch {
     return ABORTED_HOOK_INSPECTION
   }
-  let permitHandedOff = false
+  let startedRead: InFlightOrcaYamlRead | undefined
   try {
     if (signal?.aborted) {
       return ABORTED_HOOK_INSPECTION
@@ -247,13 +235,15 @@ export async function inspectWorkspaceHooks(
             : ('wsl-distro-unverifiable' as const)
       }
     }
-    const read = await readWorkspaceHookConfig(repo, signal, () => {
-      permitHandedOff = true
-      return release
+    const read = await readWorkspaceHookConfig(repo, signal, (entry) => {
+      startedRead = entry
     })
     return read ? { status: 'ok' as const, ...read } : ABORTED_HOOK_INSPECTION
   } finally {
-    if (!permitHandedOff) {
+    if (startedRead && !startedRead.settled) {
+      // Keep the slot charged until both fallback access() and any started native read settle.
+      void startedRead.promise.then(release, release)
+    } else {
       release()
     }
   }
@@ -262,13 +252,18 @@ export async function inspectWorkspaceHooks(
 async function readWorkspaceHookConfig(
   repo: Pick<WorkspaceHookOwner, 'path' | 'kind'>,
   signal: AbortSignal | undefined,
-  handoffPermit: () => () => void
+  onStartRead: (entry: InFlightOrcaYamlRead) => void
 ) {
   const yamlPath = orcaYamlPath(repo.path)
   let content: string
   try {
-    const existing = inFlightOrcaYamlReads.get(yamlPath)
-    const entry = existing ?? startInFlightOrcaYamlRead(yamlPath, handoffPermit())
+    let entry = inFlightOrcaYamlReads.get(yamlPath)
+    if (!entry) {
+      entry = registerInFlightOrcaYamlRead(yamlPath, (readSignal) =>
+        readOrcaYamlText(yamlPath, readSignal)
+      )
+      onStartRead(entry)
+    }
     content = await attachToInFlightRead(entry, signal)
   } catch (error) {
     if (signal?.aborted) {
