@@ -42,14 +42,16 @@ refused with nothing sent; message that Task's coordinator instead.
 ## Which machine
 
 Use this when the user named a machine for this project, now or earlier in
-this Run, when the work is for another project, or from a workspace with no
-project. Otherwise skip it: `current` and `new-child` already run where you
-are.
+this Run, when the user's or the project's instructions place work by how busy
+each machine is, when the work is for another project, or from a workspace
+with no project. Otherwise skip it: `current` and `new-child` already run
+where you are.
 
-When the user's or the project's instructions ask to place work by how busy
-each machine is, read `ORCA host load --all --json` (free memory, CPU busy
-share and live agents, one row per machine); without such an instruction,
-nothing in this section changes.
+For such a load instruction, read `ORCA host load --all --json`: one row per
+machine with free memory, CPU busy share and live agents, or `unavailable`
+when it did not answer. Among the machines where the project is usable
+(step 2), the one that instruction picks is the machine the user named in
+step 3. Without such an instruction, load changes nothing here.
 
 Steps 1 to 4 choose where a new worktree goes. Work in an existing workspace
 skips them, whatever its project's kind, a folder project included. Use your

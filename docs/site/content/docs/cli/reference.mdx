@@ -75,7 +75,7 @@ See how busy this machine and its paired servers are:
 orca host load --all --json
 ```
 
-Each row is one machine with its available and total memory, core count, the share of all cores busy over a sample of about 200 ms (`cpu.busyRatio`, which also works on Windows), the 1-minute load average (`null` on Windows), and the agents `orca agent list` lists there. A machine that did not answer has `unavailable` set to `unreachable`, `timeout`, or `unsupported` (an older Orca) instead of numbers. Without `--all` it answers for this machine, or for one paired server with `--environment <server-name>`. It only reads: Orca does not use it to choose where work runs.
+Each row is one machine with its available and total memory, core count, the share of all cores busy over a sample of about 200 ms (`cpu.busyRatio`, which also works on Windows and is `null` when the OS gave no usable CPU times), the 1-minute load average (`null` on Windows), and the agents `orca agent list` lists there. A machine that did not answer has `unavailable` set to `unreachable`, `timeout`, or `unsupported` (an older Orca) instead of numbers. Without `--all` it answers for this machine, or for one paired server with `--environment <server-name>`. It only reads: Orca does not use it to choose where work runs.
 
 Remove a saved SSH target with the id `orca host list` prints:
 
