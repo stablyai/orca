@@ -23,6 +23,7 @@ import {
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import {
+  assertDispatchAssigneeHandle,
   orcaSessionIdOrHandle,
   resolveDispatchAssigneeParty
 } from '../../../../orchestration/addressing/orchestration-party'
@@ -53,7 +54,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     ) => {
       const db = runtime.getOrchestrationDb()
       const assigneeParty = params.to ? resolveDispatchAssigneeParty(params.to, db) : undefined
-      const assignee = assigneeParty?.address
+      const to = assigneeParty?.address
       // A chat has no pane, process or agent to probe: it is reached as mail to it is.
       const chatAssignee = assigneeParty ? chatAssigneeOf(assigneeParty) : null
       if (chatAssignee) {
@@ -73,17 +74,16 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           canDispatchSubWorkers: previewDepth < maxDepth,
           taskSpec: task.spec,
           coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
-          workerHandle: assignee ? orcaSessionIdOrHandle(assignee, db) : 'worker',
+          workerHandle: to ? orcaSessionIdOrHandle(to, db) : 'worker',
           devMode: params.devMode,
-          ...(assignee ? runtime.getTerminalOrchestrationCliTarget(assignee) : {})
+          ...(to ? runtime.getTerminalOrchestrationCliTarget(to) : {})
         })
         return { dispatch: null, injected: false, dryRun: true, preamble }
       }
 
-      if (!assignee) {
+      if (!to) {
         throw new Error('Missing --to')
       }
-      const to = assignee
 
       if (task.status !== 'ready') {
         throw taskNotStartableError(
@@ -99,6 +99,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       const assigneePaneKey = sessionOnly
         ? undefined
         : (dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey(to) ?? undefined)
+      assertDispatchAssigneeHandle(to, Boolean(dispatchAuthority || assigneePaneKey))
       const processIncarnation =
         dispatchAuthority?.paneKey && dispatchAuthority.processIncarnation
           ? dispatchAuthority.processIncarnation

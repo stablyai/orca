@@ -130,3 +130,13 @@ export function resolveDispatchAssigneeParty(
 ): OrchestrationParty {
   return resolveOrchestrationParty(address, db)
 }
+
+export function assertDispatchAssigneeHandle(address: string, hasExactIdentity: boolean): void {
+  if (!hasExactIdentity && /^term_[0-9a-f]{8}$/i.test(address)) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `Terminal handle ${address} is abbreviated. Pass the full handle from \`orca terminal list --json\` as --to.`,
+      NO_EFFECTS
+    )
+  }
+}
