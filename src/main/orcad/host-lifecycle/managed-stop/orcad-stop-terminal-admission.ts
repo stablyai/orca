@@ -20,18 +20,9 @@ export function holdOrcadTerminalAdmissionUntilExit(): void {
   runningTerminalAdmission?.holdUntilExit()
 }
 
-/** Closes terminal admission for an install that is deciding; null before the runtime binds it. */
-export function leaseOrcadTerminalAdmissionClosed(): {
-  release: () => void
-  spawnsSettled: (timeoutMs: number) => Promise<boolean>
-} | null {
-  const admission = runningTerminalAdmission
-  return admission
-    ? {
-        release: admission.acquireCloseLease(),
-        spawnsSettled: (timeoutMs) => admission.waitForSpawnsToSettle(timeoutMs)
-      }
-    : null
+/** The runtime's bound terminal admission gate; null before the runtime binds it. */
+export function getOrcadStopTerminalAdmission(): TerminalUpdateAdmission | null {
+  return runningTerminalAdmission
 }
 
 export function orcadProviderSpawnAdmission(): (() => Promise<() => void>) | undefined {

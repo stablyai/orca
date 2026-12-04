@@ -15,14 +15,16 @@ export type WorktreeTerminalSpawnLeaseOptions = {
   requireAttachOnly?: () => void
 }
 
-/** Live sessions the daemon vouches for, among `sessionIds` when given; null when it could not answer. */
-type ListLiveSessionIds = (sessionIds?: readonly string[]) => Promise<readonly string[] | null>
+const SPAWN_SETTLE_MS = 10_000
+
+/** Live sessions the daemon vouches for among `sessionIds`; null when it could not answer. */
+type ListLiveSessionIds = (sessionIds: readonly string[]) => Promise<readonly string[] | null>
 
 // Lazy: the daemon modules' xterm polyfill defines a global `window` on import.
-async function listLiveDaemonSessionIds(sessionIds?: readonly string[]): Promise<string[] | null> {
-  const { listLiveDaemonPtyIds, listLiveDaemonPtyIdsAmong } =
+async function listLiveDaemonSessionIds(sessionIds: readonly string[]): Promise<string[] | null> {
+  const { listLiveDaemonPtyIds } =
     await import('../../../daemon/providers/lifecycle/daemon-provider-state')
-  return sessionIds ? listLiveDaemonPtyIdsAmong(sessionIds) : listLiveDaemonPtyIds()
+  return listLiveDaemonPtyIds(sessionIds)
 }
 
 export class TerminalUpdateAdmission {
@@ -103,9 +105,7 @@ export class TerminalUpdateAdmission {
       released = true
       this.spawnsInFlight -= 1
       if (this.spawnsInFlight === 0) {
-        const waiters = this.settledWaiters
-        this.settledWaiters = []
-        for (const resolve of waiters) {
+        for (const resolve of this.settledWaiters.splice(0)) {
           resolve()
         }
       }
@@ -114,13 +114,8 @@ export class TerminalUpdateAdmission {
       return { release, attachOnly: false }
     }
     // An unanswered daemon never vouches a session alive, so that reattach is refused too.
-    // Under an install's lease the daemon is asked about this one session, not for its inventory.
     const live = reattachSessionId
-      ? await (
-          this.closeLeases > 0
-            ? this.listLiveSessionIds([reattachSessionId])
-            : this.listLiveSessionIds()
-        ).catch(() => null)
+      ? await this.listLiveSessionIds([reattachSessionId]).catch(() => null)
       : null
     if (!reattachSessionId || !live?.includes(reattachSessionId)) {
       release()
@@ -154,20 +149,50 @@ export class TerminalUpdateAdmission {
     }
   }
 
+  /** Closes admission, waits for pre-close spawns to settle, then runs `count`. */
+  async closeAndCount<T>(
+    mode: { durationMs: number; fenceId?: string } | { lease: true; signal?: AbortSignal },
+    count: () => Promise<T>
+  ) {
+    const signal = 'lease' in mode ? mode.signal : undefined
+    signal?.throwIfAborted()
+    const closedUntil = 'lease' in mode ? 0 : this.close(mode.durationMs, mode.fenceId)
+    const release = 'lease' in mode ? this.acquireCloseLease() : () => {}
+    try {
+      if (
+        ('lease' in mode || closedUntil > 0) &&
+        !(await this.waitForSpawnsToSettle(SPAWN_SETTLE_MS, signal))
+      ) {
+        release()
+        return { settled: false as const, closedUntil }
+      }
+      signal?.throwIfAborted()
+      return { settled: true as const, value: await count(), closedUntil, release }
+    } catch (error) {
+      release()
+      throw error
+    }
+  }
+
   /** Whether every spawn admitted before the close finished within `timeoutMs`. */
-  waitForSpawnsToSettle(timeoutMs: number): Promise<boolean> {
+  waitForSpawnsToSettle(timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason)
+    }
     if (this.spawnsInFlight === 0) {
       return Promise.resolve(true)
     }
-    return new Promise((resolve) => {
-      const settle = (): void => {
+    return new Promise((resolve, reject) => {
+      const done = (finish: () => void): void => {
         clearTimeout(timer)
-        resolve(true)
-      }
-      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort)
         this.settledWaiters = this.settledWaiters.filter((waiter) => waiter !== settle)
-        resolve(false)
-      }, timeoutMs)
+        finish()
+      }
+      const settle = (): void => done(() => resolve(true))
+      const onAbort = (): void => done(() => reject(signal?.reason))
+      const timer = setTimeout(() => done(() => resolve(false)), timeoutMs)
+      signal?.addEventListener('abort', onAbort, { once: true })
       this.settledWaiters.push(settle)
     })
   }

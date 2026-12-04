@@ -136,20 +136,12 @@ export async function shutdownDaemon(): Promise<void> {
   await shutdownLazyRelayClient({ killDaemon: true })
 }
 
-/** Returns null unless every daemon generation supplied an authoritative inventory. */
-export async function listLiveDaemonPtyIds(): Promise<string[] | null> {
-  return adapter
-    ? listEveryDaemonGeneration(adapter, async (a) => (await a.listProcesses()).map((p) => p.id))
-    : null
-}
-
-/** Which of these terminals are live: each generation is asked about them alone, not for its inventory. */
-export async function listLiveDaemonPtyIdsAmong(
-  ptyIds: readonly string[]
-): Promise<string[] | null> {
+/** Returns null unless every daemon generation answered; with `ptyIds`, asks about those terminals alone. */
+export async function listLiveDaemonPtyIds(ptyIds?: readonly string[]): Promise<string[] | null> {
+  const opts = ptyIds ? { ptyIds, targetOwnerOnly: true } : undefined
   return adapter
     ? listEveryDaemonGeneration(adapter, async (a) =>
-        (await a.listProcesses({ ptyIds, targetOwnerOnly: true })).map((p) => p.id)
+        (await a.listProcesses(opts)).map((p) => p.id)
       )
     : null
 }

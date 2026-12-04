@@ -7,10 +7,7 @@ import {
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
 import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import { collectOrcadTerminalCensus } from '../diagnostics/orcad-terminal-census'
-import { leaseOrcadTerminalAdmissionClosed } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
-
-/** The managed census waits this long for a spawn admitted before its close. */
-const SPAWN_SETTLE_MS = 10_000
+import { getOrcadStopTerminalAdmission } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 
 /** Refuse an update that would end a terminal: one running in-process, or one whose daemon the candidate cannot attach. */
 export async function assertOrcadTerminalRestartSafe(options: {
@@ -96,18 +93,14 @@ export async function closeOrcadTerminalAdmissionForRestart(options: {
   signal?: AbortSignal
   collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
   listDaemonGenerations?: typeof listLiveDaemonGenerations
-  leaseTerminalAdmission?: typeof leaseOrcadTerminalAdmissionClosed
 }): Promise<{ release: () => void }> {
   const { signal } = options
   // Closed before the count: a terminal admitted after it would die with the stop, uncounted.
-  const admission = (options.leaseTerminalAdmission ?? leaseOrcadTerminalAdmissionClosed)()
+  const admission = getOrcadStopTerminalAdmission()
   if (!admission) {
     throw new Error('This server is still starting. Try again in a moment.')
   }
-  try {
-    if (!(await untilAborted(() => admission.spawnsSettled(SPAWN_SETTLE_MS), signal))) {
-      throw new Error('A terminal is still starting on this server. Try again in a moment.')
-    }
+  const drained = await admission.closeAndCount({ lease: true, signal }, async () => {
     // Staging's answer is old by now: a daemon generation may have been replaced since.
     const generations = await untilAborted(
       () =>
@@ -129,9 +122,9 @@ export async function closeOrcadTerminalAdmissionForRestart(options: {
       collectTerminalCensus: options.collectTerminalCensus,
       signal
     })
-    return admission
-  } catch (error) {
-    admission.release()
-    throw error
+  })
+  if (!drained.settled) {
+    throw new Error('A terminal is still starting on this server. Try again in a moment.')
   }
+  return { release: drained.release }
 }

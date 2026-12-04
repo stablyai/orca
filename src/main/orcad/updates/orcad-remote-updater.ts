@@ -208,8 +208,7 @@ export async function createOrcadRemoteUpdaterController(
         userDataPath,
         signal,
         collectTerminalCensus: options.collectTerminalCensus,
-        listDaemonGenerations: options.listDaemonGenerations,
-        leaseTerminalAdmission: options.leaseTerminalAdmission
+        listDaemonGenerations: options.listDaemonGenerations
       })
       signal.throwIfAborted()
       status = { state: 'downloaded', version: candidate.appVersion, installing: true }

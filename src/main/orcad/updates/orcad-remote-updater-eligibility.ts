@@ -17,7 +17,6 @@ import {
   writeFileDurableIfCurrent
 } from '../../filesystem/durable-file-write'
 import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
-import type { leaseOrcadTerminalAdmissionClosed } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
 import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release-source'
 import type {
@@ -124,7 +123,6 @@ export type OrcadRemoteUpdaterSetupOptions = {
   isSlotComplete?: (remoteDir: string) => Promise<boolean>
   collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
   listDaemonGenerations?: typeof listLiveDaemonGenerations
-  leaseTerminalAdmission?: typeof leaseOrcadTerminalAdmissionClosed
   writeIntent?: typeof writePendingOrcadActivationIntent
   /** Lets the install reply leave before the stop begins. */
   shutdownDelayMs?: number

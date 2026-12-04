@@ -225,23 +225,21 @@ describe('a host stop during an install', () => {
     async (next) => {
       const stopped = Promise.withResolvers<void>()
       const server = await makeServer(
-        next === 'daemon scan'
+        next === 'terminal count'
           ? {
-              leaseTerminalAdmission: () => ({
-                release: () => {},
-                spawnsSettled: async () => {
-                  void server.updater.close().then(stopped.resolve)
-                  return true
-                }
-              })
-            }
-          : {
               listDaemonGenerations: async () => {
                 void server.updater.close().then(stopped.resolve)
                 return []
               }
             }
+          : {}
       )
+      if (next === 'daemon scan') {
+        vi.spyOn(server.admission, 'waitForSpawnsToSettle').mockImplementationOnce(async () => {
+          void server.updater.close().then(stopped.resolve)
+          return true
+        })
+      }
       await server.download()
 
       await expect(server.updater.install('runtime')).rejects.toThrow(/stopping/)
