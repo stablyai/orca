@@ -2274,6 +2274,7 @@
       "unsupported": "MCP-Server sind auf {{host}} nicht verfügbar.",
       "title": "MCP-Server",
       "description": "Server, die deine Agenten verwenden können. Änderungen gelten für neue Sitzungen.",
+      "retry": "Erneut versuchen",
       "repo": {
         "on": "In diesem Repo aktiv",
         "add": "Server für dieses Repo hinzufügen",

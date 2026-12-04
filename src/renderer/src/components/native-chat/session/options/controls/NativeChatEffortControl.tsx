@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { translate } from '@/i18n/i18n'
 import { Toggle } from '@/components/ui/toggle'
 import {
   isReadOnlySessionOptionValue,
@@ -14,6 +15,7 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatEffortSlider } from './NativeChatEffortSlider'
+import { KNOWN_EFFORT_LEVELS } from '../../../../../../../shared/agent-session/options/view/effort-level-order'
 import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import {
   effortLevelUnderUltracode,
@@ -22,6 +24,15 @@ import {
 } from './native-chat-effort-levels'
 
 const noEffortReason = (): string => say('noEffortLevels')
+
+// Every level name the slider can show, so its label column has one width for every agent.
+const effortLabelSizers = (): string[] => [
+  translate('agentPicker.effortDefault', 'Default'),
+  ...KNOWN_EFFORT_LEVELS.map((value) =>
+    nativeChatSessionChoiceShortLabel({ value, label: value }, say, 'effort')
+  ),
+  '—'
+]
 
 /** The disabled full-length track for a model without levels, so every agent's row keeps one shape. */
 export function NativeChatNoEffortSlider({ className }: { className?: string }): React.JSX.Element {
@@ -32,6 +43,7 @@ export function NativeChatNoEffortSlider({ className }: { className?: string }):
       onValueChange={() => {}}
       ariaLabel={say('effort')}
       emptyReason={noEffortReason()}
+      labelSizers={effortLabelSizers()}
       className={className}
     />
   )
@@ -68,8 +80,8 @@ export function NativeChatEffortControl({
   gone: boolean
   busy: boolean
   reason: string | null
-  /** Inline renders each part in its own slot, so focus order follows the footer left to right. */
-  part?: 'slider' | 'ultracode'
+  /** Each part renders in its own slot, so focus order follows the footer left to right. */
+  part: 'slider' | 'ultracode'
   onSet: (value: string) => void
 }): React.JSX.Element | null {
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
@@ -108,6 +120,7 @@ export function NativeChatEffortControl({
         onValueChange={onSet}
         ariaLabel={nativeChatSessionOptionLabel(descriptor, say)}
         emptyReason={reason ?? noEffortReason()}
+        labelSizers={effortLabelSizers()}
         unsetLabel={
           unsetChoice
             ? nativeChatSessionChoiceLabel(unsetChoice, say, descriptor.id)
@@ -142,13 +155,5 @@ export function NativeChatEffortControl({
       </Toggle>
     </NativeChatSessionOptionWriteGroup>
   ) : null
-  if (part) {
-    return part === 'slider' ? slider : ultracodeSlot
-  }
-  return (
-    <>
-      {slider}
-      {ultracodeSlot}
-    </>
-  )
+  return part === 'slider' ? slider : ultracodeSlot
 }

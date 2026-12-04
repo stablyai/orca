@@ -187,7 +187,10 @@ export function authenticateSharedServerPeer(
 
 const SOCKET_UNDER_RUN_FOLDER = `/run-XXXXXX/${'x'.repeat(56)}`
 
-export async function resolveSharedServerTempRoot(dataRoot: string): Promise<string> {
+export async function resolveSharedServerTempRoot(
+  dataRoot: string,
+  hashLength = 8
+): Promise<string> {
   const uid = process.getuid?.()
   const os = process.platform === 'darwin' ? 'darwin' : 'linux'
   if (uid === undefined || unixSocketPathFits(dataRoot + SOCKET_UNDER_RUN_FOLDER, os)) {
@@ -205,7 +208,7 @@ export async function resolveSharedServerTempRoot(dataRoot: string): Promise<str
     ) {
       return dataRoot
     }
-    return join(owner, createHash('sha256').update(dataRoot).digest('hex').slice(0, 8))
+    return join(owner, createHash('sha256').update(dataRoot).digest('hex').slice(0, hashLength))
   } catch {
     return dataRoot
   }
