@@ -475,4 +475,102 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       })
     ).toEqual({ kind: 'overlay' })
   })
+
+  it('holds a deferred Enter across an idle title edge while the user is actively typing, then submits once typing settles', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-agy-deferred-idle-typing-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'antigravity',
+      foregroundProcess: 'agy',
+      size: { cols: 120, rows: 40 }
+    })
+    try {
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, composer('agy'), 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      const run = createBoundRun(db, 'Deferred Enter idle-title typing hold')
+      const message = insertDirectRunMessage(db, run.id, 'Wait for typing')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(0)
+
+      // Open a permission prompt before Enter fires so the flight defers its Enter.
+      runtime.onPtyData(PTY_ID, promptFrame(STANDARD_PROMPT_ROWS, 'agy'), 2)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(enterCount(write)).toBe(0)
+
+      // Clear prompt and any prior recheck timer, then type before an idle title hits observeAgentIdle.
+      runtime.onPtyData(PTY_ID, composer('agy'), 3)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      runtime['clearDeliveryRecheck'](PTY_ID)
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'draft text')
+      runtime.onPtyData(PTY_ID, '\x1b]0;✳ agy\x07', 4)
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      // observeAgentIdle must hold during active typing (< 1500 ms) and re-arm delivery recheck.
+      expect(enterCount(write)).toBe(0)
+      expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(true)
+
+      // Once active typing settles, the re-armed delivery recheck submits Enter without another title edge.
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(1)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps delivery recheck armed while a parked Enter sees neutral status, and submits once the pane takes input again', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-deferred-neutral-recheck-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'claude',
+      foregroundProcess: 'claude',
+      size: { cols: 120, rows: 40 }
+    })
+    try {
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, '\x1b[H\x1b[2J\x1b]0;✳ Claude Code\x07\x1b[21;1H❯ ', 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      const run = createBoundRun(db, 'Deferred Enter neutral status recheck')
+      const message = insertDirectRunMessage(db, run.id, 'Hold while neutral')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(0)
+
+      // Pane status becomes neutral (null) before the 500 ms Enter timer fires so Enter parks.
+      const pty = runtime['ptysById'].get(PTY_ID)
+      expect(pty).toBeDefined()
+      pty!.lastAgentStatus = null
+      pty!.lastAgentStatusObservedLive = true
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      // Recheck fired multiple times while neutral: Enter stays withheld and recheck stays armed.
+      expect(enterCount(write)).toBe(0)
+      expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(true)
+
+      // Pane resumes taking input without a new title edge; the armed recheck submits Enter and clears itself.
+      pty!.lastAgentStatus = 'idle'
+      await vi.advanceTimersByTimeAsync(2_500)
+
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(1)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
 })

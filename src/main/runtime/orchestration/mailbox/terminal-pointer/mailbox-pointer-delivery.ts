@@ -20,15 +20,6 @@ import {
 import { resumePendingOrchestrationMailboxPointer } from './mailbox-pointer-resume'
 import { stageOrchestrationMailboxPointer } from './mailbox-pointer-stage'
 
-const DEFAULT_POINTER_ENTER_DELAY_MS = 500
-
-function pointerEnterDelayMs(hostDelayMs: number | null): number {
-  const configured = Number(process.env.ORCA_E2E_ORCHESTRATION_POINTER_ENTER_DELAY_MS)
-  return Number.isFinite(configured) && configured >= 1 && configured <= 60_000
-    ? configured
-    : (hostDelayMs ?? DEFAULT_POINTER_ENTER_DELAY_MS)
-}
-
 export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMessageWaiter> {
   private readonly state = new OrchestrationMailboxPointerState()
   private readonly coldParkedPtys = new Set<string>()
@@ -155,8 +146,6 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       messages: unread,
       heldDeliveryId,
       newestSequence,
-      enterDelayMs: (pointer) =>
-        pointerEnterDelayMs(this.deps.getWindowsPointerEnterDelayMs(ptyId, pointer)),
       settle: (ptyId, flight) => this.settle(ptyId, flight),
       redrive: (redriveMailbox, force) => this.redrive(redriveMailbox, force)
     })
@@ -213,6 +202,13 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     if (this.coldParkedPtys.has(ptyId)) {
       this.state.deferFlightUntilIdle(ptyId)
     }
+    if (!this.state.isDeferred(ptyId)) {
+      return
+    }
+    if (!this.canResumeDeferredEnter(ptyId)) {
+      this.deps.armDeliveryRecheck?.(ptyId)
+      return
+    }
     this.state.takeDeferredEnter(ptyId)?.()
   }
 
@@ -245,26 +241,47 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     return this.state.isDeferred(ptyId)
   }
 
+  private canResumeDeferredEnter(ptyId: string): boolean {
+    return this.deps.canResumeDeferredEnter
+      ? this.deps.canResumeDeferredEnter(ptyId)
+      : !this.deps.isPtyAwaitingUserInput(ptyId)
+  }
+
+  private ownsDeferredFlightMailbox(terminal: OrchestrationMailboxTerminal): boolean {
+    const mailboxHandle = this.state.deferredMailboxHandle(terminal.ptyId)
+    return (
+      !mailboxHandle ||
+      this.deps.mailboxOwner.resolve(terminal, mailboxHandle, { routeDirectMail: false }) ===
+        mailboxHandle
+    )
+  }
+
   /** Resumes a deferred Enter directly when its prompt/screen hold has lifted, preserving cold-park rules. */
   resumeDeferredEnter(
     terminal: OrchestrationMailboxTerminal,
-    onResumed: () => void
+    onResumed: () => void,
+    onHeld?: () => void
   ): 'resumed' | 'held' | 'none' {
     const { ptyId } = terminal
     if (!this.state.isDeferred(ptyId)) {
       return 'none'
     }
-    const canResume = this.deps.canResumeDeferredEnter
-      ? this.deps.canResumeDeferredEnter(ptyId)
-      : !this.deps.isPtyAwaitingUserInput(ptyId)
-    if (!canResume) {
-      this.deps.armDeliveryRecheck?.(ptyId)
-      return 'held'
-    }
-    if (this.coldParkedPtys.has(ptyId) && terminal.lastAgentStatus !== 'idle') {
+    const takingInput = isMailboxTerminalTakingInput(terminal)
+    if (!takingInput && !this.ownsDeferredFlightMailbox(terminal)) {
       return 'none'
     }
-    const deferredEnter = this.state.takeDeferredEnter(ptyId)
+    if (!takingInput || !this.canResumeDeferredEnter(ptyId)) {
+      if (onHeld) {
+        onHeld()
+      } else {
+        this.deps.armDeliveryRecheck?.(ptyId)
+      }
+      return 'held'
+    }
+    const deferredEnter =
+      this.coldParkedPtys.has(ptyId) && terminal.lastAgentStatus !== 'idle'
+        ? null
+        : this.state.takeDeferredEnter(ptyId)
     if (!deferredEnter) {
       return 'none'
     }

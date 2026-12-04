@@ -6,6 +6,8 @@ export type OrchestrationMailboxDeliveryFlight = {
   idleObservedWhileDeferred: boolean
   /** The incarnation that staged this flight, so retirement can name the rows it owns. */
   processIncarnation?: string
+  /** Mailbox handle this flight staged a pointer for. */
+  mailboxHandle?: string
 }
 
 /** A mailbox waiting behind a terminal's in-flight pointer, with the types its waiters reserve. */
@@ -66,6 +68,11 @@ export class OrchestrationMailboxPointerState {
 
   isDeferred(ptyId: string): boolean {
     return this.flightsByPtyId.get(ptyId)?.deferredUntilIdle === true
+  }
+
+  deferredMailboxHandle(ptyId: string): string | null {
+    const flight = this.flightsByPtyId.get(ptyId)
+    return flight?.deferredUntilIdle ? (flight.mailboxHandle ?? null) : null
   }
 
   beginFlight(ptyId: string): OrchestrationMailboxDeliveryFlight {

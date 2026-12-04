@@ -122,13 +122,19 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       onIdentified: (merged) => this.deliverPendingMessagesForPty(ptyId, merged)
     })
     const terminal = this.getOrchestrationMailboxTerminal(ptyId)
-    if (!terminal || !isMailboxTerminalTakingInput(terminal)) {
+    if (!terminal) {
       return
     }
-    const resumed = this.orchestrationMailboxPointerDelivery.resumeDeferredEnter(terminal, () =>
-      this.clearDeliveryRecheck(ptyId)
+    const resumed = this.orchestrationMailboxPointerDelivery.resumeDeferredEnter(
+      terminal,
+      () => this.clearDeliveryRecheck(ptyId),
+      () => this.armDeliveryRecheck(ptyId, effectiveReserved)
     )
-    if (resumed === 'none' && this.checkDeliverySettledAndArmRecheck(ptyId, effectiveReserved)) {
+    if (
+      resumed === 'none' &&
+      isMailboxTerminalTakingInput(terminal) &&
+      this.checkDeliverySettledAndArmRecheck(ptyId, effectiveReserved)
+    ) {
       this.orchestrationMailboxNotifications.deliverForTerminal(terminal, effectiveReserved)
     }
   }
@@ -185,24 +191,19 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   }
 
   protected override armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
-    if (this.deliveryRecheckTimersByPtyId.has(ptyId)) {
-      this.deliveryRecheckReservedByPtyId.set(
-        ptyId,
-        mergeDeferredReservedTypesByMailbox(
-          this.deliveryRecheckReservedByPtyId.get(ptyId),
-          reserved
-        )
-      )
-      return
-    }
+    const armed = this.deliveryRecheckTimersByPtyId.has(ptyId)
     // Refusal can lift without another edge (hook deadlines, foreground recognition), but only waiting work needs the retry.
-    if (!this.hasDeliverableMailForPty(ptyId, reserved)) {
+    if (!armed && !this.hasDeliverableMailForPty(ptyId, reserved)) {
       return
     }
+    const prior = armed ? this.deliveryRecheckReservedByPtyId.get(ptyId) : undefined
     this.deliveryRecheckReservedByPtyId.set(
       ptyId,
-      mergeDeferredReservedTypesByMailbox(undefined, reserved)
+      mergeDeferredReservedTypesByMailbox(prior, reserved)
     )
+    if (armed) {
+      return
+    }
     // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
     this.requestReattachedRepaint(ptyId)
     this.requestDeliveryProviderScreen(ptyId, () => this.deliverPendingMessagesForPty(ptyId))
@@ -326,14 +327,11 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
 
   protected getAdoptedPtyTitle(pty: RuntimePtyWorktreeRecord): string | null {
     for (const leaf of this.leaves.values()) {
-      if (leaf.ptyId !== pty.ptyId) {
-        continue
+      const title =
+        leaf.ptyId === pty.ptyId ? (leaf.paneTitle ?? this.tabs.get(leaf.tabId)?.title) : null
+      if (title) {
+        return title
       }
-      const title = leaf.paneTitle ?? this.tabs.get(leaf.tabId)?.title
-      if (!title) {
-        continue
-      }
-      return title
     }
     return null
   }
