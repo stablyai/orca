@@ -6,7 +6,7 @@ export type PaneCardProps = {
   active?: boolean
   /** Use 'clip' when content (like a browser webview or squeezed toolbar) must clip without creating a scroll container. */
   clip?: 'hidden' | 'clip'
-  /** Outer inset slot classes (`.pane-card-slot`). */
+  /** Outer slot classes (`.pane-card-slot`); the card fills it. */
   className?: string
   /** Inner bordered card classes (`.pane-card`), e.g. surface background. */
   surfaceClassName?: string
@@ -15,7 +15,7 @@ export type PaneCardProps = {
   children: React.ReactNode
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children' | 'className'>
 
-/** Shared rounded pane card: same inset, radius, hairline border, and focus highlight terminals use. */
+/** Shared rounded pane card: same radius, hairline border, flush edges, and focus highlight terminals use. */
 export function PaneCard({
   active = true,
   clip = 'hidden',

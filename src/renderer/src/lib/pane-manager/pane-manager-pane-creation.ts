@@ -8,6 +8,7 @@ import type {
 import type { PaneManagerHost } from './pane-manager-host'
 import { applyActivePaneStyles, applyRootBackground } from './pane-layout/pane-divider'
 import { openTerminal } from './pane-lifecycle'
+import { applyPaneRootFillStyle } from './pane-layout/pane-tree-ops'
 import { createPaneDOM } from '@/lib/pane-manager/pane-dom-creation'
 import { shouldFollowMouseFocus } from './pane-focus/focus-follows-mouse'
 import { toPublicPane } from './pane-public-view'
@@ -54,12 +55,7 @@ export function createInitialManagedPane(
   opts?: { focus?: boolean; leafId?: string }
 ): ManagedPane {
   const pane = host.createPaneInternal(opts?.leafId)
-  Object.assign(pane.container.style, {
-    width: '100%',
-    height: '100%',
-    position: 'relative',
-    overflow: 'hidden'
-  })
+  applyPaneRootFillStyle(pane.container)
   host.root.appendChild(pane.container)
   openTerminal(pane, {
     ligatures: host.options.terminalLigaturesEnabled?.(),

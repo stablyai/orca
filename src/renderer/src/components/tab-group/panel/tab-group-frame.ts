@@ -1,4 +1,3 @@
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 export type TabGroupEdgeTouch = {
@@ -17,11 +16,6 @@ export const ALL_OUTER_EDGES: TabGroupEdgeTouch = {
 
 const EMPTY_EDGES_BY_ID: ReadonlyMap<string, TabGroupEdgeTouch> = new Map()
 const edgesByLayoutCache = new WeakMap<TabGroupLayoutNode, ReadonlyMap<string, TabGroupEdgeTouch>>()
-
-/** Main-window splits separate group tiles with a 6px inner seam; floating panels keep a 1px divider. */
-export function hasTabGroupSplitSeam(worktreeId: string, hasSplitGroups: boolean): boolean {
-  return hasSplitGroups && !isFloatingWorkspaceId(worktreeId)
-}
 
 /** Derive which outer workspace edges each leaf group touches once per layout tree (shared across tree and overlays). */
 export function resolveTabGroupEdgesById(

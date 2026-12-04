@@ -104,8 +104,7 @@ export function insertPaneNextTo(
     split.style.minWidth = targetMinW || '0'
     split.style.minHeight = targetMinH || '0'
   } else {
-    split.style.width = '100%'
-    split.style.height = '100%'
+    applyPaneRootFillStyle(split)
   }
 
   const divider = createDivider(isVertical, {
@@ -167,13 +166,7 @@ export function promoteSibling(
     const grandparent = parent.parentElement
     if (grandparent) {
       if (grandparent === root) {
-        sibling.style.flex = ''
-        sibling.style.minWidth = ''
-        sibling.style.minHeight = ''
-        sibling.style.width = '100%'
-        sibling.style.height = '100%'
-        sibling.style.position = 'relative'
-        sibling.style.overflow = 'hidden'
+        applyPaneRootFillStyle(sibling)
       } else if (grandparent.classList.contains('pane-split')) {
         sibling.style.flex = parent.style.flex || '1 1 0%'
         sibling.style.minWidth = parent.style.minWidth || '0'
@@ -192,10 +185,18 @@ export function applyPaneFlexStyle(el: HTMLElement): void {
   el.style.minWidth = '0'
   el.style.minHeight = '0'
   el.style.position = 'relative'
+  el.style.inset = ''
   el.style.overflow = 'hidden'
-  // Remove initial 100% dimensions so flex controls layout.
-  el.style.width = ''
-  el.style.height = ''
+}
+
+/** The root's only child fills it by inset, not 100% sizes, so flush-edge margins can overhang its clip. */
+export function applyPaneRootFillStyle(el: HTMLElement): void {
+  el.style.flex = ''
+  el.style.minWidth = ''
+  el.style.minHeight = ''
+  el.style.position = 'absolute'
+  el.style.inset = '0'
+  el.style.overflow = 'hidden'
 }
 
 export function removeDividers(parent: HTMLElement): void {
@@ -239,8 +240,7 @@ export function wrapInSplit(
     split.style.minWidth = existingMinW || '0'
     split.style.minHeight = existingMinH || '0'
   } else {
-    split.style.width = '100%'
-    split.style.height = '100%'
+    applyPaneRootFillStyle(split)
   }
 
   applyPaneFlexStyle(existingContainer)

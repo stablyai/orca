@@ -2,22 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { getDraggedSplitRatio, measureSplitRatio, readSplitRatio } from './pane-split-drag-ratio'
 
-/** Shared hover/drag indicator (10px tinted band and 2px accent line) for thin split and panel dividers. */
+/** Shared hover/drag indicator (10px tinted band and 2px accent line) for split gutters and panel dividers. */
 export function PanelDragHandleBand(): React.JSX.Element {
   return <span className="panel-drag-handle-band" aria-hidden="true" />
 }
 
 export function ResizeHandle({
   direction,
-  thin = false,
   gutter = false,
   onResizeStart,
   onResizeEnd,
   onRatioChange
 }: {
   direction: 'horizontal' | 'vertical'
-  /** A 1px line with an invisible wider grab area instead of the compact 6px gutter (DevTools docks keep 6px). */
-  thin?: boolean
   /** Fills a card gutter: transparent at rest, the whole gutter is the grab area. */
   gutter?: boolean
   onResizeStart: () => void
@@ -186,12 +183,10 @@ export function ResizeHandle({
     <div
       className={`tab-group-split-resize-handle ${
         isHorizontal ? 'is-vertical' : 'is-horizontal'
-      }${thin ? ' is-thin panel-drag-handle' : ''}${gutter ? ' is-gutter panel-drag-handle' : ''}${
-        dragging ? ' is-dragging' : ''
-      }`}
+      }${gutter ? ' is-gutter panel-drag-handle' : ''}${dragging ? ' is-dragging' : ''}`}
       onPointerDown={onPointerDown}
     >
-      {thin || gutter ? (
+      {gutter ? (
         <>
           <div className="tab-group-split-grab" />
           <PanelDragHandleBand />

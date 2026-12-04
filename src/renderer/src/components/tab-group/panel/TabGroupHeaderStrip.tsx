@@ -81,7 +81,7 @@ export function TabGroupHeaderStrip({
 
   return (
     <div
-      className="flex h-(--app-header-height) shrink-0 items-stretch bg-app-canvas"
+      className="flex h-(--app-header-height) shrink-0 items-stretch"
       data-tab-group-strip-id={groupId}
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}
