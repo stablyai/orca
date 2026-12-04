@@ -149,4 +149,33 @@ describe('approveBrowserPasswordAgentUse', () => {
     ).rejects.toThrow('made-up prompt failure')
     expect(trail.approval).toBe('none')
   })
+
+  it('records a refusal only when the person declined, and no approval when Orca could not ask', async () => {
+    const input = {
+      caller: LOCAL_CLI_RPC_CALLER,
+      agentSessionId: undefined,
+      bot: { kind: 'owner' as const }
+    }
+    const caller = browserPasswordAgentAuditCaller(input.caller, undefined, input.bot)
+    const approvalWhen = async (reason: 'declined' | 'unavailable') => {
+      const trail = newBrowserPasswordAgentAuditTrail()
+      const decide = async () => ({ allowed: false as const, reason })
+      const detail = await approveBrowserPasswordAgentUse(
+        decide,
+        input,
+        caller,
+        entry('e1', 'alice'),
+        trail
+      )
+      return { approval: trail.approval, detail }
+    }
+    expect(await approvalWhen('declined')).toEqual({
+      approval: 'denied',
+      detail: 'The user declined. Nothing was filled.'
+    })
+    expect(await approvalWhen('unavailable')).toEqual({
+      approval: 'none',
+      detail: 'Orca could not ask the user right now. Nothing was filled.'
+    })
+  })
 })

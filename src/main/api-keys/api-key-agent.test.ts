@@ -236,12 +236,14 @@ describe('callApiWithKey access', () => {
   })
 
   it('says Orca could not ask, naming no method, when the question could not be put', async () => {
-    const { deps, fetch } = setup({ allowed: false, reason: 'unavailable' })
+    const { deps, fetch, audit } = setup({ allowed: false, reason: 'unavailable' })
     expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toEqual({
       status: 'denied',
       detail: 'Orca could not ask the user right now. Nothing was sent.'
     })
     expect(fetch).not.toHaveBeenCalled()
+    // Nobody refused: the record says no one was asked, not that the person declined.
+    expect(audit[0]).toMatchObject({ approval: 'none', result: 'denied' })
   })
 
   it('records a method name too long to send so the record still reads back', async () => {
