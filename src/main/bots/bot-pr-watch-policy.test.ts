@@ -120,7 +120,7 @@ describe('bot-pr-watch-policy', () => {
         isSingleOwner: true,
         now: NOW
       })
-    ).toEqual({ kind: 'drop', reason: 'draft_pr' })
+    ).toMatchObject({ kind: 'drop', reason: 'draft_pr' })
 
     const ready = evaluateBotPrWatchEvent({
       automation: autoWatch,
@@ -203,7 +203,17 @@ describe('bot-pr-watch-policy', () => {
         expect(botPush.reason).toBe('bot_push_recorded')
         expect(botPush.nextWatch?.knownHeadSha).toBe(shaB)
         expect(botPush.nextWatch?.awaitingBotPush).toBeUndefined()
-        // Any subsequent push once awaitingBotPush cleared pauses as human takeover.
+        // Delayed pr_pushed for the already-recorded SHA drops cleanly without false takeover.
+        expect(
+          evaluateBotPrWatchEvent({
+            automation: { ...automation, prWatch: botPush.nextWatch! },
+            event: ghEvent('pr_pushed', { prHeadSha: shaB }),
+            settings: {},
+            isSingleOwner: true,
+            now: NOW
+          })
+        ).toEqual({ kind: 'drop', reason: 'push_already_recorded' })
+        // Any subsequent push for a new SHA once awaitingBotPush cleared pauses as human takeover.
         const laterHuman = evaluateBotPrWatchEvent({
           automation: { ...automation, prWatch: botPush.nextWatch! },
           event: ghEvent('pr_pushed', { prHeadSha: shaC }),

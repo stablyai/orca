@@ -9,6 +9,7 @@ import {
   automationRunFailure,
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
+import { isActiveManagedPrWatch } from '../../shared/automations/automation-pr-watch'
 import { onceClaimed } from '../../shared/automation-once'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
@@ -24,7 +25,7 @@ export type AutomationPrWatchEffects = {
   admit(
     automation: Automation,
     event: AutomationRunEvent
-  ): Promise<'run' | 'run_and_delete' | 'skip'>
+  ): Promise<{ action: 'run' | 'run_and_delete' | 'skip'; automation?: Automation }>
   remove(automationId: string): Promise<unknown>
   dispose?: () => void
 }
@@ -181,16 +182,12 @@ export async function runForEvent(
   }
   // Admit one event at a time, so two on one subject cannot both miss the run to fold into.
   const admitted = await ctx.inLane(automationId, () => admitEvent(ctx, automationId, event, gate))
-  if (!admitted?.launch) {
-    if (admitted?.deleteAfterDispatch) {
-      await ctx.prWatch?.remove(automationId).catch(() => undefined)
-    }
-    return admitted?.run ?? null
-  }
   try {
-    return await ctx.dispatch(admitted.launch.automation, admitted.run, admitted.launch.target)
+    return admitted?.launch
+      ? await ctx.dispatch(admitted.launch.automation, admitted.run, admitted.launch.target)
+      : (admitted?.run ?? null)
   } finally {
-    if (admitted.deleteAfterDispatch) {
+    if (admitted?.deleteAfterDispatch) {
       await ctx.prWatch?.remove(automationId).catch(() => undefined)
     }
   }
@@ -207,20 +204,25 @@ async function admitEvent(
   if (!automation || (automation.once && onceClaimed(ctx.store.listAutomationRuns(automationId)))) {
     return null
   }
-  const seen = eventRun(ctx.store, automationId, event)
-  if (seen) {
-    return { run: seen }
+  const eager =
+    event.event === 'pr_merged' || event.event === 'pr_closed' || event.event === 'pr_pushed'
+  const preFold =
+    eventRun(ctx.store, automationId, event) ??
+    (!eager ? await ctx.runs.foldEvent(automationId, event) : null)
+  if (preFold) {
+    return { run: preFold }
   }
-  const prWatchAction = ctx.prWatch ? await ctx.prWatch.admit(automation, event) : 'run'
-  if (prWatchAction === 'skip') {
+  const res = ctx.prWatch ? await ctx.prWatch.admit(automation, event) : { action: 'run' as const }
+  if (res.action === 'skip') {
     return null
   }
-  automation = ctx.store.listAutomations().find((entry) => entry.id === automationId) ?? automation
-  const withDelete = (admission: EventAdmission): EventAdmission =>
-    prWatchAction === 'run_and_delete' ? { ...admission, deleteAfterDispatch: true } : admission
-  const folded = await ctx.runs.foldEvent(automationId, event)
-  if (folded) {
-    return withDelete({ run: folded })
+  automation = res.automation ?? automation
+  const del = res.action === 'run_and_delete'
+  const withDelete = (a: EventAdmission): EventAdmission =>
+    del ? { ...a, deleteAfterDispatch: true } : a
+  const postFold = eager ? await ctx.runs.foldEvent(automationId, event) : null
+  if (postFold) {
+    return withDelete({ run: postFold })
   }
   const scheduledFor = event.occurredAt
   // Events are never wake-gated, so no settle wait is credited.
@@ -239,7 +241,7 @@ async function admitEvent(
   }
   const reserved = refusal || !gate ? null : await gate.reserve(automation)
   if (reserved && !('event' in reserved)) {
-    if (prWatchAction === 'run_and_delete') {
+    if (del) {
       await ctx.prWatch?.remove(automationId).catch(() => undefined)
     }
     return null
@@ -264,7 +266,8 @@ export function takingAutomation(
   event: AutomationRunEvent
 ): Automation | null {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
-  return automation?.enabled &&
+  return automation &&
+    (automation.enabled || isActiveManagedPrWatch(automation)) &&
     event.occurredAt >= automation.createdAt &&
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation

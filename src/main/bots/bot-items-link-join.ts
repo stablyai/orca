@@ -29,7 +29,7 @@ type CacheEntry<T> = { data: T; fetchedAt: number }
 
 /** A cache's entries by URL, indexed once per cache record instead of scanned per link: the host
  *  replaces a record on each write, so an index kept per record object stays current. */
-function urlIndex<T extends { url: string }>(key: (url: string) => string) {
+export function urlIndex<T extends { url: string }>(key: (url: string) => string) {
   const indexes = new WeakMap<object, Map<string, CacheEntry<T>>>()
   return (record: CacheRecord<T>): ReadonlyMap<string, CacheEntry<T>> => {
     let index = indexes.get(record)

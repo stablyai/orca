@@ -13,6 +13,7 @@ import {
   type AutomationRunEvent
 } from '../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { isActiveManagedPrWatch } from '../../shared/automations/automation-pr-watch'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
 
 type CloudRule = AutomationConnectorEventTrigger | AutomationWebhookTrigger
@@ -37,15 +38,20 @@ function withoutNames(trigger: CloudRule): CloudRule {
 export function connectorTriggers(
   automations: readonly Pick<
     Automation,
-    'id' | 'enabled' | 'bot' | 'on' | 'missedRunGraceMinutes'
+    'id' | 'enabled' | 'bot' | 'on' | 'prWatch' | 'missedRunGraceMinutes'
   >[],
   pausing: (hookId: string) => boolean = () => false
 ): ConnectorTrigger[] {
-  return automations.flatMap(({ id, enabled, bot, on, missedRunGraceMinutes }) =>
+  return automations.flatMap(({ id, enabled, bot, on, prWatch, missedRunGraceMinutes }) =>
     bot
       ? (on ?? [])
           .filter((trigger): trigger is CloudRule => !isGoogleTrigger(trigger))
-          .filter((trigger) => enabled || pausing(hookIdOfRule(trigger.id) ?? ''))
+          .filter(
+            (trigger) =>
+              enabled ||
+              isActiveManagedPrWatch({ prWatch }) ||
+              pausing(hookIdOfRule(trigger.id) ?? '')
+          )
           .map((trigger) => ({
             ...withoutNames(trigger),
             automationId: id,

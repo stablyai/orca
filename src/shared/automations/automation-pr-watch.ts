@@ -4,7 +4,6 @@ import { hasAutomationSchedule } from '../automation-event-triggers'
 export const PR_WATCH_MAX_CI_CONFLICT_CYCLES = 3
 export const PR_WATCH_MAX_COMMENT_ONLY_WAKES = 10
 export const PR_WATCH_INACTIVITY_CUTOFF_MS = 3 * 24 * 60 * 60 * 1000
-
 export const PERSISTENT_PR_WATCH_EVENTS = [
   'ci_failed',
   'ci_passed',
@@ -19,12 +18,13 @@ export const PERSISTENT_PR_WATCH_EVENTS = [
 ] as const
 
 export type PrWatchPauseReason = 'ci_conflict_cap' | 'comment_cap' | 'human_takeover'
-
 export type AutomationPrWatch = {
   pr: string
+  active?: true
   explicit?: true
   itemUid?: string
   knownHeadSha?: string
+  prDraft?: boolean
   awaitingBotPush?: true
   lastOwnerEventId?: number
   terminal?: true
@@ -41,6 +41,10 @@ export function normalizePrWatchSubject(raw: string): string | null {
   const m = PR_SUBJECT_RE.exec(raw.trim())
   return m ? `${m[1]}/${m[2]}#${m[3]}`.toLowerCase() : null
 }
+
+/** Auto-armed watches persist `enabled: false` + `active: true` so older builds never run them unguarded on rollback. */
+export const isActiveManagedPrWatch = (a: Pick<Automation, 'prWatch'>): boolean =>
+  Boolean(a.prWatch?.active && !a.prWatch.pausedReason && !a.prWatch.terminal)
 
 /** Single GitHub PR subject a bot PR watch listens on (`includeOnce` also matches explicit one-shot `watch-pr` waits). */
 export function watchedPrSubject(
@@ -61,22 +65,16 @@ export function watchedPrSubject(
   return pr && a.on.every(samePr) && a.on.some((t) => LIFECYCLE_EVENTS.has(t.event)) ? pr : null
 }
 
-export function createInitialPrWatch(input: {
-  pr: string
-  now: number
-  explicit?: true
-  itemUid?: string
-  knownHeadSha?: string | null
-  lastOwnerEventId?: number
-}): AutomationPrWatch {
+export function createInitialPrWatch(
+  input: Partial<AutomationPrWatch> & { pr: string; now: number }
+): AutomationPrWatch {
+  const { now, pr, ...rest } = input
+  const defined = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
   return {
-    pr: normalizePrWatchSubject(input.pr) ?? input.pr.trim().toLowerCase(),
-    ...(input.explicit ? { explicit: true as const } : {}),
-    ...(input.itemUid ? { itemUid: input.itemUid } : {}),
-    ...(input.knownHeadSha ? { knownHeadSha: input.knownHeadSha } : {}),
-    ...(input.lastOwnerEventId !== undefined ? { lastOwnerEventId: input.lastOwnerEventId } : {}),
+    ...defined,
+    pr: normalizePrWatchSubject(pr) ?? pr.trim().toLowerCase(),
     ciConflictCycles: 0,
     commentOnlyWakes: 0,
-    lastHumanActivityAt: input.now
+    lastHumanActivityAt: now
   }
 }
