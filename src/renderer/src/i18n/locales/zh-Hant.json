@@ -15081,6 +15081,15 @@
           "shownPluginCount_one": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "shownPluginCount_other": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "samePublisher": "更多列為 {{value0}} 的外掛"
+        },
+        "CopilotAccountsSection": {
+          "signedIn": "已登入",
+          "signedInFrom": "已登入。Orca 會從 {{source}} 讀取 AI 點數。",
+          "signedInGeneric": "已在這部電腦上透過 Copilot CLI 登入。",
+          "signedOut": "在這部電腦上找不到 GitHub Copilot CLI 的登入狀態",
+          "source": {
+            "cliCache": "Copilot CLI 快取"
+          }
         }
       },
       "right": {

@@ -14485,6 +14485,15 @@
           "shownPluginCount_one": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "shownPluginCount_other": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "samePublisher": "{{value0}}(으)로 등록된 다른 플러그인"
+        },
+        "CopilotAccountsSection": {
+          "signedIn": "로그인됨",
+          "signedInFrom": "로그인되었습니다. Orca는 {{source}}에서 AI 크레딧을 읽습니다.",
+          "signedInGeneric": "이 컴퓨터에서 Copilot CLI를 통해 로그인했습니다.",
+          "signedOut": "이 컴퓨터에서 GitHub Copilot CLI 로그인 정보를 찾을 수 없습니다",
+          "source": {
+            "cliCache": "Copilot CLI 캐시"
+          }
         }
       },
       "right": {

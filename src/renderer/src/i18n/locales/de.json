@@ -15245,6 +15245,15 @@
           "shownPluginCount_one": "{{count}} passendes Plugin angezeigt, einschließlich dieses Plugins",
           "shownPluginCount_other": "{{count}} passende Plugins angezeigt, einschließlich dieses Plugins",
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
+        },
+        "CopilotAccountsSection": {
+          "signedIn": "Angemeldet",
+          "signedInFrom": "Angemeldet. Orca liest das KI-Guthaben aus der Quelle „{{source}}“.",
+          "signedInGeneric": "Auf diesem Computer über Copilot CLI angemeldet.",
+          "signedOut": "Auf diesem Computer wurde keine Anmeldung bei GitHub Copilot CLI gefunden",
+          "source": {
+            "cliCache": "Copilot-CLI-Cache"
+          }
         }
       },
       "right": {

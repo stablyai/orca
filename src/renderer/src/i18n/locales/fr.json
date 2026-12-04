@@ -15061,6 +15061,15 @@
           "shownPluginCount_other": "{{count}} plugins correspondants affichés, dont celui-ci",
           "samePublisher": "Autres éléments répertoriés sous {{value0}}",
           "shownPluginCount_many": "{{count}} plugins correspondants affichés, dont celui-ci"
+        },
+        "CopilotAccountsSection": {
+          "signedIn": "Connecté",
+          "signedInFrom": "Connecté. Orca lit les crédits IA depuis la source « {{source}} ».",
+          "signedInGeneric": "Connecté via Copilot CLI sur cet ordinateur.",
+          "signedOut": "Aucune session GitHub Copilot CLI trouvée sur cet ordinateur",
+          "source": {
+            "cliCache": "Cache de Copilot CLI"
+          }
         }
       },
       "right": {

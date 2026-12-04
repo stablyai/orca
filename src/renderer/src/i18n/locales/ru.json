@@ -15653,6 +15653,15 @@
           "kitty_title": "Импортировать из Kitty",
           "kitty_description": "Проверьте настройки, которые будут импортированы из вашего kitty.conf и включённых в него файлов.",
           "kitty_not_found": "kitty.conf на этом компьютере не найден. Выберите файл конфигурации, чтобы импортировать его из другого места."
+        },
+        "CopilotAccountsSection": {
+          "signedIn": "Вход выполнен",
+          "signedInFrom": "Вход выполнен. Orca считывает кредиты ИИ из источника «{{source}}».",
+          "signedInGeneric": "Вход выполнен через Copilot CLI на этом компьютере.",
+          "signedOut": "На этом компьютере не найден активный вход в GitHub Copilot CLI",
+          "source": {
+            "cliCache": "Кэш Copilot CLI"
+          }
         }
       },
       "right": {
