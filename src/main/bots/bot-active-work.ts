@@ -85,7 +85,8 @@ export function botIdleItemsNote(
   if (fresh.length === 0) {
     return null
   }
-  const fix = 'start the work, set Waiting with what wakes you, or set Needs you.'
+  const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
+  const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec "..."\` so it counts.`
   const text =
     fresh.length === 1
       ? `[Orca: Item ${fresh[0]} is In progress but nothing is running for it: ${fix}]`

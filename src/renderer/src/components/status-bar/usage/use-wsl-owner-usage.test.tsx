@@ -177,6 +177,37 @@ describe('WSL host owner usage', () => {
     expect(result.current.rateLimits.codex?.status).toBe('fetching')
   })
 
+  it('shows and refreshes the GLM plan saved in this Orca, but no other desktop-only reading', async () => {
+    mocks.distro = 'Ubuntu'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({})
+    const refreshZcode = vi.fn().mockResolvedValue(undefined)
+    Object.assign(window.api.rateLimits, { refreshZcode })
+    const glm = provider('zcode', 29)
+    const desktopLocal = createEmptyRateLimitState({
+      zcode: glm,
+      minimax: provider('minimax', 12),
+      zcodePlanApiKeyConfigured: true
+    })
+    const { result, rerender } = renderHook(({ state }) => useOwnerUsageRateLimits(state), {
+      initialProps: { state: desktopLocal }
+    })
+    expect(result.current.rateLimits.zcode).toBe(glm)
+    expect(result.current.rateLimits.zcodePlanApiKeyConfigured).toBe(true)
+    expect(result.current.rateLimits.minimax?.usageMetadata?.unverifiableOwner).toBe(true)
+    await act(async () => {
+      await result.current.refreshRemote?.()
+    })
+    expect(refreshZcode).toHaveBeenCalledTimes(1)
+    // A ZCode CLI credential read on Windows says nothing about the distro's CLI account.
+    rerender({ state: { ...desktopLocal, zcodePlanApiKeyConfigured: false } })
+    expect(result.current.rateLimits.zcode?.usageMetadata?.unverifiableOwner).toBe(true)
+    expect(result.current.rateLimits.zcode?.session).toBeNull()
+    await act(async () => {
+      await result.current.refreshRemote?.()
+    })
+    expect(refreshZcode).toHaveBeenCalledTimes(1)
+  })
+
   it('backs off re-reads of a provider main keeps failing to attribute', async () => {
     vi.useFakeTimers()
     mocks.distro = 'Nix'

@@ -1,6 +1,7 @@
 import type { DeviceEntry } from './device-entry'
 import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
-import { createHash } from 'node:crypto'
+import type { E2EEAuthenticatedDevice } from '../mobile-e2ee-authenticated-device'
+import { deviceTokenHashOf, hashPairingToken } from './device-token-hash'
 
 /** Socket revoke/close uses deviceId; per-client drivers, dictation and file grants use clientId. */
 export type DevicePrincipal = {
@@ -12,14 +13,15 @@ export type DevicePrincipal = {
   credentialRevision: number
 }
 
-export function devicePrincipalOf(device: DeviceEntry): DevicePrincipal {
+export function devicePrincipalOf(device: DeviceEntry, presentedToken?: string): DevicePrincipal {
   return {
     deviceId: device.deviceId,
     scope: device.scope,
-    clientId: device.token ?? device.deviceId,
+    clientId: presentedToken ?? device.token ?? device.deviceId,
     callerFingerprint:
       device.callerFingerprint ??
-      fingerprintAuthenticatedPairingCredential(device.token ?? `device:${device.deviceId}`),
+      deviceTokenHashOf(device) ??
+      fingerprintAuthenticatedPairingCredential(presentedToken ?? `device:${device.deviceId}`),
     credentialRevision: device.credentialRevision ?? 0
   }
 }
@@ -35,6 +37,18 @@ export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin: boolean): R
       }
 }
 
+export function toAuthenticatedDevice(
+  device: DeviceEntry,
+  presentedToken?: string
+): E2EEAuthenticatedDevice {
+  const deviceToken = presentedToken ?? device.token
+  return {
+    ...devicePrincipalOf(device, deviceToken),
+    pairingReach: device.pairingReach,
+    ...(deviceToken !== undefined ? { deviceToken } : {})
+  }
+}
+
 export function fingerprintAuthenticatedPairingCredential(token: string): string {
-  return createHash('sha256').update(token).digest('hex')
+  return hashPairingToken(token)
 }

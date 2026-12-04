@@ -4,32 +4,57 @@
 import type { Bot } from '../../shared/bot-types'
 import { withAcceptedOffer } from '../../shared/bots/bot-proposal'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
+import { botOfferSourceKey } from '../../shared/rpc-contract/bot-remote-offer-params'
+import {
+  persistBotStore,
+  requireBotOfferStore,
+  type BotAllocationCheckpoint,
+  type BotOfferStore,
+  type BotStore
+} from './bot-controller-store'
+import type { BotOrigin } from './bot-controller'
+import { botRemoteOfferCreation } from './bot-remote-offer-creation'
 
 type FromOffer = NonNullable<BotCreateParams['fromOffer']>
 export type BotOfferCreateInput = BotCreateParams & { fromOffer: FromOffer }
 export type BotOfferCreated = { bot: Bot | null; existing: boolean }
-type OfferStore = { getBots: () => Bot[]; saveBot: (bot: Bot) => void }
-
-export type BotOfferCreationDeps<Store extends OfferStore, Origin> = {
+export type BotOfferCreationDeps = {
   /** Runs `work` in the bots queue with the store. */
-  queue: <T>(work: (store: Store) => Promise<T>) => Promise<T>
+  queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>
   /** The new bot with its home written, not yet saved; runs inside the queue. */
-  makeBot: (store: Store, input: BotOfferCreateInput, origin?: Origin) => Promise<Bot>
-  /** Saves now and tells every window and phone. */
-  saved: (store: Store) => Promise<void>
+  makeBot: (
+    store: BotStore,
+    input: BotCreateParams,
+    origin?: BotOrigin,
+    checkpoint?: BotAllocationCheckpoint
+  ) => Promise<Bot>
+  notify: () => void
+  deleteBot: (botId: string) => Promise<unknown>
 }
 
-export function botOfferCreation<Store extends OfferStore, Origin>(
-  deps: BotOfferCreationDeps<Store, Origin>
-) {
+export function botOfferCreation(deps: BotOfferCreationDeps) {
   const creating = new Map<string, Promise<BotOfferCreated>>()
+  const saved = async (store: BotStore) => {
+    await persistBotStore(store)
+    deps.notify()
+  }
+  const journal = <T>(work: (store: BotOfferStore) => Promise<T> | T) =>
+    deps.queue(async (store) => {
+      requireBotOfferStore(store)
+      const result = await work(store)
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+      return result
+    })
 
   /** The card's bot, made and recorded together, or the one it already made (null once deleted). */
-  const accept = (input: BotOfferCreateInput, origin?: Origin) =>
+  const accept = (input: BotOfferCreateInput, origin?: BotOrigin) =>
     deps.queue(async (store): Promise<BotOfferCreated> => {
       const proposer = store.getBots().find((bot) => bot.id === input.fromOffer.botId)
       if (!proposer) {
         throw new Error('bot_not_found')
+      }
+      if (store.getBotOfferRow?.('botOfferSource', botOfferSourceKey(input.fromOffer))) {
+        throw new Error('This offer already has a reservation on another computer.')
       }
       const accepted = proposer.acceptedOffers?.find(
         (entry) => entry.offerId === input.fromOffer.offerId
@@ -47,7 +72,7 @@ export function botOfferCreation<Store extends OfferStore, Origin>(
         acceptedOffers: withAcceptedOffer(proposer, input.fromOffer.offerId, bot.id),
         updatedAt: Date.now()
       })
-      await deps.saved(store)
+      await saved(store)
       return { bot, existing: false }
     })
 
@@ -63,16 +88,16 @@ export function botOfferCreation<Store extends OfferStore, Origin>(
           ),
           updatedAt: Date.now()
         })
-        await deps.saved(store)
+        await saved(store)
       }
     })
 
-  return (
+  const local = (
     input: BotOfferCreateInput,
-    origin?: Origin,
+    origin?: BotOrigin,
     install?: (bot: Bot) => Promise<Bot>
   ): Promise<BotOfferCreated> => {
-    const key = `${input.fromOffer.botId}\n${input.fromOffer.offerId}`
+    const key = botOfferSourceKey(input.fromOffer)
     const pending = creating.get(key)
     if (pending) {
       return pending.then((made) => ({ ...made, existing: true }))
@@ -94,4 +119,5 @@ export function botOfferCreation<Store extends OfferStore, Origin>(
     creating.set(key, creation)
     return creation
   }
+  return { local, journal, remote: botRemoteOfferCreation({ ...deps, queue: journal }) }
 }

@@ -78,8 +78,10 @@ it('saves status bar edits on an older host and preserves visibility choices aft
     _antigravityStatusBarDefaultRestored: true,
     _grokStatusBarDefaultAdded: true,
     _cursorStatusBarDefaultAdded: true,
+    _copilotStatusBarDefaultAdded: true,
     _zcodeStatusBarDefaultAdded: true,
-    _museStatusBarDefaultAdded: true
+    _museStatusBarDefaultAdded: true,
+    _deepseekStatusBarDefaultAdded: true
   }
   let upgraded = false
   webRuntimeState.activeEnvironment = pairedHost

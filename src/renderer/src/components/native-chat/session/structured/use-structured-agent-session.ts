@@ -2,7 +2,7 @@ import { useQueuedMessageEditTransport } from '../../queue/editing/use-queued-me
 import { useNativeChatViewGuardRef } from '../../pane/ownership/native-chat-view-memory'
 import type { StructuredAgentSessionViewArgs } from './structured-agent-session-view-contract'
 import { useStructuredAgentSessionCommandMenu } from '../../composer/pickers/structured-agent-session-command-refresh'
-import { useMemo } from 'react'
+import { useQueuedMessageIds } from '../../queue/use-structured-agent-session-queue-actions'
 import { useStructuredAgentSessionSendOptions } from './delivery/use-structured-agent-session-send-options'
 import { useStructuredAgentSessionSends } from './delivery/use-structured-agent-session-sends'
 import { useStructuredAgentSessionCommandWrite } from './writes/use-structured-agent-session-command-write'
@@ -124,10 +124,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const sendOptions = useStructuredAgentSessionSendOptions(args, sendSource)
   // Only a capable host may see `delivery`; a card any host publishes shows, with its actions.
   const queueCapability = useStructuredAgentSessionHostQueuesMessagesState(target)
-  const queuedMessageIds = useMemo(
-    () => (transportState.queuedMessages ?? []).map((message) => message.messageId),
-    [transportState.queuedMessages]
-  )
+  const queuedMessageIds = useQueuedMessageIds(transportState.queuedMessages)
   const stopControlInput = { sessionId, target, transportState, hostStopping, mutate }
   const stopControl = useStructuredAgentSessionStop(stopControlInput)
   const prompts = pendingStructuredSessionPrompts(transportState)
@@ -217,6 +214,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
+    batchCurrent: readCurrent && !conversationBusy,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     steerInterrupts: sessionSupport.steerInterrupts,

@@ -572,9 +572,7 @@
       "pausedState": "一時停止中",
       "queuedState": "キュー待ち",
       "resume": "再開",
-      "resumeSending": "キュー内のメッセージの送信を再開",
-      "foldedNextFrom": "{{summary}}、次は {{sender}} から: {{message}}",
-      "foldedNext": "{{summary}}、次: {{message}}"
+      "resumeSending": "キュー内のメッセージの送信を再開"
     },
     "offlineQueue": {
       "failed": "送信できませんでした — 「送信」をタップして再試行",

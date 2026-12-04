@@ -19,6 +19,8 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-antigravity'
     case 'cursor':
       return 'accounts-cursor'
+    case 'copilot':
+      return 'accounts-copilot'
     case 'kimi':
     case 'muse':
       // These CLIs keep their own credentials; Orca has no account settings for them.
@@ -27,6 +29,8 @@ export function getUsageProviderAccountsSectionId(
       return null
     case 'zcode':
       return 'accounts-zcode'
+    case 'deepseek':
+      return 'accounts-deepseek'
   }
 }
 

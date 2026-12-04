@@ -77,20 +77,10 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "Yeni kart stili kullanılabilir",
       "dismiss": "Şimdi değil",
-      "body": "Kenar çubuğunuzda canlı önizleniyor.",
       "switchLabel": "Kart stili",
-      "classic": "Klasik",
-      "current": "Mevcut",
-      "new": "Yeni",
-      "keep": "Yeniyi koru",
-      "keepCurrent": "Mevcut olanı koru",
-      "useClassic": "Klasiği kullan",
-      "laterToast": "Yeni kartları istediğiniz zaman deneyin: Çalışma alanı seçenekleri › Kart stili",
-      "saveFailedToast": "Kart stili kaydedilemedi. Tekrar deneyin.",
-      "keptTitle": "Yeni kartlar açık",
-      "keptBody": "Buradan, Kart stili altında değiştirin."
+      "laterToast": "Minimal kartları istediğiniz zaman deneyin: Çalışma alanı seçenekleri › Kart stili",
+      "saveFailedToast": "Kart stili kaydedilemedi. Tekrar deneyin."
     },
     "revealFiltered": {
       "title": "Gizli çalışma alanı gösterilsin mi?",
@@ -1750,6 +1740,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içinde Git blame",
+      "diffFileEncoding": "Dosya kodlaması",
+      "diffFileEncodingDescription": "GBK gibi eski bir kodlamayla kaydedilen dosyaların Git diff görünümlerinde nasıl gösterileceğini seçin.",
+      "diffGuessFileEncoding": "Dosya kodlamasını algıla",
+      "diffGuessFileEncodingDescription": "Git diff görünümü açılırken UTF-8 kullanmayan dosyaların kodlamasını algılamaya çalışır.",
+      "diffEncodingKeywordDiff": "fark",
+      "diffEncodingKeywordEncoding": "kodlama",
+      "diffEncodingKeywordCharset": "karakter kümesi",
+      "searchFileEncodings": "Kodlama ara",
       "inlineBlameDescription": "İmlecin bulunduğu satırı en son kimin, ne zaman değiştirdiğini satır sonunda göster.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -9623,8 +9621,6 @@
           },
           "worktreeCardStyle": {
             "title": "Kart stili",
-            "copy": "Çalışma alanı kartlarının kenar çubuğunda nasıl görüneceğini seçin.",
-            "ariaLabel": "Kart stili",
             "classic": "Klasik"
           },
           "appRail": {
@@ -13100,9 +13096,6 @@
                   "793a06e899": "Yeniden kontrol et",
                   "1a9475dace": "Daha fazla bilgi",
                   "19fb419c12": "Gitea kimlik bilgileri yapılandırılmış ancak kimlik doğrulanamadı. Belirteci, API temel URL'sini ve repository izinlerini kontrol edin, ardından ortam değişkenleri değiştiyse Orca'yı yeniden başlatın.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Genel repository'ler git remote'larından tespit edilir. Şunu ayarlayın",
                   "0613928cb3": "Gitea durumu bu çalışma zamanında henüz kullanılamıyor.",
                   "05863d2599": "Gitea REST API üzerinden pull request'ler ve commit durumları.",
                   "52f75876be": "Tespit edilen repository'ler için pull request'ler ve commit durumları",

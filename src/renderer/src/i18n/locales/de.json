@@ -84,20 +84,10 @@
       "expand": "{{title}} aufklappen"
     },
     "worktreeCardsIntroNotice": {
-      "title": "Neuer Kartenstil verfügbar",
       "dismiss": "Nicht jetzt",
-      "body": "Live-Vorschau in deiner Seitenleiste.",
       "switchLabel": "Kartenstil",
-      "classic": "Klassisch",
-      "current": "Aktuell",
-      "new": "Neu",
-      "keep": "Neue behalten",
-      "keepCurrent": "Aktuelle behalten",
-      "useClassic": "Klassisch verwenden",
-      "laterToast": "Die neuen Karten jederzeit ausprobieren unter Arbeitsbereichsoptionen › Kartenstil",
-      "saveFailedToast": "Kartenstil konnte nicht gespeichert werden. Versuche es erneut.",
-      "keptTitle": "Neue Karten sind aktiv",
-      "keptBody": "Hier unter Kartenstil änderbar."
+      "laterToast": "Minimal-Karten jederzeit ausprobieren unter Arbeitsbereichsoptionen › Kartenstil",
+      "saveFailedToast": "Kartenstil konnte nicht gespeichert werden. Versuche es erneut."
     },
     "revealFiltered": {
       "title": "Ausgeblendeten Arbeitsbereich anzeigen?",
@@ -1473,6 +1463,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline-Git-Blame",
+      "diffFileEncoding": "Dateicodierung",
+      "diffFileEncodingDescription": "Lege fest, wie Git-Diffs Dateien anzeigen, die in einer älteren Codierung wie GBK gespeichert wurden.",
+      "diffGuessFileEncoding": "Dateicodierung erkennen",
+      "diffGuessFileEncodingDescription": "Versuche beim Öffnen von Git-Diffs, die Codierung von Dateien zu erkennen, die nicht in UTF-8 gespeichert sind.",
+      "diffEncodingKeywordDiff": "Unterschiede",
+      "diffEncodingKeywordEncoding": "Codierung",
+      "diffEncodingKeywordCharset": "Zeichensatz",
+      "searchFileEncodings": "Codierungen suchen",
       "inlineBlameDescription": "Am Ende der Zeile anzeigen, wer die Zeile am Cursor zuletzt geändert hat und wann.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -9620,8 +9618,6 @@
           },
           "worktreeCardStyle": {
             "title": "Kartenstil",
-            "copy": "Lege fest, wie Arbeitsbereichskarten in der Seitenleiste aussehen.",
-            "ariaLabel": "Kartenstil",
             "classic": "Klassisch"
           },
           "appRail": {
@@ -13097,9 +13093,6 @@
                   "793a06e899": "Erneut prüfen",
                   "1a9475dace": "Mehr erfahren",
                   "19fb419c12": "Die Gitea-Zugangsdaten sind konfiguriert, die Authentifizierung ist jedoch fehlgeschlagen. Token, API-Basis-URL und Repository-Berechtigungen prüfen und Orca anschließend neu starten, falls Umgebungsvariablen geändert wurden.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Zu setzen sind",
                   "0613928cb3": "Der Gitea-Status ist in dieser Laufzeitumgebung noch nicht verfügbar.",
                   "05863d2599": "Pull Requests und Commit-Status über die Gitea REST API.",
                   "52f75876be": "Pull Requests und Commit-Status für erkannte Repositorys",
