@@ -106,9 +106,6 @@ const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)\d*([-_ ~][^.]*)?(\.[\d\-_:tz]
 // Claude's own interrupted atomic writes: `<file>.tmp.<8hex>` or `<file>.tmp.<pid>.<12hex>`.
 const CLAUDE_WRITE_TEMP = /\.tmp\.(?:[0-9a-f]{8}|\d+\.[0-9a-f]{12})$/
 const JSON_BACKUP = /\.json\.(bak|backup|orig|old)\d*(\.[^.]+)*$/
-// Any tag after these, like `settings.json.pre-restore`, unless it names a script.
-const SETTINGS_OR_LOGIN_TAGGED =
-  /^(settings|credentials)\.json\.(?!(.*\.)?(sh|bash|zsh|fish|ksh|ps1|cmd|bat|py|js|mjs|cjs|ts|rb|pl|lua|exe)$)/
 const BACKUP_TAG_BEFORE_EXT = new RegExp(`\\.(bak|backup|orig|old)\\d*\\.${DATA_EXT}$`)
 const DATA_COPY = new RegExp(` (- )?copy( \\d+| \\(\\d+\\))?\\.${DATA_EXT}$`)
 
@@ -123,7 +120,6 @@ function isUnsharedFile(lower: string): boolean {
     JSON_BACKUP.test(lower) ||
     DATA_COPY.test(lower) ||
     CLAUDE_WRITE_TEMP.test(lower) ||
-    SETTINGS_OR_LOGIN_TAGGED.test(lower) ||
     BACKUP_TAG_BEFORE_EXT.test(lower)
   )
 }

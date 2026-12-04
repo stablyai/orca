@@ -64,8 +64,6 @@ describe('provisionClaudeProfile', () => {
       'credentials - Copy (2).json',
       'settings.json.tmp.15878.639ba455f44a',
       'settings.json.tmp.1a2b3c4d',
-      'settings.json.lb-backup-20260819',
-      'settings.json.pre-sta5679-restore',
       'credentials.bak.json',
       'settings.old.json'
     ]
