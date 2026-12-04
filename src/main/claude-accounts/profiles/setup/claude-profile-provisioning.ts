@@ -99,23 +99,25 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
-// Saved copies (`x.json.bak-2026-10-13`, `x.tmp`, `x~`, `settings copy.json`) can hold old keys.
-// Name-part rules only cover data files: settings may run any script, like
-// `$CLAUDE_CONFIG_DIR/old-statusline.sh`, from the account folder.
+// Saved copies (`settings.json.bak.1`, `x.old`, `x.tmp`, `x~`, `settings copy.json`) can hold old
+// keys. Only unambiguous backup forms: settings may read any other file from the account folder.
 const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)\d*([-_ ~][^.]*)?(\.[\d\-_:tz]+)*$|\.tmp$|~$/
-const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)$/
-const SAVED_COPY_PART = /(^|[.\-_ ])(bak|backup|orig|old|copy)([.\-_ \d]|$)/
-// `Settings.JSON` is the account's settings.json on a case-insensitive disk, a stray variant elsewhere.
-const SETTINGS_VARIANT = /^settings(\..+)?\.json[5c]?$/
+const JSON_BACKUP = /\.json\.(bak|backup|orig|old)/
+const DATA_COPY =
+  / (- )?copy( \d+)?\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)$/
+const SETTINGS_VARIANT = /^settings\..+\.json[5c]?$/
 
-function isSavedCopy(lower: string): boolean {
+/** Lowercase names: on a case-insensitive disk `Settings.JSON` is the account's settings.json. */
+function isUnsharedFile(lower: string): boolean {
   if (lower === 'settings.local.json') {
     return false
   }
   return (
+    UNSHARED_ENTRIES.has(lower) ||
     SAVED_COPY_SUFFIX.test(lower) ||
-    SETTINGS_VARIANT.test(lower) ||
-    (DATA_FILE.test(lower) && SAVED_COPY_PART.test(lower))
+    JSON_BACKUP.test(lower) ||
+    DATA_COPY.test(lower) ||
+    SETTINGS_VARIANT.test(lower)
   )
 }
 
@@ -209,7 +211,7 @@ export async function provisionClaudeProfile(args: {
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
-      if (!entry?.isFile() || isSavedCopy(name.toLowerCase())) {
+      if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
         return 'absent'
       }
       return name === 'CLAUDE.md' && imported

@@ -13,7 +13,7 @@ afterEach(() => {
 })
 
 describe('provisionClaudeProfile', () => {
-  it('copies shared files but never saved copies of settings or logins', async () => {
+  it('copies shared files but never saved copies or private state', async () => {
     root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
     const userHome = join(root, 'home')
     const defaultHome = join(userHome, '.claude')
@@ -38,17 +38,20 @@ describe('provisionClaudeProfile', () => {
       'settings-statusline.json',
       'corp-ca.pem',
       'settings.conf',
-      'DAEMON-helper.sh'
+      'DAEMON-helper.sh',
+      'old-key.txt'
     ]
     const leaked = [
       'settings.json.bak',
       'settings.json.bak-2026-10-13',
       'settings.json.backup-before-upgrade',
       'settings.json.bak1',
+      'settings.json.bak.550e8400-e29b-41d4-a716-446655440000',
+      'credentials.json.bak.foo',
+      'HFI-AUTH.JSON',
       'settings.json.bak.123.550e8400-e29b-41d4-a716-446655440000.tmp',
       'settings.staging.json',
       'Settings.JSON',
-      'settings-old.json',
       'settings copy.json',
       'keybindings.json.orig',
       'keybindings.json.old',
