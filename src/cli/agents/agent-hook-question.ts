@@ -149,10 +149,18 @@ async function hookQuestionHosts(
   client: RuntimeClient,
   flags: ReadonlyMap<string, string | boolean>
 ): Promise<{ hosts: HookQuestionHost[]; scope: string }> {
-  const selected = client.environmentSelector
+  // The name as typed: the client holds the server's id, which means nothing to a person.
+  const typed = flags.get('environment')
+  const selected = typeof typed === 'string' ? typed : client.environmentSelector
   if (!flags.has('all-hosts')) {
-    const selector = hookQuestionHostSelector(selected)
-    return { hosts: [{ name: selected ?? 'this computer', selector, client }], scope: selector }
+    // A server reached by pairing code has no name to repeat; the answer command says so.
+    const selector = !client.isRemote
+      ? ''
+      : selected
+        ? hookQuestionHostSelector(selected)
+        : '--pairing-code <same code>'
+    const name = client.isRemote ? (selected ?? 'the paired server') : 'this computer'
+    return { hosts: [{ name, selector, client }], scope: selector }
   }
   if (client.isRemote) {
     throw new RuntimeClientError(
