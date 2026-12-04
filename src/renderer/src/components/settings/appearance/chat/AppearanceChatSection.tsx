@@ -127,7 +127,7 @@ export function AppearanceChatSection({
           min={MIN_NATIVE_CHAT_LINE_HEIGHT}
           max={MAX_NATIVE_CHAT_LINE_HEIGHT}
           step={0.1}
-          suffix={`${MIN_NATIVE_CHAT_LINE_HEIGHT}-${MAX_NATIVE_CHAT_LINE_HEIGHT}`}
+          placeholder={`${MIN_NATIVE_CHAT_LINE_HEIGHT}-${MAX_NATIVE_CHAT_LINE_HEIGHT}`}
           onChange={(lineHeight) => update({ lineHeight })}
         />
       </SearchableSetting>
