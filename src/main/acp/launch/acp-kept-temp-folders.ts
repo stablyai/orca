@@ -121,7 +121,9 @@ function createAcpKeptTempFolderHandle(
       path,
       attemptId: owner.attemptId,
       currentOwner: () => owner,
-      async updateOwner(patch: Pick<AcpKeptTempOwner, 'relayId' | 'agentProcess' | 'observedAtMs'>) {
+      async updateOwner(
+        patch: Pick<AcpKeptTempOwner, 'relayId' | 'agentProcess' | 'observedAtMs'>
+      ) {
         owner = { ...owner, ...patch }
         await save()
       },

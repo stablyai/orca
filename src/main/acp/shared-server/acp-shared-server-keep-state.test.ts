@@ -172,9 +172,12 @@ describe('adoptAcpKeptTempFolderForRelay', () => {
       agentProcess: { pid: 9999, startedAtMs: 2000 },
       observedAtMs: 2001
     })
-    expect(acpSharedRelayAttemptId(acpSharedRelayChatKeyForAttempt('antigravity', 'att-1'), 'antigravity')).toBe(
-      'att-1'
-    )
+    expect(
+      acpSharedRelayAttemptId(
+        acpSharedRelayChatKeyForAttempt('antigravity', 'att-1'),
+        'antigravity'
+      )
+    ).toBe('att-1')
 
     await allocated.removeIfProvenExited(false)
     expect(acpKeptTempFolderActive(allocated.path)).toBe(false)
@@ -206,7 +209,7 @@ describe('adoptAcpKeptTempFolderForRelay', () => {
 
 describe('createKeptSharedLeaseSession', () => {
   it('answers session start once with saved model and updates, tracks promptReplayedWhole and agentExited', async () => {
-    const delivered: Array<{ method: string; params: unknown }> = []
+    const delivered: { method: string; params: unknown }[] = []
     const settledIds: number[] = []
     const deferred = Promise.withResolvers<PromptResponse>()
     const slot: AdoptedPromptSlot = {
@@ -215,7 +218,7 @@ describe('createKeptSharedLeaseSession', () => {
       delivered: false,
       deferred
     }
-    const child = {
+    const rawChild = {
       relayId: 'relay-1',
       attachedFrom: 15,
       exited: null,
@@ -226,7 +229,9 @@ describe('createKeptSharedLeaseSession', () => {
         openWork: { task: [['t-daemon']] }
       },
       replayAcked: () => false
-    } as unknown as RelayedProviderChild
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial RelayedProviderChild test double
+    const child = rawChild as unknown as RelayedProviderChild
 
     const kept = createKeptSharedLeaseSession({
       child,
@@ -241,7 +246,10 @@ describe('createKeptSharedLeaseSession', () => {
           models: { currentModelId: 'old', availableModels: [] }
         },
         updates: [
-          { sessionId: 'ps-1', update: { sessionUpdate: 'current_mode_update', currentModeId: 'plan' } }
+          {
+            sessionId: 'ps-1',
+            update: { sessionUpdate: 'current_mode_update', currentModeId: 'plan' }
+          }
         ],
         modelId: 'new-model',
         prompts: [slot.prompt],

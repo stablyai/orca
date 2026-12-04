@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
-import { type InitializeResponse, type PromptResponse } from '../generated/acp-protocol.generated'
+import type { InitializeResponse, PromptResponse } from '../generated/acp-protocol.generated'
 import { settleAcpSessionCall } from '../protocol/acp-session-call'
 import { keptAcpSessionStart, type AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { KeptAcpSharedPrompt, KeptAcpSharedSessionState } from './acp-shared-server-keep-state'
