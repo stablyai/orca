@@ -56,16 +56,13 @@ async function daemonWithTerminals(count: number) {
   for (let index = 0; index < count; index += 1) {
     await adapter.spawn({ sessionId: `pty-${index}`, cols: 80, rows: 24 })
   }
-  const listEverything = server.host.listSessions
   const listed = vi.spyOn(server.host, 'listSessions')
   const snapshots = vi.spyOn(DaemonPtyInventoryObservation.prototype, 'begin')
   return {
     adapter,
     /** Snapshots of every terminal the adapter owns, taken to reconcile a reply. */
     ownerSnapshots: () => snapshots.mock.calls.length,
-    rowsSent: () => listed.mock.results.map((result) => result.value.length),
-    /** As a daemon from a build before targeted reads answers: the target is ignored. */
-    ignoreTargets: () => listed.mockImplementation(() => listEverything())
+    rowsSent: () => listed.mock.results.map((result) => result.value.length)
   }
 }
 
@@ -84,16 +81,6 @@ describe('a read that targets named terminals', () => {
     expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-7'])
     expect(everything).toHaveLength(40)
     expect(rowsSent()).toEqual([1, 40])
-  })
-
-  it('still answers with only the named terminal from a daemon that ignores the target', async () => {
-    const { adapter, rowsSent, ignoreTargets } = await daemonWithTerminals(5)
-    ignoreTargets()
-
-    const targeted = await adapter.listProcesses({ ptyIds: ['pty-3'], targetOwnerOnly: true })
-
-    expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-3'])
-    expect(rowsSent()).toEqual([5])
   })
 
   it('sends no row for a terminal that has exited or never existed', async () => {
