@@ -29,13 +29,16 @@ export type NativeChatHarnessSwitchControl = {
   target?: RuntimeClientTarget
   /** Supplied entries for fixtures/tests; production loads lazily on popover open. */
   entries?: AgentPickerEntry[]
-  /** Picks a composer-only target for the next queued message. */
+  /** Picks the composer's agent; every later send targets it until the next pick. */
   switchTo: (
     agent: string,
     options?: Readonly<Record<string, string>>,
     modelLabel?: string
   ) => Promise<boolean>
+  /** What each send carries while switching is released: the pick, or the chat's own agent. */
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** Set only while the pick names another agent than the chat runs. */
+  pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
 }
 
@@ -78,23 +81,24 @@ export function useNativeChatHarnessSwitch(args: {
       if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }
-      setNativeChatComposerTargetSelection(
-        scopeKey,
-        agent === activeAgent
-          ? undefined
-          : { agent, ...(options ? { options } : {}), ...(modelLabel ? { modelLabel } : {}) }
-      )
+      // A pick of the chat's own agent is kept too: a card queued behind another pick must come back.
+      setNativeChatComposerTargetSelection(scopeKey, {
+        agent,
+        ...(options ? { options } : {}),
+        ...(modelLabel ? { modelLabel } : {})
+      })
       return true
     },
-    [activeAgent, scopeKey, transportEnabled]
+    [scopeKey, transportEnabled]
   )
 
   return useMemo(() => {
     if (!supported) {
       return null
     }
-    // The chat already runs the picked agent once its switch commits.
+    // Same-agent model and effort apply live, so a pick of the running agent sends only its id.
     const current = picked && picked.agent !== activeAgent ? picked : undefined
+    const released = transportEnabled && isAgentSessionProviderSwitchReleased()
     return {
       activeAgent,
       pendingSwitch: null,
@@ -103,14 +107,19 @@ export function useNativeChatHarnessSwitch(args: {
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
+      ...(released
+        ? {
+            targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
+          }
+        : {}),
       ...(current
         ? {
-            targetSelection: sendableTargetSelection(current),
+            pickedTargetSelection: sendableTargetSelection(current),
             targetModelLabel: current.modelLabel
           }
         : {})
     }
-  }, [supported, activeAgent, picked, target, worktreeId, switchTo])
+  }, [supported, activeAgent, picked, target, worktreeId, switchTo, transportEnabled])
 }
 
 function sendableTargetSelection(

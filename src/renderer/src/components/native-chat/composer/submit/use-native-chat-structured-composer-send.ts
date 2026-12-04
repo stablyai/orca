@@ -35,7 +35,6 @@ import {
   subscribeToNativeChatComposerDraftAppend
 } from '../../drafts/native-chat-composer-draft-memory'
 import {
-  clearNativeChatComposerTargetSelectionIfUnchanged,
   finishNativeChatComposerSubmission,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
@@ -211,13 +210,7 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
-          ...(targetSelection
-            ? {
-                targetSelection,
-                onTargetSelectionAccepted: () =>
-                  clearNativeChatComposerTargetSelectionIfUnchanged(draftScopeKey, targetSelection)
-              }
-            : {}),
+          ...(targetSelection ? { targetSelection } : {}),
           ...(prepareAttachments
             ? { prepareAttachments, onSettled: () => stagedInput?.release() }
             : {})

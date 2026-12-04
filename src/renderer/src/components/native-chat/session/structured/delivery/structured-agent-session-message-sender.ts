@@ -78,7 +78,6 @@ export type StructuredAgentSessionReservedSend = {
   clientMessageId: string
   fail: (notice: string) => void
   outcome: Promise<StructuredAgentSessionSendOutcome>
-  queued: Promise<boolean>
   /** Older creates wait for acquisition; their send budget still begins at send. */
   legacy: () => void
   active: () => boolean
@@ -113,15 +112,10 @@ export function reserveStructuredAgentSessionSend(
   }
   // Once sent, the entry is the send's: what it keeps after settling is not the reservation's.
   let sent = false
-  let settleReservation = (_outcome: StructuredAgentSessionSendOutcome, _queued = false): void => {}
-  let settleQueued = (_queued: boolean): void => {}
-  const queued = new Promise<boolean>((resolve) => {
-    settleQueued = resolve
-  })
+  let settleReservation = (_outcome: StructuredAgentSessionSendOutcome): void => {}
   const outcome = new Promise<StructuredAgentSessionSendOutcome>((resolve) => {
-    settleReservation = (outcome, isQueued = false) => {
+    settleReservation = (outcome) => {
       reservations.delete(entry.clientMessageId)
-      settleQueued(isQueued)
       resolve(outcome)
     }
   })
@@ -164,7 +158,6 @@ export function reserveStructuredAgentSessionSend(
       }
     },
     outcome,
-    queued,
     active: () => held() !== undefined,
     legacy: () => clearTimeout(deadline),
     prepare: (input) => {
@@ -185,9 +178,7 @@ export function reserveStructuredAgentSessionSend(
       clearTimeout(deadline)
       const sending = current ? dispatchStructuredAgentSessionSend(current, target) : null
       if (sending) {
-        void Promise.all([sending.outcome, sending.queued]).then(([settled, isQueued]) =>
-          settleReservation(settled, isQueued)
-        )
+        void sending.outcome.then(settleReservation)
       }
       return sending
     },
@@ -207,7 +198,7 @@ export function reserveStructuredAgentSessionSend(
       }
       const sending = beginSend(current, target, remaining)
       const activity = runtimes.get(current.clientMessageId)?.activity
-      void sending.outcome.then((settled) => settleReservation(settled))
+      void sending.outcome.then(settleReservation)
       return {
         ...sending,
         message: { clientMessageId: current.clientMessageId, body: current.body },
@@ -263,13 +254,12 @@ export function settleStructuredAgentSessionSendsFromJournal(
   const { cards, recorded } = settled()
   for (const entry of entries) {
     const submission = recorded.get(entry.clientMessageId)
-    const queued = cards.has(entry.clientMessageId)
     if (
-      queued ||
+      cards.has(entry.clientMessageId) ||
       (entry.phase === 'recorded' &&
         structuredAgentSessionReadCoversSend(cursor, entry.recordedCursor))
     ) {
-      finish(entry, 'recorded', undefined, queued)
+      finish(entry, 'recorded')
     } else if (submission) {
       settleRecorded(entry, submission, 'journal')
     }
@@ -299,7 +289,7 @@ export function dropStructuredAgentSessionSends(sessionId: string): void {
       runtime.activity.settle(false)
       clearTimeout(runtime.deadline)
       runtimes.delete(entry.clientMessageId)
-      runtime.resolve('dropped', false)
+      runtime.resolve('dropped')
     }
   }
   forgetStructuredAgentSessionFence(sessionId)

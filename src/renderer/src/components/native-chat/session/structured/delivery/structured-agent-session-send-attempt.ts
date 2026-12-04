@@ -74,8 +74,6 @@ export type StructuredAgentSessionSendAttempt =
       kind: 'answered'
       evidence: StructuredAgentSessionSendEvidence
       submission: AgentJournalSubmission | null
-      /** The host kept it as a queued card rather than handing it to the agent. */
-      queued: boolean
       cursor: AgentJournalCursor | null
       /** The refusal a thrown answer carried: what the host said, though it proves nothing. */
       thrownRefusal: AgentSessionWriteFailure | null
@@ -184,7 +182,6 @@ export async function attemptStructuredAgentSessionSend(args: {
     kind: 'answered',
     evidence: structuredAgentSessionSendEvidence(answer),
     submission: value && 'submission' in value ? value.submission : null,
-    queued: value !== null && 'queued' in value,
     cursor: answer.kind === 'result' && answer.result.ok ? answer.result.cursor : null,
     thrownRefusal:
       answer.kind === 'thrown' && readAgentSessionErrorRefusal(answer.error)
