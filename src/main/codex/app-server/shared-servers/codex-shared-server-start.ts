@@ -2,7 +2,6 @@ import type { spawnCodexAppServerConnection } from '../codex-app-server-connecti
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
 import type { KeptProviderRelay } from '../../../provider-relay/app-provider-relays'
 import type { CodexSharedServer } from './codex-shared-server'
-import { withCodexSharedRequestDeadlines } from './codex-shared-server-request-deadline'
 import { codexFrameThreadId } from './codex-shared-server-frames'
 import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
@@ -39,8 +38,7 @@ export async function startCodexSharedServer(
   connect: typeof spawnCodexAppServerConnection,
   relayed: CodexSharedServerRelayed | undefined
 ): Promise<void> {
-  const boundedConnect = withCodexSharedRequestDeadlines(connect, server.requestTimedOut)
-  const connection = await boundedConnect(server.spec.launch, {
+  const connection = await connect(server.spec.launch, {
     onNotification: (method, params) => {
       server.turns.observe(method, params)
       if (method === 'thread/closed' && !replayed(server)) {
