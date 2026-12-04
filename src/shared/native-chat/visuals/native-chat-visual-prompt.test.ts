@@ -44,20 +44,24 @@ function bootVisual(channel: string) {
 it('round-trips sendPrompt through the host as an MCP ui/message request', async () => {
   const visual = bootVisual('chan')
   const accepted = visual.sendPrompt('Break down Q3 by region')
-  const refused = visual.sendPrompt('Second ask')
-  const [first, second] = visual.posted.map((data) =>
-    readNativeChatVisualFrameMessage(data, 'chan')
-  )
+  // One request at a time: a second call while the first is unanswered never reaches the host.
+  await expect(visual.sendPrompt('Again')).rejects.toThrow('already being sent')
+  expect(visual.posted).toHaveLength(1)
+  expect(visual.posted[0]).toMatchObject({
+    jsonrpc: '2.0',
+    method: 'ui/message',
+    params: { role: 'user', content: [{ type: 'text', text: 'Break down Q3 by region' }] }
+  })
+  const first = readNativeChatVisualFrameMessage(visual.posted[0], 'chan')
   expect(first).toEqual({ kind: 'prompt', id: 1, text: 'Break down Q3 by region' })
   expect(readNativeChatVisualFrameMessage(visual.posted[0], 'other')).toBeNull()
-  if (first?.kind !== 'prompt' || second?.kind !== 'prompt') {
-    throw new Error('expected prompt requests')
-  }
   // A reply on another channel is not this visual's answer.
-  visual.reply(nativeChatVisualPromptReply(first.id, 'other', 'spoofed'))
-  visual.reply(nativeChatVisualPromptReply(second.id, 'chan', 'The chat did not take the message'))
-  visual.reply(nativeChatVisualPromptReply(first.id, 'chan'))
+  visual.reply(nativeChatVisualPromptReply(1, 'other', 'spoofed'))
+  visual.reply(nativeChatVisualPromptReply(1, 'chan'))
   await expect(accepted).resolves.toBeUndefined()
+
+  const refused = visual.sendPrompt('Second ask')
+  visual.reply(nativeChatVisualPromptReply(2, 'chan', 'The chat did not take the message'))
   await expect(refused).rejects.toThrow('The chat did not take the message')
 })
 

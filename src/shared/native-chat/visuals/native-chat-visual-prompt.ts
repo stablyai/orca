@@ -1,6 +1,7 @@
 import { NATIVE_CHAT_VISUAL_PROMPT_METHOD } from './native-chat-visual-frame-script'
 
 export const NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH = 4000
+const MAX_TEXT_BLOCKS = 16
 /** What a refused sendPrompt rejects with; the visual may show it. */
 export const NATIVE_CHAT_VISUAL_PROMPT_REFUSALS = {
   unavailable: 'Follow-up messages are not available here',
@@ -33,7 +34,7 @@ export function readNativeChatVisualPromptRequest(
   return { kind: 'prompt', id, text: readUserText(params) }
 }
 
-// MCP Apps sends one content block; SDKs also send a list of them.
+// MCP Apps' SDK sends a list of content blocks; its spec text shows a single one.
 function readUserText(params: unknown): string | null {
   if (typeof params !== 'object' || params === null || !('role' in params)) {
     return null
@@ -42,12 +43,21 @@ function readUserText(params: unknown): string | null {
     return null
   }
   const blocks = Array.isArray(params.content) ? params.content : [params.content]
+  if (blocks.length > MAX_TEXT_BLOCKS) {
+    return null
+  }
   const texts: string[] = []
+  let length = 0
   for (const block of blocks) {
     if (typeof block !== 'object' || block === null || !('type' in block) || !('text' in block)) {
       return null
     }
     if (block.type !== 'text' || typeof block.text !== 'string') {
+      return null
+    }
+    // Refuse oversized input before joining it.
+    length += block.text.length
+    if (length > NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH) {
       return null
     }
     texts.push(block.text)

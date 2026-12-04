@@ -102,8 +102,16 @@ function ScriptedVisualFrame({
       }
     }
     const onMessage = (event: MessageEvent): void => {
-      const relay = frameRef.current?.contentWindow
-      if (!relay || event.source === null || event.source !== relay[0]) {
+      const frame = frameRef.current
+      const relay = frame?.contentWindow
+      // An opaque window throws on an index it lacks, so a relay that hasn't nested its visual yet is skipped.
+      if (
+        !frame ||
+        !relay ||
+        event.source === null ||
+        relay.length === 0 ||
+        event.source !== relay[0]
+      ) {
         return
       }
       const message = readNativeChatVisualFrameMessage(event.data, channel)
@@ -111,15 +119,20 @@ function ScriptedVisualFrame({
         return
       }
       if (message.kind === 'size') {
+        // A full-screen frame fills the screen whatever its content measures.
+        if (!latest.current.onHeight) {
+          return
+        }
         latestReported = message.height
         if (!deferred) {
           applyHeight()
         }
         return
       }
-      // The tap inside the visual activates this page too; the cooldown keeps it to one action.
+      // A tap in the visual focuses its relay and activates this page too; the cooldown keeps it to one action.
       const now = performance.now()
-      const gestured = navigator.userActivation?.isActive === true
+      const gestured =
+        document.activeElement === frame && navigator.userActivation?.isActive === true
       const rested = now - lastActionAt >= ACTION_COOLDOWN_MS
       if (message.kind === 'open-link') {
         if (gestured && rested) {

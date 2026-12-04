@@ -30,17 +30,23 @@ var host = window.parent
 var page = window.top !== host ? window.top : null
 function send(message) {
   message.channel = C.channel
-  try { host.postMessage(message, '*') } catch (_) {}
-  if (page) try { page.postMessage(message, '*') } catch (_) {}
+  try { host.postMessage(message, '*') } catch (_) { return false }
+  // The page has no use for scroll input; only the desktop host forwards it to the transcript.
+  if (page && message.type !== C.scroll) try { page.postMessage(message, '*') } catch (_) { return false }
+  return true
 }
 // sendPrompt(text): the host sends text as the user's visible message, only after a click or key press here.
-var requests = {}
+var request = null
 var nextRequest = 1
 window.sendPrompt = function (text) {
   return new Promise(function (resolve, reject) {
-    var id = nextRequest++
-    requests[id] = { resolve: resolve, reject: reject }
-    send({ jsonrpc: '2.0', id: id, method: C.prompt, params: { role: 'user', content: { type: 'text', text: String(text) } } })
+    if (request) return reject(new Error('A follow-up is already being sent'))
+    var params = { role: 'user', content: [{ type: 'text', text: String(text) }] }
+    request = { id: nextRequest++, resolve: resolve, reject: reject }
+    if (!send({ jsonrpc: '2.0', id: request.id, method: C.prompt, params: params })) {
+      request = null
+      reject(new Error('The follow-up could not be sent'))
+    }
   })
 }
 window.openLink = function (url) {
@@ -74,11 +80,11 @@ window.addEventListener('message', function (event) {
   var data = event.data
   if (event.source !== host || !data || data.channel !== C.channel) return
   if (data.type === C.ping) return send({ type: C.pong, id: data.id })
-  var request = data.jsonrpc === '2.0' && requests[data.id]
-  if (request) {
-    delete requests[data.id]
-    if (data.error) request.reject(new Error(String(data.error.message || 'Not sent')))
-    else request.resolve()
+  if (request && data.jsonrpc === '2.0' && data.id === request.id) {
+    var answered = request
+    request = null
+    if (data.error) answered.reject(new Error(String(data.error.message || 'Not sent')))
+    else answered.resolve()
     return
   }
   if (data.type !== C.theme || typeof data.css !== 'string' || !themeStyle) return
