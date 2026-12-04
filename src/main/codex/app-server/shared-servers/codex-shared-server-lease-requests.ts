@@ -1,19 +1,14 @@
-import {
-  CodexAppServerRequestError,
-  CodexAppServerTimeoutError
-} from '../codex-app-server-request-error'
-import { withProviderRequestTimeout } from '../../../provider-process/provider-request-timeout'
+import { CodexAppServerRequestError } from '../codex-app-server-request-error'
+import { CodexAppServerTimeoutError } from '../codex-app-server-session'
+import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../codex-app-server-connection'
 import {
   codexChildThreadIdsInHistory,
   codexOpenedThreadId,
   codexTurnId
 } from './codex-shared-server-frames'
 import type { CodexSharedLeaseHost } from './codex-shared-lease-host'
-import {
-  codexSharedRequestTimeoutMs,
-  opensCodexSharedThread
-} from './codex-shared-server-request-deadline'
 
+const OPENS_THREAD = new Set(['thread/start', 'thread/resume', 'thread/fork'])
 const CARRIES_HISTORY = new Set(['thread/resume', 'thread/read', 'thread/turns/list'])
 /** Reads of thread state, held to the server's few at once: every chat reopening at app start
  *  reads its threads, and together they mustn't burst into one Codex process. */
@@ -80,8 +75,7 @@ export async function sendCodexLeaseRequest(
   options: RequestOptions
 ): Promise<unknown> {
   const { host } = owner
-  const opensThread = opensCodexSharedThread(method)
-  const timeoutMs = codexSharedRequestTimeoutMs(options.timeoutMs)
+  const opensThread = OPENS_THREAD.has(method)
   const resumed =
     method === 'thread/resume' && typeof params?.threadId === 'string' ? params.threadId : null
   let resumedNewly = false
@@ -116,7 +110,11 @@ export async function sendCodexLeaseRequest(
     opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params,
     {
       // An open is timed here, not by the transport, so a late answer still reaches onReply.
-      timeoutMs: opensThread ? null : timeoutMs,
+      timeoutMs: opensThread
+        ? null
+        : options.timeoutMs === undefined
+          ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
+          : options.timeoutMs,
       // Claimed before the reply's continuation, so frames Codex sent first reach this chat first.
       onReply: (result) => {
         const threadId = opensThread ? codexOpenedThreadId(result) : null
@@ -159,6 +157,11 @@ export async function sendCodexLeaseRequest(
     }
     sent.then(settle, settle)
   }
+  const openTimeoutMs = opensThread
+    ? options.timeoutMs === undefined
+      ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
+      : options.timeoutMs
+    : null
   return await new Promise<unknown>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const giveUp = (error: Error): void => {
@@ -169,17 +172,14 @@ export async function sendCodexLeaseRequest(
     }
     owner.outstanding.add(giveUp)
     owner.noteWaiting()
-    if (opensThread) {
-      timer = setTimeout(() => {
-        host.requestTimedOut(method, timeoutMs)
-        giveUp(
-          withProviderRequestTimeout(
-            new CodexAppServerTimeoutError(`codex app-server ${method} exceeded ${timeoutMs}ms`),
-            { method, timeoutMs }
-          )
-        )
-      }, timeoutMs)
-      timer.unref?.()
+    if (openTimeoutMs !== null) {
+      timer = setTimeout(
+        () =>
+          giveUp(
+            new CodexAppServerTimeoutError(`codex app-server ${method} exceeded ${openTimeoutMs}ms`)
+          ),
+        openTimeoutMs
+      )
     }
     sent.then(
       (result) => {

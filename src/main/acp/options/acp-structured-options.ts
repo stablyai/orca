@@ -318,6 +318,10 @@ export class AcpStructuredOptions {
   permissionConfigId = (): string =>
     this.select(this.permissionCategory())?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
 
+  hasPermissionConfigOption = (): boolean =>
+    this.select(this.permissionCategory()) !== null ||
+    this.idSelect(this.dialect.permissionConfig?.defaultId) !== null
+
   concreteModelId = (): string | undefined => {
     const { model, effort } = this.currentValues()
     return acpConcreteModelId(model, effort, this.models, this.dialect, this.configOptions)
