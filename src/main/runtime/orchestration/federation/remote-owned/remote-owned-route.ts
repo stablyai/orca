@@ -11,19 +11,21 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
   getRemoteDispatch,
   getRemoteOwnedQuestion,
   recordRemoteAskAnswered
 } from '../../db/remote-owned/remote-dispatch-records'
+import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import {
   getOpenRemoteRunLink,
   getRemoteRunLink,
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
-import { callRemoteOwnedServer } from './remote-owned-calls'
+import { callRemoteOwnedServer, paramsForServer } from './remote-owned-calls'
 import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
-import { inServerTerms, seedNamedDispatches, serverNeverAnswered } from './remote-owned-answers'
+import { answeredWorktreeId, inServerTerms, serverNeverAnswered } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
 import { refuseRemoteItemMail } from './remote-owned-item-mail'
 import { OrchestrationError } from '../../orchestration-error'
@@ -256,22 +258,6 @@ function remoteSubject(
   return undefined
 }
 
-/** This Orca's caller, Run, server and local question fields mean nothing there: the server names the caller itself. */
-function paramsForServer(access: OrchestrationMethodAccessDeclaration, values: Values): Values {
-  const local = new Set<string>(
-    [
-      access.caller,
-      access.callerPane,
-      access.server,
-      'forQuestion',
-      ...Object.entries(access.targets)
-        .filter(([, kind]) => kind === 'run')
-        .map(([field]) => field)
-    ].filter((field): field is string => field !== undefined)
-  )
-  return Object.fromEntries(Object.entries(values).filter(([field]) => !local.has(field)))
-}
-
 async function forwardToLink(
   runtime: OrcaRuntimeService,
   subject: RemoteSubject,
@@ -298,6 +284,25 @@ async function forwardToLink(
     const explained = explainRemoteServerFailure(error, { server, method, params, dispatchId })
     throw nameRefusingComputer(inServerTerms(explained, { server, forward, link }), server)
   }
+}
+
+/** A Dispatch the server's answer names (a follow-up it started for the subject) is its; record it
+ *  so commands about it route there and it lists under the subject's chat. One the queue recorded
+ *  first (an older server's, or a background-wait follow-up) gets what it is missing. */
+function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer: unknown): void {
+  const named: Values = answer && typeof answer === 'object' ? { ...answer } : {}
+  const dispatchId = stringField(named, 'dispatchId')
+  const taskId = stringField(named, 'taskId')
+  if (!dispatchId || !taskId) {
+    return
+  }
+  const seen = { taskId, dispatchId, worktreeId: answeredWorktreeId(answer) }
+  runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
+    const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
+    if (open) {
+      adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
+    }
+  })
 }
 
 /** A retry of a start this Orca already took on today's path stays there, whatever the server runs now. */

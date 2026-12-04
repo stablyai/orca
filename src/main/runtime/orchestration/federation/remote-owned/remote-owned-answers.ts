@@ -4,10 +4,6 @@ import {
   RemoteRuntimeClientError,
   type RemoteRuntimePairingStage
 } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
-import type { OrchestrationDb } from '../../db/orchestration-db'
-import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
-import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
-import { getOpenRemoteRunLink, type RemoteRunLinkRow } from '../../db/remote-owned/remote-run-links'
 import { OrchestrationError } from '../../orchestration-error'
 import { UnsentRequestError } from '../unsent-request-error'
 import { serverAnswered } from './remote-owed-actions'
@@ -32,30 +28,6 @@ export function answeredWorktreeId(answer: unknown): string | null {
     }
   }
   return null
-}
-
-/** A Dispatch the server's answer names (a follow-up it started for the subject) is its; record it
- *  so commands about it route there and it lists under the subject's chat. One the queue recorded
- *  first (an older server's, or a background-wait follow-up) gets what it is missing. */
-export function seedNamedDispatches(
-  db: OrchestrationDb,
-  subject: { link: RemoteRunLinkRow; dispatchId?: string },
-  answer: unknown
-): void {
-  const named: Record<string, unknown> = answer && typeof answer === 'object' ? { ...answer } : {}
-  const dispatchId =
-    typeof named.dispatchId === 'string' && named.dispatchId !== '' ? named.dispatchId : undefined
-  const taskId = typeof named.taskId === 'string' && named.taskId !== '' ? named.taskId : undefined
-  if (!dispatchId || !taskId) {
-    return
-  }
-  const seen = { taskId, dispatchId, worktreeId: answeredWorktreeId(answer) }
-  runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
-    const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
-    if (open) {
-      adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
-    }
-  })
 }
 
 /** The server got nothing, or never answered, so whatever the call did there is unknown here. */
