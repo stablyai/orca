@@ -269,7 +269,7 @@ it.skipIf(process.platform === 'win32')(
         }
         return connect.call(this, budget)
       })
-      await expect(listOrcadDaemonWork(current.adapter, Date.now() - 1)).resolves.toBeNull()
+      await expect(listOrcadDaemonWork(current.adapter, 0)).resolves.toBeNull()
       expect(probes.size).toBe(0)
       for (let request = 0; request < 3; request++) {
         await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveRelays: 0 })
