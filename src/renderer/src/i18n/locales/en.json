@@ -23493,6 +23493,10 @@
         "reviewChanges_one": "Review {{count}} change",
         "reviewChanges_other": "Review {{count}} changes"
       },
+      "lookAround": {
+        "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+        "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
+      },
       "tookOver": "Took over {{workspace}}",
       "memoryUpdated": {
         "added": "Added",
