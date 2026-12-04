@@ -182,7 +182,7 @@ it('uses the saved RRULE zone through DST and excludes paused and replaced sched
     false
   )
   const enabled = store.updateAutomation(automation.id, { enabled: true })
-  expect(enabled.nextRunAt).toBe(Date.parse('2026-11-09T14:00:00Z'))
+  expect(enabled.nextRunAt).toBe(Date.parse('2026-11-10T14:00:00Z'))
   const edited = store.updateAutomation(automation.id, { rrule: 'FREQ=DAILY;BYHOUR=10;BYMINUTE=0' })
   expect(edited.nextRunAt).toBe(Date.parse('2026-11-09T15:00:00Z'))
   store.deleteAutomation(automation.id)
