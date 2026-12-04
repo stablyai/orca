@@ -114,7 +114,9 @@ export function NativeChatEffortSlider({
         ))}
         <span
           className={cn(
-            'absolute inset-0 truncate transition-opacity duration-180 ease-out motion-reduce:transition-none',
+            'col-start-1 row-start-1 truncate transition-opacity duration-180 ease-out motion-reduce:transition-none',
+            // Overlaid on the sizers so a longer unknown name truncates instead of moving the track.
+            labelSizers.length > 0 && 'absolute inset-0',
             off ? 'text-muted-foreground' : 'text-foreground',
             dimmed && !off && 'opacity-50'
           )}

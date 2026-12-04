@@ -166,20 +166,9 @@ function OptionRow(props: {
         onSet={onSet}
       />
     ) : null
+  // Speed always renders as a chip in the effort row's slot.
   if (speedButton) {
-    return layout === 'inline' ? (
-      speedButton
-    ) : (
-      <div
-        className={cn(
-          'flex min-h-7 items-center justify-between gap-3 text-xs text-muted-foreground',
-          layout === 'menu' && 'px-2'
-        )}
-      >
-        {say('speed')}
-        {speedButton}
-      </div>
-    )
+    return speedButton
   }
   if (descriptor.kind.type === 'boolean') {
     return (
@@ -290,12 +279,18 @@ export function NativeChatSessionOptionRows({
   }, [])
   const gone = (descriptor: SessionOptionDescriptor): boolean =>
     !options.some((option) => option.id === descriptor.id)
-  const reasonRow = (descriptor: SessionOptionDescriptor): React.ReactNode => {
+  const unshownReason = (descriptor: SessionOptionDescriptor): string | null => {
     const reason = nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)
-    return reason && !descriptor.settable && reason !== shownReason ? (
-      <div className="px-2 pb-1 text-xs text-muted-foreground">{reason}</div>
-    ) : null
+    return reason && !descriptor.settable && reason !== shownReason ? reason : null
   }
+  const reasonLine = (reason: string | null, key?: string): React.ReactNode =>
+    reason ? (
+      <div key={key} className="px-2 pb-1 text-xs text-muted-foreground">
+        {reason}
+      </div>
+    ) : null
+  const reasonRow = (descriptor: SessionOptionDescriptor): React.ReactNode =>
+    reasonLine(unshownReason(descriptor))
   const renderEffort = (
     descriptor: SessionOptionDescriptor,
     part: 'slider' | 'ultracode'
@@ -353,7 +348,7 @@ export function NativeChatSessionOptionRows({
         <NativeChatNoEffortSlider />
       )}
       {/* The chips sit over an unseen Fast + Ultracode pair, so the track keeps one length for every agent. */}
-      <div data-effort-chips="" className="grid shrink-0 [&>*]:col-start-1 [&>*]:row-start-1">
+      <div className="grid shrink-0 [&>*]:col-start-1 [&>*]:row-start-1">
         <div className="flex gap-1.5">
           <NativeChatEffortChipPlaceholder kind="fast" />
           <NativeChatEffortChipPlaceholder kind="ultracode" />
@@ -393,9 +388,10 @@ export function NativeChatSessionOptionRows({
               {hasFooter ? (
                 <div>
                   {footer}
-                  {[...effortRows, ...footerRows].map((descriptor) => (
-                    <Fragment key={`${descriptor.id}:reason`}>{reasonRow(descriptor)}</Fragment>
-                  ))}
+                  {/* Controls sharing the row often share a reason; say it once. */}
+                  {[...new Set([...effortRows, ...footerRows].map(unshownReason))].map((reason) =>
+                    reasonLine(reason, reason ?? '')
+                  )}
                 </div>
               ) : null}
               {restRows.map((descriptor) => renderRow(descriptor))}

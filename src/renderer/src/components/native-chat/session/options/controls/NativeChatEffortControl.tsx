@@ -15,6 +15,7 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatEffortSlider } from './NativeChatEffortSlider'
+import { KNOWN_EFFORT_LEVELS } from '../../../../../../../shared/agent-session/options/view/effort-level-order'
 import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import {
   effortLevelUnderUltracode,
@@ -27,12 +28,9 @@ const noEffortReason = (): string => say('noEffortLevels')
 // Every level name the slider can show, so its label column has one width for every agent.
 const effortLabelSizers = (): string[] => [
   translate('agentPicker.effortDefault', 'Default'),
-  say('minimalShort'),
-  say('low'),
-  say('mediumShort'),
-  say('high'),
-  say('xhighShort'),
-  say('max'),
+  ...KNOWN_EFFORT_LEVELS.map((value) =>
+    nativeChatSessionChoiceShortLabel({ value, label: value }, say, 'effort')
+  ),
   '—'
 ]
 

@@ -46,10 +46,12 @@ const SHAPES: SessionOptionDescriptor[][] = [
   []
 ]
 
+// What each footer must show in its chip slot, in order, after the track.
+const CHIPS = ['Ultracode|fastMode', 'serviceTier', '']
+
 it('puts effort, Ultracode and speed on one row whose track and label column match for every agent', () => {
-  const sizers = new Set<string>()
   for (const layout of ['inline', 'menu'] as const) {
-    for (const options of SHAPES) {
+    SHAPES.forEach((options, shape) => {
       const { container } = render(
         <NativeChatSessionOptionRows
           options={options}
@@ -61,40 +63,39 @@ it('puts effort, Ultracode and speed on one row whose track and label column mat
           onAction={() => {}}
         />
       )
-      if (layout === 'menu' && options.length === 0) {
-        cleanup()
-        continue
+      const slider = screen.queryByRole('slider')
+      // The in-chat picker draws nothing for a model without options.
+      expect(slider === null).toBe(layout === 'menu' && options.length === 0)
+      if (slider) {
+        const placeholder = [...container.querySelectorAll('.invisible')].find(
+          (node) => node.textContent === 'Fast'
+        )!
+        const chips = placeholder.parentElement!.parentElement!
+        const row = chips.parentElement!
+        // The track is the slot's only neighbour, so its length depends on nothing the agent offers.
+        expect(row.children).toHaveLength(2)
+        expect(chips.previousElementSibling!.contains(slider)).toBe(true)
+        expect(chips.firstElementChild!.textContent).toBe('FastUltracode')
+        const shown = [...chips.lastElementChild!.children].map(
+          (chip) =>
+            chip.querySelector('[data-option-id]')?.getAttribute('data-option-id') ??
+            chip.textContent
+        )
+        expect(shown.join('|')).toBe(CHIPS[shape])
+        // Nothing sits on a row of its own: every option is inside this one.
+        for (const node of container.querySelectorAll('[data-option-id]')) {
+          expect(row.contains(node)).toBe(true)
+        }
+        const label = slider.previousElementSibling!
+        expect(
+          [...label.querySelectorAll(':scope > .invisible')]
+            .map((node) => node.textContent)
+            .join('|')
+        ).toBe('Default|None|Off|Min|Low|Med|High|XHigh|Max|Ultra|—')
       }
-      const chips = container.querySelector<HTMLElement>('[data-effort-chips]')!
-      // The track is the region's only neighbour, so its length depends on nothing the agent offers.
-      expect(chips.parentElement!.children).toHaveLength(2)
-      const slider = screen.getByRole('slider')
-      expect(chips.previousElementSibling!.contains(slider)).toBe(true)
-      const [sizer, shown] = chips.children
-      expect(sizer.textContent).toBe('FastUltracode')
-      expect([...sizer.children].every((child) => child.classList.contains('invisible'))).toBe(true)
-      // Speed is a chip after Ultracode, never a row of its own.
-      const speed = options.find((option) => option.id !== 'effort')
-      if (speed) {
-        const last = shown.lastElementChild!.querySelector('[data-option-id]')
-        expect(last?.getAttribute('data-option-id')).toBe(speed.id)
-      }
-      if (options[0] === SHAPES[0][0]) {
-        expect(shown.firstElementChild!.textContent).toBe('Ultracode')
-      }
-      const row = chips.parentElement!
-      expect(
-        [...container.querySelectorAll('[data-option-id]')].every((node) => row.contains(node))
-      ).toBe(true)
-      sizers.add(
-        [...slider.previousElementSibling!.querySelectorAll('.invisible')]
-          .map((node) => node.textContent)
-          .join('|')
-      )
       cleanup()
-    }
+    })
   }
-  expect(sizers.size).toBe(1)
 })
 
 it("shows no chosen effort on a launch draft's Default stop, and an unreported live one as unset", () => {
