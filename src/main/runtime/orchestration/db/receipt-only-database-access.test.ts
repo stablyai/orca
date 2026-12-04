@@ -1,0 +1,150 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import type {
+  AgentSendResult,
+  AgentWaitResult
+} from '../../../../shared/agent-conversations/agent-conversation-contracts'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { createOrchestrationRpcHarness } from '../../rpc/methods/orchestration/rpc-test-harness'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import type { RpcResponse } from '../../rpc/core'
+import { AGENT_CONVERSATION_METHODS } from '../../rpc/methods/agent-conversations/agent-conversation-methods'
+import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
+import { MAIN_CHECKPOINT_BACKSTOP_PAGES } from './maintenance/orchestration-checkpoint-thread'
+import type { OrchestrationDb } from './orchestration-db'
+
+const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
+const ADDRESS = `orca_session_id:${CHAT}`
+const REQUEST_A = '11111111-1111-4111-8111-111111111111'
+const h = createOrchestrationRpcHarness()
+let rig: QueuedMessageTestRig | undefined
+let directory: string | undefined
+
+type ColdRuntimeFields = {
+  _orchestrationDb: OrchestrationDb | null
+  orchestrationDbServicesStarted: boolean
+  orchestrationDbMaintenance: { stop(): Promise<void> } | undefined
+  orchestrationDbPath: () => string
+}
+
+function asColdRuntime(runtime: unknown): ColdRuntimeFields {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test accesses private fields of RuntimeOrchestrationDatabaseAccess on the real runtime instance.
+  return runtime as ColdRuntimeFields
+}
+
+function unwrapResult<T>(response: RpcResponse): T {
+  expect(response.ok).toBe(true)
+  if (!response.ok) {
+    throw new Error(`Expected ok RPC response, got ${JSON.stringify(response.error)}`)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: caller passes the RPC method's typed response payload.
+  return response.result as T
+}
+
+afterEach(async () => {
+  setStructuredAgentSessionHost(null)
+  await rig?.dispose()
+  rig = undefined
+  h.cleanup()
+  if (directory) {
+    rmSync(directory, { recursive: true, force: true })
+    directory = undefined
+  }
+  vi.restoreAllMocks()
+})
+
+it('keeps OrchestrationDbMaintenance stopped across cold agent.send and agent.wait until full orchestration opens', async () => {
+  directory = mkdtempSync(join(tmpdir(), 'orca-receipt-db-'))
+  const dbPath = join(directory, 'orchestration.sqlite')
+  const current = await createQueuedMessageTestRig({ sessionId: CHAT })
+  rig = current
+  setStructuredAgentSessionHost(current.host)
+  const { runtime } = h.setup(false, null, join(directory, 'unused.sqlite'))
+  vi.spyOn(runtime.bots, 'list').mockReturnValue([])
+  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  const dispatcher = new RpcDispatcher({ runtime, methods: AGENT_CONVERSATION_METHODS })
+
+  const coldRuntime = asColdRuntime(runtime)
+  const origDb = coldRuntime._orchestrationDb
+  const origStarted = coldRuntime.orchestrationDbServicesStarted
+  coldRuntime._orchestrationDb = null
+  coldRuntime.orchestrationDbServicesStarted = false
+  vi.spyOn(coldRuntime, 'orchestrationDbPath').mockReturnValue(dbPath)
+  const startSpy = vi.spyOn(OrchestrationDbMaintenance.prototype, 'start')
+
+  try {
+    const sendResult = unwrapResult<AgentSendResult>(
+      await dispatcher.dispatch({
+        id: 'req-send',
+        authToken: 'test-token',
+        method: 'agent.send',
+        params: { id: ADDRESS, text: 'cold receipt send' },
+        orchestrationRequestId: REQUEST_A
+      })
+    )
+    expect(sendResult.status).toBe('accepted')
+    if (sendResult.status !== 'accepted') {
+      throw new Error(`Expected accepted send, got ${sendResult.status}`)
+    }
+    const sent = sendResult.receipt
+    expect(sent.requestId).toBe(REQUEST_A)
+
+    // Cold receipt-only open must not start OrchestrationDbMaintenance (no 5s WAL stat / 60s timer).
+    expect(startSpy).not.toHaveBeenCalled()
+    expect(coldRuntime.orchestrationDbMaintenance).toBeUndefined()
+    const receiptDb = runtime.getExistingOrchestrationDbForReceipts()
+    expect(receiptDb).not.toBeNull()
+    expect(Number(receiptDb!.db.pragma('wal_autocheckpoint', { simple: true }))).toBe(1000)
+
+    await eventually(async () =>
+      expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
+    )
+    await current.settleAccepted(sent.chat.operationId, 'cold-turn')
+
+    // agent.wait reads the committed receipt without starting maintenance timers.
+    const waitResult = unwrapResult<AgentWaitResult>(
+      await dispatcher.dispatch({
+        id: 'req-wait',
+        authToken: 'test-token',
+        method: 'agent.wait',
+        params: { requestId: REQUEST_A, timeoutMs: 50 }
+      })
+    )
+    expect(waitResult).toMatchObject({ requestId: REQUEST_A })
+    expect(startSpy).not.toHaveBeenCalled()
+
+    // Failure proof: a failed maintenance.start() during promotion does not wedge later promotion.
+    startSpy.mockImplementationOnce(() => {
+      throw new Error('injected maintenance start failure')
+    })
+    expect(() => runtime.getOrchestrationDb()).toThrow('injected maintenance start failure')
+    expect(coldRuntime.orchestrationDbMaintenance).toBeUndefined()
+
+    // Full orchestration access promotes the same DB handle and starts maintenance once.
+    const fullDb = runtime.getOrchestrationDb()
+    expect(fullDb).toBe(receiptDb)
+    expect(startSpy).toHaveBeenCalledTimes(2)
+    expect(Number(fullDb.db.pragma('wal_autocheckpoint', { simple: true }))).toBe(
+      MAIN_CHECKPOINT_BACKSTOP_PAGES
+    )
+    expect(runtime.getOrchestrationDb()).toBe(fullDb)
+    expect(startSpy).toHaveBeenCalledTimes(2)
+  } finally {
+    await coldRuntime.orchestrationDbMaintenance?.stop()
+    coldRuntime.orchestrationDbMaintenance = undefined
+    const opened: OrchestrationDb | null = asColdRuntime(runtime)._orchestrationDb
+    if (opened && opened !== origDb) {
+      opened.close()
+    }
+    coldRuntime._orchestrationDb = origDb
+    coldRuntime.orchestrationDbServicesStarted = origStarted
+  }
+})
