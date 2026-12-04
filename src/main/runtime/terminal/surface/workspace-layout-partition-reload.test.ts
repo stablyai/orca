@@ -24,6 +24,8 @@ import {
 import { tieWorkspaces } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { hasPendingSessionPatchDeltaFor } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
+import { rebaseWorkspaceSessionTerminalMembership } from './workspace-session-terminal-membership-authority'
+import type { MembershipRewrites } from './workspace-session-membership-rewrites'
 import {
   MAX_PARTIAL_RELOAD_DELTA_CHAIN,
   partialReloadDeltaLogSize,
@@ -517,5 +519,88 @@ describe('direct commit projection and deferred partition merge', () => {
     ).loaded
     expect(staleReloaded.load.loaded.layout.workspaces[key(2)]!.editorViews).toBeUndefined()
     expect(staleReloaded.load.loaded.layout.workspaces).toEqual(staleExpected.layout.workspaces)
+  })
+
+  it('keeps partial reloads narrow when membership rebase only repairs activeTabIdByWorktree across many worktrees', () => {
+    const base = fleet()
+    const tabsByWorktree = { ...base.tabsByWorktree }
+    const terminalLayoutsByTabId = { ...base.terminalLayoutsByTabId }
+    const unifiedTabs = { ...base.unifiedTabs }
+    const tabGroups = { ...base.tabGroups }
+    const tabGroupLayouts = { ...base.tabGroupLayouts }
+    const activeTabIdByWorktree: Record<string, string | null> = { ...base.activeTabIdByWorktree }
+    for (let i = 100; i < 180; i++) {
+      const ws = key(i)
+      const tabId = `t${i}`
+      const leafId = leaf(i)
+      const groupId = `g${i}`
+      tabsByWorktree[ws] = [
+        {
+          id: tabId,
+          ptyId: null,
+          worktreeId: ws,
+          title: `Terminal ${i}`,
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: i
+        }
+      ]
+      terminalLayoutsByTabId[tabId] = {
+        root: { type: 'leaf', leafId },
+        activeLeafId: leafId,
+        expandedLeafId: null,
+        ptyIdsByLeafId: {}
+      }
+      unifiedTabs[ws] = [
+        {
+          id: tabId,
+          entityId: tabId,
+          groupId,
+          worktreeId: ws,
+          contentType: 'terminal',
+          label: `Terminal ${i}`,
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: i
+        }
+      ]
+      tabGroups[ws] = [
+        { id: groupId, worktreeId: ws, activeTabId: tabId, tabOrder: [tabId], recentTabIds: [] }
+      ]
+      tabGroupLayouts[ws] = { type: 'leaf', groupId }
+      activeTabIdByWorktree[ws] = tabId
+    }
+    const prior: WorkspaceSessionState = {
+      ...base,
+      tabsByWorktree,
+      terminalLayoutsByTabId,
+      unifiedTabs,
+      tabGroups,
+      tabGroupLayouts,
+      activeTabIdByWorktree,
+      terminalTopologyRevisionByRepoId: { r: 1 }
+    }
+    const previous = whole(prior)
+    // Simulate a post-relaunch window save that omitted unvisited worktrees from activeTabIdByWorktree.
+    const incoming: WorkspaceSessionState = {
+      ...prior,
+      activeTabIdByWorktree: { [key(100)]: 't100' }
+    }
+    const rewrites: MembershipRewrites = { worktreeIds: new Set(), tabIds: new Set(), whole: false }
+    const rebased = rebaseWorkspaceSessionTerminalMembership(incoming, prior, rewrites)
+    expect(rewrites.worktreeIds.size).toBe(0)
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      previous,
+      rebased,
+      new Set([key(100), ...rewrites.worktreeIds]),
+      nameBasedLoadContext()
+    )
+    expect(reloaded).not.toBeNull()
+    const expected = whole(rebased).loaded
+    expect(reloaded!.load.loaded.layout.workspaces).toEqual(expected.layout.workspaces)
+    expect(reloaded!.load.loaded.desktopView).toEqual(expected.desktopView)
   })
 })
