@@ -47,15 +47,15 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     anchor: RefObject<HostInstance | null>
   } | null>(null)
   const [reordering, setReordering] = useState(false)
-  // Groups are the paired computer's, and Manual is its sort: a drag orders its bots and groups.
+  // Groups are the paired computer's, and a drag orders its bots and groups.
   const local = controller.bots.find(
     (listing): listing is ListedHostBots =>
       listing.kind === 'listed' && listing.hostId === LOCAL_EXECUTION_HOST_ID
   )
   // Unread groups (a failed read) would leave their places out of the order, so wait for them.
   const canReorder =
-    local?.view.sortBy === 'manual' &&
-    local.groups !== undefined &&
+    controller.botSortBy === 'manual' &&
+    local?.groups !== undefined &&
     local.bots.length + local.groups.length > 1
   const scopedClient = (on: ExecutionHostId): RpcClient | null =>
     client ? rpcClientForExecutionHost(client, hostCapabilities, on) : null
@@ -125,7 +125,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
         />
       ) : null}
       <MobileBotsReorderSheet
-        // Leaving Manual on the computer ends the drag, as the desktop drags only in Manual.
+        // Leaving Manual ends the drag.
         visible={reordering && canReorder}
         onClose={() => setReordering(false)}
         client={client}

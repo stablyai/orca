@@ -62,6 +62,7 @@ export type ListedHostBots = {
   accessRequests?: readonly ConnectorAccessRequest[]
   /** Each bot's own side chats, by bot id, for its row's line; absent from an older host. */
   ownChats?: Readonly<Record<string, readonly BotRowLineChat[]>>
+  lastChatActivityAt?: Readonly<Record<string, number>>
   /** Absent when the host takes a new bot from this phone. */
   createRefusal?: NewBotRefusal
   /** The host makes bots from template packages (`bots.templates.v2`). */
@@ -102,9 +103,14 @@ export function mergeHostBotListing(
           ...(kept.ownChats ? { ownChats: kept.ownChats } : {})
         }
       : {}
+  // A threads read does not repeat each bot's last chat time, so smart sort keeps the last one.
+  const keptActivity =
+    kept && listing.kind === 'listed' && kept.lastChatActivityAt && !listing.lastChatActivityAt
+      ? { lastChatActivityAt: kept.lastChatActivityAt }
+      : {}
   return [
     ...previous.filter((entry) => entry.hostId !== hostId),
-    { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }
+    { ...listing, ...threadFacts, ...keptActivity, ...(groups ? { groups } : {}) }
   ]
 }
 

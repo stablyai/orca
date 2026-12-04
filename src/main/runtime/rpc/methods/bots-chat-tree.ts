@@ -4,7 +4,7 @@ import {
   BotChatTreeRead
 } from '../../../../shared/rpc-contract/bots-params'
 import { readSharedBotChatTree, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
-import { readBotOwnChatPanes } from '../../../bots/bot-own-chat-panes'
+import { readBotChatSidebarFacts } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
 import { defineMethod } from '../core'
 
@@ -27,9 +27,7 @@ export const BOT_CHAT_TREE_METHODS = [
     params: BotChatsOwn,
     handler: async (params, { runtime }) => {
       runtime.bots.assertEnabled()
-      return {
-        chats: await readBotOwnChatPanes(runtimeBotChatTreeHost(runtime), params.botIds)
-      }
+      return readBotChatSidebarFacts(runtimeBotChatTreeHost(runtime), params.botIds)
     }
   }),
   defineMethod({

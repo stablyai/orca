@@ -67,7 +67,6 @@ export async function readHostBotListing(
   if (lineage?.kind !== 'answered') {
     return failed
   }
-  const links = lineage.value
   const [unseenReply, linksReply, ownChatsReply, accessRequests] = await Promise.all([
     botUpNextUnseenRead.request(target.client).catch(() => null),
     threads ? botHomeLinksRead.request(target.client).catch(() => null) : null,
@@ -87,7 +86,9 @@ export async function readHostBotListing(
     kind: 'listed',
     ...(unseen?.kind === 'answered' ? { unseen: unseen.value.unseen } : {}),
     ...(threadLinks?.kind === 'answered' ? { links: threadLinks.value } : {}),
-    ...(ownChats?.kind === 'answered' ? { ownChats: ownChats.value.chats } : {}),
+    ...(ownChats?.kind === 'answered'
+      ? { ownChats: ownChats.value.chats, lastChatActivityAt: ownChats.value.lastChatActivityAt }
+      : {}),
     ...(accessRequests ? { accessRequests } : {}),
     waits: bots.waits,
     needsYou: bots.needsYou,
@@ -98,8 +99,8 @@ export async function readHostBotListing(
     bots: bots.bots,
     hideBotCreated: bots.hideBotCreated,
     view: bots.view,
-    workspaceLineage: links.workspaceLineage,
-    worktreeLineage: links.lineage,
+    workspaceLineage: lineage.value.workspaceLineage,
+    worktreeLineage: lineage.value.lineage,
     ...(createRefusal ? { createRefusal } : {}),
     takesTemplates: bots.takesTemplates,
     // Groups read on their own: a failed read leaves them out, and the list reads again.
