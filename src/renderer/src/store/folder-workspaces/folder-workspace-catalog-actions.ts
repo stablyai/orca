@@ -89,36 +89,48 @@ export function createFolderWorkspaceCatalogActions(
     return applied
   }
 
-  // The newest read out per host: a read it fenced out settles with it, so a settled fetch means
-  // rows at least as new as its own are in the store (a just-created bot home opens off that).
-  const newestReads = new Map<string, Promise<unknown>>()
-  const readCatalog = (target: RuntimeClientTarget, fence: HostCatalogFence): Promise<boolean> => {
-    const read: Promise<boolean> = fetchFolderWorkspaceCatalogForTarget(
-      target,
-      get().projectGroups
-    ).then(async (catalog) => {
-      if (applyCatalog(catalog, fence)) {
-        return true
+  // Reads out per host catalog. A read a newer one fenced out can wait for the next rows to land,
+  // so its caller (a just-created bot's home opening) never sees a store older than its own read.
+  const readsOut = new Map<string, { count: number; waiters: ((landed: boolean) => void)[] }>()
+  const readCatalog = async (
+    target: RuntimeClientTarget,
+    fence: HostCatalogFence
+  ): Promise<{ applied: boolean; newerLanded?: Promise<boolean> }> => {
+    const reads = readsOut.get(fence.key) ?? { count: 0, waiters: [] }
+    readsOut.set(fence.key, reads)
+    reads.count += 1
+    let applied = false
+    try {
+      applied = applyCatalog(
+        await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups),
+        fence
+      )
+    } finally {
+      reads.count -= 1
+      if (applied || reads.count === 0) {
+        for (const settle of reads.waiters.splice(0)) {
+          settle(applied)
+        }
       }
-      const newer = newestReads.get(fence.key)
-      await (newer === read ? undefined : newer?.catch(() => {}))
-      return false
-    })
-    newestReads.set(fence.key, read)
-    const forget = (): void => {
-      if (newestReads.get(fence.key) === read) {
-        newestReads.delete(fence.key)
+      if (reads.count === 0) {
+        readsOut.delete(fence.key)
       }
     }
-    read.then(forget, forget)
-    return read
+    if (applied || reads.count === 0) {
+      return { applied }
+    }
+    return { applied, newerLanded: new Promise((resolve) => reads.waiters.push(resolve)) }
   }
 
   return {
     fetchFolderWorkspaces: async (options) => {
       try {
         const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
-        await readCatalog(target, claimHostCatalogFence(get, 'folder-workspaces', target))
+        const fence = claimHostCatalogFence(get, 'folder-workspaces', target)
+        const { newerLanded } = await readCatalog(target, fence)
+        if (newerLanded && !(await newerLanded)) {
+          throw new Error('The folder workspace read that replaced this one did not land.')
+        }
       } catch (err) {
         console.error('Failed to fetch folder workspaces:', err)
         if (options.throwOnError) {
@@ -160,7 +172,7 @@ export function createFolderWorkspaceCatalogActions(
         })
       }
       try {
-        if (await readCatalog(localTarget, localFence)) {
+        if ((await readCatalog(localTarget, localFence)).applied) {
           hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(localTarget), localFence)
         }
       } catch (err) {
@@ -176,7 +188,7 @@ export function createFolderWorkspaceCatalogActions(
         'folder-workspaces',
         async (target, fence) => {
           try {
-            if (await readCatalog(target, fence)) {
+            if ((await readCatalog(target, fence)).applied) {
               hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(target), fence)
             }
           } catch (err) {

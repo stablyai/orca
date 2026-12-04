@@ -29,22 +29,29 @@ it('settles a read that a newer read fenced out only once the newer rows are in 
   callRuntimeRpcMock.mockImplementation(
     () => new Promise<Answer>((resolve) => answers.push(resolve))
   )
-  const home = makeFolderWorkspace({ id: 'bot-home' })
   const store = useAppStore.getState()
+  const shownIds = (): string[] =>
+    useAppStore.getState().folderWorkspaces.map((workspace) => workspace.id)
 
   let settled = false
   const opening = store.fetchFolderWorkspaces(SERVER).then(() => {
     settled = true
+    return shownIds()
   })
   // The server's own change notice re-reads the same list while the first read is out.
   const refreshing = store.fetchFolderWorkspaces(SERVER)
-  answers[0]({ folderWorkspaces: [home] })
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  answers[0]({ folderWorkspaces: [makeFolderWorkspace({ id: 'older' })] })
+  for (let turn = 0; turn < 50; turn += 1) {
+    await Promise.resolve()
+  }
   expect(settled).toBe(false)
 
-  answers[1]({ folderWorkspaces: [home] })
-  await Promise.all([opening, refreshing])
-  expect(useAppStore.getState().folderWorkspaces.map((workspace) => workspace.id)).toEqual([
-    'bot-home'
-  ])
+  answers[1]({
+    folderWorkspaces: [
+      makeFolderWorkspace({ id: 'older' }),
+      makeFolderWorkspace({ id: 'bot-home' })
+    ]
+  })
+  expect(await opening).toEqual(['older', 'bot-home'])
+  await refreshing
 })
