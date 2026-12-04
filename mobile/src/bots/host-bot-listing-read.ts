@@ -2,7 +2,7 @@
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { newBotRefusal, type HostBotListing } from './host-bot-listing'
+import { hostBotSidebarFolderFacts, newBotRefusal, type HostBotListing } from './host-bot-listing'
 import {
   botHomeLinksRead,
   botOwnChatsRead,
@@ -89,6 +89,7 @@ export async function readHostBotListing(
     bots: bots.bots,
     hideBotCreated: bots.hideBotCreated,
     view: bots.view,
+    ...hostBotSidebarFolderFacts(target.hostId, bots.botSidebarFolders),
     workspaceLineage: links.workspaceLineage,
     worktreeLineage: links.lineage,
     ...(createRefusal ? { createRefusal } : {}),

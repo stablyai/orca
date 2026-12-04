@@ -67,6 +67,32 @@ export type MobileBotGroupRowFacts = {
   dot: ReturnType<typeof botGroupStatusOf>
   /** A server's room: the computer it runs on, and that computer's word while it is down. */
   host?: { id: ExecutionHostId; label: string; word?: string }
+  /** The paired host whose device-local room fold this row toggles. */
+  hostKey?: string
+  /** The host-qualified room key, prefixed for its fold store. */
+  foldKey?: string
+  /** Present when the room has nested rooms or bots; undefined leaves no chevron. */
+  expanded?: boolean
+}
+
+/** A named Bot folder's row, drawn over its first visible descendant's row. */
+export type MobileBotFolderRowFacts = {
+  folderId: string
+  name: string
+  /** The paired host whose device-local folder fold this row toggles. */
+  hostKey: string
+  /** The folder key, prefixed for its fold store. */
+  foldKey: string
+  expanded: boolean
+  hasChildren: boolean
+}
+
+/** A second room membership for a bot whose full row lives elsewhere in the tree. */
+export type MobileBotMemberRowFacts = {
+  botId: string
+  name: string
+  avatar: MobileBotAvatarSource
+  chatSessionId: string | null
 }
 
 /** What a bot's chat row draws: the shared tree's chat, and where its fold is kept. */
@@ -93,6 +119,10 @@ export type MobileBotChatLineFacts = {
   /** 1 under its chat; each child workspace one more. */
   depth: number
   note?: BotSidebarLineNote
+}
+
+export function hostBotActivityAt(rows: readonly { lastActivityAt?: number }[]): number {
+  return Math.max(0, ...rows.map((row) => row.lastActivityAt ?? 0).filter(Number.isFinite))
 }
 
 /** The bot's mascot, its upload, or its emoji or initial, as the desktop draws it. */

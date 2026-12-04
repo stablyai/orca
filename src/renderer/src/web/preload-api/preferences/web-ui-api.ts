@@ -11,8 +11,8 @@ import {
 } from '../clipboard/web-clipboard-paste-content'
 import { normalizeFeatureInteractions } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
-import { omitPairingLocalUiFields } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
+import { pairedHostUiUpdates } from './paired-bot-ui-state'
 import {
   clipboardHasImage,
   readClipboardImageThumbnail,
@@ -48,16 +48,21 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 export function createWebUiApi(): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
   /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
-  const prepareHostUpdates = (updates: UIUpdates) => {
+  const prepareHostUpdates = (updates: UIUpdates, previousFolds?: readonly string[]) => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
-    const hostUpdates = omitPairingLocalUiFields(updates)
+    const hostUpdates = pairedHostUiUpdates(updates, previousFolds)
     explorerRoots.prepare(environmentId, hostUpdates)
     return { environmentId, hostUpdates }
   }
-  const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
-    const { environmentId, hostUpdates } = prepareHostUpdates(updates)
-    await callRuntimeResult('ui.set', hostUpdates, 15_000)
-    explorerRoots.acknowledge(environmentId, hostUpdates)
+  const sendHostUpdatesWithAck = async (
+    updates: UIUpdates,
+    previousFolds?: readonly string[]
+  ): Promise<void> => {
+    const { environmentId, hostUpdates } = prepareHostUpdates(updates, previousFolds)
+    if (Object.keys(hostUpdates).length > 0) {
+      await callRuntimeResult('ui.set', hostUpdates, 15_000)
+      explorerRoots.acknowledge(environmentId, hostUpdates)
+    }
     if (
       updates.explorerDisplayRootByWorktree !== undefined &&
       hostUpdates.explorerDisplayRootByWorktree === undefined
@@ -66,10 +71,12 @@ export function createWebUiApi(): WebUiApi {
     }
   }
   let zoomLevel = readLocalWebUIState().uiZoomLevel
-  const persistLocalUpdates = (updates: UIUpdates): void => {
-    const next = mergeWebUIState(readLocalWebUIState(), updates)
+  const persistLocalUpdates = (updates: UIUpdates): string[] => {
+    const previous = readLocalWebUIState()
+    const next = mergeWebUIState(previous, updates)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
+    return previous.collapsedGroups
   }
   const persistHostState = (hostUI: PairedUiState) => {
     const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
@@ -111,12 +118,9 @@ export function createWebUiApi(): WebUiApi {
     },
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
     set: async (updates) => {
-      persistLocalUpdates(updates)
-      // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
-      const { environmentId, hostUpdates } = prepareHostUpdates(updates)
+      const previousFolds = persistLocalUpdates(updates)
       try {
-        await callRuntimeResult('ui.set', hostUpdates, 15_000)
-        explorerRoots.acknowledge(environmentId, hostUpdates)
+        await sendHostUpdatesWithAck(updates, previousFolds)
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
       }

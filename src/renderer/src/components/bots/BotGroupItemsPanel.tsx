@@ -160,7 +160,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       <div className="flex flex-col items-center gap-2 px-6 py-12 text-center text-xs text-muted-foreground">
         <ListChecks className="size-5" />
         <b className="text-[13px] font-medium text-foreground">
-          {t('bots.groups.items.emptyTitle', 'No items from this group yet')}
+          {t('bots.groups.items.emptyTitle', 'No items from this group chat yet')}
         </b>
       </div>
     )

@@ -64,6 +64,7 @@ type BotRowProps = {
   dragHandle?: boolean
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  onMoveToFolder?: () => void
 }
 
 export function BotRow({
@@ -74,7 +75,8 @@ export function BotRow({
   fold = null,
   dragHandle = false,
   beginRename = false,
-  onBeginRenameConsumed
+  onBeginRenameConsumed,
+  onMoveToFolder
 }: BotRowProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -179,6 +181,7 @@ export function BotRow({
               bot={bot}
               home={home}
               offline={offline}
+              onMoveToFolder={onMoveToFolder}
               onShare={sharingOffered ? () => setSharing('people') : undefined}
             />
           )

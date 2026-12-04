@@ -9,7 +9,7 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { hostBotActivityAt, mobileBotAvatarSource } from './host-bot-row-facts'
 import type { ListedBot } from './host-bots-operations'
 
 type AgentRow = NonNullable<Worktree['agents']>[number]
@@ -45,10 +45,10 @@ export function hostBotsById(bots: readonly ListedBot[]): ReadonlyMap<string, Li
 export function drawHostBotGroupEntry(
   input: Parameters<typeof hostBotGroupRow>[0] & {
     homeRow: Worktree
-    homeActivityAt: number
   }
 ): {
-  entry: { kind: 'group'; group: BotGroup }
+  hostKey: string
+  entry: { kind: 'group'; id: string; group: BotGroup }
   items: WorkspaceListItem[]
   live: boolean
   activity: BotSidebarEntryActivity
@@ -56,13 +56,14 @@ export function drawHostBotGroupEntry(
   const groupRow = hostBotGroupRow(input)
   const dot = groupRow.view.botGroupFacts?.dot
   return {
-    entry: { kind: 'group', group: input.group },
+    hostKey: `${input.hostId}/${input.group.id}`,
+    entry: { kind: 'group', id: input.group.id, group: input.group },
     items: [groupRow],
     live: !input.offline && (dot === 'working' || dot === 'permission'),
     activity: {
       asleep: Boolean(input.offline),
       needsYou: !input.offline && botStatusNeedsAttention(getWorktreeDotStatus(input.homeRow)),
-      activityAt: Math.max(input.homeActivityAt, input.group.latest?.at ?? 0)
+      activityAt: Math.max(hostBotActivityAt([input.homeRow]), input.group.latest?.at ?? 0)
     }
   }
 }

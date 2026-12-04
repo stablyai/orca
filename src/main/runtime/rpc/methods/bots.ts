@@ -41,11 +41,11 @@ import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { listedBotsFacts, listedNeedsYouFacts } from './bots-list-facts'
-import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
+import { listedBotsFacts, listedNeedsYouFacts, readRuntimeBotSidebarView } from './bots-list-facts'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
+import { readRuntimeBotSidebarFolders } from './bots-sidebar-folders'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -107,8 +107,9 @@ export const BOT_METHODS = [
           ...bot,
           itemActivityMarks: bot.itemActivityMarks ?? {}
         })),
-        // The host's Bot options, so a phone lists its bots as this sidebar does.
-        botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
+        // The host's Bot options and folder organization, so a phone lists its bots as this sidebar does.
+        botSidebarView: readRuntimeBotSidebarView(runtime),
+        botSidebarFolders: readRuntimeBotSidebarFolders(runtime),
         ...(listing.bots.length > 0 ? await listedBotsFacts(runtime) : {}),
         ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {

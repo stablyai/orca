@@ -13,9 +13,10 @@ import {
   type FeatureInteractionState
 } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
-import type {
-  PairedUiState,
-  PairingLocalUiField
+import {
+  mergePairedCollapsedGroups,
+  type PairedUiState,
+  type PairingLocalUiField
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -100,6 +101,10 @@ export function mergeHostWebUIState(
   return {
     ...mergeWebUIState(local, incoming),
     ...pinned,
+    collapsedGroups: mergePairedCollapsedGroups(
+      local.collapsedGroups,
+      incoming.collapsedGroups ?? local.collapsedGroups
+    ),
     // Old hosts omit this field; a cached arm must not make their strict ui.set reject mode changes.
     statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false
   }

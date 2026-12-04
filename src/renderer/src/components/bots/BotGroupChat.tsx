@@ -307,7 +307,7 @@ export function BotGroupChat({
                 ) : null}
                 {!data ? (
                   <p className="text-sm text-chat-foreground-faint">
-                    {t('bots.groups.loadingGroup', 'Loading group…')}
+                    {t('bots.groups.loadingGroup', 'Loading group chat…')}
                   </p>
                 ) : messages.length === 0 ? (
                   <div className="py-12 text-center">
@@ -315,7 +315,7 @@ export function BotGroupChat({
                     <p className="mt-2 text-sm text-chat-foreground-faint">
                       {t(
                         'bots.groups.startAConversationWithThisGroupMentionBots',
-                        'Start a conversation with this group. Mention bots with @Name or @everyone.'
+                        'Send a message to this group chat. Mention bots with @Name or @everyone.'
                       )}
                     </p>
                   </div>
