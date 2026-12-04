@@ -40,10 +40,6 @@ import { registerWorktreeRemovalHandlers } from '../../../../ipc/worktrees/remov
 import { registerWorktreeForgetHandlers } from '../../../../ipc/worktrees/removal/register-worktree-forget-handlers'
 import type { IpcHandleListener } from '../../../../ipc/lazy-ipc-handle-group'
 import type { WorktreeIpcContext } from '../../../../ipc/worktrees/worktree-ipc-context'
-import { requestWorktreeRemoval } from '../../../../../cli/workspaces/worktree-removal-request'
-import type { RuntimeClient } from '../../../../../cli/runtime/client'
-import type { RuntimeCallOptions } from '../../../../../cli/runtime/connection/types'
-import { WORKTREE_RUNTIME_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { deleteCheckedWorkspace } from '../../../../workspaces/cleanup/workspace-cleanup-checked-deletion'
 import { buildBotAutomationIndex } from '../../../../workspaces/cleanup/workspace-cleanup-bot-automation-index'
 import type { WorkspaceCleanupWorkspace } from '../../../../workspaces/cleanup/workspace-cleanup-run-evidence'
@@ -341,22 +337,6 @@ it.each([750, 7_500])(
     registerWorktreeForgetHandlers(ipcContext, ipc)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The registered removal handlers never read their event.
     const event = {} as Parameters<IpcHandleListener>[0]
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The CLI request helper only needs call and these two runtime identity fields.
-    const client = {
-      isRemote: false,
-      call: async (method: string, params: unknown, options?: RuntimeCallOptions) => {
-        const selected =
-          options?.requestSelection?.paramsForStatus({
-            capabilities: WORKTREE_RUNTIME_CAPABILITIES
-          }) ?? params
-        const result = await dispatch(method, selected)
-        if (!result.ok) {
-          throw new Error(result.error.message)
-        }
-        return result
-      }
-    } as unknown as RuntimeClient
-
     const run = async (
       entry: string,
       index: number,
@@ -398,15 +378,14 @@ it.each([750, 7_500])(
       ).toEqual(select)
     }
 
-    await run('CLI named', 0, { fleet: 1, owner: 1, scope: 0 }, async ({ name }) => {
+    await run('guarded RPC named', 0, { fleet: 1, owner: 1, scope: 0 }, async ({ name }) => {
       await expect(
-        requestWorktreeRemoval(client, {
+        dispatch('worktree.rm', {
           worktree: `name:${name}`,
           force: true,
-          runHooks: false,
-          allowFailedArchiveHook: false
+          guardChildWorkers: true
         })
-      ).resolves.toMatchObject({ result: { removed: true } })
+      ).resolves.toMatchObject({ ok: true, result: { removed: true } })
     })
     await run(
       'unguarded RPC path with hooks',
