@@ -121,3 +121,32 @@ it('keeps recording a scrollbar drag across a layout settle', () => {
   expect(rail.scrollTop).toBe(90)
   unbind?.()
 })
+
+it("never saves the rail's own reveal during a scrollbar drag", () => {
+  const { rail, tabs, unbind, box } = railFixture()
+  tabs[0].focus()
+  rail.dispatchEvent(new Event('pointerdown'))
+  rail.scrollTop = 80
+  rail.dispatchEvent(new Event('scroll'))
+  box.height = 120
+  settle()
+  rail.dispatchEvent(new Event('scroll'))
+  document.dispatchEvent(new Event('pointerup'))
+  tabs[0].blur()
+  box.height = 100
+  settle()
+  expect(rail.scrollTop).toBe(80)
+  unbind?.()
+})
+
+it('arms on a wheel that can still move the rail its last pixel', () => {
+  const { rail, unbind, userScroll } = railFixture()
+  userScroll(199)
+  settle()
+  rail.dispatchEvent(new WheelEvent('wheel', { deltaY: 10 }))
+  rail.scrollTop = 200
+  rail.dispatchEvent(new Event('scroll'))
+  settle()
+  expect(rail.scrollTop).toBe(200)
+  unbind?.()
+})

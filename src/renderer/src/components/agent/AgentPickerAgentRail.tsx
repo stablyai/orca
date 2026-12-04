@@ -67,6 +67,8 @@ export const bindAgentRailScroll = (rail: HTMLElement | null) => {
   let inputAt = Number.NEGATIVE_INFINITY
   let dragging = false
   let height = rail.clientHeight
+  // Where the rail's own reveal or restore left it; that scroll is never the user's, even mid-drag.
+  let ownTop: number | null = null
   const endDrag = () => {
     dragging = false
   }
@@ -81,7 +83,7 @@ export const bindAgentRailScroll = (rail: HTMLElement | null) => {
       event instanceof WheelEvent &&
       (event.deltaY < 0
         ? rail.scrollTop <= 0
-        : rail.scrollTop + rail.clientHeight >= rail.scrollHeight - 1)
+        : rail.scrollTop + rail.clientHeight >= rail.scrollHeight)
     if (!stuck && (event.type !== 'pointerdown' || event.target === rail)) {
       inputAt = event.timeStamp
       dragging ||= event.type === 'pointerdown'
@@ -91,6 +93,7 @@ export const bindAgentRailScroll = (rail: HTMLElement | null) => {
     // Why: a layout change ends a wheel or touch, so its reveal or restore isn't read back as the user's.
     inputAt = Number.NEGATIVE_INFINITY
     height = rail.clientHeight
+    const from = rail.scrollTop
     // A keyboard-focused agent always stays in view; the browsed one only until the user scrolls.
     const focused = rail.querySelector<HTMLElement>('[role="tab"]:focus')
     const target =
@@ -105,12 +108,15 @@ export const bindAgentRailScroll = (rail: HTMLElement | null) => {
       }
       markScrollEdges(rail)
     }
+    ownTop = rail.scrollTop === from ? null : rail.scrollTop
   }
   // Scroll fires only on a real move, so a gesture that moves nothing changes nothing.
   const onScroll = (event: Event) => {
     const clamped = rail.clientHeight !== height
+    const own = rail.scrollTop === ownTop
     height = rail.clientHeight
-    if (!clamped && (dragging || event.timeStamp - inputAt < USER_SCROLL_SETTLE_MS)) {
+    ownTop = null
+    if (!clamped && !own && (dragging || event.timeStamp - inputAt < USER_SCROLL_SETTLE_MS)) {
       userScrolled = true
       userOffset = rail.scrollTop
     }
