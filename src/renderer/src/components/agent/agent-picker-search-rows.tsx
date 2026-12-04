@@ -11,6 +11,7 @@ import {
   type AgentPickerSetup
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
+import { duplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
@@ -123,7 +124,10 @@ export function AgentPickerSearchResults({
             onSelect={() => onPick(setup)}
           >
             <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
+            <span
+              className="min-w-0 flex-1 truncate"
+              title={details.has(setup) ? `${setup.model.label} ${details.get(setup)}` : undefined}
+            >
               {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
               {details.has(setup) ? (
                 <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>
@@ -164,21 +168,14 @@ const matchRanges = (text: string, pattern: RegExp | null): MatchRange[] =>
     : []
 
 /** One agent's results that share a visible name (one model from two providers) show their source. */
-function duplicateResultDetails(
-  results: readonly AgentPickerSetup[]
-): ReadonlyMap<AgentPickerSetup, string> {
-  const key = (setup: AgentPickerSetup) =>
-    `${setup.entry.agent}\u0000${setup.model.label}\u0000${setup.choices.options?.effort ?? ''}`
-  const counts = new Map<string, number>()
-  for (const setup of results) {
-    counts.set(key(setup), (counts.get(key(setup)) ?? 0) + 1)
-  }
-  return new Map(
-    results
-      .filter((setup) => (counts.get(key(setup)) ?? 0) > 1)
-      .map((setup) => [setup, setup.model.description?.trim() || setup.model.id])
+const duplicateResultDetails = (results: readonly AgentPickerSetup[]) =>
+  duplicateNameDetails(
+    results,
+    (setup) =>
+      `${setup.entry.agent}\u0000${setup.model.label}\u0000${setup.choices.options?.effort ?? ''}`,
+    (setup) => setup.model.description,
+    (setup) => setup.model.id
   )
-}
 
 /** The full-width rows under the card (ArrowUp from the first goes back to the search), or over
  *  the agent tabs (`top`: ArrowDown or Tab from the last goes on to them). */

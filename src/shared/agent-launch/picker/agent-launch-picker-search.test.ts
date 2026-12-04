@@ -10,3 +10,13 @@ it('highlights the words search matched, however the query is punctuated', () =>
   expect(matched('Claude (a+b)', 'a+b')).toEqual(['a+b'])
   expect(agentPickerSearchPattern('  - ')).toBeNull()
 })
+
+it('highlights a folded effort in both of its spellings', () => {
+  expect(matched('GPT-5.5 · Extra high', 'gpt-5.5 extra high')).toEqual([
+    'GPT',
+    '5.5',
+    'Extra',
+    'high'
+  ])
+  expect(matched('GPT-5.5 · XHigh', 'gpt-5.5 extra high')).toEqual(['GPT', '5.5', 'XHigh'])
+})

@@ -53,7 +53,10 @@ const score = (word: string, values: readonly string[]): number =>
 
 /** Finds the words search scores in a label, so highlights agree with what matched. */
 export function agentPickerSearchPattern(query: string): RegExp | null {
-  const words = tokens(query)
+  // The typed words, and the tokens scoring folds them into ("extra high" is scored as "xhigh").
+  const typed = query.toLowerCase().split(/[\s_\-/·]+/)
+  const words = [...new Set([...typed, ...tokens(query)])]
+    .filter(Boolean)
     .sort((a, b) => b.length - a.length)
     .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   return words.length ? new RegExp(words.join('|'), 'gi') : null
