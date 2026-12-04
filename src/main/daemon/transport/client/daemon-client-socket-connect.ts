@@ -1,5 +1,6 @@
 import { addAbortListener, setMaxListeners } from 'node:events'
 import { connect, type Socket } from 'node:net'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { ensureDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
@@ -13,6 +14,11 @@ export class DaemonRuntimeOwnershipLostError extends Error {}
 
 export function fenceDaemonRuntimeOwner(): void {
   owner.abort(new Error('The runtime no longer owns this profile'))
+}
+
+export function fenceDaemonRuntimeOwnerForExit(exit: (exitCode: number) => void): void {
+  fenceDaemonRuntimeOwner()
+  exit(SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE)
 }
 
 export function onDaemonRuntimeOwnerLoss(listener: () => void): () => void {
