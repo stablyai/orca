@@ -2,14 +2,22 @@
 // Activity's rows, the rail's dot and Home's live dots all read this one overlay, so they go read together and come
 // back together when the call fails or its host's next list says it never applied.
 
-type Provisional = { token: symbol; through: number; unreadAfter: Set<string> }
+/** `lifetime`: the mark sync that queued the call (`queueBotItemReadAll`); its stop ends what it left. */
+type Provisional = { token: symbol; through: number; unreadAfter: Set<string>; lifetime: number }
 
 /** Per bot (`botRefKey`), the Mark all read on its way. */
 const provisional = new Map<string, Provisional>()
 const listeners = new Set<() => void>()
 let version = 0
+// Inside endBotItemReadAllLifetime: its changes go out as one notify.
+let batching = false
+let changedInBatch = false
 
 function notify(): void {
+  if (batching) {
+    changedInBatch = true
+    return
+  }
   version += 1
   listeners.forEach((listener) => listener())
 }
@@ -58,8 +66,13 @@ export function noteBotItemsUnreadDuringReadAll(
   }
 }
 
-export function setBotItemReadAllProvisional(botKey: string, token: symbol, through: number): void {
-  provisional.set(botKey, { token, through, unreadAfter: new Set() })
+export function setBotItemReadAllProvisional(
+  botKey: string,
+  token: symbol,
+  through: number,
+  lifetime: number
+): void {
+  provisional.set(botKey, { token, through, unreadAfter: new Set(), lifetime })
   notify()
 }
 
@@ -80,17 +93,42 @@ export function registerBotItemReadAllHold(release: () => void): () => void {
   return () => holds.delete(release)
 }
 
-/** Ends every hold now: the sync that would have read the hosts' answers stopped. A Set visits what is left as
- *  each release deletes itself. */
+/** Ends every hold now: its rows show as they are, and a Try again may send them again. A Set visits what is
+ *  left as each release deletes itself. */
 export function releaseBotItemReadAllHolds(): void {
   for (const release of holds) {
     release()
   }
 }
 
+/**
+ * The mark sync `lifetime` stopped: every hold ends, and every call it queued, sent or not, reads as it is. A call
+ * never sent ends nowhere else. One notify for all of it; a later sync's calls stand.
+ */
+export function endBotItemReadAllLifetime(lifetime: number): void {
+  batching = true
+  try {
+    releaseBotItemReadAllHolds()
+    for (const [botKey, pending] of provisional) {
+      if (pending.lifetime === lifetime) {
+        provisional.delete(botKey)
+        changedInBatch = true
+      }
+    }
+  } finally {
+    batching = false
+    if (changedInBatch) {
+      changedInBatch = false
+      notify()
+    }
+  }
+}
+
 export function resetBotItemReadAllOverlayForTest(): void {
   holds.clear()
   provisional.clear()
+  batching = false
+  changedInBatch = false
   listeners.clear()
   version = 0
 }

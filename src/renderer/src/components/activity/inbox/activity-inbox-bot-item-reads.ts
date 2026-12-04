@@ -32,7 +32,7 @@ import {
 } from './activity-inbox-bot-item-marks'
 import { readBotItemMarkPatch } from '../../../../../shared/bots/bot-item-read-state'
 import { isBotDroppedByLiveHost } from './activity-inbox'
-import { isBotItemReadByReadAll } from '@/lib/bot-item-read-all-overlay'
+import { isBotItemReadNow } from './activity-inbox-bot-item-read-now'
 import { readAllBotItems } from './activity-inbox-read-all'
 
 export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
@@ -113,10 +113,7 @@ export function buildBotItemEntries(
         at: item.lastActivityAt,
         bot,
         item,
-        // A Mark all read on its way reads what it covers until the host answers.
-        read:
-          !isBotItemUnread(item, seen, mark) ||
-          (!todo && isBotItemReadByReadAll(botKey, item.uid, botItemOthersLast(item))),
+        read: isBotItemReadNow(botKey, item, seen, mark, todo),
         ...(todo ? { todo: true as const } : {})
       })
     }

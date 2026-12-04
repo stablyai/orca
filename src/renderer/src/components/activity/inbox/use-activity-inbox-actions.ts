@@ -18,7 +18,11 @@ import {
   type BotItemsByBot,
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
-import { noteBotItemsUnreadDuringReadAll } from '@/lib/bot-item-read-all-overlay'
+import { unreadBotItemEntriesNow } from './activity-inbox-bot-item-read-now'
+import {
+  noteBotItemsUnreadDuringReadAll,
+  releaseBotItemReadAllHolds
+} from '@/lib/bot-item-read-all-overlay'
 import { botItemOthersLast } from './activity-inbox-bot-item-marks'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
@@ -38,7 +42,6 @@ type Inputs = {
   /** What the list shows now (Unreads applied); picks and keys act on these. */
   shownEntries: readonly ActivityInboxEntry[]
   itemsByBot: BotItemsByBot
-  unreadItemRows: readonly ItemEntry[]
   threadActions: ThreadActions
   selection: ActivityInboxSelection
   /** Keeps rows listed under Unreads after they turn read. */
@@ -58,7 +61,12 @@ const itemEntries = (entries: readonly ActivityInboxEntry[]): ItemEntry[] =>
 let openInboxMarkAllRead: (() => void) | null = null
 
 function markAllReadAgain(): void {
-  openInboxMarkAllRead?.()
+  if (!openInboxMarkAllRead) {
+    return
+  }
+  // Rows still held read past an unconfirmed call are unread to this click: let go first, so they go again.
+  releaseBotItemReadAllHolds()
+  openInboxMarkAllRead()
 }
 
 export function useActivityInboxActions(inputs: Inputs) {
@@ -141,11 +149,24 @@ export function useActivityInboxActions(inputs: Inputs) {
   )
 
   const markAllRead = useCallback((): void => {
-    const { threadActions, unreadItemRows, itemsByBot, entries, keepListed } = ref.current
+    const { threadActions, itemsByBot, entries, keepListed } = ref.current
+    // As things stand now, not as last drawn: a Try again's rows that were held read have just been let go.
+    const unreadItemRows = unreadBotItemEntriesNow(
+      entries,
+      itemsByBot,
+      useAppStore.getState().botItemActivityMarks
+    )
+    const itemRows = new Set<ActivityInboxEntry>(unreadItemRows)
     // Only rows this reads: a gone row or a to-do would come back under Unreads still unread.
     keepListed(
       entries
-        .filter((entry) => isActivityInboxEntryNews(entry) && isActivityInboxEntryUnread(entry))
+        .filter(
+          (entry) =>
+            itemRows.has(entry) ||
+            (entry.kind !== 'item' &&
+              isActivityInboxEntryNews(entry) &&
+              isActivityInboxEntryUnread(entry))
+        )
         .map((entry) => entry.key)
     )
     threadActions.markAllThreadsRead()

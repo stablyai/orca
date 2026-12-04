@@ -288,7 +288,6 @@ export default function ActivityInbox({
     entries,
     shownEntries,
     itemsByBot,
-    unreadItemRows,
     threadActions,
     selection,
     keepListed,

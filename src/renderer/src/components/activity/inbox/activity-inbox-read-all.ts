@@ -35,13 +35,15 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemEventId } from '../../../../../shared/bots/bot-items'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { BOTS_LIST_TIMEOUT_MS } from '@/lib/bot-host-refresh'
 
 /** How long a Mark all read waits for its host: after that, whether it applied is unknown. */
 export const BOT_ITEM_READ_ALL_TIMEOUT_MS = 15_000
 
 /** How long rows stay read past an unconfirmed Mark all read while no read of its host lands or fails: this
- *  computer's own list takes no deadline, so one that never answers must not hold them for the session. */
-export const BOT_ITEM_READ_ALL_HOLD_MS = 30_000
+ *  computer's own list takes no deadline, so one that never answers must not hold them for the session. Past a
+ *  paired host's list deadline, with room for its wait for a read slot, so a slow list still lands first. */
+export const BOT_ITEM_READ_ALL_HOLD_MS = BOTS_LIST_TIMEOUT_MS + 10_000
 
 /** What the host was when Mark all read was clicked: a call to any other state of it is never sent or adopted. */
 export type BotItemReadAllCapability = {
@@ -163,7 +165,7 @@ function botStillListed(bot: Pick<Bot, 'id' | 'hostId'>): boolean {
 async function runReadAll(
   bot: Pick<Bot, 'id' | 'hostId'>,
   cap: BotItemReadAllCapability,
-  first: { token: symbol; through: number; followUp: boolean },
+  first: { token: symbol; through: number; followUp: boolean; lifetime: number },
   hooks: BotItemReadAllHooks,
   control: BotItemReadAllControl
 ): Promise<void> {
@@ -253,7 +255,7 @@ async function runReadAll(
           }
           token = Symbol('readAll')
           through = next
-          setProvisional(botKey, token, through)
+          setProvisional(botKey, token, through, first.lifetime)
           continue
         }
         if (error instanceof RuntimeRpcCallError) {
@@ -296,14 +298,16 @@ export function readAllBotItems(
   }
   const botKey = botRefKey(bot)
   const token = Symbol('readAll')
-  const followUp = hasBotItemReadAllProvisional(botKey)
+  // `lifetime` is the queuing sync's, known once queued; the call runs after a send debounce, never before.
+  const first = { token, through, followUp: hasBotItemReadAllProvisional(botKey), lifetime: 0 }
   const queued = queueBotItemReadAll(bot, through, {
-    run: (control) => runReadAll(bot, cap, { token, through, followUp }, hooks, control)
+    run: (control) => runReadAll(bot, cap, first, hooks, control)
   })
   if (!queued) {
     return false
   }
-  setProvisional(botKey, token, through)
+  first.lifetime = queued.lifetime
+  setProvisional(botKey, token, through, queued.lifetime)
   return true
 }
 

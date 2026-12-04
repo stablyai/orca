@@ -79,7 +79,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const start = () => act(() => setBotItemReadAllProvisional(KEY, token, 9))
+const start = () => act(() => setBotItemReadAllProvisional(KEY, token, 9, 0))
 const end = () => act(() => clearBotItemReadAllProvisional(KEY, token))
 
 it("the rail's dot goes out while Mark all read is on its way, and comes back when it ends", () => {

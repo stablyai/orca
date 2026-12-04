@@ -152,9 +152,14 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
     if (!botHostLinkReadCurrent(hostId, ticket)) {
       return
     }
+    console.error('Failed to list bots:', error)
+    // Set aside as an answer would be: while an update is out, or after one started, the read the last update's
+    // end sends is the one that says; a failure now settles nothing a caller waits on.
+    if (state.updatesInFlight > 0 || state.edits !== edits) {
+      return
+    }
     noteBotHostLinkRead(hostId, false, ticket)
     markBotsListFailed(hostId)
-    console.error('Failed to list bots:', error)
   }
 }
 

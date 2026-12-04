@@ -12,7 +12,7 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { botHostLinkReadMark } from '@/lib/bot-host-link-read'
 import { noteBotItemsSeen } from '@/lib/bot-items-seen'
-import { releaseBotItemReadAllHolds } from '@/lib/bot-item-read-all-overlay'
+import { endBotItemReadAllLifetime } from '@/lib/bot-item-read-all-overlay'
 import { addBotItemMarkPrunes } from './bot-item-mark-host-calls'
 import {
   BOT_ITEM_ACTIVITY_MARKS_MAX,
@@ -71,11 +71,12 @@ export function queueBotItemReadAll(
   bot: BotOnHost,
   through: number,
   job: BotItemReadAllJob
-): { seq: number } | null {
+): { seq: number; lifetime: number } | null {
   if (sync.synced === null || unsupportedHosts.has(bot.hostId)) {
     return null
   }
-  return queueBotItemReadAllIntent(bot, through, job)
+  // `lifetime`: this sync's, which its stop ends (endBotItemReadAllLifetime), sent or not.
+  return { ...queueBotItemReadAllIntent(bot, through, job), lifetime: sync.generation }
 }
 
 /**
@@ -317,8 +318,9 @@ export function startBotItemMarkHostSync(): () => void {
     stopStore()
     stopBots()
     stopReadTickets()
-    // Rows held read past an unconfirmed Mark all read wait on reads this sync no longer hears.
-    releaseBotItemReadAllHolds()
+    // Rows held read past an unconfirmed Mark all read wait on reads this sync no longer hears, and a Mark all read
+    // still queued is dropped below: both read as they are.
+    endBotItemReadAllLifetime(sync.generation)
     sync.synced = null
     sync.generation += 1
     clearBotItemMarkHostState()

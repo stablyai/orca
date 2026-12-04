@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { publishBots, readBotHostEpoch, setBotHostListing } from '@/lib/bot-catalog-snapshot'
@@ -10,7 +10,7 @@ import { resetBotItemsSeenForTest } from '@/lib/bot-items-seen'
 import type * as RuntimeRpcCall from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../../../shared/bot-types'
-import { isBotItemReadByReadAll } from '@/lib/bot-item-read-all-overlay'
+import { isBotItemReadByReadAll, subscribeBotItemReadAll } from '@/lib/bot-item-read-all-overlay'
 import {
   BOT_ITEM_READ_ALL_HOLD_MS,
   BOT_ITEM_READ_ALL_TIMEOUT_MS,
@@ -137,6 +137,22 @@ const itemChanged = () =>
 const refused = () =>
   new RuntimeRpcCallError({ id: 'r', ok: false, error: { code: 'internal', message: 'x' } })
 
+/** Another edit of the host, out until the returned end; ended with the test if the test didn't, so a failing test
+ *  never leaves the host's reads set aside for the next. */
+function otherUpdate(): () => Promise<void> {
+  const end = beginBotHostUpdate('local')
+  let ended = false
+  const endOnce = (): Promise<void> => {
+    if (ended) {
+      return Promise.resolve()
+    }
+    ended = true
+    return end()
+  }
+  onTestFinished(() => endOnce())
+  return endOnce
+}
+
 /** Mark all read on `bot` through event 9, timed out on the wire: the call is unconfirmed. */
 async function timeOut(): Promise<void> {
   readAllBotItems(bot, 9, { recompute: () => 9, fallback: vi.fn(), retry })
@@ -206,7 +222,7 @@ it('a host read that fails still ends the held rows', async () => {
 
 it("held rows wait for the read after the host's last update ends: one read while another is out ends nothing", async () => {
   // Another edit of the host is still out when the call times out: its list says nothing of the call yet.
-  const endOther = beginBotHostUpdate('local')
+  const endOther = otherUpdate()
   await timeOut()
   expect(lists).toHaveLength(0)
   // A notice reads the host meanwhile: the answer is set aside, so the rows stay read.
@@ -220,6 +236,52 @@ it("held rows wait for the read after the host's last update ends: one read whil
   expect(isBotItemReadByReadAll(KEY, 'a', 9)).toBe(true)
   await hostLists()
   expect(isBotItemReadByReadAll(KEY, 'a', 9)).toBe(false)
+  expect(wire).toHaveLength(1)
+})
+
+it("a host read that fails while another update is out ends nothing: the read after the last update's end does", async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const endOther = otherUpdate()
+  await timeOut()
+  // A notice reads the host while the other update is out, and the read fails: it says nothing of the call.
+  void refreshBotHost('local')
+  lists.splice(0).forEach((read) => read.reject(new Error('offline')))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(isBotItemReadByReadAll(KEY, 'a', 9)).toBe(true)
+  void endOther()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(lists).toHaveLength(1)
+  expect(isBotItemReadByReadAll(KEY, 'a', 9)).toBe(true)
+  await hostLists()
+  expect(isBotItemReadByReadAll(KEY, 'a', 9)).toBe(false)
+  expect(wire).toHaveLength(1)
+  vi.mocked(console.error).mockRestore()
+})
+
+it("an older click's hold running out leaves a newer click's rows read", async () => {
+  await timeOut()
+  // Clicked again while the first is held: the newer call is on its way, and never answers either.
+  readAllBotItems(bot, 9, { recompute: () => 9, fallback: vi.fn(), retry })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(wire).toHaveLength(2)
+  // The first hold's deadline passes; the newer click's rows stay read.
+  await vi.advanceTimersByTimeAsync(BOT_ITEM_READ_ALL_HOLD_MS - 100)
+  expect(isBotItemReadByReadAll(KEY, 'a', 9)).toBe(true)
+})
+
+it('the sync stopping lets go of every Mark all read it queued, sent or not, in one change', async () => {
+  await timeOut()
+  // Queued behind the send debounce: never sent.
+  readAllBotItems(bot2, 7, { recompute: () => 7, fallback: vi.fn(), retry })
+  expect(isBotItemReadByReadAll('local\u0000all-2', 'b', 7)).toBe(true)
+  const changes = vi.fn()
+  subscribeBotItemReadAll(changes)
+  stop()
+  stop = () => {}
+  expect(isBotItemReadByReadAll(KEY, 'a', 9)).toBe(false)
+  expect(isBotItemReadByReadAll('local\u0000all-2', 'b', 7)).toBe(false)
+  expect(changes).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(60_000)
   expect(wire).toHaveLength(1)
 })
 
