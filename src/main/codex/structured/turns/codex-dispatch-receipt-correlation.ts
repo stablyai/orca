@@ -39,7 +39,7 @@ export function createCodexDispatchReceiptCorrelation(
   const seen = new Map<string, string | null>()
   const turnKey = (threadId: string, turnId: string) => JSON.stringify([threadId, turnId])
   // Each turn's first armed send echoed into it: the one that opened it.
-  const firstEchoes = new Map<string, { id: string; openedHere: boolean }>()
+  const firstEchoes = new Map<string, string>()
   // How each echoed send was taken, kept past its settling: a repeated echo (Codex sends the item's
   // start and completion) after a failed first write reads the same join.
   const echoedJoins = new Map<string, AgentJournalTurnJoin>()
@@ -101,21 +101,17 @@ export function createCodexDispatchReceiptCorrelation(
     /** How a send was taken, read at its echo into a turn: a start echoed into a turn an earlier
      *  send's echo already opened joined it (`steer`), even when Orca never learned that turn's id
      *  (its start's reply timed out). Records the turn's first echoed send. */
-    echoedVia: (id: string, identity: CodexUserIdentity): AgentJournalTurnJoin | null => {
-      const key = turnKey(identity.threadId, identity.turnId)
+    echoedVia: (id: string, threadId: string, turnId: string): AgentJournalTurnJoin | null => {
+      const key = turnKey(threadId, turnId)
       const first = firstEchoes.get(key)
-      const written = sentVia(id, identity.turnId)
       if (first === undefined) {
-        firstEchoes.set(key, {
-          id,
-          openedHere: written === 'start' && identity.ordinal === CODEX_USER_MESSAGE_ORDINAL
-        })
+        firstEchoes.set(key, id)
         if (firstEchoes.size > MAX_CODEX_PENDING_DISPATCH_ECHOES) {
           firstEchoes.delete(firstEchoes.keys().next().value ?? '')
         }
       }
-      const via = written ?? echoedJoins.get(id) ?? null
-      const taken = via === 'start' && first !== undefined && first.id !== id ? 'steer' : via
+      const via = sentVia(id, turnId) ?? echoedJoins.get(id) ?? null
+      const taken = via === 'start' && first !== undefined && first !== id ? 'steer' : via
       if (taken !== null) {
         echoedJoins.set(id, taken)
         if (echoedJoins.size > MAX_CODEX_PENDING_DISPATCH_ECHOES) {
@@ -163,11 +159,6 @@ export function createCodexDispatchReceiptCorrelation(
       >()
       const first = firstEchoes.get(turnKey(identity.threadId, identity.turnId))
       const opener = identity.ordinal === CODEX_USER_MESSAGE_ORDINAL
-      // A retained turn can still emit input written by the previous acquisition.
-      if (!opener && !first?.openedHere) {
-        remember(key, null)
-        return null
-      }
       for (const [id, entry] of armed) {
         const { expected, turn } = entry
         if (
@@ -179,7 +170,7 @@ export function createCodexDispatchReceiptCorrelation(
           continue
         }
         const starts =
-          sentVia(id, identity.turnId) === 'start' && (first === undefined || first.id === id)
+          sentVia(id, identity.turnId) === 'start' && (first === undefined || first === id)
         if (starts === opener) {
           attempts.set(id, { entry, expected })
         }

@@ -87,11 +87,6 @@ it('does not give an ambiguous steer echo to either send sharing the turn', () =
   const echoes = createCodexDispatchEchoes()
   const identity = { provider: 'codex' as const, threadId: 'thread', turnId: 'turn', ordinal: 2 }
   const user = { type: 'userMessage', id: 'turn-item', content: [{ type: 'text', text: 'go' }] }
-  echoes.arm('opener')
-  echoes.expect('opener', 'thread', 'start')
-  echoes.bindTurn('opener', 'thread', 'turn', 'start')
-  codexEchoVia(echoes, 'opener', { ...identity, ordinal: 0 })
-  echoes.settle('opener')
   const beforeEitherWrite = echoes.latestSequence()
   for (const id of ['first', 'second']) {
     echoes.arm(id)
@@ -116,9 +111,10 @@ it('keeps relay replay outside the writes in this acquisition while exact receip
   const echoes = createCodexDispatchEchoes()
   const identity = { provider: 'codex' as const, threadId: 'thread', turnId: 'turn', ordinal: 1 }
   const acquisition = new CodexAcquisitionWindow()
+  let recordSeq = 3
   const relay = {
     reattached: true,
-    recordSeq: () => 3,
+    recordSeq: () => recordSeq,
     replayThrough: () => 4
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only reads the connection's relay facts.
@@ -161,6 +157,13 @@ it('keeps relay replay outside the writes in this acquisition while exact receip
     item: { ...item, clientId: 'old-steer' }
   })
   expect(read.mock.results[1]?.value?.clientMessageId).toBe('old-steer')
+  recordSeq = 5
+  receive('item/completed', {
+    threadId: 'thread',
+    turnId: 'turn',
+    item: { ...item, id: 'new-item' }
+  })
+  expect(read.mock.results[2]?.value?.clientMessageId).toBe('new-steer')
 })
 
 it('reconciles a deferred echo after the competing timed-out send receives exact evidence', () => {
