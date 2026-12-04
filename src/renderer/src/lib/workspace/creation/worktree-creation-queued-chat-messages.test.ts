@@ -115,14 +115,18 @@ describe('messages queued while a worktree is created', () => {
     expect(readNativeChatComposerDraft(draftScope).text).toBe('')
   })
 
-  it('are not written back once the chat’s workspace has been removed', async () => {
-    const draftScope = await closeChatBeforeQueueSends('session-removed', 'local', () =>
-      removeWorkspace('local')
+  it('come back while the workspace exists, but are not written once it has been removed', async () => {
+    const kept = await closeChatBeforeQueueSends('session-kept', 'local')
+    await vi.waitFor(() =>
+      expect(readNativeChatComposerDraft(kept).text).toBe('and then the tests')
     )
 
+    const removed = await closeChatBeforeQueueSends('session-removed', 'local', () =>
+      removeWorkspace('local')
+    )
     // Every step after the first message settles is a microtask; one macrotask turn covers them.
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
+    expect(readNativeChatComposerDraft(removed).text).toBe('')
   })
 })
 
