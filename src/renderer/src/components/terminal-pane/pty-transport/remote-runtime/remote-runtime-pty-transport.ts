@@ -236,6 +236,9 @@ function isRecoverablePaneBindingError(error: unknown): boolean {
   )
 }
 
+// An attach needs an activation and at most a listing before it subscribes; more answers than that is a pane the host cannot attach yet.
+const MAX_SLOW_PROBE_ANSWERS = 3
+
 // Answers that mean the host will not serve this client, as opposed to not being reachable.
 const SLOW_RETRY_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'unauthorized',
@@ -337,6 +340,7 @@ export function createRemoteRuntimePtyTransport(
   let postDeadlineProbedSurface: string | null = null
   // Why: slow probes exist to find an unreachable host again; one that answers is left to control-ready and Reconnect.
   let slowRetryHostAnswers = false
+  let slowProbeAnswers = 0
   let settleHostSessionAttachRetry: ((retry: boolean) => void) | null = null
   let sameHandleEndReuseHandle: string | null = null
   let sameHandleEndReuseCount = 0
@@ -461,6 +465,7 @@ export function createRemoteRuntimePtyTransport(
       if (leftLatchForRetry && recovery.isProbingAfterDeadline) {
         // Why discard only: a background attempt must not release expired input, nor extend or restart its grace.
         discardExpiredDisconnectedInput()
+        slowProbeAnswers = 0
       } else if (leftLatchForRetry) {
         slowRetryHostAnswers = false
         if (discardExpiredDisconnectedInput()) {
@@ -1439,7 +1444,7 @@ export function createRemoteRuntimePtyTransport(
     params?: unknown,
     timeoutMs = 15_000
   ): Promise<TResult> {
-    const probing = recovery.isProbingAfterDeadline
+    const probeEpoch = recovery.isProbingAfterDeadline ? recovery.currentEpoch : null
     const response = await window.api.runtimeEnvironments.call({
       selector: environmentId,
       method,
@@ -1449,15 +1454,26 @@ export function createRemoteRuntimePtyTransport(
     })
     try {
       const result = unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
-      if (probing) {
+      // Why the epoch: a reply that lands after the pane attached or began another attempt says nothing about this one.
+      if (
+        probeEpoch !== null &&
+        recovery.ownsEpoch(probeEpoch) &&
+        recovery.currentPhase !== 'idle'
+      ) {
         // Why: an answer proves the host reachable, so this pane is not probed again and its siblings follow at once, not for hours.
         slowRetryHostAnswers = true
         recovery.hostAnswered()
+        slowProbeAnswers += 1
+        if (slowProbeAnswers >= MAX_SLOW_PROBE_ANSWERS) {
+          // Why: a reachable host that still has no handle is not an outage; stop instead of polling it for the full wait.
+          recovery.abandonProbe()
+        }
       }
       return result
     } catch (error) {
       if (
-        probing &&
+        probeEpoch !== null &&
+        recovery.ownsEpoch(probeEpoch) &&
         SLOW_RETRY_REFUSAL_CODES.has(toRemoteRuntimeClientErrorLike(error).code ?? '')
       ) {
         // Why the host: its other panes would only collect the same refusal one tick at a time.
