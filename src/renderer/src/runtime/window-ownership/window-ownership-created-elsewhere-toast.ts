@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { translate } from '@/i18n/i18n'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
@@ -19,6 +20,7 @@ import {
   type WorkspaceIdentity
 } from '../../../../shared/window-ownership/window-claims'
 import type {
+  OwnershipAgentLaunchFailureCode,
   OwnershipAgentLaunchPayload,
   OwnershipAgentLaunchResult
 } from '../../../../shared/window-ownership/window-ownership-contracts'
@@ -72,6 +74,12 @@ function describeCreatedWorkspaceName(workspaceIdentity: string): string {
   return lastSegment || worktreeId
 }
 
+function openWorkspaceInOwnerWindow(ref: WindowWorkspaceRef, context: string): void {
+  void window.api?.ownership?.select(ref, { focus: true }).catch((error: unknown) => {
+    console.warn(`[ownership] Failed to ${context}:`, error)
+  })
+}
+
 function showCreatedElsewhereToast(params: {
   readonly workspace: WorkspaceIdentity
   readonly windowKey: string
@@ -96,11 +104,7 @@ function showCreatedElsewhereToast(params: {
     description,
     action: {
       label: translate('ownership.createdElsewhere.show', 'Show'),
-      onClick: () => {
-        void window.api?.ownership?.select(ref, { focus: true }).catch((error: unknown) => {
-          console.warn('[ownership] Failed to show workspace created elsewhere:', error)
-        })
-      }
+      onClick: () => openWorkspaceInOwnerWindow(ref, 'show workspace created elsewhere')
     }
   })
 }
@@ -108,41 +112,79 @@ function showCreatedElsewhereToast(params: {
 export function showCreatedElsewhereAgentLaunchFailedToast(params: {
   readonly workspace: WorkspaceIdentity
   readonly windowKey: string
+  readonly code?: OwnershipAgentLaunchFailureCode
   readonly message?: string
+  readonly recoverablePrompt?: string
 }): void {
-  const { workspace, windowKey, message } = params
+  const { workspace, windowKey, code, message } = params
+  const recoverablePrompt = params.recoverablePrompt?.trim() ? params.recoverablePrompt : undefined
   launchFailureToastTimestamps.set(workspace, Date.now())
   const workspaceName = describeCreatedWorkspaceName(workspace)
   const { windowLabel } = describeTargetWindowLabel(windowKey)
   const ref = workspaceRefForRenderer(workspace)
-  const title = translate(
-    'ownership.createdElsewhere.agentLaunchFailedTitle',
-    'Could not start agent in {{window}}',
-    { window: windowLabel }
-  )
-  const description = message
+  const isTimeout = code === 'timeout'
+  const title = isTimeout
     ? translate(
-        'ownership.createdElsewhere.agentLaunchFailedWithReason',
-        '{{name}} was created, but the agent did not start: {{reason}}',
-        { name: workspaceName, reason: message }
+        'ownership.createdElsewhere.agentLaunchTimedOutTitle',
+        'Timed out waiting for {{window}}',
+        { window: windowLabel }
       )
     : translate(
-        'ownership.createdElsewhere.agentLaunchFailedDescription',
-        '{{name}} was created, but the agent did not start. Open it to start the agent manually.',
-        { name: workspaceName }
+        'ownership.createdElsewhere.agentLaunchFailedTitle',
+        'Could not start agent in {{window}}',
+        { window: windowLabel }
       )
-  toast.error(title, {
+  const description = isTimeout
+    ? translate(
+        'ownership.createdElsewhere.agentLaunchTimedOutDescription',
+        '{{name}} was created, but {{window}} did not confirm the agent started. Open {{window}} to check before starting it again.',
+        { name: workspaceName, window: windowLabel }
+      )
+    : message
+      ? translate(
+          'ownership.createdElsewhere.agentLaunchFailedWithReason',
+          '{{name}} was created, but the agent did not start: {{reason}}',
+          { name: workspaceName, reason: message }
+        )
+      : translate(
+          'ownership.createdElsewhere.agentLaunchFailedDescription',
+          '{{name}} was created, but the agent did not start. Open it to start the agent manually.',
+          { name: workspaceName }
+        )
+  const copyRecoverablePrompt = (): void => {
+    if (!recoverablePrompt) {
+      return
+    }
+    void window.api?.ui
+      ?.writeTerminalClipboardText(recoverablePrompt)
+      .then(() =>
+        toast.success(
+          translate('ownership.createdElsewhere.promptCopied', 'Prompt copied to clipboard')
+        )
+      )
+      .catch((error: unknown) =>
+        console.warn('[ownership] Failed to copy prompt after launch failure:', error)
+      )
+  }
+  const notify = isTimeout ? toast.warning : toast.error
+  notify(title, {
     id: createdElsewhereToastId(workspace),
     description,
+    ...(recoverablePrompt
+      ? {
+          duration: Number.POSITIVE_INFINITY,
+          classNames: TRAILING_ACTIONS_CLASS_NAMES,
+          cancel: {
+            label: translate('ownership.createdElsewhere.copyPrompt', 'Copy prompt'),
+            onClick: copyRecoverablePrompt
+          }
+        }
+      : {}),
     action: {
       label: translate('ownership.createdElsewhere.openWindow', 'Open {{window}}', {
         window: windowLabel
       }),
-      onClick: () => {
-        void window.api?.ownership?.select(ref, { focus: true }).catch((error: unknown) => {
-          console.warn('[ownership] Failed to open workspace after launch failure:', error)
-        })
-      }
+      onClick: () => openWorkspaceInOwnerWindow(ref, 'open workspace after launch failure')
     }
   })
 }
@@ -193,21 +235,31 @@ export async function dispatchCreatedWorkspaceAgentLaunch(params: {
   readonly requestId: string
   readonly target: CreatedWorkspaceOtherOwner
   readonly payload: OwnershipAgentLaunchPayload
+  readonly recoverablePrompt?: string
 }): Promise<OwnershipAgentLaunchResult> {
-  const launchAgent = typeof window !== 'undefined' ? window.api?.ownership?.launchAgent : undefined
-  if (!launchAgent) {
-    const message = 'Cross-window agent launch is unavailable.'
+  const fail = (
+    code: OwnershipAgentLaunchFailureCode,
+    message: string | undefined,
+    windowKey = params.target.ownerWindowKey
+  ): OwnershipAgentLaunchResult => {
     showCreatedElsewhereAgentLaunchFailedToast({
       workspace: params.target.workspace,
-      windowKey: params.target.ownerWindowKey,
-      message
+      windowKey,
+      code,
+      message,
+      recoverablePrompt: params.recoverablePrompt
     })
-    return {
-      ok: false,
-      code: 'owner_unavailable',
-      windowKey: params.target.ownerWindowKey,
-      message
-    }
+    return { ok: false, code, windowKey, message }
+  }
+  const launchAgent = typeof window !== 'undefined' ? window.api?.ownership?.launchAgent : undefined
+  if (!launchAgent) {
+    return fail(
+      'owner_unavailable',
+      translate(
+        'ownership.createdElsewhere.launchUnavailable',
+        'Cross-window agent launch is unavailable.'
+      )
+    )
   }
   try {
     const result = await launchAgent({
@@ -222,26 +274,17 @@ export async function dispatchCreatedWorkspaceAgentLaunch(params: {
       }
       return result
     }
-    showCreatedElsewhereAgentLaunchFailedToast({
-      workspace: params.target.workspace,
-      windowKey: result.windowKey ?? params.target.ownerWindowKey,
-      message: result.message
-    })
-    return result
+    return fail(result.code, result.message, result.windowKey ?? params.target.ownerWindowKey)
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : 'Failed to start agent in owner window.'
-    showCreatedElsewhereAgentLaunchFailedToast({
-      workspace: params.target.workspace,
-      windowKey: params.target.ownerWindowKey,
-      message
-    })
-    return {
-      ok: false,
-      code: 'launch_failed',
-      windowKey: params.target.ownerWindowKey,
-      message
-    }
+    return fail(
+      'launch_failed',
+      error instanceof Error
+        ? error.message
+        : translate(
+            'ownership.createdElsewhere.launchFailedFallback',
+            'Failed to start agent in owner window.'
+          )
+    )
   }
 }
 

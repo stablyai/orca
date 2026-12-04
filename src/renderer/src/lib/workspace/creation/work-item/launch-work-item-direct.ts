@@ -4,16 +4,17 @@ import type { DirectWorkItemLaunchResult } from './direct-work-item-setup'
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
-import { dispatchWorkItemDirectInOwnerWindow } from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
+import {
+  dispatchWorkItemDirectInOwnerWindow,
+  launchPreparedDirectWorkItemInWindow
+} from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
 import { createDirectWorkItemWorktree } from '@/lib/workspace/creation/work-item/launch-work-item-direct-worktree-create'
 import {
   directWorkItemFailureReporter,
   resolvePrHeadErrorMessage,
-  unavailableAgentErrorMessage,
-  workspaceActivationErrorMessage
+  unavailableAgentErrorMessage
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
 import type { GitHubPrStartPoint } from '../../../../../../shared/worktree/types'
-import { buildDirectWorkItemStartupOpts } from '@/lib/workspace/creation/work-item/launch-work-item-direct-agent'
 import {
   getDirectWorkItemIdentity,
   getDirectWorkItemWorkspaceNames
@@ -28,7 +29,6 @@ import {
   captureDirectWorkItemLaunchArgs
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-preflight'
 import type { LaunchWorkItemDirectArgs } from '@/lib/workspace/creation/work-item/launch-work-item-direct-types'
-import * as routing from './launch-work-item-direct-agent-routing'
 import { prepareDirectWorkItemAgentLaunch } from '@/lib/workspace/creation/work-item/launch-work-item-direct-route-preparation'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 
@@ -235,72 +235,29 @@ export async function launchWorkItemDirect(
         reportFailure
       })
     }
-    const activationHolder: { value: ReturnType<typeof activateAndRevealWorktree> } = {
-      value: false
-    }
-    const revealWorkspace = (): boolean => {
-      activationHolder.value = activateAndRevealWorktree(worktreeId, {
-        sidebarRevealBehavior: 'auto',
-        setup: result.setup,
-        defaultTabs: result.defaultTabs,
-        ...(launchPreparation.structuredLaunch
-          ? { providesInitialSurface: true }
-          : buildDirectWorkItemStartupOpts(effectiveAgent, startupPlan, launchSource, {
-              ...launchPreparation.freshLaunchInputs,
-              prompt: draftContent,
-              promptDelivery,
-              legacy: () => ({
-                startupPlan,
-                pasteDraftAfterLaunch: draftLaunchedNatively ? null : draftContent,
-                submitPastedPrompt: promptDelivery !== 'draft'
-              })
-            }))
-      })
-      return activationHolder.value !== false
-    }
-    const { agentArgs } = launchPreparation
-    const structuredResult = routing.beginDirectWorkItemStructuredLaunch({
-      plan,
-      primaryTabId: null,
-      beforeOpen: revealWorkspace,
-      declinedTerminal: {
-        ...(agentArgs !== undefined ? { agentArgs } : {}),
-        sessionOptionsYieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
-        ...(args.launchPlatform ? { launchPlatform: args.launchPlatform } : {}),
-        ...(launchSource ? { launchSource } : {})
-      }
-    })
-    if (!structuredResult.structuredLaunch) {
-      revealWorkspace()
-    }
-    const activation = activationHolder.value
-    if (!activation) {
-      // Report a workspace disappearing between create and activation rather than silently drop its draft.
-      return reportFailure(workspaceActivationErrorMessage())
-    }
-    store.setSidebarOpen(true)
-
-    if (structuredResult.completed) {
-      return true
-    }
-
-    if (context.target.kind === 'environment' && startupPlan && !startupPlanFailed) {
-      // The seeded startup carries the prompt and token until the shared pane delivery owner attaches.
-      return (
-        routing.directWorkItemStartupAccepted(activation, startupPlan, startupPlanFailed) ||
-        reportFailure(workspaceActivationErrorMessage())
-      )
-    }
-    return routing.finishDirectWorkItemPrompt({
-      primaryTabId: activation.primaryTabId,
+    return launchPreparedDirectWorkItemInWindow({
+      worktreeId,
+      executionHostId: context.executionHostId,
+      activate: true,
+      setup: result.setup,
+      defaultTabs: result.defaultTabs,
       effectiveAgent,
-      promptDelivery,
-      draftContent,
+      structuredLaunch: launchPreparation.structuredLaunch,
+      plan,
       startupPlan,
       draftLaunchedNatively,
       startupPlanFailed,
-      onFailureNotified: () => args.onFailureNotified?.()
-    })
+      draftContent,
+      promptDelivery,
+      launchSource,
+      agentArgs: launchPreparation.agentArgs,
+      freshLaunchInputs: launchPreparation.freshLaunchInputs,
+      sessionOptionsYieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
+      launchPlatform: args.launchPlatform,
+      isEnvironmentTarget: context.target.kind === 'environment',
+      onFailureNotified: () => args.onFailureNotified?.(),
+      reportFailure
+    }).ok
   } catch (error) {
     if (!creationAccepted && args.signal?.aborted) {
       return 'cancelled'

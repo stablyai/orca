@@ -1,7 +1,10 @@
 import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
+import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
+import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { StructuredLaunchTerminal } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
 import { buildWorktreeCreationStartupOpt } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
@@ -90,6 +93,7 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
   readonly structuredLaunch: boolean
   readonly backendSpawned: boolean
   readonly onCreationHost: { executionHostId?: ExecutionHostId }
+  readonly activateCreatedTabs?: boolean
 }): string | null {
   const {
     worktreeId,
@@ -100,7 +104,8 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
     setupIsOnlySurface,
     structuredLaunch,
     backendSpawned,
-    onCreationHost
+    onCreationHost,
+    activateCreatedTabs = false
   } = args
   const startupOpt = windowStartup.startup
   const hasExplicitTerminalWork = Boolean(
@@ -118,7 +123,7 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
         request.issueCommand,
         defaultTabs,
         {
-          activateCreatedTabs: false,
+          activateCreatedTabs,
           ...onCreationHost,
           ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
           ...windowStartup.terminalOptions
@@ -147,4 +152,41 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
     }
   }
   return primaryTabId
+}
+
+/** Fall back to a terminal tab when the layout owner refuses a structured chat tab for plain-text prompt input. */
+export async function openLayoutRefusedWorktreeTerminalFallback(args: {
+  readonly creationId: string
+  readonly worktreeId: string
+  readonly agent: TuiAgent
+  readonly request: WorktreeCreationRequest
+  readonly prompt: string
+  readonly promptDelivery?: 'draft' | 'submit-after-ready' | 'auto-submit'
+  readonly activate: boolean
+}): Promise<{ readonly reached: boolean; readonly primaryTabId: string | null }> {
+  const { launchAgentInNewTabWithOutcome } =
+    await import('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab')
+  const fallback = launchAgentInNewTabWithOutcome({
+    agent: args.agent,
+    ...args.request.launchInputs,
+    worktreeId: args.worktreeId,
+    prompt: args.prompt,
+    promptDelivery: args.promptDelivery,
+    activate: args.activate,
+    agentSessionLaunchPlan: adoptAgentSessionLaunchVerdict({
+      route: 'terminal-tui',
+      requestId: args.creationId,
+      agent: args.agent,
+      worktreeId: args.worktreeId
+    })
+  })
+  // A paired host accepts before it creates; only the created terminal holds the message.
+  const settledFallback = await settleAgentTabLaunch(fallback)
+  if (settledFallback.kind === 'terminal' && fallback && !('refused' in fallback)) {
+    return {
+      reached: true,
+      primaryTabId: fallback.surface.kind === 'local-terminal' ? fallback.surface.tabId : null
+    }
+  }
+  return { reached: false, primaryTabId: null }
 }

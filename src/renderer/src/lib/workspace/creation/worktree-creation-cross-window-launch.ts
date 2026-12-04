@@ -1,5 +1,9 @@
 import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import {
+  detachNativeChatStagedFiles,
+  getNativeChatStagedFilePaths
+} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
+import {
   pendingCreationChatDraftScopeKey,
   withPendingChatInput,
   type WorktreeCreationRequest
@@ -61,20 +65,25 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
           : {})
       })
     : request
+  const sourceScope = pendingCreationChatDraftScopeKey(creationId)
   const unsentChatDraft =
     structuredLaunch && !effectiveRequest.launchDraftPrompt && !effectiveRequest.quickPrompt.trim()
-      ? readNativeChatComposerDraft(pendingCreationChatDraftScopeKey(creationId))?.text
+      ? readNativeChatComposerDraft(sourceScope)?.text
       : undefined
+  const stagedAttachmentPaths = structuredLaunch ? getNativeChatStagedFilePaths(sourceScope) : []
   const resolvedStartupPlan =
     effectiveRequest.startupPlan ?? effectiveRequest.creationStartup?.legacy().startupPlan ?? null
   const launchToken = startupOpt?.launchToken ?? resolvedStartupPlan?.launchToken
   const isPairedHost =
     parseExecutionHostId(creationHostId)?.kind === 'runtime' ||
     Boolean(runtimeEnvironmentIdOrLocalUnlessTwin(state, result.worktree.id))
+  const launchDraftPrompt = effectiveRequest.launchDraftPrompt ?? unsentChatDraft
+  const recoverablePrompt = (launchDraftPrompt ?? effectiveRequest.quickPrompt).trim() || undefined
 
-  await dispatchCreatedWorkspaceAgentLaunch({
+  const dispatched = await dispatchCreatedWorkspaceAgentLaunch({
     requestId: creationId,
     target,
+    recoverablePrompt,
     payload: {
       kind: 'worktree-creation',
       creationId,
@@ -89,9 +98,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       ...(resolvedStartupPlan ? { startupPlan: resolvedStartupPlan } : {}),
       ...(launchToken ? { launchToken } : {}),
       quickPrompt: effectiveRequest.quickPrompt,
-      ...((effectiveRequest.launchDraftPrompt ?? unsentChatDraft)
-        ? { launchDraftPrompt: effectiveRequest.launchDraftPrompt ?? unsentChatDraft }
-        : {}),
+      ...(launchDraftPrompt ? { launchDraftPrompt } : {}),
       ...(effectiveRequest.promptDelivery
         ? { promptDelivery: effectiveRequest.promptDelivery }
         : {}),
@@ -108,8 +115,13 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
           }
         : {}),
       ...(pending?.heldChatSkills?.length ? { heldChatSkills: pending.heldChatSkills } : {}),
+      ...(stagedAttachmentPaths.length > 0 ? { stagedAttachmentPaths } : {}),
       ...(effectiveRequest.ephemeralVmRecipe ? { ephemeralVmRecipe: true } : {}),
       ...(isPairedHost ? { isPairedHost: true } : {})
     }
   })
+  if (dispatched.ok && stagedAttachmentPaths.length > 0) {
+    // Owner window now holds staging and release of these files; don't unlink them when pending clears here.
+    detachNativeChatStagedFiles(sourceScope)
+  }
 }

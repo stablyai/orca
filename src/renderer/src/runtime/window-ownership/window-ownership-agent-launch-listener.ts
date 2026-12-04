@@ -1,4 +1,7 @@
+import { launchSessionForkInWindow } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
 import { translate } from '@/i18n/i18n'
+import { launchWorkItemDirectFromCrossWindowPayload } from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
+import { launchCreatedWorktreeFromCrossWindowPayload } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import {
   isWorkspaceOwnedByThisWindow,
   setWindowOwnershipSnapshot
@@ -13,11 +16,12 @@ import type {
   OwnershipAgentLaunchAck,
   OwnershipAgentLaunchRequest
 } from '../../../../shared/window-ownership/window-ownership-contracts'
-import {
-  executeOwnerWindowAgentLaunch,
-  type OwnerLaunchExecutionOutcome
-} from './window-ownership-agent-launch-executors'
 import { isWorkspaceReleasingInThisWindow } from './window-ownership-release-listener'
+
+export type OwnerLaunchExecutionOutcome = {
+  readonly ok: boolean
+  readonly message?: string
+}
 
 const MAX_HANDLED_LAUNCH_REQUESTS = 512
 
@@ -26,9 +30,40 @@ export type WindowOwnershipAgentLaunchHandlerDeps = {
   readonly isWorkspaceReleasing: (identity: WorkspaceIdentity) => boolean
   readonly refreshOwnershipSnapshot: () => Promise<void>
   readonly ensureWorkspaceLoaded: (request: OwnershipAgentLaunchRequest) => Promise<boolean>
-  readonly executeLaunch: (request: OwnershipAgentLaunchRequest) => OwnerLaunchExecutionOutcome
+  readonly executeLaunch: (
+    request: OwnershipAgentLaunchRequest
+  ) => Promise<OwnerLaunchExecutionOutcome> | OwnerLaunchExecutionOutcome
   readonly reply: (ack: OwnershipAgentLaunchAck) => void
   readonly maxHandledEntries?: number
+}
+
+async function executeOwnerWindowAgentLaunch(
+  request: OwnershipAgentLaunchRequest
+): Promise<OwnerLaunchExecutionOutcome> {
+  const { workspaceKey: worktreeId, hostId } = request.workspace
+  switch (request.payload.kind) {
+    case 'work-item-direct':
+      return launchWorkItemDirectFromCrossWindowPayload(
+        request.requestId,
+        worktreeId,
+        hostId,
+        request.payload
+      )
+    case 'session-fork': {
+      const { accepted } = launchSessionForkInWindow({
+        requestId: request.requestId,
+        worktreeId,
+        executionHostId: hostId,
+        agent: request.payload.agent,
+        prompt: request.payload.prompt,
+        launchPlatform: request.payload.launchPlatform,
+        activate: false
+      })
+      return accepted ? { ok: true } : { ok: false }
+    }
+    case 'worktree-creation':
+      return await launchCreatedWorktreeFromCrossWindowPayload(worktreeId, hostId, request.payload)
+  }
 }
 
 export function createWindowOwnershipAgentLaunchHandler(
@@ -98,7 +133,7 @@ export function createWindowOwnershipAgentLaunchHandler(
           return
         }
         rememberHandled(requestId)
-        const outcome = deps.executeLaunch(request)
+        const outcome = await deps.executeLaunch(request)
         if (outcome.ok) {
           deps.reply({ requestId, ok: true })
         } else {

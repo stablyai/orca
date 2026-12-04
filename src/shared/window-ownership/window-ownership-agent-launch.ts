@@ -71,6 +71,7 @@ export type OwnershipWorktreeCreationLaunchPayload = {
     readonly connectionId?: string
   }[]
   readonly heldChatSkills?: readonly AgentJournalSkillRef[]
+  readonly stagedAttachmentPaths?: readonly string[]
   readonly ephemeralVmRecipe?: boolean
   readonly isPairedHost?: boolean
 }

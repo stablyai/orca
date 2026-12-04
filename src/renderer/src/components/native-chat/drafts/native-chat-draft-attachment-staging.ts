@@ -40,6 +40,16 @@ export function hasNativeChatStagedFiles(scope: string): boolean {
   return (staged.get(scope)?.paths.size ?? 0) > 0
 }
 
+export function getNativeChatStagedFilePaths(scope: string): string[] {
+  const files = staged.get(scope)
+  return files ? [...files.paths] : []
+}
+
+/** Drop local staging tracking without unlinking temp files when ownership transfers to another window. */
+export function detachNativeChatStagedFiles(scope: string): void {
+  staged.delete(scope)
+}
+
 export function stageNativeChatDraftFile(scope: string, path: string): void {
   let files = staged.get(scope)
   if (!files) {
