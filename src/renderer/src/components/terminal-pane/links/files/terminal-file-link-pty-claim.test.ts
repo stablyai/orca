@@ -15,6 +15,7 @@ import {
 import { handleOscLink } from '../terminal-osc-link-routing'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
 import type * as FileOpenRouting from './terminal-file-open-routing'
+import type * as FilePathMapping from '../../host-files/terminal-file-path-mapping'
 
 const opened = vi.hoisted((): string[] => [])
 vi.mock('./terminal-file-open-routing', async (importOriginal) => ({
@@ -22,6 +23,17 @@ vi.mock('./terminal-file-open-routing', async (importOriginal) => ({
   openDetectedFilePath: (filePath: string) => {
     opened.push(filePath)
   }
+}))
+
+// A local workspace: this test's store has no worktree row to resolve the host from.
+vi.mock('../../host-files/terminal-file-path-mapping', async (importOriginal) => ({
+  ...(await importOriginal<typeof FilePathMapping>()),
+  getTerminalFileContext: (worktreeId: string, worktreePath: string) => ({
+    target: { kind: 'local' },
+    worktreeId,
+    worktreePath,
+    sourceHostResolved: true
+  })
 }))
 
 const PRESS = '\x1b[<0;9;1M'
@@ -70,11 +82,15 @@ async function mouseReportingPane() {
   element.addEventListener('mousedown', press)
   document.addEventListener('mouseup', release)
   const pathExistsCache: TerminalPathExistsCache = new Map()
-  writeTerminalPathExistence(
-    pathExistsCache,
-    getTerminalPathExistsCacheKey({ absolutePath: FILE }),
-    true
-  )
+  const seed = (absolutePath: string, exists: boolean) =>
+    writeTerminalPathExistence(
+      pathExistsCache,
+      getTerminalPathExistsCacheKey({ absolutePath }),
+      exists
+    )
+  seed(FILE, true)
+  // The host already answered for the longer prose reading, so the click opens without a probe.
+  seed(`${FILE} now`, false)
   const deps: LinkHandlerDeps = {
     worktreeId: 'w',
     worktreePath: '/repo',
@@ -108,12 +124,14 @@ async function mouseReportingPane() {
   return { terminal, deps, forwarded, gesture }
 }
 
-const CMD = { metaKey: true, ctrlKey: true }
+// Happy-dom reports a non-Mac user agent, so Ctrl is the link modifier.
+const CMD = { ctrlKey: true }
 
 describe('a winning terminal file open claims held PTY mouse reports under None/None (C16 F1)', () => {
   it('capture fallback: one open, zero forwarded reports', async () => {
     const pane = await mouseReportingPane()
-    cleanups.push(() => installFilePathLinkClickFallback(1, pane.terminal, pane.deps).dispose())
+    const fallback = installFilePathLinkClickFallback(1, pane.terminal, pane.deps)
+    cleanups.push(() => fallback.dispose())
     pane.gesture(CMD)
     expect(opened).toEqual([FILE])
     expect(pane.forwarded).toEqual([])
@@ -145,7 +163,8 @@ describe('a winning terminal file open claims held PTY mouse reports under None/
 
   it('replays the held press and release in order when no file wins', async () => {
     const pane = await mouseReportingPane()
-    cleanups.push(() => installFilePathLinkClickFallback(1, pane.terminal, pane.deps).dispose())
+    const fallback = installFilePathLinkClickFallback(1, pane.terminal, pane.deps)
+    cleanups.push(() => fallback.dispose())
     pane.gesture({ ...CMD, clientX: 5 })
     expect(opened).toEqual([])
     expect(pane.forwarded).toEqual([PRESS, RELEASE])
@@ -175,7 +194,8 @@ describe('a winning terminal file open claims held PTY mouse reports under None/
 
   it('control: a plain click under None/None opens nothing and reaches the TUI', async () => {
     const pane = await mouseReportingPane()
-    cleanups.push(() => installFilePathLinkClickFallback(1, pane.terminal, pane.deps).dispose())
+    const fallback = installFilePathLinkClickFallback(1, pane.terminal, pane.deps)
+    cleanups.push(() => fallback.dispose())
     pane.gesture({})
     expect(opened).toEqual([])
     expect(pane.forwarded).toEqual([PRESS, RELEASE])

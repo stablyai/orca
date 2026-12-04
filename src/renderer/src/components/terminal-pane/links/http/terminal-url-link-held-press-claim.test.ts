@@ -25,7 +25,8 @@ vi.mock('@/components/link-actions/link-discovery-request', () => ({
 const URL = 'https://example.com/'
 const PRESS = '\x1b[<0;9;1M'
 const RELEASE = '\x1b[<0;9;1m'
-const CMD = { metaKey: true, ctrlKey: true }
+// Happy-dom reports a non-Mac user agent, so Ctrl is the link modifier.
+const CMD = { ctrlKey: true }
 const cleanups: (() => void)[] = []
 
 beforeEach(() => {
@@ -54,6 +55,11 @@ function paneWithHeldDiscoveryPress(trigger: LinkDiscoveryTrigger | null) {
   )
   const forwarded: string[] = []
   const emit = (data: string) => suppression.handlePtyInput(data, (d) => forwarded.push(d))
+  // Xterm reports the press from its element and the release from a document listener.
+  const press = () => emit(PRESS)
+  const releaseReport = () => emit(RELEASE)
+  element.addEventListener('mousedown', press)
+  document.addEventListener('mouseup', releaseReport)
   const take = vi.fn(() => trigger)
   const context: TerminalLinkActionContext = {
     paneId: 1,
@@ -75,16 +81,16 @@ function paneWithHeldDiscoveryPress(trigger: LinkDiscoveryTrigger | null) {
     }
   }
   cleanups.push(() => {
+    element.removeEventListener('mousedown', press)
+    document.removeEventListener('mouseup', releaseReport)
     suppression.dispose()
     element.remove()
   })
   const options = { bubbles: true, cancelable: true, button: 0, ...CMD }
   element.dispatchEvent(new MouseEvent('mousedown', options))
-  emit(PRESS)
   /** Releases with the given keys, lets the link handler run, then settles the deferral. */
   const release = (keys: MouseEventInit): boolean => {
-    document.dispatchEvent(new MouseEvent('mouseup', { ...options, ...keys }))
-    emit(RELEASE)
+    element.dispatchEvent(new MouseEvent('mouseup', { ...options, ...keys }))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a trusted release: discovery reads isTrusted, button and modifier keys.
     const event = {
       button: 0,

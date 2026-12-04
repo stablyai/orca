@@ -2,16 +2,13 @@
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type * as DiscoveryGesture from '@/components/terminal-pane/links/http/terminal-link-discovery-gesture'
 import { installDashboardPreviewLinkInteraction } from './dashboard-preview-link-interaction'
 import type { DashboardPreviewLinkSource } from './dashboard-preview-http-actions'
 
-const state = vi.hoisted(() => ({
-  pending: true,
-  opened: [] as unknown[],
-  discoveryOpens: 0,
-  shown: 0
-}))
+const state = vi.hoisted(() => {
+  const opened: unknown[] = []
+  return { pending: true, opened, discoveryOpens: 0, shown: 0 }
+})
 vi.mock('@/lib/links/preferences/link-discovery', () => ({
   isLinkDiscoveryPending: () => state.pending
 }))
@@ -21,23 +18,6 @@ vi.mock('@/components/link-actions/link-discovery-request', () => ({
     state.shown += 1
   }
 }))
-// Happy-dom events are untrusted; production discovery requires a trusted gesture.
-vi.mock(
-  '@/components/terminal-pane/links/http/terminal-link-discovery-gesture',
-  async (importOriginal) => {
-    const original = await importOriginal<typeof DiscoveryGesture>()
-    return {
-      ...original,
-      isTerminalDiscoveryGesture: (event: MouseEvent, plain: 'actions' | 'open' | 'none') =>
-        original.isTerminalDiscoveryGesture(
-          new Proxy(event, {
-            get: (target, key) => (key === 'isTrusted' ? true : Reflect.get(target, key))
-          }),
-          plain
-        )
-    }
-  }
-)
 const DESTINATIONS = { primary: 'system', alternate: 'orca' } as const
 vi.mock('./dashboard-preview-http-actions', () => ({
   dashboardPreviewHttpActions: () => ({
@@ -61,8 +41,14 @@ vi.mock('./dashboard-preview-http-actions', () => ({
 const URL = 'https://example.com/'
 const PRESS = '\x1b[<0;9;1M'
 const RELEASE = '\x1b[<0;9;1m'
-const CMD = { metaKey: true, ctrlKey: true }
+// Happy-dom reports a non-Mac user agent, so Ctrl is the link modifier.
+const CMD = { ctrlKey: true }
 const cleanups: (() => void)[] = []
+
+/** Production discovery requires a trusted gesture; happy-dom marks dispatched events untrusted. */
+function trustedMouseEvent(type: string, init: MouseEventInit): MouseEvent {
+  return Object.defineProperty(new MouseEvent(type, init), 'isTrusted', { value: true })
+}
 
 beforeEach(() => {
   Object.assign(state, { pending: true, opened: [], discoveryOpens: 0, shown: 0 })
@@ -121,10 +107,10 @@ async function dashboardPreview() {
   return {
     forwarded,
     write,
-    pressLink: () => screen.dispatchEvent(new MouseEvent('mousedown', options)),
+    pressLink: () => screen.dispatchEvent(trustedMouseEvent('mousedown', options)),
     /** The preview's own mouseup fallback activates the link; blur then settles the deferral. */
     releaseLink: (keys: MouseEventInit = {}) => {
-      screen.dispatchEvent(new MouseEvent('mouseup', { ...options, ...keys }))
+      screen.dispatchEvent(trustedMouseEvent('mouseup', { ...options, ...keys }))
       window.dispatchEvent(new Event('blur'))
     }
   }

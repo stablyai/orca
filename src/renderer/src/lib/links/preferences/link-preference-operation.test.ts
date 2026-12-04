@@ -302,7 +302,7 @@ describe('a reply names the write it answers (C16)', () => {
     const orca = ops.beginLinkPreferenceOperation('settings', { openLinksInApp: true })
     const writingOrca = ops.writeLinkPreference(orca, {
       ...writer(),
-      updateSettingsOrThrow: async (updates, acknowledge) => {
+      updateSettingsOrThrow: async (_updates, acknowledge) => {
         await orcaReplyHeld
         applyArrivedLinkFields(settings.setState, ASK_ORCA, acknowledge)
         acknowledge(accepted(ASK_ORCA))
