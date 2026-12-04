@@ -151,7 +151,7 @@ type GitLabSubmitInput = Pick<
 export async function resolveAndApplyGitLabMrSubmit(
   input: GitLabSubmitInput,
   selection: SmartSourceSelection | null
-): Promise<Exclude<PendingSmartGitHubSubmitResolution, { kind: 'none' }> | null> {
+): Promise<PendingSmartGitHubSubmitResolution | null> {
   if (!input.linkedWorkItem) {
     return null
   }
@@ -167,12 +167,13 @@ export async function resolveAndApplyGitLabMrSubmit(
   if (!resolved) {
     return null
   }
-  // A newer pick or base change replaced this selection while resolving; don't clobber it.
-  if (input.smartSourceSelectionRef.current === resolved.selection) {
-    applyGitLabMrStartPoint(resolved.startPoint, input)
-    if (resolved.selection.kind === 'gitlab-mr-submit') {
-      input.smartSourceSelectionRef.current = null
-    }
+  // A newer pick or base change replaced this selection while resolving; submit from the composer state it left.
+  if (input.smartSourceSelectionRef.current !== resolved.selection) {
+    return { kind: 'none' }
+  }
+  applyGitLabMrStartPoint(resolved.startPoint, input)
+  if (resolved.selection.kind === 'gitlab-mr-submit') {
+    input.smartSourceSelectionRef.current = null
   }
   return resolved.resolution
 }
