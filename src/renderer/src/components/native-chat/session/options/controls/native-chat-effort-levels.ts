@@ -11,6 +11,10 @@ export const ULTRACODE_EFFORT = 'ultracode'
 /** Effort set by a recipe's own Arguments: a state to show, never a level to pick. */
 export const ARGUMENTS_EFFORT = 'arguments'
 
+/** The agent's own default level: no effort chosen means this stop. */
+export const isDefaultEffortLevel = (choice: SessionOptionSelectChoice): boolean =>
+  choice.value === TEXT_ACTION_DEFAULT_MODEL || choice.value.toLowerCase() === 'default'
+
 /** The slider's stops weakest first, with the agent's own default leading, and the Ultracode mode apart. */
 export function effortSliderLevels(choices: readonly SessionOptionSelectChoice[]): {
   stops: SessionOptionSelectChoice[]
@@ -21,10 +25,11 @@ export function effortSliderLevels(choices: readonly SessionOptionSelectChoice[]
       (choice) => choice.value !== ULTRACODE_EFFORT && choice.value !== ARGUMENTS_EFFORT
     )
   )
-  const isDefault = (choice: SessionOptionSelectChoice): boolean =>
-    choice.value.toLowerCase() === 'default'
   return {
-    stops: [...ordered.filter(isDefault), ...ordered.filter((choice) => !isDefault(choice))],
+    stops: [
+      ...ordered.filter(isDefaultEffortLevel),
+      ...ordered.filter((choice) => !isDefaultEffortLevel(choice))
+    ],
     ultracode: choices.find((choice) => choice.value === ULTRACODE_EFFORT)
   }
 }

@@ -17,6 +17,7 @@ import { NativeChatEffortSlider } from './NativeChatEffortSlider'
 import {
   effortLevelUnderUltracode,
   effortSliderLevels,
+  isDefaultEffortLevel,
   ULTRACODE_EFFORT
 } from './native-chat-effort-levels'
 
@@ -54,15 +55,11 @@ export function NativeChatEffortChipPlaceholder({
   )
 }
 
-/**
- * Effort as a stepped slider, with Ultracode as its own chip. `inline` lays the two out as order
- * slots of the footer row (slider first, Ultracode last) so Fast can sit between them.
- */
+/** Effort as a stepped slider, with Ultracode as its own chip. */
 export function NativeChatEffortControl({
   descriptor,
   gone,
   busy,
-  inline,
   reason,
   part,
   onSet
@@ -70,7 +67,6 @@ export function NativeChatEffortControl({
   descriptor: SessionOptionDescriptor
   gone: boolean
   busy: boolean
-  inline: boolean
   reason: string | null
   /** Inline renders each part in its own slot, so focus order follows the footer left to right. */
   part?: 'slider' | 'ultracode'
@@ -87,16 +83,16 @@ export function NativeChatEffortControl({
   }
   // A single read-only level still shows on the track, as a disabled slider.
   const off = gone || !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
-  const level = ultracodeOn ? effortLevelUnderUltracode(stops, remembered) : current
+  // No effort chosen is the agent's own default, shown on its Default stop when it has one.
+  const level = ultracodeOn
+    ? effortLevelUnderUltracode(stops, remembered)
+    : (current ?? stops.find(isDefaultEffortLevel)?.value)
   // A current value outside the stops (set by Arguments) is announced by name, not as a level.
   const unsetChoice = ultracodeOn
     ? undefined
     : choices.find((choice) => choice.value === current && !stops.includes(choice))
   const slider = (
-    <NativeChatSessionOptionWriteGroup
-      busy={busy}
-      className={cn('flex min-w-0 flex-1', inline && 'order-1 mr-1')}
-    >
+    <NativeChatSessionOptionWriteGroup busy={busy} className="flex min-w-0 flex-1">
       <NativeChatEffortSlider
         stops={
           gone
@@ -124,7 +120,7 @@ export function NativeChatEffortControl({
     </NativeChatSessionOptionWriteGroup>
   )
   const ultracodeSlot = ultracode ? (
-    <NativeChatSessionOptionWriteGroup busy={busy} className={cn(inline && 'order-3')}>
+    <NativeChatSessionOptionWriteGroup busy={busy}>
       <Toggle
         variant="chip"
         size="xs"
@@ -143,8 +139,6 @@ export function NativeChatEffortControl({
         {nativeChatSessionChoiceLabel(ultracode, say, descriptor.id)}
       </Toggle>
     </NativeChatSessionOptionWriteGroup>
-  ) : inline ? (
-    <NativeChatEffortChipPlaceholder kind="ultracode" className="order-3" />
   ) : null
   if (part) {
     return part === 'slider' ? slider : ultracodeSlot
