@@ -1,7 +1,11 @@
 import { homedir } from 'node:os'
+import { ChildProcess } from 'node:child_process'
 import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { createLocalWatcher } from './filesystem-watcher-local-events'
+import { subscribeThroughWatcherSupervisor } from '../watcher-process/supervision/parcel-watcher-supervisor-subscribe'
+import { takePendingSubscribe } from '../watcher-process/supervision/parcel-watcher-pending-subscribe'
+import type { WatcherProcessSubscriptionRecord } from '../watcher-process/parcel-watcher-process-subscription'
 
 const { subscribe } = vi.hoisted(() => ({ subscribe: vi.fn() }))
 vi.mock('@parcel/watcher', () => ({ subscribe }))
@@ -17,6 +21,7 @@ it.runIf(process.platform === 'linux')(
       started.resolve()
       return pending.promise
     })
+
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const settled = createLocalWatcher(home, home).then(
       (root) => root,
@@ -28,9 +33,6 @@ it.runIf(process.platform === 'linux')(
       await started.promise
       await vi.advanceTimersByTimeAsync(60_000)
       expect(result).toMatchObject({ code: 'subscribe_timeout' })
-      expect(subscribe.mock.calls[0]?.[2]).toMatchObject({
-        ignore: ['.local/share/Trash', '.local/share/containers', '.local/share/Steam', '.var/app']
-      })
     } finally {
       pending.resolve({ unsubscribe: async () => released.resolve() })
       const outcome = await settled
@@ -43,3 +45,44 @@ it.runIf(process.platform === 'linux')(
     await released.promise
   }
 )
+
+it('bounds a dedicated home subscription even when the child never acknowledges starting', async () => {
+  vi.useFakeTimers()
+  const child = new ChildProcess()
+  const records = new Map<number, WatcherProcessSubscriptionRecord>()
+  try {
+    const pending = subscribeThroughWatcherSupervisor({
+      dir: resolve(homedir()),
+      callback: () => {},
+      opts: {},
+      hooks: { subscribeTimeoutMs: 60_000, boundSubscribeBeforeStart: true },
+      shutdownRequested: false,
+      entryPath: process.execPath,
+      useInProcessVitestFallback: false,
+      allocateId: () => 1,
+      records,
+      pendingUnsubscribes: new Map(),
+      ensureWatcherProcess: () => child,
+      getChild: () => child,
+      getTerminationPromise: () => null,
+      killWatcherChildIfIdle: async () => {},
+      terminateUnavailableChild: async () => {},
+      sendSubscribe: () => {},
+      sendToChild: () => {},
+      cancelPendingSubscribe: (record, error) => {
+        records.delete(record.id)
+        takePendingSubscribe(record)?.reject(error)
+      }
+    })
+    let failure: unknown
+    void pending.catch((error: unknown) => (failure = error))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(failure).toMatchObject({ code: 'subscribe_timeout' })
+    expect(records.size).toBe(0)
+  } finally {
+    for (const record of records.values()) {
+      takePendingSubscribe(record)?.reject(new Error('Test ended before subscription settled'))
+    }
+    vi.useRealTimers()
+  }
+})

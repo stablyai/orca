@@ -13,6 +13,7 @@ export type WatcherProcessHooks = {
   onTerminalError?: (error: Error) => void
   signal?: AbortSignal
   subscribeTimeoutMs?: number
+  boundSubscribeBeforeStart?: boolean
 }
 
 export type PendingWatcherProcessSubscribe = {

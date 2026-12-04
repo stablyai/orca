@@ -29,6 +29,7 @@ import {
   waitForWatcherCrashFuseCooldown,
   type WaitForLocalWatcherRetry
 } from './filesystem-watcher-local-capacity'
+import { noteLocalWatchErrored } from './filesystem-watcher-pause-state'
 import {
   noteWslDistroMayHaveStopped,
   deferUntilWslDistroRunning
@@ -166,6 +167,11 @@ export async function installLocalWatcher(
         }
         scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
         return 'capacity'
+      }
+      if (isWatcherProcessFailure(error) && error.code === 'subscribe_timeout') {
+        // The directory may be fine when the window next requests it.
+        noteLocalWatchErrored(rootKey, rootPath, cancelToken.listeners)
+        return 'unavailable'
       }
       rememberUnwatchableRoot(rootKey)
       return 'unavailable'

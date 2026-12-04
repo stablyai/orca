@@ -12,6 +12,7 @@ import { hasRecentUserGestureFor, isBackgroundRuntimeCall } from './runtime-rpc-
 import { captureRuntimeEnvironmentRequestRevision } from '../environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
+import { callDesktopModelCatalog } from './desktop-model-catalog-call'
 
 type RuntimeRpcCallOptions = {
   timeoutMs?: number
@@ -89,7 +90,9 @@ export async function callRuntimeRpcResponse<TResult>(
   options.beforeSend?.()
   const response =
     target.kind === 'local'
-      ? await window.api.runtime.call({ method, params: nextParams })
+      ? method === 'agentSession.modelCatalog' && options.signal
+        ? await callDesktopModelCatalog(nextParams, options.signal)
+        : await window.api.runtime.call({ method, params: nextParams })
       : await callRuntimeEnvironmentWithRevision({
           environmentId: target.environmentId,
           method,

@@ -334,6 +334,7 @@ export async function createLocalWatcher(
         onInterruption: markWatcherInterrupted,
         onOverflow: markWatcherInterrupted,
         subscribeTimeoutMs,
+        boundSubscribeBeforeStart: subscribeTimeoutMs !== undefined,
         signal
       }
     )

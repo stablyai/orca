@@ -125,35 +125,53 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       args: {
         method: string
         params?: unknown
+        modelCatalogReadId?: string
         orchestration?: { contractVersion: number; requestId: string }
       }
     ): Promise<RuntimeRpcResponse<unknown>> => {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
-      return dispatcher.dispatch(
-        {
-          id: 'desktop-ipc',
-          authToken: 'desktop-ipc',
-          // The renderer ships with this main process, so it always speaks the current contract.
-          orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
-          method: args.method,
-          params: args.params,
-          ...(args.orchestration
-            ? {
-                orchestrationContractVersion: args.orchestration.contractVersion,
-                orchestrationRequestId: args.orchestration.requestId
-              }
-            : {})
-        },
-        {
-          clientId: 'desktop-renderer',
-          caller: DESKTOP_RPC_CALLER,
-          clientKind: 'runtime',
-          connectionId: desktopSenders.connectionIdFor(event.sender),
-          clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
-        }
-      )
+      const readId =
+        args.method === 'agentSession.modelCatalog' && typeof args.modelCatalogReadId === 'string'
+          ? `model-catalog:${args.modelCatalogReadId}`
+          : null
+      const reads = readId ? desktopSenders.subscriptionsFor(event.sender) : undefined
+      const controller = readId ? new AbortController() : undefined
+      if (readId && controller) {
+        reads?.get(readId)?.abort()
+        reads?.set(readId, controller)
+      }
+      return dispatcher
+        .dispatch(
+          {
+            id: 'desktop-ipc',
+            authToken: 'desktop-ipc',
+            // The renderer ships with this main process, so it always speaks the current contract.
+            orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+            method: args.method,
+            params: args.params,
+            ...(args.orchestration
+              ? {
+                  orchestrationContractVersion: args.orchestration.contractVersion,
+                  orchestrationRequestId: args.orchestration.requestId
+                }
+              : {})
+          },
+          {
+            clientId: 'desktop-renderer',
+            caller: DESKTOP_RPC_CALLER,
+            signal: controller?.signal,
+            clientKind: 'runtime',
+            connectionId: desktopSenders.connectionIdFor(event.sender),
+            clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+          }
+        )
+        .finally(() => {
+          if (readId && reads?.get(readId) === controller) {
+            reads?.delete(readId)
+          }
+        })
     }
   )
 

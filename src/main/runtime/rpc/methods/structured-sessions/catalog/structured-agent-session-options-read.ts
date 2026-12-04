@@ -7,6 +7,8 @@ import {
 
 import { defineMethod } from '../../../core'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
+import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import { isFloatingWorkspaceSelector } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-listing-waiters'
 import {
@@ -86,10 +88,16 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     // Session reads may build the host; session-less terminal reads must not open unused structured journals.
     handler: async ({ worktree, ...params }, ctx) => {
       requireStructuredAgentAudience(ctx, params.agent)
+      const deadlineSignal = ctx.signal
+        ? AbortSignal.any([ctx.signal, AbortSignal.timeout(AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS)])
+        : undefined
       const host =
         params.sessionId === undefined
           ? null
-          : await requireInstalledStructuredHost(ctx, params.sessionId)
+          : await waitForPromiseWithSignal(
+              requireInstalledStructuredHost(ctx, params.sessionId),
+              deadlineSignal
+            )
       const record =
         params.sessionId === undefined ? null : host?.deps.store.getConversation(params.sessionId)
       const coherent =
@@ -100,7 +108,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const catalog = host
           ? host.deps.modelCatalog
           : await ctx.runtime.structuredAgentModelCatalog()
-        if (!catalog) {
+        if (!catalog || deadlineSignal?.aborted) {
           return { origin: 'unknown' }
         }
         // A floating chat runs in the folder it was created in, not the floating setting's current one.
@@ -116,6 +124,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const request = {
           ...params,
           ...scope,
+          signal: deadlineSignal,
           progress:
             ctx.clientKind === undefined ||
             ctx.clientCapabilities?.includes(AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY) ===
@@ -132,6 +141,9 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
                     ? null
                     : await withTimeout(resolving, Math.max(0, deadline - Date.now()), null)
                 })
+        }
+        if (deadlineSignal?.aborted) {
+          return { origin: 'unknown' }
         }
         const follows = later && resolving && !params.savedOnly
         if (follows) {
@@ -153,7 +165,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const result = host ? await host.readModelCatalog(request) : await catalog.read(request)
         return follows ? { ...result, listingInProgress: true } : result
       }
-      const listing = await read()
+      const listing = await waitForPromiseWithSignal(read(), deadlineSignal)
       const own = record?.provider === params.agent ? record : null
       // Preserve a reopened chat's own model even if unlisted; new-chat reads instead seed the next picker.
       return !coherent &&
