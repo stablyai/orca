@@ -11,14 +11,16 @@ export async function replyFeishu(
   message: FeishuReply,
   part: 'final' | 'progress' | 'file',
   thread?: FeishuReplyThread,
-  partIndex = 0
+  partIndex = 0,
+  partCount = 1
 ): Promise<void> {
-  const uuid = createHash('sha256')
-    .update(
-      JSON.stringify(part === 'final' ? [account, original, partIndex] : [account, original, part])
-    )
-    .digest('hex')
-    .slice(0, 48)
+  const key =
+    part === 'final'
+      ? partCount > 1
+        ? [account, original, partIndex]
+        : [account, original]
+      : [account, original, part]
+  const uuid = createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0, 48)
   await (thread
     ? api.reply(original, chat, message, uuid, thread)
     : api.reply(original, chat, message, uuid))
