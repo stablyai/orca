@@ -43,7 +43,7 @@ export function AgentIcon({
     return <PiIcon size={size} className={className} />
   }
   if (agent === 'omp') {
-    return <OmpIcon size={size} className={mutedClass} />
+    return <OmpIcon size={size} className={className} monochrome={monochrome} />
   }
   if (agent === 'aider') {
     return <AiderIcon size={size} className={className} />

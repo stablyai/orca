@@ -98,19 +98,18 @@ function WorkerStartRow({
     { fallbackLng: false }
   )
   return (
-    <div
-      className="group/worker-start relative flex min-h-6 items-start gap-2 rounded-md px-4 py-1 text-[13px] leading-5 text-muted-foreground hover:bg-foreground/[0.04]"
-      title={`${actor} ${started} ${title}`}
-    >
-      <WorkerStartIcon agent={entry.link.agent} />
-      <span className="line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <b className={BOT_ITEM_ACTOR}>{actor}</b> {started}{' '}
-        <b className={BOT_ITEM_ACTOR}>{title}</b>
-      </span>
-      <NativeChatMessageTimestamp
-        timestamp={entry.at}
-        className="ml-auto shrink-0 text-2xs leading-5 text-muted-foreground"
-      />
+    <div className="@container/worker-start" title={`${actor} ${started} ${title}`}>
+      <div className="group/worker-start relative grid min-h-6 grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2 rounded-md px-4 py-1 text-[13px] leading-5 text-muted-foreground hover:bg-foreground/[0.04] @min-[380px]/worker-start:grid-cols-[20px_minmax(0,1fr)_auto]">
+        <WorkerStartIcon agent={entry.link.agent} />
+        <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
+          <b className={BOT_ITEM_ACTOR}>{actor}</b> {started}{' '}
+          <b className={BOT_ITEM_ACTOR}>{title}</b>
+        </span>
+        <NativeChatMessageTimestamp
+          timestamp={entry.at}
+          className="col-start-2 text-2xs leading-4 whitespace-nowrap text-muted-foreground @min-[380px]/worker-start:col-start-3 @min-[380px]/worker-start:pt-0.5 @min-[380px]/worker-start:leading-5"
+        />
+      </div>
     </div>
   )
 }
