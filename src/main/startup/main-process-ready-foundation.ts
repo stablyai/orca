@@ -301,7 +301,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Install the proxy resolver before partitions materialize.
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   installPreviewProtocolHandlers()
-  registerLazyDocPreviewGrantHandlers()
+  registerLazyDocPreviewGrantHandlers(store)
   // Session setup needs the extension support decision before loading profiles.
   await initializeBrowserExtensionSupportIfEnabled({
     enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,

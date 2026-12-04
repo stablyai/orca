@@ -38,7 +38,7 @@ export function useDocPreviewDirectoryAccess({
   offer: (failure: DocPreviewFileFailure) => void
   reset: () => void
   dismiss: () => void
-  allow: () => Promise<void>
+  allow: (remember: boolean) => Promise<void>
 } {
   // Dismiss must fence same-batch offers synchronously; a state update is visible one render too late.
   const requestsByDirectoryRef = useRef(new Map<string, DocPreviewFileFailure>())
@@ -69,28 +69,37 @@ export function useDocPreviewDirectoryAccess({
     requestsByDirectoryRef.current = new Map()
     setRequestsVersion((version) => version + 1)
   }, [])
-  const allow = useCallback(async () => {
-    const pending = [...requestsByDirectoryRef.current.values()]
-    if (pending.length === 0 || !grantId || busy) {
-      return
-    }
-    setBusy(true)
-    try {
-      for (const failure of pending) {
-        if (!(await window.api.docPreview.authorizeDirectory(grantId, failure.relativePath))) {
-          reportAuthorizationFailure()
-          return
-        }
+  const allow = useCallback(
+    async (remember: boolean) => {
+      const pending = [...requestsByDirectoryRef.current.values()]
+      if (pending.length === 0 || !grantId || busy) {
+        return
       }
-      requestsByDirectoryRef.current = new Map()
-      setRequestsVersion((version) => version + 1)
-      reloadRef.current?.()
-    } catch {
-      reportAuthorizationFailure()
-    } finally {
-      setBusy(false)
-    }
-  }, [busy, grantId, reloadRef])
+      setBusy(true)
+      try {
+        for (const failure of pending) {
+          if (
+            !(await window.api.docPreview.authorizeDirectory(
+              grantId,
+              failure.relativePath,
+              remember
+            ))
+          ) {
+            reportAuthorizationFailure()
+            return
+          }
+        }
+        requestsByDirectoryRef.current = new Map()
+        setRequestsVersion((version) => version + 1)
+        reloadRef.current?.()
+      } catch {
+        reportAuthorizationFailure()
+      } finally {
+        setBusy(false)
+      }
+    },
+    [busy, grantId, reloadRef]
+  )
   return {
     requests: [...requestsByDirectoryRef.current.values()],
     busy,
@@ -139,7 +148,7 @@ export function DocPreviewDirectoryAccessBanner({
   busy: boolean
   worktreeRoot: string | null
   onDismiss: () => void
-  onAllow: () => Promise<void>
+  onAllow: (remember: boolean) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const labels = requests.map((request) =>
@@ -155,7 +164,17 @@ export function DocPreviewDirectoryAccessBanner({
       <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
         {t('auto.components.editor.HtmlDocPreview.dismissAccessRequest', 'Dismiss')}
       </Button>
-      <Button type="button" size="xs" disabled={busy} onClick={() => void onAllow()}>
+      {/* Remembered per host and workspace; Settings > Browser lists and forgets them. */}
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        disabled={busy}
+        onClick={() => void onAllow(true)}
+      >
+        {t('auto.components.editor.HtmlDocPreview.alwaysAllowDirectory', 'Always allow')}
+      </Button>
+      <Button type="button" size="xs" disabled={busy} onClick={() => void onAllow(false)}>
         {busy ? <Loader2 className="size-3 animate-spin" /> : null}
         {labels.length === 1
           ? t('auto.components.editor.HtmlDocPreview.allowDirectory', 'Allow folder')

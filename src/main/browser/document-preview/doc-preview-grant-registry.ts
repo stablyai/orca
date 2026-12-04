@@ -51,6 +51,8 @@ export function mintDocPreviewGrant(params: {
   root: string
   entryRelativePath: string
   browserPageId: string
+  /** Remembered folders; only those minted for this same request base and inside it apply. */
+  trustedDirectories?: readonly { requestBase: string; directory: string }[]
 }): DocPreviewGrant {
   const requestBase = normalizeRootPath(params.requestBase ?? params.root)
   const root = normalizeRootPath(params.root)
@@ -58,12 +60,21 @@ export function mintDocPreviewGrant(params: {
   if (!isAtOrInsideRoot(requestBase, root, flavor)) {
     throw new Error('Document preview root is outside its request base')
   }
+  const authorizedRoots = (params.trustedDirectories ?? [])
+    .filter((trusted) => normalizeRootPath(trusted.requestBase) === requestBase)
+    .map((trusted) => normalizeRootPath(trusted.directory))
+    .filter(
+      (directory, index, all) =>
+        pathFlavorFor(directory) === flavor &&
+        isAtOrInsideRoot(requestBase, directory, flavor) &&
+        all.indexOf(directory) === index
+    )
   const grant: DocPreviewGrant = {
     id: randomBytes(16).toString('hex'),
     owner: params.owner,
     requestBase,
     root,
-    authorizedRoots: [],
+    authorizedRoots,
     entryRelativePath: params.entryRelativePath.replace(/\\/g, '/'),
     browserPageId: params.browserPageId
   }
@@ -205,25 +216,46 @@ export function resolveDocPreviewTargetPath(
     : null
 }
 
-export function authorizeDocPreviewDirectory(grantId: string, relativePath: string): boolean {
+/** Returns the host folder now readable through the grant, or null when the request was refused. */
+export function authorizeDocPreviewDirectory(grantId: string, relativePath: string): string | null {
   const grant = grantsById.get(grantId)
   if (!grant) {
-    return false
+    return null
   }
   const candidate = resolveDocPreviewCandidatePath(grant, relativePath)
   if (!candidate) {
-    return false
+    return null
   }
   const flavor = pathFlavorFor(grant.requestBase)
   const directory = normalizeRootPath(flavor.dirname(candidate))
   if (!isAtOrInsideRoot(grant.requestBase, directory, flavor)) {
-    return false
+    return null
   }
   if (!directoryAuthorityRoots(grant).some((root) => isAtOrInsideRoot(root, directory, flavor))) {
     grant.authorizedRoots.push(directory)
     canonicalRootByGrantId.delete(grant.id)
   }
-  return true
+  return directory
+}
+
+/** Withdraws a forgotten folder from open previews too, so forgetting takes effect without a reload. */
+export function withdrawDocPreviewDirectory(params: {
+  environmentId: string
+  requestBase: string
+  directory: string
+}): void {
+  const requestBase = normalizeRootPath(params.requestBase)
+  const directory = normalizeRootPath(params.directory)
+  for (const grant of grantsById.values()) {
+    if (grant.owner.environmentId !== params.environmentId || grant.requestBase !== requestBase) {
+      continue
+    }
+    const remaining = grant.authorizedRoots.filter((root) => root !== directory)
+    if (remaining.length !== grant.authorizedRoots.length) {
+      grant.authorizedRoots = remaining
+      canonicalRootByGrantId.delete(grant.id)
+    }
+  }
 }
 
 // Cache canonical authority paths until revocation or a directory-authorization change.
