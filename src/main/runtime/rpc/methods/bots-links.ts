@@ -2,8 +2,17 @@
 import { BotLinkedAccount } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import type { BotsCloudClient } from '../../../connector-cloud/bots-cloud-client'
 import { clearWorkspaceLogin } from '../../../linear/accounts/linear-login-store'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
 import { withHostCloudClient } from './bots-slack'
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
+
+const SHARING_OFF = 'Sharing with teammates is not on for this Orca account.'
+
+function requireTeamSharing(): void {
+  if (!teamSharingOn()) {
+    throw new InvalidArgumentError(SHARING_OFF)
+  }
+}
 
 /** A Linear workspace's login came with its link (bots.linear.unlink); it goes with the last one. */
 async function forgetLinearLoginOnceUnlinked(
@@ -24,7 +33,10 @@ export const BOT_LINKS_LIST = defineMethod({
   permission: 'accounts-admin',
   share: 'not-shared',
   params: null,
-  handler: async (_params, context) => withHostCloudClient(context, (client) => client.links.list())
+  handler: async (_params, context) => {
+    requireTeamSharing()
+    return withHostCloudClient(context, (client) => client.links.list())
+  }
 })
 
 export const BOT_LINKS_UNLINK = defineMethod({
@@ -32,14 +44,16 @@ export const BOT_LINKS_UNLINK = defineMethod({
   permission: 'accounts-admin',
   share: 'not-shared',
   params: BotLinkedAccount,
-  handler: async (link, context) =>
-    withHostCloudClient(context, async (client) => {
+  handler: async (link, context) => {
+    requireTeamSharing()
+    return withHostCloudClient(context, async (client) => {
       const unlinked = await client.links.unlink(link)
       if (unlinked.ok && link.source === 'linear') {
         await forgetLinearLoginOnceUnlinked(client, link.workspaceId)
       }
       return unlinked
     })
+  }
 })
 
 export const BOT_LINKS_METHODS = [BOT_LINKS_LIST, BOT_LINKS_UNLINK]

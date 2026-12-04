@@ -1,7 +1,11 @@
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import { ipcMain } from 'electron'
-import { bindPairedTeammateView } from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
+import {
+  bindPairedTeammateView,
+  clearPairedTeammateViews
+} from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
+import { onTeamSharingSwitched, teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import {
   callFromWindow,
   type RecordRuntimeEnvironmentAnswer,
@@ -61,11 +65,19 @@ import {
 import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
+let stopPairedTeammateViewSwitch: (() => void) | null = null
+
 export function registerRuntimeEnvironmentConnectivityHandlers({
   store,
   getUserDataPath,
   invalidateTransport
 }: ConnectivityHandlerOptions): void {
+  stopPairedTeammateViewSwitch?.()
+  stopPairedTeammateViewSwitch = onTeamSharingSwitched((on) => {
+    if (!on) {
+      clearPairedTeammateViews()
+    }
+  })
   ipcMain.handle('runtimeEnvironments:desktopCreatedChatIds', () =>
     desktopChatCreationHistory(getUserDataPath()).sessionIds()
   )
@@ -110,8 +122,11 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   )
   ipcMain.handle(
     'runtimeEnvironments:bindTeammateView',
-    (_event, args: { view: unknown; environmentId: unknown }) =>
-      void bindPairedTeammateView(args.view, args.environmentId)
+    (_event, args: { view: unknown; environmentId: unknown }) => {
+      if (teamSharingOn()) {
+        bindPairedTeammateView(args.view, args.environmentId)
+      }
+    }
   )
   ipcMain.handle('runtimeEnvironments:resolve', async (_event, args: { selector: string }) =>
     redactRuntimeEnvironment(await resolveEnvironment(getUserDataPath(), args.selector))

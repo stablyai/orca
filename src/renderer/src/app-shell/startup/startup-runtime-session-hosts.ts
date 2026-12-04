@@ -21,7 +21,7 @@ async function listSharedWorkspaceHostEnvironmentIdsForStartup(): Promise<string
   }
   try {
     const state = await window.api.sharedBotHosts.list()
-    return state.sharing === false ? [] : state.hosts.map((host) => host.environmentId)
+    return state.sharing === true ? state.hosts.map((host) => host.environmentId) : []
   } catch (err) {
     console.warn('Failed to list shared workspace session hosts for startup:', err)
     return []

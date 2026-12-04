@@ -119,10 +119,10 @@ describe('sharing offered only where the account’s Orca Cloud takes shares', (
     changed({ hosts: [HOST], sharing: false })
     expect(readTeamSharingOffered()).toBe(false)
     expect(readSharedBotHosts()).toEqual([])
-    // Before the cloud first answers, kept shares still list, but nothing new is offered.
+    // Before the cloud answers (offline, signed out, or gate unknown), fail closed for all sharing UI.
     changed({ hosts: [HOST], sharing: null })
     expect(readTeamSharingOffered()).toBe(false)
-    expect(readSharedBotHosts()).toEqual([HOST])
+    expect(readSharedBotHosts()).toEqual([])
   })
 })
 

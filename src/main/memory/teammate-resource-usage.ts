@@ -8,6 +8,7 @@ import type {
 import type { Bot } from '../../shared/bot-types'
 import { teammatePersonName } from '../../shared/bots/bot-home-of'
 import { teammateOfPtyId } from '../runtime/terminal/records/pty-audience'
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { PtyRegistration } from './pty-registry'
 import { pushMemoryHistorySample, readMemoryHistory } from './memory-snapshot-buckets'
 import { clampMemoryMetric, optionalCommitField } from './memory-snapshot-values'
@@ -125,6 +126,9 @@ export class TeammateUsage {
     chat: { worktreeId: string; agent: string; name: string | null },
     usage: Usage
   ): boolean {
+    if (!teamSharingOn()) {
+      return false
+    }
     const teammate = reader.chatTeammate(agentSessionId, chat.worktreeId)
     if (!teammate) {
       return false
@@ -148,7 +152,7 @@ export class TeammateUsage {
     now: number
   ): TeammateMemory[] | undefined {
     forgetEndedTerminals(new Set(teammatePtys.map((pty) => pty.ptyId)))
-    if (this.groups.size === 0) {
+    if (!teamSharingOn() || this.groups.size === 0) {
       return undefined
     }
     const named = bots()

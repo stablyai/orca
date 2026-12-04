@@ -42,9 +42,9 @@ export type SharedBotHostsChanged = (endedEnvironmentIds: readonly string[]) => 
 
 function setState(next: SharedBotHostsState): void {
   const before = new Set(views.map((view) => view.environmentId))
-  // A cloud that doesn't take shares has none to show, whatever was kept from before.
-  views = next.sharing === false ? NO_HOSTS : next.hosts
-  requests = next.sharing === false ? NO_REQUESTS : (next.requests ?? NO_REQUESTS)
+  // Fail closed: only a host explicitly offering team sharing exposes shared hosts or requests.
+  views = next.sharing === true ? next.hosts : NO_HOSTS
+  requests = next.sharing === true ? (next.requests ?? NO_REQUESTS) : NO_REQUESTS
   sharing = next.sharing
   hydrated = true
   markListed()
@@ -250,12 +250,6 @@ export function readTeamSharingOffered(): boolean {
 
 export function useTeamSharingOffered(): boolean {
   return useSyncExternalStore(subscribeSharedBotHosts, readTeamSharingOffered)
-}
-
-/** Whether this account's Orca Cloud said it takes no shares; false while unanswered, and in a paired
- *  web window, which never asks, so a shared agent's own people still show there. */
-export function useTeamSharingRefused(): boolean {
-  return useSyncExternalStore(subscribeSharedBotHosts, () => sharing === false)
 }
 
 /** The shares offered to this account that wait for its Accept or Decline. */

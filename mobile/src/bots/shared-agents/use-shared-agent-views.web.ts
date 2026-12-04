@@ -30,6 +30,11 @@ export function useSharedAgentViews(_pairedHostId: string): readonly SharedBotHo
   return served ? views : null
 }
 
+/** Whether `pairedHostId` offers team sharing; fails closed to false on web pages. */
+export function useMobileTeamSharingOffered(_pairedHostId: string | undefined): boolean {
+  return false
+}
+
 export function useSharedAgentSendAgain(
   _pairedHostId: string
 ): (environmentId: string, clientMessageId: string) => Promise<boolean> {

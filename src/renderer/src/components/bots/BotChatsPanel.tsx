@@ -221,7 +221,7 @@ export function BotChatsTab({
               bot={bot}
               workspaceId={workspaceId}
               chat={chat}
-              hidePerson={pick.kind !== 'everyone'}
+              hidePerson={!entries || pick.kind !== 'everyone'}
               unfolded={searching ? null : unfolded.has(chat.chatId)}
               onFold={(open) => fold(chat.chatId, open)}
               loadMore={tree.loadMore}

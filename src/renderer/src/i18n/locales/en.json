@@ -30883,6 +30883,7 @@
       "noneMatch": "No bots match these filters."
     },
     "share": {
+      "shareBot": "Share bot…",
       "shareCopy": "Send a copy…",
       "none": "None",
       "noPurpose": "No purpose yet",
@@ -30900,6 +30901,7 @@
       "updating": "Updating…",
       "publishing": "Publishing…",
       "previewChanged": "The preview changed. Review it before publishing.",
+      "manageSharing": "Manage sharing…",
       "secretFoundTitle": "Secret found",
       "secretWhere": "{{flag}} in {{where}}, line {{line}}",
       "view": "View",
@@ -30940,8 +30942,10 @@
       "soul": "Soul",
       "add": "Add",
       "binaryFile": "Not text, so it isn’t shown.",
+      "isShared": "{{name}} is shared",
       "updatedJustNow": "Updated just now",
       "stopSharing": "Stop sharing",
+      "manageLinks": "Manage links",
       "done": "Done",
       "stopTitle": "Stop sharing {{name}}?",
       "stopDescription": "The link stops working.",
@@ -31008,6 +31012,7 @@
       },
       "notIncluded": "Not included",
       "copy": {
+        "sharedBy": "Shared by {{who}}",
         "viewOriginal": "View original",
         "originalGone": "No longer available",
         "copiedFrom": "Copied from {{who}}"

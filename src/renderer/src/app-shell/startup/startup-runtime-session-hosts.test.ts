@@ -218,7 +218,7 @@ describe('listRuntimeSessionHostsForStartup', () => {
                 held: []
               }
             ],
-            sharing: null
+            sharing: true
           })
         }
       }
@@ -287,6 +287,35 @@ describe('listRuntimeSessionHostsForStartup', () => {
       second: { type: 'leaf', groupId: 'group-right' },
       ratio: 0.5
     })
+  })
+
+  it('omits shared hosts at startup when team sharing is off or unknown', async () => {
+    for (const sharing of [false, null] as const) {
+      vi.stubGlobal('window', {
+        api: {
+          runtimeEnvironments: { list: async () => [] },
+          sharedBotHosts: {
+            list: async () => ({
+              hosts: [
+                {
+                  environmentId: SHARED_ENV_ID,
+                  shareId: 'share-1',
+                  botId: 'agent-1',
+                  botName: 'Workspace Agent',
+                  ownerName: 'Owner',
+                  link: 'offline' as const,
+                  holds: false,
+                  held: []
+                }
+              ],
+              sharing
+            })
+          }
+        }
+      })
+      const startupHosts = await listRuntimeSessionHostsForStartup()
+      expect(startupHosts.hostIds).toEqual([])
+    }
   })
 
   it('keeps owner local and paired-server startup restore byte-identical with and without shared hosts', async () => {

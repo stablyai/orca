@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
 import { botShareErrorMessage } from '../sharing/bot-share-error-copy'
@@ -15,15 +16,17 @@ import { BotShareReviewDialog } from '../sharing/BotShareReviewDialog'
 export function BotSharedFromLine({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
   const locale = useIntlLocale()
+  const sharingOffered = useTeamSharingOffered()
   const [original, setOriginal] = useState<BotShareReview | 'gone' | 'loading' | null>(null)
   const from = bot.sharedFrom
   if (!from) {
     return null
   }
   const sharedAt = new Date(from.sharedAt)
-  const by = t('bots.share.copy.copiedFrom', 'Copied from {{who}}', {
-    who: from.sharedBy ?? t('bots.share.review.someone', 'Someone')
-  })
+  const who = from.sharedBy ?? t('bots.share.review.someone', 'Someone')
+  const by = sharingOffered
+    ? t('bots.share.copy.copiedFrom', 'Copied from {{who}}', { who })
+    : t('bots.share.copy.sharedBy', 'Shared by {{who}}', { who })
   const date = Number.isNaN(sharedAt.getTime())
     ? null
     : uiDateTimeFormat({ month: 'short', day: 'numeric' }, locale).format(sharedAt)

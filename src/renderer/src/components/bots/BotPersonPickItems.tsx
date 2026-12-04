@@ -1,5 +1,5 @@
 // The person pick both Chats' and Items' filters open with: everyone, the viewer's own, or another person's.
-import { useTeamSharingRefused } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { Check, Users } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -40,8 +40,8 @@ export function botPersonPickName(
  *  agent shared with no one. From the agent's own people, so it is known as soon as the agent is. */
 export function useBotPeoplePick(bot: Bot): BotPersonPickLabelled[] | null {
   const t = useTranslate()
-  const refused = useTeamSharingRefused()
-  const entries = refused ? null : botPeoplePicker(bot, null)
+  const offered = useTeamSharingOffered()
+  const entries = offered ? botPeoplePicker(bot, null) : null
   // Only the owner's own shared copy names its viewer by the host's sign-in.
   const ownerLabel = useBotOwnPersonLabel(bot, entries !== null && !bot.shareViewer)
   if (!entries) {

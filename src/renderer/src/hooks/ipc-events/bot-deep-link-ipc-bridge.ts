@@ -16,6 +16,7 @@ import { redeemConnectorLink } from '@/lib/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { readTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 function openBotLink(outcome: BotDeepLinkOutcome): void {
   if (outcome.kind === 'chat') {
@@ -42,6 +43,9 @@ function openBotLink(outcome: BotDeepLinkOutcome): void {
   } else if (outcome.kind === 'connector-link') {
     // The "Open Orca" fallback of a connect trip: redeemed at once; an open setup dialog carries on.
     const { source, token } = outcome
+    if (source === 'slack' && !readTeamSharingOffered()) {
+      return
+    }
     void redeemConnectorLink(source, token).then((result) => {
       if (isConnectorSetupOpen()) {
         return

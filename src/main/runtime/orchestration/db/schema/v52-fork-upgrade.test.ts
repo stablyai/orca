@@ -188,4 +188,43 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
       }
     })
   }
+
+  it('lets a main-version build (v52) open and write to a database stamped by this branch (v54)', () => {
+    const { path, runId } = seed()
+    const raw = new Database(path)
+    try {
+      const storedVersion = Number(raw.pragma('user_version', { simple: true }))
+      expect(storedVersion).toBe(54)
+      // Main's migrate() skips all steps when resolveOrchestrationMigrationStartVersion >= SCHEMA_VERSION (52).
+      expect(resolveOrchestrationMigrationStartVersion(raw, storedVersion, 52)).toBe(54)
+      // Main writes rows without naming the new nullable additive columns (acts_for, starter_person, list_holder).
+      raw
+        .prepare(
+          `INSERT INTO coordinator_runs (id, spec, status, coordinator_handle)
+           VALUES ('run_from_main', 'downgrade check', 'running', 'coord')`
+        )
+        .run()
+      raw
+        .prepare(
+          `INSERT INTO bot_conversation_acts_for (session_id, acts_for)
+           VALUES ('chat_from_main', '[{"kind":"owner"}]')`
+        )
+        .run()
+      expect(
+        raw
+          .prepare('SELECT id, starter_person FROM coordinator_runs WHERE id = ?')
+          .get('run_from_main')
+      ).toEqual({ id: 'run_from_main', starter_person: null })
+      expect(
+        raw
+          .prepare(
+            'SELECT session_id, list_holder FROM bot_conversation_acts_for WHERE session_id = ?'
+          )
+          .get('chat_from_main')
+      ).toEqual({ session_id: 'chat_from_main', list_holder: null })
+      expect(raw.prepare('SELECT id FROM runs WHERE id = ?').get(runId)).toEqual({ id: runId })
+    } finally {
+      raw.close()
+    }
+  })
 })

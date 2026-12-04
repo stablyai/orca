@@ -20,6 +20,7 @@ import type { DeviceRegistry } from './pairing/device-registry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throttle'
 import { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import { createServeNetworkSourceGuard } from './serve-network-source-policy'
 import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
 import {
@@ -118,8 +119,10 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         this.queueRelayPhonesChanged()
         // A connector that said hello before this (orca serve) says it again, now with hostKey.
         this.runtime.notifyBotShareHostKeyReady()
-        // Phone credential removals a quit left queued go to Orca Cloud again.
-        void this.phoneCredentialOutbox.drain()
+        // Phone credential removals a quit left queued go to Orca Cloud again when sharing is on.
+        if (teamSharingOn()) {
+          void this.phoneCredentialOutbox.drain()
+        }
         this.hostDescriptor = await loadHostDescriptor(this.userDataPath)
         publishHostDescriptor(this.runtime.getRuntimeId(), this.hostDescriptor)
         try {

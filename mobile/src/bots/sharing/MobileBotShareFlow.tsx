@@ -49,6 +49,7 @@ export type ShareFlowProps = {
   bot: { id: string; name: string }
   avatar: MobileBotAvatarSource
   linkState: PhoneShareLinkState
+  sharingOffered?: boolean
   hostName: string
   online: boolean
   banner: ReactNode
@@ -194,7 +195,11 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   const levelNode = (): ReactNode => {
     if (page && ctx) {
       const backLabel =
-        nav.length > 1 ? pageTitle(nav.at(-2)!) : t('bots.share.shareBot', 'Send a copy…')
+        nav.length > 1
+          ? pageTitle(nav.at(-2)!)
+          : props.sharingOffered
+            ? t('bots.share.shareCopy', 'Send a copy…')
+            : t('bots.share.shareBot', 'Share bot…')
       return (
         <>
           <SheetHeader
