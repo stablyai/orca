@@ -232,16 +232,12 @@ export function applyFederatedFleetObservations(
   )
   for (const worker of fleet.workers) {
     const hostId = federated.hosts.get(worker.dispatchId)
-    if (hostId) {
-      worker.host = { kind: 'remote', id: hostId }
-    }
+    worker.host = hostId ? { kind: 'remote', id: hostId } : worker.host
+    const settled = 'reason' in worker.liveness && worker.liveness.reason === 'unsupervised_settled'
     const observation = federated.observations.get(worker.dispatchId)
     if (!observation) {
       const unavailableReason = unavailableDispatches.get(worker.dispatchId)
-      if (unavailableReason) {
-        if (worker.liveness.verdict === 'exited') {
-          continue
-        }
+      if (unavailableReason && worker.liveness.verdict !== 'exited' && !settled) {
         worker.liveness = { verdict: 'unverifiable', reason: unavailableReason }
         worker.evidence.liveStatus = 'unavailable'
         worker.evidence.lastObservedAt = null
@@ -250,7 +246,10 @@ export function applyFederatedFleetObservations(
       }
       continue
     }
-    if (worker.liveness.verdict === 'exited' && observation.status !== 'exited') {
+    if (
+      (settled && observation.status !== 'live') ||
+      (worker.liveness.verdict === 'exited' && observation.status !== 'exited')
+    ) {
       continue
     }
     worker.liveness =
