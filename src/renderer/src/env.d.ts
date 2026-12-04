@@ -65,6 +65,14 @@ declare module 'monaco-editor/esm/vs/base/common/uri.js' {
   }
 }
 
+// The JSON worker's schema service; json-schema-host-boundary.ts wraps how it picks and loads schema URLs.
+declare module 'monaco-editor/esm/external/vscode-json-languageservice/lib/esm/services/jsonSchemaService.js' {
+  export class JSONSchemaService {
+    getSchemaFromProperty(resource: string, document: unknown): string | undefined
+    loadSchema(url: string): PromiseLike<{ schema: unknown; errors: string[] }>
+  }
+}
+
 declare module 'monaco-editor/esm/vs/base/common/async.js' {
   export class Delayer<T = unknown> {
     constructor(defaultDelay: number)

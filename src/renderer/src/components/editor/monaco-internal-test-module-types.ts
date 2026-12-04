@@ -40,3 +40,18 @@ declare module 'monaco-editor/esm/vs/editor/standalone/browser/standaloneService
 declare module 'monaco-editor/esm/vs/platform/label/common/label.js' {
   export const ILabelService: unknown
 }
+
+declare module 'monaco-editor/esm/vs/language/json/jsonWorker.js' {
+  import type { URI } from 'monaco-editor/esm/vs/base/common/uri.js'
+  export class JSONWorker {
+    constructor(
+      context: { getMirrorModels(): { uri: URI; version: number; getValue(): string }[] },
+      createData: {
+        languageId: string
+        enableSchemaRequest: boolean
+        languageSettings: Record<string, unknown>
+      }
+    )
+    doValidation(uri: string): Promise<{ message: string }[]>
+  }
+}

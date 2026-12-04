@@ -47,7 +47,7 @@ JSON and JSONC files use their top-level `$schema` for validation, completion, a
 }
 ```
 
-Relative schema references and references inside a schema resolve from that file's directory. Workspace schemas use the same local or SSH host as the open file. They must stay inside that workspace. Use relative references for remote files, since an explicit `file:` URI does not identify a remote host.
+Relative schema references and references inside a schema resolve from that file's directory. Workspace schemas use the same local or SSH host as the open file. They must stay inside that workspace. Use relative references for remote files, since an explicit `file:` URI does not identify a remote host. A file or a downloaded schema cannot refer to a schema on a different host.
 
 Without `$schema`, known filenames such as `package.json` and `tsconfig.json` use the SchemaStore catalog. Schema errors appear as squiggles. Select **JSON problems** in the editor to inspect errors and jump to their locations.
 
