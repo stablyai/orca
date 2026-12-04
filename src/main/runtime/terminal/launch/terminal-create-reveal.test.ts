@@ -1,4 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const layoutOwner = vi.hoisted(() => ({ isMain: false }))
+vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  get ORCA_LAYOUT_OWNER_IS_MAIN() {
+    return layoutOwner.isMain
+  }
+}))
+
 import { revealCreatedTerminal } from './terminal-create-reveal'
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
@@ -38,6 +46,10 @@ describe('revealCreatedTerminal without a window to reveal into', () => {
 })
 
 describe('revealCreatedTerminal for a background create', () => {
+  beforeEach(() => {
+    layoutOwner.isMain = false
+  })
+
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -84,5 +96,12 @@ describe('revealCreatedTerminal for a background create', () => {
     })
     expect(await failing.result).toEqual({ surface: 'background', warning: undefined })
     expect(failing.reveal).toHaveBeenCalled()
+  })
+
+  it('skips window reveal on main-owned builds because main layout already owns the tab', async () => {
+    layoutOwner.isMain = true
+    const minted = revealBackground()
+    expect(await minted.result).toEqual({ surface: 'background', warning: undefined })
+    expect(minted.reveal).not.toHaveBeenCalled()
   })
 })

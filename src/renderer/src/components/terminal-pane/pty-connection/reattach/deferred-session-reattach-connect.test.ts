@@ -1,17 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
+const layoutOwner = vi.hoisted(() => ({ isMain: true }))
+vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  get ORCA_LAYOUT_OWNER_IS_MAIN() {
+    return layoutOwner.isMain
+  }
+}))
+
 const storeState: {
   deleteStateByWorktreeId: Record<string, unknown>
   sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord>
   terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
   ptyIdsByTabId: Record<string, string[]>
+  terminalPaneResumeOutcomesByPaneKey: Record<string, unknown>
+  worktreesByRepo: Record<string, unknown[]>
+  detectedWorktreesByRepo: Record<string, unknown[]>
+  folderWorkspaces: unknown[]
+  projectGroups: unknown[]
+  repos: unknown[]
   rememberSleepingAgentSession: ReturnType<typeof vi.fn>
 } = vi.hoisted(() => ({
   deleteStateByWorktreeId: {},
   sleepingAgentSessionsByPaneKey: {},
   terminalLayoutsByTabId: {},
   ptyIdsByTabId: {},
+  terminalPaneResumeOutcomesByPaneKey: {},
+  worktreesByRepo: {},
+  detectedWorktreesByRepo: {},
+  folderWorkspaces: [],
+  projectGroups: [],
+  repos: [],
   rememberSleepingAgentSession: vi.fn()
 }))
 
@@ -79,6 +98,7 @@ function makeSession(
     cols: 80,
     rows: 24,
     disposed: false,
+    waitTeardowns: [],
     transport,
     deps: {
       worktreeId: WORKTREE,
@@ -129,6 +149,7 @@ describe('deferred dead-session reattach admission and live-replacement attach',
   const originalWindow = globalThis.window
 
   beforeEach(() => {
+    layoutOwner.isMain = true
     storeState.sleepingAgentSessionsByPaneKey = { [PANE_KEY]: SLEEPING_RECORD }
     storeState.terminalLayoutsByTabId = {}
     storeState.ptyIdsByTabId = {}
@@ -140,6 +161,8 @@ describe('deferred dead-session reattach admission and live-replacement attach',
   })
 
   it('defers hidden dead-session reattach via spawnIntent and retries the same preserved sessionId as user-resume on reveal', async () => {
+    // Window-owned local spawn deferral path; on main-owned builds local reattach is attach-only.
+    layoutOwner.isMain = false
     let attempt = 0
     const ptySpawn = vi.fn(async () => {
       attempt += 1

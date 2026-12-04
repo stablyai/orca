@@ -1,4 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+
+vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
+
 import { useAppStore } from '@/store'
 import {
   ENV,
