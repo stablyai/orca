@@ -328,6 +328,7 @@ describe.skipIf(process.platform === 'win32')(
         allowFailedArchiveHook: false,
         allowUnverifiedPtyStop: true,
         deleteBranch: true,
+        isArchive: false,
         acquireWatcherRemoval: async () => ({ finish: async () => {} }),
         stopPtys: async () => {},
         closeWatchers: async () => {},

@@ -15,9 +15,7 @@ vi.mock('../../shared/file-content/node-bounded-file-reader', async (importOrigi
   const actual = await importOriginal<typeof BoundedFileReader>()
   return {
     ...actual,
-    readNodeFileWithinLimit: async (
-      ...args: Parameters<typeof actual.readNodeFileWithinLimit>
-    ) => {
+    readNodeFileWithinLimit: async (...args: Parameters<typeof actual.readNodeFileWithinLimit>) => {
       boundedReadCounter.count += 1
       return actual.readNodeFileWithinLimit(...args)
     }
