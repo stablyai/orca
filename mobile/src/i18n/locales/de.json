@@ -3822,6 +3822,7 @@
       "openFailed": "Konnte nicht in der Sitzung geöffnet werden"
     },
     "useDiffReviewSendActions": {
+      "sending": "Wird gesendet…",
       "copyFailed": "Review-Notizen konnten nicht kopiert werden",
       "inputLocked": "Terminal-Eingabe ist gesperrt",
       "loadSessionsFailed": "Agentensitzungen konnten nicht geladen werden",

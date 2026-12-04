@@ -3810,6 +3810,7 @@
       "openFailed": "無法在工作階段中開啟"
     },
     "useDiffReviewSendActions": {
+      "sending": "正在傳送…",
       "copyFailed": "無法複製審查備註",
       "inputLocked": "終端機輸入已鎖定",
       "loadSessionsFailed": "無法載入代理程式工作階段",

@@ -3815,6 +3815,7 @@
       "openFailed": "无法在会话中打开"
     },
     "useDiffReviewSendActions": {
+      "sending": "正在发送…",
       "copyFailed": "无法复制评审笔记",
       "inputLocked": "终端输入已锁定",
       "loadSessionsFailed": "无法加载智能体会话",

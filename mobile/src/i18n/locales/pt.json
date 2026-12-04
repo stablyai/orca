@@ -3938,6 +3938,7 @@
       "openFailed": "Não foi possível abrir na sessão"
     },
     "useDiffReviewSendActions": {
+      "sending": "Enviando…",
       "copyFailed": "Não foi possível copiar as notas de revisão",
       "inputLocked": "A entrada do terminal está bloqueada",
       "loadSessionsFailed": "Não foi possível carregar as sessões dos agentes",
