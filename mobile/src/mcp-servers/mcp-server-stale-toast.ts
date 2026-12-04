@@ -35,22 +35,15 @@ export async function showMcpAppliesToast(args: {
     )
     return
   }
-  // The count is from this check; the host picks whichever sessions are eligible when Restart is tapped.
   const toastMessage =
     busy > 0
-      ? t(
-          'mcpServers.restartOfferLastCheckWithBusy',
-          'Applies to new sessions · {{count}} busy. When you tap Restart, any session eligible then may restart. The count may change.',
-          { count: busy }
-        )
-      : t(
-          'mcpServers.restartOfferLastCheck',
-          'Applies to new sessions. When you tap Restart, any session eligible then may restart. The count may change.'
-        )
+      ? t('mcpServers.appliesWithBusy', 'Applies to new sessions · {{count}} busy', {
+          count: busy
+        })
+      : applies
   showToast(toastMessage, {
-    label: t('mcpServers.restartSessions', 'Restart ({{count}} at last check)', {
-      count: restartable
-    }),
+    // No count: the host restarts whichever sessions are eligible at the tap; the result says how many.
+    label: t('mcpServers.restartSessions', 'Restart'),
     onPress: () =>
       void run(async (live) => {
         const done = mcpSessionsRestart.interpret(
