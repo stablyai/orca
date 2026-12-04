@@ -29,11 +29,9 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
     >
   ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['isMobileSessionSurfaceMembershipAllowed']>
 
-  abstract touchMobileSessionTabsForWorktree(
-    ...args: Parameters<
-      TouchMobileSessionTabsForWorktreeMethods['touchMobileSessionTabsForWorktree']
-    >
-  ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['touchMobileSessionTabsForWorktree']>
+  abstract touchSessionTabList(
+    ...args: Parameters<TouchMobileSessionTabsForWorktreeMethods['touchSessionTabList']>
+  ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['touchSessionTabList']>
 
   /**
    * Publishes a PTY-backed terminal tab snapshot to the synced mobile session,
@@ -200,7 +198,10 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
     for (const worktreeId of Array.from(
       this.mobileSessionTabsByWorktree.worktreeIdsForPty(ptyId)
     )) {
-      this.touchMobileSessionTabsForWorktree(worktreeId, { ...options, terminalOnly: true })
+      this.touchSessionTabList(
+        { workspaceId: worktreeId, holder: undefined },
+        { ...options, terminalOnly: true }
+      )
     }
   }
 }

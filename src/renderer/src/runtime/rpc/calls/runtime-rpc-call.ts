@@ -106,6 +106,13 @@ export async function callRuntimeRpcResponse<TResult>(
             ? { orchestrationRequestId: options.orchestrationRequestId }
             : {})
         })
+  return successOf<TResult>(response, target)
+}
+
+function successOf<TResult>(
+  response: unknown,
+  target: RuntimeClientTarget
+): RuntimeRpcSuccess<TResult> {
   const envelope = response as RuntimeRpcResponse<TResult>
   if (!envelope.ok) {
     throw new RuntimeRpcCallError(envelope, target)

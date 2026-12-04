@@ -52,7 +52,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     mail = setupBotMail(harness)
     sessionsOf.ranger!.push(RANGER_THIRD_CHAT)
     mail.bots[0]!.chatSessionId = RANGER_THREAD
-    withChat.mockImplementation((botId, work) =>
+    withChat.mockImplementation((botId, _of, work) =>
       work(botId === 'ranger' ? RANGER_THREAD : DOCS_CHAT)
     )
     items = BotItemsStore.open(':memory:')
