@@ -34,13 +34,16 @@ describe('provisionClaudeProfile', () => {
       'settings.json.sh',
       'credential-helper.conf.sh',
       'statusline.settings.json',
-      'id_ed25519-helper.sh'
+      'id_ed25519-helper.sh',
+      'settings-statusline.json'
     ]
     const leaked = [
       'settings.json.bak',
       'settings.json.bak-2026-10-13',
       'settings.json.backup-before-upgrade',
       'settings.json.bak1',
+      'settings.json.bak.123.550e8400-e29b-41d4-a716-446655440000.tmp',
+      'settings.staging.json',
       'Settings.JSON',
       'settings-old.json',
       'settings copy.json',
