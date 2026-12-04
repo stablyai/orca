@@ -23,6 +23,7 @@ import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
 } from './layout-cache-oracle-gate'
+import { clonePartitionRefs } from './deferred-partition-merge'
 import {
   loadWholePartition,
   reloadWorkspaces,
@@ -170,16 +171,28 @@ function storeSessionRead(
   byHost.set(hostId, loaded)
 }
 
-/** Share an immutable load produced under a context proven equivalent to `nameBasedLoadContext()`. */
+/** Share an immutable load (and a private copy of its incremental reload index) produced under a context proven equivalent to `nameBasedLoadContext()`. */
 export function seedSavedPartitionRead(
   hostId: ExecutionHostId,
   session: WorkspaceSessionState,
-  loaded: LoadedWorkspaceLayoutRead
+  load: PartitionLoad,
+  owner?: SavedPartitionCacheOwner | null
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || bySession.get(session)?.has(hostId)) {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return
   }
-  storeSessionRead(hostId, session, loaded)
+  if (!bySession.get(session)?.has(hostId)) {
+    storeSessionRead(hostId, session, load.loaded)
+  }
+  if (owner && load.refs) {
+    const hosts = ownerHosts(owner)
+    if (hosts.get(hostId)?.session !== session) {
+      hosts.set(hostId, {
+        session,
+        load: { loaded: load.loaded, refs: clonePartitionRefs(load.refs) }
+      })
+    }
+  }
 }
 
 function ownerHosts(owner: SavedPartitionCacheOwner): Map<ExecutionHostId, LastPartition> {

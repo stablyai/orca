@@ -31,6 +31,7 @@ import {
   readSavedPartitionLayout
 } from './saved-partition-layout-cache'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
+import * as partitionReload from './workspace-layout-partition-reload'
 import { WorkspaceLayoutProjection } from './workspace-layout-projection'
 
 const ownerSwitch = vi.hoisted(() => ({ main: true }))
@@ -596,10 +597,11 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
     expect(afterHeld).not.toBe(afterBump)
   })
 
-  it('seeds saved-partition-layout-cache on watched WorkspaceLayoutProjection cold loads unless transient tabs were pruned', () => {
+  it('seeds saved-partition-layout-cache (including owner incremental refs) on watched WorkspaceLayoutProjection cold loads unless transient tabs were pruned', () => {
     const { session } = buildFleetWithChats()
+    let currentSession = session
     const store = {
-      getWorkspaceSession: () => session,
+      getWorkspaceSession: () => currentSession,
       getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
       getPtyBindingGeneration: () => undefined,
       getPtyBindingGenerationVersion: () => 0,
@@ -610,10 +612,68 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
       homeHostId: () => LOCAL_EXECUTION_HOST_ID
     })
 
-    projection.project()
-    const watched = projection.loaded(LOCAL_EXECUTION_HOST_ID, true)
-    const chatRead = loadChatTabLayout(LOCAL_EXECUTION_HOST_ID, session, key(0), store).loaded
-    expect(watched).toBe(chatRead)
+    const wholeSpy = vi.spyOn(partitionReload, 'loadWholePartition')
+    try {
+      projection.project()
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+
+      const watched = projection.loaded(LOCAL_EXECUTION_HOST_ID, true)
+      const chatRead = loadChatTabLayout(
+        LOCAL_EXECUTION_HOST_ID,
+        currentSession,
+        key(0),
+        store
+      ).loaded
+      expect(watched).toBe(chatRead)
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+
+      // First write after seeded startup: projection reloads first (mutating its own refs in place),
+      // then saved-partition-layout-cache must reload incrementally with zero full loads.
+      const edit1 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, currentSession, {
+        type: 'openAgentSessionTab',
+        workspace: key(0),
+        sessionId: 'seeded-write-1',
+        agent: 'codex',
+        tabId: 'agent-session:seeded-write-1'
+      })
+      expect(edit1.session).not.toBeNull()
+      currentSession = edit1.session!
+      projection.invalidate(LOCAL_EXECUTION_HOST_ID, new Set(edit1.workspaces ?? [key(0)]))
+      projection.project()
+      const afterWrite1 = readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, currentSession, store)
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+      expect(afterWrite1.layout.workspaces[key(1)]).toBe(watched?.layout.workspaces[key(1)])
+      expect(afterWrite1.layout.workspaces).toEqual(
+        loadWorkspaceLayout(LOCAL_EXECUTION_HOST_ID, currentSession, nameBasedLoadContext()).layout
+          .workspaces
+      )
+
+      // Second write in reverse order: saved-partition-layout-cache reloads first, then projection;
+      // neither side's in-place ref update may corrupt the other or trigger a whole load.
+      const edit2 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, currentSession, {
+        type: 'openAgentSessionTab',
+        workspace: key(2),
+        sessionId: 'seeded-write-2',
+        agent: 'claude',
+        tabId: 'agent-session:seeded-write-2'
+      })
+      expect(edit2.session).not.toBeNull()
+      currentSession = edit2.session!
+      const afterWrite2 = readSavedPartitionLayout(LOCAL_EXECUTION_HOST_ID, currentSession, store)
+      projection.invalidate(LOCAL_EXECUTION_HOST_ID, new Set(edit2.workspaces ?? [key(2)]))
+      projection.project()
+      const watchedAfterWrite2 = projection.loaded(LOCAL_EXECUTION_HOST_ID, true)
+      expect(wholeSpy).toHaveBeenCalledTimes(1)
+      const expected2 = loadWorkspaceLayout(
+        LOCAL_EXECUTION_HOST_ID,
+        currentSession,
+        nameBasedLoadContext()
+      ).layout.workspaces
+      expect(afterWrite2.layout.workspaces).toEqual(expected2)
+      expect(watchedAfterWrite2?.layout.workspaces).toEqual(expected2)
+    } finally {
+      wholeSpy.mockRestore()
+    }
 
     // A session holding a transient diff tab without a held view prunes it under runtimeLayoutLoadContext
     // and must not seed nameBasedLoadContext's saved-partition cache.

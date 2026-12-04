@@ -1,7 +1,10 @@
 // Reloading only the written workspaces must give what a whole-partition load gives, or main publishes stale layout.
 
 import { describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -15,6 +18,7 @@ import {
   type PartitionHeldLayout
 } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import * as WorkspaceLayoutLoad from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import * as WorkspaceLayoutLoadReport from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { publishWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   fleet,
@@ -24,6 +28,7 @@ import {
 import { tieWorkspaces } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { hasPendingSessionPatchDeltaFor } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
+import { WorkspaceLayoutStream } from './workspace-layout-stream'
 import { rebaseWorkspaceSessionTerminalMembership } from './workspace-session-terminal-membership-authority'
 import type { MembershipRewrites } from './workspace-session-membership-rewrites'
 import {
@@ -604,5 +609,89 @@ describe('direct commit projection and deferred partition merge', () => {
     const expected = whole(rebased).loaded
     expect(reloaded!.load.loaded.layout.workspaces).toEqual(expected.layout.workspaces)
     expect(reloaded!.load.loaded.desktopView).toEqual(expected.desktopView)
+  })
+
+  it('skips ProjectedLayout.json serialization on initial subscribe and live-title updates, building JSON only for changed workspaces', async () => {
+    const base = fleet()
+    const targetPtyId = 'pty-t3-live'
+    let session: WorkspaceSessionState = {
+      ...base,
+      terminalLayoutsByTabId: {
+        ...base.terminalLayoutsByTabId,
+        t3: {
+          ...base.terminalLayoutsByTabId.t3!,
+          ptyIdsByLeafId: { [leaf(3)]: targetPtyId }
+        }
+      }
+    }
+    let liveTitle = 'Initial title'
+    const sessionListeners = new Set<
+      (hostId: ExecutionHostId | null, workspaces?: ReadonlySet<string>) => void
+    >()
+    const store = {
+      getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
+      getPtyBindingGeneration: () => undefined,
+      getPtyBindingGenerationVersion: () => 0,
+      getHeldLayouts: () => ({}),
+      onWorkspaceSessionWritten: (
+        listener: (hostId: ExecutionHostId | null, workspaces?: ReadonlySet<string>) => void
+      ) => {
+        sessionListeners.add(listener)
+        return () => {
+          sessionListeners.delete(listener)
+        }
+      },
+      onStateWritten: () => () => {}
+    }
+    const stream = new WorkspaceLayoutStream({
+      store: () => store,
+      homeHostId: () => LOCAL_EXECUTION_HOST_ID,
+      liveTitle: (ptyId) => (ptyId === targetPtyId ? liveTitle : null)
+    })
+
+    const jsonSpy = vi.spyOn(WorkspaceLayoutLoadReport, 'stableJson')
+    const isPublishedLayout = (value: unknown): boolean =>
+      typeof value === 'object' &&
+      value !== null &&
+      'worktreeId' in value &&
+      'tabs' in value &&
+      'groups' in value
+    const projectedJsonBuilds = (): number =>
+      jsonSpy.mock.calls.filter(([value]) => isPublishedLayout(value)).length
+    try {
+      const received: unknown[] = []
+      const sub = stream.subscribe((event) => received.push(event))
+      expect(sub.snapshot.length).toBeGreaterThan(20)
+      expect(jsonSpy).toHaveBeenCalledTimes(0)
+      expect(projectedJsonBuilds()).toBe(0)
+
+      // Live-title-only update reuses the same ProjectedLayout reference and still builds zero ProjectedLayout.json.
+      liveTitle = 'Updated title'
+      stream.markLiveTitlesDirty(targetPtyId)
+      await Promise.resolve()
+      expect(received).toHaveLength(1)
+      expect(projectedJsonBuilds()).toBe(0)
+
+      // Editing a single workspace builds ProjectedLayout.json only for that workspace's previous and next projections.
+      const edit = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, {
+        type: 'renameTab',
+        workspace: key(3),
+        tabId: 't3',
+        kind: 'custom',
+        title: 'Renamed 3'
+      })
+      expect(edit.session).not.toBeNull()
+      session = edit.session!
+      for (const listener of sessionListeners) {
+        listener(LOCAL_EXECUTION_HOST_ID, new Set(edit.workspaces ?? [key(3)]))
+      }
+      await Promise.resolve()
+      expect(received).toHaveLength(2)
+      expect(projectedJsonBuilds()).toBe(2)
+      sub.unsubscribe()
+    } finally {
+      jsonSpy.mockRestore()
+    }
   })
 })

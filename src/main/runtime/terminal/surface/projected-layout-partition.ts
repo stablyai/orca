@@ -149,14 +149,14 @@ export function loadProjectedPartition(
   const matchesSavedContext =
     ORCA_LAYOUT_OWNER_IS_MAIN && (!views || Object.keys(views).length === 0) && bindingVersion === 0
   const context = runtimeLayoutLoadContext(store, hostId)
-  const load = indexed
+  const load: PartitionLoad = indexed
     ? loadWholePartition(hostId, session, context)
     : (() => {
         const { loaded, prunedTransientTabs } = loadWorkspaceLayoutParts(hostId, session, context)
         return { loaded, prunedTransientTabs }
       })()
-  if (matchesSavedContext && !load.prunedTransientTabs) {
-    seedSavedPartitionRead(hostId, session, load.loaded)
+  if (matchesSavedContext && load.refs && !load.prunedTransientTabs) {
+    seedSavedPartitionRead(hostId, session, load, store)
   }
   return new ProjectedPartition(hostId, load)
 }
