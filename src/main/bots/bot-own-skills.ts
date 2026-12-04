@@ -12,12 +12,11 @@ import {
 } from '../../shared/bots/bot-package'
 import type { BotOwnSkillsView } from '../../shared/bots/bot-skill-projects'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
-import { pruneOrphanedSkillCopies, syncManagedSkillCopy } from './bot-own-skill-copies'
+import { pruneOrphanedSkillCopies, syncManagedAgentSkillsFolder } from './bot-own-skill-copies'
 import {
   normalizeManagedAgentSkills,
   readManagedSkillCopies,
-  writeManagedSkillCopies,
-  type ManagedSkillCopyEntry
+  writeManagedSkillCopies
 } from './bot-skill-copy-manifest'
 import { normalizeSkillEntryKey } from './bot-skill-copy-tree'
 import { admittedSkill, type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
@@ -187,108 +186,53 @@ export async function linkBotOwnSkills(
     if (skills.length === 0 && (recorded === null || recorded.size === 0)) {
       return
     }
-    const persistEntry = async (
-      previousName: string | undefined,
-      entryName: string,
-      next: ManagedSkillCopyEntry | null
-    ): Promise<void> => {
-      if (!recorded) {
-        throw new Error('bot-skill-copies-manifest-unavailable')
-      }
-      const updated = new Map(recorded)
-      if (previousName && previousName !== entryName) {
-        updated.delete(previousName)
-      }
-      if (next === null) {
-        updated.delete(entryName)
-      } else {
-        updated.set(entryName, next)
-      }
-      await writeManagedSkillCopies(home, realHome, updated)
-      recorded.clear()
-      for (const [key, value] of updated) {
-        recorded.set(key, value)
-      }
-    }
     const activeKeys = new Set(skills.map((skill) => normalizeSkillEntryKey(skill.entry, platform)))
     for (const [found, folder] of AGENT_FOLDERS) {
       const segments = folder.split('/')
       const targetDir = join(realHome, ...segments)
-      if (found === 'agents' && recorded && recorded.size > 0) {
-        const pruned = await pruneOrphanedSkillCopies({
-          home,
-          realHome,
-          agentSkillsDir: targetDir,
-          recorded,
-          activeKeys,
-          platform
-        })
-        if (pruned) {
+      const manifestDirty =
+        found === 'agents' && recorded && recorded.size > 0
+          ? await pruneOrphanedSkillCopies({
+              home,
+              realHome,
+              agentSkillsDir: targetDir,
+              recorded,
+              activeKeys,
+              platform
+            })
+          : false
+      const state =
+        skills.length > 0 ? await realFolderUnderRoot(home, realHome, segments) : 'other'
+      if (skills.length === 0 || state === 'other') {
+        if (manifestDirty && recorded) {
           await writeManagedSkillCopies(home, realHome, recorded).catch((error: unknown) => {
             console.warn('[bots] skill copy manifest could not be updated after prune', error)
           })
         }
-      }
-      if (skills.length === 0) {
-        continue
-      }
-      const state = await realFolderUnderRoot(home, realHome, segments)
-      if (state === 'other') {
         continue
       }
       if (state === 'missing') {
         await mkdir(targetDir, { recursive: true })
       }
-      const recordedByKey =
-        found === 'agents' && recorded
-          ? new Map(
-              [...recorded.entries()].map(([name, record]) => [
-                normalizeSkillEntryKey(name, platform),
-                { name, record }
-              ])
-            )
-          : null
+      if (found === 'agents') {
+        await syncManagedAgentSkillsFolder({
+          home,
+          realHome,
+          folder,
+          targetDir,
+          skills,
+          recorded,
+          manifestDirty,
+          copyAgentsFolder,
+          platform,
+          createLink: (source, target, entry) =>
+            createSkillLink(source, target, folder, entry, platform)
+        })
+        continue
+      }
       for (const skill of skills) {
         const source = join(realHome, BOT_OWN_SKILLS_FOLDER, skill.entry)
-        const target = join(targetDir, skill.entry)
-        const existingRecord = recordedByKey?.get(normalizeSkillEntryKey(skill.entry, platform))
-        if (found === 'agents' && (copyAgentsFolder || existingRecord !== undefined)) {
-          if (!recorded) {
-            console.warn(
-              '[bots] skill copy manifest unreadable; skipping sync',
-              folder,
-              skill.entry
-            )
-            continue
-          }
-          try {
-            const outcome = await syncManagedSkillCopy({
-              home,
-              realHome,
-              source,
-              agentSkillsDir: targetDir,
-              entry: skill.entry,
-              recorded: existingRecord?.record,
-              createIfMissing: copyAgentsFolder,
-              platform,
-              persistManifest: (next) => persistEntry(existingRecord?.name, skill.entry, next)
-            })
-            if (outcome.status === 'unchanged' && existingRecord?.name !== skill.entry) {
-              await persistEntry(existingRecord?.name, skill.entry, existingRecord?.record ?? null)
-            } else if (outcome.status === 'user-owned' || outcome.status === 'missing') {
-              if (existingRecord) {
-                await persistEntry(existingRecord.name, skill.entry, null)
-              }
-              if (outcome.status === 'missing') {
-                await createSkillLink(source, target, folder, skill.entry, platform)
-              }
-            }
-          } catch (error) {
-            console.warn('[bots] a skill copy could not be synced', folder, skill.entry, error)
-          }
-          continue
-        }
-        await createSkillLink(source, target, folder, skill.entry, platform)
+        await createSkillLink(source, join(targetDir, skill.entry), folder, skill.entry, platform)
       }
     }
   })

@@ -1,18 +1,38 @@
-// Symlink-safe, containment-checked tree hashing and copying for Orca-managed bot skill copies.
-import { createHash } from 'node:crypto'
-import { lstat, mkdir, open, readdir, realpath } from 'node:fs/promises'
+// Bounded, symlink-safe tree stat fingerprinting and SHA-256 digesting for bot skill copies.
+import { createHash, type Hash } from 'node:crypto'
+import type { BigIntStats } from 'node:fs'
+import { lstat, open } from 'node:fs/promises'
 import { join, sep } from 'node:path'
-import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
+import { openDirectory } from '../../shared/open-directory'
+import { SKILL_PACKAGE_OBSERVATION_LIMITS } from '../skills/package-archive/skill-package-identity'
 
-export const MAX_SKILL_COPY_DEPTH = 32
-const IO_CHUNK_BYTES = 64 * 1024
+export type SkillCopyLimits = {
+  readonly maximumDepth: number
+  readonly maximumEntries: number
+  readonly maximumFiles: number
+  readonly maximumSingleFileBytes: number
+  readonly maximumTotalBytes: number
+}
 
+export const SKILL_COPY_LIMITS: SkillCopyLimits = SKILL_PACKAGE_OBSERVATION_LIMITS
+export const MAX_SKILL_COPY_DEPTH = SKILL_COPY_LIMITS.maximumDepth
+export const SKILL_COPY_IO_CHUNK_BYTES = 64 * 1024
+
+export type TreeStatFingerprint = {
+  fingerprint: string
+  fileCount: number
+  totalBytes: number
+  maxTimestampMs: number
+}
+
+type TreeWalkFailure = { status: 'invalid' } | { status: 'limit' } | { status: 'unreadable' }
+export type FingerprintTreeResult = { status: 'ok'; stat: TreeStatFingerprint } | TreeWalkFailure
 export type DigestTreeResult =
-  | { status: 'ok'; digest: string }
-  | { status: 'invalid' }
-  | { status: 'unreadable' }
+  | { status: 'ok'; digest: string; stat: TreeStatFingerprint }
+  | TreeWalkFailure
+
+export type WalkCounters = { entryCount: number; fileCount: number; totalBytes: number }
 
 export function compareCodeUnits(left: string, right: string): number {
   return left === right ? 0 : left < right ? -1 : 1
@@ -27,10 +47,10 @@ export function sameSkillPath(
   right: string,
   platform: NodeJS.Platform
 ): boolean {
-  if (left === null) {
-    return false
-  }
-  return platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
+  return (
+    left !== null &&
+    (platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right)
+  )
 }
 
 export function relativeWithinSkillFolder(
@@ -64,204 +84,239 @@ export async function inspectPathState(
   }
 }
 
-async function hashFileInto(
-  hash: ReturnType<typeof createHash>,
-  filePath: string,
+export function recordFileStat(
+  hash: Hash,
+  relPath: string,
+  stat: BigIntStats,
+  currentMaxNs: bigint
+): bigint {
+  hash.update(
+    `F\0${relPath}\0${stat.dev}\0${stat.ino}\0${stat.mode}\0${stat.size}\0${stat.mtimeNs}\0${stat.ctimeNs}\0`
+  )
+  const fileMaxNs = stat.mtimeNs >= stat.ctimeNs ? stat.mtimeNs : stat.ctimeNs
+  return fileMaxNs > currentMaxNs ? fileMaxNs : currentMaxNs
+}
+
+export function finalizeTreeStat(
+  hash: Hash,
+  counters: WalkCounters,
+  maxTsNs: bigint
+): TreeStatFingerprint {
+  return {
+    fingerprint: hash.digest('hex'),
+    fileCount: counters.fileCount,
+    totalBytes: counters.totalBytes,
+    maxTimestampMs: maxTsNs === 0n ? 0 : Number((maxTsNs + 999_999n) / 1_000_000n)
+  }
+}
+
+export async function readSortedDirectoryNames(
+  dir: string,
+  counters: WalkCounters,
+  limits: SkillCopyLimits,
   signal?: AbortSignal
-): Promise<void> {
-  const handle = await open(filePath, 'r')
+): Promise<{ status: 'ok'; names: string[] } | TreeWalkFailure> {
+  let handle: Awaited<ReturnType<typeof openDirectory>>
   try {
-    const buffer = Buffer.allocUnsafe(IO_CHUNK_BYTES)
+    handle = await openDirectory(dir)
+  } catch {
+    return { status: 'unreadable' }
+  }
+  const names: string[] = []
+  try {
+    for (;;) {
+      signal?.throwIfAborted()
+      const entry = await handle.read()
+      if (!entry) {
+        break
+      }
+      counters.entryCount += 1
+      if (counters.entryCount > limits.maximumEntries) {
+        return { status: 'limit' }
+      }
+      names.push(entry.name)
+    }
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
+    return { status: 'unreadable' }
+  } finally {
+    await handle.close().catch(() => {})
+  }
+  names.sort(compareCodeUnits)
+  return { status: 'ok', names }
+}
+
+function exceedsFileLimits(
+  entryStat: BigIntStats,
+  counters: WalkCounters,
+  limits: SkillCopyLimits
+): boolean {
+  return (
+    counters.fileCount > limits.maximumFiles ||
+    entryStat.size > BigInt(limits.maximumSingleFileBytes) ||
+    counters.totalBytes + Number(entryStat.size) > limits.maximumTotalBytes
+  )
+}
+
+async function hashFileBounded(
+  contentHash: Hash,
+  filePath: string,
+  relPath: string,
+  entryStat: BigIntStats,
+  buffer: Buffer,
+  maxFileBytes: number,
+  remainingTotalBytes: number,
+  signal?: AbortSignal
+): Promise<{ status: 'ok'; stat: BigIntStats; bytesRead: number } | TreeWalkFailure> {
+  let handle: Awaited<ReturnType<typeof open>>
+  try {
+    handle = await open(filePath, 'r')
+  } catch {
+    return { status: 'unreadable' }
+  }
+  try {
+    const opened = await handle.stat({ bigint: true })
+    if (!opened.isFile() || opened.dev !== entryStat.dev || opened.ino !== entryStat.ino) {
+      return { status: 'unreadable' }
+    }
+    if (opened.size > BigInt(maxFileBytes) || Number(opened.size) > remainingTotalBytes) {
+      return { status: 'limit' }
+    }
+    const expectedSize = Number(opened.size)
+    contentHash.update(`F\0${relPath}\0${expectedSize}\0`)
+    let totalRead = 0
     for (;;) {
       signal?.throwIfAborted()
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, null)
       if (bytesRead === 0) {
         break
       }
-      hash.update(buffer.subarray(0, bytesRead))
+      totalRead += bytesRead
+      if (totalRead > expectedSize) {
+        return { status: 'unreadable' }
+      }
+      contentHash.update(buffer.subarray(0, bytesRead))
     }
+    if (totalRead !== expectedSize) {
+      return { status: 'unreadable' }
+    }
+    contentHash.update('\0')
+    return { status: 'ok', stat: opened, bytesRead: totalRead }
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
+    return { status: 'unreadable' }
   } finally {
-    await handle.close()
+    await handle.close().catch(() => {})
   }
 }
 
-/** Deterministic SHA-256 of every real file and folder under `root`. No plain file is skipped, so
- *  any user-added file changes the digest and blocks destructive refresh/prune. */
-export async function digestSkillTree(
+async function walkSkillTree(
   root: string,
-  options: { allowSkippedLinks: boolean; signal?: AbortSignal }
+  options: {
+    allowSkippedLinks: boolean
+    signal?: AbortSignal
+    limits?: SkillCopyLimits
+    readContents: boolean
+  }
 ): Promise<DigestTreeResult> {
-  const hash = createHash('sha256')
+  const limits = options.limits ?? SKILL_COPY_LIMITS
+  const contentHash = options.readContents ? createHash('sha256') : null
+  const buffer = options.readContents ? Buffer.allocUnsafe(SKILL_COPY_IO_CHUNK_BYTES) : null
+  const statHash = createHash('sha256')
+  const counters: WalkCounters = { entryCount: 0, fileCount: 0, totalBytes: 0 }
+  let maxTsNs = 0n
+
   const walk = async (
     dir: string,
     relPrefix: string,
     depth: number
-  ): Promise<'ok' | 'invalid' | 'unreadable'> => {
+  ): Promise<'ok' | 'invalid' | 'limit' | 'unreadable'> => {
     options.signal?.throwIfAborted()
-    if (depth > MAX_SKILL_COPY_DEPTH) {
-      return 'invalid'
+    if (depth > limits.maximumDepth) {
+      return 'limit'
     }
-    let names: string[]
-    try {
-      names = (await readdir(dir)).sort(compareCodeUnits)
-    } catch {
-      return 'unreadable'
+    const listing = await readSortedDirectoryNames(dir, counters, limits, options.signal)
+    if (listing.status !== 'ok') {
+      return listing.status
     }
-    for (const name of names) {
+    for (const name of listing.names) {
       options.signal?.throwIfAborted()
       const fullPath = join(dir, name)
-      const entryStat = await lstat(fullPath).catch(() => null)
+      const entryStat = await lstat(fullPath, { bigint: true }).catch(() => null)
       if (!entryStat) {
         return 'unreadable'
       }
-      const relPath = relPrefix ? `${relPrefix}/${name}` : name
       if (entryStat.isSymbolicLink()) {
         if (!options.allowSkippedLinks) {
           return 'invalid'
         }
         continue
       }
+      const relPath = relPrefix ? `${relPrefix}/${name}` : name
       if (entryStat.isDirectory()) {
-        hash.update(`D\0${relPath}\0`)
+        contentHash?.update(`D\0${relPath}\0`)
+        statHash.update(`D\0${relPath}\0`)
         const child = await walk(fullPath, relPath, depth + 1)
         if (child !== 'ok') {
           return child
         }
       } else if (entryStat.isFile()) {
-        hash.update(`F\0${relPath}\0${entryStat.size}\0`)
-        try {
-          await hashFileInto(hash, fullPath, options.signal)
-        } catch (error) {
-          if (options.signal?.aborted) {
-            throw error
-          }
-          return 'unreadable'
+        counters.fileCount += 1
+        if (exceedsFileLimits(entryStat, counters, limits)) {
+          return 'limit'
         }
-        hash.update('\0')
+        if (contentHash && buffer) {
+          const hashed = await hashFileBounded(
+            contentHash,
+            fullPath,
+            relPath,
+            entryStat,
+            buffer,
+            limits.maximumSingleFileBytes,
+            limits.maximumTotalBytes - counters.totalBytes,
+            options.signal
+          )
+          if (hashed.status !== 'ok') {
+            return hashed.status
+          }
+          counters.totalBytes += hashed.bytesRead
+          maxTsNs = recordFileStat(statHash, relPath, hashed.stat, maxTsNs)
+        } else {
+          counters.totalBytes += Number(entryStat.size)
+          maxTsNs = recordFileStat(statHash, relPath, entryStat, maxTsNs)
+        }
       } else if (!options.allowSkippedLinks) {
         return 'invalid'
       }
     }
     return 'ok'
   }
+
   const outcome = await walk(root, '', 0)
-  return outcome === 'ok' ? { status: 'ok', digest: hash.digest('hex') } : { status: outcome }
+  return outcome === 'ok'
+    ? {
+        status: 'ok',
+        digest: contentHash ? contentHash.digest('hex') : '',
+        stat: finalizeTreeStat(statHash, counters, maxTsNs)
+      }
+    : { status: outcome }
 }
 
-async function copyFileVerified(
-  srcPath: string,
-  destPath: string,
-  platform: NodeJS.Platform
-): Promise<boolean> {
-  const before = await lstat(srcPath, { bigint: true }).catch(() => null)
-  if (!before?.isFile()) {
-    return false
-  }
-  const input = await open(srcPath, 'r')
-  try {
-    const opened = await input.stat({ bigint: true })
-    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) {
-      return false
-    }
-    if (!sameSkillPath(await realpath(srcPath).catch(() => null), srcPath, platform)) {
-      return false
-    }
-    // Ensure owner-writable so later cleanup on Windows never fails on copied read-only files.
-    const output = await open(destPath, 'wx', (Number(before.mode) | 0o200) & 0o777)
-    try {
-      const buffer = Buffer.allocUnsafe(IO_CHUNK_BYTES)
-      for (;;) {
-        const { bytesRead } = await input.read(buffer, 0, buffer.length, null)
-        if (bytesRead === 0) {
-          break
-        }
-        let offset = 0
-        while (offset < bytesRead) {
-          const { bytesWritten } = await output.write(buffer, offset, bytesRead - offset)
-          if (bytesWritten <= 0) {
-            return false
-          }
-          offset += bytesWritten
-        }
-      }
-      return true
-    } finally {
-      await output.close()
-    }
-  } finally {
-    await input.close()
-  }
+export async function fingerprintSkillTree(
+  root: string,
+  options: { allowSkippedLinks: boolean; signal?: AbortSignal; limits?: SkillCopyLimits }
+): Promise<FingerprintTreeResult> {
+  const result = await walkSkillTree(root, { ...options, readContents: false })
+  return result.status === 'ok' ? { status: 'ok', stat: result.stat } : result
 }
 
-/** Copies a real skill tree inside `home/skills/<entry>` into `destination`, tracking and
- *  re-verifying every visited directory's identity so swapped junctions cannot smuggle files. */
-export async function copySkillTreeContained(args: {
-  home: string
-  realHome: string
-  entry: string
-  source: string
-  destination: string
-  platform: NodeJS.Platform
-}): Promise<boolean> {
-  const { home, realHome, entry, source, destination, platform } = args
-  if ((await realFolderUnderRoot(home, realHome, [BOT_OWN_SKILLS_FOLDER, entry])) !== 'real') {
-    return false
-  }
-  const visitedDirs: { path: string; dev: bigint; ino: bigint }[] = []
-  const walk = async (srcDir: string, destDir: string, depth: number): Promise<boolean> => {
-    if (depth > MAX_SKILL_COPY_DEPTH) {
-      return false
-    }
-    const dirStat = await lstat(srcDir, { bigint: true }).catch(() => null)
-    const dirReal = dirStat?.isDirectory() ? await realpath(srcDir).catch(() => null) : null
-    if (
-      !dirStat?.isDirectory() ||
-      dirStat.isSymbolicLink() ||
-      !sameSkillPath(dirReal, srcDir, platform)
-    ) {
-      return false
-    }
-    visitedDirs.push({ path: srcDir, dev: dirStat.dev, ino: dirStat.ino })
-    await mkdir(destDir, { recursive: true })
-    const names = (await readdir(srcDir)).sort(compareCodeUnits)
-    for (const name of names) {
-      const srcPath = join(srcDir, name)
-      const entryStat = await lstat(srcPath).catch(() => null)
-      if (!entryStat) {
-        return false
-      }
-      if (entryStat.isSymbolicLink()) {
-        continue
-      }
-      const destPath = join(destDir, name)
-      if (entryStat.isDirectory()) {
-        if (!(await walk(srcPath, destPath, depth + 1))) {
-          return false
-        }
-      } else if (entryStat.isFile()) {
-        if (!(await copyFileVerified(srcPath, destPath, platform))) {
-          return false
-        }
-      }
-    }
-    return true
-  }
-  if (!(await walk(source, destination, 0))) {
-    return false
-  }
-  if ((await realFolderUnderRoot(home, realHome, [BOT_OWN_SKILLS_FOLDER, entry])) !== 'real') {
-    return false
-  }
-  for (const dir of visitedDirs) {
-    const after = await lstat(dir.path, { bigint: true }).catch(() => null)
-    if (
-      !after?.isDirectory() ||
-      after.isSymbolicLink() ||
-      after.dev !== dir.dev ||
-      after.ino !== dir.ino
-    ) {
-      return false
-    }
-  }
-  return true
+export async function digestSkillTree(
+  root: string,
+  options: { allowSkippedLinks: boolean; signal?: AbortSignal; limits?: SkillCopyLimits }
+): Promise<DigestTreeResult> {
+  return walkSkillTree(root, { ...options, readContents: true })
 }

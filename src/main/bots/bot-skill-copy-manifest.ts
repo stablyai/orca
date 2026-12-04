@@ -1,12 +1,13 @@
 // Manifest persistence and read-side normalization for Orca-managed bot skill copies.
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, realpath, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import type { ScannedSkill } from './bot-skill-projects'
+import { readSkillTreeDigestFast, type RecordedSkillTreeStat } from './bot-skill-copy-stat-cache'
 import {
   compareCodeUnits,
   digestSkillTree,
@@ -21,10 +22,12 @@ const COPIES_MANIFEST_FILE = 'bot-skill-copies.json'
 const COPIES_MANIFEST_VERSION = 1
 const SHA256_HEX = /^[a-f0-9]{64}$/u
 
-/** Recorded pristine digest(s) for one copy; `previousDigest` bridges a write-ahead swap. */
+/** Recorded pristine digest(s) and optional stat fingerprints for one copy. */
 export type ManagedSkillCopyEntry = {
   digest: string
   previousDigest?: string
+  destStat?: RecordedSkillTreeStat
+  sourceStat?: RecordedSkillTreeStat
 }
 
 export type ManagedSkillCopyMap = Map<string, ManagedSkillCopyEntry>
@@ -63,6 +66,7 @@ export async function isSourceSkillConfirmedAbsent(
   )
 }
 
+/** Full SHA-256 verification (never relies on stat fingerprints) required before destructive removal. */
 export async function verifyPristineSkillTree(
   dir: string,
   record: ManagedSkillCopyEntry
@@ -92,6 +96,32 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function parseTreeStat(value: unknown): RecordedSkillTreeStat | undefined {
+  if (!isRecord(value)) {
+    return undefined
+  }
+  const { fingerprint, fileCount, totalBytes, maxTimestampMs, verifiedAtMs } = value
+  if (
+    typeof fingerprint !== 'string' ||
+    !SHA256_HEX.test(fingerprint) ||
+    typeof fileCount !== 'number' ||
+    !Number.isInteger(fileCount) ||
+    fileCount < 0 ||
+    typeof totalBytes !== 'number' ||
+    !Number.isInteger(totalBytes) ||
+    totalBytes < 0 ||
+    typeof maxTimestampMs !== 'number' ||
+    !Number.isFinite(maxTimestampMs) ||
+    maxTimestampMs < 0 ||
+    typeof verifiedAtMs !== 'number' ||
+    !Number.isFinite(verifiedAtMs) ||
+    verifiedAtMs < 0
+  ) {
+    return undefined
+  }
+  return { fingerprint, fileCount, totalBytes, maxTimestampMs, verifiedAtMs }
+}
+
 function parseCopyEntry(value: unknown): ManagedSkillCopyEntry | null {
   if (typeof value === 'string' && SHA256_HEX.test(value)) {
     return { digest: value }
@@ -103,13 +133,22 @@ function parseCopyEntry(value: unknown): ManagedSkillCopyEntry | null {
   if (typeof digest !== 'string' || !SHA256_HEX.test(digest)) {
     return null
   }
+  const entry: ManagedSkillCopyEntry = { digest }
   if (previousDigest !== undefined) {
     if (typeof previousDigest !== 'string' || !SHA256_HEX.test(previousDigest)) {
       return null
     }
-    return { digest, previousDigest }
+    entry.previousDigest = previousDigest
   }
-  return { digest }
+  const destStat = parseTreeStat(value.destStat)
+  if (destStat) {
+    entry.destStat = destStat
+  }
+  const sourceStat = parseTreeStat(value.sourceStat)
+  if (sourceStat) {
+    entry.sourceStat = sourceStat
+  }
+  return entry
 }
 
 /** Reads the manifest. Only confirmed absence (`ENOENT`/`ENOTDIR`) yields an empty map; read or
@@ -220,6 +259,12 @@ export async function normalizeManagedAgentSkills(args: {
     return [...scanned]
   }
   const agentSkillsDir = join(realHome, '.agents', 'skills')
+  const manifestByKey = new Map(
+    [...manifest.entries.entries()].map(([entry, record]) => [
+      normalizeSkillEntryKey(entry, platform),
+      { entry, record }
+    ])
+  )
   const ownByKey = new Map(
     ownSkills.map((skill) => [normalizeSkillEntryKey(skill.entry, platform), skill])
   )
@@ -238,7 +283,14 @@ export async function normalizeManagedAgentSkills(args: {
       !entryStat.isSymbolicLink() &&
       sameSkillPath(await realpath(copyDir).catch(() => null), copyDir, platform)
     ) {
-      const result = await digestSkillTree(copyDir, { allowSkippedLinks: false, signal })
+      const result = await readSkillTreeDigestFast({
+        dir: copyDir,
+        allowSkippedLinks: false,
+        expectedDigest: record.previousDigest === undefined ? record.digest : undefined,
+        recordedStat: record.previousDigest === undefined ? record.destStat : undefined,
+        platform,
+        signal
+      })
       ok = result.status === 'ok' && matchesManagedCopyDigest(record, result.digest)
     }
     pristineCache.set(entry, ok)
@@ -248,27 +300,22 @@ export async function normalizeManagedAgentSkills(args: {
   const result: ScannedSkill[] = []
   for (const skill of scanned) {
     signal?.throwIfAborted()
-    let matched = false
-    for (const [entry, record] of manifest.entries) {
-      const copyDir = join(agentSkillsDir, entry)
-      const rel = relativeWithinSkillFolder(copyDir, skill.folder, platform)
-      if (rel === null) {
+    const relFromAgentDir = relativeWithinSkillFolder(agentSkillsDir, skill.folder, platform)
+    if (relFromAgentDir) {
+      const sepIndex = relFromAgentDir.indexOf(sep)
+      const topEntry = sepIndex === -1 ? relFromAgentDir : relFromAgentDir.slice(0, sepIndex)
+      const nestedRel = sepIndex === -1 ? '' : relFromAgentDir.slice(sepIndex + 1)
+      const hit = manifestByKey.get(normalizeSkillEntryKey(topEntry, platform))
+      if (hit && (await isPristineCopy(hit.entry, hit.record))) {
+        const source = ownByKey.get(normalizeSkillEntryKey(hit.entry, platform))
+        if (source) {
+          const folder = nestedRel ? join(source.folder, nestedRel) : source.folder
+          result.push({ ...skill, folder, skillFile: join(folder, 'SKILL.md') })
+        }
         continue
       }
-      if (!(await isPristineCopy(entry, record))) {
-        break
-      }
-      matched = true
-      const source = ownByKey.get(normalizeSkillEntryKey(entry, platform))
-      if (source) {
-        const folder = rel ? join(source.folder, rel) : source.folder
-        result.push({ ...skill, folder, skillFile: join(folder, 'SKILL.md') })
-      }
-      break
     }
-    if (!matched) {
-      result.push(skill)
-    }
+    result.push(skill)
   }
   return result
 }

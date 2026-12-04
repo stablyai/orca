@@ -3,6 +3,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -13,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { botOwnSkillsView, linkBotOwnSkills } from './bot-own-skills'
-import { MAX_SKILL_COPY_DEPTH } from './bot-skill-copy-tree'
+import { MAX_SKILL_COPY_DEPTH, SKILL_COPY_LIMITS } from './bot-skill-copy-tree'
 import { makeTestBot } from './bot.test-fixture'
 import { useBotToolCredentialsRoot } from './bot-tool-credentials'
 import { readBotShareable } from './sharing/bot-share-sources'
@@ -276,5 +277,67 @@ describe('bot own skills on Windows Antigravity', () => {
     const afterDelete = await botOwnSkillsView(home, 'win32')
     expect(afterDelete.skills).toEqual([])
     expect(afterDelete.agentOnly).toEqual([])
+  })
+
+  it('refuses oversized skill trees by file count and byte caps without stalling siblings', async () => {
+    await writeText(home, 'skills/ok-skill/SKILL.md', skillDoc('ok-skill'))
+
+    // Exceeds maximumFiles (SKILL.md + maximumFiles assets = maximumFiles + 1 files).
+    await writeText(home, 'skills/too-many/SKILL.md', skillDoc('too-many'))
+    await mkdir(join(home, 'skills/too-many/assets'), { recursive: true })
+    await Promise.all(
+      Array.from({ length: SKILL_COPY_LIMITS.maximumFiles }, (_, i) =>
+        writeFile(join(home, `skills/too-many/assets/f${i}.txt`), 'x')
+      )
+    )
+
+    // Exceeds maximumSingleFileBytes.
+    await writeText(home, 'skills/too-big/SKILL.md', skillDoc('too-big'))
+    await writeFile(
+      join(home, 'skills/too-big/blob.bin'),
+      Buffer.alloc(SKILL_COPY_LIMITS.maximumSingleFileBytes + 1)
+    )
+
+    // Exceeds maximumTotalBytes across valid-sized files.
+    await writeText(home, 'skills/too-heavy/SKILL.md', skillDoc('too-heavy'))
+    const chunk = Buffer.alloc(SKILL_COPY_LIMITS.maximumSingleFileBytes)
+    const chunksNeeded = Math.floor(
+      SKILL_COPY_LIMITS.maximumTotalBytes / SKILL_COPY_LIMITS.maximumSingleFileBytes
+    )
+    await Promise.all(
+      Array.from({ length: chunksNeeded + 1 }, (_, i) =>
+        writeFile(join(home, `skills/too-heavy/part-${i}.bin`), chunk)
+      )
+    )
+
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+
+    expect(await readFile(join(home, '.agents/skills/ok-skill/SKILL.md'), 'utf8')).toContain(
+      'Skill ok-skill'
+    )
+    expect(await lstat(join(home, '.agents/skills/too-many')).catch(() => null)).toBeNull()
+    expect(await lstat(join(home, '.agents/skills/too-big')).catch(() => null)).toBeNull()
+    expect(await lstat(join(home, '.agents/skills/too-heavy')).catch(() => null)).toBeNull()
+    // No leftover staging directories remain after refused copies.
+    expect(await readdir(join(home, '.agents/skills'))).toEqual(['ok-skill'])
+
+    // If a user later drops oversized contents into an existing managed copy, preserve it untouched.
+    await mkdir(join(home, '.agents/skills/ok-skill/node_modules'), { recursive: true })
+    await Promise.all(
+      Array.from({ length: SKILL_COPY_LIMITS.maximumFiles }, (_, i) =>
+        writeFile(join(home, `.agents/skills/ok-skill/node_modules/m${i}.js`), '0')
+      )
+    )
+    await writeText(home, 'skills/ok-skill/SKILL.md', skillDoc('ok-skill', 'v2'))
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+
+    expect(await readFile(join(home, '.agents/skills/ok-skill/SKILL.md'), 'utf8')).toContain(
+      'Steps.'
+    )
+    // Tracking is retained on over-limit destinations so removing the oversized folder reconciles cleanly.
+    expect(await lstat(join(home, '.orca/bot-skill-copies.json')).catch(() => null)).not.toBeNull()
+    await rm(join(home, '.agents/skills/ok-skill/node_modules'), { recursive: true, force: true })
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+    expect(await readFile(join(home, '.agents/skills/ok-skill/SKILL.md'), 'utf8')).toContain('v2')
   })
 })
