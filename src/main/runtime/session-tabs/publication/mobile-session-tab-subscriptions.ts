@@ -6,6 +6,8 @@ import type {
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
+import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
+import { tabListOfPty } from '../person/person-workspace-target'
 import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorkspaceFileTargets {
   onMobileSessionTabsChanged(
@@ -14,7 +16,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     clientKind?: 'mobile' | 'runtime',
     options?: Pick<
       MobileSessionTabSubscription,
-      'observation' | 'acceptsWorktree' | 'scope' | 'readsChatStatus'
+      'observation' | 'acceptsWorktree' | 'list' | 'scope' | 'readsChatStatus'
     >
   ): () => void {
     // Drain coalesced notifications before subscribing: the initial snapshot already includes them.
@@ -25,6 +27,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
       clientKind,
       observation: options?.observation,
       acceptsWorktree: options?.acceptsWorktree,
+      list: options?.list,
       scope: options?.scope,
       readsChatStatus: options?.readsChatStatus
     }
@@ -76,7 +79,14 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     clientNavigationId?: string,
     observer?: ClientHostedPageObservation
   ): void {
-    this.clientHostedPageReconciliation.observe(frames, clientNavigationId, observer)
+    // A device read its own workspace as the Home; its pages are observed where the host keeps them.
+    const kept = frames.map((frame) => {
+      const list = this.sessionTabListOf(clientNavigationId, frame.worktree)
+      return list === 'host'
+        ? frame
+        : { ...frame, worktree: tabListOfPty({ worktreeId: frame.worktree, holder: list }) }
+    })
+    this.clientHostedPageReconciliation.observe(kept, clientNavigationId, observer)
   }
 
   forgetClientHostedPageObservation(
@@ -86,10 +96,13 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     this.clientHostedPageReconciliation.forgetObservation(clientNavigationId, observer)
   }
 
+  /** Listeners of one workspace's tab list: a device's own list (`tabOwnerOf`), or the list a watcher
+   *  named. A frame of the host's list never reaches a teammate's device whose own list is there. */
   protected selectMobileSessionTabsListeners(
     worktree?: string,
     clientNavigationId?: string,
-    candidates: Iterable<MobileSessionTabSubscription> = this.mobileSessionTabListeners
+    candidates: Iterable<MobileSessionTabSubscription> = this.mobileSessionTabListeners,
+    list: SessionTabListName = 'host'
   ): MobileSessionTabSubscription[] {
     const selected: MobileSessionTabSubscription[] = []
     for (const subscription of candidates) {
@@ -97,7 +110,10 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
         this.mobileSessionTabListeners.has(subscription) &&
         (clientNavigationId === undefined ||
           subscription.clientNavigationId === clientNavigationId) &&
-        (worktree === undefined || subscription.acceptsWorktree?.(worktree) !== false)
+        (worktree === undefined ||
+          (subscription.acceptsWorktree?.(worktree) !== false &&
+            (subscription.list ??
+              this.sessionTabListOf(subscription.clientNavigationId, worktree)) === list))
       ) {
         selected.push(subscription)
       }
