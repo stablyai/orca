@@ -6,7 +6,8 @@ export async function closeBrowserTabInRenderer(
   windowId: number,
   tabId: string | null,
   worktreeId: string | undefined,
-  options?: { allowClientHosted?: boolean }
+  /** `cancelsOpen`: main gave up on a tab it asked to open, and frees its mark on "not found". */
+  options?: { allowClientHosted?: boolean; cancelsOpen?: boolean }
 ): Promise<void> {
   const reply = await getRuntimeDesktopSurface().requestRenderer<{
     requestId: string
@@ -19,7 +20,8 @@ export async function closeBrowserTabInRenderer(
     payload: {
       tabId,
       worktreeId,
-      ...(options?.allowClientHosted ? { allowClientHosted: true } : {})
+      ...(options?.allowClientHosted ? { allowClientHosted: true } : {}),
+      ...(options?.cancelsOpen ? { cancelsOpen: true } : {})
     },
     timeoutMs: 10_000,
     timeoutMessage: 'Tab close timed out'

@@ -157,6 +157,7 @@ export type UiCommandEventApi = {
       tabId: string | null
       worktreeId?: string
       allowClientHosted?: boolean
+      cancelsOpen?: boolean
     }) => void
   ) => () => void
   replyTabClose: (reply: {

@@ -5,8 +5,10 @@ import { closeBrowserTabWithReply } from './browser-tab-close-with-reply'
 import { closeAndReply } from './browser-tab-layout-replies'
 import {
   afterPendingTab,
-  isTabOpenPending
+  isTabOpenPending,
+  takeRefusedTabOpen
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   findBrowserTabWorktreeId,
   isBrowserWorkspaceOwnedByPairedServer,
@@ -26,6 +28,8 @@ export type BrowserTabCloseRequest = {
   tabId: string | null
   worktreeId?: string
   allowClientHosted?: boolean
+  /** Main cancels a tab it asked to open and gave up on: "not found" frees the page's mark. */
+  cancelsOpen?: boolean
 }
 
 function pairedServerWorkspaceError(): string {
@@ -36,8 +40,7 @@ function pairedServerWorkspaceError(): string {
 }
 
 export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void {
-  // A tab main's layout is still opening is not in the store yet: answer once that open settles,
-  // so "not found" only ever means no tab will appear under this id.
+  // A tab main's layout is still opening is not in the store yet: answer once that open settles.
   const openingTabId = data.tabId
   if (openingTabId && isTabOpenPending(openingTabId)) {
     afterPendingTab(openingTabId, (outcome, unconfirmed) => {
@@ -142,6 +145,13 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
       return
     }
     if (explicitTargetId) {
+      // Main's layout may hold a tab this window has not drawn (its frame never came, or the call
+      // failed), so a cancel is "not found" only once main refused the open or its workspace was
+      // deleted. Any other tab this window cannot see answers an error, and main keeps its mark.
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && data.cancelsOpen && !takeRefusedTabOpen(explicitTargetId)) {
+        window.api.ui.replyTabClose({ requestId: data.requestId, error: CLOSE_UNCONFIRMED_ERROR })
+        return
+      }
       replyBrowserTabNotFound(explicitTargetId)
       return
     }
