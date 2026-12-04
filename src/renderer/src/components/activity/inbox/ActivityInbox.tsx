@@ -1,5 +1,6 @@
-// Activity with the app rail on: one flat list of notifications, newest first, like Slack's Activity. Read rows
-// stay (dimmed) until you clear them; Unreads hides them. Never a monitor of what is running.
+// Activity with the app rail on: one flat list of notifications, unread above read, newest first in each. Read rows
+// stay, at a lighter title weight, until you clear them; Unreads hides read news but keeps to-dos and every bot
+// item still in Needs you. Never a monitor of what is running.
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
   useCallback,
@@ -34,12 +35,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import { withOpenedEntry } from './activity-inbox-opened'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
-import {
-  ActivityInboxBotItemsReader,
-  createActivityInboxReaderSelector,
-  useActivityInboxBotSources,
-  useActivityInboxNewBotsKey
-} from './ActivityInboxBotRows'
+import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
 import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
@@ -64,6 +60,12 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
+import {
+  NO_ACTIVITY_INBOX_RANKS,
+  orderActivityInboxEntries,
+  sameActivityInboxRanks,
+  type ActivityInboxRanks
+} from './activity-inbox-order'
 
 const NO_BOTS: readonly Bot[] = []
 const NO_KEYS: ReadonlySet<string> = new Set()
@@ -71,8 +73,9 @@ const NO_KEYS: ReadonlySet<string> = new Set()
 const ROW_HEIGHT_ESTIMATE_PX = 96
 
 /**
- * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, newest
- * first. A bot's own chats and workspaces show as that bot; dispatched child workers never show.
+ * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, unread
+ * above read and newest first in each. A bot's own chats and workspaces show as that bot; dispatched child
+ * workers never show.
  */
 export default function ActivityInbox({
   actionsTarget,
@@ -155,7 +158,7 @@ export default function ActivityInbox({
         }
         const botOfThread = (thread: AgentPaneThread): Bot | null =>
           botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        return withOpenedEntry(all, opened, allThreads, botOfThread).sort((a, b) => b.at - a.at)
+        return withOpenedEntry(all, opened, allThreads, botOfThread)
       }),
     [
       agentEntries,
@@ -187,25 +190,7 @@ export default function ActivityInbox({
     setStatusFilter('all')
     setSearchQuery('')
   }, [])
-  const [selectReaderBots] = useState(createActivityInboxReaderSelector)
-  const newBotsKey = useActivityInboxNewBotsKey()
-  const readerBots = useMemo(
-    () =>
-      recomputeOn([seenVersion, allBots, newBotsKey], () =>
-        selectReaderBots(sources.bots, countedBotsByKey, unreadsOnly ? itemMarks : null)
-      ),
-    [
-      seenVersion,
-      allBots,
-      newBotsKey,
-      selectReaderBots,
-      sources.bots,
-      countedBotsByKey,
-      unreadsOnly,
-      itemMarks
-    ]
-  )
-  // Rows read while Unreads is on stay, dimmed, until you flip it or leave Activity: none jumps away mid-read.
+  // Rows read while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
   const keepListed = useCallback(
     (keys: readonly string[]) => {
@@ -216,22 +201,39 @@ export default function ActivityInbox({
     },
     [unreadsOnly]
   )
+  // Unread above read, each row keeping its group for the visit: reading one never moves it (see the order).
+  // The groups are React state, moved on only once a render commits, so a render React discards changes none.
+  const [committedRanks, setCommittedRanks] = useState<ActivityInboxRanks>(NO_ACTIVITY_INBOX_RANKS)
   const setUnreadsOnly = useCallback(
     (on: boolean) => {
       setKeptWhileUnreadsOnly(NO_KEYS)
+      // Flipping the view regroups, as kept rows reset with it.
+      setCommittedRanks(NO_ACTIVITY_INBOX_RANKS)
       setReadFilter(on ? 'unread' : 'all')
     },
     [setReadFilter]
   )
+  // On every entry, filtered or not, so a filter or search never drops a row's group.
+  const ordering = useMemo(
+    () => orderActivityInboxEntries(committedRanks, entries),
+    [committedRanks, entries]
+  )
+  useEffect(() => {
+    // Only a change commits: committing equal ranks would render again for nothing.
+    if (!sameActivityInboxRanks(committedRanks, ordering.ranks)) {
+      setCommittedRanks(ordering.ranks)
+    }
+  }, [committedRanks, ordering.ranks])
+  const orderedEntries = ordering.ordered
   const shownEntries = useMemo(
     () =>
-      filterActivityInboxEntries(entries, {
+      filterActivityInboxEntries(orderedEntries, {
         unreadsOnly,
         keptWhileUnreadsOnly,
         statusFilter,
         searchQuery
       }),
-    [entries, unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery]
+    [orderedEntries, unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery]
   )
 
   const [selection] = useState(createActivityInboxSelection)
@@ -310,9 +312,8 @@ export default function ActivityInbox({
   })
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
-  const itemsPending = readerBots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
-  // A counted bot left unread under Unreads still has (read) rows: keep the toolbar and Show read offered.
-  const hasRows = entries.length > 0 || readerBots.length < sources.bots.length
+  const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
+  const hasRows = entries.length > 0
   const headerActions = actionsTarget
     ? createPortal(
         <ActivityInboxMarkAllRead disabled={!hasUnread} onMarkAllRead={actions.markAllRead} />,
@@ -372,7 +373,7 @@ export default function ActivityInbox({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
-      {readerBots.map(({ bot }) => (
+      {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
       {hasRows ? (

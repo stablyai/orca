@@ -64,7 +64,12 @@ export async function resolveClaudeAcquisitionLaunch(args: {
     acquisitions.assertCurrent(sessionId, attempt)
     let resumeSession = sessions.get(sessionId)
     const closed = await stopAgentSessionProviderRoot(() =>
-      closeClaudePublishedSessionForDeps(sessions, sessionId, deps)
+      closeClaudePublishedSessionForDeps(sessions, sessionId, {
+        ...deps,
+        ...(callbacks.trackBackgroundWrite
+          ? { trackBackgroundWrite: callbacks.trackBackgroundWrite }
+          : {})
+      })
     )
     if (!closed) {
       throw new AgentSessionAcquisitionExitUnprovenError(

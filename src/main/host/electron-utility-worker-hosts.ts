@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import {
   BACKGROUND_WORKER_IS_PAUSED_CHANNEL,
   BACKGROUND_WORKER_PAUSED_CHANNEL,
@@ -25,6 +25,13 @@ import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
 import { PORT_SCAN_HOST_NAME } from '../ports/port-scan-host-name'
 import { setPortScanWorkerSpawner } from '../ports/port-scan-worker-spawn'
+import {
+  setWorktreeCatalogWorkerSpawner,
+  shutdownWorktreeCatalogWorkerTransport
+} from '../workspaces/catalog/worker/worktree-catalog-host-transport'
+
+const WORKTREE_CATALOG_HOST_NAME = 'Orca Worktree Catalog Host'
+const WORKTREE_CATALOG_REPLY_CREDIT_BYTES = 32 * 2 ** 20
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
@@ -132,6 +139,40 @@ export function installElectronPortScanHost(): void {
       filename,
       name: 'orca-port-scan',
       terminateTimeoutMs: PORT_SCAN_TERMINATE_TIMEOUT_MS,
+      ...largeSendLog()
+    })
+  )
+}
+
+/** Keeps heavy worktree listing classification off Electron main; repeated crashes fall back in-process. */
+export function installElectronWorktreeCatalogHost(): void {
+  const host = new UtilityWorkerHost(
+    WORKTREE_CATALOG_HOST_NAME,
+    hostEntry,
+    ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
+    undefined,
+    {
+      crashes: CRASH_LIMIT,
+      windowMs: CRASH_WINDOW_MS,
+      message: `Worktree catalog host paused after crashing ${CRASH_LIMIT} times in 5 minutes.`,
+      onPause: () => {
+        setWorktreeCatalogWorkerSpawner(null)
+        console.warn(
+          `[${WORKTREE_CATALOG_HOST_NAME}] paused after repeated crashes; using in-process listing`
+        )
+      },
+      onResume: () => undefined
+    },
+    WORKTREE_CATALOG_REPLY_CREDIT_BYTES
+  )
+  app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)
+  setWorktreeCatalogWorkerSpawner(() =>
+    host.spawn({
+      filename: resolveWorkerThreadEntryPath(
+        currentWorkerEntryLayout(__dirname),
+        'worktree-catalog-worker-entry.js'
+      ),
+      name: 'orca-worktree-catalog',
       ...largeSendLog()
     })
   )

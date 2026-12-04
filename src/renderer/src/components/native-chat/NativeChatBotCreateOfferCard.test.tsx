@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useSyncExternalStore } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -9,28 +10,98 @@ import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runt
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
+  BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
+import type { Bot } from '../../../../shared/bot-types'
+import {
+  withBotOfferAnswer,
+  type BotOfferAnswer,
+  type BotOfferAnswerUpdate
+} from '../../../../shared/bots/bot-offer-answers'
 import type { BotCreateOfferRecord } from '../../../../shared/bots/bot-proposal'
 import type { BotOfferSourceState } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import {
+  NativeChatBotKickoffContext,
+  type NativeChatBotKickoffView
+} from './native-chat-bot-kickoff-view'
 import '../bots/NewBotDialog'
 import { NativeChatBotCreateOfferCard } from './NativeChatBotCreateOfferCard'
 
-const catalog = vi.hoisted(() => ({
-  source: { hostId: 'local', id: 'source', name: 'Atlas', agent: 'claude' },
-  localCollision: { hostId: 'local', id: 'created', name: 'Ledger', agent: 'claude' },
-  open: vi.fn(async (_ref: unknown, _options?: unknown) => true),
-  refresh: vi.fn(async () => undefined)
-}))
+const catalog = vi.hoisted(() => {
+  type CatalogBot = {
+    hostId: string
+    id: string
+    name: string
+    agent: string
+    offerAnswers?: BotOfferAnswer[]
+    shareViewer?: Bot['shareViewer']
+  }
+  const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+  const state: {
+    source: CatalogBot
+    localCollision: CatalogBot
+    open: ReturnType<typeof vi.fn<(_ref: unknown, _options?: unknown) => Promise<boolean>>>
+    refresh: ReturnType<typeof vi.fn<() => Promise<undefined>>>
+    updates: BotOfferAnswerUpdate[]
+    subscribe: (listener: () => void) => () => void
+    setSource: (next: CatalogBot) => void
+    notify: () => void
+  } = {
+    source: { hostId: 'local', id: 'source', name: 'Atlas', agent: 'claude' },
+    localCollision: {
+      hostId: 'local',
+      id: 'created',
+      name: 'Ledger',
+      agent: 'claude'
+    },
+    open: vi.fn(async (_ref: unknown, _options?: unknown) => true),
+    refresh: vi.fn(async () => undefined),
+    updates: [],
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    setSource: (next: CatalogBot) => {
+      state.source = next
+      notify()
+    },
+    notify
+  }
+  return state
+})
 vi.mock('@/lib/bot-catalog', () => ({
-  useBots: () => [catalog.source, catalog.localCollision],
-  useCardBot: () => ({ bot: catalog.source }),
+  useBots: () => {
+    const source = useSyncExternalStore(catalog.subscribe, () => catalog.source)
+    return [source, catalog.localCollision]
+  },
+  useCardBot: () => {
+    const bot = useSyncExternalStore(catalog.subscribe, () => catalog.source)
+    return { bot, ref: { hostId: bot.hostId, id: bot.id } }
+  },
   useHostBots: () => [],
   readHostBots: (hostId: string) =>
     hostId === 'runtime:studio' ? [{ ...catalog.localCollision, hostId }] : [],
   refreshBotHost: catalog.refresh,
   openBotHomeTabById: catalog.open,
-  openBotHomeTab: catalog.open
+  openBotHomeTab: catalog.open,
+  updateBot: async (_ref: unknown, updates: { offerAnswer?: BotOfferAnswerUpdate }) => {
+    if (updates.offerAnswer) {
+      catalog.updates.push(updates.offerAnswer)
+      catalog.setSource({
+        ...catalog.source,
+        offerAnswers: withBotOfferAnswer(catalog.source.offerAnswers, updates.offerAnswer)
+      })
+    }
+    return catalog.source
+  }
 }))
 
 const localInstallationId = 'a1111111-b111-4111-8111-111111111111'
@@ -81,6 +152,7 @@ function setHost(mode: 'ready' | 'offline' | 'older' | 'replaced') {
   status.capabilities = [
     ...(status.capabilities ?? []),
     BOTS_CREATE_RUNTIME_CAPABILITY,
+    BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
     BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
   ].filter(
     (capability) => mode !== 'older' || capability !== BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
@@ -137,6 +209,9 @@ beforeEach(() => {
         sourceState = receipt
         result = sourceState
         break
+      case 'local:bots.offer.answer':
+        result = { sent: true }
+        break
       default:
         throw new Error(`Unexpected call ${host}:${method}`)
     }
@@ -157,13 +232,39 @@ afterEach(() => {
   replaceRuntimeEnvironmentRevisions([])
   clearRuntimeCompatibilityCache()
   catalog.open.mockClear()
+  catalog.updates.length = 0
+  catalog.setSource({ hostId: 'local', id: 'source', name: 'Atlas', agent: 'claude' })
 })
 
-function card(record = offer) {
-  return render(
+function kickoffContext(sessionId: string): NativeChatBotKickoffView {
+  return {
+    live: false,
+    bot: null,
+    sessionId,
+    firstScreen: null,
+    firstKickoffId: null,
+    send: async () => true,
+    sendBlockedReason: () => undefined
+  }
+}
+
+function card(input?: BotCreateOfferRecord | string) {
+  const record = typeof input === 'object' ? input : offer
+  const sessionId = typeof input === 'string' ? input : undefined
+  const content = (
     <TooltipProvider>
       <NativeChatBotCreateOfferCard offer={record} messageId="card" fallback="A bot offer" />
     </TooltipProvider>
+  )
+  const kickoff = sessionId ? kickoffContext(sessionId) : null
+  return render(
+    kickoff ? (
+      <NativeChatBotKickoffContext.Provider value={kickoff}>
+        {content}
+      </NativeChatBotKickoffContext.Provider>
+    ) : (
+      content
+    )
   )
 }
 
@@ -310,4 +411,46 @@ it('settles a reservation left pending from the destination receipt instead of c
   expect(
     calls.some(({ method }) => method === 'bots.offer.create' || method === 'bots.create')
   ).toBe(false)
+})
+
+it('shows the owner Create bot and Edit without Not now', async () => {
+  card('owner-home')
+  const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
+  await waitFor(() => expect(create.disabled).toBe(false))
+  expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull()
+})
+
+it('shows a teammate only Not now, hides create actions, and records their decline', async () => {
+  catalog.setSource({
+    hostId: 'local',
+    id: 'source',
+    name: 'Atlas',
+    agent: 'claude',
+    shareViewer: { accountId: 'acct-mate', ownerName: 'Sam', teammates: [] }
+  })
+  card('mate-home')
+
+  const decline = screen.getByRole('button', { name: 'Not now' })
+  expect(screen.queryByRole('button', { name: 'Create bot' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Check creation' })).toBeNull()
+  expect(
+    calls.some(
+      ({ method }) => method === 'bots.offer.reservation' || method === 'bots.agentChoices'
+    )
+  ).toBe(false)
+
+  fireEvent.click(decline)
+
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull())
+  expect(catalog.updates).toEqual([{ cardId: 'card', dismissed: true, claim: true }])
+  expect(calls.filter(({ method }) => method === 'bots.offer.answer')).toEqual([
+    {
+      host: 'local',
+      method: 'bots.offer.answer',
+      params: { botId: 'source', sessionId: 'mate-home', text: 'Dismiss' }
+    }
+  ])
 })
