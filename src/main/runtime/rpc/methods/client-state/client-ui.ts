@@ -12,6 +12,8 @@ import {
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { isPersonCaller } from '../orchestration/access/worker-approval-access'
+import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
@@ -109,13 +111,19 @@ export const CLIENT_UI_METHODS = [
     name: 'settings.update',
     permission: 'settings-write',
     params: SettingsUpdate,
-    handler: async (params, { runtime, callerScope, clientKind, caller, plugin }) => {
+    handler: async (params, context) => {
+      const { runtime, callerScope, clientKind, caller, plugin } = context
+      // A person at a paired desktop app: never the orca CLI (this host's or a pairing's), a phone or a browser.
       if (
-        params.artifactSharingEnabled !== undefined &&
-        (callerScope?.kind === 'mobile' ||
-          (callerScope?.kind === 'runtime-paired' && callerScope.browser))
+        PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => params[key] !== undefined) &&
+        !(
+          callerScope?.kind === 'runtime-paired' &&
+          !callerScope.browser &&
+          context.caller?.kind === 'paired-device' &&
+          isPersonCaller(context)
+        )
       ) {
-        throw new InvalidArgumentError('Change artifact publishing from the Orca desktop app.')
+        throw new InvalidArgumentError('Change this setting from the Orca desktop app.')
       }
       if (
         params.automaticAccountSwitching !== undefined &&

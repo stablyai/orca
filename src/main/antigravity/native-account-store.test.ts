@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -255,6 +255,31 @@ describe('protected Antigravity account snapshots', () => {
       })
       const before = readFileSync(path)
       await expect(typedStore.read()).rejects.toThrow('preserved')
+      expect(readFileSync(path)).toEqual(before)
+    }
+  })
+
+  it('reports only the failing vault-read stage while preserving saved bytes', async () => {
+    const path = join(dir, 'vault')
+    const store = createEncryptedAntigravityAccountStore(path)
+    await store.write({ accounts: [], selectedAccountId: null })
+    const secret = 'secret-account@example.invalid'
+    const encrypted = (value: string) => getSecretStore().encryptString(value)
+    const cases = [
+      ['file access', Buffer.alloc(4 * 1024 * 1024 + 1, secret)],
+      ['decryption', Buffer.from(secret)],
+      ['JSON parsing', encrypted(`{"secret":"${secret}"`)],
+      ['account validation', encrypted(JSON.stringify({ accounts: secret }))]
+    ] as const
+
+    for (const [stage, bytes] of cases) {
+      writeFileSync(path, bytes)
+      const before = readFileSync(path)
+      await expect(store.read()).rejects.toThrow(
+        new Error(
+          `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
+        )
+      )
       expect(readFileSync(path)).toEqual(before)
     }
   })
