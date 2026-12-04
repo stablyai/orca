@@ -54,11 +54,11 @@ export const BOT_REMOTE_OFFER_METHODS = [
       const { bots } = runtime
       bots.assertEnabled()
       const digest = botOfferCreateDigest(create)
-      const state = await bots.offers.journal((store) =>
-        reserveBotOffer(store, offer, host, destinationInstallationId, digest)
+      return bots.offers.updateSource(
+        offer.botId,
+        (store) => reserveBotOffer(store, offer, host, destinationInstallationId, digest),
+        () => runtime.notifyBotsChanged({ botIds: [offer.botId], kinds: ['bot'] })
       )
-      runtime.notifyBotsChanged({ botIds: [offer.botId], kinds: ['bot'] })
-      return state
     }
   }),
   defineMethod({
@@ -78,9 +78,12 @@ export const BOT_REMOTE_OFFER_METHODS = [
       await offerHost(context, receipt.reservation.sourceInstallationId)
       // The authenticated owner relays this receipt over their own connections to both hosts.
       const { runtime } = context
-      const state = await runtime.bots.offers.journal((store) => settleBotOffer(store, receipt))
-      runtime.notifyBotsChanged({ botIds: [receipt.reservation.offer.botId], kinds: ['bot'] })
-      return state
+      const { botId } = receipt.reservation.offer
+      return runtime.bots.offers.updateSource(
+        botId,
+        (store) => settleBotOffer(store, receipt),
+        () => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['bot'] })
+      )
     }
   }),
   defineMethod({

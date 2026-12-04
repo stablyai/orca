@@ -366,6 +366,55 @@ describe('paired bot offer acceptance', () => {
     expect(destination.bots.list()).toHaveLength(1)
   })
 
+  it('publishes one change per source mutation and stays silent on replay', async () => {
+    const { source, reserve } = await pairedHosts()
+    let changes = 0
+    const stop = source.runtime.onClientEvent((event) => {
+      if (event.type === 'botsChanged' && event.botIds?.includes(offer.botId)) {
+        changes += 1
+      }
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const notices = async () => {
+      await vi.runOnlyPendingTimersAsync()
+      return changes
+    }
+    try {
+      vi.spyOn(source.store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
+        new Error('checkpoint failed')
+      )
+      await expect(reserve()).rejects.toThrow('checkpoint failed')
+      expect(await notices()).toBe(0)
+      const reservation = await reserve()
+      expect(await notices()).toBe(1)
+      expect(await reserve()).toEqual(reservation)
+      expect(await notices()).toBe(1)
+
+      const receipt = { reservation, result: { state: 'created', botId: 'destination-bot' } }
+      vi.spyOn(source.store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
+        new Error('checkpoint failed')
+      )
+      await expect(source.call('bots.offer.settle', receipt)).rejects.toThrow('checkpoint failed')
+      expect(await notices()).toBe(1)
+      expect(await source.call('bots.offer.settle', receipt)).toEqual(receipt)
+      expect(await notices()).toBe(2)
+      expect(await source.call('bots.offer.settle', receipt)).toEqual(receipt)
+      expect(await notices()).toBe(2)
+
+      const absent = { ...reservation, offer: { ...offer, offerId: 'absent' } }
+      expect(
+        await source.call('bots.offer.settle', {
+          reservation: absent,
+          result: { state: 'abandoned' }
+        })
+      ).toBeNull()
+      expect(await notices()).toBe(2)
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
+  })
+
   it('refuses a wrong installation, changed parameters, and callers without owner authority', async () => {
     const { source, destination, reserve } = await pairedHosts()
     const reservation = await reserve()
