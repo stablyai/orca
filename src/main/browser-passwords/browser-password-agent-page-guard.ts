@@ -215,11 +215,52 @@ export async function captureUnlessBrowserPasswordAgentFilled<T>(
  */
 const VALUE_FREE_GETTERS: ReadonlySet<string> = new Set(['title', 'url', 'count', 'box'])
 
-/** Refuses an agent `get` that could return a filled password; the value-free ones always pass. */
-export function assertBrowserPasswordAgentMayGet(webContentsId: number, what: string): void {
+/** Pseudo-classes that test where an element is or its state, never its value or text. */
+const STATE_PSEUDO_CLASS =
+  /:(?:(?:first|last|only)-(?:child|of-type)|nth-(?:child|of-type)\([\dn+\s-]*\)|enabled|disabled|checked|focus|visible)/g
+const PLAIN_SELECTOR_TEXT = /^[\w\s#.*>+~,-]*$/
+
+/**
+ * A snapshot ref, or a CSS selector by tag, id, class and position only. Anything else (an
+ * attribute test like `input[value^="a"]`, `:has()`, a text or XPath engine) could ask whether a
+ * filled password starts with a guessed character, and the answer is a count or a yes/no that no
+ * reply scrub can hide.
+ */
+function isPlainSelector(selector: string): boolean {
+  return (
+    /^(?:@|ref=)?e\d+$/.test(selector) ||
+    PLAIN_SELECTOR_TEXT.test(selector.replace(STATE_PSEUDO_CLASS, ''))
+  )
+}
+
+/**
+ * Refuses, after a fill, a selector that could test a field's value or the page's text. `what` names
+ * the command (`` `get count` ``, `` `is visible` ``, `` `wait` ``). Refs and plain selectors pass.
+ */
+export function assertBrowserPasswordAgentMayMatch(
+  webContentsId: number,
+  what: string,
+  selector: string | undefined
+): void {
+  if (selector !== undefined && !isPlainSelector(selector)) {
+    assertBrowserPasswordAgentMayRead(
+      webContentsId,
+      `${what} with an attribute, text or XPath selector (use a snapshot ref, or a tag, id or class selector)`
+    )
+  }
+}
+
+/** Refuses an agent `get` that could return a filled password or test it through its selector. */
+export function assertBrowserPasswordAgentMayGet(
+  webContentsId: number,
+  what: string,
+  selector?: string
+): void {
   if (!VALUE_FREE_GETTERS.has(what)) {
     assertBrowserPasswordAgentMayRead(webContentsId, `\`get ${what}\``)
+    return
   }
+  assertBrowserPasswordAgentMayMatch(webContentsId, `\`get ${what}\``, selector)
 }
 
 /** Why the tab is unsafe for a fill right now, or null when it is safe. */

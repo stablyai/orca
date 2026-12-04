@@ -48,8 +48,11 @@ export function registerBrowserPasswordsAgentHandlers(ipc: IpcHandleRegistrar = 
         return null
       }
       const entryId = typeof request.args.entryId === 'string' ? request.args.entryId : undefined
-      const records = await browserPasswordAgentAuditLog().read({ entryId })
-      return records.filter((record) => record.browserProfileId === request.browserProfileId)
+      // Filtered while reading, so other profiles' newer records never use up the read cap.
+      return browserPasswordAgentAuditLog().read({
+        entryId,
+        filter: (record) => record.browserProfileId === request.browserProfileId
+      })
     },
     ipc
   )

@@ -72,6 +72,16 @@ describe('withKeyEnv', () => {
     })
   })
 
+  it('binds a daemon-kept launch to this app once it carries keys, whose gateway ends with the app', async () => {
+    const daemon = {
+      grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token', front: 'daemon-front' })
+    }
+    const tools = await SessionMcpTools.for(daemon, { bot, agent: 'claude' }, {})
+    expect(tools.appBound).toBe(false)
+    expect(tools.withKeyEnv(keys).appBound).toBe(true)
+    expect(tools.withKeyEnv(keys).beside(['calendar']).tools.appBound).toBe(true)
+  })
+
   it('adds nothing to a launch that is not a bot, terminal agents included', async () => {
     const host = { folder: '/tmp/host-list', servers: [calendar] }
     for (const launch of [

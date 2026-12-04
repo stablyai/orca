@@ -15,6 +15,24 @@ import { ApiKeyAuditList } from './ApiKeyAuditList'
 import { apiKeyDraftOf, apiKeyFieldsOf, type ApiKeyDraft } from './api-key-draft'
 import { ApiKeyUseLimitsField } from './ApiKeyUseLimitsField'
 
+/**
+ * Runs `save` and gives its result, or null when it threw (the IPC rejected), with `busy` on until it
+ * ends either way. Kept outside the component because the React Compiler cannot compile a try/finally.
+ */
+async function saveWhileBusy(
+  busy: (on: boolean) => void,
+  save: () => Promise<ApiKeyEditResult>
+): Promise<ApiKeyEditResult | null> {
+  busy(true)
+  try {
+    return await save()
+  } catch {
+    return null
+  } finally {
+    busy(false)
+  }
+}
+
 /** Add a key, or edit one: an empty value box keeps the saved key. */
 export function ApiKeyDialog({
   entry,
@@ -51,23 +69,27 @@ export function ApiKeyDialog({
   }
 
   const submit = async (): Promise<void> => {
-    setSaving(true)
     setError(null)
     const fields = apiKeyFieldsOf(draft, access)
     const note = draft.note.trim() ? { note: draft.note } : {}
-    const result = entry
-      ? await window.api.apiKeys.update({
-          ...fields,
-          id: entry.id,
-          ...(draft.value ? { value: draft.value } : {}),
-          ...note
-        })
-      : await window.api.apiKeys.add({
-          ...fields,
-          value: draft.value,
-          ...note
-        })
-    setSaving(false)
+    const result = await saveWhileBusy(setSaving, () =>
+      entry
+        ? window.api.apiKeys.update({
+            ...fields,
+            id: entry.id,
+            ...(draft.value ? { value: draft.value } : {}),
+            ...note
+          })
+        : window.api.apiKeys.add({
+            ...fields,
+            value: draft.value,
+            ...note
+          })
+    )
+    if (result === null) {
+      setError(t('settings.apiKeys.form.saveFailed', 'Could not save this key.'))
+      return
+    }
     if (result.ok) {
       onDone(true)
       return
