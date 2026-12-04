@@ -21,7 +21,10 @@ import {
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import { withFileContentObservation } from '../../../filesystem/file-content-observation'
 import { readCodexLaunchPreparationInputs } from './codex-launch-preparation-inputs'
-import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
+import type {
+  CodexHookAnswer,
+  CodexHookHashes
+} from '../../trust/hooks/codex-hook-trust-derivation'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 
 export type CodexLaunchConfigPreparation = {
@@ -119,13 +122,32 @@ export class CodexHookLaunchPreparation {
           )
         }
         // Pending answers still consult the complete stopgap memo/ledger on every preparation.
-        const hashes =
-          answer.kind === 'hashes'
-            ? answer.hashes
-            : await readStopgapOrcaHashesAsync(
-                getManagedCodexHookHome(runtimeHomePath),
-                getManagedCommand(getManagedScriptPath())
-              )
+        let hashes: CodexHookHashes
+        if (answer.kind === 'hashes') {
+          hashes = answer.hashes
+        } else {
+          hashes = await readStopgapOrcaHashesAsync(
+            getManagedCodexHookHome(runtimeHomePath),
+            getManagedCommand(getManagedScriptPath())
+          )
+          // A definitive refusal, authoritative hashes, or Off may land during the async stopgap read.
+          const latest = await readKnownCodexHookAnswerAsync()
+          if (latest && latest.kind !== 'pending') {
+            answer = latest
+          }
+          enabled = isHooksEnabled()
+          if (!enabled || answer.kind === 'refused') {
+            return refreshCodexRuntimeUserHooksExclusively(
+              runtimeHomePath,
+              getStatus,
+              onComplete,
+              configPreparation
+            )
+          }
+          if (answer.kind === 'hashes') {
+            hashes = answer.hashes
+          }
+        }
         const status = await installCodexHooksExclusively(
           runtimeHomePath,
           hashes,

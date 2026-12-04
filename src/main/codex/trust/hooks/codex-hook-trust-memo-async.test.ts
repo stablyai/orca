@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as WinAcl from '../../../windows/windows-directory-acl'
 
@@ -56,11 +56,22 @@ import {
 } from './codex-hook-orca-approvals'
 import { reconcileCodexAccountHomeHook } from '../../hooks/reconciliation/codex-account-home-hook'
 import { reconcileCodexHookEntriesInHome } from '../../hooks/reconciliation/codex-real-home-hook-install'
+import { CodexHookLaunchPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
+import {
+  _internals as hashLookupInternals,
+  resolveCodexHookAnswer,
+  startCodexHookHashLookup
+} from './codex-hook-hash-lookup'
+import { fingerprintCodexSync } from './codex-hook-trust-derivation'
+import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-command-form'
 import {
   getCodexTrustGrantLedgerPath,
   writeCodexTrustGrantLedgerHome
 } from '../grants/codex-trust-grant-ledger'
-import { buildCodexManagedHook } from '../../hooks/definitions/codex-hook-definition'
+import {
+  buildCodexManagedHook,
+  getManagedScriptPath
+} from '../../hooks/definitions/codex-hook-definition'
 import {
   computeCodexTrustKey,
   normalizeCodexHookTrustLookupKey
@@ -92,6 +103,7 @@ describe('async Codex hook trust memo and stopgap reads', () => {
   })
 
   afterEach(async () => {
+    hashLookupInternals.resetForTesting()
     Object.defineProperty(process, 'platform', { value: originalPlatform })
     hooks.onRead = undefined
     hooks.onWrite = undefined
@@ -255,5 +267,54 @@ describe('async Codex hook trust memo and stopgap reads', () => {
 
     const hooksJson = JSON.parse(await readFile(home.hooksJsonPath, 'utf-8'))
     expect(hooksJson.hooks?.SessionStart?.length).toBeGreaterThan(0)
+  })
+
+  it('rechecks a definitive refusal that lands during the async stopgap read before installing', async () => {
+    const runtimeHome = join(root, 'launch-runtime-home')
+    const binDir = join(root, 'bin')
+    await mkdir(runtimeHome, { recursive: true })
+    await mkdir(binDir, { recursive: true })
+    const windows = process.platform === 'win32'
+    const codexVersion = 'codex-cli stopgap-refusal-fixture'
+    const codexBin = join(binDir, windows ? 'codex.cmd' : 'codex')
+    const otherBin = join(binDir, windows ? 'other-codex.cmd' : 'other-codex')
+    const script = windows
+      ? `@echo ${codexVersion}\r\n`
+      : `#!/bin/sh\nprintf '%s\\n' '${codexVersion}'\n`
+    await writeFile(codexBin, script, { mode: 0o700 })
+    await writeFile(otherBin, script, { mode: 0o700 })
+    vi.stubEnv('PATH', [binDir, process.env.PATH].join(delimiter))
+
+    const command = buildCodexHookCommand(getManagedScriptPath())
+    const refusal = { kind: 'refused', codexVersion, failure: 'fixture refusal' } as const
+    await memoizeCodexHookAnswerAsync(otherBin, fingerprintCodexSync(otherBin)!, command, refusal)
+
+    const hydrated = Promise.withResolvers<void>()
+    startCodexHookHashLookup(hydrated.promise, new Promise<void>(() => {}))
+
+    const memoPath = getCodexHookTrustMemoPath()
+    const stopgapPaused = Promise.withResolvers<void>()
+    const allowStopgap = Promise.withResolvers<void>()
+    hooks.onRead = async (path) => {
+      if (path !== memoPath) {
+        return
+      }
+      hooks.onRead = undefined
+      stopgapPaused.resolve()
+      await allowStopgap.promise
+    }
+
+    const prep = new CodexHookLaunchPreparation()
+    const installPromise = prep.install(runtimeHome, false, () => true)
+    await stopgapPaused.promise
+
+    // Codex finishes with a definitive refusal while stopgap hashes are still being read.
+    hydrated.resolve()
+    expect(await resolveCodexHookAnswer(codexBin)).toEqual(refusal)
+
+    allowStopgap.resolve()
+    const status = await installPromise
+    expect(status.installed).toBe(false)
+    await expect(readFile(join(runtimeHome, 'hooks.json'), 'utf-8')).rejects.toThrow()
   })
 })
