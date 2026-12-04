@@ -64,6 +64,9 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
         rowHashesByServer.delete(params.hostId)
         return result
       }
+      if (!snapshotPoll) {
+        return result
+      }
       return resolveWorktreeCatalogSnapshot(
         { worktrees: result.worktrees },
         params,

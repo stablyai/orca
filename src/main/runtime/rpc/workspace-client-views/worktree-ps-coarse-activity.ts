@@ -43,8 +43,16 @@ export function coarsenRelayedWorktreePsRows<Row extends Record<string, unknown>
         unread: row.unread === true,
         hasHostSidebarActivity: row.hasHostSidebarActivity === true,
         lastOutputAt,
-        liveTerminalCount: typeof row.liveTerminalCount === 'number' ? row.liveTerminalCount : 0,
-        path: typeof row.path === 'string' ? row.path : ''
+        liveTerminalCount:
+          typeof row.liveTerminalCount === 'number' && Number.isFinite(row.liveTerminalCount)
+            ? row.liveTerminalCount
+            : 0,
+        path:
+          typeof row.path === 'string'
+            ? row.path
+            : typeof row.worktreeId === 'string'
+              ? row.worktreeId
+              : ''
       }
       const moved = lastOutputAt !== null && lastOutputAt !== row.lastOutputAt
       const hasPreview = typeof row.preview === 'string' && row.preview !== ''
