@@ -298,25 +298,5 @@ describe('structured mail after restart', () => {
 
     expect(rig.admittedOperations).toHaveLength(1)
   })
-
-  it('delivers mail on a quiet ready edge after the restart retry window', async () => {
-    const state: HostState = { startFlight: true, childPhase: null, lease: null }
-    rig = makeRig(state)
-    putMail(rig.db, 'worker_done')
-    const onStatus = runtimeStatusEdge(rig)
-    const starting = { sessionId: SESSION, status: 'idle', hostExecutionPhase: 'starting' } as const
-    onStatus(starting)
-    rig.redrive.start([MAILBOX])
-    await vi.advanceTimersByTimeAsync(103_000)
-    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
-    expect(rig.redrive.pending).toBe(0)
-    expect(rig.admittedOperations).toEqual([])
-
-    state.childPhase = 'ready'
-    onStatus({ ...starting, hostExecutionPhase: 'ready' })
-    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
-
-    expect(rig.admittedOperations).toHaveLength(1)
-  })
 })
 

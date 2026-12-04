@@ -1,10 +1,3 @@
-import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
-
-export type StructuredMailStatus = Pick<
-  AgentSessionStatusSummary,
-  'sessionId' | 'status' | 'hostExecutionPhase'
->
-
 /** When the lane must settle a mailbox's earlier sends again, and when a session's status matters to
  *  its mail. Settling asks the chat what became of every send still out, so it runs only when
  *  something those sends wait on moved: never per arrival or page. In memory only: a restart settles
@@ -14,7 +7,7 @@ export class StructuredMailSettledState {
   private readonly settled = new Map<string, { owner: string | null; change: number }>()
   private readonly changes = new Map<string, number>()
   /** Each session's last status and fence. */
-  private readonly edges = new Map<string, { key: string; fence: number | null; ready: boolean }>()
+  private readonly edges = new Map<string, string>()
 
   /** Something its sends wait on moved: a journal edge, a cleanup, a handover dropping one. */
   invalidate(mailboxHandle: string): void {
@@ -43,27 +36,17 @@ export class StructuredMailSettledState {
   /** A status callback matters to mail only when the status or the session's fence (a reattach) moved:
    *  what its journal changes is its watch's to hear. Attention is recorded too, so the turn that
    *  follows an answer is a change. */
-  statusChanged(
-    { sessionId, status, hostExecutionPhase }: StructuredMailStatus,
-    fence: number | null,
-    onReady: () => void
-  ): boolean {
-    const ready = hostExecutionPhase === 'ready'
-    const previous = this.edges.get(sessionId)
-    if (status === null && !ready) {
+  statusChanged(sessionId: string, status: string | null, fence: number | null): boolean {
+    const edge = `${status}:${fence}`
+    if (status === null) {
       this.edges.delete(sessionId)
       return true
     }
-    const key = `${status}:${fence}`
-    if (previous?.key !== key || previous.ready !== ready) {
-      this.edges.set(sessionId, { key, fence, ready })
+    if (this.edges.get(sessionId) === edge) {
+      return false
     }
-    const statusChanged = status === null || previous?.key !== key
-    const agentReady = ready && (!previous?.ready || previous.fence !== fence)
-    if (agentReady && (!statusChanged || status === 'working' || status === 'attention')) {
-      onReady()
-    }
-    return statusChanged
+    this.edges.set(sessionId, edge)
+    return true
   }
 
   forgetSession(sessionId: string): void {

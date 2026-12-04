@@ -16,10 +16,7 @@ import {
 } from '../structured-mail/structured-mailbox-parking'
 import { selectOwnedMail } from '../../structured-mail-owner-narrowing'
 import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'
-import {
-  StructuredMailSettledState,
-  type StructuredMailStatus
-} from '../structured-mail/structured-mail-settled-state'
+import { StructuredMailSettledState } from '../structured-mail/structured-mail-settled-state'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import {
   mailboxSettledStateActions,
@@ -157,9 +154,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   }
 
   /** Whether a status callback is news to this session's mail; see StructuredMailSettledState. */
-  statusChanged(summary: StructuredMailStatus, onReady: () => void): boolean {
-    const fence = this.deps.host.currentFence(summary.sessionId)
-    return this.settledState.statusChanged(summary, fence, onReady)
+  statusChanged(sessionId: string, status: string | null): boolean {
+    const fence = this.deps.host.currentFence(sessionId)
+    return this.settledState.statusChanged(sessionId, status, fence)
   }
 
   /** Read only: the queue asks this choosing and publishing its next card, so it settles nothing. */

@@ -16,7 +16,6 @@ import {
 } from '../../../../../shared/agent-status/process/agent-process-recognition'
 import { resolveStructuredWorkerAuthority } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
-import type { StructuredMailStatus } from '../structured-mail/structured-mail-settled-state'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   orchestrationMailNotice,
@@ -198,12 +197,14 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   /** Retry parked mail on working/idle edges; at idle re-derive owned mailboxes for workers and chats. */
-  onStructuredSessionStatusForMail(summary: StructuredMailStatus): void {
+  onStructuredSessionStatusForMail(summary: {
+    sessionId: string
+    status: 'working' | 'attention' | 'idle' | null
+  }): void {
     // A repeat (a streamed revision republishes the same status) is nothing new to mail; what the
     // journal changes, the parked mail's own watch hears.
     const delivery = this.orchestrationStructuredMailboxPointerDelivery
-    const onReady = () => this.redriveStructuredSessionMail(summary.sessionId, true)
-    if (!delivery.statusChanged(summary, onReady)) {
+    if (!delivery.statusChanged(summary.sessionId, summary.status)) {
       return
     }
     try {
