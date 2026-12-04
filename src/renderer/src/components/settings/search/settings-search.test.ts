@@ -51,6 +51,13 @@ describe('settings search all-words fallback', () => {
     expect(scoreEntry('café x', { title: 'Cafe', keywords: ['x'] })).toBe(0)
   })
 
+  it('keeps combining marks and variation selectors attached across script boundaries', () => {
+    expect(scoreSettingsSearch('漢\uFE00', { title: '漢', keywords: ['仮\uFE00'] })).toBe(0)
+    expect(scoreEntry('漢\uFE00ai', { title: '漢', keywords: ['仮\uFE00', 'ai'] })).toBe(0)
+    expect(scoreEntry('漢\uFE00ai', { title: '漢\uFE00', keywords: ['ai'] })).toBe(100)
+    expect(scoreEntry('e\u0301额度', { title: 'e\u0301', keywords: ['额度'] })).toBe(100)
+  })
+
   it('caps the fallback at eight distinct words without capping whole-query matches', () => {
     const entry = {
       title: 't',

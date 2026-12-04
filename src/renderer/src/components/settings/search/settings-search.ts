@@ -21,9 +21,11 @@ const SETTINGS_SEARCH_WORD_RE = /[\p{L}\p{M}\p{N}]+/gu
 // Han/Kana/Hangul have no word spaces; scx keeps the shared Kana long-vowel mark (ー) in its word.
 const UNSEGMENTED_SCRIPTS =
   '\\p{Script_Extensions=Han}\\p{Script_Extensions=Hiragana}\\p{Script_Extensions=Katakana}\\p{Script_Extensions=Hangul}'
-const UNSEGMENTED_SCRIPT_CHAR_RE = new RegExp(`[${UNSEGMENTED_SCRIPTS}]`, 'u')
+const UNSEGMENTED_SCRIPT_BASE = `(?!\\p{M})[${UNSEGMENTED_SCRIPTS}]`
+const UNSEGMENTED_SCRIPT_CHAR_RE = new RegExp(UNSEGMENTED_SCRIPT_BASE, 'u')
+// Each starter excludes marks, so a mark stays with the preceding base across script boundaries.
 const UNSEGMENTED_SCRIPT_RUN_RE = new RegExp(
-  `[${UNSEGMENTED_SCRIPTS}]+|[^${UNSEGMENTED_SCRIPTS}]+`,
+  `(?:${UNSEGMENTED_SCRIPT_BASE}\\p{M}*)+|(?:[^${UNSEGMENTED_SCRIPTS}\\p{M}]\\p{M}*)+|\\p{M}+`,
   'gu'
 )
 
@@ -93,7 +95,7 @@ export function isSettingsSearchQueryTooLarge(
 
 // Turkish İ lowercases to i + U+0307; drop the dot so plain-i queries still match.
 export function foldSettingsSearchText(value: string): string {
-  return value.toLowerCase().replaceAll('̇', '')
+  return value.toLowerCase().replaceAll('\u0307', '')
 }
 
 export function normalizeSettingsSearchQuery(query: string): string {
