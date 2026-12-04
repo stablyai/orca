@@ -145,7 +145,7 @@ export async function fetchOlderReleaseTags(
         const builds = await listMainRepoReleaseBuildsUntil(
           (listed) => settlesDelay(listed.map(toDatedReleaseTag)),
           targetPlatform,
-          targetArch,
+          targetArch ?? null,
           { requiredAsset: options.requiredAsset }
         )
         const tags = builds.map(toDatedReleaseTag)

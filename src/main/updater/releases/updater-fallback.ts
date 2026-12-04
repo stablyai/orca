@@ -105,15 +105,18 @@ export function isGitHubReleaseTransitionFailure(normalizedMessage: string): boo
   )
 }
 
+const HTTP_404_STATUS_PATTERN = /(?:^|[\s:(=])404(?:$|[\s:),"])/
+
 export function isMissingUpdateManifestFailure(message: string): boolean {
   const normalizedMessage = message.toLowerCase()
   return (
-    normalizedMessage.includes('404') &&
+    HTTP_404_STATUS_PATTERN.test(normalizedMessage) &&
     (normalizedMessage.includes('cannot find channel') ||
       normalizedMessage.includes('latest.yml') ||
       normalizedMessage.includes('latest-arm64.yml') ||
       normalizedMessage.includes('latest-mac.yml') ||
-      normalizedMessage.includes('latest-linux.yml'))
+      normalizedMessage.includes('latest-linux.yml') ||
+      normalizedMessage.includes('latest-linux-arm64.yml'))
   )
 }
 

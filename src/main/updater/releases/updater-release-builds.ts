@@ -241,9 +241,16 @@ export async function listReleaseBuilds(
 export async function listMainRepoReleaseBuildsUntil(
   hasEnough: (builds: ReleaseBuild[]) => boolean,
   platform: NodeJS.Platform = process.platform,
-  arch: string | undefined = platform === process.platform ? process.arch : undefined,
+  arch?: string | null,
   options?: { signal?: AbortSignal; requiredAsset?: string }
 ): Promise<ReleaseBuild[]> {
+  // Explicit null means remote host arch is unknown; never substitute the local relayer's process.arch.
+  const resolvedArch =
+    arch === undefined
+      ? platform === process.platform
+        ? process.arch
+        : undefined
+      : (arch ?? undefined)
   const builds: ReleaseBuild[] = []
   const budget = options?.signal
     ? AbortSignal.any([AbortSignal.timeout(DELAY_LOOKUP_BUDGET_MS), options.signal])
@@ -257,7 +264,7 @@ export async function listMainRepoReleaseBuildsUntil(
       platform,
       { perPage: DELAY_LOOKUP_PAGE_SIZE, page },
       budget,
-      arch,
+      resolvedArch,
       options?.requiredAsset
     )
     builds.push(...result.builds)
