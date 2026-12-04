@@ -7,7 +7,6 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   NativeChatFindHit,
   NativeChatFindResult
@@ -19,6 +18,8 @@ import {
 } from '@/lib/window-activity/window-park-visibility'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { NATIVE_CHAT_FIND_FOLD_ATTRIBUTE } from './native-chat-find-query'
+import type { FindLoadedRows } from './native-chat-loaded-find-rows'
+import { useNativeChatLoadedFind } from './use-native-chat-loaded-find'
 import {
   useNativeChatFindMatches,
   type NativeChatFindMatches
@@ -28,7 +29,7 @@ import {
   nativeChatFindDrawnRange,
   nativeChatFindEntryOf,
   nativeChatFindHostIndexAt,
-  nativeChatFindIsSettled,
+  nativeChatFindSettledKey,
   type NativeChatHostFind
 } from './native-chat-host-find'
 
@@ -36,19 +37,6 @@ import {
 const QUERY_DELAY_MS = 100
 const REFRESH_DELAY_MS = 300
 const TRANSCRIPT_COLUMN_SELECTOR = '[data-native-chat-transcript-column]'
-
-/** Changes only when a stored message settles: streaming words never ask the host again. */
-function settledKey(items: readonly AgentJournalRenderItem[]): string {
-  let count = 0
-  let last = ''
-  for (const item of items) {
-    if (nativeChatFindIsSettled(item)) {
-      count++
-      last = `${item.itemId}:${item.revision}`
-    }
-  }
-  return `${count}:${last}`
-}
 
 /** Only a host without the method falls back for good; any other failure tries again later. */
 const isUnsupported = (error: unknown): boolean =>
@@ -70,15 +58,25 @@ type SearchAnswer = {
  *  and reasoning text, and a hit outside the drawn rows is brought in before it is selected. */
 export function useNativeChatHostFind({
   host,
+  findLoadedRows,
   revealRow,
   ...drawnArgs
 }: Parameters<typeof useNativeChatFindMatches>[0] & {
   host: NativeChatHostFind | null
+  findLoadedRows?: FindLoadedRows
   revealRow: (messageId: string) => void
 }): Pick<NativeChatFindMatches, 'matchCount' | 'activeIndex' | 'step'> & {
   incomplete: boolean
 } {
   const { query, isVisible, rootRef, restoredQuery } = drawnArgs
+  const loaded = useNativeChatLoadedFind({
+    rootRef,
+    query,
+    isVisible,
+    restoredQuery,
+    findLoadedRows: host ? undefined : findLoadedRows,
+    revealRow
+  })
   // A hidden window asks the host nothing, as a hidden pane doesn't.
   const windowShown = useSyncExternalStore(subscribeWindowParkVisibility, getWindowParkVisible)
   const search = host?.search
@@ -102,7 +100,7 @@ export function useNativeChatHostFind({
   const items = host?.items
   const itemOf = useMemo(() => new Map((items ?? []).map((item) => [item.itemId, item])), [items])
   const liveItems = host?.liveItems
-  const settled = useMemo(() => (liveItems ? settledKey(liveItems) : ''), [liveItems])
+  const settled = useMemo(() => (liveItems ? nativeChatFindSettledKey(liveItems) : ''), [liveItems])
 
   const dropLanding = (): void => {
     landingRef.current?.open?.abort()
@@ -158,6 +156,10 @@ export function useNativeChatHostFind({
   const drawnMatchesRef = useRef<readonly Range[]>([])
   const allMatchesRef = useRef<readonly Range[]>([])
   const onSearched = (matches: readonly Range[], allMatches: readonly Range[]): void => {
+    if (!host) {
+      loaded.update(matches, allMatches, drawn)
+      return
+    }
     const column = rootRef.current?.querySelector(TRANSCRIPT_COLUMN_SELECTOR)
     const next = column ? nativeChatFindDrawnRange(column, itemOf) : undefined
     setRange((current) =>
@@ -308,5 +310,5 @@ export function useNativeChatHostFind({
 
   return merge
     ? { matchCount: merge.total, activeIndex: activePlace, step, incomplete }
-    : { ...drawn, incomplete }
+    : { ...(loaded.navigation(drawn) ?? drawn), incomplete }
 }

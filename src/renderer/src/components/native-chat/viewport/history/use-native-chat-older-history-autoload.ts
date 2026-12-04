@@ -25,6 +25,7 @@ export function useNativeChatOlderHistoryAutoload({
   isVisible,
   hasMore,
   autoLoad = true,
+  pauseWhileFinding = false,
   onManualLoad,
   loadingEarlier,
   loadEarlier
@@ -35,12 +36,14 @@ export function useNativeChatOlderHistoryAutoload({
   isVisible: boolean
   hasMore: boolean
   autoLoad?: boolean
+  pauseWhileFinding?: boolean
   onManualLoad?: () => void
   loadingEarlier: boolean
   /** Joins the page already in flight, if any. */
   loadEarlier: () => Promise<NativeChatOlderPageResult>
 }): NativeChatOlderHistoryAutoload {
-  const { findOpen } = useContext(NativeChatToolRunWindowContext)
+  const findWindow = useContext(NativeChatToolRunWindowContext)
+  const findOpen = pauseWhileFinding && findWindow.findOpen
   const [sentinel, setSentinel] = useState<HTMLElement | null>(null)
   const [findHeldHistoryKey, setFindHeldHistoryKey] = useState<string | null>(null)
   if (findOpen && findHeldHistoryKey !== historyKey) {
@@ -74,7 +77,7 @@ export function useNativeChatOlderHistoryAutoload({
     autoLoad &&
     canObserve &&
     !findOpen &&
-    findHeldHistoryKey !== historyKey &&
+    (!pauseWhileFinding || findHeldHistoryKey !== historyKey) &&
     failedHistoryKey !== historyKey
   const shouldObserve = isAutoLoadEnabled && isVisible && hasMore && !loadingEarlier
 

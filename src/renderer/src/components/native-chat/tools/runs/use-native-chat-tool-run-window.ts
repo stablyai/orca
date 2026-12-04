@@ -126,17 +126,17 @@ export function useNativeChatToolRunWindow({
       lastDrawnRef.current = windowRows
     }
   })
-  const kept = lastDrawnRef.current.filter((row) => row.index < rows.length)
-  const drawn: readonly NativeChatToolRunDrawnRow[] =
-    everyRow ??
-    windowRows ??
-    (kept.length
+  let drawn = everyRow ?? windowRows
+  if (drawn === null) {
+    const kept = lastDrawnRef.current.filter((row) => row.index < rows.length)
+    drawn = kept.length
       ? kept
       : (initialRowIndexes ?? []).map((index) => ({
           index,
           start: measurements[index]?.start ?? index * estimateSize(index),
           end: measurements[index]?.end ?? (index + 1) * estimateSize(index)
-        })))
+        }))
+  }
   return {
     virtualizer,
     measureRow: virtualizer.measureElement,

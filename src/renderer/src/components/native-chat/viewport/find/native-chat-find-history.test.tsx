@@ -28,7 +28,7 @@ afterEach(() => {
   callbacks.length = 0
 })
 
-function mount(scrollHeight: number) {
+function mount(scrollHeight: number, botChat = true) {
   vi.stubGlobal('IntersectionObserver', InRangeObserver)
   const loadEarlier = vi.fn(async () => 'applied' as const)
   const leaveEnd = vi.fn()
@@ -41,6 +41,7 @@ function mount(scrollHeight: number) {
     const history = useNativeChatOlderHistoryAutoload({
       scrollRef,
       historyKey: 'bot-home',
+      pauseWhileFinding: botChat,
       isVisible: true,
       hasMore: true,
       loadEarlier,
@@ -133,6 +134,13 @@ it('suspends queued and new near-top paging until reader input after Find closes
   await act(async () => queued())
   await act(async () => callbacks.at(-1)!())
   expect(chat.loadEarlier).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the history observer armed during Find outside a bot chat', async () => {
+  const chat = mount(2200, false)
+  chat.find(true, 'loaded')
+  await act(async () => callbacks[0]!())
+  expect(chat.loadEarlier).toHaveBeenCalledOnce()
 })
 
 it('keeps a short page following and leaves its history sentinel idle through a passive open and close', async () => {

@@ -2,7 +2,7 @@
 
 import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { elementScroll, useVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
+import { elementScroll, useVirtualizer } from '@tanstack/react-virtual'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
   NATIVE_CHAT_ROW_GAP_PX,
@@ -11,16 +11,10 @@ import {
 } from './native-chat-row-height-estimate'
 import { nativeChatPinnedRowIndexes, nativeChatTranscriptRange } from './native-chat-pinned-rows'
 import { useNativeChatRowMeasure } from './use-native-chat-row-measure'
-import {
-  nativeChatSlotIndexOf,
-  nativeChatSlotKey
-} from '../../conversation/slots/native-chat-transcript-slot-selection'
-import { nativeChatTranscriptSlotRow } from '../navigation/use-native-chat-rail-jump-landing'
+import { nativeChatSlotKey } from '../../conversation/slots/native-chat-transcript-slot-selection'
+import { useNativeChatRestoreFindAnchor } from '../find/NativeChatFindLayoutAnchor'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import {
-  useNativeChatViewportAlign,
-  type NativeChatAlignEdge
-} from './use-native-chat-viewport-align'
+import { useNativeChatViewportAlign } from './use-native-chat-viewport-align'
 import { UNSEEN_SCROLL_PX, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
 import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-measurements'
 import {
@@ -38,31 +32,7 @@ export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
 
 const FALLBACK_ROW_PX = 48
 
-export type NativeChatTranscriptWindow = {
-  virtualItems: VirtualItem[]
-  totalSize: number
-  scrollMargin: number
-  sizerRef: (node: HTMLDivElement | null) => void
-  measureRow: React.RefCallback<HTMLDivElement>
-  /** Scroll so this element's top meets the top of the viewport. */
-  alignToViewportTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
-  /** Whether a jump is still settling as its target row is measured. */
-  isAlignPending: () => boolean
-  /** A reader gesture releases the jump's target. */
-  cancelAlign: () => void
-  releaseEndPin: () => void
-  /** Pin through the virtualizer’s scroll owner to avoid competing writes; its last-row end includes trailing chrome. */
-  scrollToEnd: () => void
-  /** Restore a detached reader offset through the virtualizer's scroll owner. */
-  restoreScrollOffset: (offset: number) => void
-  markProgrammaticScroll: (offset: number) => void
-  /** True when this scroll event is the echo of a registered application write. */
-  consumeProgrammaticScroll: (event: Event) => boolean
-  /** Rebase a pending end reconcile while the reader takes over this frame. */
-  reconcileReaderScroll: (isTakingOver: boolean) => void
-  restoreFindAnchor: (messageId: string, offset: number) => void
-  unfoldedForFind: boolean
-}
+export type NativeChatTranscriptWindow = ReturnType<typeof useNativeChatTranscriptWindow>
 
 export function useNativeChatTranscriptWindow({
   scrollRef,
@@ -86,7 +56,7 @@ export function useNativeChatTranscriptWindow({
   typography?: NativeChatRowTypography
   /** Identifies the chat/transcript shown; changing it swaps kept heights and resets measurements. */
   transcriptKey?: string
-}): NativeChatTranscriptWindow {
+}) {
   const [programmaticScrollMarks] = useState(createProgrammaticScrollMarks)
   const virtualizerScrollOffset = useRef<(() => number | null | undefined) | null>(null)
   const { scrollMargin, sizerRef } = useNativeChatScrollMargin({
@@ -113,10 +83,8 @@ export function useNativeChatTranscriptWindow({
   // Pinned-set identity must invalidate cached mounted indexes so reveals mount their row; measurement memoization stays separate.
   const rangeExtractor = useCallback(
     (range: { startIndex: number; endIndex: number; overscan: number; count: number }) =>
-      unfoldedForFind
-        ? Array.from({ length: range.count }, (_, index) => index)
-        : nativeChatTranscriptRange(range, pinned),
-    [pinned, unfoldedForFind]
+      nativeChatTranscriptRange(range, pinned),
+    [pinned]
   )
 
   const scaledGapPx = NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale
@@ -327,27 +295,13 @@ export function useNativeChatTranscriptWindow({
       reconcileReaderScroll(true)
     }
   }, [isAlignHeld, reconcileReaderScroll])
-  const restoreFindAnchor = useCallback(
-    (messageId: string, offset: number) => {
-      const index = nativeChatSlotIndexOf(keySlots, messageId)
-      if (index < 0) {
-        return
-      }
-      const row = nativeChatTranscriptSlotRow(scrollRef.current, index)
-      if (row) {
-        const member = row.querySelector<HTMLElement>(
-          `[data-native-chat-bot-fold-member="${CSS.escape(messageId)}"]`
-        )
-        alignToViewportTop(member ?? row, 'start', offset)
-        return
-      }
-      const estimate = virtualizer.getOffsetForIndex(index, 'start')
-      if (estimate) {
-        restoreScrollOffset(estimate[0] + offset)
-      }
-    },
-    [alignToViewportTop, keySlots, restoreScrollOffset, scrollRef, virtualizer]
-  )
+  const restoreFindAnchor = useNativeChatRestoreFindAnchor({
+    slots: keySlots,
+    scrollRef,
+    virtualizer,
+    alignToViewportTop,
+    restoreScrollOffset
+  })
 
   return {
     virtualItems,

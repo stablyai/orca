@@ -24,6 +24,7 @@ export function NativeChatFindBar({
   const [initialQuery] = useState(() => (host && find.isOpenedHere?.() ? null : searchQuery))
   const { matchCount, activeIndex, step, incomplete } = useNativeChatHostFind({
     host,
+    findLoadedRows: find.findLoadedRows,
     revealRow: find.revealRow,
     rootRef,
     barRef,

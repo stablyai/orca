@@ -1,4 +1,45 @@
-import { Component, type ReactNode } from 'react'
+import { Component, useCallback, type ReactNode } from 'react'
+import type { Virtualizer } from '@tanstack/react-virtual'
+import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
+import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { nativeChatTranscriptSlotRow } from '../navigation/use-native-chat-rail-jump-landing'
+import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
+
+export function useNativeChatRestoreFindAnchor({
+  slots,
+  scrollRef,
+  virtualizer,
+  alignToViewportTop,
+  restoreScrollOffset
+}: {
+  slots: readonly NativeChatTranscriptSlot[]
+  scrollRef: React.RefObject<HTMLDivElement | null>
+  virtualizer: Pick<Virtualizer<HTMLDivElement, HTMLDivElement>, 'getOffsetForIndex'>
+  alignToViewportTop: (row: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
+  restoreScrollOffset: (offset: number) => void
+}): (messageId: string, offset: number) => void {
+  return useCallback(
+    (messageId, offset) => {
+      const index = nativeChatSlotIndexOf(slots, messageId)
+      if (index < 0) {
+        return
+      }
+      const row = nativeChatTranscriptSlotRow(scrollRef.current, index)
+      if (row) {
+        const member = row.querySelector<HTMLElement>(
+          `[data-native-chat-bot-fold-member="${CSS.escape(messageId)}"]`
+        )
+        alignToViewportTop(member ?? row, 'start', offset)
+        return
+      }
+      const estimate = virtualizer.getOffsetForIndex(index, 'start')
+      if (estimate) {
+        restoreScrollOffset(estimate[0] + offset)
+      }
+    },
+    [alignToViewportTop, slots, restoreScrollOffset, scrollRef, virtualizer]
+  )
+}
 
 type Anchor = { messageId: string; offset: number }
 type Props = {

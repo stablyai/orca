@@ -1,4 +1,4 @@
-import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { VIRTUALIZED_LIST_MIN_ROWS } from '@/components/ui/virtualized-list'
 import { setWithLRU } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 import { NativeChatDisclosureContext } from '../../messages/disclosure/native-chat-disclosure-store'
@@ -55,6 +55,9 @@ function WindowRows<Member extends KeyedMember>({
   }
   return children
 }
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: React memo retains the component's generic props.
+const MemoWindowRows = memo(WindowRows) as typeof WindowRows
 
 export function NativeChatToolRunMembers<Member extends KeyedMember>({
   rows,
@@ -148,7 +151,7 @@ export function NativeChatToolRunMembers<Member extends KeyedMember>({
       onFocusCapture={onFocusCapture}
       onBlurCapture={onBlurCapture}
     >
-      <WindowRows
+      <MemoWindowRows
         drawn={drawn}
         rows={rows}
         renderRow={renderRow}

@@ -1,6 +1,6 @@
 // Pin before layout; scrollMessageToTop releases the bottom pin so streaming cannot undo the jump; release once to avoid repeated scrolling or blocking diff reveals.
 
-import { useLayoutEffect, useRef } from 'react'
+import { useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
 import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { botUpdateMemberIds } from '../../conversation/slots/native-chat-bot-chat-folds'
@@ -83,6 +83,29 @@ export function useNativeChatRailJumpLanding({
   release: (request: null) => void
 }): void {
   const servicedRef = useRef(0)
+  const index = nativeChatSlotIndexOf(slots, railJump?.messageId)
+  const slot = slots[index]
+  const updates =
+    railJump?.offset === undefined && slot?.kind === 'message' ? slot.updates : undefined
+  const messageId = railJump?.messageId
+  const memberId = useMemo(
+    () =>
+      updates?.find((update) => messageId && botUpdateMemberIds(update).includes(messageId))?.id,
+    [messageId, updates]
+  )
+  const alignRow = useEffectEvent((target: HTMLElement, offset: number | undefined) =>
+    scrollMessageToTop(target, 'start', offset)
+  )
+  const notifyScroll = useEffectEvent(() => onScroll?.())
+  const complete = useEffectEvent((jump: NativeChatRailJump, landed: boolean) => {
+    servicedRef.current = jump.requestId
+    if (landed) {
+      onActivate(jump.messageId)
+    }
+    if (!jump.signal.aborted) {
+      release(null)
+    }
+  })
   useLayoutEffect(() => {
     const root = scrollRef.current
     if (
@@ -94,18 +117,11 @@ export function useNativeChatRailJumpLanding({
     ) {
       return
     }
-    const index = nativeChatSlotIndexOf(slots, railJump.messageId)
     // The message left the transcript: nothing to scroll to or light.
     if (index < 0) {
-      release(null)
+      complete(railJump, false)
       return
     }
-    const slot = slots[index]
-    const memberId =
-      railJump.offset === undefined && slot?.kind === 'message'
-        ? slot.updates?.find((update) => botUpdateMemberIds(update).includes(railJump.messageId))
-            ?.id
-        : undefined
     const targetOf = (): HTMLElement | null => {
       const row = nativeChatTranscriptSlotRow(root, index)
       return memberId
@@ -115,30 +131,20 @@ export function useNativeChatRailJumpLanding({
         : row
     }
     const finish = (target: HTMLElement | null): void => {
-      servicedRef.current = railJump.requestId
-      if (target) {
-        if (memberId) {
-          target.focus({ preventScroll: true })
-        }
-        onActivate(railJump.messageId)
+      if (target && memberId) {
+        target.focus({ preventScroll: true })
       }
-      if (!railJump.signal.aborted) {
-        release(null)
-      }
+      complete(railJump, target !== null)
     }
     let cancelFoldLanding: (() => void) | undefined
     const align = (target: HTMLElement): void =>
-      scrollMessageToTop(
-        target,
-        'start',
-        memberId ? -FOLDED_RAIL_TOP_CLEARANCE_PX : railJump.offset
-      )
+      alignRow(target, memberId ? -FOLDED_RAIL_TOP_CLEARANCE_PX : railJump.offset)
     const land = (): boolean => {
       const target = targetOf()
       if (!target) {
         return false
       }
-      onScroll?.()
+      notifyScroll()
       if (memberId) {
         cancelFoldLanding = settleFoldLanding(root, targetOf, align, finish)
       } else {
@@ -165,5 +171,5 @@ export function useNativeChatRailJumpLanding({
       railJump.signal.removeEventListener('abort', cancel)
       cancel()
     }
-  }, [isVisible, onActivate, onScroll, railJump, release, scrollMessageToTop, scrollRef, slots])
+  }, [index, isVisible, memberId, railJump, scrollRef])
 }

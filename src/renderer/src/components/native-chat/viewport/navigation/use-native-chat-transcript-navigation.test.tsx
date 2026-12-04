@@ -110,6 +110,7 @@ function mountNavigation(withVisual = false) {
     const history = useNativeChatOlderHistoryAutoload({
       scrollRef,
       historyKey: transcript,
+      pauseWhileFinding: true,
       isVisible: visible,
       hasMore: withVisual,
       loadingEarlier: false,

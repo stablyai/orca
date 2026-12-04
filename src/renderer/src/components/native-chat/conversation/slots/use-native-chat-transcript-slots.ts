@@ -18,7 +18,7 @@ import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { useBotRequestFoldedMail } from '../../bot-request-folded-mail'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
-  useNativeChatBotAnswers,
+  NativeChatBotAnswerContext,
   useNativeChatInBotChat
 } from '../../messages/rows/native-chat-bot-answer-context'
 import { useNativeChatAntigravityAuth } from '../../antigravity-auth/native-chat-antigravity-auth'
@@ -59,6 +59,7 @@ export function useNativeChatTranscriptSlots({
   slots: NativeChatTranscriptSlot[]
   forkPoint: NativeChatSideChatForkPoint | null
   liveLine: NativeChatLiveLine | null
+  botChat: boolean
   unfoldedForFind: boolean
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
@@ -132,11 +133,10 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const workers = useNativeChatWorkers()
-  const botAnswers = useNativeChatBotAnswers()
   const botChat = useNativeChatInBotChat()
+  const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const unfoldedForFind = botChat && findActive
-  const foldedRequestMail = useBotRequestFoldedMail(botChat)
   const imageSources = visualOwner
     ? nativeChatVisualMarkdownImageSources
     : nativeChatMarkdownImageSources
@@ -162,6 +162,7 @@ export function useNativeChatTranscriptSlots({
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
+  const foldedRequestMail = useBotRequestFoldedMail(botChat ? structureRows : undefined)
   const liveTurnHasRows = useMemo(
     () =>
       structureRows.some((message, index) =>
@@ -273,5 +274,5 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, forkPoint, liveLine, unfoldedForFind }
+  return { slots, forkPoint, liveLine, botChat, unfoldedForFind }
 }
