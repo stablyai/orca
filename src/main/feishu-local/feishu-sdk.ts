@@ -28,7 +28,12 @@ import type { Cache, Client, HttpInstance } from '@larksuiteoapi/node-sdk'
 import { z } from 'zod'
 import { sanitizeAgentSessionAttachmentName } from '../../shared/agent-session/agent-session-attachments'
 import { FeishuOpenId, type FeishuGroupPolicy } from '../../shared/bots/feishu-local'
-import { FEISHU_MESSAGE_EVENT, readFeishuGroupMessage, readFeishuMessage } from './feishu-message'
+import {
+  FEISHU_MESSAGE_EVENT,
+  readFeishuGroupMessage,
+  readFeishuGroupRefusal,
+  readFeishuMessage
+} from './feishu-message'
 
 const quiet = () => {}
 const logger = { error: quiet, warn: quiet, info: quiet, debug: quiet, trace: quiet }
@@ -42,7 +47,7 @@ export async function openFeishuSdk(
   appId: string,
   appSecret: string,
   signal: AbortSignal,
-  group?: FeishuGroupPolicy
+  groupPolicy: () => FeishuGroupPolicy | undefined
 ): Promise<FeishuTransport> {
   const { Client, Domain, EventDispatcher, WSClient, defaultHttpInstance } =
     await import('@larksuiteoapi/node-sdk')
@@ -78,19 +83,22 @@ export async function openFeishuSdk(
 
   const listen: FeishuTransport['listen'] = async (ready, reconnecting, receive) => {
     signal.throwIfAborted()
-    const botOpenId = group
-      ? z
-          .object({ code: z.literal(0), bot: z.object({ open_id: FeishuOpenId }) })
-          .parse(await client.request<unknown>({ method: 'GET', url: '/open-apis/bot/v3/info' }))
-          .bot.open_id
-      : null
+    const botOpenId = z
+      .object({ code: z.literal(0), bot: z.object({ open_id: FeishuOpenId }) })
+      .parse(await client.request<unknown>({ method: 'GET', url: '/open-apis/bot/v3/info' }))
+      .bot.open_id
     const dispatcher = new EventDispatcher({ logger }).register({
       [FEISHU_MESSAGE_EVENT]: async (event: unknown) => {
+        const group = groupPolicy()
         const message =
-          readFeishuMessage(event, appId) ??
-          (group && botOpenId ? readFeishuGroupMessage(event, appId, botOpenId, group) : null)
+          readFeishuMessage(event, appId) ?? readFeishuGroupMessage(event, appId, botOpenId, group)
         if (message && !signal.aborted) {
           await receive(message)
+          return
+        }
+        const refusal = readFeishuGroupRefusal(event, appId, botOpenId, group)
+        if (refusal && !signal.aborted) {
+          await receive(refusal)
         }
       }
     })

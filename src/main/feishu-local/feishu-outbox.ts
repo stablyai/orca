@@ -25,7 +25,6 @@ export async function drainFeishuOutbox(
   if (!b.chat) {
     return
   }
-  const conversation = dmKey(b)
   const post = async (
     mid: string,
     fill: Reply,
@@ -125,18 +124,21 @@ export async function drainFeishuOutbox(
           continue
         }
         const group = await inbox.groupRoute(b.account, deliveryId)
+        const dm = group ? undefined : await inbox.dmRoute(b.account, deliveryId)
+        const dmChat = dm?.chatId ?? b.chat
         if (
           !group &&
-          row.conversation.source === conversation.source &&
-          row.conversation.externalId === conversation.externalId
+          row.conversation.source === 'feishu-local' &&
+          row.conversation.externalId === dmKey(b, dm).externalId
         ) {
-          await settle(deliveryId, fill, b.chat)
+          await settle(deliveryId, fill, dmChat)
         } else if (
           row.conversation.source === 'feishu-group' &&
           b.profile === null &&
           b.group &&
-          group?.chatId === b.group.chatId &&
-          b.group.members.includes(group.sender) &&
+          group &&
+          b.group.chatIds.includes(group.chatId) &&
+          (b.group.senders.length === 0 || b.group.senders.includes(group.sender)) &&
           groupKey(b, group).externalId === row.conversation.externalId
         ) {
           await settle(deliveryId, fill, group.chatId, group)

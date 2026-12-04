@@ -21,7 +21,7 @@ beforeEach(async () => {
   const b = await inbox.add('scope', 'bot', {
     appId: 'cli_demo',
     sealedSecret: 'sealed',
-    group: { chatId: 'oc_group', members: ['ou_member'] }
+    group: { chatIds: ['oc_group'], senders: ['ou_member'] }
   })
   await inbox.pair('scope', b, {
     chat_type: 'p2p',

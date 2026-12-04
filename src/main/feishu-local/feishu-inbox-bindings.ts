@@ -1,0 +1,123 @@
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import type Database from '../sqlite/sync-database'
+import type {
+  FeishuDmAllowlist,
+  FeishuGroupPolicy,
+  FeishuRefusal
+} from '../../shared/bots/feishu-local'
+import type { FeishuProfile } from './feishu-cli'
+import { binding, type Binding } from './feishu-binding'
+import { readFeishuDmAllowlist, readFeishuGroupPolicy } from './feishu-policy'
+
+export type FeishuReservation =
+  | (FeishuProfile & { dmAllowlist?: FeishuDmAllowlist })
+  | {
+      appId: string
+      sealedSecret: string
+      dmAllowlist?: FeishuDmAllowlist
+      group?: FeishuGroupPolicy
+    }
+
+export function readFeishuBindings(db: Database.Database, scope: string): Binding[] {
+  return db
+    .prepare(
+      'SELECT account,bot,CASE WHEN sealed_secret IS NULL THEN profile END AS profile,app,owner,chat,pairedAt,dm_allowlist,group_policy FROM bindings WHERE scope=?'
+    )
+    .all(scope)
+    .map((row) =>
+      binding.parse({
+        ...row,
+        dmAllowlist: readFeishuDmAllowlist(row.dm_allowlist),
+        ...(typeof row.group_policy === 'string'
+          ? (() => {
+              const group = readFeishuGroupPolicy(row.group_policy)
+              return group ? { group } : {}
+            })()
+          : {})
+      })
+    )
+}
+
+export function reserveFeishuBinding(
+  db: Database.Database,
+  scope: string,
+  bot: string,
+  setup: FeishuReservation
+): Binding {
+  const sealed = 'sealedSecret' in setup ? setup.sealedSecret : null
+  if (sealed === '') {
+    throw new Error('Missing sealed Feishu credential')
+  }
+  const b = {
+    account: `local-feishu/${randomUUID()}`,
+    bot,
+    profile: 'name' in setup ? setup.name : null,
+    app: setup.appId,
+    owner: null,
+    chat: null,
+    pairedAt: null,
+    dmAllowlist: setup.dmAllowlist ?? [],
+    ...('group' in setup && setup.group ? { group: setup.group } : {})
+  }
+  db.prepare(
+    'INSERT INTO bindings(account,scope,bot,profile,app,sealed_secret,dm_allowlist,group_policy) VALUES(?,?,?,?,?,?,?,?)'
+  ).run(
+    b.account,
+    scope,
+    bot,
+    b.profile ?? b.app,
+    b.app,
+    sealed,
+    JSON.stringify(b.dmAllowlist),
+    b.group ? JSON.stringify(b.group) : null
+  )
+  return b
+}
+
+export function updateFeishuRules(
+  db: Database.Database,
+  account: string,
+  dmAllowlist: string[],
+  group: Binding['group'] | undefined
+): void {
+  const { changes } = db
+    .prepare('UPDATE bindings SET dm_allowlist=?,group_policy=? WHERE account=?')
+    .run(JSON.stringify(dmAllowlist), group ? JSON.stringify(group) : null, account)
+  if (changes !== 1) {
+    throw new Error('The Feishu connection is unavailable')
+  }
+}
+
+export function readFeishuRefusal(db: Database.Database, account: string): FeishuRefusal | null {
+  const row = db.prepare('SELECT kind,id,at FROM refusals WHERE account=?').get(account)
+  const parsed = z
+    .object({
+      kind: z.enum(['dm', 'group', 'group-sender']),
+      id: z.string().min(1).max(128),
+      at: z.number().int().nonnegative()
+    })
+    .safeParse(row)
+  return parsed.success ? parsed.data : null
+}
+
+export function recordFeishuRefusal(
+  db: Database.Database,
+  account: string,
+  refusal: FeishuRefusal
+): boolean {
+  const previous = readFeishuRefusal(db, account)
+  if (
+    previous?.kind === refusal.kind &&
+    previous.id === refusal.id &&
+    refusal.at >= previous.at &&
+    refusal.at - previous.at < 60_000
+  ) {
+    return false
+  }
+  db.prepare(
+    `INSERT INTO refusals(account,kind,id,at) VALUES(?,?,?,?)
+      ON CONFLICT(account) DO UPDATE SET kind=excluded.kind,id=excluded.id,at=excluded.at`
+  ).run(account, refusal.kind, refusal.id, refusal.at)
+  return true
+}

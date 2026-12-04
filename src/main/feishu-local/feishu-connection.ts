@@ -3,7 +3,6 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { FeishuLocalState } from '../../shared/bots/feishu-local'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { drainFeishuOutbox } from './feishu-outbox'
 import type { FeishuInboundMessage, FeishuMessage } from './feishu-message'
 import { feishuCliTransport } from './feishu-cli-transport'
@@ -14,6 +13,8 @@ import type { FeishuTransport } from './feishu-transport'
 import { deliverFeishuInboxRow } from './feishu-delivery'
 import type { Binding } from './feishu-binding'
 import type { FeishuStore } from './feishu-store-ops'
+import { feishuDmRefusal } from './feishu-policy'
+import { feishuConnectionState, watchFeishuConversations } from './feishu-connection-state'
 
 /** One grant lifetime. Replacing or revoking a grant aborts its pending process and admission. */
 export class FeishuConnection {
@@ -64,48 +65,25 @@ export class FeishuConnection {
     this.transport =
       this.binding.profile !== null
         ? Promise.resolve(feishuCliTransport(this.binding.app, this.binding.profile, this.signal))
-        : openFeishuSdk(this.binding.app, secret!, this.signal, this.binding.group)
+        : openFeishuSdk(this.binding.app, secret!, this.signal, () => this.binding.group)
     this.consumer = this.listen(this.transport)
     this.wake()
   }
   watch(): void {
     this.release?.()
-    if (!this.signal.aborted && this.binding.owner) {
-      this.release = this.runtime
-        .getExternalConversationSeam()
-        ?.watch(runtimeConversationHost(this.runtime), (event) => {
-          if (
-            event.kind === 'turn-ended' &&
-            (event.conversation.source === 'feishu-local' ||
-              event.conversation.source === 'feishu-group')
-          ) {
-            this.wake()
-          }
-        })
+    if (!this.signal.aborted) {
+      this.release = watchFeishuConversations(this.runtime, this.binding, () => this.wake())
     }
   }
-  async state(): Promise<FeishuLocalState> {
-    const { account } = this.binding
-    const status =
-      this.phase === 'credentials-required'
-        ? this.phase
-        : (await this.inbox.needsReview(account))
-          ? 'review'
-          : !this.bot()
-            ? 'paused'
-            : this.deliveryRetry && this.phase === 'listening'
-              ? this.deliveryRetry
-              : this.phase
-    return {
-      method: this.binding.profile === null ? 'sdk' : 'cli',
-      ...(this.binding.profile === null ? {} : { profile: this.binding.profile }),
-      appId: this.binding.app,
-      ...(this.binding.group ? { groupChatId: this.binding.group.chatId } : {}),
-      status,
-      ...((status === 'pairing' || status === 'verification-failed') && this.pairing
-        ? { pairingText: this.pairing.text }
-        : {})
-    }
+  state(): Promise<FeishuLocalState> {
+    return feishuConnectionState(
+      this.binding,
+      this.inbox,
+      this.phase,
+      this.deliveryRetry,
+      this.pairing?.text,
+      Boolean(this.bot())
+    )
   }
   private bot() {
     return (
@@ -162,7 +140,20 @@ export class FeishuConnection {
       return
     }
     const b = this.binding
+    if ('refusal' in m) {
+      if (b.owner) {
+        await this.refuse(b, m.refusal)
+      }
+      return
+    }
     if (b.owner) {
+      if (m.chat_type === 'p2p') {
+        const refusal = feishuDmRefusal(b, m)
+        if (refusal) {
+          await this.refuse(b, refusal)
+          return
+        }
+      }
       if (await this.inbox.accept(b, m)) {
         this.wake()
       }
@@ -172,6 +163,14 @@ export class FeishuConnection {
       this.pairing?.matches(m.content)
     ) {
       await this.confirm(api, m, this.pairing)
+    }
+  }
+  private async refuse(
+    binding: Binding,
+    refusal: { kind: 'dm' | 'group' | 'group-sender'; id: string }
+  ): Promise<void> {
+    if (await this.inbox.recordRefusal(binding.account, { ...refusal, at: Date.now() })) {
+      this.changed()
     }
   }
   private async confirm(

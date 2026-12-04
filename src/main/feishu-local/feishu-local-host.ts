@@ -1,7 +1,7 @@
 import { access, open } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { FeishuLocalState, FeishuSetup } from '../../shared/bots/feishu-local'
+import type { FeishuLocalState, FeishuRules, FeishuSetup } from '../../shared/bots/feishu-local'
 import { dmKey, type Binding } from './feishu-binding'
 import { feishuStore, type FeishuStore } from './feishu-store-ops'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
@@ -126,7 +126,10 @@ export class FeishuLocalHost {
       if (!profile) {
         throw new Error('The Feishu profile is unavailable')
       }
-      reservation = profile
+      reservation = {
+        ...profile,
+        dmAllowlist: setup.dmAllowlist ?? []
+      }
     } else {
       const store = getSecretStore()
       const sealing = store.describeSealing?.()
@@ -138,6 +141,7 @@ export class FeishuLocalHost {
       reservation = {
         appId: setup.appId,
         sealedSecret: encrypted.toString('base64'),
+        dmAllowlist: setup.dmAllowlist ?? [],
         ...(setup.group ? { group: setup.group } : {})
       }
     }
@@ -153,6 +157,21 @@ export class FeishuLocalHost {
       throw new Error('The bot is unavailable')
     }
     this.launch(binding, 'appSecret' in setup ? setup.appSecret : null, true)
+    this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
+  }
+  async updateRules(bot: string, rules: FeishuRules): Promise<void> {
+    await this.opening
+    const connection = this.active.get(bot)
+    if (!connection || this.stopping || this.restoreFailed) {
+      throw new Error('Connect Feishu before changing access rules')
+    }
+    if (connection.binding.profile !== null && rules.group) {
+      throw new Error('Group access requires app credentials')
+    }
+    const group = connection.binding.profile === null ? (rules.group ?? undefined) : undefined
+    await this.inbox.updateRules(connection.binding.account, rules.dmAllowlist, group)
+    connection.binding.dmAllowlist = rules.dmAllowlist
+    connection.binding.group = group
     this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
   }
   async remove(bot: string): Promise<void> {

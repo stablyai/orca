@@ -17,7 +17,8 @@ const verified = {
   app: 'cli_example',
   owner: 'ou_owner',
   chat: 'oc_owner',
-  pairedAt: 1
+  pairedAt: 1,
+  dmAllowlist: []
 }
 const original = {
   message_id: 'om_picture',
@@ -204,4 +205,47 @@ it('rechecks skipped post images and retains verified text and earlier images if
     current.mockRestore()
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+it('does not read attachments sent in an allowlisted member’s DM', async () => {
+  const member = {
+    chatId: 'oc_member',
+    sender: 'ou_member'
+  }
+  const api = {
+    original: vi.fn(async () => {
+      throw new Error('must not read a member attachment')
+    }),
+    download: vi.fn()
+  }
+  const stored = vi.fn()
+  const row = (kind: 'image' | 'file' | 'post', body: string) => ({
+    mid: 'om_member_attachment',
+    kind,
+    body,
+    path: null,
+    dm: member
+  })
+  const load = (kind: 'image' | 'file' | 'post', body: string) =>
+    feishuInput(api, { stored }, verified, row(kind, body), 'codex', new AbortController().signal)
+
+  const prompt =
+    'The sender’s attachment will not be read because this connection only reads the owner’s attachments. Ask them to describe it in text, or give the file to the owner.'
+  expect((await load('image', JSON.stringify({ image_key: 'img_member' }))).prompt).toBe(prompt)
+  expect((await load('file', JSON.stringify({ file_key: 'file_member' }))).prompt).toBe(prompt)
+  expect(
+    (
+      await load(
+        'post',
+        JSON.stringify({
+          title: 'Member note',
+          content: [[{ tag: 'text', text: 'hello' }], [{ tag: 'img', image_key: 'img_member' }]]
+        })
+      )
+    ).prompt
+  ).toBe('Member note\nhello')
+  expect((await load('post', 'not json')).prompt).toBe(prompt)
+  expect(api.original).not.toHaveBeenCalled()
+  expect(api.download).not.toHaveBeenCalled()
+  expect(stored).not.toHaveBeenCalled()
 })

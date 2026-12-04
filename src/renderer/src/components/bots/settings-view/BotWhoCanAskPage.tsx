@@ -91,7 +91,7 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
             {t('bots.feishu.name', 'Feishu')}
           </h3>
           <p className="text-sm">
-            {feishu.state.groupChatId
+            {feishu.state.group
               ? t(
                   'bots.feishu.whoGroup',
                   'The owner can ask in their verified DM. Allowed members can mention the app in the test group.'

@@ -154,7 +154,7 @@ export function BotFeishuSetup({
             ? feishuSetupStatus(t, off && !sdk && cliMissing ? 'cli-missing' : state.status, {
                 sdk,
                 off,
-                groupEnabled: Boolean(state.groupChatId)
+                groupEnabled: Boolean(state.group)
               })
             : state === null
               ? t('bots.feishu.hostError', 'Could not read the bot’s host.')

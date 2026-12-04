@@ -43,7 +43,13 @@ const savedPost = lazyZodSchema(() =>
   })
 )
 
-function postInput(value: unknown): { prompt: string; keys: string[] } {
+const NON_OWNER_ATTACHMENT_PROMPT =
+  'The sender’s attachment will not be read because this connection only reads the owner’s attachments. Ask them to describe it in text, or give the file to the owner.'
+
+function postInput(
+  value: unknown,
+  emptyPrompt = 'The owner sent a rich-text message in the DM.'
+): { prompt: string; keys: string[] } {
   const localized = z.record(z.string(), postBody).safeParse(value).data
   const body =
     postBody.safeParse(value).data ??
@@ -70,7 +76,7 @@ function postInput(value: unknown): { prompt: string; keys: string[] } {
       .join('')
   )
   const text = [body.title ?? '', ...lines].filter((line) => line.trim()).join('\n')
-  return { prompt: text || 'The owner sent a rich-text message in the DM.', keys: [...keys] }
+  return { prompt: text || emptyPrompt, keys: [...keys] }
 }
 
 async function fetchInput(
@@ -193,6 +199,16 @@ export async function feishuInput(
     return { prompt: row.body }
   }
   signal.throwIfAborted()
+  if (row.dm && row.dm.sender !== binding.owner) {
+    if (row.kind === 'post') {
+      try {
+        return { prompt: postInput(JSON.parse(row.body), NON_OWNER_ATTACHMENT_PROMPT).prompt }
+      } catch {
+        return { prompt: NON_OWNER_ATTACHMENT_PROMPT }
+      }
+    }
+    return { prompt: NON_OWNER_ATTACHMENT_PROMPT }
+  }
   const withImages = getAgentImageHandling(agent) !== 'unsupported'
   if (row.kind === 'image' && !withImages) {
     return {

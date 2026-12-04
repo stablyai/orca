@@ -1,11 +1,24 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import Database from '../sqlite/sync-database'
-import type { FeishuProfile } from './feishu-cli'
-import { FeishuGroupPolicy } from '../../shared/bots/feishu-local'
-import { FeishuGroupRoute, type FeishuInboundMessage, type FeishuMessage } from './feishu-message'
-import { binding, groupKey, type Binding } from './feishu-binding'
+import type { FeishuRefusal } from '../../shared/bots/feishu-local'
+import {
+  FeishuDmRoute,
+  FeishuGroupRoute,
+  type FeishuInboundMessage,
+  type FeishuMessage
+} from './feishu-message'
+import { groupKey, type Binding } from './feishu-binding'
 import { initializeFeishuInbox } from './feishu-inbox-schema'
+import {
+  readFeishuBindings,
+  readFeishuRefusal,
+  recordFeishuRefusal,
+  reserveFeishuBinding,
+  updateFeishuRules,
+  type FeishuReservation
+} from './feishu-inbox-bindings'
+import { feishuDmAllowed } from './feishu-policy'
 /** One database per installation. A CLI app can belong to just one Orca profile and bot. */
 export class FeishuInbox {
   private db: Database.Database
@@ -26,53 +39,10 @@ export class FeishuInbox {
     }
   }
   bindings(scope: string): Binding[] {
-    return this.db
-      .prepare(
-        'SELECT account,bot,CASE WHEN sealed_secret IS NULL THEN profile END AS profile,app,owner,chat,pairedAt,group_policy FROM bindings WHERE scope=?'
-      )
-      .all(scope)
-      .map((row) =>
-        binding.parse({
-          ...row,
-          ...(typeof row.group_policy === 'string'
-            ? { group: FeishuGroupPolicy.parse(JSON.parse(row.group_policy)) }
-            : {})
-        })
-      )
+    return readFeishuBindings(this.db, scope)
   }
-  add(
-    scope: string,
-    bot: string,
-    setup: FeishuProfile | { appId: string; sealedSecret: string; group?: FeishuGroupPolicy }
-  ): Binding {
-    const sealed = 'sealedSecret' in setup ? setup.sealedSecret : null
-    if (sealed === '') {
-      throw new Error('Missing sealed Feishu credential')
-    }
-    const b = {
-      account: `local-feishu/${randomUUID()}`,
-      bot,
-      profile: 'name' in setup ? setup.name : null,
-      app: setup.appId,
-      owner: null,
-      chat: null,
-      pairedAt: null,
-      ...('group' in setup && setup.group ? { group: setup.group } : {})
-    }
-    this.db
-      .prepare(
-        'INSERT INTO bindings(account,scope,bot,profile,app,sealed_secret,group_policy) VALUES(?,?,?,?,?,?,?)'
-      )
-      .run(
-        b.account,
-        scope,
-        bot,
-        b.profile ?? b.app,
-        b.app,
-        sealed,
-        b.group ? JSON.stringify(b.group) : null
-      )
-    return b
+  add(scope: string, bot: string, setup: FeishuReservation): Binding {
+    return reserveFeishuBinding(this.db, scope, bot, setup)
   }
   credential(account: string): string | null {
     const value = this.db
@@ -84,6 +54,15 @@ export class FeishuInbox {
     this.db
       .prepare('DELETE FROM bindings WHERE scope=? AND bot=? AND account=?')
       .run(scope, bot, account)
+  }
+  updateRules(account: string, dmAllowlist: string[], group: Binding['group'] | undefined): void {
+    updateFeishuRules(this.db, account, dmAllowlist, group)
+  }
+  lastRefused(account: string): FeishuRefusal | null {
+    return readFeishuRefusal(this.db, account)
+  }
+  recordRefusal(account: string, refusal: FeishuRefusal): boolean {
+    return recordFeishuRefusal(this.db, account, refusal)
   }
   pair(scope: string, b: Binding, m: FeishuMessage): boolean {
     this.db.exec('BEGIN IMMEDIATE')
@@ -106,18 +85,21 @@ export class FeishuInbox {
     }
   }
   accept(b: Binding, m: FeishuInboundMessage): boolean {
+    if ('refusal' in m) {
+      return false
+    }
     if (!b.owner || b.pairedAt === null || Number(m.create_time) <= b.pairedAt) {
       return false
     }
     const group = m.chat_type === 'p2p' ? undefined : m.group
     if (m.chat_type === 'p2p') {
-      if (m.sender_id !== b.owner || m.chat_id !== b.chat) {
+      if (!feishuDmAllowed(b, m)) {
         return false
       }
     } else if (
       b.profile !== null ||
-      b.group?.chatId !== m.chat_id ||
-      !b.group.members.includes(m.sender_id) ||
+      !b.group?.chatIds.includes(m.chat_id) ||
+      (b.group.senders.length > 0 && !b.group.senders.includes(m.sender_id)) ||
       m.group.chatId !== m.chat_id ||
       m.group.sender !== m.sender_id ||
       m.message_type !== 'text'
@@ -127,7 +109,7 @@ export class FeishuInbox {
     // Older DM-only builds treat every non-null body as private mail.
     const accepted = this.db
       .prepare(
-        'INSERT OR IGNORE INTO inbox(account,mid,event,body,kind,group_route,group_key,group_body) VALUES(?,?,?,?,?,?,?,?)'
+        'INSERT OR IGNORE INTO inbox(account,mid,event,body,kind,group_route,dm_route,group_key,group_body) VALUES(?,?,?,?,?,?,?,?,?)'
       )
       .run(
         b.account,
@@ -136,6 +118,7 @@ export class FeishuInbox {
         group ? null : m.content,
         m.message_type,
         group ? JSON.stringify(group) : null,
+        group ? null : JSON.stringify({ chatId: m.chat_id, sender: m.sender_id }),
         group ? groupKey(b, group).externalId : null,
         group ? m.content : null
       )
@@ -145,7 +128,7 @@ export class FeishuInbox {
     // The native outbox attaches a turn's answer to its first delivery.
     const row = this.db
       .prepare(
-        `SELECT mid,COALESCE(body,group_body) AS body,kind,stored_path AS path,group_route AS route
+        `SELECT mid,COALESCE(body,group_body) AS body,kind,stored_path AS path,group_route AS route,dm_route AS dmRoute
           FROM inbox AS pending
           WHERE account=? AND (body IS NOT NULL OR group_body IS NOT NULL) AND review=0
             AND (group_key IS NULL OR NOT EXISTS (
@@ -164,11 +147,13 @@ export class FeishuInbox {
           body: z.string(),
           kind: z.enum(['text', 'image', 'file', 'post']),
           path: z.string().nullable(),
-          route: z.string().nullable()
+          route: z.string().nullable(),
+          dmRoute: z.string().nullable()
         })
-        .transform(({ route, ...value }) => ({
+        .transform(({ route, dmRoute, ...value }) => ({
           ...value,
-          ...(route ? { group: FeishuGroupRoute.parse(JSON.parse(route)) } : {})
+          ...(route ? { group: FeishuGroupRoute.parse(JSON.parse(route)) } : {}),
+          ...(dmRoute ? { dm: FeishuDmRoute.parse(JSON.parse(dmRoute)) } : {})
         }))
         .parse(row)
     )
@@ -178,6 +163,12 @@ export class FeishuInbox {
       .prepare('SELECT group_route FROM inbox WHERE account=? AND mid=?')
       .get(account, mid)?.group_route
     return typeof route === 'string' ? FeishuGroupRoute.parse(JSON.parse(route)) : undefined
+  }
+  dmRoute(account: string, mid: string): FeishuDmRoute | undefined {
+    const route = this.db
+      .prepare('SELECT dm_route FROM inbox WHERE account=? AND mid=?')
+      .get(account, mid)?.dm_route
+    return typeof route === 'string' ? FeishuDmRoute.parse(JSON.parse(route)) : undefined
   }
   stored(account: string, mid: string, path: string): void {
     this.db

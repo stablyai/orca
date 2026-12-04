@@ -7,16 +7,47 @@ export const FeishuOpenId = lazyZodSchema(() => z.string().regex(/^ou_[a-zA-Z0-9
 export const FeishuChatId = lazyZodSchema(() => z.string().regex(/^oc_[a-zA-Z0-9_-]{1,120}$/))
 export const FeishuGroupPolicy = lazyZodSchema(() =>
   z.strictObject({
-    chatId: FeishuChatId,
-    members: z.array(FeishuOpenId).min(1).max(50)
+    chatIds: z
+      .array(FeishuChatId)
+      .min(1)
+      .max(20)
+      .transform((values) => [...new Set(values)]),
+    senders: z
+      .array(FeishuOpenId)
+      .max(200)
+      .transform((values) => [...new Set(values)])
   })
 )
 export type FeishuGroupPolicy = z.infer<typeof FeishuGroupPolicy>
+export const FeishuDmAllowlist = lazyZodSchema(() =>
+  z
+    .array(FeishuOpenId)
+    .max(200)
+    .transform((values) => [...new Set(values)])
+)
+export type FeishuDmAllowlist = z.infer<typeof FeishuDmAllowlist>
+export const FeishuRefusal = lazyZodSchema(() =>
+  z.strictObject({
+    kind: z.enum(['dm', 'group', 'group-sender']),
+    id: z.string().min(1).max(128),
+    at: z.number().int().nonnegative()
+  })
+)
+export type FeishuRefusal = z.infer<typeof FeishuRefusal>
 
 /** State exposed to the bot owner's setup dialog. CLI credentials stay on the bot's host. */
 export type FeishuSetup =
-  | { profile: string }
-  | { appId: string; appSecret: string; group?: FeishuGroupPolicy }
+  | { profile: string; dmAllowlist?: FeishuDmAllowlist }
+  | {
+      appId: string
+      appSecret: string
+      dmAllowlist?: FeishuDmAllowlist
+      group?: FeishuGroupPolicy
+    }
+export type FeishuRules = {
+  dmAllowlist: FeishuDmAllowlist
+  group: FeishuGroupPolicy | null
+}
 export type FeishuLocalState = {
   method?: 'cli' | 'sdk'
   profile?: string
@@ -38,6 +69,8 @@ export type FeishuLocalState = {
     | 'review'
     | 'expired'
   appId?: string
-  groupChatId?: string
+  dmAllowlist?: FeishuDmAllowlist
+  group?: FeishuGroupPolicy
+  lastRefused?: FeishuRefusal | null
   pairingText?: string
 }
