@@ -199,20 +199,31 @@ export function isLinuxHeadlessServerTarget(target: RemoteServerReadinessTarget)
   )
 }
 
+export function getRemoteServerRequiredAsset(
+  target: RemoteServerReadinessTarget
+): string | undefined {
+  if (isLinuxHeadlessServerTarget(target)) {
+    return ORCA_SERVER_SHA256SUMS_ASSET
+  }
+  if (target.hostPlatform === 'linux' && target.hostArch) {
+    return target.hostArch === 'x64' ? 'latest-linux.yml' : `latest-linux-${target.hostArch}.yml`
+  }
+  return undefined
+}
+
 export async function probeRemoteServerTagReadiness(
   tag: string,
   target: RemoteServerReadinessTarget,
   signal?: AbortSignal
 ): Promise<PlatformManifestStatus> {
-  const assetNames = isLinuxHeadlessServerTarget(target)
-    ? [ORCA_SERVER_SHA256SUMS_ASSET]
-    : target.hostPlatform === 'linux' && target.hostArch
-      ? [target.hostArch === 'x64' ? 'latest-linux.yml' : `latest-linux-${target.hostArch}.yml`]
-      : target.hostPlatform === 'win32' && !target.hostArch
-        ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
-        : target.hostPlatform
-          ? getUpdateManifestNamesForPlatform(target.hostPlatform, target.hostArch)
-          : []
+  const requiredAsset = getRemoteServerRequiredAsset(target)
+  const assetNames = requiredAsset
+    ? [requiredAsset]
+    : target.hostPlatform === 'win32'
+      ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+      : target.hostPlatform
+        ? getUpdateManifestNamesForPlatform(target.hostPlatform)
+        : []
   if (assetNames.length === 0) {
     return { readiness: 'ready', daemonProtocolVersion: null }
   }

@@ -23,8 +23,7 @@ import {
   type TeamUpdatePolicy
 } from './updater-release-policy'
 import {
-  isLinuxHeadlessServerTarget,
-  ORCA_SERVER_SHA256SUMS_ASSET,
+  getRemoteServerRequiredAsset,
   probeRemoteServerTagReadiness,
   type PlatformManifestStatus,
   type RemoteServerReadinessTarget
@@ -228,6 +227,7 @@ export async function resolveRemoteServerReleaseTarget(
   const probeReadiness = deps.probeTagReadiness ?? probeRemoteServerTagReadiness
   const probeManifestStatus = (tag: string, signal?: AbortSignal) =>
     probeReadiness(tag, target, signal)
+  const requiredAsset = getRemoteServerRequiredAsset(target)
   const fetchTags = deps.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
   const result = await fetchTags(currentVersion, 1, {
     includePrerelease: selection.includePrerelease,
@@ -238,7 +238,7 @@ export async function resolveRemoteServerReleaseTarget(
       : {}),
     probeManifestStatus,
     ...(target.hostPlatform ? { platform: target.hostPlatform } : {}),
-    ...(isLinuxHeadlessServerTarget(target) ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET } : {}),
+    ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
     signal: deps.signal
   })

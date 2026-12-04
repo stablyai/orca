@@ -14,9 +14,11 @@ vi.mock('electron', () => ({
 import { getUpdateManifestNamesForPlatform } from '../../../shared/updater/release-channel'
 import { UpdaterSetup } from '../lifecycle/updater-setup'
 import { isBenignCheckFailure, isMissingUpdateManifestFailure } from './updater-fallback'
+import { resolveRemoteServerReleaseTarget } from './remote-server-release-policy'
 import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
 import {
   getPlatformManifestStatus,
+  getRemoteServerRequiredAsset,
   probeRemoteServerTagReadiness
 } from './updater-release-readiness'
 
@@ -129,6 +131,101 @@ describe('remote server updater invariants', () => {
         installMode: 'interactive'
       })
     ).resolves.toEqual({ readiness: 'unavailable', daemonProtocolVersion: null })
+
+    expect(
+      getRemoteServerRequiredAsset({
+        hostPlatform: 'linux',
+        hostArch: 'x64',
+        installMode: 'supervised-headless-serve',
+        releaseArtifact: 'electron',
+        desktopWindowStatus: 'openable'
+      })
+    ).toBe('latest-linux.yml')
+    expect(
+      getRemoteServerRequiredAsset({
+        hostPlatform: 'linux',
+        hostArch: 'arm64',
+        installMode: 'supervised-headless-serve',
+        releaseArtifact: 'electron'
+      })
+    ).toBe('latest-linux-arm64.yml')
+    expect(
+      getRemoteServerRequiredAsset({
+        hostPlatform: 'linux',
+        hostArch: 'x64',
+        installMode: 'supervised-headless-serve',
+        releaseArtifact: 'orcad-server'
+      })
+    ).toBe('orca-server-sha256sums.txt')
+    expect(
+      getRemoteServerRequiredAsset({ hostPlatform: 'linux', installMode: 'interactive' })
+    ).toBeUndefined()
+
+    // Delayed Linux x64 check skips an aged-out ARM64-only REST page-1 release and finds x64 v2.1.0 on page 2.
+    const now = Date.UTC(2026, 11, 20)
+    const dayMs = 24 * 60 * 60 * 1000
+    const recentIso = new Date(now - 1 * dayMs).toISOString()
+    const eightDaysAgoIso = new Date(now - 8 * dayMs).toISOString()
+    const tenDaysAgoIso = new Date(now - 10 * dayMs).toISOString()
+    const page1 = [
+      ...Array.from({ length: 19 }, (_, idx) => ({
+        tag_name: `v2.3.${19 - idx}`,
+        draft: false,
+        published_at: recentIso,
+        assets: [{ name: 'latest-linux.yml' }]
+      })),
+      {
+        tag_name: 'v2.2.0',
+        draft: false,
+        published_at: eightDaysAgoIso,
+        assets: [{ name: 'latest-linux-arm64.yml' }]
+      }
+    ]
+    const page2 = [
+      {
+        tag_name: 'v2.1.0',
+        draft: false,
+        published_at: tenDaysAgoIso,
+        assets: [{ name: 'latest-linux.yml' }]
+      }
+    ]
+    netFetchMock.mockImplementation((url: string) => {
+      if (url === `${RELEASES}.atom`) {
+        return Promise.resolve(
+          new Response(
+            `<feed><entry><link href="${RELEASES}/tag/v2.3.19"/><updated>${recentIso}</updated></entry></feed>`,
+            { status: 200 }
+          )
+        )
+      }
+      if (url.includes('page=1')) {
+        return Promise.resolve(new Response(JSON.stringify(page1), { status: 200 }))
+      }
+      if (url.includes('page=2')) {
+        return Promise.resolve(new Response(JSON.stringify(page2), { status: 200 }))
+      }
+      return Promise.resolve(new Response('[]', { status: 200 }))
+    })
+    mockAssetResponses({ 'latest-linux.yml': 302 })
+    await expect(
+      resolveRemoteServerReleaseTarget(
+        {
+          currentVersion: '2.0.0',
+          hostPlatform: 'linux',
+          hostArch: 'x64',
+          installMode: 'supervised-headless-serve',
+          releaseArtifact: 'electron',
+          desktopWindowStatus: 'openable'
+        },
+        {},
+        {
+          emergencyFloor: null,
+          memberChannel: null,
+          getUpdateDelayDays: () => 7
+        },
+        { now: () => now }
+      )
+    ).resolves.toMatchObject({ kind: 'target', targetTag: 'v2.1.0' })
 
     // Malformed HTTP 200 YAML marks invalidManifest=true so Atom fallback can skip it while pinned and /releases/latest report unavailable.
     netFetchMock.mockResolvedValueOnce(new Response('version: [unterminated', { status: 200 }))

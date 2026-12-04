@@ -22,8 +22,7 @@ import {
 } from './updater-release-policy'
 import {
   getPlatformManifestStatus,
-  isLinuxHeadlessServerTarget,
-  ORCA_SERVER_SHA256SUMS_ASSET,
+  getRemoteServerRequiredAsset,
   type PlatformManifestStatus,
   type RemoteServerReadinessTarget
 } from './updater-release-readiness'
@@ -104,9 +103,7 @@ export async function isPinnedInstallAllowedByDelay(
   const tag = `v${normalizeTagToVersion(options.expectedVersion)}`
   const now = (options.now ?? Date.now)()
   const minReleaseAgeMs = updateDelayDaysToMs(selection.delayDays)
-  const requiredAsset = isLinuxHeadlessServerTarget(options)
-    ? ORCA_SERVER_SHA256SUMS_ASSET
-    : undefined
+  const requiredAsset = getRemoteServerRequiredAsset(options)
   const fetchTags = options.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
   const result = await fetchTags(options.currentVersion, 1, {
     includePrerelease: selection.includePrerelease,
