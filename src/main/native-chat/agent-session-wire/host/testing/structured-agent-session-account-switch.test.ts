@@ -218,7 +218,9 @@ it('keeps a send that races new work and delivers the edited text once on the se
   const row = await journal.queuedMessages.get(sent.id)
   expect(row?.state).toBe('waiting')
   expect(
-    chat.rig.dispatch.mock.calls.some(([input]) => JSON.stringify(input.body).includes('Update staging'))
+    chat.rig.dispatch.mock.calls.some(([input]) =>
+      JSON.stringify(input.body).includes('Update staging')
+    )
   ).toBe(false)
   const fields = {
     messageId: sent.id,
