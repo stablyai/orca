@@ -2,7 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { BotItemActivityMark } from '../../../../shared/bots/bot-item-activity-marks'
+import {
+  BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
+  type BotItemActivityMark
+} from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemStatus } from '../../../../shared/bots/bot-items'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import { ProducerRevision } from '../../sidebar-inputs/producer-revision'
@@ -148,6 +151,20 @@ it("drops a gone item's marks and a passed unread, keeping what still decides a 
     moved: { seen: 2 },
     restored: { seen: 4, unread: 4 }
   })
+})
+
+it('prunes a verified mark before the per-bot cap evicts, so an older mark that still decides a row stays', async () => {
+  // x left Needs you; a, the oldest mark, is a manual unread that still decides its row.
+  items.set('x', fact('x', 5, { status: 'working' }))
+  hostMarks = { a: { unread: 5 }, x: { unread: 5 } }
+  for (let index = 0; Object.keys(hostMarks).length < BOT_ITEM_ACTIVITY_MARKS_PER_BOT; index++) {
+    hostMarks[`choice-${index}`] = { cleared: 1 }
+  }
+  await mark.handler({ botId: BOT, marks: { y: { seen: 6 } }, prune: ['x'] }, context())
+  expect(hostMarks.x).toBeUndefined()
+  expect(hostMarks.a).toEqual({ unread: 5 })
+  expect(hostMarks.y).toEqual({ seen: 6 })
+  expect(Object.keys(hostMarks)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
 })
 
 it('keeps an unread mark on an item another device un-snoozed, which a stale window still holds snoozed', async () => {

@@ -269,18 +269,18 @@ const MARK = defineMethod({
       const read = marked.length > 0 ? await readBotItemMarkFacts(host, params.botId, marked) : null
       let verified = marked.length === 0
       const bot = await context.runtime.bots.update(params.botId, (current) => {
-        const merged = mergeBotItemActivityMarks(
-          current.itemActivityMarks,
-          params.marks,
-          current.itemsSeen ?? 0
-        )
         // Checked at the write: an item written while this waited (unsnoozed, back in Needs you) may no longer be
         // as read. Snoozes are told by the clock now.
         const facts = currentBotItemMarkFacts(read, host)
         verified ||= facts !== null
-        const marks = facts
-          ? prunedBotItemActivityMarks(merged, marked, facts, current, Date.now())
-          : merged
+        // Pruned before the merge, so past the cap a mark that no longer decides anything makes room, not an
+        // older one that still does. The call's own writes are never pruned, so nothing else changes.
+        const stored = current.itemActivityMarks
+        const pruned =
+          facts && stored
+            ? prunedBotItemActivityMarks(stored, marked, facts, current, Date.now())
+            : stored
+        const marks = mergeBotItemActivityMarks(pruned, params.marks, current.itemsSeen ?? 0)
         // Nothing changed: no bot write, and no bot notice making every client re-read the list.
         return sameBotItemActivityMarks(current.itemActivityMarks ?? {}, marks)
           ? null
