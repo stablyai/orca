@@ -135,6 +135,7 @@ export async function gcStandaloneOrcadSlots(options: {
   }
   const pinnedVersions = new Set<string>()
   for (const generation of generations) {
+    signal?.throwIfAborted()
     // A daemon keeps running the bundle it started from, long after that slot stops being active or previous.
     const owner = generation.entryPath
       ? await slotVersionOwning(generation.entryPath, remoteRoot)
@@ -150,14 +151,17 @@ export async function gcStandaloneOrcadSlots(options: {
     }
   }
   for (const dir of [options.installRoot, ...(options.keepSlotDirs ?? [])]) {
+    signal?.throwIfAborted()
     const owner = await slotVersionOwning(dir, remoteRoot)
     if (owner !== 'unknown' && owner !== 'outside') {
       pinnedVersions.add(owner.version)
     }
   }
+  signal?.throwIfAborted()
   let record
   try {
     record = await readOrcadActivationRecordStrict({ conn, host, remoteHome: userDataPath, signal })
+    signal?.throwIfAborted()
     const pending = await readPendingCandidateVersion(userDataPath)
     if (pending) {
       pinnedVersions.add(pending)

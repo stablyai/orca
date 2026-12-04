@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { createServer } from 'node:net'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { constants, existsSync } from 'node:fs'
@@ -346,6 +347,62 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
       await expect(scan).rejects.toThrow(/stopping/)
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'starts no PID inspection when cancelled during an outer endpoint probe',
+    async () => {
+      const profile = await makeProfile()
+      const socketPath = getDaemonSocketPath(profile.runtimeDir, 9001)
+      await mkdir(dirname(socketPath), { recursive: true })
+      publishDaemonPidFile(getDaemonPidPath(profile.runtimeDir, 9001), {
+        pid: process.pid,
+        startedAtMs: null
+      })
+      const stop = new AbortController()
+      const server = createServer((socket) => {
+        stop.abort(new Error('stopping'))
+        socket.end()
+      })
+      await new Promise<void>((resolve) => server.listen(socketPath, resolve))
+      cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
+
+      // Without the abort checkpoint after the outer probe, PID inspection runs and returns null.
+      await expect(listLiveDaemonGenerations(profile.runtimeDir, stop.signal)).rejects.toThrow(
+        /stopping/
+      )
+    }
+  )
+
+  it('resolves no further bundle paths once cancelled during slot collection', async () => {
+    const profile = await makeProfile()
+    const stop = new AbortController()
+    let secondGenerationRead = false
+    const generations = [
+      {
+        protocolVersion: 66,
+        get entryPath() {
+          stop.abort(new Error('stopping'))
+          return join(profile.slotDir(C), 'orcad.js')
+        }
+      },
+      {
+        protocolVersion: 67,
+        get entryPath() {
+          secondGenerationRead = true
+          return null
+        }
+      }
+    ]
+
+    await expect(
+      profile.gc({
+        signal: stop.signal,
+        keepSlotDirs: [profile.slotDir(D)],
+        listDaemonGenerations: async () => generations
+      })
+    ).rejects.toThrow(/stopping/)
+    expect(secondGenerationRead).toBe(false)
+  })
 
   it('reads no further slot marker once it is cancelled', async () => {
     const profile = await profileAfterTwoUpdates()

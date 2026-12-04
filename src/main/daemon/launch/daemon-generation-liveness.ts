@@ -87,6 +87,7 @@ async function inspectDaemonGeneration(
   if (!parsed || !Number.isInteger(parsed.pid) || parsed.pid <= 0) {
     return byEndpoint()
   }
+  signal?.throwIfAborted()
   const identity = await inspectDaemonProcessIdentity(
     parsed.pid,
     socketPath,
@@ -153,11 +154,13 @@ export async function listLiveDaemonGenerations(
       getDaemonSocketPath(runtimeDir, protocolVersion),
       signal
     )
+    signal?.throwIfAborted()
     const { status, record } = await inspectDaemonGeneration(runtimeDir, protocolVersion, signal)
     if (status === 'live' && record) {
       live.push({ protocolVersion, entryPath: record.entryPath })
       continue
     }
+    signal?.throwIfAborted()
     // Under another spelling of this dir a live daemon fails the path-exact check; re-read it by
     // generation file names only, since a stepped clock must not make a live daemon look exited.
     const files = `daemon-v${protocolVersion}.`

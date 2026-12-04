@@ -33,7 +33,7 @@ import {
   stageAndPreflightOrcadRelease,
   type StagedOrcadCandidate
 } from './orcad-remote-updater-staging'
-import { probeOrcadSlotComplete } from './orcad-staged-slots'
+import { createOwnedSlotCollector, probeOrcadSlotComplete } from './orcad-staged-slots'
 import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-safety'
 
 // P12 turns this on together with the supervisor's cutover; until then no client is told to call here.
@@ -99,23 +99,19 @@ export async function createOrcadRemoteUpdaterController(
   }
   /** Runs in the caller's tick, so two requests cannot both be admitted. */
   const own = (kind: Operation['kind'], work: Promise<unknown>): void => {
-    const admitted: Operation = {
-      kind,
-      settled: work.then(
-        () => undefined,
-        () => undefined
-      )
-    }
-    operation = admitted
-    void admitted.settled.then(() => {
+    const clear = (): void => {
       // An accepted install owns the host until it exits.
       if (operation === admitted && !intentAccepted) {
         operation = null
       }
-    })
+    }
+    const admitted: Operation = { kind, settled: work.then(clear, clear) }
+    operation = admitted
   }
-  const collectSuperseded = (keepSlotDirs: readonly string[]): Promise<unknown> =>
-    gcSlots({ userDataPath, host, installRoot, keepSlotDirs, signal }).catch(() => undefined)
+  const collector = createOwnedSlotCollector(() => {
+    const keepSlotDirs = stagedCandidate ? [stagedCandidate.remoteDir] : []
+    return gcSlots({ userDataPath, host, installRoot, keepSlotDirs, signal })
+  }, signal)
   const assertStoreWritable = async (): Promise<void> => {
     if (!(await probeOrcadRemoteStoreWritable(userDataPath, signal))) {
       throw new Error('Update storage directory is not writable.')
@@ -139,15 +135,17 @@ export async function createOrcadRemoteUpdaterController(
       // A copy: the resolver's object is not ours to trust later.
       checkedRelease = { ...resolved.release }
       const stands = await stagedOrcadReleaseStands(stagedCandidate, checkedRelease, isSlotComplete)
-      if (stagedCandidate && !stands && !signal.aborted) {
-        stagedCandidate = null
-        await collectSuperseded([])
-      }
-      // A stop during the slot probe or the collection publishes no answer.
+      // A stop during the slot probe publishes no answer.
       signal.throwIfAborted()
-      status = stagedCandidate
-        ? { state: 'downloaded', version: stagedCandidate.appVersion }
-        : { state: 'available', version: checkedRelease.version, changelog: null }
+      if (stagedCandidate && !stands) {
+        stagedCandidate = null
+        status = { state: 'available', version: checkedRelease.version, changelog: null }
+        collector.schedule()
+      } else {
+        status = stagedCandidate
+          ? { state: 'downloaded', version: stagedCandidate.appVersion }
+          : { state: 'available', version: checkedRelease.version, changelog: null }
+      }
     } catch (error) {
       status = {
         state: 'error',
@@ -160,6 +158,8 @@ export async function createOrcadRemoteUpdaterController(
 
   const runDownload = async (release: OrcadReleaseTarget): Promise<void> => {
     try {
+      await collector.pauseForStaging()
+      signal.throwIfAborted()
       const staged = await stageRelease({
         userDataPath,
         installRoot,
@@ -176,8 +176,8 @@ export async function createOrcadRemoteUpdaterController(
       })
       signal.throwIfAborted()
       stagedCandidate = { ...staged, release }
-      await collectSuperseded([staged.remoteDir])
       status = { state: 'downloaded', version: staged.appVersion }
+      collector.schedule()
     } catch (error) {
       stagedCandidate = null
       status = {
@@ -187,6 +187,8 @@ export async function createOrcadRemoteUpdaterController(
         message: errorMessage(error),
         retryable: true
       }
+    } finally {
+      collector.resumeAfterStaging()
     }
   }
 
@@ -291,7 +293,7 @@ export async function createOrcadRemoteUpdaterController(
     },
     close: async () => {
       lifetime.abort(new Error('This server is stopping.'))
-      await operation?.settled
+      await Promise.all([operation?.settled, collector.settled()])
     }
   }
 }

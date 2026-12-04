@@ -388,33 +388,114 @@ describe('checking again after a download', () => {
     })
   })
 
-  it('publishes no answer for a check the host stopped while it collected a superseded build', async () => {
-    const collecting = Promise.withResolvers<void>()
-    const collected = Promise.withResolvers<{ state: 'collected' }>()
+  it('publishes downloaded and available before slot collection finishes, and joins the owned collector on host stop', async () => {
+    const collectingDownload = Promise.withResolvers<void>()
+    const finishDownloadGc = Promise.withResolvers<{ state: 'collected' }>()
+    const collectingCheck = Promise.withResolvers<void>()
+    let checkSignal: AbortSignal | undefined
+    const finishCheckGc = Promise.withResolvers<{ state: 'collected' }>()
     const published = { release: release('1.4.301', 'a'.repeat(64)) }
     const server = await makeServer({
       resolveRelease: async () => ({ available: true, release: published.release }),
-      gcUnpinnedSlots: ({ keepSlotDirs }) => {
+      gcUnpinnedSlots: ({ keepSlotDirs, signal }) => {
         if (keepSlotDirs?.length) {
-          return Promise.resolve({ state: 'collected' })
+          collectingDownload.resolve()
+          return finishDownloadGc.promise
         }
-        collecting.resolve()
-        return collected.promise
+        checkSignal = signal
+        collectingCheck.resolve()
+        return finishCheckGc.promise
       }
     })
-    await server.download()
-    published.release = release('1.4.301', 'b'.repeat(64))
 
-    server.updater.check('runtime')
-    await collecting.promise
-    const closed = server.updater.close()
-    collected.resolve({ state: 'collected' })
-    await closed
-
-    expect(server.updater.getSnapshot('runtime').status).toMatchObject({
-      state: 'error',
-      message: expect.stringMatching(/stopping/)
+    await server.updater.check('runtime')
+    await vi.waitFor(() => expect(server.state()).toBe('available'))
+    server.updater.download('runtime')
+    await collectingDownload.promise
+    // Status is already downloaded while collection is still held open.
+    expect(server.updater.getSnapshot('runtime').status).toEqual({
+      state: 'downloaded',
+      version: '1.4.301'
     })
+    finishDownloadGc.resolve({ state: 'collected' })
+
+    published.release = release('1.4.302', 'b'.repeat(64))
+    server.updater.check('runtime')
+    await collectingCheck.promise
+    // Status is already available while superseded-slot collection is still held open.
+    expect(server.updater.getSnapshot('runtime').status).toEqual({
+      state: 'available',
+      version: '1.4.302',
+      changelog: null
+    })
+
+    let closeDone = false
+    const closed = server.updater.close().then(() => {
+      closeDone = true
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(checkSignal?.aborted).toBe(true)
+    expect(closeDone).toBe(false)
+    finishCheckGc.resolve({ state: 'collected' })
+    await closed
+    expect(closeDone).toBe(true)
+  })
+
+  it('collects superseded slots across ten consecutive downloads without cancelling or overlapping collection', async () => {
+    const slots = new Set<string>()
+    let currentVersion = 1
+    let activeCollections = 0
+    let maxConcurrentCollections = 0
+    let cancelledCollections = 0
+    const gc: { release: (() => void) | null } = { release: null }
+    const server = await makeServer({
+      resolveRelease: async () => ({
+        available: true,
+        release: release(`1.4.${300 + currentVersion}`, `${currentVersion}`.padStart(64, '0'))
+      }),
+      stageRelease: async ({ release: target }) => {
+        const remoteDir = `/slots/${target.version}`
+        slots.add(remoteDir)
+        return { ...CANDIDATE, appVersion: target.version, remoteDir }
+      },
+      gcUnpinnedSlots: async ({ keepSlotDirs, signal }) => {
+        activeCollections += 1
+        maxConcurrentCollections = Math.max(maxConcurrentCollections, activeCollections)
+        try {
+          await new Promise<void>((resolve) => {
+            gc.release = resolve
+          })
+          if (signal?.aborted) {
+            cancelledCollections += 1
+            return { state: 'blocked', reason: 'aborted' }
+          }
+          const keep = new Set(keepSlotDirs ?? [])
+          for (const dir of slots) {
+            if (!keep.has(dir)) {
+              slots.delete(dir)
+            }
+          }
+          return { state: 'collected' }
+        } finally {
+          activeCollections -= 1
+        }
+      }
+    })
+
+    for (currentVersion = 1; currentVersion <= 10; currentVersion += 1) {
+      await server.updater.check('runtime')
+      await vi.waitFor(() => expect(server.state()).toBe('available'))
+      // Release the previous download's held collection only after the next check has already answered.
+      gc.release?.()
+      gc.release = null
+      await server.updater.download('runtime')
+      await vi.waitFor(() => expect(server.state()).toBe('downloaded'))
+      await vi.waitFor(() => expect(gc.release).not.toBeNull())
+    }
+    gc.release?.()
+    await vi.waitFor(() => expect([...slots]).toEqual(['/slots/1.4.310']))
+    expect(cancelledCollections).toBe(0)
+    expect(maxConcurrentCollections).toBe(1)
   })
 
   it('offers and downloads the version it resolved, whatever the resolver does to that object later', async () => {
