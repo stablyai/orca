@@ -75,7 +75,7 @@ export function BotItemHeader({
           </span>{' '}
           {item.title}
         </h2>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="mt-1 flex min-w-0 items-center gap-2">
           <StatusMenu
             item={item}
             waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
@@ -138,7 +138,8 @@ function useScrollPaddingBelow(
     }
     const previous = root.style.scrollPaddingTop
     const measure = (): void => {
-      root.style.scrollPaddingTop = `${node.getBoundingClientRect().height}px`
+      // offsetHeight is immune to ancestor transform animations (e.g. popover zoom-in-95).
+      root.style.scrollPaddingTop = `${node.offsetHeight}px`
     }
     const observer = new ResizeObserver(measure)
     observer.observe(node)

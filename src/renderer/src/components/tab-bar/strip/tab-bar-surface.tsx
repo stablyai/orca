@@ -13,7 +13,7 @@ import type { useTabStripOverflowNavigation } from './tab-strip-overflow-navigat
 import type { useTabStripDragScrollHandlers } from './tab-strip-drag-scroll'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from '../model/use-tab-bar-runtime-model'
-import type { TabBarCreateMenuController } from '../create-menu/tab-bar-create-menu-contract'
+import type { TabBarCreateMenuShell } from '../create-menu/use-tab-bar-create-menu-shell'
 import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
 import type { TabBarItemActions } from '../model/use-tab-bar-item-actions'
 import { renderTabBarItems } from '../model/tab-bar-item-surface'
@@ -69,7 +69,7 @@ export function renderTabBarSurface(
   }: {
     props: TabBarProps
     runtime: TabBarRuntimeModel
-    createMenu: TabBarCreateMenuController
+    createMenu: TabBarCreateMenuShell
     itemProjection: TabBarItemProjection
     /** What renders: a pinned bot Home in its own slot, then the scrolling strip's tabs. */
     strip: RenderedTabStrip
@@ -244,7 +244,7 @@ export function renderTabBarSurface(
           props={props}
           runtime={runtime}
           createMenu={createMenu}
-          itemProjection={itemProjection}
+          activeUnifiedTabId={itemProjection.activeUnifiedTabId}
           activeClientHostedBrowserRowId={activeClientHostedBrowserRowId}
           bot={bot}
           botGroup={botGroup}

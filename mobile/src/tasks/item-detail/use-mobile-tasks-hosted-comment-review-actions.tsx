@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import { refreshMobileTaskPRChecks } from '../hosted-review/mobile-task-pr-check-refresh'
 import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
@@ -59,8 +60,13 @@ export function useMobileTasksHostedCommentReviewActions<
     setItemReviewersDraft,
     setItems
   } = model
-  const { commentSendNotice, beginCommentSend, holdUnconfirmedCommentSend, noteCommentNotSent } =
-    useMobileTaskCommentSendOutcome(model)
+  const {
+    commentSendNotice,
+    beginCommentSend,
+    holdUnconfirmedCommentSend,
+    refreshIfReopened,
+    noteCommentNotSent
+  } = useMobileTaskCommentSendOutcome(model)
   const addHostedItemComment = useCallback(
     async (
       item: Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }>
@@ -127,6 +133,7 @@ export function useMobileTasksHostedCommentReviewActions<
         }
         clearDraft()
         if (!isCurrent()) {
+          refreshIfReopened(send)
           return
         }
         const comment: DetailComment = written.comment ?? {
@@ -153,6 +160,7 @@ export function useMobileTasksHostedCommentReviewActions<
         if (!isCurrent()) {
           return
         }
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to add comment')
       } finally {
         finish()
@@ -168,6 +176,7 @@ export function useMobileTasksHostedCommentReviewActions<
         setCopiedLinkKey(key)
         scheduleMobileTaskCopyFeedbackReset(copiedLinkResetTimerRef, key, setCopiedLinkKey)
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to copy link')
       }
     },
@@ -181,6 +190,7 @@ export function useMobileTasksHostedCommentReviewActions<
         setCopiedLinkKey(key)
         scheduleMobileTaskCopyFeedbackReset(copiedLinkResetTimerRef, key, setCopiedLinkKey)
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to copy text')
       }
     },
@@ -272,6 +282,7 @@ export function useMobileTasksHostedCommentReviewActions<
         if (!isCurrent()) {
           return
         }
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to request reviewers')
       } finally {
         finish()

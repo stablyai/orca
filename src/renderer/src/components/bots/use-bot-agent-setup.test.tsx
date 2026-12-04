@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { BotAgent } from '../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -75,4 +75,15 @@ it('starts a card’s Edit on its agent, or on the computer’s own with a hint 
   )
   expect(swapped.result.current.setup.agent).toBe('codex')
   expect(swapped.result.current.initial).toBe('swapped')
+})
+
+it('marks any agent pick dirty, until reset, so leaving confirms the discard', () => {
+  const { result } = renderHook(() => useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID))
+  expect(result.current.dirty).toBe(false)
+  act(() => result.current.setSetup({ agent: 'claude' }))
+  expect(result.current.dirty).toBe(true)
+  act(() => result.current.reset())
+  expect(result.current.dirty).toBe(false)
+  act(() => result.current.chatDefault.onChoose())
+  expect(result.current.dirty).toBe(true)
 })

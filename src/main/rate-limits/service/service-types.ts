@@ -66,9 +66,28 @@ export type ZcodePlanResolvedConfig = {
   error: string | null
 }
 
-export type AntigravityUsageEnabledResolver = () => boolean
+export type DeepSeekRateLimitConfig = {
+  apiKey: string
+  source: 'saved' | 'env' | null
+}
+
+export type DeepSeekResolvedConfig = {
+  config: DeepSeekRateLimitConfig
+  error: string | null
+}
+
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
+export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
+export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
+export type ProviderUsagePolicyContext = {
+  hasPairedViewer: boolean
+  nativeChatPreview?: boolean
+}
+export type ProviderUsagePolicyResolver = (
+  provider: GatedUsageProvider,
+  context: ProviderUsagePolicyContext
+) => ProviderUsagePolicy
 export type ActiveRateLimitProvider = ProviderRateLimits['provider']
 export type ActiveProviderState = {
   provider: ActiveRateLimitProvider
@@ -115,8 +134,10 @@ export type InternalRateLimitState = {
   grok: ProviderRateLimits | null
   antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
+  copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  deepseek: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

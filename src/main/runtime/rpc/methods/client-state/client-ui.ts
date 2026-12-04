@@ -11,11 +11,14 @@ import {
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
-import { defineMethod, type RpcContext } from '../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { isPersonCaller } from '../orchestration/access/worker-approval-access'
+import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import {
   NativeChatSessionOptionsMutation,
   PRBotAuthorOverrideUpdate,
@@ -108,7 +111,26 @@ export const CLIENT_UI_METHODS = [
     name: 'settings.update',
     permission: 'settings-write',
     params: SettingsUpdate,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime, callerScope, clientKind, caller, plugin } = context
+      // A person at a paired desktop app: never the orca CLI (this host's or a pairing's), a phone or a browser.
+      if (
+        PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => params[key] !== undefined) &&
+        !(
+          callerScope?.kind === 'runtime-paired' &&
+          !callerScope.browser &&
+          context.caller?.kind === 'paired-device' &&
+          isPersonCaller(context)
+        )
+      ) {
+        throw new InvalidArgumentError('Change this setting from the Orca desktop app.')
+      }
+      if (
+        params.automaticAccountSwitching !== undefined &&
+        (clientKind === 'mobile' || plugin || isAgentRpcCaller(caller))
+      ) {
+        throw new Error('Change automatic account switching from Orca Settings on desktop.')
+      }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()
       }

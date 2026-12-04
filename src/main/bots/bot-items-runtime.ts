@@ -1,20 +1,19 @@
 // Bot items as this host serves them: per-profile store, wire views and linked workers; startup sends any owed mail.
 import type { Bot } from '../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
-import { botItemsNeedingOwnerByBot } from '../../shared/bots/bot-item-groups'
+import { botItemsNeedingOwnerByBot, botNeedsYouCutoffs } from '../../shared/bots/bot-item-groups'
 import {
   botItemsChangeScope,
   type BotChangeScope,
   type BotNeedsYouCounts
 } from '../../shared/bots/bot-change-scope'
-import { access } from 'node:fs/promises'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
 import { botItemViewsFromRows, type BotItemViewDeps } from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
-import { botItemsStoreFile } from './bot-items-input'
+import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
   type BotItemAutomations,
@@ -27,6 +26,7 @@ import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-sche
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
+import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -61,7 +61,8 @@ function isHomeChat(
 
 export class BotItemsHost {
   private readonly stores = new Map<string, TrackedBotItems>()
-  private readonly join: BotItemLinkJoin
+  readonly itemWrites = new BotItemWriteRevisions()
+  readonly join: BotItemLinkJoin
   private readonly workerLinks: BotItemWorkerLinks
   private mailing: Promise<void> | null = null
   private readonly usageLimitWaits: BotItemUsageLimitWaits
@@ -97,7 +98,7 @@ export class BotItemsHost {
     const path = botItemsStoreFile(getProfileUserDataPath())
     let store = this.stores.get(path)
     if (!store) {
-      store = trackDispatchLinks((around) => this.deps.db.items(path, around))
+      store = trackDispatchLinks((around) => this.deps.db.items(path, around), this.itemWrites)
       this.stores.set(path, store)
     }
     if (startUsageLimitWaits) {
@@ -144,18 +145,17 @@ export class BotItemsHost {
   }
 
   /** This profile's store, opened only when its items file exists. */
-  private async existingStore(): Promise<BotItemsRemote | null> {
+  async existingStore(startUsageLimitWaits = true): Promise<BotItemsRemote | null> {
     const path = botItemsStoreFile(getProfileUserDataPath())
-    const onDisk = () =>
-      access(path).then(
-        () => true,
-        () => false
-      )
-    return this.stores.has(path) || (await onDisk()) ? this.store() : null
+    if (!this.stores.has(path) && !(await botItemsFileExists(path))) {
+      return null
+    }
+    return this.store(startUsageLimitWaits)
   }
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */
   dispose(): void {
+    this.itemWrites.closed()
     this.usageLimitWaits.stop()
     this.stores.clear()
   }
@@ -290,9 +290,10 @@ export class BotItemsHost {
 
   /** Each bot's unstale Needs you items, counted at `now`; null when unreadable, never a false zero. */
   async needsYouCounts(now: number): Promise<BotNeedsYouCounts | null> {
-    const store = this.openedStore()
-    const rows = store ? await store.needsYou().catch(warn) : []
-    return rows && { ...botItemsNeedingOwnerByBot(rows, this.deps.bots(), now), at: now }
+    const bots = this.deps.bots()
+    const read = (s: BotItemsRemote | null) => (s ? s.needsYou(botNeedsYouCutoffs(bots, now)) : [])
+    const rows = bots.length ? await this.existingStore().then(read).catch(warn) : []
+    return rows && { ...botItemsNeedingOwnerByBot(rows, bots, now), at: now }
   }
 
   /** Items as the wire shows them, links joined in one batch; `summary` leaves out the long texts a
@@ -353,11 +354,9 @@ export class BotItemsHost {
   }
 
   private async changedItems(store: BotItemsRemote, uids: readonly string[]): Promise<void> {
-    if (uids.length === 0) {
-      return
+    if (uids.length > 0) {
+      this.changed((await store.viewRows([...new Set(uids)])).items)
     }
-    const rows = await store.viewRows([...new Set(uids)])
-    this.changed(rows.items)
   }
 }
 

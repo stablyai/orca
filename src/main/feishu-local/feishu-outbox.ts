@@ -83,7 +83,12 @@ export async function drainFeishuOutbox(
     const state = await inbox.replyState(b.account, mid)
     if (state && !state.done) {
       let review = state.review
-      if (!review && fill.answerDeliveryId === mid && fill.outcome !== 'quiet') {
+      if (
+        !review &&
+        fill.answerDeliveryId === mid &&
+        fill.outcome !== 'quiet' &&
+        fill.outcome !== 'stop_covered'
+      ) {
         try {
           await post(mid, fill, state.firstPost)
         } catch (error) {

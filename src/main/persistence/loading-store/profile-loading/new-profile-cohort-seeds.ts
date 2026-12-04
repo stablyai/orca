@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
@@ -10,11 +11,13 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   searchKeybindingSeed: 'done',
   nonMacSearchKeybindingSeed: 'done',
   nativeChatMarkNewMessages: false,
-  nativeChatComposerDetails: false,
+  nativeChatComposerDetails: true,
   floatingWorkspaceInSettings: false,
   claudeCodeThemeSync: false,
   claudeCodeThemeSyncOffer: 'pending',
   experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
+  experimentalWorktreeCardV2: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalWorktreeCardV2,
+  worktreeCardStyleInSettings: false,
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
@@ -23,7 +26,15 @@ export const NEW_PROFILE_COHORT_SEEDS = {
 
 export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
-  worktreeCardsUpdateNoticeSeen: true
+  worktreeCardsUpdateNoticeSeen: true,
+  worktreeCardsV2IntroNoticeSeen: true,
+  worktreeCardsMinimalDisplayIntroSeen: false
+} as const satisfies Partial<PersistedState['ui']>
+
+export const NEW_OFFLINE_PROFILE_NOTICES = {
+  ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  statusBarCompactChangeNoticeDismissed: true,
+  usagePercentageDisplayChangeNoticeDismissed: true
 } as const satisfies Partial<PersistedState['ui']>
 
 export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {
@@ -71,7 +82,8 @@ export function seedTelemetryOnlyProfileJson(rawJson: string): string {
   }
   return JSON.stringify({
     settings: { telemetry, ...TELEMETRY_ONLY_PROFILE_COHORT_SEEDS },
-    ui: NEW_PROFILE_WORKTREE_CARD_NOTICES
+    ui: NEW_OFFLINE_PROFILE_NOTICES,
+    chatUiLaunchTipAudience: NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
   })
 }
 
