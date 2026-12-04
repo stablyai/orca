@@ -166,13 +166,23 @@ function characterPattern(ch: string, depth: number): string {
   return `(?:${forms.join('|')})`
 }
 
-/** The value at each JSON depth: a copy is read at one depth, its characters in any encodings. */
-function valuePattern(value: string): RegExp {
+type ValuePatterns = { anyDepth: RegExp; depthZero: RegExp }
+
+/**
+ * The value at each JSON depth: a copy is read at one depth, its characters in any encodings.
+ * `depthZero` is the first of those alone. Every deeper form only adds backslashes to it, so in
+ * text without a backslash both find the same copies, and the one-depth pattern scans long text
+ * (a screenshot's base64) several times faster.
+ */
+function valuePatterns(value: string): ValuePatterns {
   const characters = [...value]
   const depths = JSON_DEPTHS.map((depth) =>
     characters.map((ch) => characterPattern(ch, depth)).join('')
   )
-  return new RegExp(`(?:${depths.join('|')})`, 'g')
+  return {
+    anyDepth: new RegExp(`(?:${depths.join('|')})`, 'g'),
+    depthZero: new RegExp(depths[0], 'g')
+  }
 }
 
 /** The base64 characters that depend only on the value, at each of the three byte alignments. */
@@ -192,7 +202,7 @@ function base64Cores(value: string): string[] {
   return [...new Set(cores)]
 }
 
-type Matcher = { patterns: RegExp[]; literals: string[] }
+type Matcher = { patterns: ValuePatterns[]; literals: string[] }
 
 let cachedFor: readonly string[] | null = null
 let cachedMatcher: Matcher = { patterns: [], literals: [] }
@@ -201,7 +211,7 @@ function matcherFor(values: readonly string[]): Matcher {
   if (values !== cachedFor) {
     const nonEmpty = values.filter((value) => value.length > 0)
     cachedMatcher = {
-      patterns: nonEmpty.map(valuePattern),
+      patterns: nonEmpty.map(valuePatterns),
       literals: nonEmpty.flatMap(base64Cores)
     }
     cachedFor = values
@@ -220,8 +230,10 @@ export function scrubBrowserPasswordText(
     return text
   }
   const { patterns, literals } = matcherFor(values)
+  const hasBackslash = text.includes('\\')
   const spans: Span[] = []
-  for (const pattern of patterns) {
+  for (const { anyDepth, depthZero } of patterns) {
+    const pattern = hasBackslash ? anyDepth : depthZero
     pattern.lastIndex = 0
     for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
       spans.push({ start: match.index, end: match.index + match[0].length })
