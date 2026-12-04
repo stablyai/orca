@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
@@ -327,4 +328,15 @@ it('retries a long final reply by chunk with a stable uuid for each chunk', asyn
   expect(uuids[0]).toBe(uuids[2])
   expect(uuids[1]).toBe(uuids[3])
   expect(new Set([uuids[0], uuids[1], uuids[4]]).size).toBe(3)
+})
+
+it('keeps the legacy uuid for a single-part final reply', async () => {
+  await admit('om_one')
+  owed[0].fill = { ...owed[0].fill!, prose: 'short answer' }
+  await drain()
+  const uuid = createHash('sha256')
+    .update(JSON.stringify([binding.account, 'om_one']))
+    .digest('hex')
+    .slice(0, 48)
+  expect(api.reply.mock.calls[0][3]).toBe(uuid)
 })

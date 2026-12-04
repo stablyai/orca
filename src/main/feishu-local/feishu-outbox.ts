@@ -46,7 +46,8 @@ export async function drainFeishuOutbox(
     const reply = async (
       message: Parameters<typeof replyFeishu>[4],
       part: 'file' | 'final',
-      partIndex = 0
+      partIndex = 0,
+      partCount = 1
     ) => {
       requireSendWindow()
       if (start === null) {
@@ -56,7 +57,7 @@ export async function drainFeishuOutbox(
         }
       }
       requireSendWindow()
-      await replyFeishu(api, b.account, mid, chat, message, part, group, partIndex)
+      await replyFeishu(api, b.account, mid, chat, message, part, group, partIndex, partCount)
     }
     const artifact =
       !group && (fill.outcome === 'answered' || fill.outcome === 'no_answer')
@@ -90,7 +91,8 @@ export async function drainFeishuOutbox(
       await reply(
         group ? { type: 'text', content: { text: chunk } } : finalFeishuMessage(chunk),
         'final',
-        index
+        index,
+        chunks.length
       )
     }
   }
