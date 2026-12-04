@@ -3,10 +3,9 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import { findLiveActivityDevice, liveActivityDeviceBinding } from './live-activity-device-binding'
 import type { LiveActivityRegistration } from '../../../../shared/notifications/live-activity-contract'
-import { sessionTabPaneKey } from '../../../../shared/remote-runtime/session-graph/session-tab-pane-key'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { PushGatewayClient } from '../push-gateway-client'
-import { liveActivitySessionId } from './agent-overview-content'
+import { resolveHostLiveActivitySession } from './host-live-activity-session'
 import { deliverHostLiveActivity } from './host-live-activity-delivery'
 import { refreshHostLiveActivityCensus } from './host-live-activity-census'
 
@@ -49,18 +48,25 @@ export class HostLiveActivities {
     deviceId: string,
     input: LiveActivityRegistration
   ): Promise<{ registered: boolean }> {
-    const device = this.registry
-      .listDevices({ fresh: true })
-      .find((entry) => entry.deviceId === deviceId)
+    const devices = this.registry.listDevices({ fresh: true })
+    const device = devices.find((entry) => entry.deviceId === deviceId)
     if (device?.scope !== 'mobile') {
       return { registered: false }
     }
-    const saved = device.liveActivities?.find((entry) => entry.activityId === input.activityId)
+    for (const [key, entry] of this.activities) {
+      if (!findLiveActivityDevice(devices, entry.principal)) {
+        this.remove(key, entry, false)
+      }
+    }
+    const currentLeases = (device.liveActivities ?? []).filter(
+      (lease) => lease.credentialRevision === (device.credentialRevision ?? 0)
+    )
+    const saved = currentLeases.find((entry) => entry.activityId === input.activityId)
     const expiresAt = saved?.expiresAt ?? Date.now() + LIFETIME_MS
     if (expiresAt <= Date.now()) {
       return { registered: false }
     }
-    const retainedLeases = (device.liveActivities ?? []).filter(
+    const retainedLeases = currentLeases.filter(
       (item) => item.activityId !== input.activityId && item.expiresAt > Date.now()
     )
     if (retainedLeases.length >= 4) {
@@ -101,17 +107,14 @@ export class HostLiveActivities {
       if (JSON.stringify(existing.input.bootstrap) !== JSON.stringify(input.bootstrap)) {
         existing.bootstrapReady = false
       }
-      if (existing.principal.credentialRevision !== (device.credentialRevision ?? 0)) {
-        existing.principal = liveActivityDeviceBinding(device)
-        existing.sent = undefined
-        existing.sentAt = 0
-      }
       if (existing.input.showNames !== input.showNames) {
         existing.sent = undefined
       }
       existing.input = input
       await this.send(key, existing)
-      return { registered: existing.sentAt > 0 }
+      return {
+        registered: existing.sentAt > 0 && (!input.bootstrap || existing.bootstrapReady === true)
+      }
     }
     const entry: TrackedActivity = {
       input,
@@ -151,15 +154,13 @@ export class HostLiveActivities {
       { observation: 'caller' }
     )
     try {
-      await refreshHostLiveActivityCensus(entry, this.runtime)
-      entry.initialized = true
       await this.send(key, entry)
     } catch {
       this.remove(key, entry)
       return { registered: false }
     }
     this.schedule()
-    return { registered: entry.sentAt > 0 }
+    return { registered: entry.sentAt > 0 && (!input.bootstrap || entry.bootstrapReady === true) }
   }
 
   unregister(deviceId: string, activityId: string): void {
@@ -193,15 +194,7 @@ export class HostLiveActivities {
     ) {
       return null
     }
-    for (const frame of entry.frames.values()) {
-      for (const tab of this.runtime.projectLocalAgentSessionTabs(frame).frame.tabs) {
-        const paneKey = sessionTabPaneKey(tab)
-        if (paneKey && liveActivitySessionId(activityId, frame.worktree, paneKey) === sessionId) {
-          return { worktreeId: frame.worktree, paneKey }
-        }
-      }
-    }
-    return null
+    return resolveHostLiveActivitySession(entry, this.runtime, activityId, sessionId)
   }
 
   stop(): void {
@@ -241,7 +234,7 @@ export class HostLiveActivities {
     }
     this.timer = null
     const deadlines = [...this.activities.values()]
-      .filter((entry) => !entry.pending)
+      .filter((entry) => entry.initialized && !entry.pending)
       .map((entry) => entry.nextAt)
     if (deadlines.length === 0) {
       return
@@ -250,7 +243,7 @@ export class HostLiveActivities {
       () => {
         this.timer = null
         for (const [key, entry] of this.activities) {
-          if (entry.nextAt <= Date.now()) {
+          if (entry.initialized && entry.nextAt <= Date.now()) {
             void this.send(key, entry).catch(() => {
               console.warn('[live-activities] Delivery failed; retry scheduled')
             })
@@ -268,7 +261,13 @@ export class HostLiveActivities {
       return entry.pending
     }
     entry.dirty = false
-    const run = this.deliver(key, entry)
+    const run = (async () => {
+      if (!entry.initialized) {
+        await refreshHostLiveActivityCensus(entry, this.runtime)
+        entry.initialized = true
+      }
+      await this.deliver(key, entry)
+    })()
       .catch((error: unknown) => {
         entry.dirty = false
         entry.nextAt = Date.now() + 30_000

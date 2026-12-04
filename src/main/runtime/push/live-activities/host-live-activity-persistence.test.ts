@@ -62,7 +62,7 @@ it('does not acknowledge removal until the saved lease can be deleted durably', 
   }
 })
 
-it('counts unexpired saved leases outside the tracked credential revision before accepting another', async () => {
+it('replaces obsolete credential leases without consuming the current revision limit', async () => {
   const f = fixture()
   try {
     const leases = ['a', 'b', 'c', 'd'].map((activityId) => ({
@@ -74,12 +74,12 @@ it('counts unexpired saved leases outside the tracked credential revision before
     }))
     f.registry.setLiveActivities(f.phone.deviceId, leases)
     f.host.restore()
-    expect(await f.host.register(f.phone.deviceId, registration)).toEqual({ registered: false })
+    expect(await f.host.register(f.phone.deviceId, registration)).toEqual({ registered: true })
     expect(
       new DeviceRegistry(f.directory)
         .getDevice(f.phone.deviceId)
         ?.liveActivities?.map((lease) => lease.activityId)
-    ).toEqual(['a', 'b', 'c', 'd'])
+    ).toEqual(['activity'])
   } finally {
     f.close()
   }
