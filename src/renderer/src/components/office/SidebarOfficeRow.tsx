@@ -74,7 +74,7 @@ export function SidebarOfficeRow({ office }: { office: Office }): React.JSX.Elem
             aria-current={isActive ? 'page' : undefined}
             className={cn(
               WORKTREE_CARD_SURFACE_CLASS_NAME,
-              'flex cursor-pointer items-center pt-1.25 pr-2 pb-1.25 pl-1.25',
+              'flex cursor-pointer items-center pt-1.25 pr-2 pb-1.25 pl-1.25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
               !isActive && 'worktree-sidebar-card-hover'
             )}
             onClick={open}
