@@ -1,6 +1,7 @@
 import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
 import {
   closesFence,
+  type Fence,
   leadingSpace,
   lineAt,
   mapOffset,
@@ -21,14 +22,14 @@ export type MarkdownTextEdit = {
 
 const INDENT = '  '
 
-type CodeBlock = { fence: string; open: Line }
+type CodeBlock = { fence: Fence; open: Line }
 
 /** The fenced code block holding the line at `offset`, read from the top; null on its closing fence. */
 function codeBlockAt(text: string, offset: number): CodeBlock | null {
   const target = lineAt(text, offset).start
   let block: CodeBlock | null = null
   for (let line = lineAt(text, 0); ; line = lineAt(text, line.end + 1)) {
-    const fence: string | null = block ? null : openingFence(line.text)
+    const fence = block ? null : openingFence(line.text)
     if (fence) {
       block = { fence, open: line }
     } else if (block && closesFence(line.text, block.fence)) {
@@ -44,13 +45,17 @@ function codeBlockAt(text: string, offset: number): CodeBlock | null {
 function codeLineBreak(text: string, start: number, end: number, block: CodeBlock) {
   const line = lineAt(text, start)
   const above = line.start > block.open.start ? lineAt(text, line.start - 1) : null
+  // Code in a list item lines up under the fence, past the item's marker.
+  const fenceIndent = ' '.repeat(block.fence.column)
   if (start === end && above && above.start > block.open.start && above.text.trim() === '') {
     if (text.slice(line.start).trim() === '') {
-      const close = `\n${leadingSpace(block.open.text)}${block.fence}\n`
+      const close = `\n${fenceIndent}${block.fence.marker}\n`
       return [{ from: above.start - 1, to: text.length, text: close }]
     }
   }
-  return [{ from: start, to: end, text: `\n${leadingSpace(text.slice(line.start, start))}` }]
+  const indent =
+    line.start === block.open.start ? fenceIndent : leadingSpace(text.slice(line.start, start))
+  return [{ from: start, to: end, text: `\n${indent}` }]
 }
 
 function indentCode(text: string, start: number, end: number, block: CodeBlock, outdent: boolean) {

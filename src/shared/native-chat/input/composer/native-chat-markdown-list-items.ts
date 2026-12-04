@@ -1,5 +1,7 @@
 import {
   closesFence,
+  fencedLineStarts,
+  type Fence,
   columns,
   leadingSpace,
   lineAt,
@@ -53,13 +55,15 @@ function nextMarker(item: ListItem): string {
 /** The list items above a line, nearest first. Blank lines and indented continuation text belong
  *  to the list; an unindented line that is not an item ends it. */
 function* itemsAbove(text: string, line: Line): Generator<ListItem> {
+  const code = fencedLineStarts(text.slice(0, line.start))
   for (let start = line.start; start > 0;) {
     const above = lineAt(text, start - 1)
     start = above.start
-    const item = parseListItem(above.text)
+    // A number inside a code sample is text, not an item.
+    const item = code.has(above.start) ? null : parseListItem(above.text)
     if (item) {
       yield item
-    } else if (above.text.trim() !== '' && !/^[ \t]/.test(above.text)) {
+    } else if (above.text.trim() !== '' && !/^[ \t]/.test(above.text) && !code.has(above.start)) {
       return
     }
   }
@@ -80,7 +84,7 @@ function parentItem(text: string, line: Line, width: number): ListItem | null {
 /** The lines after `line` under a marker at `width` columns, down to the first non-blank line at or
  *  left of `width`. Blank lines are skipped; fenced code bodies count as deeper than anything. */
 function* linesUnder(text: string, line: Line, width: number): Generator<[Line, number]> {
-  let fence: string | null = null
+  let fence: Fence | null = null
   for (let start = line.end + 1; start <= text.length;) {
     const below = lineAt(text, start)
     start = below.end + 1
@@ -191,7 +195,15 @@ export function indentListItem(
   const replaced = item.indent.length + (move.number ? item.ordered!.digits : 0)
   return [
     { from: line.start, to: line.start + replaced, text: move.indent + move.number },
-    ...shiftChildren(text, line, item.width, columns(move.indent) - item.width),
+    // Nested lines follow the item's text, which a wider or narrower number also moves.
+    ...shiftChildren(
+      text,
+      line,
+      item.width,
+      columns(move.indent) -
+        item.width +
+        (move.number ? move.number.length - item.ordered!.digits : 0)
+    ),
     ...move.renumbered
   ]
 }

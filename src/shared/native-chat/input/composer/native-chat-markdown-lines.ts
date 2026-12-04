@@ -39,13 +39,46 @@ export function mapOffset(changes: readonly MarkdownTextChange[], offset: number
   return offset + shift
 }
 
-export function openingFence(line: string): string | null {
-  const match = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line)
+/** A fence's marker (```` ``` ```` or `~~~`, three or more) and the column it starts at. */
+export type Fence = { marker: string; column: number }
+
+/** An opening fence, at the start of a line or of a list item's text on it. */
+export function openingFence(line: string): Fence | null {
+  const match = /^([ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)(`{3,}|~{3,})(.*)$/.exec(line)
   // A backtick fence's info string has no backtick, so ```x``` on one line is inline code.
-  return match && !(match[1][0] === '`' && match[2].includes('`')) ? match[1] : null
+  if (!match || (match[2][0] === '`' && match[3].includes('`'))) {
+    return null
+  }
+  return { marker: match[2], column: columns(match[1]) }
 }
 
-export function closesFence(line: string, fence: string): boolean {
-  const match = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(line)
-  return match !== null && match[1][0] === fence[0] && match[1].length >= fence.length
+/** Indented more than three columns past its opening fence, a fence line is code, not a close. */
+export function closesFence(line: string, open: Fence): boolean {
+  const match = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/.exec(line)
+  return (
+    match !== null &&
+    match[2][0] === open.marker[0] &&
+    match[2].length >= open.marker.length &&
+    columns(match[1]) <= open.column + 3
+  )
+}
+
+/** The starts of every line inside a fenced code block or closing one. */
+export function fencedLineStarts(text: string): Set<number> {
+  const starts = new Set<number>()
+  let open: Fence | null = null
+  for (let start = 0; start <= text.length;) {
+    const line = lineAt(text, start)
+    const fence = open ? null : openingFence(line.text)
+    if (open) {
+      starts.add(line.start)
+    }
+    if (fence) {
+      open = fence
+    } else if (open && closesFence(line.text, open)) {
+      open = null
+    }
+    start = line.end + 1
+  }
+  return starts
 }

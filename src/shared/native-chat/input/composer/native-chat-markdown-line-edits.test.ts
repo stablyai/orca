@@ -47,6 +47,10 @@ describe('markdown line edits', () => {
     expect(enter('```\na\n```\nsend me|')).toBeNull()
     expect(enter('run ```ls``` now|')).toBeNull()
     expect(enter('- item|')).toBeNull()
+    expect(enter('- ```js|')).toBe('- ```js\n  |')
+    expect(enter('- ```js\n  x|')).toBe('- ```js\n  x\n  |')
+    // Four columns in, a fence line is code, so the block is still open.
+    expect(enter('```\nx\n    ```|')).toBe('```\nx\n    ```\n    |')
   })
 
   it('leaves an unclosed block on two blank lines, closing its fence', () => {
@@ -82,6 +86,12 @@ describe('markdown line edits', () => {
     expect(shiftTab('1. p\n   1. a|\n   2. b')).toBe('1. p\n2. a|\n   1. b')
     expect(shiftTab('1. a\n   1. b|\n2. c')).toBe('1. a\n2. b|\n3. c')
     expect(tab('- first|')).toBeNull()
+    expect(tab('1. a\n   ```\n   8. example\n   ```\n2. b|')).toBe(
+      '1. a\n   ```\n   8. example\n   ```\n   1. b|'
+    )
+    expect(shiftTab('9. p\n   1. c|\n      ```\n      x\n      ```')).toBe(
+      '9. p\n10. c|\n    ```\n    x\n    ```'
+    )
     expect(shiftTab('- a|')).toBeNull()
   })
 
