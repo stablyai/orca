@@ -1,10 +1,6 @@
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
-import {
-  answerExportSessions,
-  answerShutdown,
-  answerShutdownIfIdle
-} from './daemon-shutdown-requests'
+import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
 import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
@@ -44,7 +40,6 @@ export type DaemonRequestRouterOptions = {
 export class DaemonRequestRouter {
   private readonly health: DaemonHealthRequests
   private readonly processInspections: DaemonProcessInspections
-  private handoverExporting = false
 
   constructor(private readonly options: DaemonRequestRouterOptions) {
     this.health = new DaemonHealthRequests(options.ptySpawnHealthCheck, options.log)
@@ -70,14 +65,11 @@ export class DaemonRequestRouter {
       case 'toolRelayFrontServe':
       case 'toolRelayFrontRevoke':
         throw new Error('Tool relay front requests are answered before routing')
-      case 'startHistorySeedTransfer': {
+      case 'startHistorySeedTransfer':
         if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
           throw new Error('Daemon client connection is incomplete; reconnect')
         }
-        return {
-          transferId: this.options.historySeedTransfers.start(clientId, request.payload)
-        }
-      }
+        return { transferId: this.options.historySeedTransfers.start(clientId, request.payload) }
       case 'appendHistorySeedTransfer':
         this.options.historySeedTransfers.append(
           clientId,
@@ -93,9 +85,6 @@ export class DaemonRequestRouter {
         this.options.historySeedTransfers.abort(clientId, request.payload.transferId)
         return {}
       case 'createOrAttach':
-        if (this.handoverExporting) {
-          throw new Error('Daemon is retiring for live handover; retry')
-        }
         return this.options.admission.createOrAttach(clientId, request)
       case 'cancelCreateOrAttach':
         return {
@@ -191,8 +180,7 @@ export class DaemonRequestRouter {
       case 'listSessions':
         return {
           sessions: this.options.host.listSessions(),
-          liveRelays: this.options.relays.liveCount,
-          runningRelays: this.options.relays.runningCount
+          ...this.options.relays.sessionCounts()
         }
       case 'shutdownIfIdle':
         return answerShutdownIfIdle(this.options, clientId, request.id)
@@ -212,28 +200,6 @@ export class DaemonRequestRouter {
       case 'ptySpawnHealth':
       case 'asyncIoHealth':
         return this.health.handle(request)
-      case 'exportSessions': {
-        if (this.handoverExporting) {
-          throw new Error('Daemon handover export already in progress')
-        }
-        this.handoverExporting = true
-        let retiring = false
-        try {
-          const result = await answerExportSessions(
-            this.options,
-            clientId,
-            request.id,
-            request.payload,
-            (sock, tok, bin) => this.options.host.exportSessions(sock, tok, bin)
-          )
-          retiring = result.retiring === true
-          return result
-        } finally {
-          if (!retiring) {
-            this.handoverExporting = false
-          }
-        }
-      }
       case 'shutdown':
         return answerShutdown(this.options, clientId, request.id, request.payload.killSessions)
     }

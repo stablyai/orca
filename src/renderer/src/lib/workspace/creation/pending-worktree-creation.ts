@@ -153,6 +153,13 @@ export type PendingVmEnvironmentCheck = {
   checks?: readonly EnvironmentDoctorCheck[]
 }
 
+export type PendingQueuedChatMessage = {
+  id: string
+  text: string
+  attachments?: readonly NativeChatComposerDraftImage[]
+  skills?: readonly AgentJournalSkillRef[]
+}
+
 /** Session-only creation status drives sidebar/panel and vanishes on reload; completed worktrees reconcile normally. request owns display fields and retry intent so they cannot drift. */
 export type PendingWorktreeCreation = {
   creationId: string
@@ -177,6 +184,8 @@ export type PendingWorktreeCreation = {
   heldChatMessage?: string
   heldChatAttachments?: readonly NativeChatComposerDraftImage[]
   heldChatSkills?: readonly AgentJournalSkillRef[]
+  /** Messages sent after the first while still pending; the opened chat takes them in order. */
+  queuedChatMessages?: readonly PendingQueuedChatMessage[]
   /** The launch owns the captured input until its replacement surface is published. */
   chatInputHandedOff?: boolean
   /** When the worktree was ready and the chat's agent began starting. */

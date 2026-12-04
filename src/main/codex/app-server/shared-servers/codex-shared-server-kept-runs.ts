@@ -8,6 +8,9 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
+import { keptProviderRelayAttachable } from '../../../provider-relay/provider-relay-launch-inventory'
+import { connectedRelayClient } from '../../../provider-relay/provider-relay-connected-client'
+import { settleEndedKeptProviderRelay } from '../../../provider-relay/provider-relay-ended-settlement'
 import {
   providerRelayPlacedRun,
   providerRelayPlacedRunOf
@@ -53,6 +56,10 @@ export async function codexPooledRunGate(sessionId: string): Promise<KeptProvide
   const kept = verdict === 'kept' ? keptProviderRelay(sessionId) : undefined
   if (!kept) {
     throw new KeptProviderRelayUnreachableError(sessionId)
+  }
+  if (kept.info.exit !== null && !keptProviderRelayAttachable(kept.info, kept.reportsOutputEnded)) {
+    const connected = (await connectedRelayClient(kept.channel.client)) !== null
+    return settleEndedKeptProviderRelay(sessionId, kept, { connected })
   }
   return kept
 }

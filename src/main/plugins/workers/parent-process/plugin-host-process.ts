@@ -1,9 +1,10 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   PLUGIN_WORKER_INVOKE_TIMEOUT_MS,
   PLUGIN_WORKER_READY_TIMEOUT_MS,
+  PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   readPluginWorkerEvent,
   WORKER_EVENTS,
   WORKER_METHODS,
@@ -29,7 +30,6 @@ import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { pluginWorkerTaskSourceRequests } from './plugin-host-task-source-requests'
 
-const PLUGIN_WORKER_SHUTDOWN_GRACE_MS = 2_000
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
 const PLUGIN_WORKER_MAX_PENDING_EVENTS = 64
 
@@ -53,6 +53,7 @@ export async function startPluginWorker(
   const tag = `[plugin:${pluginId}]`
 
   const child: ChildProcess = fork(entryPath, [], {
+    cwd: dirname(process.execPath),
     // Scrub shell-exported secrets; ELECTRON_RUN_AS_NODE runs the Electron binary as Node.
     env: pluginWorkerEnv(),
     // Parent inspector/loader flags must not execute inside third-party workers.
@@ -286,6 +287,7 @@ export async function startPluginWorker(
       sendToChild(pluginEvent(WORKER_EVENTS.shutdown))
       await new Promise<void>((resolve) => {
         const killTimer = setTimeout(() => {
+          log('warn', `${tag} did not exit within ${PLUGIN_WORKER_SHUTDOWN_GRACE_MS}ms of shutdown`)
           child.kill('SIGKILL')
         }, PLUGIN_WORKER_SHUTDOWN_GRACE_MS)
         child.once('exit', () => {

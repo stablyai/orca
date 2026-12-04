@@ -5,6 +5,7 @@ export type JournalStatusItem = { item: AgentJournalRenderItem; position: Journa
 export type JournalStatusItemSelection =
   | { kind: 'boundary'; raw?: true }
   | { kind: 'clear' }
+  | { kind: 'next-execution-turn'; after: JournalStatusPosition }
   | {
       kind: 'turns'
       root?: true
@@ -31,7 +32,10 @@ export type JournalStatusItemSelection =
   | { kind: 'prompt' }
   | { kind: 'pending-prompts'; floor?: number }
   | { kind: 'scoped-statuses'; turnItemId: string; floor?: number }
-  | { kind: 'tools'; after: JournalStatusPosition; running?: true }
+  | ({ kind: 'tools'; after: JournalStatusPosition } & (
+      | { running?: true; turnItemId?: never; before?: never }
+      | { running?: never; turnItemId: string; before?: JournalStatusPosition }
+    ))
 
 export function compareJournalStatusPositions(a: JournalStatusPosition, b: JournalStatusPosition) {
   return a.sequence - b.sequence || a.sequenceIndex - b.sequenceIndex || a.ordinal - b.ordinal
