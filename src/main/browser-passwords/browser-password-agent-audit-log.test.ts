@@ -1,15 +1,21 @@
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/nonexistent' } }))
 
-// Lets a test act after a file is read and before the reader gets its text, like a slow disk.
-const fsHooks = vi.hoisted((): { afterRead: ((path: string) => Promise<void>) | null } => ({
-  afterRead: null
-}))
+// Lets a test act after a file is read and before the reader gets its text, like a slow disk; see
+// which appends asked to be flushed and which folders were flushed; and make a flush fail.
+const fsHooks = vi.hoisted(
+  (): {
+    afterRead: ((path: string) => Promise<void>) | null
+    flushes: boolean[]
+    syncedFolders: string[]
+    failFlush: boolean
+  } => ({ afterRead: null, flushes: [], syncedFolders: [], failFlush: false })
+)
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
@@ -18,6 +24,24 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       const text = await actual.readFile(path, encoding)
       await fsHooks.afterRead?.(path)
       return text
+    },
+    appendFile: async (path: string, data: string, options: { flush?: boolean }) => {
+      fsHooks.flushes.push(options.flush === true)
+      if (options.flush === true && fsHooks.failFlush) {
+        // Written, but the disk would not confirm it, as an fsync that fails with EIO.
+        await actual.appendFile(path, data, { ...options, flush: false })
+        throw new Error('EIO: could not flush')
+      }
+      return actual.appendFile(path, data, options)
+    },
+    open: async (path: string, flags?: string) => {
+      const handle = await actual.open(path, flags)
+      const sync = handle.sync.bind(handle)
+      handle.sync = async () => {
+        fsHooks.syncedFolders.push(path)
+        return sync()
+      }
+      return handle
     }
   }
 })
@@ -58,6 +82,9 @@ describe('BrowserPasswordAgentAuditLog', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'orca-agent-audit-test-'))
     path = join(dir, 'browser-passwords', 'agent-login-audit.log')
+    fsHooks.flushes = []
+    fsHooks.syncedFolders = []
+    fsHooks.failFlush = false
   })
 
   afterEach(() => removeTreeSync(dir))
@@ -221,5 +248,50 @@ describe('BrowserPasswordAgentAuditLog', () => {
       recordBeforeUse(() => Promise.reject(new Error('disk full')), [record(3)], thrown)
     ).resolves.toEqual({ recorded: false })
     expect(thrown).not.toHaveBeenCalled()
+  })
+
+  it('flushes a started line, and the name of a file it starts, to the disk before saying it is written', async () => {
+    const started = (at: number): BrowserPasswordAgentAuditRecord => ({
+      ...record(at),
+      useId: `u${at}`,
+      result: 'started'
+    })
+    const lineBytes = Buffer.byteLength(`${sealer.seal(JSON.stringify(started(1)))}\n`)
+    // Room for the first four lines, so only the loop below rotates.
+    const log = new BrowserPasswordAgentAuditLog(() => path, sealer, lineBytes * 5)
+    await log.append(started(1))
+    await log.append({ ...record(2), useId: 'u1' })
+    await log.append(record(3))
+    await log.append(started(4))
+    // Only the started lines wait for the disk; a result or a refusal does not.
+    expect(fsHooks.flushes).toEqual([true, false, false, true])
+    const folder = dirname(path)
+    // Windows cannot flush a folder; elsewhere the new file's name is flushed once.
+    const once = process.platform === 'win32' ? [] : [folder]
+    expect(fsHooks.syncedFolders).toEqual(once)
+    // A rotation renames the file and starts a new one: the next started line flushes the folder again.
+    while (readdirSync(folder).length < 2) {
+      await log.append(record(5))
+    }
+    await log.append(started(6))
+    expect(fsHooks.syncedFolders).toEqual(process.platform === 'win32' ? [] : [folder, folder])
+  })
+
+  it('says a started line is not written, and runs nothing, when the disk cannot confirm it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const log = new BrowserPasswordAgentAuditLog(() => path, sealer)
+    fsHooks.failFlush = true
+    const started: BrowserPasswordAgentAuditRecord = {
+      ...record(1),
+      useId: 'u1',
+      result: 'started'
+    }
+    const run = vi.fn(async () => 'filled')
+    await expect(recordBeforeUse((line) => log.append(line), [started], run)).resolves.toEqual({
+      recorded: false
+    })
+    expect(run).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
   })
 })
