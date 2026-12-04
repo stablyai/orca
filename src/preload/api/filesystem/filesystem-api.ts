@@ -42,6 +42,7 @@ import type {
   AgentSessionAttachmentPathUploadResult,
   AgentSessionAttachmentUploadTarget
 } from '../../../shared/agent-session/agent-session-attachments'
+import type { AgentImageConversionResult } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type {
   PrepareDroppedPathsRequest,
   PreparedDroppedPaths
@@ -194,6 +195,8 @@ export type FilesystemApi = {
       access?: LocalFileAccess
       wakeWslDistro?: boolean
     }) => Promise<{ size: number; isDirectory: boolean; mtime: number }>
+    /** A JPEG copy of a local HEIC/HEIF/TIFF the user attached, for chats and agents. */
+    convertImageForAgent: (args: { filePath: string }) => Promise<AgentImageConversionResult>
     /** Local only: the first or deepest symlink below `rootPath` on the way to `path`, or null (the root watch can't see past one). */
     findSymlinkBelowRoot: (args: {
       rootPath: string

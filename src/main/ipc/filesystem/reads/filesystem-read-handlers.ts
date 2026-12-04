@@ -213,6 +213,14 @@ export function registerFilesystemReadHandlers(
     }
   )
 
+  // The user named this file by dropping or picking it; the JPEG copy lands in the paste folder.
+  ipc.handle('fs:convertImageForAgent', async (_event, args: { filePath: string }) => {
+    const filePath = await resolveLocalFileRequestPath(args.filePath, { kind: 'user-file' }, store)
+    const { convertImageForAgent } =
+      await import('../../../native-chat/image-conversion/agent-image-conversion')
+    return convertImageForAgent(filePath)
+  })
+
   ipc.handle(
     'fs:findSymlinkBelowRoot',
     (

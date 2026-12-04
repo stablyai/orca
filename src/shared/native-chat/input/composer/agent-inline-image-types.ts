@@ -21,3 +21,15 @@ export function isAgentInlineImagePath(path: string): boolean {
 export function isAgentInlineImageMimeType(mimeType: string): boolean {
   return Object.values(AGENT_INLINE_IMAGE_MIME_TYPES).includes(mimeType)
 }
+
+// Neither Chromium nor agents read these; intake converts them to JPEG on this computer first.
+const AGENT_CONVERTIBLE_IMAGE_EXTENSIONS = new Set(['.heic', '.heif', '.tif', '.tiff'])
+
+export function isAgentConvertibleImagePath(path: string): boolean {
+  return AGENT_CONVERTIBLE_IMAGE_EXTENSIONS.has(filePreviewExtension(path))
+}
+
+/** `unsupported`: this platform has no decoder for the format (HEIC off macOS). */
+export type AgentImageConversionResult =
+  | { ok: true; path: string }
+  | { ok: false; reason: 'unsupported' | 'failed' }

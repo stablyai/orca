@@ -36,6 +36,8 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     prepareDroppedPaths: async () => {
       throw new Error('Preparing dropped file paths is not supported in the web client')
     },
+    // Browser files have no local path; they attach as they are.
+    convertImageForAgent: async () => ({ ok: false, reason: 'unsupported' }),
     readFileChunk: async ({ filePath, offset, length }) => {
       const file = await resolveRuntimeFilePath(filePath)
       return callRuntimeResult('files.readChunk', {

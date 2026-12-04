@@ -37,6 +37,7 @@ import type {
 } from './native-chat-session-attachment-drop'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { attachNativeChatLocalAttachmentPaths } from './native-chat-local-attachment-drop'
+import { convertNativeChatAgentImages } from './native-chat-image-conversion'
 import { useNativeChatPaneMountedRef } from '../../pane/ownership/native-chat-pane-lifetime'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import type { CapturedNativeChatDrop } from './native-chat-pane-file-drop'
@@ -170,7 +171,8 @@ export function useNativeChatExternalAttachments({
         return ownerStillCurrent() ? null : nativeChatAttachmentOwnerChangedNotice()
       }
       const claimedPaths = new Set<string>()
-      const run = async (reserved: NativeChatReservedAttachment[]): Promise<void> => {
+      const run = async (picked: NativeChatReservedAttachment[]): Promise<void> => {
+        const reserved = await convertNativeChatAgentImages(picked, setNotice)
         if (owner.kind === 'runtime-session') {
           await attachNativeChatSessionAttachmentPaths({
             pending: reserved,

@@ -247,6 +247,7 @@
     "@parcel/watcher": "^2.5.6",
     "i18next": "^26.7.2",
     "iconv-lite": "0.7.3",
+    "jpeg-js": "^0.4.4",
     "jschardet": "3.1.4",
     "jsonc-parser": "^3.3.1",
     "node-pty": "^1.1.0",
@@ -255,6 +256,7 @@
     "smol-toml": "1.9.1",
     "ssh2": "^1.17.0",
     "tweetnacl": "^1.0.3",
+    "utif2": "^4.1.0",
     "ws": "^8.23.1",
     "yaml": "^2.9.1",
     "zod": "~4.6.7"

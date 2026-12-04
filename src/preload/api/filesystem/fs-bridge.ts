@@ -196,6 +196,8 @@ export const fsApi = {
     wakeWslDistro?: boolean
   }): Promise<{ size: number; isDirectory: boolean; mtime: number }> =>
     ipcRenderer.invoke('fs:stat', args),
+  convertImageForAgent: (args: { filePath: string }) =>
+    ipcRenderer.invoke('fs:convertImageForAgent', args),
   findSymlinkBelowRoot: (args: {
     rootPath: string
     path: string
