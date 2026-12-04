@@ -271,6 +271,17 @@ it('clears a running indicator when a watched link disappears during reconciliat
   r.dispose()
 })
 
+it('publishes the final clear when the connector unlinks a running worker', async () => {
+  const r = rig()
+  r.set(local)
+  await r.workers.check(owner, 'turn-ended')
+  r.unlink(owner)
+  r.workers.drop(owner)
+  expect(r.emit.mock.calls.map(([event]) => event.running)).toEqual([true, false])
+  expect(vi.getTimerCount()).toBe(0)
+  r.dispose()
+})
+
 it('ignores durable progress and heartbeat writes and routes reset after deletion', async () => {
   const runtime = new OrcaRuntimeService(null)
   const db = new OrchestrationDb(':memory:')

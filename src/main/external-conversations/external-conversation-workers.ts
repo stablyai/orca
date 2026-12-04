@@ -259,13 +259,13 @@ export class ConversationWorkers {
     entry.completion = undefined
   }
 
-  private remove(pane: string, entry: Tracked, announce = true): void {
+  private remove(pane: string, entry: Tracked): void {
     this.finish(entry)
     this.tracked.delete(pane)
     this.pending.delete(pane)
     this.watches.update(pane, entry.watches, new Set())
     this.timers.setPane(pane, null)
-    if (announce && entry.running) {
+    if (entry.running) {
       this.publish(entry, false)
     }
   }
@@ -273,7 +273,7 @@ export class ConversationWorkers {
   drop(pane: string): void {
     const entry = this.tracked.get(pane)
     if (entry) {
-      this.remove(pane, entry, false)
+      this.remove(pane, entry)
       this.syncTimers()
     }
   }
