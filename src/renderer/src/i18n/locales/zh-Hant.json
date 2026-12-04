@@ -15081,6 +15081,11 @@
           "shownPluginCount_one": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "shownPluginCount_other": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "samePublisher": "更多列為 {{value0}} 的外掛"
+        },
+        "DeepSeekAccountsSection": {
+          "balanceDescription": "已連結的 DeepSeek API 帳戶的即時預付餘額。",
+          "balanceTitle": "帳戶餘額",
+          "refreshBalance": "重新整理餘額"
         }
       },
       "right": {

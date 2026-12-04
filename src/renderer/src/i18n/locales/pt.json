@@ -11609,6 +11609,11 @@
           "cancel": "Cancelar",
           "confirm": "Remover",
           "unknownHost": "Host desconhecido"
+        },
+        "DeepSeekAccountsSection": {
+          "balanceDescription": "Saldo pré-pago em tempo real da conta vinculada à API DeepSeek.",
+          "balanceTitle": "Saldo da conta",
+          "refreshBalance": "Atualizar saldo"
         }
       },
       "right": {

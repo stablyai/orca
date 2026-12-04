@@ -15245,6 +15245,11 @@
           "shownPluginCount_one": "{{count}} passendes Plugin angezeigt, einschließlich dieses Plugins",
           "shownPluginCount_other": "{{count}} passende Plugins angezeigt, einschließlich dieses Plugins",
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
+        },
+        "DeepSeekAccountsSection": {
+          "balanceDescription": "Aktuelles Prepaid-Guthaben des verknüpften DeepSeek-API-Kontos.",
+          "balanceTitle": "Kontoguthaben",
+          "refreshBalance": "Guthaben aktualisieren"
         }
       },
       "right": {

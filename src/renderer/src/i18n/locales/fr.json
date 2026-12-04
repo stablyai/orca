@@ -15061,6 +15061,11 @@
           "shownPluginCount_other": "{{count}} plugins correspondants affichés, dont celui-ci",
           "samePublisher": "Autres éléments répertoriés sous {{value0}}",
           "shownPluginCount_many": "{{count}} plugins correspondants affichés, dont celui-ci"
+        },
+        "DeepSeekAccountsSection": {
+          "balanceDescription": "Solde prépayé en temps réel du compte API DeepSeek associé.",
+          "balanceTitle": "Solde du compte",
+          "refreshBalance": "Actualiser le solde"
         }
       },
       "right": {

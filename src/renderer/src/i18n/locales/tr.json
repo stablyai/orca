@@ -15245,6 +15245,11 @@
             "optional": "içindeki yer tutuculardan biri boşsa bu bölüm gösterilmez",
             "namedUsagePools": "adlandırılmış kullanım havuzları, örn. Antigravity ve Cursor plan havuzları"
           }
+        },
+        "DeepSeekAccountsSection": {
+          "balanceDescription": "Bağlı DeepSeek API hesabının güncel ön ödemeli bakiyesi.",
+          "balanceTitle": "Hesap bakiyesi",
+          "refreshBalance": "Bakiyeyi yenile"
         }
       },
       "right": {

@@ -14689,6 +14689,11 @@
           "shownPluginCount_other": "{{count}} complementos coincidentes mostrados, incluido este",
           "samePublisher": "Más elementos incluidos como {{value0}}",
           "shownPluginCount_many": "{{count}} complementos coincidentes mostrados, incluido este"
+        },
+        "DeepSeekAccountsSection": {
+          "balanceDescription": "Saldo prepago en tiempo real de la cuenta vinculada a la API de DeepSeek.",
+          "balanceTitle": "Saldo de la cuenta",
+          "refreshBalance": "Actualizar saldo"
         }
       },
       "right": {

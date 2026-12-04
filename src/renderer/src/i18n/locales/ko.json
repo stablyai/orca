@@ -14485,6 +14485,11 @@
           "shownPluginCount_one": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "shownPluginCount_other": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "samePublisher": "{{value0}}(으)로 등록된 다른 플러그인"
+        },
+        "DeepSeekAccountsSection": {
+          "balanceDescription": "연결된 DeepSeek API 계정의 실시간 선불 잔액입니다.",
+          "balanceTitle": "계정 잔액",
+          "refreshBalance": "잔액 새로고침"
         }
       },
       "right": {
