@@ -33,10 +33,12 @@ export function createBoundRun(
   runtime: OrcaRuntimeService,
   caller: OrchestrationCallerIdentity,
   from: string,
-  objective: string
+  objective: string,
+  shared = false
 ): RunRow {
   const run = runtime.getOrchestrationDb().createRun({
     objective,
+    shared,
     coordinatorHandle: caller.terminalHandle,
     coordinatorPaneKey: caller.paneKey,
     coordinatorOrcaSessionId: caller.orcaSessionId
@@ -60,7 +62,11 @@ export const ORCHESTRATION_RUN_METHODS = [
         callerSession: orchestrationCaller,
         requireStablePane: true
       })
-      return { run: exposeRun(createBoundRun(runtime, caller, params.from, params.objective)) }
+      return {
+        run: exposeRun(
+          createBoundRun(runtime, caller, params.from, params.objective, params.shared)
+        )
+      }
     }
   }),
   defineOrchestrationMethod({
@@ -120,10 +126,13 @@ export const ORCHESTRATION_RUN_METHODS = [
       }
       runtime.cancelMessageWaiters(params.from)
       cancelBoundDispatchWaiters(runtime, caller, run.id)
-      // run-use keeps only this Run, so every Run it held before has a new or no consumer.
-      const moved = [...new Set([params.id, ...priorRuns.map((prior) => prior.id)])].map(
-        (runId) => `run:${runId}`
-      )
+      // Shared membership changes leave other readers' deliveries and waits intact.
+      const moved = [
+        ...new Set([
+          ...(!run.shared ? [params.id] : []),
+          ...priorRuns.filter((prior) => !prior.shared).map((prior) => prior.id)
+        ])
+      ].map((runId) => `run:${runId}`)
       moved.forEach((mailbox) => runtime.cancelMessageWaiters(mailbox))
       // The former coordinator's waiting report cards are the new one's mail now.
       runtime.withdrawStaleChatMail(moved)

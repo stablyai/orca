@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
+import { headlessCoordinatorKey } from '../../addressing/headless-coordinator-key'
 import { partyReadsRoleMailbox } from '../../addressing/role-mailbox-reader'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
@@ -66,6 +67,7 @@ export function acceptedAnswerSender(
         }
         if (
           caller.terminalHandle &&
+          !headlessCoordinatorKey(caller.terminalHandle) &&
           caller.paneKey &&
           !isEquivalentPaneKey(
             caller.paneKey,

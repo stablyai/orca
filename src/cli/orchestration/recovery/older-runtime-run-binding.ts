@@ -3,6 +3,7 @@ import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_RETAINED_RUN_BINDINGS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_START_IMPLICIT_RUN_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { resolveOrchestrationCliExecutable } from './orchestration-recovery-command'
@@ -10,6 +11,15 @@ import { resolveOrchestrationCliExecutable } from './orchestration-recovery-comm
 async function runtimeLacks(client: RuntimeClient, capability: string): Promise<boolean> {
   const status = await client.call<RuntimeStatus>('status.get')
   return !status.result.capabilities?.includes(capability)
+}
+
+export async function requireSharedRunRuntime(client: RuntimeClient): Promise<void> {
+  if (await runtimeLacks(client, ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      `This Orca server does not support ${ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY}. Update the host before creating a shared Run. No Run was created.`
+    )
+  }
 }
 
 /** An older server refuses worker-start without a bound Run; tell the agent instead of creating one. */

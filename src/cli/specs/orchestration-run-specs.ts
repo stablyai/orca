@@ -1,0 +1,50 @@
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import type { CommandSpec } from '../discovery/command-spec'
+
+export const ORCHESTRATION_RUN_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['orchestration', 'run-create'],
+    summary: 'Create and bind a lightweight orchestration Run',
+    usage:
+      'orca orchestration run-create --objective <text> [--shared] [--from <handle|bot:name>] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'objective', 'shared', 'from', 'retry-request'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'A Run is a namespace and home inbox. It never schedules or places workers. worker-start --spec creates one when none is bound; use run-create for Task graphs or a new goal.',
+      '--shared lets several coordinators join with run-use without replacing each other. Reports share one inbox: check consumes pending mail once, while check --all reads the common history.',
+      'A scheduler outside an Orca terminal can use --from bot:<name> as a stable automation identity. It does not assume the identity of that bot’s chat. Select a workspace explicitly when starting workers.',
+      '--retry-request is only for exact recovery after an unknown mutation result.'
+    ]
+  },
+  {
+    path: ['orchestration', 'run-use'],
+    summary: 'Resume coordinating a Run',
+    usage:
+      'orca orchestration run-use --id <run_id> [--from <handle|bot:name>] [--takeover-legacy] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'from', 'takeover-legacy', 'retry-request'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'For a shared Run, joins its coordinators without replacing the others or resetting mailbox delivery. For an ordinary Run, replaces the prior coordinator.',
+      'A worker cannot bind its own or ancestor Run or use --takeover-legacy. --takeover-legacy must run in the live coordinator agent terminal it binds; it preserves existing worker assignments.'
+    ]
+  },
+  {
+    path: ['orchestration', 'run-current'],
+    summary: 'Show the Run bound to this coordinator',
+    usage: 'orca orchestration run-current [--from <handle>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'from'],
+    identityFlagRoles: { from: 'caller' }
+  },
+  {
+    path: ['orchestration', 'run-list'],
+    summary: 'List lightweight orchestration Runs',
+    usage: 'orca orchestration run-list [--limit <n>] [--cursor <cursor>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'cursor']
+  },
+  {
+    path: ['orchestration', 'run-show'],
+    summary: 'Show one lightweight orchestration Run',
+    usage: 'orca orchestration run-show --id <run_id> [--removed] [--cursor <cursor>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor']
+  }
+]
