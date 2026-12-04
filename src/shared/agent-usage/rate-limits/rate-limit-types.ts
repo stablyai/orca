@@ -125,6 +125,7 @@ export type ProviderRateLimits = {
   provider:
     | 'claude'
     | 'codex'
+    | 'gemini'
     | 'opencode-go'
     | 'kimi'
     | 'minimax'
@@ -242,6 +243,7 @@ export type RateLimitState = {
   antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
   copilot: ProviderRateLimits | null
+  gemini: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
@@ -257,6 +259,8 @@ export type RateLimitState = {
   cursorAuthConfigured: boolean
   /** Presence of GitHub Copilot CLI login or verified allowance only; no OAuth tokens are used. */
   copilotAuthConfigured: boolean
+  /** Presence of Gemini CLI OAuth credentials or API key. */
+  geminiAuthConfigured?: boolean
   /** Expose GLM Coding Plan key presence only; retain secret in main and keep ZCode visible across reloads/refreshes. */
   zcodePlanApiKeyConfigured?: boolean
   /** Expose DeepSeek API key presence (saved or env) only; retain secret in main and keep DeepSeek visible across reloads. */

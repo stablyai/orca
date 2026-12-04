@@ -216,6 +216,9 @@ export function createProviderAccountServices(
     return { apiKey: resolved.apiKey ?? '', source: resolved.source }
   })
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
+  rateLimits.setGeminiCliOAuthEnabledResolver(
+    () => store.getSettings().geminiCliOAuthEnabled ?? false
+  )
   // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
   const initialUI = store.getUI()
   let lastStatusBarVisible = initialUI?.statusBarVisible !== false

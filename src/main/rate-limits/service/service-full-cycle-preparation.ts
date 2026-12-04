@@ -129,6 +129,8 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const grokDisabled = isBlocked('grok')
     const grokAuthReadResult = grokDisabled ? null : readGrokAuthSession()
     const cursorDisabled = isBlocked('cursor')
+    const geminiDisabled = isBlocked('gemini')
+    const geminiCliOAuthEnabled = this.geminiCliOAuthEnabledResolver?.() ?? false
     const zcodeSkipped = zcodeBlockedBeforeProbe || zcodeMissingCredential || isBlocked('zcode')
     const codexFetchGated = codexDisabled || codexHome.skip
     const codexHomePath = codexHome.homePath
@@ -185,6 +187,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         miniMaxConfigChanged,
         grokDisabled,
         cursorDisabled,
+        geminiDisabled,
         zcodeSkipped,
         zcodeMissingCredential,
         zcodeConfigChanged,
@@ -207,8 +210,13 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     ) {
       this.lastActiveFailureRetryAtByProvider.claude = Date.now()
     }
-    const { resultsPromise, grokResultPromise, cursorResultPromise, zcodeResultPromise } =
-      startFullCycleProviderFetches({
+    const {
+      resultsPromise,
+      grokResultPromise,
+      cursorResultPromise,
+      geminiResultPromise,
+      zcodeResultPromise
+    } = startFullCycleProviderFetches({
         force,
         previousState,
         cycleSignal: signal,
@@ -256,6 +264,8 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         onCursorAuthConfigured: (configured) => {
           this.cursorAuthConfigured = configured
         },
+        geminiDisabled,
+        geminiCliOAuthEnabled,
         zcodeSkipped,
         zcodePlanConfigResult,
         zcodePlanCredential
@@ -291,6 +301,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       miniMaxDisabled,
       grokDisabled,
       cursorDisabled,
+      geminiDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
       zcodeSkipped,
@@ -299,6 +310,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
+      geminiResultPromise,
       zcodeResultPromise
     }
   }

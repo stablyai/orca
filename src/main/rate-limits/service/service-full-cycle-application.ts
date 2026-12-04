@@ -81,6 +81,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       miniMaxDisabled,
       grokDisabled,
       cursorDisabled,
+      geminiDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
       zcodeSkipped,
@@ -89,6 +90,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
+      geminiResultPromise,
       zcodeResultPromise
     } = prepared
     if (signal.aborted) {
@@ -200,9 +202,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: this.state.codex
           }
         : null
-    const [grokSettled, cursorSettled, zcodeSettled] = await Promise.all([
+    const [grokSettled, cursorSettled, geminiSettled, zcodeSettled] = await Promise.all([
       grokResultPromise,
       cursorResultPromise,
+      geminiResultPromise,
       zcodeResultPromise
     ])
     if (signal.aborted) {
@@ -211,10 +214,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     }
     const shouldApplyGrok = !grokDisabled && isCurrent('grok')
     const shouldApplyCursor = !cursorDisabled && isCurrent('cursor')
+    const shouldApplyGemini = !geminiDisabled && isCurrent('gemini')
     const shouldApplyZcode =
       !zcodeSkipped && isCurrent('zcode') && zcodeGeneration === this.zcodeFetchGeneration
     const grok = settleSiblingProviderResult('grok', grokSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
+    const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
       shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
@@ -241,6 +246,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     if (shouldApplyCursor) {
       this.trackActiveFailureStreak('cursor', cursor)
     }
+    if (shouldApplyGemini) {
+      this.trackActiveFailureStreak('gemini', gemini)
+    }
     if (shouldApplyZcode) {
       this.trackActiveFailureStreak('zcode', zcode)
     }
@@ -252,6 +260,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           ? cursor
           : this.applyStalePolicy(cursor, previousState.cursor)
         : this.state.cursor,
+      gemini: shouldApplyGemini
+        ? this.applyStalePolicy(gemini, previousState.gemini)
+        : this.state.gemini,
       zcode: !shouldApplyZcode
         ? this.state.zcode
         : zcodeConfigChanged

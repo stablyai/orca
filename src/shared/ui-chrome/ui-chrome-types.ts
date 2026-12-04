@@ -66,6 +66,7 @@ export type StatusBarItem =
   | 'grok'
   | 'cursor'
   | 'copilot'
+  | 'gemini'
   | 'zcode'
   | 'muse'
   | 'deepseek'

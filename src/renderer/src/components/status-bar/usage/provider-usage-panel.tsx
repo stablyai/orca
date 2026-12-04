@@ -9,7 +9,7 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+import { ClaudeIcon, GeminiIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
@@ -110,6 +110,9 @@ export function ProviderIcon({
   }
   if (provider === 'copilot') {
     return <AgentIcon agent="copilot" size={size} />
+  }
+  if (provider === 'gemini') {
+    return <GeminiIcon size={size} />
   }
   if (provider === 'deepseek') {
     return <AgentIcon agent="dsh" size={size} />

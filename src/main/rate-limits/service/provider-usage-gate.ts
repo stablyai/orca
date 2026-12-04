@@ -181,6 +181,7 @@ export class ProviderUsageGate {
       antigravity: this.signal('antigravity'),
       cursor: this.signal('cursor'),
       copilot: this.signal('copilot'),
+      gemini: this.signal('gemini'),
       zcode: this.signal('zcode'),
       muse: this.signal('muse'),
       deepseek: this.signal('deepseek')
