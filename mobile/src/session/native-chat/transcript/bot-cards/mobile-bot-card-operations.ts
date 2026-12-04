@@ -12,7 +12,8 @@ const BotRequestReadingSchema = z.looseObject({
   outcome: z.enum(['answered', 'posted', 'unanswered', 'dropped']).nullable(),
   answer: z.string().nullable(),
   mailIds: z.array(z.string()).optional(),
-  chatId: z.string().nullable().optional()
+  chatId: z.string().nullable().optional(),
+  admitted: z.boolean().optional()
 })
 
 export const botRequestOutcomeRead = bindDeferredRpcOperation(

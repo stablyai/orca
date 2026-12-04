@@ -77,6 +77,7 @@ export function NativeChatEventDetails({
   clamp,
   findActive,
   rows,
+  footer,
   children
 }: {
   id: string
@@ -85,6 +86,8 @@ export function NativeChatEventDetails({
   findActive: boolean
   /** Details that are rows themselves: indented without the fill, whose color would show behind their controls. */
   rows: boolean
+  /** Under the details, never cut: what must always show however long they are. */
+  footer?: React.ReactNode
   children: React.ReactNode
 }) {
   const t = useTranslate()
@@ -111,6 +114,7 @@ export function NativeChatEventDetails({
     return (
       <div id={id} className="mt-1 ml-5">
         {children}
+        {footer}
       </div>
     )
   }
@@ -141,6 +145,7 @@ export function NativeChatEventDetails({
             : t('components.native-chat.eventRow.showMore', 'Show more')}
         </button>
       ) : null}
+      {footer}
     </div>
   )
 }
