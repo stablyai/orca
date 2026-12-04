@@ -91,6 +91,9 @@ export function wireStructuredAgentSessionQueuedMessages(
             ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
         ...(record?.providerSwitchedAt
           ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
+          : {}),
+        ...((ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+          ? { cardPicksApply: true as const }
           : {})
       }
     },
