@@ -1,5 +1,6 @@
 // The last host routing, kept while its inputs are the same records: frame and tab writes reuse it.
 
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -45,6 +46,9 @@ export function memoizedHostSessionRouting(
   build: (state: HostRoutingState) => HostSessionRouting
 ): HostSessionRouting {
   const inputs = routingStateOf(state)
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return build(inputs)
+  }
   if (last && ROUTING_FIELDS.every((field) => inputs[field] === last?.inputs[field])) {
     if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
       verifyMemoizedHostRouting(inputs, last.routing, build)

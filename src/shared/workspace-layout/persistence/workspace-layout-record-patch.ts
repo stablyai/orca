@@ -31,6 +31,13 @@ const MAP_RECORD_DEPTH = 2
 /** Field → the keys of its map the patch wrote; null when it wrote the field whole. */
 export type TouchedSessionRecords = Map<string, Set<string> | null>
 
+const foldedAdoptedSessions = new WeakSet<WorkspaceSessionState>()
+
+/** True when patchStoredSession rewrote folded legacy rows into the returned session. */
+export function wasFoldedRowAdopted(session: WorkspaceSessionState): boolean {
+  return foldedAdoptedSessions.has(session)
+}
+
 /** Write touched records as after has them, including whole records supplied by load and touched folded legacy rows in loaded form. Preserve untouched stored records and return stored for a no-op. `touched` collects what it wrote. */
 export function patchStoredSession(
   stored: WorkspaceSessionState,
@@ -42,7 +49,12 @@ export function patchStoredSession(
 ): WorkspaceSessionState {
   const patched = patchRecords(stored, before, after, touched)
   const adopted = adoptTouchedFoldedRows(stored, patched, before, workspaces)
-  return adopted === stored ? patched : patchRecords(adopted, before, after, touched)
+  if (adopted === stored) {
+    return patched
+  }
+  const result = patchRecords(adopted, before, after, touched)
+  foldedAdoptedSessions.add(result)
+  return result
 }
 
 function patchRecords(

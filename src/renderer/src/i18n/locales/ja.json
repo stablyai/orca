@@ -774,6 +774,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "インライン Git blame",
+      "diffFileEncoding": "ファイルの文字コード",
+      "diffFileEncodingDescription": "GBK などの従来の文字コードで保存されたファイルを Git の差分でどのように表示するかを選択します。",
+      "diffGuessFileEncoding": "ファイルの文字コードを推定",
+      "diffGuessFileEncodingDescription": "Git の差分を開くときに、UTF-8 以外のファイルの文字コードの検出を試みます。",
+      "diffEncodingKeywordDiff": "差分",
+      "diffEncodingKeywordEncoding": "エンコーディング",
+      "diffEncodingKeywordCharset": "文字セット",
+      "searchFileEncodings": "文字コードを検索",
       "inlineBlameDescription": "カーソル行を最後に変更した人と日時を、行の末尾に表示します。",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -3342,9 +3350,6 @@
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "既存のワークスペースを開く",
-        "cbb47ee0dc": "ローカル Git プロジェクトでのみ使用できます。",
-        "d861de981b": "まばらなチェックアウト",
-        "090cfedeb4": "メモを書く",
         "f8728aa4f9": "注記",
         "0ee17638fe": "ワークスペース名",
         "2688050e4b": "名前",
@@ -3384,8 +3389,6 @@
         "chooseRunTarget": "ターゲットを選択",
         "noRunTargets": "このプロジェクトには実行ターゲットが準備されていません。",
         "perWorkspaceEnvHint": "レシピからオンデマンド環境をプロビジョニングする",
-        "branchName": "ブランチ名",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "接続がタイムアウトしました。バックグラウンドで接続が続いている可能性があります。",
         "connectingHost": "接続中…",
         "connectHost": "接続",
@@ -4020,15 +4023,11 @@
         "52404f8096": "現在のタブ",
         "739bda980c": "プライマリ",
         "556e7232ca": "現在",
-        "684e8d7bc2": "最近のワークツリーと開いているタブを収集します。",
-        "ff908adfe9": "ジャンプターゲットを読み込み中",
         "4ee378034d": "移動先…",
         "f7fda8d562": "まず、ワークツリーを作成するか、Orca でタブを開きます。",
         "1628fd7dfa": "アクティブなワークツリー、設定、操作、または開いているタブがありません",
         "b781ae05e3": "入力してワークツリー、設定、タブ、操作を検索します。",
         "f60f8730be": "他に切り替えるワークツリーがない",
-        "c4afa68159": "ワークツリー、プロジェクト、設定、操作、タブタイトル、Agent プロンプト、URL、PR、またはポートを試してください。",
-        "dbd9d87eec": "検索に一致する結果はありません",
         "2c38630a01": "ワークスペースはもう存在しません",
         "7726ce9970": "「モバイルエミュレータ」タブは存在しません",
         "d7d496a451": "ブラウザページはもう存在しません",
@@ -4047,7 +4046,6 @@
         "projectBadge": "プロジェクト",
         "repoGroupBadge": "リポジトリグループ",
         "pluginCommandFailed": "プラグインのコマンドを実行できませんでした。",
-        "27f10cca63": "チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します…",
         "2770f02910": "チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します",
         "recentChatsTerminalsHeader": "最近のチャットとターミナル",
         "lastActiveTime": "最後にアクティブになったのは{{value0}}前です",
@@ -4483,7 +4481,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "送信するにはワークツリーの作成を再試行してください",
-            "sendBlockedHeld": "ワークツリーの準備ができると送信されます",
             "openingChat": "チャットを開いています…"
           },
           "WorktreeSetupSteps": {
@@ -7853,25 +7850,18 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "マージされていないコミットが含まれている可能性があるため、Git は {{count}} ローカルブランチを保持しました。保持されたブランチはワークスペースフォルダーを保持しません。彼らのコミットはリポジトリに残ります。 Orca はバックグラウンドでワークスペースのディスク領域を解放し続ける可能性があります。",
-                "a3cdd9d9e6_other": "Git では、マージされていないコミットが含まれる可能性があるため、{{count}} ローカルブランチを保持しました。保持されたブランチはワークスペースフォルダーを保持しません。彼らのコミットはリポジトリに残ります。 Orca はバックグラウンドでワークスペースのディスク領域を解放し続ける可能性があります。",
-                "6310412304_one": "{{count}} ブランチをレビューする",
-                "6310412304_other": "{{count}} ブランチを確認する",
                 "cea24c2b7d_one": "{{count}} ワークスペースが削除されました",
                 "cea24c2b7d_other": "{{count}} ワークスペースが削除されました",
-                "0e0379f24a_one": "{{count}} ブランチは保持されました",
-                "0e0379f24a_other": "{{count}} ブランチが保持されました",
-                "4cf75caab7": "{{value0}}、{{value1}}",
                 "e61d78054f": "ローカルブランチの削除: {{value0}}",
                 "1e1a5f6763": "ローカルブランチが削除されました: {{value0}}",
                 "43d9395605": "{{value0}} は削除されましたが、{{value1}} は削除されていません",
                 "d42f1f14e0_one": "{{count}} ブランチを再試行します",
                 "d42f1f14e0_other": "{{count}} ブランチを再試行",
-                "0e0379f24a": "{{count}} ブランチが保持されました",
-                "6310412304": "{{count}} ブランチを確認する",
-                "a3cdd9d9e6": "Git では、マージされていないコミットが含まれる可能性があるため、{{count}} ローカルブランチを保持しました。保持されたブランチはワークスペースフォルダーを保持しません。彼らのコミットはリポジトリに残ります。 Orca はバックグラウンドでワークスペースのディスク領域を解放し続ける可能性があります。",
                 "cea24c2b7d": "{{count}} ワークスペースが削除されました",
-                "d42f1f14e0": "{{count}} ブランチを再試行"
+                "d42f1f14e0": "{{count}} ブランチを再試行",
+                "0e0379f24a_one": "{{count}} ブランチは保持されました",
+                "0e0379f24a_other": "{{count}} ブランチが保持されました",
+                "0e0379f24a": "{{count}} ブランチが保持されました"
               }
             }
           }
@@ -8719,8 +8709,6 @@
           },
           "worktreeCardStyle": {
             "title": "カードのスタイル",
-            "copy": "サイドバーでのワークスペースカードの見た目を選択します。",
-            "ariaLabel": "カードのスタイル",
             "classic": "クラシック"
           },
           "appRail": {
@@ -12220,9 +12208,6 @@
                   "793a06e899": "再確認",
                   "1a9475dace": "詳しく見る",
                   "19fb419c12": "Gitea の認証情報は設定されていますが、認証できませんでした。トークン、API ベース URL、リポジトリの権限を確認し、環境変数を変更した場合は Orca を再起動してください。",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "パブリックリポジトリは git リモートから検出されます。設定:",
                   "0613928cb3": "このランタイムでは、Gitea の状態をまだ取得できません。",
                   "05863d2599": "Gitea REST API 経由の PR とコミットステータス。",
                   "52f75876be": "検出されたリポジトリの PR とコミットステータス",
@@ -14424,8 +14409,7 @@
             "741ff8a0d2": "プッシュして{{value0}}を作成"
           },
           "FileExplorer": {
-            "79b1537dd3": "ファイルを参照するワークスペースを選択",
-            "2f4483d6c4": "このフィルターに一致するファイルはありません"
+            "79b1537dd3": "ファイルを参照するワークスペースを選択"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "新規フォルダー",
@@ -14468,7 +14452,6 @@
             "31b4c3195d": "エクスプローラーのその他の操作",
             "d95e30fe28": "エクスプローラーを更新する",
             "6026b16950": "すべて折りたたむ",
-            "c1f3f3ec70": "ファイル内容を検索",
             "openInApp": "{{app}} で開く"
           },
           "FileExplorerTreeStatus": {
@@ -14581,17 +14564,6 @@
             "localPortInUse": "ポート {{port}} は使用中です。別のローカルポートを選択してください。",
             "localPortRequiresPrivileges": "ポート {{port}} には管理者権限が必要です。1024 以上のローカルポートを使用してください。"
           },
-          "Search": {
-            "1abfb25a66": "ファイル内を検索するために入力します",
-            "d56d140747": "Enterを押して検索します",
-            "98c8435e36": "検索するワークスペースを選択",
-            "dcc294f28d": "(結果は切り捨てられています)",
-            "resultsInFiles": "{{files}}に {{results}}",
-            "resultCount_one": "{{count}} 件の結果",
-            "resultCount_other": "{{count}} 件の結果",
-            "fileCount_one": "{{count}} 個のファイル",
-            "fileCount_other": "{{count}} 個のファイル"
-          },
           "SearchFilters": {
             "01e4671ccf": "除外するファイル (例: *.min.js、dist/**)",
             "0a6412a895": "除外するファイル",
@@ -14599,10 +14571,10 @@
             "a69ee1bd0e": "含めるファイル"
           },
           "SearchHeader": {
+            "693cbeadd0": "検索",
             "6234a5ef85": "正規表現を使用する",
             "4567e6e0b6": "単語全体に一致",
-            "464ae3974f": "大文字と小文字を区別する",
-            "693cbeadd0": "検索"
+            "464ae3974f": "大文字と小文字を区別する"
           },
           "SearchQueryRow": {
             "queryLabel": "ファイルを検索",
@@ -15723,16 +15695,6 @@
             "description": "「{{value0}}」を削除します。削除すると、{{value1}} 自体のコマンドラインからも再開できなくなります。",
             "remoteDescription": "「{{value0}}」は {{value2}} から削除されます。削除後は {{value1}} 自身のコマンドラインからも再開できなくなります。",
             "confirm": "削除"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "ファイルを検索",
-            "4d5a6b2a49": "ファイルフィルターをクリア",
-            "7a9fb1e6aa": "内容"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "名前",
-            "b3c8f1a902": "ファイル名でフィルター",
-            "f8a2c4d1e0": "エクスプローラー検索モード"
           },
           "GitHistoryCommitFiles": {
             "b2c3d4e5f6": "このコミットにはファイルの変更がありません"
@@ -17987,7 +17949,8 @@
           "timeAgo": "{{duration}}前",
           "dispatchedAgents_other": "{{agentType}} - {{count}} 件の Agent を割り当て済み",
           "startedAgo": "{{time}}に開始",
-          "doneAgo": "{{time}}に完了"
+          "doneAgo": "{{time}}に完了",
+          "noUpdateIn": "更新がないまま {{duration}} 経過"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "中断された",
@@ -18267,7 +18230,7 @@
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "操作を取り戻す",
-            "f4ecd61552": "このタブはスマートフォンから制御されています。持ち帰ってデスクトップで使用します。",
+            "f4ecd61552": "このタブはスマートフォンから操作されています。デスクトップで使うには、操作を取り戻してください。",
             "d9768ec642": "ブラウザ入力が一時停止されています",
             "20539eca03": "モバイルがこのブラウザを操作しています",
             "7c31b0da94": "このタブを元に戻すことができませんでした。電話セッションを確認して、もう一度試してください。"
@@ -19662,9 +19625,6 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "親ワークツリー",
-        "noParent": "親なし",
-        "description": "このワークスペースをサイドバー内の別のワークスペースの配下にネストします。ベースブランチは変更されません。",
         "searchPlaceholder": "ワークスペースを検索...",
         "noMatches": "一致する項目がありません。"
       },
@@ -21220,7 +21180,6 @@
       "editDeliveryNotice": "編集",
       "addSelectionToChat": "チャットに追加",
       "messageNotSent": "メッセージは送信されませんでした",
-      "messageSending": "送信中…",
       "userMessage": {
         "showFull": "メッセージ全体を表示",
         "showLess": "折りたたむ"
@@ -21265,7 +21224,9 @@
         "couldNotSend": "送信できませんでした",
         "retry": "再試行",
         "showLessRows": "表示を減らす",
-        "moreRows": "+{{value0}} 件"
+        "moreRows": "+{{value0}} 件",
+        "tooLongToSave": "長すぎるため保存できません。短くしてください。",
+        "tooLongToSaveQuoted": "長すぎるため保存できません。短くするか、引用を削除してください。"
       },
       "thought": "考えました",
       "thoughtForDuration": "{{duration}} 考えました",
@@ -22194,6 +22155,20 @@
           "session": "セッション"
         },
         "stillFailing": "再接続後も失敗しています。"
+      },
+      "reply": {
+        "action": "返信",
+        "showOriginal": "元のメッセージを表示",
+        "originalUnavailable": "メッセージを表示できません",
+        "cancel": "返信をキャンセル",
+        "replyingToLabel": "{{name}} に返信中",
+        "replyingToName": "<name>{{name}}</name> に返信中",
+        "repliedTo": "{{name}} への返信",
+        "repliedToYou": "自分のメッセージへの返信",
+        "agentFallback": "Agent",
+        "cancelled": "返信をキャンセルしました",
+        "replyingToYouLabel": "自分のメッセージに返信中",
+        "replyingToYouName": "<name>自分のメッセージ</name>に返信中"
       }
     },
     "tab": {
@@ -23779,7 +23754,7 @@
       "hostRowCloseFailed": "このページを閉じることができませんでした。ホストしているデバイスがビジー状態である可能性があります。もう一度試してください。",
       "hostRowOfflineNamed": "オフライン — {{device}} にホストされました",
       "hostRowOffline": "オフライン — ホストしているデバイスが終了しました",
-      "hostRowNamed": "{{device}} で開催",
+      "hostRowNamed": "{{device}} でホスト中",
       "hostRow": "別のデバイスでホストされている"
     },
     "navigation": {
@@ -24124,20 +24099,10 @@
       "expand": "{{title}} を展開"
     },
     "worktreeCardsIntroNotice": {
-      "title": "新しいカードスタイルを利用できます",
       "dismiss": "後で",
-      "body": "サイドバーでライブプレビュー中です。",
       "switchLabel": "カードのスタイル",
-      "classic": "クラシック",
-      "current": "現在",
-      "new": "新しい",
-      "keep": "新しいものを使う",
-      "keepCurrent": "現在のままにする",
-      "useClassic": "クラシックを使う",
-      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも新しいカードを試せます",
-      "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",
-      "keptTitle": "新しいカードを使用中です",
-      "keptBody": "ここの カードのスタイル で変更できます。"
+      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも Minimal カードを試せます",
+      "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。"
     },
     "revealFiltered": {
       "title": "隠されたワークスペースを明らかにしますか?",
@@ -25054,20 +25019,39 @@
       "label": "エクスプローラーのルート",
       "full": "リポジトリのルート",
       "back": "{{path}} に戻る",
-      "searchScope": "検索範囲: ワークスペースのファイル",
       "retry": "再試行",
       "sparseStatus": "スパースチェックアウト",
       "scopeDetails": "スパースチェックアウトの範囲について",
       "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",
-      "searchExplanation": "「名前」は表示中のフォルダーを絞り込みます。「内容」はワークスペース全体を検索します。スパースチェックアウトで除外されたファイルは検索されません。",
-      "findInFolder": "{{path}} 内を検索",
       "folderLoadError": "このフォルダーを読み込めませんでした：",
-      "emptyFolder": "このフォルダーにはファイルがありません"
+      "emptyFolder": "このフォルダーにはファイルがありません",
+      "combinedSearchExplanation": "ディスク上にあるファイルが検索対象です。"
     },
     "trashFailed": {
       "titleRecycleBin": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",
       "titleTrash": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",
       "description": "この操作は取り消せません。"
+    },
+    "combinedSearch": {
+      "files": "ファイル",
+      "filesIn": "{{path}} 内のファイル",
+      "text": "テキスト",
+      "textInWorkspace": "ワークスペース内のテキスト",
+      "showAll": "すべて表示（{{count}} 件）",
+      "noResults": "結果なし",
+      "refine": "一致が多すぎます",
+      "searching": "検索中…",
+      "noFiles": "ファイルなし",
+      "noMatches": "一致なし",
+      "textMatchCountTruncated": "テキストの一致 {{count}}+ 件",
+      "textMatchCount_other": "テキストの一致 {{count}} 件",
+      "searchTextFor": "テキストで「{{query}}」を検索",
+      "searchFailed": "検索に失敗しました",
+      "fileOptionCollapsed_other": "{{name}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionCollapsedWithFolder_other": "{{name}}、{{folder}}、一致 {{count}} 件、折りたたみ",
+      "fileOptionExpanded_other": "{{name}}、一致 {{count}} 件、展開",
+      "fileOptionExpandedWithFolder_other": "{{name}}、{{folder}}、一致 {{count}} 件、展開",
+      "matchOption": "{{line}} 行目: {{preview}}"
     }
   },
   "sparsePreset": {
@@ -25516,7 +25500,11 @@
       "includeSummary": "含める: {{patterns}}",
       "excludeSummary": "除外: {{patterns}}"
     },
-    "noResults": "結果がありません。別の検索を試すか、フィルターを調整してください。"
+    "includePatternTooLong": "含めるパターンが長すぎます",
+    "excludePatternTooLong": "除外するパターンが長すぎます",
+    "textTooLong": "検索テキストが長すぎます",
+    "unavailable": "ここでは利用できません",
+    "textTimedOut": "検索がタイムアウトしました"
   },
   "csv": {
     "detectingDelimiter": "デリミタを検出中…",
@@ -25620,7 +25608,6 @@
         "localOnlyOnly": "ローカル専用ファイルが削除されます",
         "uncommittedShort": "未コミット {{count}}",
         "uncountedShort": "未コミット",
-        "unsavedShort": "未保存 {{count}}",
         "uncommittedPlusShort_one": "未コミット {{count}}+",
         "uncommittedPlusShort_other": "未コミット {{count}}+"
       },
@@ -28095,7 +28082,6 @@
       "menu": "ボットに引き渡す…"
     },
     "palette": {
-      "placeholder": "bots、チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します…",
       "description": "bots、チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します",
       "scopedPlaceholder": "bots を検索…",
       "scopedLabel": "bots を検索",

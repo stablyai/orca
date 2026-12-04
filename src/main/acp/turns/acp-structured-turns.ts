@@ -5,8 +5,8 @@ import type {
   StructuredAgentSessionCommandRun
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
-import type { AcpPromptOpening } from '../timeline/acp-prompt-turns'
-import { AcpPendingSteers } from './acp-pending-steers'
+import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
+import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
 import {
@@ -48,6 +48,13 @@ export class AcpStructuredTurns {
       cancel: () => this.flight.cancelForSteer(),
       canPromptSteer: () => this.flight.canPromptSteer(),
       launchPromptSteer: (send) => this.flight.launchSteer(send),
+      liveWorkWaitMs: () =>
+        this.flight.active
+          ? deps.lane.translator.ownership.liveWorkWaitMs(
+              acpPromptTurnId(this.flight.active.send.clientMessageId),
+              ACP_PROMPT_REQUIRED_GRACE_MS
+            )
+          : 0,
       onSettled: () => this.notifyIdle()
     })
     this.flight = new AcpTurnFlight({

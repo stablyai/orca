@@ -18,6 +18,7 @@ import { validateGitPushTarget } from './push-target-validation'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import { runWithGitReadCacheInvalidation } from '../source-control/git-read-cache-invalidation'
+import { invalidateGitUpstreamStatusReads } from '../source-control/upstream/upstream'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
 
@@ -145,6 +146,7 @@ export async function gitFetch(
   // Pruning needs packed-refs.lock; wait for an idle pack's rewrite window rather than failing Fetch.
   postponeRepoRefMaintenance()
   const lifetime = trackGitOperationWriters(options)
+  invalidateGitUpstreamStatusReads()
   try {
     await withRepoRefMaintenancePaused(
       'git-fetch',
@@ -172,5 +174,8 @@ export async function gitFetch(
     )
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'fetch'))
+  } finally {
+    // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
+    invalidateGitUpstreamStatusReads()
   }
 }
