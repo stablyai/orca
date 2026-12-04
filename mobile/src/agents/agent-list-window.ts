@@ -88,8 +88,11 @@ function windowSection(
   grouped: boolean
 ): AgentListWindowSection {
   const { defaultOpen, first } = firstSlice(section, grouped, state.openByDefault)
+  // Search, and an offline computer's empty section, have nothing to fold.
   const toggleKey =
-    section.kind === 'search' ? undefined : agentSectionDisclosureKey(state.groupBy, section.key)
+    section.kind === 'search' || section.rows.length === 0
+      ? undefined
+      : agentSectionDisclosureKey(state.groupBy, section.key)
   const open = toggleKey === undefined || defaultOpen !== state.toggled(toggleKey)
   const total = section.rows.length
   const count = open ? Math.min(total, state.shown[section.key] ?? first) : 0

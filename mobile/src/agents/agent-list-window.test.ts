@@ -206,4 +206,23 @@ describe('Agents tab load order at owner scale', () => {
       expect(reopened.sections.find((s) => s.key === key)?.data).toHaveLength(25)
     }
   })
+
+  it('gives an offline computer with no rows a header with nothing to fold', () => {
+    const offline: AgentListInput = {
+      ...input,
+      hosts: [...input.hosts, { id: 'old' }],
+      hostStates: { ...input.hostStates, old: 'disconnected' },
+      worktreeInfo: {
+        ...input.worktreeInfo,
+        old: { hostId: 'old', totalWorktrees: 0, activeCount: 0 }
+      }
+    }
+    const sections = listFor('desktop', '', offline)
+    const old = windowFor(sections, 'desktop').sections.find((s) => s.key === 'old')
+    expect([old?.total, old?.toggleKey, old?.section.lastSeen?.offline]).toEqual([
+      0,
+      undefined,
+      true
+    ])
+  })
 })
