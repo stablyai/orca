@@ -68,7 +68,7 @@ export function createHookHttpServer(
       pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
       const body = await readRequestBody(req)
       if (!options.isCurrent()) {
-        return response.end(204)
+        return await response.end(204)
       }
       return await options.onRequest(
         { pathname, headers: req.headers, body, statusGeneration },

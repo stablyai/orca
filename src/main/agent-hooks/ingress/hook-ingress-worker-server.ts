@@ -66,10 +66,9 @@ function snapshotKey(request: HookHttpRequest): string | undefined {
   return undefined
 }
 
-function isTool(request: HookHttpRequest): boolean {
-  const source = resolveHookSource(request.pathname)
-  const body = request.body
-  if (!source || request.headers['x-orca-hook-decision'] || !body || typeof body !== 'object') {
+function isTool({ pathname, body, headers }: HookHttpRequest): boolean {
+  const source = resolveHookSource(pathname)
+  if (!source || headers['x-orca-hook-decision'] || !body || typeof body !== 'object') {
     return false
   }
   const fields = body as Record<string, unknown>
@@ -105,8 +104,7 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
 
   function report(): void {
     if (!reportDeadline && (droppedTools || truncated)) {
-      reportDeadline = setTimeout(stalled, HOOK_INGRESS_REQUEST_CEILING_MS)
-      reportDeadline.unref()
+      reportDeadline = setTimeout(stalled, HOOK_INGRESS_REQUEST_CEILING_MS).unref()
       send({ type: 'diagnostics', droppedTools, truncated })
       droppedTools = 0
       truncated = undefined
@@ -122,8 +120,7 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
       toolCount -= Number(entry.tool)
       const slot = pending.get(entry.id)
       if (slot?.request) {
-        const deadline = setTimeout(stalled, HOOK_INGRESS_REQUEST_CEILING_MS)
-        deadline.unref()
+        const deadline = setTimeout(stalled, HOOK_INGRESS_REQUEST_CEILING_MS).unref()
         inFlight.set(entry.id, deadline)
         send({ type: 'request', id: entry.id, request: slot.request })
         slot.request = undefined
@@ -233,13 +230,16 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
         inFlight.delete(message.id)
         flush()
         return
-    }
-    const slot = pending.get(message.id)
-    if (message.type === 'timeout') {
-      slot?.response.setTimeout(message.ms)
-    } else if (slot) {
-      slot.replied = !message.confirm
-      void slot.response.end(message.status, message.json, message.confirm).then(slot.done)
+      case 'timeout':
+        pending.get(message.id)?.response.setTimeout(message.ms)
+        return
+      case 'reply': {
+        const slot = pending.get(message.id)
+        if (slot) {
+          slot.replied = !message.confirm
+          void slot.response.end(message.status, message.json, message.confirm).then(slot.done)
+        }
+      }
     }
   })
   void listenForAgentHooks(

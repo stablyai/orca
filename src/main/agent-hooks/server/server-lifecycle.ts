@@ -74,11 +74,11 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     ) => {
       try {
         if (!isCurrent()) {
-          return response.end(204)
+          return await response.end(204)
         }
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
           const claim = this.onStartupPromptClaim?.(body)
-          return response.end(
+          return await response.end(
             200,
             JSON.stringify({
               allowed: claim === true,
@@ -89,7 +89,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         const isStatusCurrent = () =>
           isCurrent() && this.statusHooksEnabled && this.statusHookGeneration === statusGeneration
         if (!isStatusCurrent()) {
-          return response.end(404)
+          return await response.end(404)
         }
         if (pathname === CLAUDE_AGENT_VIEW_PATH) {
           const { durable, observed, ...reply } = this.claudeAgentViews.receive(body, {
@@ -98,11 +98,14 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           // Acknowledged only once saved, so a quit before the save cannot strand an idle Claude;
           // without the flag the mod registers again and keeps checking in.
           const saved = (durable || observed) && (await this.claudeAgentViews.saved())
-          return response.end(200, JSON.stringify(saved ? { ...reply, durable, observed } : reply))
+          return await response.end(
+            200,
+            JSON.stringify(saved ? { ...reply, durable, observed } : reply)
+          )
         }
         await this.initializeStatusHookOwner()
         if (!isStatusCurrent()) {
-          return response.end(404)
+          return await response.end(404)
         }
         if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
           const form = readClaudeStatusLineForm(body)
@@ -116,17 +119,17 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
               this.applyClaudeStatusLineModel(modelReport)
             }
           }
-          return response.end(204)
+          return await response.end(204)
         }
         const source = resolveHookSource(pathname)
         if (!source) {
-          return response.end(404)
+          return await response.end(404)
         }
         const hookBody = readWindowsHookAgentProcess(mergeAgentHookRequestHeaders(body, headers))
         trackEmptyPaneKeyHook(hookBody, this.attributionDiagnostics)
         const aliasedBody = this.normalizeHookBodyPaneKeyAlias(hookBody)
         if (await this.ingestTmuxHook(source, aliasedBody)) {
-          return response.end(204)
+          return await response.end(204)
         }
         await this.checkHookOwner(source, aliasedBody)
         // Why: rollout/transcript reads stay off the main thread; a slow AV open on Windows froze the window (#43539, #55044).
@@ -138,7 +141,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         let toolCallOwner: NormalizedLocalHook['event'] = null
         try {
           if (!isStatusCurrent()) {
-            return response.end(204)
+            return await response.end(204)
           }
           toolCallOwner = prefetch
             ? prefetch.run(() => this.ingestLocalHook(source, aliasedBody))

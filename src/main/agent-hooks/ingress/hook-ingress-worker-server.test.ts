@@ -4,6 +4,14 @@ import { expect, it } from 'vitest'
 import type { HookIngressInput, HookIngressOutput } from './hook-ingress-protocol'
 import { serveHookIngress } from './hook-ingress-worker-server'
 
+type FixtureBody = {
+  hook_event_name?: string
+  tool_name?: string
+  payload?: string | { toolCalls: { name: string }[] }
+  paneKey?: string
+  last_assistant_message?: string
+}
+
 it('publishes a bound port that accepts hooks through shutdown', async () => {
   const { port1, port2 } = new MessageChannel()
   const stopped = once(port1, 'close')
@@ -63,7 +71,7 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
     if (ready.type !== 'listening') {
       throw new Error('Hook ingress did not listen')
     }
-    const post = (body: object, pathname = '/hook/claude') =>
+    const post = (body: FixtureBody, pathname = '/hook/claude') =>
       fetch(`http://127.0.0.1:${ready.port}${pathname}`, {
         method: 'POST',
         headers: {
