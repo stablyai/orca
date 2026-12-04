@@ -75,7 +75,7 @@ export function parseSshConfig(content: string): SshConfigHost[] {
     switch (key) {
       case 'hostname':
         for (const host of current) {
-          host.hostname ??= value
+          host.hostname ??= expandHostNameTokens(value, host.host)
         }
         break
       case 'port':
@@ -196,6 +196,12 @@ function parseConfigDirective(line: string): { key: string; rawValue: string } |
     key: match[1].toLowerCase(),
     rawValue: match[2].trim()
   }
+}
+
+// ssh_config(5): HostName accepts only %% and %h (the alias given to ssh, which ssh lowercases); ssh rejects any other token.
+function expandHostNameTokens(value: string, alias: string): string {
+  const lowercaseAlias = alias.toLowerCase()
+  return value.replace(/%([%h])/g, (_, token: string) => (token === '%' ? '%' : lowercaseAlias))
 }
 
 function isSshConfigFlagOn(value: string): boolean {
