@@ -190,6 +190,29 @@ describe("a read-only Codex run's MCP servers", () => {
     )
   })
 
+  it('refuses the run when a layer Codex names is one it doesn’t know, or names none for a server', async () => {
+    await expect(
+      codexReadOnlyMcpOff(configRead({ type: 'somethingNew' }), '/bots/scout')
+    ).rejects.toThrow("won't start a read-only run")
+    const unnamed = {
+      request: vi.fn(async () => ({
+        config: { mcp_servers: { probe: { command: 'python3' } } },
+        origins: {}
+      }))
+    }
+    await expect(codexReadOnlyMcpOff(unnamed, '/bots/scout')).rejects.toThrow(
+      "won't start a read-only run"
+    )
+  })
+
+  it('turns a server off whose layers a thread’s own config wins over, MDM and enterprise ones too', async () => {
+    for (const type of ['mdm', 'enterpriseManaged', 'user', 'project', 'sessionFlags']) {
+      expect(await codexReadOnlyMcpOff(configRead({ type }), '/bots/scout')).toEqual({
+        'mcp_servers.probe.enabled': false
+      })
+    }
+  })
+
   it('refuses the run when the config cannot be read', async () => {
     const connection = {
       request: vi.fn(async () => {

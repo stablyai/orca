@@ -48,7 +48,16 @@ function codexAppServer(
       if (!loaded) {
         throw new Error('config/read failed')
       }
-      return { config: { mcp_servers: loaded }, origins: {} }
+      // Codex names the layer of every effective key; these come from the user's config.toml.
+      const origins = Object.fromEntries(
+        Object.entries(loaded).flatMap(([name, server]) =>
+          Object.keys(typeof server === 'object' && server !== null ? server : {}).map((key) => [
+            `mcp_servers.${name}.${key}`,
+            { name: { type: 'user' } }
+          ])
+        )
+      )
+      return { config: { mcp_servers: loaded }, origins }
     }
     if (method === 'thread/start' || method === 'thread/resume') {
       const config = params?.config

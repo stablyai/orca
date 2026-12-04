@@ -28,8 +28,9 @@ const session = vi.hoisted(() => {
   const state: {
     /** Codex's loaded servers; null: its config can't be read. */
     loaded: Record<string, unknown> | null
-    /** The layer each loaded key came from (`config/read` origins); null: none given. */
-    origins: Record<string, unknown> | null
+    /** The layer each loaded key came from (`config/read` origins); null: none given;
+     *  undefined: every loaded key from the user's config.toml. */
+    origins: Record<string, unknown> | null | undefined
     invocations: { args: string[] }[]
     methods: string[]
     /** The config of each thread/start, in order. */
@@ -38,14 +39,17 @@ const session = vi.hoisted(() => {
     answer: Answer | null
     /** Ends the session as its deadline does, whatever its body is waiting on. */
     deadline: Promise<never> | null
+    /** The app-server fails to start: the session ends before its body runs. */
+    startFailure: Error | null
   } = {
     loaded: {},
-    origins: {},
+    origins: undefined,
     invocations: [],
     methods: [],
     starts: [],
     answer: null,
-    deadline: null
+    deadline: null,
+    startFailure: null
   }
   return state
 })
@@ -59,6 +63,21 @@ vi.mock('../codex/app-server/codex-app-server-session', async (importOriginal) =
       body: (rpc: unknown) => Promise<unknown>
     ) => {
       session.invocations.push(invocation)
+      if (session.startFailure) {
+        throw session.startFailure
+      }
+      // Armed before the body runs, so an abort during its first request ends the session too.
+      const { signal } = invocation
+      const aborted = signal
+        ? new Promise<never>((_resolve, reject) => {
+            if (signal.aborted) {
+              reject(signal.reason)
+              return
+            }
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+          })
+        : null
+      aborted?.catch(() => {})
       const ran = body({
         notify: vi.fn(),
         request: async (method: string, params: Record<string, unknown> = {}) => {
@@ -74,7 +93,10 @@ vi.mock('../codex/app-server/codex-app-server-session', async (importOriginal) =
             if (!session.loaded) {
               throw new Error('config/read failed')
             }
-            return { config: { mcp_servers: session.loaded }, origins: session.origins }
+            return {
+              config: { mcp_servers: session.loaded },
+              origins: session.origins === undefined ? userOrigins(session.loaded) : session.origins
+            }
           }
           if (method === 'thread/start') {
             return { thread: { id: 'thread-1' } }
@@ -93,19 +115,27 @@ vi.mock('../codex/app-server/codex-app-server-session', async (importOriginal) =
           return {}
         }
       })
-      const ends = [ran, ...(session.deadline ? [session.deadline] : [])]
-      const { signal } = invocation
-      if (signal) {
-        ends.push(
-          new Promise<never>((_resolve, reject) =>
-            signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-          )
-        )
-      }
+      const ends = [
+        ran,
+        ...(session.deadline ? [session.deadline] : []),
+        ...(aborted ? [aborted] : [])
+      ]
       return await Promise.race(ends)
     }
   )
 }))
+
+/** Each loaded server's keys as Codex names their layer: the user's config.toml. */
+function userOrigins(loaded: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(loaded).flatMap(([name, server]) =>
+      Object.keys(typeof server === 'object' && server !== null ? server : {}).map((key) => [
+        `mcp_servers.${name}.${key}`,
+        { name: { type: 'user' } }
+      ])
+    )
+  )
+}
 
 /** What Codex 0.171 answers a thread whose server has both a command and a URL. */
 const refusal = (name: string) => {
@@ -127,12 +157,13 @@ const tempDir = (prefix: string): string => {
 
 beforeEach(() => {
   session.loaded = {}
-  session.origins = {}
+  session.origins = undefined
   session.invocations.length = 0
   session.methods.length = 0
   session.starts.length = 0
   session.answer = null
   session.deadline = null
+  session.startFailure = null
   useBotToolCredentialsRoot(tempDir('bot-tool-credentials-'))
   setSecretStore({
     isEncryptionAvailable: () => true,
@@ -468,11 +499,11 @@ describe('a Codex bot’s tools check', () => {
     const cli = codexBot()
     await addSignedInNotion(cli)
     await addBotTool(cli, { name: 'linear', url: LINEAR, transport: 'http' })
-    // The app-server fails before the check learns anything.
-    session.deadline = Promise.reject(new Error('codex app-server could not start'))
-    session.deadline.catch(() => {})
+    // The app-server fails to start, so the check learns nothing (not even the config).
+    session.startFailure = new Error('codex app-server could not start')
 
     expect(await botToolProblems(cli)).toEqual({ notion: notFinished, linear: notFinished })
+    expect(session.methods).toEqual([])
   })
 
   it('publishes nothing for a check cancelled before it learned anything', async () => {
@@ -523,6 +554,61 @@ describe('a Codex bot’s tools check', () => {
     session.origins = null
     expect(await botToolProblems(cli, { remote: true })).toEqual({ linear: notFinished })
     expect(session.methods).toEqual(['config/read'])
+  })
+
+  it('opens nothing for a remote check without evidence a thread’s config wins over every layer', async () => {
+    const cli = codexBot()
+    await addBotTool(cli, { name: 'linear', url: LINEAR, transport: 'http' })
+    const layer = (type: string) => ({ name: { type } })
+    const declines = async (origins: Record<string, unknown> | null | undefined) => {
+      session.methods.length = 0
+      session.origins = origins
+      expect(await botToolProblems(cli, { remote: true })).toEqual({ linear: notFinished })
+      expect(session.methods).toEqual(['config/read'])
+    }
+    session.loaded = { github: { command: 'gh-mcp' } }
+    // A legacy managed layer over the thread's own config sets `enabled`.
+    await declines({
+      'mcp_servers.github.command': layer('user'),
+      'mcp_servers.github.enabled': layer('legacyManagedConfigTomlFromMdm')
+    })
+    // A layer Codex doesn't name today, or one Orca can't read: its precedence isn't known.
+    await declines({ 'mcp_servers.github.command': layer('somethingNew') })
+    await declines({ 'mcp_servers.github.command': { name: 'user' } })
+    // No layer named for the server, or no layers at all.
+    await declines({})
+    await declines(null)
+    // A name no thread key can name.
+    session.loaded = { 'has space': { command: 'x' } }
+    await declines(undefined)
+  })
+
+  it('opens a remote check when a thread’s own config wins over every other server’s layers', async () => {
+    const cli = codexBot()
+    await addBotTool(cli, { name: 'linear', url: LINEAR, transport: 'http' })
+    const layer = (type: string) => ({ name: { type } })
+    const opens = async (origins: Record<string, unknown>) => {
+      session.methods.length = 0
+      session.starts.length = 0
+      session.origins = origins
+      expect(await botToolProblems(cli, { remote: true })).toEqual({})
+      expect(session.starts).toEqual([
+        { 'mcp_servers.linear.url': LINEAR, 'mcp_servers.github.enabled': false }
+      ])
+    }
+    session.loaded = { github: { command: 'gh-mcp', enabled: true } }
+    // A thread's config joins the launch's -c flags in the session-flags layer (30), over MDM (0),
+    // system (10), enterprise-managed (15), user (20) and project (25).
+    for (const type of ['mdm', 'enterpriseManaged', 'user', 'project', 'system', 'sessionFlags']) {
+      await opens({
+        'mcp_servers.github.command': layer(type),
+        'mcp_servers.github.enabled': layer(type)
+      })
+    }
+    // A legacy managed layer that defines the server without setting `enabled` doesn't keep it
+    // on: keys merge one by one.
+    session.loaded = { github: { command: 'gh-mcp' } }
+    await opens({ 'mcp_servers.github.command': layer('legacyManagedConfigTomlFromFile') })
   })
 
   it('opens nothing for a remote check when the config can’t be read', async () => {

@@ -52,8 +52,24 @@ export function codexReadOnlyThreadConfig(
 
 const MCP_NOT_OFF =
   "Orca couldn't turn off this Codex's MCP servers, so it won't start a read-only run with them."
-/** Layers Codex loads over a thread's own config, so a server they turn on stays on. */
-const LAYERS_OVER_THREAD = new Set([
+/**
+ * Codex's config layers by whether a thread's own config wins over them. Codex applies a thread's
+ * `config` after the launch's `-c` flags in one session-flags layer (precedence 30), then layers
+ * by precedence, merging key by key: packaged defaults -10, MDM 0, system 10, enterprise-managed 15,
+ * user 20/21 and project 25 sit under it; only the legacy managed layers (40, 50) sit over it, so
+ * a server one of those turns on stays on. A layer type Codex adds later is neither, so it proves
+ * nothing. (codex-rs: ConfigLayerSource::precedence, ConfigManager::load_with_validation.)
+ */
+const LAYERS_UNDER_THREAD: ReadonlySet<string> = new Set([
+  'packagedDefaults',
+  'mdm',
+  'system',
+  'enterpriseManaged',
+  'user',
+  'project',
+  'sessionFlags'
+])
+const LAYERS_OVER_THREAD: ReadonlySet<string> = new Set([
   'legacyManagedConfigTomlFromFile',
   'legacyManagedConfigTomlFromMdm'
 ])
@@ -66,27 +82,44 @@ function layerType(origin: unknown): string | null {
 }
 
 /**
- * Whether a thread's `mcp_servers.<name>.enabled = false` turns each of `names` off: the name can
- * be written as a key, and no layer Codex loads over the thread's own config turns it back on.
- * `origins` is `config/read`'s map of each key to the layer it came from.
+ * Evidence that a thread's `mcp_servers.<name>.enabled = false` turns each of `names` off. The name
+ * can be written as a key; `origins` (`config/read`'s map of each effective key to the layer it
+ * came from) names a layer for some key of the server, so the read covers it; every such layer is
+ * one Codex knows; and its `enabled`, if a layer sets it, comes from one a thread's config wins
+ * over. Keys merge one by one, so only a layer over the thread that sets `enabled` itself keeps the
+ * server on. Anything else (no layers for it, an unknown layer) declines.
  */
 export function codexThreadCanTurnOff(
   names: readonly string[],
   origins: Record<string, unknown>
 ): boolean {
-  return names.every(
-    (name) =>
-      SERVER_NAME.test(name) &&
-      !LAYERS_OVER_THREAD.has(layerType(origins[`mcp_servers.${name}.enabled`]) ?? '')
-  )
+  return names.every((name) => {
+    if (!SERVER_NAME.test(name)) {
+      return false
+    }
+    const prefix = `mcp_servers.${name}.`
+    const layers = Object.entries(origins)
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([, origin]) => layerType(origin))
+    if (
+      layers.length === 0 ||
+      !layers.every(
+        (type) => type && (LAYERS_UNDER_THREAD.has(type) || LAYERS_OVER_THREAD.has(type))
+      )
+    ) {
+      return false
+    }
+    const enabledFrom = origins[`${prefix}enabled`]
+    return enabledFrom === undefined || LAYERS_UNDER_THREAD.has(layerType(enabledFrom) ?? '')
+  })
 }
 
 /**
  * `enabled = false` for every MCP server in the effective config this app-server reads from `cwd`
  * (every layer Codex loads: user, system, managed, every project between cwd and its root, and the
  * launch's `-c` flags): there is no one switch for all of them, and a tool marked read-only would
- * otherwise run without an approval to refuse. Throws when that can't be read, or when a layer over
- * the thread's own config turns a server on, so the run doesn't start.
+ * otherwise run without an approval to refuse. Throws when that can't be read, or when the read
+ * doesn't show a thread's own config winning over each server's layers, so the run doesn't start.
  */
 export async function codexReadOnlyMcpOff(
   connection: Pick<CodexAppServerConnection, 'request'>,
