@@ -3822,6 +3822,7 @@
       "openFailed": "Oturumda açılamadı"
     },
     "useDiffReviewSendActions": {
+      "sending": "Gönderiliyor…",
       "copyFailed": "İnceleme notları kopyalanamadı",
       "inputLocked": "Terminal girişi kilitli",
       "loadSessionsFailed": "Ajan oturumları yüklenemedi",

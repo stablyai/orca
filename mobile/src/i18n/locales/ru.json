@@ -4054,6 +4054,7 @@
       "openFailed": "Не удалось открыть в сессии"
     },
     "useDiffReviewSendActions": {
+      "sending": "Отправка…",
       "copyFailed": "Не удалось скопировать заметки к проверке",
       "inputLocked": "Ввод в терминале заблокирован",
       "loadSessionsFailed": "Не удалось загрузить сессии агентов",

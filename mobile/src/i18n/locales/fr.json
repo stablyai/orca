@@ -3938,6 +3938,7 @@
       "openFailed": "Impossible d'ouvrir dans la session"
     },
     "useDiffReviewSendActions": {
+      "sending": "Envoi…",
       "copyFailed": "Impossible de copier les notes de revue",
       "inputLocked": "La saisie du terminal est verrouillée",
       "loadSessionsFailed": "Impossible de charger les sessions d'agents",
