@@ -159,13 +159,6 @@ export const DispatchShowParams = lazyZodSchema(() =>
   })
 )
 
-export const BriefParams = lazyZodSchema(() =>
-  z.object({
-    dispatch: requiredString('Missing --dispatch'),
-    devMode: OptionalBoolean
-  })
-)
-
 export const AskParams = lazyZodSchema(() =>
   z
     .object({

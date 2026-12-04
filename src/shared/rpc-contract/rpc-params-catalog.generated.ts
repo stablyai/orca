@@ -759,7 +759,6 @@ import {
 } from './orchestration/orchestration-gates-params'
 import {
   AskParams,
-  BriefParams,
   CheckParams,
   DispatchParams,
   DispatchShowParams,
@@ -2096,7 +2095,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'orcad.terminalCensus': OrcadTerminalCensusParamsSchema,
   'orchestration.approvalAnswer': ApprovalAnswerParams,
   'orchestration.ask': AskParams,
-  'orchestration.brief': BriefParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
   'orchestration.dispatch': DispatchParams,

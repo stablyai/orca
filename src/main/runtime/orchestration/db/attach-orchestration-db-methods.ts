@@ -10,7 +10,6 @@ import { attachDecisionGateStore } from './decision-gates/decision-gate-store'
 import { attachDispatchCompletion } from './dispatch-context/dispatch-completion'
 import { attachDispatchContextStore } from './dispatch-context/dispatch-context-store'
 import { attachDispatchProgress } from './dispatch-context/dispatch-progress'
-import { attachDispatchBrief } from './dispatch-context/dispatch-brief'
 import { attachDispatchLinksById } from './dispatch-context/dispatch-links-by-id'
 import { attachSessionPartyRows } from './worker-terminal/session-party-rows'
 import { attachDispatchLookup } from './dispatch-context/dispatch-lookup'
@@ -138,7 +137,6 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachDispatchDepth(ctor)
   attachDispatchCompletion(ctor)
   attachDispatchProgress(ctor)
-  attachDispatchBrief(ctor)
   attachWorkerReportSettlement(ctor)
   attachDecisionGateStore(ctor)
   attachCoordinatorRunStore(ctor)
