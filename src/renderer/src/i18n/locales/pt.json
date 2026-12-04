@@ -15606,7 +15606,10 @@
               }
             },
             "bytesUpdateRequired": "Salvar arquivos binários aqui requer um servidor Orca mais recente. Atualize o servidor Orca e tente novamente.",
-            "notebookTooLarge": "Este notebook teria {{size}} MB, acima do limite de {{limit}} MB do Orca para notebooks, então não foi salvo. Suas edições foram mantidas. Limpe algumas saídas e salve novamente.",
+            "notebookTooLarge": {
+              "title": "Não salvo: {{size}} MB passa de {{limit}} MB",
+              "description": "Suas edições foram mantidas. Limpe saídas e salve."
+            },
             "deniedByPlugin": "O plugin {{plugin}} recusou este salvamento: {{reason}}"
           }
         },

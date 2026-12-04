@@ -18183,7 +18183,10 @@
               "notice": "Este archivo ha cambiado en el disco desde que se cargó esta sección."
             },
             "bytesUpdateRequired": "Guardar archivos binarios aquí requiere un servidor de Orca más reciente. Actualiza el servidor de Orca y vuelve a intentarlo.",
-            "notebookTooLarge": "Este cuaderno ocuparía {{size}} MB, por encima del límite de {{limit}} MB de Orca para cuadernos, así que no se guardó. Tus cambios se conservan. Borra algunas salidas y vuelve a guardar."
+            "notebookTooLarge": {
+              "title": "No se guardó: {{size}} MB supera {{limit}} MB",
+              "description": "Tus cambios se conservan. Borra salidas y vuelve a guardar."
+            }
           }
         },
         "CheckRunCopyButton": {

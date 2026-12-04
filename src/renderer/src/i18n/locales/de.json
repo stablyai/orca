@@ -18653,7 +18653,10 @@
               "notice": "Diese Datei wurde auf dem Datenträger geändert, seit dieser Abschnitt geladen wurde."
             },
             "bytesUpdateRequired": "Zum Speichern von Binärdateien hier ist ein neuerer Orca-Server erforderlich. Aktualisiere den Orca-Server und versuche es erneut.",
-            "notebookTooLarge": "Dieses Notebook wäre {{size}} MB groß und damit über Orcas Notebook-Limit von {{limit}} MB, daher wurde es nicht gespeichert. Deine Änderungen bleiben erhalten. Lösche einige Ausgaben und speichere dann erneut.",
+            "notebookTooLarge": {
+              "title": "Nicht gespeichert: {{size}} MB über {{limit}} MB",
+              "description": "Deine Änderungen bleiben erhalten. Lösche Ausgaben und speichere dann."
+            },
             "notUtf8": {
               "notice": "Automatisches Speichern ist für {{name}} pausiert, da die Datei kein UTF-8-Text ist. Manuelles Speichern schreibt sie als UTF-8 neu und ersetzt alle Zeichen, die kein gültiges UTF-8 sind.",
               "refused": "Diese Datei ist kein UTF-8-Text und wurde daher nicht gespeichert.",

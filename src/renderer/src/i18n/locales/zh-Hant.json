@@ -18445,7 +18445,10 @@
               "notice": "載入此區段後，磁碟上的檔案已變更。"
             },
             "bytesUpdateRequired": "在此儲存二進位檔案需要較新版本的 Orca 伺服器。請更新 Orca 伺服器後再試一次。",
-            "notebookTooLarge": "此筆記本將為 {{size}} MB，超過 Orca 的 {{limit}} MB 筆記本上限，因此未儲存。你的編輯仍保留。請清除部分輸出後再儲存。",
+            "notebookTooLarge": {
+              "title": "未儲存：{{size}} MB 超過 {{limit}} MB",
+              "description": "你的編輯仍保留。請清除輸出後再儲存。"
+            },
             "notUtf8": {
               "notice": "{{name}} 不是 UTF-8 文字，因此已暫停自動儲存。手動儲存會將其改寫為 UTF-8，並取代無效的 UTF-8 字元。",
               "refused": "此檔案不是 UTF-8 文字，因此未儲存。",

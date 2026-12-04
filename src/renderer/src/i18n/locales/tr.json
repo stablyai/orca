@@ -18662,7 +18662,10 @@
               }
             },
             "bytesUpdateRequired": "İkili dosyaları buraya kaydetmek için Orca sunucusunun daha yeni bir sürümü gerekiyor. Sunucuyu güncelleyip yeniden deneyin.",
-            "notebookTooLarge": "Bu not defteri {{size}} MB olacaktı; Orca'nın {{limit}} MB not defteri sınırını aştığı için kaydedilmedi. Düzenlemeleriniz korunuyor. Bazı çıktıları temizleyip yeniden kaydedin.",
+            "notebookTooLarge": {
+              "title": "Kaydedilmedi: {{size}} MB, {{limit}} MB sınırını aşıyor",
+              "description": "Düzenlemeleriniz korunuyor. Çıktıları temizleyip kaydedin."
+            },
             "deniedByPlugin": "{{plugin}} eklentisi dosyanın kaydedilmesine izin vermedi: {{reason}}"
           }
         },

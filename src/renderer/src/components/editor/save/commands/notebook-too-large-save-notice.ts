@@ -13,11 +13,17 @@ export function notifyIfNotebookTooLargeToSave(error: unknown, fileId: string): 
   }
   toast.error(
     translate(
-      'auto.components.editor.editor.save.notebookTooLarge',
-      "This notebook would be {{size}} MB, over Orca's {{limit}} MB notebook limit, so it wasn't saved. Your edits are kept. Clear some outputs, then save again.",
+      'auto.components.editor.editor.save.notebookTooLarge.title',
+      'Not saved: {{size}} MB is over {{limit}} MB',
       { size: refused.sizeMb, limit: refused.limitMb }
     ),
-    { id: `notebook-too-large-to-save:${fileId}` }
+    {
+      id: `notebook-too-large-to-save:${fileId}`,
+      description: translate(
+        'auto.components.editor.editor.save.notebookTooLarge.description',
+        'Your edits are kept. Clear outputs, then save.'
+      )
+    }
   )
   return true
 }
