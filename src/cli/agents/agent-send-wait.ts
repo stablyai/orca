@@ -156,7 +156,7 @@ function agentSendError(error: unknown, client: RuntimeClient): unknown {
   return requestId && SEND_OUTCOME_UNKNOWN_CODES.has(error.code)
     ? new RuntimeClientError(
         error.code,
-        `${error.message.replace(/ Orchestration mutation request ID: \S+$/, '')} The message may have been accepted. Rerun the exact command with \`--retry-request ${requestId}\`; it only replays this send and never sends twice.`,
+        `${error.message.replace(/ Orchestration mutation request ID: \S+$/, '')} The message may have been accepted. Rerun with \`--retry-request ${requestId}\` in place of any \`--request-id\` or \`--retry-request\` flag. This only replays the earlier send.`,
         data
       )
     : error
