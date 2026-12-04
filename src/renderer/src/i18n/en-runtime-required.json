@@ -1858,7 +1858,6 @@
     },
     "items": {
       "activity": {
-        "anotherAgent": "Another agent",
         "onPr": "on PR #{{number}}",
         "setWait": "set wait {{name}}",
         "startedAfterActor": "started:",

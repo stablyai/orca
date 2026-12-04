@@ -1,4 +1,6 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -32,6 +34,7 @@ const STRUCTURED_CHAT_HOST: RuntimeClientTarget = { kind: 'local' }
 type ChatBehaviorSettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   /** The host picked in Settings; host-run switches read and write it. */
   hostScope: SettingsHostScope
   forceVisible?: boolean
@@ -40,6 +43,7 @@ type ChatBehaviorSettingProps = {
 export function ChatBehaviorSetting({
   settings,
   updateSettings,
+  writeSourceControlAiSettings,
   hostScope,
   forceVisible = false
 }: ChatBehaviorSettingProps): React.JSX.Element | null {
@@ -231,12 +235,13 @@ export function ChatBehaviorSetting({
         forceVisible={forceVisible}
         className="max-w-none"
       >
-        <SettingsSwitchRow
-          label={entries.promptSuggestions.title}
+        <ChatPromptSuggestionsSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          writeSourceControlAiSettings={writeSourceControlAiSettings}
+          title={entries.promptSuggestions.title}
           description={entries.promptSuggestions.description}
-          checked={promptSuggestions}
-          ariaLabel={entries.promptSuggestions.title}
-          onChange={() => updateSettings({ nativeChatPromptSuggestions: !promptSuggestions })}
+          promptSuggestionsEnabled={promptSuggestions}
         />
       </SearchableSetting>
       <SearchableSetting

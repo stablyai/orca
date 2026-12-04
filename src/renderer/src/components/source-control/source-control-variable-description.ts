@@ -64,6 +64,16 @@ export function sourceControlVariableDescription(
         'sourceControl.variables.assistantMessage',
         'The initial agent response, when Orca has one available.'
       )
+    case 'lastUserPrompt':
+      return t(
+        'sourceControl.variables.lastUserPrompt',
+        'The user message that started the latest turn.'
+      )
+    case 'lastAssistantMessage':
+      return t(
+        'sourceControl.variables.lastAssistantMessage',
+        'The agent reply from the latest completed turn.'
+      )
     case 'linkedIssue':
       return t(
         'sourceControl.variables.linkedIssue',

@@ -18,7 +18,7 @@ import {
 
 export type SourceControlTextActionId = 'commitMessage' | 'pullRequest' | 'branchName'
 /** Text actions outside any repository: they read global settings only, never a repo's overrides. */
-export type GlobalAiTextActionId = 'conversationName' | 'dictationCleanup'
+export type GlobalAiTextActionId = 'conversationName' | 'dictationCleanup' | 'promptSuggestion'
 export type AiTextActionId = SourceControlTextActionId | GlobalAiTextActionId
 
 export type SourceControlLaunchActionId =
@@ -97,11 +97,16 @@ export const SOURCE_CONTROL_ACTION_IDS = [
 export const AI_TEXT_ACTION_IDS = [
   ...SOURCE_CONTROL_TEXT_ACTION_IDS,
   'conversationName',
-  'dictationCleanup'
+  'dictationCleanup',
+  'promptSuggestion'
 ] as const satisfies readonly AiTextActionId[]
 
 export function isGlobalAiTextAction(actionId: string): actionId is GlobalAiTextActionId {
-  return actionId === 'conversationName' || actionId === 'dictationCleanup'
+  return (
+    actionId === 'conversationName' ||
+    actionId === 'dictationCleanup' ||
+    actionId === 'promptSuggestion'
+  )
 }
 
 export const AI_ACTION_IDS = [
@@ -134,6 +139,7 @@ export const DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES: Record<AiActionId,
   branchName: '{basePrompt}',
   conversationName: '{basePrompt}',
   dictationCleanup: '{basePrompt}',
+  promptSuggestion: '{basePrompt}',
   fixCommitFailure: '{basePrompt}',
   fixPushFailure: '{basePrompt}',
   fixChecks: '{basePrompt}',

@@ -118,6 +118,7 @@ export function ChatSettingsSection({
           <ChatBehaviorSetting
             settings={settings}
             updateSettings={updateSettings}
+            writeSourceControlAiSettings={writeSourceControlAiSettings}
             hostScope={hostScope}
             forceVisible={showAllBehavior}
           />
