@@ -1,20 +1,40 @@
 import type { SessionOptionSelectChoice } from '../native-chat-session-options'
 
-/** Details distinguish catalog rows which share the same visible model name. */
+/**
+ * Details for rows which share a visible name (one model from two providers): their descriptions,
+ * or every row's full id when the group's descriptions don't tell them all apart. Ids are unique.
+ */
+export function duplicateNameDetails<T>(
+  rows: readonly T[],
+  name: (row: T) => string,
+  description: (row: T) => string | undefined,
+  id: (row: T) => string
+): ReadonlyMap<T, string> {
+  const groups = new Map<string, T[]>()
+  for (const row of rows) {
+    groups.set(name(row), [...(groups.get(name(row)) ?? []), row])
+  }
+  const details = new Map<T, string>()
+  for (const group of groups.values()) {
+    if (group.length < 2) {
+      continue
+    }
+    const shown = group.map((row) => description(row)?.trim() || id(row))
+    const distinct = new Set(shown).size === group.length
+    group.forEach((row, index) => details.set(row, distinct ? shown[index] : id(row)))
+  }
+  return details
+}
+
 export function nativeChatModelDuplicateNameDetails(
   rows: readonly SessionOptionSelectChoice[],
   name: (choice: SessionOptionSelectChoice) => string
 ): ReadonlyMap<string, string> {
-  const counts = new Map<string, number>()
-  for (const row of rows) {
-    const key = name(row)
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-  }
-  const details = new Map<string, string>()
-  for (const row of rows) {
-    if ((counts.get(name(row)) ?? 0) > 1) {
-      details.set(row.value, row.description?.trim() || row.value)
-    }
-  }
-  return details
+  const details = duplicateNameDetails(
+    rows,
+    name,
+    (row) => row.description,
+    (row) => row.value
+  )
+  return new Map([...details].map(([row, detail]) => [row.value, detail]))
 }

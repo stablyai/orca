@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, SquareTerminal } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
@@ -52,6 +52,9 @@ const revealAgent = (rail: HTMLElement, target: HTMLElement) => {
   markScrollEdges(rail)
 }
 
+/** How long after a wheel or touch its scroll events still count as the user's (smooth scrolling trails it). */
+const USER_SCROLL_SETTLE_MS = 400
+
 // The browsed agent stays in view as the menu settles its height; the user's own scrolling is left alone.
 const bindAgentRailScroll = (rail: HTMLElement | null) => {
   if (!rail) {
@@ -60,13 +63,22 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
   // Once the user scrolls the rail themselves, layout changes keep their offset instead of an agent.
   let userScrolled = false
   let userOffset = 0
-  // Why: a resize's clamp also fires scroll; only scrolls at the height the user scrolled at count.
-  let userHeight = 0
+  // Why: reveals and resize clamps fire scroll too; only scrolls the user's own gesture drives move the offset.
+  let inputAt = Number.NEGATIVE_INFINITY
+  let dragging = false
+  const endDrag = () => {
+    dragging = false
+  }
   // A press on an agent picks it rather than scrolling; only the rail itself (its scrollbar) counts.
   const onUserScroll = (event: Event) => {
     if (event.type !== 'pointerdown' || event.target === rail) {
+      // A gesture that moves nothing keeps the rail where it rests.
+      if (!userScrolled) {
+        userOffset = rail.scrollTop
+      }
       userScrolled = true
-      userHeight = rail.clientHeight
+      inputAt = event.timeStamp
+      dragging ||= event.type === 'pointerdown'
     }
   }
   const settle = () => {
@@ -85,8 +97,8 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
       markScrollEdges(rail)
     }
   }
-  const onScroll = () => {
-    if (userScrolled && rail.clientHeight === userHeight) {
+  const onScroll = (event: Event) => {
+    if (dragging || event.timeStamp - inputAt < USER_SCROLL_SETTLE_MS) {
       userOffset = rail.scrollTop
     }
     markScrollEdges(rail)
@@ -96,14 +108,19 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
   for (const type of userInput) {
     rail.addEventListener(type, onUserScroll, { passive: true })
   }
+  // The scrollbar drag can end outside the rail.
+  rail.ownerDocument.addEventListener('pointerup', endDrag)
+  rail.ownerDocument.addEventListener('pointercancel', endDrag)
   const resized = new ResizeObserver(settle)
   resized.observe(rail)
-  // Agents added or removed while the menu is open move the browsed agent and what lies past each edge.
+  // Agents added or removed, or another one selected, move the browsed agent and what lies past each edge.
   const rows = new MutationObserver(settle)
-  rows.observe(rail, { childList: true })
+  rows.observe(rail, { childList: true, subtree: true, attributeFilter: ['aria-selected'] })
   return () => {
     resized.disconnect()
     rows.disconnect()
+    rail.ownerDocument.removeEventListener('pointerup', endDrag)
+    rail.ownerDocument.removeEventListener('pointercancel', endDrag)
     rail.removeEventListener('scroll', onScroll)
     for (const type of userInput) {
       rail.removeEventListener(type, onUserScroll)
@@ -183,17 +200,21 @@ export function AgentPickerAgentRail({
   paneRef: (node: HTMLElement | null) => void
   searchRef?: (node: HTMLElement | null) => void
 }) {
+  const panelId = useId()
   return (
     // The picker body holds one height (agentPickerBodyHeight); this row takes what its footers leave.
     <div className="flex min-h-28 flex-1 flex-col">
       {searchRef ? <div ref={searchRef} className="h-[38px] shrink-0" /> : null}
       <div className="flex min-h-0 flex-1">
         <div className="relative w-10 shrink-0">
-          <AgentPickerAgentList {...rail} />
+          <AgentPickerAgentList {...rail} panelId={panelId} />
         </div>
         <div className="relative min-w-0 flex-1 border-l border-border">
           <div
             ref={paneRef}
+            role="tabpanel"
+            id={panelId}
+            aria-labelledby={railTabId(panelId, rail.pane)}
             // The setup panel's surface marker, so portaled model rows keep its flat highlight.
             data-agent-launch-setup=""
             // The list fills the height below search; short lists, loading and errors sit at its top.
@@ -205,6 +226,9 @@ export function AgentPickerAgentRail({
   )
 }
 
+/** Each rail tab's id, so the shared pane is labelled by whichever agent it shows. */
+const railTabId = (panelId: string, agent: Agent | null) => `${panelId}-${agent ?? 'blank'}`
+
 function AgentPickerAgentList({
   entries,
   pane,
@@ -213,8 +237,9 @@ function AgentPickerAgentList({
   onSetDefault,
   onSelect,
   matchingAgents,
-  onLeaveUp
-}: AgentPickerAgentRailProps) {
+  onLeaveUp,
+  panelId
+}: AgentPickerAgentRailProps & { panelId: string }) {
   const t = useTranslate()
   return (
     <div
@@ -270,6 +295,8 @@ function AgentPickerAgentList({
             onSetDefault={blankTerminal.onSetDefault}
           >
             <AgentPickerRailTab
+              id={railTabId(panelId, null)}
+              aria-controls={panelId}
               label={blankTerminal.label}
               selected={pane === null}
               onClick={blankTerminal.onSelect}
@@ -290,6 +317,8 @@ function AgentPickerAgentList({
             onSetDefault={onSetDefault && !missing ? () => onSetDefault(entry.agent) : undefined}
           >
             <AgentPickerRailTab
+              id={railTabId(panelId, entry.agent)}
+              aria-controls={panelId}
               label={entry.label}
               selected={entry.agent === pane}
               missing={missing}
