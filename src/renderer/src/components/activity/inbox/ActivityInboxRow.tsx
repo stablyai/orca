@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import { cn } from '@/lib/class-names'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -11,6 +11,20 @@ export type ActivityInboxRowPick = {
   label: string
   /** `range` extends the pick from the last ticked row (shift-click). */
   onToggle: (range: boolean) => void
+}
+
+// Seam-straddle offset (-top-3.5 = -14px) plus 2px shadow clearance above the row inside its clip ancestor.
+const SEAM_HEADROOM_PX = 16
+
+function findVerticalClipAncestor(element: HTMLElement): HTMLElement | null {
+  let current = element.parentElement
+  while (current) {
+    if (getComputedStyle(current).overflowY !== 'visible') {
+      return current
+    }
+    current = current.parentElement
+  }
+  return null
 }
 
 /**
@@ -31,6 +45,7 @@ export function ActivityInboxRow({
   readLabel,
   pick,
   actions,
+  isFirst = false,
   selected,
   popupExpanded,
   popupControlsId,
@@ -54,8 +69,10 @@ export function ActivityInboxRow({
   readLabel?: string
   /** Present on rows that can be picked for a bulk action; the checkbox takes the avatar's place while picking. */
   pick?: ActivityInboxRowPick
-  /** Hover actions (read/unread, clear); they cover the time while shown. */
+  /** Hover actions (read/unread, clear); straddle the top seam on rows with headroom, else inset over the time. */
   actions?: React.ReactNode
+  /** First row in the list: keeps hover actions inset so the pill never clips at the top edge. */
+  isFirst?: boolean
   /** The row you have open: drawn like the selected workspace card. */
   selected: boolean
   /** Defined on bot-item rows that open an anchored quick-reply popover instead of switching workspaces. */
@@ -65,13 +82,41 @@ export function ActivityInboxRow({
 }): React.JSX.Element {
   const isPopupRow = popupExpanded !== undefined
   const read = readState === 'read'
+  const [nearViewportTop, setNearViewportTop] = useState(false)
+  const insetActions = isFirst || nearViewportTop
+
+  const syncViewportHeadroom = (rowEl: HTMLDivElement): void => {
+    if (!actions || isFirst) {
+      return
+    }
+    const clipAncestor = findVerticalClipAncestor(rowEl)
+    const nextNearTop =
+      clipAncestor !== null &&
+      rowEl.getBoundingClientRect().top - clipAncestor.getBoundingClientRect().top <
+        SEAM_HEADROOM_PX
+    setNearViewportTop((current) => (current === nextNearTop ? current : nextNearTop))
+  }
+
   return (
     <div
       ref={ref}
       role="listitem"
       data-activity-inbox-key={rowKey}
       data-activity-inbox-item-row-controls={isPopupRow ? 'true' : undefined}
-      className="group/inbox-row relative pb-0.5"
+      onPointerEnter={
+        actions && !isFirst ? (event) => syncViewportHeadroom(event.currentTarget) : undefined
+      }
+      onFocus={
+        actions && !isFirst
+          ? (event) => {
+              // Portaled popovers bubble React focus events through the row; ignore focus outside the row DOM.
+              if (event.currentTarget.contains(event.target)) {
+                syncViewportHeadroom(event.currentTarget)
+              }
+            }
+          : undefined
+      }
+      className="group/inbox-row relative pb-0.5 focus-within:z-10 hover:z-20"
     >
       <button
         type="button"
@@ -114,7 +159,10 @@ export function ActivityInboxRow({
                 </span>
               ) : null}
               {timestamp === undefined ? null : (
-                <RowTime timestamp={timestamp} coveredOnHover={actions !== undefined} />
+                <RowTime
+                  timestamp={timestamp}
+                  coveredOnHover={actions !== undefined && insetActions}
+                />
               )}
             </span>
             {line ? (
@@ -148,7 +196,13 @@ export function ActivityInboxRow({
         </span>
       ) : null}
       {actions ? (
-        <span className="absolute top-1 right-1.5 hidden items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 shadow-xs group-focus-within/inbox-row:flex group-hover/inbox-row:flex group-data-[picking=true]/inbox:!hidden">
+        <span
+          data-activity-inbox-actions-placement={insetActions ? 'inset' : 'seam'}
+          className={cn(
+            'absolute right-1.5 hidden items-center gap-0.5 rounded-lg border border-border bg-popover p-px shadow-sm group-focus-within/inbox-row:flex group-hover/inbox-row:flex group-data-[picking=true]/inbox:!hidden',
+            insetActions ? 'top-1' : '-top-3.5'
+          )}
+        >
           {actions}
         </span>
       ) : null}
