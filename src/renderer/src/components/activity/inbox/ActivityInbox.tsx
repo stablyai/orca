@@ -44,10 +44,7 @@ import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox
 import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import {
-  filterActivityInboxEntries,
-  type ActivityInboxStatusFilter
-} from './activity-inbox-filters'
+import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -181,12 +178,10 @@ export default function ActivityInbox({
   }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
 
   const unreadsOnly = readFilter === 'unread'
-  const [statusFilter, setStatusFilter] = useState<ActivityInboxStatusFilter>('all')
+  // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
+  const statusFilter = useAppStore((s) => s.activityInboxStatusFilter)
+  const setStatusFilter = useAppStore((s) => s.setActivityInboxStatusFilter)
   const [searchQuery, setSearchQuery] = useState('')
-  const clearFilters = useCallback(() => {
-    setStatusFilter('all')
-    setSearchQuery('')
-  }, [])
   const [selectReaderBots] = useState(createActivityInboxReaderSelector)
   const newBotsKey = useActivityInboxNewBotsKey()
   const readerBots = useMemo(
@@ -223,6 +218,12 @@ export default function ActivityInbox({
     },
     [setReadFilter]
   )
+  // Unreads is a filter too: clearing leaves nothing hiding rows.
+  const clearFilters = useCallback(() => {
+    setStatusFilter('all')
+    setSearchQuery('')
+    setUnreadsOnly(false)
+  }, [setStatusFilter, setUnreadsOnly])
   const shownEntries = useMemo(
     () =>
       filterActivityInboxEntries(entries, {
@@ -424,7 +425,10 @@ export default function ActivityInbox({
         ) : itemsPending ? null : (
           <ActivityInboxEmpty
             onClearFilters={
-              statusFilter !== 'all' || searchQuery.trim().length > 0 ? clearFilters : undefined
+              // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
+              hasRows && (statusFilter !== 'all' || searchQuery.trim().length > 0)
+                ? clearFilters
+                : undefined
             }
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />
