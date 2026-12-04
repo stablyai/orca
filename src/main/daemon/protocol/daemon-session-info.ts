@@ -16,6 +16,7 @@ export type SessionInfo = {
   /** Seen once in a WSL session's launch output; volatile metadata of this incarnation. */
   wslGuestRoot?: WslGuestRoot
   pid: number | null
+  rootStartedAtMs?: number
   cwd: string | null
   cols: number
   rows: number

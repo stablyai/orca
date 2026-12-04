@@ -115,6 +115,9 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     worktreeId: input.registration.worktreeId ?? null,
     sessionId: result.id,
     paneKey: rememberedPaneKey,
+    ...(!args.connectionId && result.incarnationId
+      ? { rootStartedAtMs: result.rootStartedAtMs, incarnationId: result.incarnationId }
+      : {}),
     pid:
       typeof result.pid === 'number' && Number.isFinite(result.pid) && result.pid > 0
         ? result.pid
