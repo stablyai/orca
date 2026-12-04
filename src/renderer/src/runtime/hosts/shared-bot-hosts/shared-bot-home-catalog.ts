@@ -90,6 +90,7 @@ export function installSharedBotHomeCatalog(
 ): () => void {
   let stopped = false
   let reading = false
+  let restartPending = false
   let attempt = 0
   let timer: ReturnType<typeof setTimeout> | null = null
   const clearTimer = (): void => {
@@ -100,6 +101,7 @@ export function installSharedBotHomeCatalog(
   }
   const read = async (environmentId: string): Promise<void> => {
     reading = true
+    restartPending = false
     try {
       const options = { runtimeEnvironmentId: environmentId }
       // Folder rows resolve their owner through their project group, so groups come first.
@@ -112,8 +114,9 @@ export function installSharedBotHomeCatalog(
       reading = false
     }
     const target = stopped ? null : missingSharedHome(store.getState())
-    if (target !== environmentId) {
-      // The Home moved while this read was out, which skipped its restart: read the new host now.
+    if (restartPending || target !== environmentId) {
+      // A restart (link came back or Home moved) arrived while this read was out: read now.
+      restartPending = false
       attempt = 0
       check()
       return
@@ -157,6 +160,10 @@ export function installSharedBotHomeCatalog(
   const restart = (): void => {
     attempt = 0
     clearTimer()
+    if (reading) {
+      restartPending = true
+      return
+    }
     check()
   }
   // Another workspace starts the reads over; so does its Home's link coming up, while any other
@@ -179,6 +186,7 @@ export function installSharedBotHomeCatalog(
     if (cameUp) {
       restart()
     } else if (next !== 'live') {
+      restartPending = false
       clearTimer()
     }
   })
