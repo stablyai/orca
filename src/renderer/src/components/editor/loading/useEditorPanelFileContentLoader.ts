@@ -1,8 +1,7 @@
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readEditorPanelFileContent } from './editor-panel-file-reads'
-import { assertReadOnlyNotebookFits } from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
-import { withLoadedFileContent } from './loaded-file-content'
+import { admitRead, withLoadedFileContent } from './loaded-file-content'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   getConnectionIdForFile,
@@ -231,10 +230,10 @@ export function useEditorPanelFileContentLoader({
         const result = await readEditorPanelFileContent(key, options, () =>
           readEditorCsvFileContent(readArgs, allowPagedPreview)
         )
+        const session = await admitRead(filePath, id, result, restoredOpenFile, requestCurrent)
         if (!requestCurrent()) {
           return
         }
-        assertReadOnlyNotebookFits(filePath, result, restoredOpenFile?.readOnly)
         if (result.csvPreview && useAppStore.getState().editorDrafts[id] !== undefined) {
           throw new Error(
             translate(
@@ -269,7 +268,7 @@ export function useEditorPanelFileContentLoader({
           : null
         const loaded = byteSource ? { ...result, byteSource } : result
         setFileContents((prev) =>
-          requestCurrent() ? withLoadedFileContent(prev, id, loaded) : prev
+          requestCurrent() ? withLoadedFileContent(prev, id, loaded, session) : prev
         )
         stampCleanTabDiskBaseline(id, result)
       } catch (err) {
