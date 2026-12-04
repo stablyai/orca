@@ -1,8 +1,17 @@
 import type { ReactNode } from 'react'
 import { useSyncExternalStore } from 'react'
 import { Text, View, type LayoutRectangle } from 'react-native'
-import { AlertCircle, Bot, Image as ImageIcon, MoreHorizontal, Send } from 'lucide-react-native'
-import { queuedMessageCardSteers } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import {
+  AlertCircle,
+  Bot,
+  CircleStop,
+  Image as ImageIcon,
+  MoreHorizontal,
+  Send,
+  SquareTerminal
+} from 'lucide-react-native'
+import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
+import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
@@ -16,7 +25,10 @@ import {
   QUEUE_SEND_HIT_SLOP,
   queuedMessageStylesSheet
 } from './mobile-native-chat-queued-message-styles'
-import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import {
+  agentMessagePrimarySender,
+  agentMessageSenderIsSelfNamed
+} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { useMobileAgentMessageView } from '../../transcript/agent-messages/mobile-agent-message-context'
@@ -38,6 +50,8 @@ type QueuedMessageCardRowProps = {
   steerHeld: boolean
   /** Steer only into a running turn; an idle agent's card reads Send. */
   agentWorking: boolean
+  /** Sending into the running turn cancels it first: the send control warns before interrupting. */
+  steerInterrupts?: boolean
   /** Draws the hairline above the row: under the header, every row. */
   divided: boolean
   /** The whole message is open; held by the list so folding, which remounts rows, keeps it. */
@@ -68,7 +82,7 @@ export function MobileQueuedMessageCardRow({
           actions.onRowHeight?.(event.nativeEvent.layout.height)
         }}
       >
-        <MobileQueuedMessageComposer editor={editor} from={card.from} />
+        <MobileQueuedMessageComposer editor={editor} from={card.from} itemOwner={card.itemOwner} />
       </View>
     )
   }
@@ -81,6 +95,7 @@ function QueuedMessageCardContents({
   headLight,
   steerHeld,
   agentWorking,
+  steerInterrupts = false,
   divided,
   expanded,
   onToggleExpanded,
@@ -93,9 +108,14 @@ function QueuedMessageCardContents({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const returned = card.state === 'returned'
-  // A card that needs attention offers its retry, Send, which is what its caption names.
+  // A card that needs attention offers its retry unless sending now would cancel the running turn.
   const busy = busyControl !== undefined
-  const steers = agentWorking && !card.needsAttention && queuedMessageCardSteers(card)
+  const sendNow = queuedMessageCardSendNowAction(
+    card,
+    agentWorking && (steerInterrupts || !card.needsAttention),
+    steerInterrupts
+  )
+  const interrupts = sendNow === 'interrupt'
   const count = card.images?.length ?? 0
   const lit = useSyncExternalStore(
     headLight?.subscribe ?? subscribeNever,
@@ -119,6 +139,17 @@ function QueuedMessageCardContents({
               <View style={styles.metaSenders}>
                 <MobileAgentMessageSenders queued bare from={card.from} />
               </View>
+            ) : card.itemOwner && resolveBotItemOwnerName(card.itemOwner) ? (
+              <>
+                <Text style={styles.metaText} numberOfLines={1}>
+                  {t('bots.items.chat.forBot', 'For {{name}}', {
+                    name: resolveBotItemOwnerName(card.itemOwner)
+                  })}
+                </Text>
+                {card.typedByOther ? (
+                  <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
+                ) : null}
+              </>
             ) : card.typedByOther ? (
               <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
             ) : (
@@ -156,28 +187,45 @@ function QueuedMessageCardContents({
         <View style={styles.iconColumns}>
           {card.waitsForAgent ? null : (
             <MobilePendingButton
-              label={t('session.queuedMessageCardRow.sendNow', 'Send now')}
+              label={
+                interrupts
+                  ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
+                  : t('session.queuedMessageCardRow.sendNow', 'Send now')
+              }
               iconOnly
               accessibilityHint={
-                returned
-                  ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
-                  : steers
-                    ? t(
-                        'session.queuedMessageCardRow.steerHint',
-                        'Submit without interrupting the model'
-                      )
-                    : undefined
+                interrupts
+                  ? t(
+                      'session.queuedMessageCardRow.interruptHint',
+                      "Stop the agent's current turn and send this message now"
+                    )
+                  : returned
+                    ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
+                    : sendNow === 'steer'
+                      ? t(
+                          'session.queuedMessageCardRow.steerHint',
+                          'Submit without interrupting the model'
+                        )
+                      : undefined
               }
               // A 32pt circle in its 44pt column; the slop stays inside the row, where Android takes it.
               hitSlop={QUEUE_SEND_HIT_SLOP}
               // Filled like the composer's primary while Steer queued would press it.
               style={[styles.sendButton, lit && styles.litAction]}
               icon={
-                <Send
-                  size={QUEUE_ICON_SIZE}
-                  color={lit ? colors.bgBase : colors.textPrimary}
-                  strokeWidth={2}
-                />
+                interrupts ? (
+                  <CircleStop
+                    size={QUEUE_ICON_SIZE}
+                    color={lit ? colors.bgBase : colors.textPrimary}
+                    strokeWidth={2}
+                  />
+                ) : (
+                  <Send
+                    size={QUEUE_ICON_SIZE}
+                    color={lit ? colors.bgBase : colors.textPrimary}
+                    strokeWidth={2}
+                  />
+                )
               }
               spinnerColor={lit ? colors.bgBase : colors.textPrimary}
               pending={busyControl === 'send'}
@@ -211,9 +259,12 @@ function QueuedMessageCardContents({
 /** The sender's agent mark, as the transcript draws it, before the name. */
 function QueuedSenderMark({ from }: { from: AgentMessageSource }): React.JSX.Element {
   const colors = useMobileColors()
-  const { agentType } = useMobileAgentMessageView(agentMessagePrimarySender(from))
+  const sender = agentMessagePrimarySender(from)
+  const { agentType } = useMobileAgentMessageView(sender)
   return agentType ? (
     <MobileAgentIcon agentId={agentType} size={12} />
+  ) : agentMessageSenderIsSelfNamed(sender) ? (
+    <SquareTerminal size={12} color={colors.textMuted} strokeWidth={2} />
   ) : (
     <Bot size={12} color={colors.textMuted} strokeWidth={2} />
   )

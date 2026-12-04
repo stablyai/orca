@@ -31,6 +31,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   ): MobileSessionTabSubscription[]
 
   protected abstract hasPaneStatusListeners(paneKey: string): boolean
+  protected abstract hasTerminalStatusListeners(): boolean
 
   abstract getTerminalWorktreeIdForPaneKey(
     ...args: Parameters<GetTerminalInteractiveWaitMethods['getTerminalWorktreeIdForPaneKey']>
@@ -43,9 +44,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
 
   /** Republish only worktrees whose sender scope differs from the one their last frame carried. */
   async refreshAgentSenderAssociations(): Promise<void> {
-    const listeners = this.selectMobileSessionTabsListeners().filter(
-      (subscription) => subscription.clientKind !== 'mobile'
-    )
+    const listeners = this.selectMobileSessionTabsListeners()
     if (listeners.length === 0) {
       return
     }
@@ -64,7 +63,12 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   /** Bump snapshotVersion before emitting (coalesced and owed until a client frame unless immediate); clients discard re-emits at the same version. */
   touchMobileSessionTabsForWorktree(
     worktreeId: string,
-    options: { immediate?: boolean; statusPaneKeys?: readonly string[]; stampOnly?: true } = {}
+    options: {
+      immediate?: boolean
+      statusPaneKeys?: readonly string[]
+      terminalOnly?: boolean
+      stampOnly?: true
+    } = {}
   ): void {
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     if (!snapshot) {
@@ -72,9 +76,11 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     }
     if (!options.immediate && snapshot.worktree === worktreeId) {
       const listened =
-        (options.statusPaneKeys
-          ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
-          : this.mobileSessionTabListeners.size > 0) &&
+        (options.terminalOnly
+          ? this.hasTerminalStatusListeners()
+          : options.statusPaneKeys
+            ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
+            : this.mobileSessionTabListeners.size > 0) &&
         // A terminal's completion stamp alone reaches only clients that watch this workspace's terminals.
         (!options.stampOnly ||
           this.selectMobileSessionTabsListeners(worktreeId).some(
@@ -87,11 +93,12 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       })
       return
     }
+    if (options.terminalOnly && !this.hasTerminalStatusListeners()) {
+      this.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
+      return
+    }
     this.mobileSessionTabsAgentStatusHeartbeat.observeWorktreeRefresh(worktreeId)
-    this.storeMobileSessionSnapshot(worktreeId, {
-      ...snapshot,
-      snapshotVersion: snapshot.snapshotVersion + 1
-    })
+    this.bumpMobileSessionSnapshotVersion(worktreeId, snapshot)
     if (options.immediate) {
       // Emit structural exits immediately; coalesce ready flips with spawn graph updates.
       this.notifyMobileSessionTabsChanged(worktreeId)
@@ -111,10 +118,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     }
     return (
       this.mobileSessionTabsByWorktree.payOwedVersion(worktreeId, () =>
-        this.storeMobileSessionSnapshot(worktreeId, {
-          ...snapshot,
-          snapshotVersion: snapshot.snapshotVersion + 1
-        })
+        this.bumpMobileSessionSnapshotVersion(worktreeId, snapshot)
       ) ?? snapshot
     )
   }

@@ -1,4 +1,6 @@
+import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
+import { readAgyQuotaLaunch, witnessAgyQuotaPrompt } from './acp-antigravity-quota-witness'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -50,6 +52,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
+  private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
   /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {
@@ -57,6 +60,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
+    this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
   }
 
   generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
@@ -88,7 +92,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         { ...input, signal: attempt.signal },
         attempt,
         this.now,
-        this.graceMs
+        this.graceMs,
+        this.sharedServers
       )
     } catch (error) {
       throw acpAcquireFailure(error)
@@ -151,7 +156,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () => isCurrent() && !session.closeRequested,
         signal,
-        mailModelCommand(fallback.command, mail && session.turns.steersMail, session.turns)
+        mailModelCommand(fallback.command, mail && session.turns.steersMail, session.turns),
+        input.admitFreshInput
+          ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
+          : undefined
       )
       if (!optionsApplied) {
         return rejectedAcpDispatch(session)
@@ -165,13 +173,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() =>
-        session.turns.dispatch(
-          {
-            clientMessageId: input.clientMessageId,
-            prompt,
-            requestedAt: input.requestedAt ?? this.now()
-          },
-          mail ? 'mail' : 'cancel'
+        witnessAgyQuotaPrompt(session, input.clientMessageId, () =>
+          session.turns.dispatch(
+            {
+              clientMessageId: input.clientMessageId,
+              prompt,
+              requestedAt: input.requestedAt ?? this.now()
+            },
+            mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
+          )
         )
       )
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
@@ -279,6 +289,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return session ? childState.isAcpReadySession(session) && session.turns.running : false
   }
 
+  agyQuotaLaunch: NonNullable<SessionAdapter['agyQuotaLaunch']> = (id, fence, turnItemId) =>
+    readAgyQuotaLaunch(this.children.sessions.get(id), fence, turnItemId)
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)
     // One mail at a time: the host keeps later mail until a held steer settles.
@@ -307,8 +319,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   }
 
   acknowledgeSessionRelease = (sessionId: string): void => {
-    const session = this.children.sessions.get(sessionId)
-    if (session?.ended) {
+    if (this.children.sessions.get(sessionId)?.ended) {
       this.children.sessions.delete(sessionId)
     }
   }
@@ -335,14 +346,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children.starts.failedSessionIds().includes(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId, false)
 
-  async closeAll(): Promise<void> {
-    this.children.endings.clear()
-    await this.children.closeAll([
-      this.atRestCommands?.closeAll?.(),
-      this.copies.closeAll(),
-      this.textTasks.closeAll()
-    ])
-  }
+  closeAll = (): Promise<void> =>
+    sharedPool.closeAdapterWithSharedServers(
+      this.children,
+      [this.atRestCommands?.closeAll?.(), this.copies.closeAll(), this.textTasks.closeAll()],
+      this.sharedServers
+    )
 
   private readonly now = (): number => (this.deps.now ?? Date.now)()
 }

@@ -1,5 +1,5 @@
 // The RPCs the phone's MCP servers screens use, all on the phone's allowlist and run on the host the
-// screen names. Every one is refused while the host's switch is off, which the screen never reaches.
+// screen names.
 import * as z from 'zod'
 import type { McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
@@ -44,9 +44,10 @@ const AgentFilesSchema = z
   .looseObject({
     grok: z.boolean().catch(false),
     cursor: z.boolean().catch(false),
-    droid: z.boolean().catch(false)
+    droid: z.boolean().catch(false),
+    antigravity: z.boolean().catch(false)
   } satisfies Record<McpFileAgent, z.ZodType>)
-  .catch({ grok: false, cursor: false, droid: false })
+  .catch({ grok: false, cursor: false, droid: false, antigravity: false })
 
 /** Per agent, a problem with every server for it: an org policy, or no route into its terminal. */
 const AgentProblemsSchema = z

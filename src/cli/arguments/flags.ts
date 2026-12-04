@@ -2,6 +2,11 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 import { describeQuoteStrippedJsonFlag } from './quote-stripped-json-flag'
 import type { RepoKind } from '../../shared/repository/repo-types'
+import {
+  BROWSER_MOUSE_BUTTONS,
+  isBrowserMouseButton,
+  type BrowserMouseButton
+} from '../../shared/browser/browser-mouse-buttons'
 
 export function getOptionalRepoKind(flags: Map<string, string | boolean>): RepoKind | undefined {
   const kind = getOptionalStringFlag(flags, 'kind')
@@ -24,6 +29,21 @@ export function getOptionalImageFormatFlag(
     return 'jpeg'
   }
   throw new RuntimeClientError('invalid_argument', `--${name} must be png or jpeg`)
+}
+
+export function getOptionalMouseButtonFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): BrowserMouseButton | undefined {
+  // Why: the browser presses left for any button it does not know, so a typo must fail here.
+  const button = getOptionalStringFlag(flags, name)?.toLowerCase()
+  if (button === undefined || isBrowserMouseButton(button)) {
+    return button
+  }
+  throw new RuntimeClientError(
+    'invalid_argument',
+    `--${name} must be one of: ${BROWSER_MOUSE_BUTTONS.join(', ')}`
+  )
 }
 
 export function getRequiredStringFlag(flags: Map<string, string | boolean>, name: string): string {
@@ -125,7 +145,11 @@ export function getOptionalNumberFlag(
   if (typeof value !== 'string' || value.length === 0) {
     return undefined
   }
-  const parsed = Number(value)
+  const trimmed = value.trim()
+  if (trimmed.length === 0) {
+    throw new RuntimeClientError('invalid_argument', `Invalid numeric value for --${name}`)
+  }
+  const parsed = Number(trimmed)
   if (!Number.isFinite(parsed)) {
     throw new RuntimeClientError('invalid_argument', `Invalid numeric value for --${name}`)
   }
@@ -176,8 +200,8 @@ export function getRequiredFiniteNumber(
   flags: Map<string, string | boolean>,
   name: string
 ): number {
-  const raw = getRequiredStringFlag(flags, name)
-  const value = Number(raw)
+  const raw = getRequiredStringFlag(flags, name).trim()
+  const value = raw.length === 0 ? Number.NaN : Number(raw)
   if (!Number.isFinite(value)) {
     throw new RuntimeClientError('invalid_argument', `--${name} must be a valid number`)
   }
