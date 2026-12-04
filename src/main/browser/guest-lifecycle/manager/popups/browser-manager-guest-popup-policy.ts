@@ -32,7 +32,8 @@ import type {
 import { browserPopupPageId } from '../../popups/browser-popup-page-id'
 import { watchBrowserPopupSiteFrameRemoval } from '../navigation/browser-guest-frame-user-agent-demand'
 import { isBrowserRouteGuestPopup } from '../../../routing/guest-authority/browser-route-guest-popup-ownership'
-import { requestBrowserExternalAppLaunch } from '../../prompts/browser-external-app-launch'
+import { requestBrowserExternalAppLaunchForGuest } from '../../prompts/browser-external-app-launch'
+import type { BrowserExternalAppRequestSource } from '../../prompts/browser-external-app-attribution'
 import { installBrowserJavaScriptDialogs } from '../../prompts/browser-javascript-dialogs'
 import {
   isLocalFileLinkFromLocalPage,
@@ -131,7 +132,12 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         }
       } else if (externalUrl && !postBody && !shownToViewers && observed?.byAgent === false) {
         openExternal(externalUrl)
-      } else if (!this.requestExternalAppLaunch(guest, url, () => referrer.url || null)) {
+      } else if (
+        !this.requestExternalAppLaunch(guest, url, {
+          kind: 'window-open',
+          referrerUrl: referrer.url || null
+        })
+      ) {
         // Report only the origin: popup URLs can contain one-time tokens.
         this.forwardOrQueuePopupEvent(guest.id, {
           origin: safeOrigin(url),
@@ -217,17 +223,10 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
   requestExternalAppLaunch(
     guest: Electron.WebContents,
     rawUrl: string | undefined,
-    requestingUrl: () => string | null,
-    pageInitiated?: boolean
+    source: BrowserExternalAppRequestSource
   ): boolean {
     // Credit the requesting frame, not the trusted top-level site.
-    return requestBrowserExternalAppLaunch({
-      requester: guest,
-      target: this.resolvePagePromptTarget(guest),
-      rawUrl,
-      requestingUrl,
-      pageInitiated
-    })
+    return requestBrowserExternalAppLaunchForGuest(this, guest, rawUrl, source)
   }
 
   reportRouteGuestPopupBlocked(input: { openerWebContentsId: number; url: string }): void {
