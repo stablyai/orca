@@ -31,21 +31,45 @@ async function switchingRig(
   return rig
 }
 
-it('never lets a queued pick widen what the chat may do', async () => {
+async function rigOn(permissionMode: string): Promise<QueuedMessageTestRig> {
   const current = await switchingRig()
   await current.store.replaceSessionOptions({
     sessionId: SESSION,
     fence: current.store.getConversation(SESSION)!.currentFence,
-    permissionMode: 'ask',
+    permissionMode,
     now: 1_700_000_000_000
   })
+  return current
+}
+
+it.each(['full-access', 'own'])(
+  'never lets a queued pick for %s widen what the chat may do',
+  async (picked) => {
+    const current = await rigOn('ask')
+    const running = await current.workingSend()
+    const sent = current.send('Codex, wider', 'queue-if-active', {
+      targetSelection: { agent: 'codex', permissionMode: picked }
+    })
+    expect(await sent.result).toMatchObject({ ok: true })
+    await current.settleAccepted(running, 'running')
+    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+  }
+)
+
+it('lets a pick of the agent already running narrow what the chat may do', async () => {
+  const current = await rigOn('auto')
   const running = await current.workingSend()
-  const picked = current.send('Codex with full access', 'queue-if-active', {
-    targetSelection: { agent: 'codex', permissionMode: 'full-access' }
-  })
-  expect(await picked.result).toMatchObject({ ok: true })
+  for (const permissionMode of [undefined, 'ask']) {
+    const sent = current.send('On Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex', ...(permissionMode ? { permissionMode } : {}) }
+    })
+    expect(await sent.result).toMatchObject({ ok: true })
+  }
   await current.settleAccepted(running, 'running')
-  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+  await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'first')
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(3))
   expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
 })
 

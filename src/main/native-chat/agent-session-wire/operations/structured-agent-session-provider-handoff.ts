@@ -139,6 +139,22 @@ export function resolveCompatiblePermissionMode(
   return accepts(currentMode) ? currentMode : undefined
 }
 
+// 'own' defers to the agent's own configuration, which can be unrestricted.
+const PERMISSION_BREADTH = ['ask', 'accept-edits', 'auto', 'full-access', 'own']
+
+/** A queued pick never widens what the chat may do: the cards behind it run under the same mode. */
+export function queuedPickPermissionMode(
+  agent: StructuredAgentId,
+  pickedMode: string | undefined,
+  currentMode: string | undefined
+): string | undefined {
+  const picked = resolveCompatiblePermissionMode(agent, pickedMode, currentMode)
+  const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
+  return breadth(picked) > Math.max(breadth(currentMode), 0)
+    ? resolveCompatiblePermissionMode(agent, undefined, currentMode)
+    : picked
+}
+
 export async function appendHarnessSwitchDivider(
   journal: AgentSessionJournal,
   args: {
