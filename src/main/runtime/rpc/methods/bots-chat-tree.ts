@@ -19,14 +19,16 @@ export const BOT_CHAT_TREE_METHODS = [
     }
   }),
   // Each bot's own side chats, pane and title, so its row's line says what any of them is doing.
+  // A host that can't tell refuses rather than answer none: a client treats none as none of the
+  // person's, and would keep a chat of theirs from going unread.
   defineMethod({
     name: 'bots.chats.own',
     permission: 'workspace',
     params: BotChatsOwn,
-    handler: (params, { runtime }) =>
-      runtime.bots.enabled()
-        ? readBotChatSidebarFacts(runtimeBotChatTreeHost(runtime), params.botIds)
-        : { chats: {}, lastChatActivityAt: {} }
+    handler: async (params, { runtime }) => {
+      runtime.bots.assertEnabled()
+      return readBotChatSidebarFacts(runtimeBotChatTreeHost(runtime), params.botIds)
+    }
   }),
   defineMethod({
     name: 'bots.chats.search',

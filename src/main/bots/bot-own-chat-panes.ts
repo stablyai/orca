@@ -9,7 +9,8 @@ import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-sessio
 import { readSessionParties } from '../runtime/orchestration/addressing/session-party-reader'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
-/** Open side chat labels and the last chat activity regardless of which rows are folded. */
+/** Open side chat labels and the last chat activity regardless of which rows are folded.
+ *  Throws while the session records can't be read: which chats are whose is not known then. */
 export async function readBotChatSidebarFacts(
   host: BotChatTreeHost,
   botIds?: readonly string[]
@@ -21,7 +22,7 @@ export async function readBotChatSidebarFacts(
   const lastChatActivityAt: Record<string, number> = {}
   const store = await host.sessionRecords()
   if (!store) {
-    return { chats, lastChatActivityAt }
+    throw new Error('runtime_unavailable')
   }
   const db = host.db()
   const named = botIds ? new Set(botIds) : null
