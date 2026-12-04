@@ -46,6 +46,10 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
   }
 })
 
+vi.mock('../../../workspace-hooks/archive-hook-config-lookup', () => ({
+  hasEffectiveArchiveScriptAsync: async () => true
+}))
+
 let scratchDir = ''
 
 async function git(args: string[], cwd: string): Promise<string> {
@@ -171,7 +175,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     )
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
     expect(runHookSpy).not.toHaveBeenCalled()
     expect(metadataRemoved).toBe(true)
     expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
@@ -215,7 +219,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     )
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
     expect(runHookSpy).not.toHaveBeenCalled()
     expect(metadataRemoved).toBe(true)
     expect(existsSync(worktreePath)).toBe(false)
@@ -452,7 +456,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
 
     expect(accepted.warning).toBeUndefined()
     expect(runHookSpy).not.toHaveBeenCalled()
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('preserve\n')
   })
 
@@ -495,7 +499,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       'local'
     )
 
-    expect(result).toEqual({})
+    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
     expect(metadataRemoved).toBe(true)
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('keep me\n')
   })

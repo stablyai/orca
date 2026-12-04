@@ -4,7 +4,10 @@ import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windo
 import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
+import type {
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -85,28 +88,36 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
-  if (
-    hooks?.scripts.archive &&
-    args.runHooks &&
-    !(await nativeWindowsMarkerMissing(canonicalPath, localOptions)) &&
-    !(await isCheckoutMarkerAbsentForArchiveHook(canonicalPath, localOptions))
-  ) {
-    const result = await runHook(
-      'archive',
-      canonicalPath,
-      repo,
-      undefined,
-      args.hasLocalOptions ? localOptions : undefined,
-      { identity: { worktreeId: args.target.id } }
-    )
-    archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
-      worktreePath: canonicalPath,
-      result,
-      allowFailure: args.allowFailedArchiveHook
-    })
-  } else if (hooks?.scripts.archive && !args.runHooks) {
-    warning = `orca.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
-    console.warn(`[hooks] ${warning}`)
+  let archiveHookRan = false
+  let archiveHookSkipped: ArchiveHookSkipped | undefined
+  if (hooks?.scripts.archive) {
+    if (!args.runHooks) {
+      warning = `orca.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
+      console.warn(`[hooks] ${warning}`)
+      archiveHookSkipped = { reason: 'skipped' }
+    } else if (
+      (await nativeWindowsMarkerMissing(canonicalPath, localOptions)) ||
+      (await isCheckoutMarkerAbsentForArchiveHook(canonicalPath, localOptions))
+    ) {
+      archiveHookSkipped = { reason: 'checkout-missing' }
+    } else {
+      const result = await runHook(
+        'archive',
+        canonicalPath,
+        repo,
+        undefined,
+        args.hasLocalOptions ? localOptions : undefined,
+        { identity: { worktreeId: args.target.id }, hooks }
+      )
+      archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
+        worktreePath: canonicalPath,
+        result,
+        allowFailure: args.allowFailedArchiveHook
+      })
+      if (!archiveHookOverride) {
+        archiveHookRan = true
+      }
+    }
   }
 
   const linkedPaths = getWorktreeSharedLinkPaths(repo)
@@ -120,7 +131,12 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   })
   const acceptedFields = {
     ...(archiveHookOverride ? { archiveHookOverride } : {}),
+    ...(archiveHookSkipped ? { archiveHookSkipped } : {}),
     ...(warning ? { warning } : {})
+  }
+  const settledArchiveFields = {
+    ...acceptedFields,
+    ...(archiveHookRan ? { archiveHookRan: true as const } : {})
   }
   if (!prepared) {
     const branch = normalizeLocalBranchRef(registeredWorktree.branch)
@@ -183,7 +199,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     if (!background) {
       const { result } = await runFinish()
       args.publish()
-      return { ...result, ...acceptedFields }
+      return { ...result, ...settledArchiveFields }
     }
     // After all refusals, detach slow Git deletion so request timeout cannot cancel it; clients follow the removing marker.
     void startBackgroundWorktreeRemoval({
@@ -201,7 +217,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         if (notifyRemoved) {
           args.onRemoved()
         }
-        return result
+        return { ...result, ...settledArchiveFields }
       },
       publish: () => args.publish(),
       admissionFailed: () => gate.finish(false)
