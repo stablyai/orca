@@ -5,6 +5,12 @@ import { localBranchHasNoUnmergedChanges } from '../../refs/resolution/local-bra
 import { isBranchReservedByWorktreeOperation } from '../../../../shared/git/worktrees/git-worktree-admin'
 import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
 import { isBranchCheckedOutInWorktreeError } from '../../../../shared/git/branches/git-branch-delete-refusal'
+import {
+  branchMovedMessage,
+  checkedOutMessage,
+  INVALID_BRANCH_NAME_MESSAGE,
+  missingSavedCommitMessage
+} from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 
 import {
   type GitWorktreeExecOptions,
@@ -119,15 +125,13 @@ export async function forceDeleteLocalBranch(
   options: GitWorktreeExecOptions = {}
 ): Promise<void> {
   if (!branchName || branchName.includes('\0')) {
-    throw new Error('Invalid branch name')
+    throw new Error(INVALID_BRANCH_NAME_MESSAGE)
   }
   if (!expectedHead) {
-    throw new Error(
-      `Cannot force-delete local branch "${branchName}" without the commit Git preserved.`
-    )
+    throw new Error(missingSavedCommitMessage(branchName))
   }
   if (await isLocalBranchCheckedOut(repoPath, branchName, runGit, options)) {
-    throw new Error(`Local branch "${branchName}" is checked out in another worktree.`)
+    throw new Error(checkedOutMessage(branchName))
   }
   // Compare-and-delete prevents stale actions from deleting a branch that moved.
   try {
@@ -136,13 +140,11 @@ export async function forceDeleteLocalBranch(
       runGit(['update-ref', '-d', `refs/heads/${branchName}`, expectedHead], repoPath)
     )
   } catch {
-    throw new Error(
-      `Local branch "${branchName}" changed after the workspace was deleted. Review it before deleting it.`
-    )
+    throw new Error(branchMovedMessage(branchName))
   }
   try {
     if (await isLocalBranchCheckedOut(repoPath, branchName, runGit, options)) {
-      throw new Error(`Local branch "${branchName}" is checked out in another worktree.`)
+      throw new Error(checkedOutMessage(branchName))
     }
   } catch (error) {
     try {

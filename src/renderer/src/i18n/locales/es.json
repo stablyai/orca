@@ -1920,7 +1920,6 @@
           "localBaseRefNotUpdatedDirty": "Cambios sin confirmar en {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits solo locales en {{value0}}.",
           "localBaseRefNotUpdatedError": "Error de Git.",
-          "0216895fb5": "No se pudo eliminar la rama",
           "5366d13eec": "Espacio de trabajo eliminado, rama conservada",
           "2e17f825d4": "Worktree eliminado, rama conservada",
           "78e08cd877": "Git no pudo eliminar de forma segura la rama \"{{value0}}\", así que Orca la conservó para evitar perder commits locales.",
@@ -8167,14 +8166,10 @@
                 "e61d78054f": "Eliminando ramas locales: {{value0}}",
                 "1e1a5f6763": "Ramas locales eliminadas: {{value0}}",
                 "43d9395605": "{{value0}} eliminado, {{value1}} no eliminado",
-                "d42f1f14e0_one": "Reintentar {{count}} rama",
-                "d42f1f14e0_other": "Reintentar {{count}} ramas",
-                "d42f1f14e0_many": "Reintentar {{count}} ramas",
                 "0e0379f24a": "{{count}} ramas conservadas",
                 "6310412304": "Revisar {{count}} ramas",
                 "a3cdd9d9e6": "Git mantuvo {{count}} ramas locales porque pueden contener confirmaciones no fusionadas. Las ramas mantenidas no conservan las carpetas del espacio de trabajo; sus confirmaciones permanecen en el repositorio. Orca puede continuar liberando espacio en el disco del espacio de trabajo en segundo plano.",
-                "cea24c2b7d": "{{count}} espacios de trabajo eliminados",
-                "d42f1f14e0": "Reintentar {{count}} ramas"
+                "cea24c2b7d": "{{count}} espacios de trabajo eliminados"
               }
             }
           }

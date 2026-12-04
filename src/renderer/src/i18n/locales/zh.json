@@ -1891,7 +1891,6 @@
           "localBaseRefRefreshTurnedOff": "Orca 将不再更新本地 {{value0}}",
           "localBaseRefRefreshTurnedOffDescription": "可在设置 › {{value0}} 中重新开启",
           "localBaseRefRefreshTurnOffFailed": "无法关闭 {{value0}}",
-          "0216895fb5": "删除分支失败",
           "5366d13eec": "工作区已删除，分支已保留",
           "2e17f825d4": "工作树已删除，分支已保留",
           "78e08cd877": "Git 无法安全删除分支“{{value0}}”，因此 Orca 将其保留以避免丢失本地提交",
@@ -7895,13 +7894,10 @@
                 "e61d78054f": "删除本地分支：{{value0}}",
                 "1e1a5f6763": "已删除本地分支：{{value0}}",
                 "43d9395605": "{{value0}} 已删除，{{value1}} 未删除",
-                "d42f1f14e0_one": "重试 {{count}} 分支",
-                "d42f1f14e0_other": "重试 {{count}} 分支",
                 "0e0379f24a": "保留 {{count}} 分支",
                 "6310412304": "审查 {{count}} 分支",
                 "a3cdd9d9e6": "Git 保留 {{count}} 本地分支，因为它们可能包含未合并的提交，保留的分支不保留工作区文件夹，他们的提交保留在存储库中，Orca 可能会继续在后台释放工作区磁盘空间",
-                "cea24c2b7d": "{{count}} 工作区已删除",
-                "d42f1f14e0": "重试 {{count}} 分支"
+                "cea24c2b7d": "{{count}} 工作区已删除"
               }
             }
           }

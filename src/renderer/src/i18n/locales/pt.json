@@ -3565,7 +3565,6 @@
           "localBaseRefNotUpdatedDirty": "Alterações não confirmadas em {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits apenas locais em {{value0}}.",
           "localBaseRefNotUpdatedError": "Erro do Git.",
-          "0216895fb5": "Falha ao excluir a branch",
           "c6cf133786": "Este espaço de trabalho não está mais disponível.",
           "5366d13eec": "Espaço de trabalho excluído, branch mantida",
           "2e17f825d4": "Worktree excluída, branch mantida",
@@ -13797,14 +13796,10 @@
                 "e61d78054f": "Excluindo branches locais: {{value0}}",
                 "1e1a5f6763": "Branches locais excluídas: {{value0}}",
                 "43d9395605": "{{value0}} excluída(s), {{value1}} não excluída(s)",
-                "d42f1f14e0_one": "Tentar Novamente {{count}} Branch",
-                "d42f1f14e0_other": "Tentar Novamente {{count}} Branches",
                 "0e0379f24a": "{{count}} branches mantidas",
                 "6310412304": "Revisar {{count}} Branches",
                 "a3cdd9d9e6": "O Git manteve {{count}} branches locais porque elas podem conter commits sem merge. As branches mantidas não preservam as pastas dos espaços de trabalho; os commits delas continuam no repositório. O Orca pode continuar liberando espaço em disco dos espaços de trabalho em segundo plano.",
-                "cea24c2b7d": "{{count}} espaços de trabalho removidos",
-                "d42f1f14e0": "Tentar {{count}} Branches Novamente",
-                "d42f1f14e0_many": "Tentar Novamente {{count}} Branches"
+                "cea24c2b7d": "{{count}} espaços de trabalho removidos"
               }
             }
           }

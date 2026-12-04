@@ -2298,7 +2298,6 @@
           "localBaseRefNotUpdatedDirty": "Modifications non commitées dans {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits uniquement locaux sur {{value0}}.",
           "localBaseRefNotUpdatedError": "Erreur Git.",
-          "0216895fb5": "Échec de la suppression de la branche",
           "c6cf133786": "Cet espace de travail n'est plus disponible.",
           "5366d13eec": "Espace de travail supprimé, branche conservée",
           "2e17f825d4": "Worktree supprimé, branche conservée",
@@ -8499,14 +8498,10 @@
                 "e61d78054f": "Suppression des branches locales : {{value0}}",
                 "1e1a5f6763": "Branches locales supprimées : {{value0}}",
                 "43d9395605": "{{value0}} supprimées, {{value1}} non supprimées",
-                "d42f1f14e0_one": "Réessayer {{count}} branche",
-                "d42f1f14e0_other": "Réessayer {{count}} branches",
-                "d42f1f14e0_many": "Réessayer {{count}} branches",
                 "0e0379f24a": "{{count}} branches conservées",
                 "6310412304": "Examiner {{count}} branches",
                 "a3cdd9d9e6": "Git a conservé {{count}} branches locales car elles peuvent contenir des commits non fusionnés. Les branches conservées ne gardent pas les dossiers des espaces de travail ; leurs commits restent dans le dépôt. Orca peut continuer à libérer de l'espace disque en arrière-plan.",
-                "cea24c2b7d": "{{count}} espaces de travail supprimés",
-                "d42f1f14e0": "Réessayer {{count}} branches"
+                "cea24c2b7d": "{{count}} espaces de travail supprimés"
               }
             }
           }
