@@ -10,6 +10,7 @@ import {
   pluginCatalogVersionError
 } from '../../../shared/plugins/catalog/plugin-catalog'
 import { formatPluginSchemaIssues } from '../../../shared/plugins/manifest/plugin-schema-issues'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { isMaxBufferOverflowError } from '../../git/command-runner/process-capture/max-buffer-overflow'
 import {
@@ -286,7 +287,7 @@ async function readCatalogRound(
 export function parsePluginMarketplaceIndex(filename: string, bytes: Buffer): PluginMarketplace {
   let raw: unknown
   try {
-    raw = JSON.parse(bytes.toString('utf8'))
+    raw = parseJsonWithoutByteOrderMark(bytes.toString('utf8'))
   } catch (error) {
     throw new Error(
       `invalid ${filename}: ${error instanceof Error ? error.message : String(error)}`
