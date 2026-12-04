@@ -9,10 +9,7 @@ import { installProviderRelayRoute } from './provider-relay-route'
 type DaemonRelayHost = {
   current: () => DaemonClient | null
   all: () => DaemonClient[]
-  runtimeDir: () => string | null
   newerUnreachable: (instance: string) => boolean
-  ensureLazy: (runtimeDir: string | null) => Promise<DaemonClient | null>
-  adoptLazy: (runtimeDir: string | null) => Promise<DaemonClient[]>
 }
 
 export type HostDaemonProviderRelayRouteOptions = {
@@ -48,19 +45,13 @@ export function installHostDaemonProviderRelayRoute(
   const ready = async (): Promise<DaemonRelayHost> => {
     loading ??= Promise.all([
       import('../daemon/providers/lifecycle/daemon-provider-state'),
-      import('../daemon/providers/routing/daemon-newer-protocol-relay-clients'),
-      import('../daemon/provider-relay/lazy-relay-daemon-host')
+      import('../daemon/providers/routing/daemon-newer-protocol-relay-clients')
     ])
-      .then(([state, newer, lazy]) => {
+      .then(([state, newer]) => {
         loaded = {
           current: state.getProviderRelayHostClient,
           all: state.getProviderRelayHostClients,
-          runtimeDir: () => state.getDaemonEndpointFacts()?.runtimeDir ?? null,
-          newerUnreachable: newer.newerDaemonUnreachable,
-          // Headless hosts must survive SSH logout; never bind lazy relays to macOS GUI sessions.
-          ensureLazy: (runtimeDir) =>
-            lazy.ensureLazyRelayClient(runtimeDir, undefined, { macosLoginSessionWatch: false }),
-          adoptLazy: (runtimeDir) => lazy.adoptExistingLazyRelayClients(runtimeDir)
+          newerUnreachable: newer.newerDaemonUnreachable
         }
         return loaded
       })
@@ -72,23 +63,9 @@ export function installHostDaemonProviderRelayRoute(
     return loading
   }
   installProviderRelayRoute({
-    current: async () => {
-      const relayHost = await ready()
-      const primary = relayHost.current()
-      if (!primary) {
-        return null
-      }
-      if (primary.getDaemonIdentity()?.providerRelay) {
-        return primary
-      }
-      return relayHost.ensureLazy(relayHost.runtimeDir())
-    },
-    all: async () => {
-      const relayHost = await ready()
-      const clients = relayHost.all().filter((client) => client.getDaemonIdentity()?.providerRelay)
-      const lazyClients = await relayHost.adoptLazy(relayHost.runtimeDir())
-      return [...lazyClients.filter((client) => !clients.includes(client)), ...clients]
-    },
+    current: async () => (await ready()).current(),
+    // Preserve disconnected newer-protocol clients so downgrade recovery can connect and reattach.
+    all: async () => (await ready()).all(),
     appVersion: host.appVersion,
     idleStopMs: () => nativeChatIdleStopMs(host.settings()),
     // Asked only about a daemon start `all` listed, so the modules are loaded by then.

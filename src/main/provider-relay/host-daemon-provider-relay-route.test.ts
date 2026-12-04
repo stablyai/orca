@@ -4,6 +4,7 @@ import os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { keptGrantOwnerFolders } from '../bots/tool-relay/kept-tool-grants'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import {
@@ -12,10 +13,6 @@ import {
   getDaemonTokenPath
 } from '../daemon/launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../daemon/protocol/daemon-protocol-version'
-import {
-  relayRuntimeDirFor,
-  shutdownLazyRelayClient
-} from '../daemon/provider-relay/lazy-relay-daemon-host'
 import {
   disconnectDaemon,
   installDaemonProvider
@@ -37,14 +34,14 @@ import {
   installProviderRelayRoute,
   installProviderRelayRunGate,
   launchRelayedProviderProcess,
-  listProviderRelaysAtLaunch,
   providerRelayDetachesSettled,
-  providerRelayRoute,
+  providerRelayRunLiveness,
   registerReattachableProviderRelayAgent,
   trackProviderRelayQuitWork
 } from './app-provider-relays'
 import { installHostDaemonProviderRelayRoute } from './host-daemon-provider-relay-route'
 import { tracksProviderRelayOwnership } from './provider-relay-ownership'
+import { providerRelayRoute } from './provider-relay-route'
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
 
 const describeUnix = process.platform === 'win32' ? describe.skip : describe
@@ -61,9 +58,11 @@ rl.on('line', (line) => {
 })
 `
 
+const TEST_AGENT = 'host-route-test-agent'
+const TEST_PROVIDER = 'host-route-test-provider'
 const TEST_MARKERS: ProviderRelayWorkMarkers = {
-  agent: 'host-route-test-agent',
-  markers: {}
+  agent: TEST_AGENT,
+  markers: []
 }
 
 function makeFakeProvider(client: DaemonClient): DaemonProvider {
@@ -79,6 +78,18 @@ function makeFakeProvider(client: DaemonClient): DaemonProvider {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the relay-client and disconnect surface of DaemonProvider is exercised.
   return adapter as unknown as DaemonProvider
+}
+
+function installTestAppEnv(userData: string): void {
+  setAppEnvironment({
+    getPath: () => userData,
+    getAppPath: () => process.cwd(),
+    getVersion: () => '1.4.290',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
 }
 
 function readNextLine(
@@ -124,7 +135,6 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
       client.disconnect()
     }
     await disconnectDaemon()
-    await shutdownLazyRelayClient({ killDaemon: false })
     for (const server of servers.splice(0)) {
       await server.shutdown().catch(() => {})
     }
@@ -179,24 +189,21 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
   it('hands a live relayed agent back across disconnect and reattaches the same PID, while fencing new spawns on managed stop', async () => {
     const userData = await mkdtemp(join(os.tmpdir(), 'orca-host-relay-'))
     tempDirs.push(userData)
-    setAppEnvironment({
-      getPath: () => userData,
-      getAppPath: () => process.cwd(),
-      getVersion: () => '1.4.290',
-      isPackaged: () => false,
-      onWillQuit: () => {}
-    })
+    installTestAppEnv(userData)
 
     const runtimeDir = daemonRuntimeDirFor(userData)
     await mkdir(runtimeDir, { recursive: true, mode: 0o700 })
     const socketPath = getDaemonSocketPath(runtimeDir, PROTOCOL_VERSION)
     const tokenPath = getDaemonTokenPath(runtimeDir, PROTOCOL_VERSION)
     const pidPath = getDaemonPidPath(runtimeDir, PROTOCOL_VERSION)
+    const launchNonce = randomUUID()
+    const startedAtMs = Math.round(Date.now() - process.uptime() * 1000)
     const server = new DaemonRelayServer({
       socketPath,
       tokenPath,
       pidPath,
-      launchNonce: randomUUID(),
+      launchNonce,
+      startedAtMs,
       protocolVersion: PROTOCOL_VERSION
     })
     servers.push(server)
@@ -211,7 +218,7 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
     await firstClient.ensureConnectedWithin(5_000)
     installDaemonProvider(null, makeFakeProvider(firstClient))
 
-    registerReattachableProviderRelayAgent(TEST_MARKERS.agent)
+    registerReattachableProviderRelayAgent(TEST_AGENT, { provider: TEST_PROVIDER })
     const admission = new TerminalUpdateAdmission()
     bindOrcadStopTerminalAdmission(admission)
 
@@ -228,7 +235,7 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
     const chatKey = `headless-chat-${randomUUID()}`
     const first = await launchRelayedProviderProcess(
       { command: process.execPath, args: ['-e', ECHO_AGENT_SCRIPT], cwd: userData },
-      { chatKey, markers: TEST_MARKERS, durable: () => Promise.resolve() }
+      { chatKey, markers: TEST_MARKERS, durable: async () => true }
     )
     expect(first).not.toBeNull()
     expect(first!.reattached).toBe(false)
@@ -269,10 +276,33 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
       isWslHost: () => false
     })
 
-    await listProviderRelaysAtLaunch()
+    const chatRecord = {
+      sessionId: chatKey,
+      provider: TEST_PROVIDER,
+      location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+      lastRunPlacement: {
+        fence: 1,
+        kind: 'relayed' as const,
+        daemon: { instance: launchNonce, pid: process.pid, startedAtMs },
+        relayId: originalRelayId,
+        agent: {
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          pid: originalPid,
+          processStartTimeMs: startedAtMs,
+          spawnToken: 'test-token'
+        }
+      }
+    }
+    installProviderRelayRunGate((key) =>
+      key === chatKey
+        ? providerRelayRunLiveness(chatRecord, { fresh: true })
+        : Promise.resolve('gone')
+    )
+    expect(await providerRelayRunLiveness(chatRecord, { fresh: true })).toBe('kept')
+
     const reattached = await launchRelayedProviderProcess(
       { command: process.execPath, args: ['-e', ECHO_AGENT_SCRIPT], cwd: userData },
-      { chatKey, markers: TEST_MARKERS, durable: () => Promise.resolve() }
+      { chatKey, markers: TEST_MARKERS, durable: async () => true }
     )
     expect(reattached).not.toBeNull()
     expect(reattached!.reattached).toBe(true)
@@ -299,40 +329,15 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
     ).rejects.toBeInstanceOf(TerminalUpdateAdmissionClosedError)
   })
 
-  it('adopts an existing lazy relay daemon in <runtimeDir>/relay when listing all relay clients', async () => {
-    const userData = await mkdtemp(join(os.tmpdir(), 'orca-host-lazy-relay-'))
-    tempDirs.push(userData)
-    setAppEnvironment({
-      getPath: () => userData,
-      getAppPath: () => process.cwd(),
-      getVersion: () => '1.4.290',
-      isPackaged: () => false,
-      onWillQuit: () => {}
+  it('preserves disconnected daemon clients in route.all() so downgrade recovery can connect them', async () => {
+    const disconnectedClient = new DaemonClient({
+      socketPath: '/tmp/nonexistent-newer-daemon.sock',
+      tokenPath: '/tmp/nonexistent-newer-daemon.token',
+      protocolVersion: PROTOCOL_VERSION + 1
     })
-
-    const runtimeDir = daemonRuntimeDirFor(userData)
-    const relayDir = relayRuntimeDirFor(runtimeDir)
-    await mkdir(relayDir, { recursive: true, mode: 0o700 })
-    const relayNonce = randomUUID()
-    const relayServer = new DaemonRelayServer({
-      socketPath: getDaemonSocketPath(relayDir, PROTOCOL_VERSION),
-      tokenPath: getDaemonTokenPath(relayDir, PROTOCOL_VERSION),
-      pidPath: getDaemonPidPath(relayDir, PROTOCOL_VERSION),
-      launchNonce: relayNonce,
-      protocolVersion: PROTOCOL_VERSION
-    })
-    servers.push(relayServer)
-    await relayServer.start()
-
-    // Install a non-relaying primary provider so getDaemonEndpointFacts() resolves runtimeDir.
-    const nonRelayingPrimary = {
-      protocolVersion: PROTOCOL_VERSION,
-      getProviderRelayClient: () => null,
-      disconnectOnly: async () => {},
-      dispose: () => {}
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test primary without providerRelay capability.
-    installDaemonProvider(null, nonRelayingPrimary as unknown as DaemonProvider)
+    clients.push(disconnectedClient)
+    expect(disconnectedClient.getDaemonIdentity()).toBeNull()
+    installDaemonProvider(null, makeFakeProvider(disconnectedClient))
 
     installHostDaemonProviderRelayRoute({
       daemonReady: () => Promise.resolve(),
@@ -344,6 +349,6 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
     })
 
     const all = await providerRelayRoute()!.all()
-    expect(all.some((client) => client.getDaemonIdentity()?.launchNonce === relayNonce)).toBe(true)
+    expect(all).toContain(disconnectedClient)
   })
 })
