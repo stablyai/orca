@@ -1,6 +1,7 @@
 // The Electron fuses Orca ships. Packaging flips them and fails when a binary does not carry them.
 const { execFileSync } = require('node:child_process')
 const { existsSync, readFileSync } = require('node:fs')
+const { createRequire } = require('node:module')
 const { join } = require('node:path')
 
 const FUSE_SENTINEL = Buffer.from('dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX')
@@ -99,20 +100,74 @@ function electronFuseFile(packagedPath) {
     : packagedPath
 }
 
-// With the integrity fuse on, Electron aborts at launch when builder's asar hash is missing.
-function asarIntegrityProblems(packagedPath) {
-  if (packagedPath.endsWith('.app')) {
-    const infoPlist = readFileSync(join(packagedPath, 'Contents', 'Info.plist'))
-    return infoPlist.includes('ElectronAsarIntegrity')
-      ? []
-      : ['Info.plist has no ElectronAsarIntegrity entry']
+// Builder writes Info.plist and the Windows resource with these libraries; it is always installed
+// where packaging or the verify script runs.
+function builderModule(name) {
+  return createRequire(require.resolve('app-builder-lib'))(name)
+}
+
+// The archive Electron looks up, relative to Contents on macOS and to the exe's folder on Windows.
+const MAC_APP_ASAR = 'Resources/app.asar'
+const WINDOWS_APP_ASAR = 'resources\\app.asar'
+
+function isNonEmptyString(value) {
+  return typeof value === 'string' && value !== ''
+}
+
+// Electron 45 reads ElectronAsarIntegrity[Resources/app.asar] and needs algorithm SHA256 and a hash.
+function macAsarIntegrityProblems(app) {
+  const missing = [`Info.plist has no SHA256 ElectronAsarIntegrity entry for ${MAC_APP_ASAR}`]
+  let infoPlist
+  try {
+    infoPlist = builderModule('plist').parse(
+      readFileSync(join(app, 'Contents', 'Info.plist'), 'utf8')
+    )
+  } catch (error) {
+    return [`Info.plist could not be parsed: ${error.message}`]
   }
-  if (packagedPath.toLowerCase().endsWith('.exe')) {
-    return readFileSync(packagedPath).includes('.asar","alg":"SHA256","value":"')
-      ? []
-      : ['the executable has no ElectronAsar integrity resource']
+  const payload = infoPlist?.ElectronAsarIntegrity?.[MAC_APP_ASAR]
+  return payload?.algorithm === 'SHA256' && isNonEmptyString(payload.hash) ? [] : missing
+}
+
+function sameResourceName(name, expected) {
+  return typeof name === 'string' && name.toLowerCase() === expected.toLowerCase()
+}
+
+// Electron 45 loads the Integrity/ElectronAsar resource, a JSON list of { file, alg, value },
+// and matches its lowercased path against resources\app.asar.
+function windowsAsarIntegrityProblems(exe) {
+  const missing = [`the executable has no ElectronAsar integrity entry for ${WINDOWS_APP_ASAR}`]
+  const { NtExecutable, NtExecutableResource } = builderModule('resedit')
+  let resources
+  try {
+    // resedit refuses a signed executable unless told to skip its certificate table.
+    resources = NtExecutableResource.from(NtExecutable.from(exe, { ignoreCert: true })).entries
+  } catch (error) {
+    return [`the executable's resources could not be read: ${error.message}`]
   }
-  return []
+  const resource = resources.find(
+    ({ type, id }) => sameResourceName(type, 'Integrity') && sameResourceName(id, 'ElectronAsar')
+  )
+  if (!resource) {
+    return missing
+  }
+  let entries
+  try {
+    entries = JSON.parse(Buffer.from(resource.bin).toString('utf8'))
+  } catch {
+    return ['the ElectronAsar integrity resource is not JSON']
+  }
+  const found =
+    Array.isArray(entries) &&
+    entries.some(
+      (entry) =>
+        isNonEmptyString(entry?.file) &&
+        entry.file.toLowerCase() === WINDOWS_APP_ASAR &&
+        isNonEmptyString(entry.alg) &&
+        entry.alg.toLowerCase() === 'sha256' &&
+        isNonEmptyString(entry.value)
+    )
+  return found ? [] : missing
 }
 
 /** Problems that would let a packaged app ship without Orca's fuses, or fail to launch with them. */
@@ -121,7 +176,15 @@ function packagedElectronFuseProblems(packagedPath) {
   if (!existsSync(fuseFile)) {
     return [`missing ${fuseFile}`]
   }
-  return [...electronFuseProblems(readFileSync(fuseFile)), ...asarIntegrityProblems(packagedPath)]
+  const fuseBinary = readFileSync(fuseFile)
+  const problems = electronFuseProblems(fuseBinary)
+  // With the integrity fuse on, Electron aborts at launch when builder's asar hash is missing.
+  if (packagedPath.endsWith('.app')) {
+    problems.push(...macAsarIntegrityProblems(packagedPath))
+  } else if (packagedPath.toLowerCase().endsWith('.exe')) {
+    problems.push(...windowsAsarIntegrityProblems(fuseBinary))
+  }
+  return problems
 }
 
 function describeElectronFuses(packagedPath) {

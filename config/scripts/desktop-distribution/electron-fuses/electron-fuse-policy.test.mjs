@@ -12,8 +12,10 @@ const {
   packagedElectronFuseProblems,
   readElectronFuseWires
 } = require('./electron-fuse-policy.cjs')
-// The library electron-builder's addElectronFuses loads.
-const { flipFuses } = createRequire(require.resolve('app-builder-lib'))('@electron/fuses')
+// The libraries electron-builder flips fuses and writes the Windows integrity resource with.
+const builderRequire = createRequire(require.resolve('app-builder-lib'))
+const { flipFuses } = builderRequire('@electron/fuses')
+const { NtExecutable, NtExecutableResource } = builderRequire('resedit')
 
 const SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX'
 // Electron 45's shipped wire: version 1, nine fuses.
@@ -98,22 +100,100 @@ describe('packagedElectronFuseProblems', () => {
     return app
   }
 
-  it('reads a macOS app through its Electron framework and needs the asar hash in Info.plist', () => {
-    const plist = '<plist><dict><key>ElectronAsarIntegrity</key><dict/></dict></plist>'
+  // What builder's createMacApp writes for each archive it hashes.
+  function integrityPlist(integrity) {
+    const entries = Object.entries(integrity)
+      .map(
+        ([file, { algorithm, hash }]) =>
+          `<key>${file}</key><dict><key>algorithm</key><string>${algorithm}</string>` +
+          `<key>hash</key><string>${hash}</string></dict>`
+      )
+      .join('')
+    return `<?xml version="1.0"?><plist version="1.0"><dict><key>ElectronAsarIntegrity</key><dict>${entries}</dict></dict></plist>`
+  }
+
+  it('reads a macOS app through its Electron framework and its app.asar hash in Info.plist', () => {
+    const plist = integrityPlist({ 'Resources/app.asar': { algorithm: 'SHA256', hash: 'abc123' } })
     expect(packagedElectronFuseProblems(writeMacApp('101011011', plist))).toEqual([])
-    expect(packagedElectronFuseProblems(writeMacApp('101011011', '<plist/>'))).toEqual([
-      'Info.plist has no ElectronAsarIntegrity entry'
-    ])
   })
 
-  it('needs the asar integrity resource builder writes into Orca.exe', () => {
+  it('fails a macOS app whose Info.plist lacks the app.asar hash Electron needs', () => {
+    const missing = ['Info.plist has no SHA256 ElectronAsarIntegrity entry for Resources/app.asar']
+    for (const plist of [
+      '<plist/>',
+      integrityPlist({}),
+      integrityPlist({ 'Resources/other.asar': { algorithm: 'SHA256', hash: 'abc123' } }),
+      integrityPlist({ 'Resources/app.asar': { algorithm: 'MD5', hash: 'abc123' } }),
+      integrityPlist({ 'Resources/app.asar': { algorithm: 'SHA256', hash: '' } })
+    ]) {
+      expect(packagedElectronFuseProblems(writeMacApp('101011011', plist))).toEqual(missing)
+    }
+  })
+
+  // A PE whose resources hold the fuse wire and, when given, builder's integrity resource.
+  function writeOrcaExe({ integrity, resourceName = 'ELECTRONASAR' } = {}) {
+    const executable = NtExecutable.createEmpty()
+    const resource = NtExecutableResource.from(executable)
+    const resourceEntry = (type, id, bin) => ({ type, id, lang: 1033, codepage: 1200, bin })
+    resource.entries.push(resourceEntry(10, 1, binaryWith('101011011')))
+    if (integrity) {
+      const bin = Buffer.from(JSON.stringify(integrity))
+      resource.entries.push(resourceEntry('INTEGRITY', resourceName, bin))
+    }
+    resource.outputResource(executable)
     const exe = join(directory, 'Orca.exe')
-    const resource = JSON.stringify([{ file: 'resources\\app.asar', alg: 'SHA256', value: 'abc' }])
-    writeFileSync(exe, Buffer.concat([binaryWith('101011011'), Buffer.from(resource)]))
+    writeFileSync(exe, Buffer.from(executable.generate()))
+    return exe
+  }
+
+  it('needs the resources\\app.asar entry of the integrity resource builder writes into Orca.exe', () => {
+    const appAsar = { file: 'resources\\app.asar', alg: 'SHA256', value: 'abc123' }
+    expect(packagedElectronFuseProblems(writeOrcaExe({ integrity: [appAsar] }))).toEqual([])
+    // Electron lowercases both sides before it compares.
+    const upperCase = { ...appAsar, file: 'Resources\\App.asar', alg: 'sha256' }
+    expect(packagedElectronFuseProblems(writeOrcaExe({ integrity: [upperCase] }))).toEqual([])
+  })
+
+  it('fails an Orca.exe whose integrity resource has no usable app.asar entry', () => {
+    const missing = ['the executable has no ElectronAsar integrity entry for resources\\app.asar']
+    const appAsar = { file: 'resources\\app.asar', alg: 'SHA256', value: 'abc123' }
+    for (const options of [
+      {},
+      { integrity: [] },
+      { integrity: [{ ...appAsar, file: 'resources\\other.asar' }] },
+      { integrity: [{ ...appAsar, alg: 'MD5' }] },
+      { integrity: [{ ...appAsar, value: '' }] },
+      // The right JSON under another resource name is not the one Electron loads.
+      { integrity: [appAsar], resourceName: 'OTHER' }
+    ]) {
+      expect(packagedElectronFuseProblems(writeOrcaExe(options))).toEqual(missing)
+    }
+  })
+
+  it('reads a signed Orca.exe, as the release check after SignPath does', () => {
+    const appAsar = { file: 'resources\\app.asar', alg: 'SHA256', value: 'abc123' }
+    const exe = writeOrcaExe({ integrity: [appAsar] })
+    // A made-up WIN_CERTIFICATE at the end, with the security directory pointing at it.
+    const unsigned = readFileSync(exe)
+    const certificate = Buffer.alloc(16)
+    certificate.writeUInt32LE(certificate.length, 0)
+    certificate.writeUInt16LE(0x0200, 4)
+    certificate.writeUInt16LE(0x0002, 6)
+    const signed = Buffer.concat([unsigned, certificate])
+    const peHeader = signed.readUInt32LE(0x3c)
+    const optionalHeaderSize = signed.readUInt16LE(peHeader + 24) === 0x20b ? 112 : 96
+    const securityDirectory = peHeader + 24 + optionalHeaderSize + 4 * 8
+    signed.writeUInt32LE(unsigned.length, securityDirectory)
+    signed.writeUInt32LE(certificate.length, securityDirectory + 4)
+    writeFileSync(exe, signed)
     expect(packagedElectronFuseProblems(exe)).toEqual([])
+  })
+
+  it('fails an Orca.exe that is not a PE executable', () => {
+    const exe = join(directory, 'Orca.exe')
     writeFileSync(exe, binaryWith('101011011'))
     expect(packagedElectronFuseProblems(exe)).toEqual([
-      'the executable has no ElectronAsar integrity resource'
+      expect.stringMatching(/^the executable's resources could not be read: /)
     ])
   })
 
