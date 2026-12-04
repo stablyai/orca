@@ -9,12 +9,17 @@ it('reads at the selected account cut and skips network when its latest usage ha
   const settings = getDefaultSettings('/fixture')
   const hostId = agentSessionRecordFixture({ sessionId: 'fixture' }).location.executionHostId
   const now = Date.now()
-  const cuts = ['previous', 'selected'].map((id): AutomaticAccountSwitchCut => ({
+  const cut = (id: string, home: string, turnEndedAt: number): AutomaticAccountSwitchCut => ({
     id,
     record: agentSessionRecordFixture({ sessionId: id }),
-    home: { variable: 'CLAUDE_CONFIG_DIR', path: `/fixture/${id}` },
-    cut: { turnItemId: id, turnEndedAt: now - 1, chain: 0, fence: 1 }
-  }))
+    home: { variable: 'CLAUDE_CONFIG_DIR', path: `/fixture/${home}` },
+    cut: { turnItemId: id, turnEndedAt, chain: 0, fence: 1 }
+  })
+  const cuts = [
+    cut('previous', 'previous', now - 4),
+    cut('recovered', 'selected', now - 3),
+    cut('latest', 'selected', now - 1)
+  ]
   settings.claudeManagedAccounts = ['prioritized', 'selected'].map((id) => ({
     id,
     email: `${id}@example.test`,
@@ -25,7 +30,20 @@ it('reads at the selected account cut and skips network when its latest usage ha
     updatedAt: now
   }))
   settings.activeClaudeManagedAccountId = 'selected'
-  let reading: ProviderRateLimits | null = null
+  let reading: ProviderRateLimits = {
+    provider: 'claude',
+    status: 'ok',
+    updatedAt: now - 2,
+    error: null,
+    session: {
+      usedPercent: 25,
+      resetsAt: now + 60_000,
+      windowMinutes: 300,
+      resetDescription: null
+    },
+    weekly: null,
+    usageMetadata: { readingAccount: { accountId: 'selected', runtime: 'host', wslDistro: null } }
+  }
   const requested: string[][] = []
   const checkedCuts: string[] = []
   const { refreshSwitchUsage } = switchUsageEvidence({
@@ -59,24 +77,11 @@ it('reads at the selected account cut and skips network when its latest usage ha
       }
     })
   await run()
-  expect(checkedCuts).toEqual(['selected'])
+  expect(checkedCuts).toEqual(['latest'])
   expect(requested).toEqual([['prioritized']])
 
-  reading = {
-    provider: 'claude',
-    status: 'ok',
-    updatedAt: now,
-    error: null,
-    session: {
-      usedPercent: 25,
-      resetsAt: now + 60_000,
-      windowMinutes: 300,
-      resetDescription: null
-    },
-    weekly: null,
-    usageMetadata: { readingAccount: { accountId: 'selected', runtime: 'host', wslDistro: null } }
-  }
+  reading = { ...reading, updatedAt: now }
   await run()
-  expect(checkedCuts).toEqual(['selected'])
+  expect(checkedCuts).toEqual(['latest'])
   expect(requested).toEqual([['prioritized']])
 })
