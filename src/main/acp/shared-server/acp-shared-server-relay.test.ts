@@ -2,6 +2,7 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   DaemonRequestTimeoutError,
   PROVIDER_RELAY_SPAWN_UNPROVEN
@@ -24,12 +25,14 @@ import { AgyAccountSelection } from '../../antigravity/agy-account-selection'
 import {
   ACP_KEPT_TEMP_OWNER_FILE,
   acpKeptTempRoot,
+  acpKeptTempRootHasHeld,
   acpSharedRelayChatKeyForAttempt,
   parseAcpKeptTempOwner,
   type AcpKeptTempOwner
 } from '../launch/acp-kept-temp-folders'
 import { sweepAcpKeptTempRoot } from '../launch/acp-kept-temp-sweep'
 import { AcpLaunchGate } from '../launch/acp-launch-gate'
+import { AcpConnectionClosedError } from '../transport/acp-errors'
 import { acpCredentialStoreKey } from './acp-shared-server-key'
 import { AcpSharedServerPool } from './acp-shared-server-pool'
 import { acpSharedRelayAgent, launchRelayedSharedServerProcess } from './acp-shared-server-relay'
@@ -47,25 +50,45 @@ vi.mock(import('../../provider-relay/provider-relay-exit-probes'), async (import
 afterEach(async () => {
   installProviderRelayRoute(null)
   takeProviderRelayFrontPin('chat-front-pinned')
-  takeProviderRelayRunPlacement('chat-1')
-  takeProviderRelayRunPlacement('chat-2')
-  takeProviderRelayRunPlacement('chat-a')
-  takeProviderRelayRunPlacement('chat-b')
+  takeProviderRelayFrontPin('chat-aborted-pin')
+  for (const id of ['chat-1', 'chat-2', 'chat-a', 'chat-b', 'chat-r1', 'chat-r2']) {
+    takeProviderRelayRunPlacement(id)
+  }
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-async function makeTempDir(prefix: string): Promise<string> {
+const makeTempDir = async (prefix: string): Promise<string> => {
   const dir = await mkdtemp(join(tmpdir(), prefix))
   tempDirs.push(dir)
   return dir
 }
 
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
+const exists = (path: string): Promise<boolean> =>
+  access(path).then(
     () => true,
     () => false
   )
-}
+
+const fakeRelayInfo = (
+  relayId: string,
+  chatKey: string,
+  agent: string,
+  pid: number,
+  spawnedAtMs: number,
+  extra: Partial<ProviderRelayInfo> = {}
+): ProviderRelayInfo => ({
+  relayId,
+  chatKey,
+  agent,
+  pid,
+  spawnedAtMs,
+  attached: false,
+  nextSeq: 1,
+  ackedSeq: 0,
+  pendingCount: 0,
+  exit: null,
+  ...extra
+})
 
 type ListCall = {
   relayIds?: string[]
@@ -78,6 +101,7 @@ type FakeRelayDaemon = {
   relays: Map<string, ProviderRelayInfo>
   watermarkMs: number
   closeProvesExit: boolean
+  failList: boolean
   emitExit: (relayId: string, code?: number | null) => void
   disconnect: (explicit?: boolean) => void
   reconnect: () => void
@@ -118,10 +142,13 @@ function createFakeRelayDaemon(
     watermarkMs?: number
     spawnMode?: 'ok' | 'timeout' | 'refused' | 'unproven'
     closeProvesExit?: boolean
+    failList?: boolean
     omitExitEvent?: boolean
     legacyNoFence?: boolean
     onBeforeSpawnReply?: (chatKey: string) => Promise<void>
     onBeforeAttachReply?: (relayId: string, chatKey: string) => Promise<void>
+    onBeforeCloseReply?: (relayId: string) => Promise<void>
+    onBeforeListReply?: (call: ListCall) => Promise<void>
   } = {}
 ): FakeRelayDaemon {
   const instance = options.instance ?? 'daemon-inst-1'
@@ -181,19 +208,13 @@ function createFakeRelayDaemon(
         }
         if (options.spawnMode === 'unproven') {
           const relayId = `r-${nextRelay++}`
-          relays.set(relayId, {
+          relays.set(
             relayId,
-            chatKey,
-            agent,
-            pid: 8000 + nextRelay,
-            spawnedAtMs: state.watermarkMs,
-            attached: false,
-            nextSeq: 1,
-            ackedSeq: 0,
-            pendingCount: 0,
-            exit: { code: 0, signal: null },
-            treeCloseUnproven: true
-          })
+            fakeRelayInfo(relayId, chatKey, agent, 8000 + nextRelay, state.watermarkMs, {
+              exit: { code: 0, signal: null },
+              treeCloseUnproven: true
+            })
+          )
           throw new Error(PROVIDER_RELAY_SPAWN_UNPROVEN)
         }
         if (options.spawnMode === 'refused') {
@@ -201,18 +222,7 @@ function createFakeRelayDaemon(
         }
         const relayId = `r-${nextRelay++}`
         const pid = 8000 + nextRelay
-        relays.set(relayId, {
-          relayId,
-          chatKey,
-          agent,
-          pid,
-          spawnedAtMs: state.watermarkMs,
-          attached: false,
-          nextSeq: 1,
-          ackedSeq: 0,
-          pendingCount: 0,
-          exit: null
-        })
+        relays.set(relayId, fakeRelayInfo(relayId, chatKey, agent, pid, state.watermarkMs))
         return { relayId, pid, daemonInstance: instance, releaseUsersRecorded: true }
       }
       if (type === 'relayAttach') {
@@ -237,6 +247,7 @@ function createFakeRelayDaemon(
       if (type === 'relayClose') {
         const relayId = String(payload?.relayId ?? '')
         closeCalls.push(relayId)
+        await options.onBeforeCloseReply?.(relayId)
         if (state.closeProvesExit) {
           relays.delete(relayId)
           if (!options.omitExitEvent) {
@@ -250,7 +261,12 @@ function createFakeRelayDaemon(
         const relayIds = readStringArray(payload?.relayIds)
         const chatKeys = readStringArray(payload?.chatKeys)
         const spawnFenceProof = payload?.spawnFenceProof === true ? true : undefined
-        listCalls.push({ relayIds, chatKeys, spawnFenceProof })
+        const call = { relayIds, chatKeys, spawnFenceProof }
+        listCalls.push(call)
+        await options.onBeforeListReply?.(call)
+        if (state.failList) {
+          throw new DaemonRequestTimeoutError('relayList')
+        }
         let listed = [...relays.values()]
         if (relayIds !== undefined) {
           const allowed = new Set(relayIds)
@@ -279,6 +295,7 @@ function createFakeRelayDaemon(
     relays,
     watermarkMs: options.watermarkMs ?? 10_000,
     closeProvesExit: options.closeProvesExit ?? true,
+    failList: options.failList ?? false,
     emitExit(relayId: string, code: number | null = 0) {
       const relay = relays.get(relayId)
       if (relay) {
@@ -594,18 +611,16 @@ describe('acp-shared-server-relay', () => {
     expect(lease.exited).toBe(true)
     expect(providerRelayLaunchClaimed(agyChatKey)).toBe(false)
 
-    daemon.relays.set('r-stale', {
-      relayId: 'r-stale',
-      chatKey: acpSharedRelayChatKeyForAttempt('antigravity', 'stale-attempt'),
-      agent: acpSharedRelayAgent('antigravity'),
-      pid: 9999,
-      spawnedAtMs: 1_000,
-      attached: false,
-      nextSeq: 1,
-      ackedSeq: 0,
-      pendingCount: 0,
-      exit: null
-    })
+    daemon.relays.set(
+      'r-stale',
+      fakeRelayInfo(
+        'r-stale',
+        acpSharedRelayChatKeyForAttempt('antigravity', 'stale-attempt'),
+        acpSharedRelayAgent('antigravity'),
+        9999,
+        1_000
+      )
+    )
     await listProviderRelayInstance(daemon.client, 'daemon-inst-1', true, false)
     expect(daemon.closeCalls).toContain('r-stale')
   })
@@ -641,27 +656,24 @@ describe('acp-shared-server-relay', () => {
     })
     for (let i = 0; i < 12; i += 1) {
       const cyclePool = new AcpSharedServerPool({ relayOwnership: true })
-      const failDaemon = createFakeRelayDaemon({
-        instance: `cycle-d-${i}`,
-        watermarkMs: 10_000,
-        spawnMode: 'timeout'
-      })
-      installRoute([failDaemon.client])
+      installRoute([
+        createFakeRelayDaemon({
+          instance: `cycle-d-${i}`,
+          watermarkMs: 10_000,
+          spawnMode: 'timeout'
+        }).client
+      ])
       await expect(
         cyclePool.open(openInput(dataDirectory, home, { launchGate: gate }))
       ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
-
-      // Advance daemon past deadline and sweep on next open -> must release both gate and account selection!
-      const recoverDaemon = createFakeRelayDaemon({
-        instance: `cycle-d-${i}`,
-        watermarkMs: 60_000
-      })
-      installRoute([recoverDaemon.client])
-      const recovered = await cyclePool.open(openInput(dataDirectory, home, { launchGate: gate }))
-      expect(recovered.leaseId).toBeTruthy()
+      installRoute([
+        createFakeRelayDaemon({ instance: `cycle-d-${i}`, watermarkMs: 60_000 }).client
+      ])
+      expect(
+        (await cyclePool.open(openInput(dataDirectory, home, { launchGate: gate }))).leaseId
+      ).toBeTruthy()
       await cyclePool.closeAll()
     }
-    // Switching account now must see zero stale retained entries in gate or selection!
     selection.note({
       selectedAccountId: 'acct-2',
       accounts: [
@@ -669,8 +681,7 @@ describe('acp-shared-server-relay', () => {
         { id: 'acct-2', email: null }
       ]
     })
-    const releaseProbe = selection.track('acct-1')
-    releaseProbe()
+    selection.track('acct-1')()
     expect(oldLoginsGoneCount).toBe(1)
     await expect(
       gate.run(
@@ -680,6 +691,12 @@ describe('acp-shared-server-relay', () => {
     ).resolves.toBe('ok')
 
     // 5C: 100 and 1,000 attempts over D=3 starts (including failed listing + old-capability refusal + blocked prefix).
+    const bucketDaemons = [
+      { instance: 'd-a', pid: 1001, startedAtMs: 123_456 },
+      { instance: 'd-b', pid: 1002, startedAtMs: 123_456 },
+      { instance: 'd-c', pid: 1003, startedAtMs: 123_456 },
+      { instance: 'd-d', pid: 1004, startedAtMs: 123_456 }
+    ] as const
     for (const total of [100, 1_000]) {
       const root = await acpKeptTempRoot(
         await makeTempDir(`orca-sweep-${total}-`),
@@ -695,43 +712,36 @@ describe('acp-shared-server-relay', () => {
         watermarkMs: 50_000,
         legacyNoFence: true
       })
-      const failingD = createFakeRelayDaemon({ instance: 'd-d', pid: 1004, watermarkMs: 50_000 })
-      failingD.disconnect(true)
-
-      // 70 corrupt/unknown prefix entries (exceeds SWEEP_BATCH_LIMIT=64) to verify progress past blocked prefix.
+      const failingD = createFakeRelayDaemon({
+        instance: 'd-d',
+        pid: 1004,
+        watermarkMs: 50_000,
+        failList: true
+      })
       const prefixBlocked = 70
       for (let i = 0; i < prefixBlocked; i += 1) {
         const dir = join(root, `run-000-unknown-${String(i).padStart(4, '0')}`)
         await mkdir(dir)
         await writeFile(join(dir, ACP_KEPT_TEMP_OWNER_FILE), '{corrupt')
       }
-      const remaining = total - prefixBlocked
       let expectedRemovable = 0
-      for (let i = 0; i < remaining; i += 1) {
+      for (let i = 0; i < total - prefixBlocked; i += 1) {
         const dir = join(root, `run-100-item-${String(i).padStart(4, '0')}`)
         await mkdir(dir)
         const bucket = i % 4
+        if (bucket < 2) {
+          expectedRemovable += 1
+        }
         const owner: AcpKeptTempOwner = {
           version: 1,
           attemptId: `att-${total}-${i}`,
           agent: 'antigravity',
           createdAtMs: 1_000,
           spawnDeadlineAtMs: 40_000,
-          daemon:
-            bucket === 0
-              ? { instance: 'd-a', pid: 1001, startedAtMs: 123_456 }
-              : bucket === 1
-                ? { instance: 'd-b', pid: 1002, startedAtMs: 123_456 }
-                : bucket === 2
-                  ? { instance: 'd-c', pid: 1003, startedAtMs: 123_456 }
-                  : { instance: 'd-d', pid: 1004, startedAtMs: 123_456 }
-        }
-        if (bucket === 0 || bucket === 1) {
-          expectedRemovable += 1
+          daemon: bucketDaemons[bucket]!
         }
         await writeFile(join(dir, ACP_KEPT_TEMP_OWNER_FILE), JSON.stringify(owner))
       }
-
       const totals = { scanned: 0, removed: 0, preserved: 0 }
       for await (const batch of sweepAcpKeptTempRoot(root, {
         listClients: async () => [healthyA.client, healthyB.client, legacyC.client, failingD.client]
@@ -740,12 +750,14 @@ describe('acp-shared-server-relay', () => {
         totals.removed += batch.removed
         totals.preserved += batch.preserved
       }
-      expect(totals.scanned).toBe(total)
-      expect(totals.removed).toBe(expectedRemovable)
-      expect(totals.preserved).toBe(total - expectedRemovable)
-      expect(healthyA.listCalls).toHaveLength(1)
-      expect(healthyB.listCalls).toHaveLength(1)
-      expect(legacyC.listCalls).toHaveLength(1)
+      expect(totals).toEqual({
+        scanned: total,
+        removed: expectedRemovable,
+        preserved: total - expectedRemovable
+      })
+      expect([healthyA, healthyB, legacyC, failingD].map((d) => d.listCalls.length)).toEqual([
+        1, 1, 1, 1
+      ])
       expect((await readdir(root)).length).toBe(total - expectedRemovable)
     }
   })
@@ -781,10 +793,7 @@ describe('acp-shared-server-relay', () => {
     await pool.closeAll()
 
     // PROVIDER_RELAY_SPAWN_UNPROVEN keeps folder fenced until close succeeds.
-    const unprovenDaemon = createFakeRelayDaemon({
-      spawnMode: 'unproven',
-      closeProvesExit: false
-    })
+    const unprovenDaemon = createFakeRelayDaemon({ spawnMode: 'unproven', closeProvesExit: false })
     installRoute([unprovenDaemon.client])
     const gate = new AcpLaunchGate('Antigravity')
     const pool2 = new AcpSharedServerPool({ relayOwnership: true })
@@ -797,19 +806,111 @@ describe('acp-shared-server-relay', () => {
       parseAcpKeptTempOwner(await readFile(join(unprovenFolder, ACP_KEPT_TEMP_OWNER_FILE), 'utf8'))
         ?.relayId
     ).toBe('r-1')
-
-    await expect(
+    const runGate = () =>
       gate.run(
         async () => {},
         async () => {}
       )
-    ).rejects.toThrow('Antigravity could not be stopped on this host')
-
+    await expect(runGate()).rejects.toThrow('Antigravity could not be stopped on this host')
+    expect(await pool2.closeAll()).toBe(false)
     unprovenDaemon.closeProvesExit = true
-    await gate.run(
-      async () => {},
-      async () => {}
-    )
+    expect(await pool2.closeAll()).toBe(true)
     expect(await exists(unprovenFolder)).toBe(false)
+    await runGate()
+  })
+
+  it('guards front pins on aborted opens, rechecks held roots before spawn, and keeps concurrent exit verdicts on close', async () => {
+    const dataDirectory = await makeTempDir('orca-relay-review-fixes-')
+    const home = await makeTempDir('orca-relay-review-home-')
+
+    // 1. Aborted open must not consume a front pin meant for a live launch with the same spawn token.
+    const pinDaemon = createFakeRelayDaemon()
+    installRoute([pinDaemon.client])
+    const pinPool = new AcpSharedServerPool({ relayOwnership: true })
+    pinProviderRelayFront({ chatKey: 'chat-aborted-pin', spawnToken: 'tok-pin-1' }, 'daemon-inst-1')
+    const pinnedLaunch = {
+      command: '/usr/bin/agy',
+      args: ['acp'],
+      cwd: home,
+      env: { HOME: home, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: 'tok-pin-1' }
+    }
+    const pinned = { sessionId: 'chat-aborted-pin', launch: pinnedLaunch }
+    await expect(
+      pinPool.open(openInput(dataDirectory, home, { ...pinned, signal: AbortSignal.abort() }))
+    ).rejects.toBeInstanceOf(AcpConnectionClosedError)
+    await expect(pinPool.open(openInput(dataDirectory, home, pinned))).rejects.toBeInstanceOf(
+      ProviderRelayFrontMovedError
+    )
+    expect(pinDaemon.spawnCalls).toHaveLength(0)
+
+    // 2. Sibling entering heldFolders while another start awaits reservation must block the new spawn.
+    const [reserveStarted, releaseReserve] = [
+      Promise.withResolvers<void>(),
+      Promise.withResolvers<void>()
+    ]
+    let reserveProbes = 0
+    const raceDaemon = createFakeRelayDaemon({
+      closeProvesExit: false,
+      onBeforeListReply: async (call) => {
+        if (call.relayIds?.length === 0 && ++reserveProbes === 2) {
+          reserveStarted.resolve()
+          await releaseReserve.promise
+        }
+      }
+    })
+    installRoute([raceDaemon.client])
+    const raceDataDir = await makeTempDir('orca-relay-race-')
+    const raceHome = await makeTempDir('orca-relay-race-home-')
+    const racePool = new AcpSharedServerPool({ relayOwnership: true })
+    const lease1 = await racePool.open(
+      openInput(raceDataDir, raceHome, { sessionId: 'chat-r1', loginRevision: 1 })
+    )
+    const root = dirname(raceDaemon.spawnCalls[0]!.env.TMPDIR!)
+    const secondOpen = racePool.open(
+      openInput(raceDataDir, raceHome, { sessionId: 'chat-r2', loginRevision: 2 })
+    )
+    await reserveStarted.promise
+    racePool.retireMatching(() => true, 'all')
+    lease1.release()
+    await vi.waitFor(() => expect(acpKeptTempRootHasHeld(root)).toBe(true))
+    releaseReserve.resolve()
+    await expect(secondOpen).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+    expect(raceDaemon.spawnCalls).toHaveLength(1)
+    expect(await readdir(root)).toHaveLength(1)
+    raceDaemon.closeProvesExit = true
+    await racePool.closeAll()
+
+    // 3. Concurrent natural exit settling observed during a failing close() returns exited verdict.
+    const [closeEntered, releaseClose] = [
+      Promise.withResolvers<void>(),
+      Promise.withResolvers<void>()
+    ]
+    const closeRaceDaemon = createFakeRelayDaemon({
+      closeProvesExit: false,
+      onBeforeCloseReply: async () => {
+        closeEntered.resolve()
+        await releaseClose.promise
+      }
+    })
+    installRoute([closeRaceDaemon.client])
+    const closeHome = await makeTempDir('orca-relay-close-race-home-')
+    const launched = await launchRelayedSharedServerProcess({
+      launch: { command: '/usr/bin/agy', args: ['acp'], cwd: closeHome, env: { HOME: closeHome } },
+      dataDirectory: await makeTempDir('orca-relay-close-race-'),
+      agent: 'antigravity',
+      credentialStoreKey: closeHome,
+      isCanceled: () => false
+    })
+    expect(launched.kind).toBe('relayed')
+    if (launched.kind === 'relayed') {
+      const closing = launched.managed.close()
+      await closeEntered.promise
+      closeRaceDaemon.emitExit('r-1', 0)
+      await vi.waitFor(() => expect(launched.managed.rootVerdict).toBe('exited'))
+      closeRaceDaemon.failList = true
+      releaseClose.resolve()
+      expect(await closing).toEqual({ root: 'exited', tree: 'exited' })
+      expect(launched.managed.lastCloseResult).toEqual({ root: 'exited', tree: 'exited' })
+    }
   })
 })

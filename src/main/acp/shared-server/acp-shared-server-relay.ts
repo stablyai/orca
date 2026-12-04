@@ -17,6 +17,7 @@ import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/ag
 import type { AcpLaunchGate } from '../launch/acp-launch-gate'
 import {
   acpKeptTempRoot,
+  acpKeptTempRootHasHeld,
   acpSharedRelayChatKeyForAttempt,
   reserveAcpKeptTempFolder,
   type AcpKeptTempFolder
@@ -24,12 +25,12 @@ import {
 import { proveKeptAcpAttemptExited, sweepAcpKeptTempRoot } from '../launch/acp-kept-temp-sweep'
 import { acpRelayWorkMarkers } from '../process/acp-relay-work-markers'
 import { acpCredentialStoreKey } from './acp-shared-server-key'
-import type { AcpSharedServerProcess } from './acp-shared-server-types'
+import type { AcpSharedServerProcess, AcpUnprovenRelayOwner } from './acp-shared-server-types'
 
 type AcpSharedServerRelayPlacement = Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>
 type AcpSharedServerRelayedLaunchResult =
   | { kind: 'fallback' }
-  | { kind: 'canceled'; unproven?: AcpSharedServerProcess }
+  | { kind: 'canceled' }
   | {
       kind: 'relayed'
       managed: AcpSharedServerProcess
@@ -38,6 +39,7 @@ type AcpSharedServerRelayedLaunchResult =
     }
 
 class PreSpawnCanceledError extends Error {}
+class PreSpawnRefusedError extends Error {}
 
 export const acpSharedRelayAgent = (agent: string): string => `acp-shared:${agent}`
 
@@ -50,6 +52,7 @@ export async function launchRelayedSharedServerProcess(input: {
   launchGate?: AcpLaunchGate
   logger?: StructuredAgentSessionLogger
   isCanceled: () => boolean
+  onUnproven?: (owner: AcpUnprovenRelayOwner) => void
 }): Promise<AcpSharedServerRelayedLaunchResult> {
   const poolKey = createHash('sha256')
     .update(acpCredentialStoreKey(input.launch, input.credentialStoreKey))
@@ -93,40 +96,41 @@ export async function launchRelayedSharedServerProcess(input: {
     )
     return startedAtMs
   }
-  const retainPendingOwner = (): void =>
-    input.launchGate?.retain({
-      onExit: (listener) => (ownerSettled ? listener() : void ownerListeners.add(listener)),
-      close: async () => {
-        pendingCanceled = true
-        await launchFinished.promise
-        if (ownerSettled) {
-          return true
-        }
-        if (adoptedManaged) {
-          return (await adoptedManaged.close().catch(() => null))?.root === 'exited'
-        }
-        if (!folder) {
-          settleOwner()
-          return true
-        }
-        const proven = await proveKeptAcpAttemptExited(folder.currentOwner(), {
-          requestClose: true,
-          onDiscovered: async (relayId, pid) => void (await recordOwnerProcess(relayId, pid))
-        }).catch(() => false)
-        if (!proven) {
-          return false
-        }
-        await folder.removeIfProvenExited(true)
+  const pendingOwner: AcpUnprovenRelayOwner = {
+    onExit: (listener) => (ownerSettled ? listener() : void ownerListeners.add(listener)),
+    close: async () => {
+      pendingCanceled = true
+      await launchFinished.promise
+      if (ownerSettled) {
+        return true
+      }
+      if (adoptedManaged) {
+        return (await adoptedManaged.close().catch(() => null))?.root === 'exited'
+      }
+      if (!folder) {
         settleOwner()
         return true
       }
-    })
+      const proven = await proveKeptAcpAttemptExited(folder.currentOwner(), {
+        requestClose: true,
+        onDiscovered: async (relayId, pid) => void (await recordOwnerProcess(relayId, pid))
+      }).catch(() => false)
+      if (!proven) {
+        return false
+      }
+      await folder.removeIfProvenExited(true)
+      settleOwner()
+      return true
+    }
+  }
+  const retainPendingOwner = (): void => input.launchGate?.retain(pendingOwner)
 
   let serverStartTimeMs: number | null = null
   const releaseClaim = claimProviderRelayLaunch(chatKey)
   const finishUnanswered = (): void => {
     if (folder) {
       folder.holdUntilSwept(settleOwner)
+      input.onUnproven?.(pendingOwner)
     } else {
       settleOwner()
     }
@@ -150,6 +154,9 @@ export async function launchRelayedSharedServerProcess(input: {
         if (input.isCanceled() || pendingCanceled) {
           throw new PreSpawnCanceledError()
         }
+        if (acpKeptTempRootHasHeld(root)) {
+          throw new PreSpawnRefusedError()
+        }
         const reserved = await reserveAcpKeptTempFolder(client, { ...input, poolKey, attemptId })
         if (!reserved) {
           return null
@@ -158,6 +165,10 @@ export async function launchRelayedSharedServerProcess(input: {
         retainPendingOwner()
         if (input.isCanceled() || pendingCanceled) {
           throw new PreSpawnCanceledError()
+        }
+        // Recheck synchronously after the last await before spawn in case a sibling became held.
+        if (acpKeptTempRootHasHeld(root)) {
+          throw new PreSpawnRefusedError()
         }
         const { path } = reserved.folder
         return {
@@ -174,6 +185,10 @@ export async function launchRelayedSharedServerProcess(input: {
     if (error instanceof PreSpawnCanceledError) {
       await finishUnused()
       return { kind: 'canceled' }
+    }
+    if (error instanceof PreSpawnRefusedError) {
+      await finishUnused()
+      throw new KeptProviderRelayUnreachableError(chatKey)
     }
     releaseClaim()
     finishUnanswered()
@@ -205,9 +220,10 @@ export async function launchRelayedSharedServerProcess(input: {
       settleOwner()
     } else {
       managed.onExit(settleOwner)
+      input.onUnproven?.(pendingOwner)
     }
     launchFinished.resolve()
-    return exited ? { kind: 'canceled' } : { kind: 'canceled', unproven: managed }
+    return { kind: 'canceled' }
   }
   managed.onExit(settleOwner)
   launchFinished.resolve()
@@ -268,12 +284,13 @@ function withRelayExitProof(
     },
     onExit: (listener) => (observed ? listener(observed) : void listeners.add(listener)),
     async close() {
-      const proven = observed !== null || (await proveExit(true).catch(() => false))
-      if (!proven && !observed) {
+      const isObserved = (): boolean => observed !== null
+      const exited = isObserved() || (await proveExit(true).catch(() => false)) || isObserved()
+      if (!exited) {
         releaseClaim()
         folder.holdUntilSwept(() => void acceptExit())
       }
-      closeResult = proven ? { root: 'exited', tree: 'exited' } : { root: 'live', tree: null }
+      closeResult = exited ? { root: 'exited', tree: 'exited' } : { root: 'live', tree: null }
       return closeResult
     }
   }

@@ -72,6 +72,35 @@ function validFenceReply(
   )
 }
 
+async function verifyRelayIdExited(
+  client: DaemonClient,
+  daemon: AcpKeptTempOwner['daemon'],
+  relayId: string,
+  options: {
+    requestClose?: boolean
+    list?: (client: DaemonClient) => Promise<ProviderRelayListResult | null>
+  } = {}
+): Promise<boolean> {
+  const info = await withTimeout(
+    (options.list
+      ? options.list(client)
+      : listAcpSpawnFences(client, PROBE_WAIT_MS, [relayId])
+    ).catch(() => null),
+    PROBE_WAIT_MS,
+    null
+  )
+  if (!validFenceReply(info, client, daemon)) {
+    return false
+  }
+  const relay = info.relays.find((entry) => entry.relayId === relayId)
+  if (!relay || !exitUnproven(relay)) {
+    return true
+  }
+  return !options.requestClose && Boolean(relay.exit) && !relay.attached
+    ? closeRelayOnStart(client, daemon, relay.relayId)
+    : false
+}
+
 /** Exact-target exit proof for one attempt without listing the entire daemon. */
 export async function proveKeptAcpAttemptExited(
   owner: AcpKeptTempOwner,
@@ -97,21 +126,7 @@ export async function proveKeptAcpAttemptExited(
     if (options.requestClose && (await closeRelayOnStart(client, daemon, relayId, closeWaitMs))) {
       return true
     }
-    const info = await withTimeout(
-      listAcpSpawnFences(client, PROBE_WAIT_MS, [relayId]).catch(() => null),
-      PROBE_WAIT_MS,
-      null
-    )
-    if (!validFenceReply(info, client, daemon)) {
-      return false
-    }
-    const relay = info.relays.find((entry) => entry.relayId === relayId)
-    if (!relay || !exitUnproven(relay)) {
-      return true
-    }
-    return !options.requestClose && Boolean(relay.exit) && !relay.attached
-      ? closeRelayOnStart(client, daemon, relay.relayId)
-      : false
+    return verifyRelayIdExited(client, daemon, relayId, { requestClose: options.requestClose })
   }
   const chatKey = acpSharedRelayChatKeyForAttempt(owner.agent, owner.attemptId)
   const info = await withTimeout(
@@ -203,7 +218,11 @@ function readExitEvidence(deps: Evidence) {
         if (owner.relayId !== undefined) {
           const relay = inventory.outstandingByRelay.get(owner.relayId)
           if (!relay) {
-            return true
+            // Only trust absence from the cached sweep listing once it covers the spawn fence;
+            // otherwise re-probe after reading the owner file so a newly spawned relay stays safe.
+            return spawnDeadlineAtMs !== undefined && inventory.through >= spawnDeadlineAtMs
+              ? true
+              : verifyRelayIdExited(client, daemon, owner.relayId, { list: deps.listInstance })
           }
           if (!relay.exit || relay.attached) {
             return false

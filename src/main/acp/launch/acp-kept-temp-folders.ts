@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm, rmdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
@@ -42,6 +42,16 @@ const ownerSchema = lazyZodSchema(() => {
 export type AcpKeptTempOwner = z.infer<typeof ownerSchema>
 
 export const acpKeptTempFolderActive = (path: string): boolean => activeFolders.has(path)
+
+export function acpKeptTempRootHasHeld(root: string): boolean {
+  const prefix = root.endsWith(sep) ? root : `${root}${sep}`
+  for (const path of heldFolders.keys()) {
+    if (path.startsWith(prefix)) {
+      return true
+    }
+  }
+  return false
+}
 
 export function keptTempExitObserved(path: string): void {
   const settle = heldFolders.get(path)

@@ -15,7 +15,7 @@ import { launchRelayedSharedServerProcess } from './acp-shared-server-relay'
 import type {
   AcpSharedServerConfig,
   AcpSharedServerOpenInput,
-  AcpSharedServerProcess
+  AcpUnprovenRelayOwner
 } from './acp-shared-server-types'
 
 export type AcpSharedServerPoolConfig = Pick<
@@ -63,7 +63,7 @@ export async function startAcpSharedServer(
   hooks: Pick<AcpSharedServerConfig, 'onFreed' | 'onRetired' | 'onStopping'> & {
     isClosed: () => boolean
     register: (server: AcpSharedServer) => void
-    onUnproven?: (managed: AcpSharedServerProcess) => void
+    onUnproven?: (owner: AcpUnprovenRelayOwner) => void
   }
 ): Promise<AcpSharedServer | null> {
   const { dataDirectory, agent, logger } = input
@@ -83,13 +83,11 @@ export async function startAcpSharedServer(
           ...input,
           launch: spec.launch,
           accountKey: spec.accountKey,
-          isCanceled: () => isClosed() || state.waiters <= 0 || state.retired
+          isCanceled: () => isClosed() || state.waiters <= 0 || state.retired,
+          onUnproven
         })
       : null
   if (relay?.kind === 'canceled') {
-    if (relay.unproven) {
-      onUnproven?.(relay.unproven)
-    }
     assertActive()
     return null
   }

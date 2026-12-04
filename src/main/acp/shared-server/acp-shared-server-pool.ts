@@ -35,13 +35,14 @@ export class AcpSharedServerPool {
   private readonly guard = new AcpSharedServerRetirementGuard()
   private readonly retireUnsubscribers = new Set<() => void>()
   private readonly retiredStarts = new Set<Promise<unknown>>()
-  private readonly unprovenRelays = new Set<serverTypes.AcpSharedServerProcess>()
+  private readonly unprovenRelays = new Set<serverTypes.AcpUnprovenRelayOwner>()
   private readonly retireGen = { all: 0, direct: 0 }
   private closed = false
 
   constructor(private readonly config: AcpSharedServerPoolConfig = {}) {}
 
   async open(input: AcpSharedServerOpenInput): Promise<AcpSharedServerLease> {
+    this.assertOpen(input.closedBeforeSpawn, input.signal)
     checkSharedRelayFrontPin(this.config.relayOwnership, input)
     const readLoginRevision = (): number | undefined =>
       typeof input.loginRevision === 'function' ? input.loginRevision() : input.loginRevision
@@ -194,20 +195,17 @@ export class AcpSharedServerPool {
     ])
     const all = new Set([...this.servers.values(), ...this.guard.allGuarded()])
     all.forEach((server) => this.remove(server))
-    const unproven = [...this.unprovenRelays]
     const results = await Promise.allSettled([
       ...[...all].map((server) => server.close()),
-      ...unproven.map((managed) => managed.close().then((res) => res.root === 'exited'))
+      ...[...this.unprovenRelays].map((owner) => owner.close())
     ])
     all.forEach((server) => server.exited && this.guard.clearExited(server))
     return results.every((result) => result.status === 'fulfilled' && result.value === true)
   }
 
-  private trackUnproven(managed: serverTypes.AcpSharedServerProcess): void {
-    if (managed.rootVerdict !== 'exited') {
-      this.unprovenRelays.add(managed)
-      managed.onExit(() => this.unprovenRelays.delete(managed))
-    }
+  private trackUnproven(owner: serverTypes.AcpUnprovenRelayOwner): void {
+    this.unprovenRelays.add(owner)
+    owner.onExit(() => this.unprovenRelays.delete(owner))
   }
 
   private evictStart(key: string, entry: PendingStart): void {

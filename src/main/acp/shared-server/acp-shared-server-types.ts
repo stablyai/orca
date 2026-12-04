@@ -94,6 +94,11 @@ export type AcpSharedServerProcess = Pick<
 
 export type SpawnAcpSharedServerProcess = (launch: ProviderProcessLaunch) => AcpSharedServerProcess
 
+export type AcpUnprovenRelayOwner = {
+  onExit: (listener: () => void) => void
+  close: () => Promise<boolean>
+}
+
 export type AcpSharedServerRetireMode = 'guard' | 'drain'
 
 export type AcpSharedServerConfig = {
