@@ -309,3 +309,22 @@ it('keeps a denied tenant upload owed until the app permission is published', as
   expect(owed).toHaveLength(0)
   expect(api.reply.mock.calls[0][0]).toBe('om_upload')
 })
+
+it('retries a long final reply by chunk with a stable uuid for each chunk', async () => {
+  await admit('om_long')
+  owed[0].fill = { ...owed[0].fill!, prose: 'x'.repeat(9000) }
+  api.reply
+    .mockImplementationOnce(async () => {})
+    .mockImplementationOnce(async () => {
+      throw new Error('transient')
+    })
+    .mockResolvedValue(undefined)
+  await expect(drain()).rejects.toThrow('another attempt')
+  expect(api.reply).toHaveBeenCalledTimes(2)
+  await drain()
+  expect(owed).toEqual([])
+  const uuids = api.reply.mock.calls.map(([, , , uuid]) => uuid)
+  expect(uuids[0]).toBe(uuids[2])
+  expect(uuids[1]).toBe(uuids[3])
+  expect(new Set([uuids[0], uuids[1], uuids[4]]).size).toBe(3)
+})

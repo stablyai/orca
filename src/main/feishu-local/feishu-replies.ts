@@ -10,10 +10,13 @@ export async function replyFeishu(
   chat: string,
   message: FeishuReply,
   part: 'final' | 'progress' | 'file',
-  thread?: FeishuReplyThread
+  thread?: FeishuReplyThread,
+  partIndex = 0
 ): Promise<void> {
   const uuid = createHash('sha256')
-    .update(JSON.stringify(part === 'final' ? [account, original] : [account, original, part]))
+    .update(
+      JSON.stringify(part === 'final' ? [account, original, partIndex] : [account, original, part])
+    )
     .digest('hex')
     .slice(0, 48)
   await (thread
