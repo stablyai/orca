@@ -176,7 +176,7 @@ describe('focused session in workspace context', () => {
     watcher.setListening(false)
     watcher.snapshots.set('folder:bot', snapshot('term-tab'))
     // The check this publish schedules finds no listener, so the watcher has nothing focused.
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await vi.waitFor(() => expect(watcher.listenerQueries()).toBe(1))
     watcher.setListening(true)
     watcher.statusChanged({ paneKeys: new Set([`tab-t:${LEAF}`]) })
     await vi.waitFor(() => expect(watcher.emitted[0]?.activeAgent?.surface).toBe('terminal'))
@@ -207,7 +207,8 @@ describe('focused session in workspace context', () => {
     watcher.sessionWritten()
     await vi.waitFor(() => expect(watcher.emitted).toHaveLength(1))
     finishOldRead('old workspace')
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // Reading the focused tab is the old read's last step before it would emit.
+    await vi.waitFor(() => expect(watcher.focusReads()).toBe(2))
     expect(watcher.emitted.map((context) => context?.displayName)).toEqual(['new workspace'])
     watcher.stop()
   })
@@ -222,6 +223,8 @@ function startWatcher(readDisplayName: () => Promise<string> = async () => 'CRM 
   let statusChanged: (change: PluginAgentStatusChange) => void = () => {}
   let sessionWritten: () => void = () => {}
   let listening = true
+  let listenerQueries = 0
+  let focusReads = 0
   const delegate: PluginRuntimeDelegate = {
     resolveActiveWorktreeContext: async () => ({
       worktreeId: 'folder:bot',
@@ -232,15 +235,20 @@ function startWatcher(readDisplayName: () => Promise<string> = async () => 'CRM 
     listTerminals: async () => ({ terminals: [] }),
     sendTerminal: async () => ({ accepted: false }),
     dispatchPluginNotification: async () => ({ delivered: false }),
-    readFocusedTab: (worktreeId) =>
-      pluginFocusedTab(snapshots.get(worktreeId), (id) => records.get(id) ?? null)
+    readFocusedTab: (worktreeId) => {
+      focusReads += 1
+      return pluginFocusedTab(snapshots.get(worktreeId), (id) => records.get(id) ?? null)
+    }
   }
   const stop = watchPluginWorkspaceContext({
     delegate,
     events: {
       emitEvent: (_event, payload) =>
         emitted.push(workspaceChangedPayloadSchema.parse(payload).context),
-      wantsEvent: () => listening
+      wantsEvent: () => {
+        listenerQueries += 1
+        return listening
+      }
     },
     onSessionWritten: (listener) => {
       sessionWritten = listener
@@ -261,6 +269,8 @@ function startWatcher(readDisplayName: () => Promise<string> = async () => 'CRM 
     stop,
     statusChanged: (change: PluginAgentStatusChange) => statusChanged(change),
     sessionWritten: () => sessionWritten(),
+    listenerQueries: () => listenerQueries,
+    focusReads: () => focusReads,
     setListening: (value: boolean) => {
       listening = value
     }
