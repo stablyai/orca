@@ -8,11 +8,13 @@ import {
   createPendingWorkerLaunchReceipt,
   formatDroppedRetryLaunchWarning,
   joinWorkerStartWarnings,
-  parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
+import {
+  parseRecordedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './launch/worker-recorded-launch-options'
 
 type RetryLaunchRuntime = Partial<Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher'>>
 
@@ -56,7 +58,8 @@ export function withRetryWorkerLaunchDefaults<
     return params
   }
   const prior = parseRecordedWorkerLaunchOptions(priorWorker.start_options)
-  const agent = params.agent ?? prior.agent
+  // A copy's retry runs that copy, never its base agent with the copy's setup dropped.
+  const agent = params.agent ?? prior.agentCopy ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const inheritPreferences =
@@ -188,6 +191,9 @@ function matchesRetriedAgent(
 ): boolean {
   if (!effectiveAgent || !prior.agent) {
     return false
+  }
+  if (prior.agentCopy !== undefined) {
+    return effectiveAgent === prior.agentCopy
   }
   if (
     effectiveAgent === prior.agent ||

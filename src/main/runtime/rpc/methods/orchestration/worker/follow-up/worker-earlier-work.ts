@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schem
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
-import { parseRecordedWorkerLaunchOptions } from '../start/launch/worker-launch-preferences'
+import { parseRecordedWorkerLaunchOptions } from '../start/launch/worker-recorded-launch-options'
 
 const EARLIER_WORK_CLIP = 2_000
 

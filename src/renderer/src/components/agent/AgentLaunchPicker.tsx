@@ -78,6 +78,7 @@ export const AgentLaunchPicker = memo(
     portalContainer,
     emptyLabel,
     cli,
+    shownSurface,
     choices,
     onSelectBlankTerminal,
     onTriggerEnter,
@@ -114,6 +115,8 @@ export const AgentLaunchPicker = memo(
     emptyLabel?: string
     /** True when this launch is the terminal, so the closed field says "(CLI)". */
     cli?: boolean
+    /** Where this launch opens when the form decides it, e.g. a picked copy's own Chat | CLI. */
+    shownSurface?: AgentPickerDraft['surface']
     /** Non-agent choices, shown as full-width rows under the agents (`leading`: over them) and
      *  listed by search. */
     choices?: readonly AgentPickerChoice[]
@@ -242,7 +245,7 @@ export const AgentLaunchPicker = memo(
       entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
         ? cli
           ? 'terminal'
-          : (draft?.surface ?? entry.defaultSurface)
+          : (shownSurface ?? draft?.surface ?? entry.defaultSurface)
         : cli
           ? 'terminal'
           : undefined
@@ -372,6 +375,7 @@ export const AgentLaunchPicker = memo(
                 onPaneChange={selectAgent}
                 onPick={pick}
                 onClose={close}
+                shownSurface={shownSurface}
                 choices={choices?.map(closing)}
                 blankTerminal={blankTerminal ? closing(blankTerminal) : undefined}
               />

@@ -10,6 +10,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
@@ -37,10 +38,11 @@ import type { AgentOpensAs } from '../../../../lib/agent-session/launch/native-c
 import { useAgentCatalogRowExpansion } from './agent-catalog-row-expansion'
 import { AgentOpensAsControl } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { AgentRowDetailsToggle } from './AgentRowDetailsToggle'
+import { AgentCopyBadge, AgentCopyMenuItems, type AgentCopyCardProps } from './AgentCopyCardParts'
 
 const OPENS_AS_PLACEHOLDER: AgentOpensAs = { value: 'chat', cliMissing: false, onChange: () => {} }
 
-export type AgentCatalogRowProps = {
+export type AgentCatalogRowProps = AgentCopyCardProps & {
   agentId: TuiAgent
   label: string
   homepageUrl: string
@@ -108,6 +110,8 @@ export function AgentCatalogRow({
   reserveOpensAsSlot = false,
   chatRuntime,
   cliUpdate,
+  onDuplicate,
+  copy,
   expanded: cmdOpen,
   onExpandedChange: setCmdOpen
 }: AgentCatalogRowViewProps): React.JSX.Element {
@@ -161,6 +165,7 @@ export function AgentCatalogRow({
             >
               {label}
             </button>
+            {copy && <AgentCopyBadge baseLabel={copy.baseLabel} />}
             {permissionChoice?.source === 'agent' && (
               <button
                 type="button"
@@ -241,6 +246,8 @@ export function AgentCatalogRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
+              <AgentCopyMenuItems label={label} onDuplicate={onDuplicate} copy={copy} />
+              <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
                 <a
                   href={homepageUrl}
@@ -266,6 +273,7 @@ export function AgentCatalogRow({
       </div>
       {cmdOpen && (
         <div id={panelId} ref={panelRef} className="mt-3 space-y-3 pl-10">
+          {copy?.identity}
           {chatRuntime}
           {!launchChoiceEditor && permissionChoice && (
             <div ref={permissionRef}>

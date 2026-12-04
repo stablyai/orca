@@ -11,6 +11,7 @@ import { resolveStructuredCodexAccountKind } from '../environment/structured-age
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { claudeStructuredAuthPolicyForSettings } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { resolveStructuredAgentCopyLaunch } from './structured-agent-copy-launch-resolver'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -101,6 +102,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           ? this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
           : {},
       resolveAgentCommandSettings: () => this.requireStore().getSettings(),
+      resolveAgentCopyLaunch: (agent, copyId) =>
+        resolveStructuredAgentCopyLaunch(
+          this.requireStore().getSettings(),
+          agent,
+          copyId,
+          (copyAgent, copied) => this.structuredAgentLaunchEnv(copyAgent, copied)
+        ),
       resolveCodexAccountKind: (home) =>
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
       bindClaudeRateLimits: (home, accountId) =>

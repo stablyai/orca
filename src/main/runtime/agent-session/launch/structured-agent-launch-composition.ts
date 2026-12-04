@@ -1,5 +1,7 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
+import { agentCopyEnvironment, agentCopyLaunch } from './structured-agent-copy-launch'
+import type { StructuredAgentCopyLaunch } from '../installation/structured-agent-session-runtime-contract'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -9,9 +11,8 @@ import {
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
+import { admittedRecord } from './structured-agent-launch-admission'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   createNativeChatVisualsDelivery,
@@ -40,6 +41,8 @@ export type StructuredAgentLaunchSources = {
   /** The user's per-agent environment overlay from settings. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
+  /** See `StructuredAgentSessionRuntimeDeps.resolveAgentCopyLaunch`. */
+  resolveAgentCopyLaunch?: (agent: string, copyId: string) => StructuredAgentCopyLaunch | null
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
   resolveInstructions?: (
@@ -93,6 +96,8 @@ export type StructuredAgentLaunchBasis = {
   /** After launch, when the agent turned the linked skill roots down. */
   linkedSkillsRefused(linkedSkills: string | null): void
   commandSettings(): StructuredAgentCommandSettings
+  /** A chat that runs as an agent copy starts the copy's program and Arguments; absent, the agent's. */
+  copy?: Pick<StructuredAgentCopyLaunch, 'launchArgs' | 'resolveCommand'>
   /** After a missing program, refresh both environment reads together; absent means no retry. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
   /** The permission mode the host decided this start runs with; absent asks. */
@@ -156,35 +161,6 @@ function once<A extends unknown[], T>(read: (...args: A) => T): (...args: A) => 
   return (...args) => (result ??= { value: read(...args) }).value
 }
 
-function admittedRecord(
-  definition: StructuredAgentDefinition,
-  store: StructuredAgentLaunchSources['store'],
-  sessionId: string
-): AgentSessionRecord {
-  if (store.selectWritableRecord(sessionId).kind === 'missing') {
-    throw new Error(`no durable agent-session record for ${sessionId}`)
-  }
-  const record = store.requireWritableRecord(sessionId)
-  if (record.provider !== definition.agent) {
-    throw new Error(`session ${sessionId} is a ${record.provider} session`)
-  }
-  const { location } = record
-  // A session pinned elsewhere belongs to that host; local launch would create a second provider-session writer.
-  if (!isNativeLocalLocation(location)) {
-    throw new Error(
-      `${definition.agent} structured sessions run on the local host, not ${location.executionHostId}`
-    )
-  }
-  const agents = { definition: (agent: string) => (agent === definition.agent ? definition : null) }
-  if (!agentDrivesSession(agents, record)) {
-    const pin = definition.accountHomeVariable ?? definition.accountLocatorKind
-    throw new Error(
-      `session ${sessionId}'s account home or handles are not ${definition.agent}'s: its sessions pin ${pin} and hold ${definition.handleTransport} handles`
-    )
-  }
-  return record
-}
-
 async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
@@ -197,16 +173,23 @@ async function composedPart<L>(
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
-  const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
+  const copy = agentCopyLaunch(sources.resolveAgentCopyLaunch, definition.agent, record.agentCopy)
+  const launchEnv = once(
+    () => copy?.launchEnv ?? sources.resolveAgentLaunchEnv?.(definition.agent) ?? {}
+  )
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
   // The launch after one refused its daemon front gets its tools at the app's own address.
   const mayFront = !read && !takeProviderRelayFrontRefused(record.sessionId)
   const pin = (front: string | null) =>
     !read && pinProviderRelayFront({ chatKey: record.sessionId, spawnToken }, front)
-  const readEnvironments = () => ({
-    base: once(sources.resolveBaseEnvironment),
-    agent: once(() => sources.resolveAgentEnvironment(definition.agent))
-  })
+  const readEnvironments = () => {
+    const base = once(sources.resolveBaseEnvironment)
+    const agent = () => sources.resolveAgentEnvironment(definition.agent)
+    return {
+      base,
+      agent: once(copy ? agentCopyEnvironment(base, copy) : agent)
+    }
+  }
   let environments = readEnvironments()
   const refresh = sources.refreshAfterMissingProgram
   const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
@@ -253,7 +236,8 @@ async function composedPart<L>(
     ),
     linkedSkillsRefused: (linkedSkills) =>
       sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
-    commandSettings: once(() => sources.resolveCommandSettings?.() ?? {}),
+    commandSettings: once(() => copy?.commandSettings ?? sources.resolveCommandSettings?.() ?? {}),
+    ...(copy ? { copy } : {}),
     ...(refresh
       ? {
           refreshAfterMissingProgram: async (askedAt) => {
@@ -339,6 +323,7 @@ export function structuredAgentLaunchSources(
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),
+    ...(deps.resolveAgentCopyLaunch ? { resolveAgentCopyLaunch: deps.resolveAgentCopyLaunch } : {}),
     ...(deps.resolveSessionInstructions
       ? { resolveInstructions: deps.resolveSessionInstructions }
       : {}),
