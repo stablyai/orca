@@ -91,6 +91,7 @@ async function decode(bytes: ArrayBuffer): Promise<OffscreenCanvas> {
     const canvas = new OffscreenCanvas(width, height)
     context(canvas).putImageData(
       new ImageData(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: utif2 allocates a plain ArrayBuffer, never a shared one.
         new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, width * height * 4),
         width,
         height

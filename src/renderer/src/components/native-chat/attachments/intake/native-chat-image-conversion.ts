@@ -79,7 +79,7 @@ export async function attachConvertingImages(
     setNotice: (notice: string | null) => void
   }
 ): Promise<void> {
-  const refused = { pages: [] as string[], failed: [] as string[] }
+  const refused: Record<'pages' | 'failed', string[]> = { pages: [], failed: [] }
   const converted: NativeChatReservedAttachment[] = []
   const temporary: string[] = []
   for (const entry of picked) {
