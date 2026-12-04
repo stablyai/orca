@@ -115,6 +115,21 @@ async function attachServerPane(onRecoveryStateChange = vi.fn()) {
 
 const CUTOFF_MS = REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS + 1_000
 
+/** The host is unreachable: every call fails as a lost connection and the stream reports no link. */
+function loseHost(streamId: number): () => void {
+  const reachable = runtimeCall.getMockImplementation()!
+  runtimeCall.mockImplementation(async () => ({
+    ok: false,
+    error: { code: 'remote_runtime_unavailable', message: 'Remote Orca runtime is not connected.' }
+  }))
+  answerLaterSubscribes((id) => emitStreamError(id, LINK_ERROR))
+  emitStreamError(streamId, LINK_ERROR)
+  return () => {
+    runtimeCall.mockImplementation(reachable)
+    answerLaterSubscribes(attachStream)
+  }
+}
+
 describe('remote pane keeps a slow retry after the recovery cutoff', () => {
   beforeEach(() => {
     resetRemoteRuntimeTransport()
@@ -128,21 +143,24 @@ describe('remote pane keeps a slow retry after the recovery cutoff', () => {
 
   it('reattaches by itself when the path returns long after the cutoff, with no wake event', async () => {
     const { transport, streamId, onRecoveryStateChange } = await attachServerPane()
-    answerLaterSubscribes((id) => emitStreamError(id, LINK_ERROR))
-    emitStreamError(streamId, LINK_ERROR)
+    const hostReturns = loseHost(streamId)
     await vi.advanceTimersByTimeAsync(CUTOFF_MS)
     expect(transport.getRecoveryState?.()).toMatchObject({ phase: 'disconnected', autoRetry: true })
 
-    const subscribesAtCutoff = subscribeFrameCount()
+    const callsAtCutoff = runtimeCall.mock.calls.length
     onRecoveryStateChange.mockClear()
     await vi.advanceTimersByTimeAsync(20 * 60_000)
-    // 60s, 120s, then every 300s: a dead path costs a handful of attempts and no pane re-render.
-    expect(subscribeFrameCount() - subscribesAtCutoff).toBeLessThanOrEqual(6)
-    expect(subscribeFrameCount() - subscribesAtCutoff).toBeGreaterThanOrEqual(3)
+    // 60s, 120s, then every 300s: a dead path costs a handful of bounded attempts and no pane re-render.
+    const calls = runtimeCall.mock.calls.slice(callsAtCutoff).map(([request]) => request.method)
+    const attempts = calls.filter((method) => method === 'session.tabs.activate').length
+    expect(attempts).toBeGreaterThanOrEqual(3)
+    expect(attempts).toBeLessThanOrEqual(5)
+    // Each attempt is the existing 15s handle wait, polled about once a second.
+    expect(calls.length).toBeLessThanOrEqual(attempts * 20)
     expect(onRecoveryStateChange).not.toHaveBeenCalled()
     expect(transport.getRecoveryState?.().phase).toBe('disconnected')
 
-    answerLaterSubscribes(attachStream)
+    hostReturns()
     await vi.advanceTimersByTimeAsync(6 * 60_000)
     expect(transport.getRecoveryState?.().phase).toBe('connected')
     expect(runtimeCall.mock.calls.some(([request]) => request.method === 'terminal.create')).toBe(
@@ -152,8 +170,7 @@ describe('remote pane keeps a slow retry after the recovery cutoff', () => {
 
   it('attaches once to the handle a restarted host republished, never creating a second terminal', async () => {
     const { transport, streamId } = await attachServerPane()
-    answerLaterSubscribes((id) => emitStreamError(id, LINK_ERROR))
-    emitStreamError(streamId, LINK_ERROR)
+    loseHost(streamId)
     await vi.advanceTimersByTimeAsync(CUTOFF_MS)
     expect(transport.getRecoveryState?.().phase).toBe('disconnected')
 
@@ -172,6 +189,32 @@ describe('remote pane keeps a slow retry after the recovery cutoff', () => {
     expect(runtimeCall.mock.calls.some(([request]) => request.method === 'terminal.create')).toBe(
       false
     )
+  })
+
+  it('reattaches without a click when a host restart ends inside the fast window', async () => {
+    const { transport, streamId } = await attachServerPane()
+    const hostReturns = loseHost(streamId)
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(transport.getRecoveryState?.().phase).not.toBe('disconnected')
+
+    hostReturns()
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(transport.getRecoveryState?.().phase).toBe('connected')
+  })
+
+  it('ends the pane instead of retrying when the restarted host says the terminal is gone', async () => {
+    const { transport, streamId } = await attachServerPane()
+    const hostReturns = loseHost(streamId)
+    await vi.advanceTimersByTimeAsync(CUTOFF_MS)
+    expect(transport.getRecoveryState?.()).toMatchObject({ phase: 'disconnected', autoRetry: true })
+
+    hostReturns()
+    answerLaterSubscribes((id) => emitStreamError(id, 'terminal_gone'))
+    await vi.advanceTimersByTimeAsync(6 * 60_000)
+    expect(transport.getRecoveryState?.().phase).toBe('ended')
+    const subscribesAtEnd = subscribeFrameCount()
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(subscribeFrameCount()).toBe(subscribesAtEnd)
   })
 
   it('does not spin on a broken handle the host keeps republishing', async () => {
