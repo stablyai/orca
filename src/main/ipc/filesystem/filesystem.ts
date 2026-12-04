@@ -7,7 +7,6 @@ import {
   createFilesystemHandlerContext,
   type FilesystemHandlerContext
 } from './filesystem-handler-context'
-import { registerFilesystemGitStatusHandlers } from './source-control/filesystem-git-status-handlers'
 import { registerLazyFilesystemSecondaryHandlers } from './lazy-filesystem-secondary-handlers'
 
 const FILESYSTEM_READ_CHANNELS = [
@@ -38,6 +37,27 @@ const FILESYSTEM_WRITE_CHANNELS = [
 ] as const
 const FILESYSTEM_SEARCH_CHANNELS = ['fs:listFiles', 'fs:cancelListFiles'] as const
 const FILESYSTEM_CONTENT_SEARCH_CHANNELS = ['fs:search', 'fs:cancelSearch'] as const
+const FILESYSTEM_GIT_STATUS_CHANNELS = [
+  'git:status',
+  'git:cancelStatus',
+  'git:setStatusUpstreamRefWatch',
+  'git:submoduleStatus',
+  'git:checkIgnored',
+  'git:findHugeFoldersToIgnore',
+  'git:appendGitignore',
+  'git:conflictOperation',
+  'git:mutationInFlight',
+  'git:diff',
+  'git:refs',
+  'git:history',
+  'git:blame'
+] as const
+const FILESYSTEM_GIT_AT_RISK_CHANNELS = [
+  'git:atRiskLocalFiles',
+  'git:cancelAtRiskLocalFiles'
+] as const
+const FILESYSTEM_GIT_REBASE_CHANNELS = ['git:continueRebase', 'git:rebaseAutoStash'] as const
+const FILESYSTEM_GIT_ABORT_CHANNELS = ['git:abortMerge', 'git:abortRebase'] as const
 const FILESYSTEM_GIT_COMMIT_CHANNELS = [
   'git:createBranch',
   'git:sequencerAbort',
@@ -96,7 +116,30 @@ export function registerFilesystemHandlers(
     const { registerFilesystemReadHandlers } = await import('./reads/filesystem-read-handlers')
     registerFilesystemReadHandlers(context, ipc)
   })
-  registerFilesystemGitStatusHandlers(context)
+  clearChannels(FILESYSTEM_GIT_STATUS_CHANNELS)
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_STATUS_CHANNELS, async (ipc) => {
+    const { registerFilesystemGitStatusHandlers } =
+      await import('./source-control/filesystem-git-status-handlers')
+    await registerFilesystemGitStatusHandlers(context, ipc)
+  })
+  clearChannels(FILESYSTEM_GIT_AT_RISK_CHANNELS)
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_AT_RISK_CHANNELS, async (ipc) => {
+    const { registerFilesystemGitAtRiskLocalFilesHandlers } =
+      await import('./source-control/filesystem-git-at-risk-local-files-handlers')
+    registerFilesystemGitAtRiskLocalFilesHandlers(context, ipc)
+  })
+  clearChannels(FILESYSTEM_GIT_REBASE_CHANNELS)
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_REBASE_CHANNELS, async (ipc) => {
+    const { registerFilesystemGitRebaseHandlers } =
+      await import('./source-control/filesystem-git-rebase-handlers')
+    registerFilesystemGitRebaseHandlers(context, ipc)
+  })
+  clearChannels(FILESYSTEM_GIT_ABORT_CHANNELS)
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_ABORT_CHANNELS, async (ipc) => {
+    const { registerFilesystemGitAbortHandlers } =
+      await import('./source-control/filesystem-git-abort-handlers')
+    registerFilesystemGitAbortHandlers(context, ipc)
+  })
 
   clearChannels(FILESYSTEM_WRITE_CHANNELS)
   registerLazyIpcHandleGroup(FILESYSTEM_WRITE_CHANNELS, async (ipc) => {

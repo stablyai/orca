@@ -16,7 +16,7 @@ import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply
 } from '@/components/right-sidebar/checks-panel/comments/pr-comments-ai-launch-ack'
-import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-fixing-reply-body'
+import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-conversation-reply-body'
 import { useAppStore } from '@/store/index'
 import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
 import { getGitHubMutationTarget } from '@/components/github/github-work-item-mutation-target'
@@ -248,7 +248,7 @@ export function ConversationTab({
       onCommentAdded(
         isReviewThreadReply ? attachPRReviewReplyParent(result.comment, comment) : result.comment
       )
-      setReplyingTo(null)
+      setReplyingTo((current) => (current === comment.id ? null : current))
       toast.success(translate('auto.components.GitHubItemDialog.10f4ff5be8', 'Reply posted.'))
       return true
     },

@@ -5,13 +5,13 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionTurnAssistantMessage } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
+import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
 import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { pendingStructuredAgentSessionPrompt } from '../../shared/agent-session/view/structured-agent-session-projection'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
+import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -48,7 +48,7 @@ export type BotTurnWatch = {
 
 type BotTurnHost = Pick<
   StructuredAgentSessionHost,
-  'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'history' | 'currentWork'
+  'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'currentWork'
 >
 
 /** Streaming changes the journal many times a second; the run re-reads it once it settles. */
@@ -58,19 +58,12 @@ const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: r
 
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurnEnd | null> {
-  const { sessionId, clientMessageId } = send
-  // Before the journal: a card handed over between the two reads then shows its handoff.
-  const history = await host.history({ sessionId, direction: 'tail' })
-  const queued =
-    history.ok &&
-    history.page.queuedMessages?.some(
-      (card) => card.messageId === clientMessageId && card.state === 'waiting'
-    ) === true
   // The rows that place this send's turn, not the whole chat: the run re-reads at each change.
-  const { items, submissions } = (
-    await (await host.journalReads(sessionId)).operationWindow({ operationIds: [clientMessageId] })
-  ).snapshot
-  const placed = structuredAgentSessionSendTurn({ items, submissions }, send)
+  // It reads turns, prompts and prose, never tool output.
+  const observed = await observeStructuredSend(host, send, { withoutToolOutput: true })
+  const queued = observed.card?.state === 'waiting'
+  const { items } = observed.journal
+  const placed = structuredAgentSessionSendTurn(observed.journal, send)
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
@@ -100,32 +93,25 @@ async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurn
   }
   const shared = placed.kind === 'shared'
   const outcome = readAgentJournalTurnOutcome(sent.turn)
-  // A turn that stops on a question for the user has not finished yet; a failure still ends it. Only
-  // the live agent's questions count: one left by an agent that has since stopped gets no answer.
-  const work = await host.currentWork(sessionId)
-  const asking =
-    work !== null &&
-    items.some(
-      (item) =>
-        item.turnScope?.kind === 'turn' &&
-        item.turnScope.turnItemId === sent.itemId &&
-        pendingStructuredAgentSessionPrompt(work.scope)(item)
-    )
+  // A turn that stops on a question for the user has not finished yet; a failure still ends it.
+  const asking = (await observed.asking(sent.itemId)) !== null
   if (sent.turn.state === 'running' || (outcome === 'success' && asking)) {
     return null
   }
   if (shared && outcome === 'success') {
     return unavailable('shared')
   }
-  return outcome
-    ? {
-        outcome,
-        message: shared ? '' : structuredAgentSessionTurnAssistantMessage(items, sent.itemId),
-        ...(outcome === 'failure'
-          ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
-          : {})
-      }
-    : unavailable('unread')
+  if (!outcome) {
+    return unavailable('unread')
+  }
+  const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
+  return {
+    outcome,
+    message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
+    ...(outcome === 'failure'
+      ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
+      : {})
+  }
 }
 
 /** Started before the prompt is sent, so a turn that ends before its session id is known still
@@ -135,11 +121,13 @@ export function watchBotTurnEnds(host: BotTurnHost): BotTurnWatch {
   const turnEnds = new Map<string, number>()
   let ended = false
   let wake = (): void => {}
-  const dispose = host.subscribeTurnCompletions({
+  let disposeJournal = (): void => {}
+  const unsubscribeCompletions = host.subscribeTurnCompletions({
     id: `bot-run:${randomUUID()}`,
     emit: (event) => {
       if (event.type === 'end') {
         ended = true
+        disposeJournal()
       } else if (event.type === 'completion') {
         const { sessionId } = event.completion
         turnEnds.set(sessionId, (turnEnds.get(sessionId) ?? 0) + 1)
@@ -149,45 +137,58 @@ export function watchBotTurnEnds(host: BotTurnHost): BotTurnWatch {
       wake()
     }
   })
+  const dispose = (): void => {
+    ended = true
+    turnEnds.clear()
+    disposeJournal()
+    wake()
+    unsubscribeCompletions()
+  }
+  const stopped = () => new Error('Orca stopped watching this run before it reported completion.')
   return {
     dispose,
     next: async (send) => {
+      if (ended) {
+        throw stopped()
+      }
       let changes = 0
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
         wake()
       }, JOURNAL_WAKE)
+      disposeJournal = () => journalChanged.dispose()
       // Without it the run still wakes at turn ends.
       const unsubscribe = await host
         .subscribe({
           id: `bot-run:${randomUUID()}`,
           sessionId: send.sessionId,
           emit: (event) => {
-            if (event.type === 'batch' || event.type === 'reset') {
+            if (!ended && (event.type === 'batch' || event.type === 'reset')) {
               journalChanged.schedule(send.sessionId)
             }
           }
         })
         .catch(() => () => {})
+      disposeJournal = () => {
+        disposeJournal = () => {}
+        journalChanged.dispose()
+        unsubscribe()
+      }
       const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
       try {
-        for (;;) {
+        while (!ended) {
           const before = seen()
           // A journal that can't be read can't tell which turn was the run's.
           const end = await readRunTurn(host, send).catch(() => unavailable('unread'))
-          if (end) {
+          if (end && !ended) {
             return end
           }
-          while (seen() === before) {
-            if (ended) {
-              throw new Error('Orca stopped watching this run before it reported completion.')
-            }
+          while (!ended && seen() === before) {
             await new Promise<void>((resolve) => (wake = resolve))
           }
         }
+        throw stopped()
       } finally {
-        journalChanged.dispose()
-        unsubscribe()
         dispose()
       }
     }

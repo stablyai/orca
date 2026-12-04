@@ -29,6 +29,8 @@ export type RuntimePortForwardsPreloadApi = {
     remotePort: number
     label?: string
     session?: string
+    /** Verify the server's forward tunnel attaches before returning the local port. */
+    verify?: boolean
   }) => Promise<{ entry: PortForwardEntry; created: boolean }>
   /** Ends a session: its forwards close and a pending ensure for it opens nothing. */
   endSession: (args: { session: string }) => Promise<void>

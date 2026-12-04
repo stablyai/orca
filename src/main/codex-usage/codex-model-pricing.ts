@@ -80,6 +80,24 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     output: 10,
     longContext: { input: 4, cachedInput: 0.2, output: 15 }
   },
+  'gpt-6.1-terra': {
+    input: 1,
+    cachedInput: 0.05,
+    output: 5,
+    longContext: { input: 2, cachedInput: 0.1, output: 7.5 }
+  },
+  'gpt-6.2-astra': {
+    input: 8,
+    cachedInput: 0.4,
+    output: 40,
+    longContext: { input: 16, cachedInput: 0.8, output: 60 }
+  },
+  'gpt-6.2-sol': {
+    input: 2,
+    cachedInput: 0.1,
+    output: 10,
+    longContext: { input: 4, cachedInput: 0.2, output: 15 }
+  },
   'gpt-6-luna': {
     input: 0.1,
     cachedInput: 0.01,
@@ -183,6 +201,15 @@ export function normalizeModelForPricing(model: string | null): string | null {
   }
   if (normalized === 'gpt-5.6-luna' || normalized.startsWith('gpt-5.6-luna-')) {
     return 'gpt-5.6-luna'
+  }
+  if (normalized === 'gpt-6.1-terra') {
+    return 'gpt-6.1-terra'
+  }
+  if (normalized === 'gpt-6.2-astra') {
+    return 'gpt-6.2-astra'
+  }
+  if (normalized === 'gpt-6.2-sol') {
+    return 'gpt-6.2-sol'
   }
   if (normalized === 'gpt-6-astra' || normalized.startsWith('gpt-6-astra-')) {
     return 'gpt-6-astra'

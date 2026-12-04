@@ -9,13 +9,15 @@ export type PluginServiceRpcWrites = {
   applyEnablement: (pluginKey: string, enabled: boolean) => Promise<void>
   setDevPluginPaths?: (paths: string[]) => void
   setPluginSystemEnabled?: (enabled: boolean) => void
-  openFrameDevTools?: (pluginKey: string) => number
+  openFrameDevTools?: (pluginKey: string) => number | Promise<number>
 }
+
+export type PluginCliCatalogsSource = PluginCliCatalogs | (() => Promise<PluginCliCatalogs>)
 
 /** What install, update, uninstall and catalog RPCs need beyond the plugin service. */
 export type PluginInstallRpcServices = {
   pluginService: PluginService
-  catalogs: PluginCliCatalogs
+  catalogs: PluginCliCatalogsSource
   applyConsent: (request: PluginConsentRequest) => Promise<void>
   store: Pick<Store, 'getSettings' | 'updateSettings'>
   afterUninstall?: (pluginKey: string) => Promise<void>

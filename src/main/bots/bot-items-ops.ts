@@ -4,16 +4,22 @@ import type { BotItemsStore } from './bot-items-store'
 
 export const BOT_ITEMS_OPS = [
   'get',
+  'getStatus',
   'byNumber',
+  'newestNumber',
   'links',
   'events',
   'eventsBefore',
   'linksTo',
   'itemsLinking',
+  'activeCleanupHolds',
   'reportFact',
+  'madeActsFor',
   'linkedDispatchRefs',
+  'workingDispatchItemUids',
   'list',
   'needsYou',
+  'markFacts',
   'viewRows',
   'showRows',
   'closes',
@@ -22,8 +28,10 @@ export const BOT_ITEMS_OPS = [
   'comment',
   'close',
   'link',
+  'reassign',
   'linkStartedWorker',
   'usageLimitWait',
+  'waitEnded',
   'usageLimitWaitUids',
   'orcaComment',
   'ownerComment',
@@ -33,7 +41,13 @@ export const BOT_ITEMS_OPS = [
   'latestEventId',
   'owedMail',
   'owedCommentAttachmentUploads',
-  'markMailSent'
+  'markMailSent',
+  'prWatchByPr',
+  'prWatchArm',
+  'prWatchUpdate',
+  'prWatchMarkTerminal',
+  'prWatchSync',
+  'prWatchForgetBot'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]
@@ -46,7 +60,11 @@ export type BotItemsRemote = {
 }
 
 /** Wraps each store call on the main side, as a caller that tracks writes needs. */
-export type BotItemsCallWrap = (op: BotItemsOp, run: () => Promise<unknown>) => Promise<unknown>
+export type BotItemsCallWrap = (
+  op: BotItemsOp,
+  run: () => Promise<unknown>,
+  args?: readonly unknown[]
+) => Promise<unknown>
 
 export function isBotItemsOp(op: string): op is BotItemsOp {
   return BOT_ITEMS_OPS.some((entry) => entry === op)

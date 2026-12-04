@@ -74,11 +74,12 @@ export function mergeHostWebUIState(
     manualRepoOrder: local.manualRepoOrder,
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
+    uiZoomLevel: local.uiZoomLevel,
     activityBarPosition: local.activityBarPosition,
     activityBarOrder: local.activityBarOrder,
     activityBarBotOrder: local.activityBarBotOrder,
     activityBarHidden: local.activityBarHidden,
-    showAgentModels: local.showAgentModels !== false,
+    showAgentModels: local.showAgentModels === true,
     agentsVisibleHostIds: local.agentsVisibleHostIds,
     agentsFilterRepoIds: local.agentsFilterRepoIds,
     agentsHideWorkspacesFromOtherDevices: local.agentsHideWorkspacesFromOtherDevices === true,
@@ -142,7 +143,7 @@ export function mergeContextualTourSeenIds(
 
 export function mergeOsc52ClipboardNoticePending(
   current: PersistedUIState,
-  incoming: PersistedUIState
+  incoming: PairedUiState
 ): boolean {
   return (
     current.osc52ClipboardDefaultOnNoticePending === true ||

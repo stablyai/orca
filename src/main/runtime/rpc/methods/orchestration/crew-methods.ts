@@ -1,9 +1,8 @@
 import {
-  CrewSubscribeParams,
   WorkerApprovalsSubscribeParams,
   WorkerApprovalsUnsubscribeParams
 } from '../../../../../shared/orchestration/orchestration-crew'
-import { subscribeCrew } from '../../../orchestration/crew/crew-stream'
+import { subscribeOrchestrationWorkerApprovals } from '../../../orchestration/crew/runtime-crew-read-model'
 import type { RpcContext } from '../../core'
 import {
   defineOrchestrationMethod,
@@ -83,26 +82,6 @@ async function streamUntilClosed(
 
 export const ORCHESTRATION_CREW_METHODS = [
   defineOrchestrationStreamingMethod({
-    name: 'orchestration.crewSubscribe',
-    access: { kind: 'localOnly', targets: { party: 'party' } },
-    permission: 'workspace',
-    params: CrewSubscribeParams,
-    handler: ({ party, view, deltas }, context, emit) =>
-      streamUntilClosed(
-        'crew',
-        context,
-        () => emit({ type: 'end' }),
-        () =>
-          subscribeCrew(
-            () => context.runtime.getOrchestrationCrewSnapshot(party),
-            context.runtime.watchOrchestrationCrew(party),
-            emit,
-            view,
-            deltas
-          )
-      )
-  }),
-  defineOrchestrationStreamingMethod({
     name: 'orchestration.workerApprovalsSubscribe',
     access: { kind: 'localOnly', targets: { party: 'party' } },
     permission: 'workspace',
@@ -112,7 +91,7 @@ export const ORCHESTRATION_CREW_METHODS = [
         'worker-approvals',
         context,
         () => emit({ type: 'end' }),
-        () => context.runtime.subscribeOrchestrationWorkerApprovals(party, emit)
+        () => subscribeOrchestrationWorkerApprovals(context.runtime, party, emit)
       )
   }),
   defineOrchestrationMethod({

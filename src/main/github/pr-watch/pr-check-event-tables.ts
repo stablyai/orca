@@ -43,14 +43,44 @@ export function replacePRCheckContexts(
   if (prior && sameCheckContexts(prior, contexts)) {
     return
   }
-  db.prepare('DELETE FROM pr_check_contexts WHERE pr_key = ? AND head_sha = ?').run(prKey, headSha)
-  const insert = db.prepare(
-    `INSERT INTO pr_check_contexts (pr_key, head_sha, context, last_state, last_run_id, pending_seen)
-      VALUES (?, ?, ?, ?, ?, ?)`
-  )
-  for (const row of contexts) {
-    insert.run(prKey, headSha, row.context, row.lastState, row.lastRunId, row.pendingSeen ? 1 : 0)
+  // Diff against prior so a 1-check state change doesn't DELETE+INSERT all contexts and churn rowids/WAL.
+  const nextNames = prior ? new Set(contexts.map((row) => row.context)) : null
+  const removed =
+    prior && nextNames ? Array.from(prior.keys()).filter((context) => !nextNames.has(context)) : []
+  if (!prior || removed.length > 0) {
+    const deleteSql = prior
+      ? 'DELETE FROM pr_check_contexts WHERE pr_key = ? AND head_sha = ? AND context IN (SELECT value FROM json_each(?))'
+      : 'DELETE FROM pr_check_contexts WHERE pr_key = ? AND head_sha = ?'
+    db.prepare(deleteSql).run(
+      ...(prior ? [prKey, headSha, JSON.stringify(removed)] : [prKey, headSha])
+    )
   }
+  const toWrite = prior
+    ? contexts.filter((row) => {
+        const stored = prior.get(row.context)
+        return !stored || !sameCheckContext(stored, row)
+      })
+    : contexts
+  if (toWrite.length === 0) {
+    return
+  }
+  const upsert = db.prepare(
+    `INSERT INTO pr_check_contexts (pr_key, head_sha, context, last_state, last_run_id, pending_seen)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (pr_key, head_sha, context) DO UPDATE SET
+        last_state = excluded.last_state,
+        last_run_id = excluded.last_run_id,
+        pending_seen = excluded.pending_seen`
+  )
+  for (const row of toWrite) {
+    upsert.run(prKey, headSha, row.context, row.lastState, row.lastRunId, row.pendingSeen ? 1 : 0)
+  }
+}
+
+function sameCheckContext(a: PRCheckContextState, b: PRCheckContextState): boolean {
+  return (
+    a.lastState === b.lastState && a.lastRunId === b.lastRunId && a.pendingSeen === b.pendingSeen
+  )
 }
 
 function sameCheckContexts(
@@ -61,12 +91,7 @@ function sameCheckContexts(
     contexts.length === prior.size &&
     contexts.every((row) => {
       const stored = prior.get(row.context)
-      return (
-        stored !== undefined &&
-        stored.lastState === row.lastState &&
-        stored.lastRunId === row.lastRunId &&
-        stored.pendingSeen === row.pendingSeen
-      )
+      return stored !== undefined && sameCheckContext(stored, row)
     })
   )
 }
