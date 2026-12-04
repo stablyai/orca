@@ -146,9 +146,8 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         } finally {
           prefetch?.release()
         }
-        await this.respondToHook(response, headers, source, aliasedBody, toolCallOwner)
+        return await this.respondToHook(response, headers, source, aliasedBody, toolCallOwner)
       } catch {
-        // Malformed hooks must not block the agent.
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
           return response.end(200, '{"allowed":false}')
         }

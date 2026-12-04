@@ -63,6 +63,7 @@ function snapshotKey(request: HookHttpRequest): string | undefined {
       Boolean(rates?.sevenDay)
     ])
   }
+  return undefined
 }
 
 function isTool(request: HookHttpRequest): boolean {
