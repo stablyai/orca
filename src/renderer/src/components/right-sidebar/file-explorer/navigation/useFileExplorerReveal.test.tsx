@@ -2,9 +2,10 @@
 import { StrictMode } from 'react'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { DirCache } from '../tree/file-explorer-types'
+import type { DirCache, TreeNode } from '../tree/file-explorer-types'
+import { useNameMatchRowActions } from '../combined-search/use-name-match-row-actions'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { EMPTY_FILE_EXPLORER_LOADING_DIRS } from '../tree/file-explorer-dir-load-state'
 import { useFileExplorerReveal } from './useFileExplorerReveal'
@@ -72,4 +73,93 @@ describe('reveal expansion ownership', () => {
 
     expect(loads).toEqual(['/r', '/r', '/r/a', '/r/a/b'])
   })
+})
+
+describe('inline actions owned by an explorer reveal', () => {
+  const folder = ROOT.children[0]
+  const file: TreeNode = {
+    name: 'f.ts',
+    path: '/r/a/f.ts',
+    relativePath: 'a/f.ts',
+    isDirectory: false,
+    depth: 1
+  }
+  const expanded = new Set([folder.path])
+  const settledCache = (exists: boolean) => ({
+    ...DIR_CACHE,
+    [folder.path]: { children: exists ? [file] : [] }
+  })
+
+  it.each(['failed', 'canceled', 'superseded'] as const)(
+    'requires a new rename after a %s reveal, even when the row reappears',
+    async (outcome) => {
+      const startRename = vi.fn()
+      const selected = vi.fn()
+      const { result, rerender } = renderHook(
+        ({ exists, loading }: { exists: boolean; loading: boolean }) => {
+          const pendingExplorerReveal = useAppStore((state) => state.pendingExplorerReveal)
+          const clearPendingExplorerReveal = useAppStore(
+            (state) => state.clearPendingExplorerReveal
+          )
+          const rowProjection = createFileExplorerRowProjection(exists ? [folder, file] : [folder])
+          const virtualizer = useVirtualizer<HTMLDivElement, Element>({
+            count: 0,
+            getScrollElement: () => null,
+            estimateSize: () => 22
+          })
+          useFileExplorerReveal({
+            activeWorktreeId: 'W',
+            worktreePath: '/r',
+            pendingExplorerReveal,
+            clearPendingExplorerReveal,
+            expanded,
+            dirCache: settledCache(exists),
+            loadingDirPaths: loading ? expanded : EMPTY_FILE_EXPLORER_LOADING_DIRS,
+            rootCache: ROOT,
+            rowProjection,
+            loadDir: async () => true,
+            setSelectedPath: selected,
+            setFlashingPath: ignore,
+            flashTimeoutRef: FLASH_TIMEOUT,
+            virtualizer
+          })
+          return useNameMatchRowActions({
+            activeWorktreeId: 'W',
+            searchActive: false,
+            clearSearch: ignore,
+            displayRootPath: '/r',
+            pathOwner: 'local',
+            connectionId: null,
+            runtimeDownloadContext: null,
+            deleteShortcutLabel: '',
+            canOpenInOrcaBrowser: () => false,
+            openNode: ignore,
+            pinNode: ignore,
+            startNewInTree: ignore,
+            startRenameInTree: startRename,
+            duplicate: ignore,
+            requestDelete: ignore
+          })
+        },
+        { initialProps: { exists: false, loading: outcome !== 'failed' } }
+      )
+
+      act(() => result.current.startRename(file))
+      if (outcome === 'canceled') {
+        act(() => useAppStore.getState().clearPendingExplorerReveal())
+      } else if (outcome === 'superseded') {
+        act(() => useAppStore.getState().revealInExplorer('W', file.path))
+      } else {
+        expect(selected).toHaveBeenCalledExactlyOnceWith(folder.path)
+        expect(useAppStore.getState().pendingExplorerReveal).toBeNull()
+      }
+      rerender({ exists: true, loading: false })
+      await flushContinuations()
+      expect(startRename).not.toHaveBeenCalled()
+
+      act(() => result.current.startRename(file))
+      await flushContinuations()
+      expect(startRename).toHaveBeenCalledExactlyOnceWith(file)
+    }
+  )
 })

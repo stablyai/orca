@@ -25632,6 +25632,8 @@
       "includeSummary": "包含：{{patterns}}",
       "excludeSummary": "排除：{{patterns}}"
     },
+    "includePatternTooLong": "包含模式过长",
+    "excludePatternTooLong": "排除模式过长",
     "textTooLong": "搜索文本过长",
     "unavailable": "此处不可用",
     "textTimedOut": "搜索超时"

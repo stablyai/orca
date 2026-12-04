@@ -25923,6 +25923,8 @@
       "includeSummary": "Dahil et: {{patterns}}",
       "excludeSummary": "Hariç tut: {{patterns}}"
     },
+    "includePatternTooLong": "Dahil etme deseni çok uzun",
+    "excludePatternTooLong": "Hariç tutma deseni çok uzun",
     "textTooLong": "Arama metni çok uzun",
     "unavailable": "Burada kullanılamıyor",
     "textTimedOut": "Arama zaman aşımına uğradı"

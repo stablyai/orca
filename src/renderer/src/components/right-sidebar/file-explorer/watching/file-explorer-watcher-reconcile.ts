@@ -1,7 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
 import type { DirCache } from '../tree/file-explorer-types'
-import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
 import { useAppStore } from '@/store/index'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { canonicalizeFileExplorerWatchPath } from './file-explorer-watch-path'
@@ -98,20 +97,6 @@ export function purgeExpandedDirs(
     return { expandedDirs: { ...state.expandedDirs, [worktreeId]: next } }
   })
   return purged
-}
-
-// Drop deleted reveal targets so reveal cannot expand stale ancestors.
-
-export function clearStalePendingReveal(worktreeId: string, deletedPath: string): void {
-  useAppStore.setState((state) => {
-    if (
-      state.pendingExplorerReveal?.worktreeId === worktreeId &&
-      isPathEqualOrDescendant(state.pendingExplorerReveal.filePath, deletedPath)
-    ) {
-      return { pendingExplorerReveal: null }
-    }
-    return state
-  })
 }
 
 export type BatchPathFate = 'untouched' | 'removed' | 'recreated'
@@ -300,6 +285,14 @@ export function applyUnownedFileExplorerCleanup(
   }
   // A replaced folder keeps only what the batch recreated; expansion, reveal and selection agree.
   purgeExpandedDirs(worktreeId, (path) => batch.fateOf(path) === 'removed')
+  clearRemovedFileExplorerTargets(worktreeId, batch, setSelectedPath)
+}
+
+export function clearRemovedFileExplorerTargets(
+  worktreeId: string,
+  batch: BatchStructure,
+  setSelectedPath?: Dispatch<SetStateAction<string | null>>
+): void {
   // A reveal or selection may name a file the batch created again.
   const isGone = (path: string): boolean => batch.entryFateOf(path) === 'removed'
   useAppStore.setState((state) =>

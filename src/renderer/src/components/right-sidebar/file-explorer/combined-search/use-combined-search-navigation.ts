@@ -11,14 +11,13 @@ import {
 } from './combined-search-rows'
 
 /** Opens the highlighted row's context menu from the keyboard, as a right click on it would. */
-function openActiveRowMenu(activeIndex: number): void {
-  const row =
-    activeIndex === -1 ? null : document.getElementById(getCombinedSearchOptionId(activeIndex))
-  if (!row) {
-    return
+function openActiveRowMenu(activeIndex: number): boolean {
+  const row = document.getElementById(getCombinedSearchOptionId(activeIndex))
+  if (!row?.matches('[data-slot="context-menu-trigger"]')) {
+    return false
   }
   const rect = row.getBoundingClientRect()
-  row.dispatchEvent(
+  return !row.dispatchEvent(
     new MouseEvent('contextmenu', {
       bubbles: true,
       cancelable: true,
@@ -113,9 +112,8 @@ export function useCombinedSearchNavigation({
       }
       const activeRow = activeIndex === -1 ? undefined : model.getRow(activeIndex)
       if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-        event.preventDefault()
-        if (activeRow?.type !== 'search-text') {
-          openActiveRowMenu(activeIndex)
+        if (activeRow && openActiveRowMenu(activeIndex)) {
+          event.preventDefault()
         }
         return
       }

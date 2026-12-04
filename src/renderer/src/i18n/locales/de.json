@@ -25923,6 +25923,8 @@
       "includeSummary": "Einschließen: {{patterns}}",
       "excludeSummary": "Ausschließen: {{patterns}}"
     },
+    "includePatternTooLong": "Einschlussmuster ist zu lang",
+    "excludePatternTooLong": "Ausschlussmuster ist zu lang",
     "textTooLong": "Suchtext ist zu lang",
     "unavailable": "Hier nicht verfügbar",
     "textTimedOut": "Zeitlimit der Suche erreicht"

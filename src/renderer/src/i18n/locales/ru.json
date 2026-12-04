@@ -26799,6 +26799,8 @@
       "includeSummary": "Включить: {{patterns}}",
       "excludeSummary": "Исключить: {{patterns}}"
     },
+    "includePatternTooLong": "Шаблон включения слишком длинный",
+    "excludePatternTooLong": "Шаблон исключения слишком длинный",
     "textTooLong": "Текст поиска слишком длинный",
     "unavailable": "Здесь недоступно",
     "textTimedOut": "Время поиска истекло"

@@ -97,6 +97,62 @@ describe('text search runner publication', () => {
     expect(stored()?.loading).toBe(false)
   })
 
+  it('never publishes an in-flight scan after its execution host changes', async () => {
+    const { result } = render()
+    act(() => result.current.executeSearch('cart'))
+    await settle(300)
+    const published: SearchResult[] = []
+    const unsubscribe = useAppStore.subscribe((state) => {
+      const results = state.fileSearchStateByWorktree[WORKTREE_ID]?.results
+      if (results) {
+        published.push(results)
+      }
+    })
+    const readStore = useAppStore.getState
+    // Expose the live owner to the runner before React observes the host change.
+    const liveStore = vi.spyOn(useAppStore, 'getState').mockImplementation(() => ({
+      ...readStore(),
+      repos: [
+        {
+          id: WORKTREE_ID,
+          path: '/repo',
+          displayName: 'repo',
+          badgeColor: '#000',
+          addedAt: 0,
+          executionHostId: 'runtime:other'
+        }
+      ]
+    }))
+    try {
+      await act(async () => pending[0].resolve(resultFor('cart')))
+      expect(published).toEqual([])
+      expect(stored()?.loading).toBe(false)
+    } finally {
+      liveStore.mockRestore()
+      unsubscribe()
+    }
+  })
+
+  it('rejects a pattern written during dispatch with its own notice', async () => {
+    const { result } = render()
+    const unsubscribe = useAppStore.subscribe((state, prev) => {
+      if (stored()?.loading && !prev.fileSearchStateByWorktree[WORKTREE_ID]?.loading) {
+        state.updateFileSearchState(WORKTREE_ID, { excludePattern: 'x'.repeat(9000) })
+      }
+    })
+    try {
+      act(() => result.current.executeSearch('cart'))
+      await settle(300)
+      expect(stored()?.error).toEqual({
+        kind: 'input-limit',
+        message: 'Exclude pattern is too long'
+      })
+      expect(pending).toEqual([])
+    } finally {
+      unsubscribe()
+    }
+  })
+
   it('lets an explicit seed search one character', async () => {
     const { result } = render()
     act(() => result.current.executeSearch('x', { allowShortQuery: true }))

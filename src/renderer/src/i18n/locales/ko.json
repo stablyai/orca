@@ -25832,6 +25832,8 @@
       "excludeSummary": "제외: {{patterns}}"
     },
     "unavailable": "여기서는 사용할 수 없음",
+    "includePatternTooLong": "포함 패턴이 너무 깁니다",
+    "excludePatternTooLong": "제외 패턴이 너무 깁니다",
     "textTooLong": "검색 텍스트가 너무 깁니다",
     "textTimedOut": "검색 시간이 초과되었습니다"
   },

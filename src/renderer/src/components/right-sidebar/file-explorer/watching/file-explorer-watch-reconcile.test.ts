@@ -27,7 +27,8 @@ function dir(path: string, names: string[]): DirCache {
 function reconcile(
   snapshot: Record<string, DirCache>,
   latest: Record<string, DirCache>,
-  events: FsChangeEvent[]
+  events: FsChangeEvent[],
+  selectedPath: string | null = null
 ) {
   let cache = latest
   const setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>> = (update) => {
@@ -44,17 +45,41 @@ function reconcile(
     cache: snapshot,
     expanded: new Set(useAppStore.getState().expandedDirs.W),
     setDirCache,
-    setSelectedPath: () => {},
+    setSelectedPath: (update) => {
+      selectedPath = typeof update === 'function' ? update(selectedPath) : update
+    },
     refreshDir: () => {},
     refreshTree: () => {},
     invalidateDirLoads: (roots) => tracker.invalidateSubtree(createSubtreeMatcher(roots))
   })
   return {
     cache: () => cache,
+    selectedPath: () => selectedPath,
     isCurrent: (path: string) => tracker.isCurrent(tokens[path]),
     expanded: () => useAppStore.getState().expandedDirs.W
   }
 }
+
+describe('owned watch batch targets', () => {
+  it.each<FsChangeEvent>([
+    { kind: 'delete', absolutePath: '/r/src' },
+    { kind: 'rename', oldAbsolutePath: '/r/src', absolutePath: '/r/moved', isDirectory: true }
+  ])('keeps only recreated reveal and selection targets after a $kind', (remove) => {
+    const cache = { '/r': dir('/r', ['src']), '/r/src': dir('/r/src', ['new.ts', 'old.ts']) }
+    const events: FsChangeEvent[] = [
+      remove,
+      { kind: 'create', absolutePath: '/r/src/new.ts', isDirectory: false }
+    ]
+
+    useAppStore.getState().revealInExplorer('W', '/r/src/new.ts')
+    expect(reconcile(cache, cache, events, '/r/src/new.ts').selectedPath()).toBe('/r/src/new.ts')
+    expect(useAppStore.getState().pendingExplorerReveal?.filePath).toBe('/r/src/new.ts')
+
+    useAppStore.getState().revealInExplorer('W', '/r/src/old.ts')
+    expect(reconcile(cache, cache, events, '/r/src/old.ts').selectedPath()).toBeNull()
+    expect(useAppStore.getState().pendingExplorerReveal).toBeNull()
+  })
+})
 
 // Batch order (delete then recreate, and the reverse) is covered through the real watch hook and
 // tree, where the replacement listing arrives via refreshDir: useFileExplorerWatch.test.ts.

@@ -1,6 +1,7 @@
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { ProcessFileExplorerFsPayloadArgs } from './file-explorer-watch-reconcile'
 import {
+  clearRemovedFileExplorerTargets,
   purgeDirCacheEntries,
   purgeExpandedDirs,
   createSubtreeMatcher,
@@ -79,6 +80,7 @@ export function reconcileFileExplorerWatchSubtrees(
     worktreeId,
     displayRootPath,
     setDirCache,
+    setSelectedPath,
     refreshDir,
     invalidateDirLoads,
     cancelDirRefreshes
@@ -103,6 +105,7 @@ export function reconcileFileExplorerWatchSubtrees(
   let purgedCacheKeys = EMPTY_PURGED_KEYS
   let purgedStoredExpandedKeys = EMPTY_PURGED_KEYS
   if (removedRoots.size || recreatedRoots.size) {
+    clearRemovedFileExplorerTargets(worktreeId, batch, setSelectedPath)
     const inRemovedTree = removedRoots.size > 0 ? createSubtreeMatcher(removedRoots) : null
     const inReplacedTree = recreatedRoots.size > 0 ? createSubtreeMatcher(recreatedRoots) : null
     const reread = new Set([...rereadKeys].map(normalizeRuntimePathForComparison))

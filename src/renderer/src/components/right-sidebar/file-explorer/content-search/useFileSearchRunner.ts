@@ -7,7 +7,10 @@ import {
   createFileSearchResultOwner,
   type FileSearchResultOwner
 } from '@/lib/files/search/file-search-result-owner'
-import { getRuntimeFileSearchRejectedField } from '@/runtime/files/search/runtime-file-search-bounds'
+import {
+  getRuntimeFileSearchRejectedField,
+  type RuntimeFileSearchRejectedField
+} from '@/runtime/files/search/runtime-file-search-bounds'
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
 import { useAppStore } from '@/store/index'
 import type { FileSearchError } from '@/store/slices/editor/types/file-search-worktree-state'
@@ -37,8 +40,15 @@ export function getTextSearchTimeoutMessage(): string {
   return translate('fileSearch.textTimedOut', 'Search timed out')
 }
 
-export function getTextSearchTooLongMessage(): string {
-  return translate('fileSearch.textTooLong', 'Search text is too long')
+export function getTextSearchTooLongMessage(field: RuntimeFileSearchRejectedField): string {
+  switch (field) {
+    case 'includePattern':
+      return translate('fileSearch.includePatternTooLong', 'Include pattern is too long')
+    case 'excludePattern':
+      return translate('fileSearch.excludePatternTooLong', 'Exclude pattern is too long')
+    case 'query':
+      return translate('fileSearch.textTooLong', 'Search text is too long')
+  }
 }
 
 type UpdateSearchState = (updates: {
@@ -155,17 +165,16 @@ export function useFileSearchRunner({
         const currentSearchState = activeWorktreeId
           ? stateAtDispatch.fileSearchStateByWorktree[activeWorktreeId]
           : undefined
-        if (
-          getRuntimeFileSearchRejectedField({
-            query,
-            includePattern: currentSearchState?.includePattern || undefined,
-            excludePattern: currentSearchState?.excludePattern || undefined
-          })
-        ) {
+        const rejectedField = getRuntimeFileSearchRejectedField({
+          query,
+          includePattern: currentSearchState?.includePattern || undefined,
+          excludePattern: currentSearchState?.excludePattern || undefined
+        })
+        if (rejectedField) {
           // Why: an oversized input was never searched, so it must not read as a complete miss.
           updateActiveSearchState({
             query,
-            error: { kind: 'input-limit', message: getTextSearchTooLongMessage() },
+            error: { kind: 'input-limit', message: getTextSearchTooLongMessage(rejectedField) },
             results: null,
             resultOwner: null,
             loading: false
@@ -220,21 +229,25 @@ export function useFileSearchRunner({
         const snapshot = takeFileSearchRequestSnapshot(query, activeSearchState, admittedRevision)
         const canPublish = (): boolean =>
           latestSearchIdRef.current === searchId &&
-          isFileSearchRequestSnapshotCurrent(snapshot, activeWorktreeId)
+          isFileSearchRequestSnapshotCurrent(snapshot, activeWorktreeId) &&
+          getExecutionHostIdForWorktree(useAppStore.getState(), activeWorktreeId) ===
+            executionHostId
         await runWithFinally(
           async () => {
             try {
               const connectionId = getConnectionId(activeWorktreeId) ?? undefined
-              if (
-                getRuntimeFileSearchRejectedField({
-                  query,
-                  includePattern: activeSearchState?.includePattern || undefined,
-                  excludePattern: activeSearchState?.excludePattern || undefined
-                })
-              ) {
+              const dispatchRejectedField = getRuntimeFileSearchRejectedField({
+                query,
+                includePattern: activeSearchState?.includePattern || undefined,
+                excludePattern: activeSearchState?.excludePattern || undefined
+              })
+              if (dispatchRejectedField) {
                 if (canPublish()) {
                   updateActiveSearchState({
-                    error: { kind: 'input-limit', message: getTextSearchTooLongMessage() },
+                    error: {
+                      kind: 'input-limit',
+                      message: getTextSearchTooLongMessage(dispatchRejectedField)
+                    },
                     results: null,
                     resultOwner: null
                   })

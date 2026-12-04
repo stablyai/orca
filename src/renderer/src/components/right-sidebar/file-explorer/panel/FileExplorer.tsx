@@ -198,7 +198,6 @@ function FileExplorerFiles(): React.JSX.Element {
     activeWorktreeId,
     searchActive,
     clearSearch,
-    rowProjection,
     pathOwner: openInOwner,
     displayRootPath,
     connectionId: activeRepo?.connectionId ?? null,

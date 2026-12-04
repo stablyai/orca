@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { getRelativePathInsideRoot } from '@/lib/path'
+import { dirname, getRelativePathInsideRoot } from '@/lib/path'
+import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explorer-dir-state'
 import { getExplorerDisplayDepth } from './file-explorer-display-root'
 import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/file-explorer-display-root'
 import { useAppStore } from '@/store/index'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { getRevealTarget } from './file-explorer-paths'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
@@ -16,13 +18,8 @@ type UseFileExplorerRevealParams = {
   activeWorktreeId: string | null
   worktreePath: string | null
   displayRootPath?: string | null
-  pendingExplorerReveal: {
-    worktreeId: string
-    filePath: string
-    requestId: number
-    flash?: boolean
-  } | null
-  clearPendingExplorerReveal: () => void
+  pendingExplorerReveal: PendingExplorerReveal | null
+  clearPendingExplorerReveal: (expected: PendingExplorerReveal) => void
   expanded: Set<string>
   dirCache: Record<string, DirCache>
   loadingDirPaths: ReadonlySet<string>
@@ -131,7 +128,7 @@ export function useFileExplorerReveal({
       return
     }
     if (!pendingRevealTarget) {
-      clearPendingExplorerReveal()
+      clearPendingExplorerReveal(pendingExplorerReveal)
       return
     }
     const { ancestorDirs } = pendingRevealTarget
@@ -198,7 +195,9 @@ export function useFileExplorerReveal({
       !activeWorktreeId ||
       pendingExplorerReveal.worktreeId !== activeWorktreeId ||
       !worktreePath ||
-      !pendingRevealTarget
+      !pendingRevealTarget ||
+      (pendingExplorerReveal.inlineAction &&
+        useAppStore.getState().pendingExplorerReveal !== pendingExplorerReveal)
     ) {
       return
     }
@@ -222,7 +221,7 @@ export function useFileExplorerReveal({
         parentDirCache?.error ||
         ancestorDirs.some((path) => dirCache[path]?.error))
     ) {
-      clearPendingExplorerReveal()
+      clearPendingExplorerReveal(pendingExplorerReveal)
       return
     }
     const readOn = loadMoreDir
@@ -234,6 +233,13 @@ export function useFileExplorerReveal({
       }
       return
     }
+    if (pendingExplorerReveal.inlineAction && missingAncestor && !missingExpandedAncestor) {
+      const parent = dirname(missingAncestor)
+      if (dirCache[parent] && !loadingDirPaths.has(parent)) {
+        clearPendingExplorerReveal(pendingExplorerReveal)
+        return
+      }
+    }
     if (
       rootStillLoading ||
       missingExpandedAncestor ||
@@ -244,15 +250,25 @@ export function useFileExplorerReveal({
       return
     }
 
+    const targetRow = rowProjection.getRowByPath(targetPath)
     const fallbackPath = rowProjection.hasPath(parentDirPath) ? parentDirPath : null
-    const revealPath = rowProjection.hasPath(targetPath) ? targetPath : fallbackPath
+    const revealPath = targetRow ? targetPath : fallbackPath
     if (!revealPath) {
-      clearPendingExplorerReveal()
+      clearPendingExplorerReveal(pendingExplorerReveal)
       return
     }
 
-    clearPendingExplorerReveal()
+    const { inlineAction } = pendingExplorerReveal
+    clearPendingExplorerReveal(pendingExplorerReveal)
     setSelectedPath(revealPath)
+    if (
+      inlineAction &&
+      targetRow &&
+      normalizeRuntimePathForComparison(targetRow.path) ===
+        normalizeRuntimePathForComparison(pendingExplorerReveal.filePath)
+    ) {
+      inlineAction.run(targetRow)
+    }
 
     // Manual reveals flash; automatic tab-switch reveals stay quiet.
     if (pendingExplorerReveal.flash !== false) {

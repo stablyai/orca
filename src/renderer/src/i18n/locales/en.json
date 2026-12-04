@@ -26636,6 +26636,8 @@
       "excludeSummary": "Exclude: {{patterns}}"
     },
     "unavailable": "Not available here",
+    "includePatternTooLong": "Include pattern is too long",
+    "excludePatternTooLong": "Exclude pattern is too long",
     "textTooLong": "Search text is too long",
     "textTimedOut": "Search timed out"
   },

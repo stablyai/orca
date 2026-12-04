@@ -761,7 +761,7 @@ describe('successive batches before the cache renders', () => {
     ]
   ] satisfies [string, FsChangeEvent[]][])(
     'suppresses a sparse ancestor %s before publication and reads a recreated descendant',
-    async (_, firstBatch) => {
+    async (kind, firstBatch) => {
       const { hook, worktreeId } = mountWorkspace('/r', ['/r/p/c', '/r/e'])
       await answer(takeRead('/r'), ['p', 'e'])
       act(() => {
@@ -774,7 +774,7 @@ describe('successive batches before the cache renders', () => {
       reads.started.length = 0
 
       await emitInOneTurn('/r', [firstBatch, [{ kind: 'delete', absolutePath: '/r/p/c/old.ts' }]])
-      await answer(takeRead('/r'), ['e'])
+      await answer(takeRead('/r'), kind === 'replacement' ? ['p', 'e'] : ['e'])
       expectChildNeverRead(hook)
       expect(names(hook, '/r/e')).toEqual(['sibling.ts'])
       expect([...useAppStore.getState().expandedDirs[worktreeId]]).toEqual(['/r/e'])

@@ -26293,6 +26293,8 @@
       "includeSummary": "Inclure : {{patterns}}",
       "excludeSummary": "Exclure : {{patterns}}"
     },
+    "includePatternTooLong": "Le motif d’inclusion est trop long",
+    "excludePatternTooLong": "Le motif d’exclusion est trop long",
     "textTooLong": "Le texte recherché est trop long",
     "unavailable": "Indisponible ici",
     "textTimedOut": "Délai de recherche dépassé"

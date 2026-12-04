@@ -25498,6 +25498,8 @@
       "includeSummary": "含める: {{patterns}}",
       "excludeSummary": "除外: {{patterns}}"
     },
+    "includePatternTooLong": "含めるパターンが長すぎます",
+    "excludePatternTooLong": "除外するパターンが長すぎます",
     "textTooLong": "検索テキストが長すぎます",
     "unavailable": "ここでは利用できません",
     "textTimedOut": "検索がタイムアウトしました"

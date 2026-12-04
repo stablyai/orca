@@ -246,7 +246,12 @@ describe('combined search text state', () => {
     moveEntry('wt-b', 'wt-a')
     const back = render(<FieldHost worktreeId="wt-a" />)
     expect(field().field.query).toBe('')
+    act(() => field().field.onQueryChange('fresh draft'))
     back.unmount()
+
+    const beforePurge = render(<FieldHost worktreeId="wt-a" />)
+    expect(field().field.query).toBe('fresh draft')
+    beforePurge.unmount()
 
     useAppStore.setState((state) => {
       const { ['wt-a']: _purged, ...rest } = state.fileSearchStateByWorktree

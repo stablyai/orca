@@ -25560,6 +25560,8 @@
       "excludeSummary": "排除：{{patterns}}"
     },
     "unavailable": "此處無法使用",
+    "includePatternTooLong": "包含模式過長",
+    "excludePatternTooLong": "排除模式過長",
     "textTooLong": "搜尋文字過長",
     "textTimedOut": "搜尋逾時"
   },

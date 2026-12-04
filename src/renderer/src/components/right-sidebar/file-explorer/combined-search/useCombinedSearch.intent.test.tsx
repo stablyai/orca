@@ -11,7 +11,7 @@ import {
 } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import { getCombinedSearchOptionId, type CombinedSearchRowModel } from './combined-search-rows'
-import { findNameMatches, type NameMatchResults } from './name-match-results'
+import { findNameMatches, type NameMatch, type NameMatchResults } from './name-match-results'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
 
@@ -19,6 +19,7 @@ const initial = useAppStore.getState()
 const WT = 'wt-intent'
 const requests: { query: string; caseSensitive: boolean; resolve: (r: SearchResult) => void }[] = []
 const NO_NAMES: NameMatchResults = { total: 0, matches: [] }
+const ignore = (): void => {}
 
 function resultFor(query: string, hits = 1): SearchResult {
   return {
@@ -67,6 +68,7 @@ type Host = {
   worktreePath?: string | null
   nameQuerySkipped?: boolean
   onCommit?: (model: CombinedSearchRowModel) => void
+  onOpenName?: (match: NameMatch, permanent: boolean) => void
 }
 const mounted: { field: ReturnType<typeof useCombinedSearch> | null } = { field: null }
 
@@ -74,7 +76,8 @@ function FieldHost({
   names = 'hits',
   worktreePath = '/repo',
   nameQuerySkipped,
-  onCommit
+  onCommit,
+  onOpenName = ignore
 }: Host): null {
   const [start] = useState(() => getInitialSearchDraft(WT))
   const [query, setQuery] = useState(start.text)
@@ -99,7 +102,7 @@ function FieldHost({
     nameQuerySkipped,
     namesLoading: false,
     namesError: null,
-    onOpenName: () => undefined,
+    onOpenName,
     onShowAllNames: () => undefined,
     initial: start
   })
@@ -150,7 +153,8 @@ function type(value: string): void {
 }
 
 type Modifiers = Partial<Record<'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey', boolean>>
-function press(name: string, modifiers: Modifiers = {}): void {
+function press(name: string, modifiers: Modifiers = {}): boolean {
+  let prevented = false
   act(() =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the fields this fake event sets.
     field().field.onKeyDown({
@@ -161,10 +165,13 @@ function press(name: string, modifiers: Modifiers = {}): void {
       ctrlKey: false,
       ...modifiers,
       nativeEvent: { isComposing: false },
-      preventDefault: () => undefined,
+      preventDefault: () => {
+        prevented = true
+      },
       stopPropagation: () => undefined
     } as unknown as React.KeyboardEvent<HTMLInputElement>)
   )
+  return prevented
 }
 
 /** Lets a resolved scan run its publish before act flushes the seed's passive effect. */
@@ -453,7 +460,7 @@ describe('skipped searches are never described as misses', () => {
     press('Enter', { ctrlKey: true })
     await advanceSearchTimers()
     expect(requests).toEqual([])
-    expect(stored()?.error).toMatchObject({ kind: 'input-limit' })
+    expect(stored()?.error).toEqual({ kind: 'input-limit', message: 'Search text is too long' })
     const keys = rowKeys()
     expect(keys).toContain('error:text')
     expect(keys).not.toContain('search-text')
@@ -464,6 +471,29 @@ describe('skipped searches are never described as misses', () => {
     await advanceSearchTimers()
     expect(requests).toEqual([])
   })
+
+  it.each(['include', 'exclude'] as const)(
+    'shows the oversized %s pattern in the result notice',
+    async (filter) => {
+      render(<FieldHost />)
+      type('cart')
+      const onChange =
+        filter === 'include' ? field().filters.onIncludeChange : field().filters.onExcludeChange
+      act(() => onChange('x'.repeat(9000)))
+      press('Enter', { ctrlKey: true })
+      await advanceSearchTimers()
+      const { model } = field().results
+      const rows = Array.from({ length: model.count }, (_, index) => model.getRow(index))
+      expect(rows).toContainEqual({
+        type: 'error',
+        section: 'text',
+        muted: true,
+        message:
+          filter === 'include' ? 'Include pattern is too long' : 'Exclude pattern is too long'
+      })
+      expect(requests).toEqual([])
+    }
+  )
 
   it('keeps text retry available when the owner route is unavailable', async () => {
     render(<FieldHost worktreePath={null} />)
@@ -562,9 +592,15 @@ describe('explicit activation', () => {
 
 describe('keyboard', () => {
   it('Enter opens the top name; Enter with no names runs Search text', async () => {
-    render(<FieldHost />)
+    const onOpenName = vi.fn()
+    render(<FieldHost onOpenName={onOpenName} />)
     type('cart')
     expect(activeKey()).toBe('name:src/cart/cart.ts')
+    press('Enter')
+    expect(onOpenName).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ relativePath: 'src/cart/cart.ts' }),
+      false
+    )
     cleanup()
     render(<FieldHost names="none" />)
     type('zebra')
@@ -630,7 +666,7 @@ describe('keyboard', () => {
     expect(requests).toEqual([])
   })
 
-  it('Shift+F10 on Search text opens no menu', () => {
+  it('preserves the input context-menu shortcut until a result menu handles it', () => {
     render(<FieldHost names="none" />)
     type('zebra')
     expect(activeKey()).toBe('search-text')
@@ -639,16 +675,31 @@ describe('keyboard', () => {
     document.body.append(option)
     const contextMenus = vi.fn()
     option.addEventListener('contextmenu', contextMenus)
-    press('F10', { shiftKey: true })
-    press('ContextMenu')
+    expect(press('F10', { shiftKey: true })).toBe(false)
+    expect(press('ContextMenu')).toBe(false)
     option.remove()
     expect(contextMenus).not.toHaveBeenCalled()
+
+    cleanup()
+    render(<FieldHost />)
+    type('cart')
+    expect(activeKey()).toBe('name:src/cart/cart.ts')
+    expect(press('ContextMenu')).toBe(false)
+    option.id = getCombinedSearchOptionId(field().results.activeIndex)
+    option.dataset.slot = 'context-menu-trigger'
+    option.addEventListener('contextmenu', (event) => event.preventDefault())
+    document.body.append(option)
+    expect(press('F10', { shiftKey: true })).toBe(true)
+    expect(press('ContextMenu')).toBe(true)
+    option.remove()
+    expect(contextMenus).toHaveBeenCalledTimes(2)
   })
 })
 
 describe('intent lifetime', () => {
   it('every clear ends the request even with an active text option', async () => {
     render(<FieldHost />)
+    act(() => field().field.onToggleWholeWord())
     for (const clear of [
       () => press('Escape'),
       () => act(() => field().field.onClear()),
@@ -662,12 +713,6 @@ describe('intent lifetime', () => {
       await advanceSearchTimers()
     }
     expect(requests.map((request) => request.query)).toEqual([])
-    act(() => field().field.onToggleWholeWord())
-    type('cart')
-    act(() => field().field.onClear())
-    type('carts')
-    await advanceSearchTimers()
-    expect(requests).toEqual([])
   })
 
   it('a latched draft with current results does not rescan on remount', async () => {

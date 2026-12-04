@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { getRuntimeFileSearchRejectedField } from '@/runtime/files/search/runtime-file-search-bounds'
 import { ROOT, PATHS, searchText, FixtureTree } from './combined-search-fixture-workspace'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import {
@@ -36,7 +37,7 @@ const ROW_ACTIONS: NameMatchRowActions = {
   runtimeDownloadContext: null
 }
 
-type TextOutcome = 'live' | 'capped' | 'too-long' | 'timeout-local' | 'timeout-paired' | 'error'
+type TextOutcome = 'live' | 'capped' | 'timeout-local' | 'timeout-paired' | 'error'
 const PENDING_MS = 700
 const LONG_ERROR_DETAIL =
   "Error invoking remote method 'fs:search': ripgrep exited with code 2 (permission denied while scanning /workspace/packages/core/private/secrets)"
@@ -132,7 +133,8 @@ export function CombinedSearchHarness({
       : result
   }, [options, query, textOutcome])
   const unavailable = textUnavailable ? t('fileSearch.unavailable', 'Not available here') : null
-  const notice = textOutcome === 'too-long' ? getTextSearchTooLongMessage() : null
+  const rejectedField = getRuntimeFileSearchRejectedField({ query, ...filters })
+  const notice = rejectedField ? getTextSearchTooLongMessage(rejectedField) : null
   const timedOut = textOutcome === 'timeout-paired'
   const failed = textOutcome === 'error'
   const settled = textActive && !pending
@@ -193,12 +195,12 @@ export function CombinedSearchHarness({
     setEditGeneration((generation) => generation + 1)
   }, [retireLatch])
   const onSearchText = useCallback(() => {
-    if (!canSearchText || pending) {
+    if (!canSearchText || pending || notice) {
       return
     }
     setLatched(true)
     startScan()
-  }, [canSearchText, pending, startScan])
+  }, [canSearchText, notice, pending, startScan])
   const onQueryChange = useCallback(
     (value: string) => {
       setEditGeneration((generation) => generation + 1)

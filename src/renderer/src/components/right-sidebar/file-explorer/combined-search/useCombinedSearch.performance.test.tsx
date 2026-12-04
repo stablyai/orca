@@ -80,8 +80,13 @@ function installPaired(): void {
       },
       runtimeEnvironments: {
         ...window.api?.runtimeEnvironments,
-        call: async (args: { method: string }) =>
-          createCompatibleRuntimeStatusResponseIfNeeded(args) ?? { ok: true, result: null },
+        call: async (args: { method: string; params?: { query?: string } }) => {
+          if (args.method === 'files.search') {
+            scans.push(args.params?.query ?? '')
+            return { ok: true, result: EMPTY }
+          }
+          return createCompatibleRuntimeStatusResponseIfNeeded(args) ?? { ok: true, result: null }
+        },
         cancelSubscription: async () => undefined,
         subscribe: async (
           args: { method: string; params?: { query?: string } },

@@ -1,11 +1,8 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import type { DirCache, TreeNode } from '../tree/file-explorer-types'
-import {
-  isPathInsideOrEqual,
-  normalizeRuntimePathForComparison
-} from '../../../../../../shared/file-access/cross-platform-path'
-import { clearStalePendingReveal, createBatchStructure } from './file-explorer-watcher-reconcile'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { createBatchStructure } from './file-explorer-watcher-reconcile'
 import {
   canonicalizeFileExplorerWatchPath,
   createCachedDirPathIndex,
@@ -81,11 +78,9 @@ export function processFileExplorerFsPayload(
   const {
     payload,
     currentWorktreePath,
-    worktreeId,
     cache,
     expanded,
     displayRootPath,
-    setSelectedPath,
     refreshDir,
     refreshTree,
     isDirLoadOutstanding
@@ -105,7 +100,6 @@ export function processFileExplorerFsPayload(
   const cachePathIndex = (): ReadonlyMap<string, string> =>
     (cachedDirPathIndex ??= createCachedDirPathIndex(cache, cacheKeys()))
   const batch = createBatchStructure()
-  const reconciledRenameSources = new Set<string>()
   const rootKey = normalizeRuntimePathForComparison(
     normalizeExplorerAbsolutePath(currentWorktreePath)
   )
@@ -141,37 +135,12 @@ export function processFileExplorerFsPayload(
     }
 
     if (evt.kind === 'delete') {
-      // Deleted events lack isDirectory; cached keys identify tracked directories (design §4.4).
-      const cachedDir = resolveCachedDirPath(
-        cache,
-        normalizedPath,
-        currentWorktreePath,
-        cachePathIndex
-      )
-      const wasDirectory = cachedDir !== null
-
       // Files are never dirCache or expandedDirs keys, so purging a deleted file path is a no-op.
       batch.remove(normalizedPath)
       if (normalizeRuntimePathForComparison(normalizedPath) === rootKey) {
         // The root's own read relists it or reports it missing.
         dirsToRefresh.add(currentWorktreePath)
       }
-
-      clearStalePendingReveal(worktreeId, normalizedPath)
-
-      setSelectedPath((prev) => {
-        if (
-          prev &&
-          normalizeRuntimePathForComparison(prev) ===
-            normalizeRuntimePathForComparison(normalizedPath)
-        ) {
-          return null
-        }
-        if (prev && wasDirectory && isPathInsideOrEqual(normalizedPath, prev)) {
-          return null
-        }
-        return prev
-      })
 
       if (cachedParent) {
         dirsToRefresh.add(cachedParent)
@@ -187,9 +156,6 @@ export function processFileExplorerFsPayload(
         const oldPath = evt.oldAbsolutePath
           ? canonicalizeFileExplorerWatchPath(currentWorktreePath, evt.oldAbsolutePath)
           : null
-        const cachedOldDir = oldPath
-          ? resolveCachedDirPath(cache, oldPath, currentWorktreePath, cachePathIndex)
-          : null
         if (oldPath) {
           batch.remove(oldPath)
           const oldParent = parentDirForWatchPath(oldPath)
@@ -201,22 +167,6 @@ export function processFileExplorerFsPayload(
           )
           if (cachedOldParent) {
             dirsToRefresh.add(cachedOldParent)
-          }
-
-          const sourceKey = normalizeRuntimePathForComparison(oldPath)
-          if (!reconciledRenameSources.has(sourceKey)) {
-            reconciledRenameSources.add(sourceKey)
-            clearStalePendingReveal(worktreeId, oldPath)
-            setSelectedPath((prev) => {
-              if (!prev) {
-                return prev
-              }
-              const selectedSource = normalizeRuntimePathForComparison(prev)
-              if (selectedSource === sourceKey) {
-                return null
-              }
-              return cachedOldDir && isPathInsideOrEqual(oldPath, prev) ? null : prev
-            })
           }
         }
 

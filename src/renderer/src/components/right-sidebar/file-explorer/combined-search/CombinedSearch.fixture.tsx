@@ -176,11 +176,20 @@ export const cappedText = defineFixture({
 export const textTooLong = defineFixture({
   width: 300,
   render: () => (
-    <CombinedSearchHarness
-      initialQuery={'cart'.repeat(70)}
-      initialLatched
-      nameQuerySkipped
-      textOutcome="too-long"
-    />
+    <CombinedSearchHarness initialQuery={'cart'.repeat(2250)} initialLatched nameQuerySkipped />
+  )
+})
+
+export const includePatternTooLong = defineFixture({
+  width: 220,
+  render: () => (
+    <CombinedSearchHarness initialQuery="cart" initialLatched initialInclude={'x'.repeat(9000)} />
+  )
+})
+
+export const excludePatternTooLong = defineFixture({
+  width: 220,
+  render: () => (
+    <CombinedSearchHarness initialQuery="cart" initialLatched initialExclude={'x'.repeat(9000)} />
   )
 })
