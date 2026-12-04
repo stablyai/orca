@@ -55,7 +55,7 @@ const ALLOW_BOT_1: ApiKeyAgentAccess = {
 const bot1: ApiKeyAgentCaller = {
   rpc: { kind: 'local-cli' },
   agentSessionId: 'session-1',
-  bot: { kind: 'bot', botId: 'bot-1' },
+  bot: { kind: 'bot', botId: 'bot-1', name: 'Scout' },
   pairedDeviceId: undefined
 }
 const terminalAgent: ApiKeyAgentCaller = { ...bot1, bot: { kind: 'owner' } }
