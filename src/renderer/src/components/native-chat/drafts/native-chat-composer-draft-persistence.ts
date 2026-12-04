@@ -91,8 +91,9 @@ function persist(scopeKey: string): void {
   const change: UnconfirmedDraftChange = { draft, at: draft?.savedAt ?? nextSavedAt() }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
-  // No pick can be made before the load, so a write then keeps the pick storage already holds.
-  const keepsSavedPick = !load.hydrated && !record?.targetSelection && record !== undefined
+  // No pick can be made before the load, so a write then keeps storage's pick (none while off).
+  const keepsSavedPick =
+    !load.hydrated && !record?.targetSelection && !!record && isAgentSessionProviderSwitchReleased()
   const write = keepsSavedPick
     ? storage.update(scopeKey, (stored) =>
         withSavedNativeChatComposerPick(draft, stored, change.at)
