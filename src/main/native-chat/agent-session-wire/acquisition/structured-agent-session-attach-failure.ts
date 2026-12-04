@@ -31,6 +31,7 @@ export async function settlePostAcquisitionAttachFailure(
             : 'root-exit-observed'
           : 'exit-proven'
   }
+  input.onLaunchFailed?.(record.lease.runtimeFence)
   input.onAcquisitionReleased?.(cause, {
     rootGone: exitProof !== 'unproven',
     ...(exitProof === 'kill-delivered' ? { deathEvidenceKind: exitProof } : {})
@@ -60,7 +61,19 @@ export async function settlePostAcquisitionAttachFailure(
   throw cleanupError
 }
 
-export function endStructuredAgentSessionReleasedChild(
+/** How an attach tells the host its launch ended before it was attached. */
+export function structuredAgentSessionAttachEnds(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string
+): Pick<AttachFlowInput, 'onAcquisitionReleased' | 'onLaunchFailed'> {
+  return {
+    onAcquisitionReleased: (cause, verdict) =>
+      endStructuredAgentSessionReleasedChild(context, sessionId, cause, verdict),
+    onLaunchFailed: (fence) => context.deps.onLaunchEnded?.({ sessionId, fence })
+  }
+}
+
+function endStructuredAgentSessionReleasedChild(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
   cause: unknown,

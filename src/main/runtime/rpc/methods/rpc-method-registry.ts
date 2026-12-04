@@ -15,6 +15,7 @@ import { GOOGLE_READ_METHODS } from './google-read'
 import { GOOGLE_FILES_METHODS } from './google-files'
 import { GOOGLE_WRITE_METHODS } from './google-write'
 import { SPEECH_METHODS } from './speech/speech'
+import { API_KEYS_METHODS } from './api-keys/api-keys-rpc-methods'
 import { EMULATOR_METHODS } from './emulator/emulator'
 import { GITLAB_METHODS } from './source-control/gitlab/gitlab'
 import { BITBUCKET_METHODS } from './source-control/bitbucket/bitbucket'
@@ -137,6 +138,7 @@ const SERVICE_RPC_METHODS = [
   ...GOOGLE_FILES_METHODS,
   ...GOOGLE_WRITE_METHODS,
   ...SPEECH_METHODS,
+  ...API_KEYS_METHODS,
   ...EMULATOR_METHODS,
   ...GITLAB_METHODS,
   ...BITBUCKET_METHODS,

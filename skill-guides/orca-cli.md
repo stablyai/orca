@@ -354,6 +354,10 @@ it before publishing.
 
 <!-- /host-capability -->
 
+## API Keys
+
+When a task needs an API key, do not ask the user to paste it: run `ORCA keys list --json` for the keys they saved in Orca, then call the API with `ORCA http --key <name> <url> --json`, or run a script that sends its API calls through Orca with `ORCA keys run --key <name> -- <command>`. Neither you nor the script ever sees the value. Load `references/api-keys.md` before the first call.
+
 ## Built-In Browser
 
 The built-in browser is the tab surface embedded in Orca and scoped to a worktree. It is not Chrome, Edge, Safari, or Orca's own app UI. Use it for web pages, local and external alike, unless the user or project names another browser tool (for example in `CLAUDE.md`, `AGENTS.md` or an installed browser skill); then use that tool. For an existing Chrome, Edge, or Safari window or Orca's own app chrome and settings, use the desktop-control tool the user has set up, or Computer Use when none is set up and the task needs OS/window-level control. Desktop control asked for by name is `ORCA computer ...`, never a browser command.
@@ -406,6 +410,7 @@ This guide covers worktrees, terminals, and handoffs on its own. At a gate below
 | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | Driving Orca's embedded browser: navigation, snapshots, refs, tabs, concurrent pages, or `browser_*` recoveries              | `references/browser.md`          |
 | Creating, editing, running, or inspecting scheduled automations                                                              | `references/automations.md`      |
+| Calling an API or running a script with an API key the user saved in Orca (`keys list`, `http --key`, `keys run`)            | `references/api-keys.md`         |
 | Running as a bot: which command reaches Slack, Linear or GitHub, finds a place, starts an automation or hands over a webhook | `references/bots.md`             |
 | Using a card when a chart, structured table or visual comparison clarifies a Slack reply                                     | `references/slack-cards.md`      |
 | Running as a bot that uses or sets up an app through Composio, or starts on its events                                       | `references/composio.md`         |

@@ -3,6 +3,7 @@ import type { AgentSessionJournal } from '../../agent-session-journal/journal-st
 import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { JournalRequestOutcome } from '../../agent-session-journal/journal-request-failure'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 
@@ -52,6 +53,8 @@ export class StructuredAgentSessionRequestFailures {
       sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
       onFailure: (failure: StructuredAgentSessionRequestFailure) => void
       onIdleDeath?: (death: StructuredAgentSessionIdleDeath) => void
+      /** Every provider end, a failed start's and a death mid-request's too: its launch is over. */
+      onLaunchEnded?: (ended: { sessionId: string; fence: number }) => void
       capturePendingOutput?: StructuredAgentSessionAdapter['capturePendingOutput']
       wordsContext?: (
         sessionId: string
@@ -106,6 +109,15 @@ export class StructuredAgentSessionRequestFailures {
     const source = this.sources.get(sessionId)
     const session = this.deps.sessions.get(sessionId)
     const ended = session?.lastEndedChild
+    const live = session?.child
+    // A later child at the same fence would still hold what that launch was given.
+    if (ended && !(live && live.fence === ended.fence && !sameProviderChild(live, ended))) {
+      try {
+        this.deps.onLaunchEnded?.({ sessionId, fence: ended.fence })
+      } catch (error) {
+        this.deps.onError?.(error)
+      }
+    }
     if (!source || !session || source.journal !== session.journal) {
       return
     }

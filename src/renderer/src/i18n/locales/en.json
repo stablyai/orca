@@ -32588,6 +32588,27 @@
     "clearSearch": "Clear search",
     "filterByStatusActive": "Filter: {{status}}"
   },
+  "apiKeyApproval": {
+    "agentNeverSees": "The key goes from Orca, never to the agent.",
+    "allow": "Allow",
+    "deny": "Deny",
+    "key": "Key: {{key}} ({{service}})",
+    "pastLimit": "{{key}} was used {{uses}} times today; its daily limit without asking is {{limit}}.",
+    "program": {
+      "command": "Command: {{command}}",
+      "reach": "Until the program exits, it can send requests to {{hosts}} through Orca, which adds the key. The program never gets the key.",
+      "title": "Let a program use an API key?"
+    },
+    "request": {
+      "line": "Request: {{method}} {{target}}",
+      "title": "Use an API key?",
+      "touchId": "let {{caller}} send {{key}} with {{method}} to {{target}}",
+      "touchIdPastLimit": "let {{caller}} send {{key}} with {{method}} to {{target}}, past the key's daily limit",
+      "touchIdUncounted": "let {{caller}} send {{key}} with {{method}} to {{target}}; Orca could not count today's uses of the key"
+    },
+    "uncounted": "Orca could not count today's uses of {{key}}.",
+    "who": "Who: {{caller}}"
+  },
   "orchestration": {
     "progressNote": {
       "earlierSuffix": "(earlier note)",
@@ -32636,6 +32657,51 @@
   "workspaceCleanup": {
     "removal": {
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
+    }
+  },
+  "browserPasswords": {
+    "agentApproval": {
+      "cancel": "Cancel",
+      "allow": "Allow",
+      "title": "Use a saved password?",
+      "message": "Allow sign-in with a saved password?",
+      "who": "Who: {{caller}}",
+      "site": "Site: {{site}}",
+      "account": "Account: {{account}}",
+      "noAccount": "Account: (no username)",
+      "agentNeverSees": "Orca fills the password into that browser tab. The agent never sees it.",
+      "touchId": "let {{caller}} sign in to {{site}} as {{account}}",
+      "touchIdNoAccount": "let {{caller}} sign in to {{site}} as a saved account",
+      "caller": {
+        "bot": {
+          "start": "The bot “{{bot}}”",
+          "middle": "the bot “{{bot}}”"
+        },
+        "cliChat": {
+          "start": "An agent using the Orca CLI on this computer (chat {{chat}})",
+          "middle": "an agent using the Orca CLI on this computer (chat {{chat}})"
+        },
+        "cli": {
+          "start": "An agent using the Orca CLI on this computer",
+          "middle": "an agent using the Orca CLI on this computer"
+        },
+        "pairedAgent": {
+          "start": "An agent on paired device {{device}}",
+          "middle": "an agent on paired device {{device}}"
+        },
+        "pairedDevice": {
+          "start": "Paired device {{device}}",
+          "middle": "paired device {{device}}"
+        },
+        "desktop": {
+          "start": "An Orca window",
+          "middle": "an Orca window"
+        },
+        "unknown": {
+          "start": "An unidentified caller",
+          "middle": "an unidentified caller"
+        }
+      }
     }
   }
 }
