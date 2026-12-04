@@ -611,7 +611,7 @@ describe('direct commit projection and deferred partition merge', () => {
     expect(reloaded!.load.loaded.desktopView).toEqual(expected.desktopView)
   })
 
-  it('skips ProjectedLayout.json serialization on initial subscribe and live-title updates, building JSON only for changed workspaces', async () => {
+  it('skips stableJson serialization on initial subscribe, live-title updates, and workspace edits', async () => {
     const base = fleet()
     const targetPtyId = 'pty-t3-live'
     let session: WorkspaceSessionState = {
@@ -666,14 +666,15 @@ describe('direct commit projection and deferred partition merge', () => {
       expect(jsonSpy).toHaveBeenCalledTimes(0)
       expect(projectedJsonBuilds()).toBe(0)
 
-      // Live-title-only update reuses the same ProjectedLayout reference and still builds zero ProjectedLayout.json.
+      // Live-title-only update reuses the same ProjectedLayout reference and builds zero stableJson strings.
       liveTitle = 'Updated title'
       stream.markLiveTitlesDirty(targetPtyId)
       await Promise.resolve()
       expect(received).toHaveLength(1)
+      expect(jsonSpy).toHaveBeenCalledTimes(0)
       expect(projectedJsonBuilds()).toBe(0)
 
-      // Editing a single workspace builds ProjectedLayout.json only for that workspace's previous and next projections.
+      // Editing a single workspace diffs structurally without stableJson in the layout stream.
       const edit = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, {
         type: 'renameTab',
         workspace: key(3),
@@ -683,12 +684,14 @@ describe('direct commit projection and deferred partition merge', () => {
       })
       expect(edit.session).not.toBeNull()
       session = edit.session!
+      jsonSpy.mockClear()
       for (const listener of sessionListeners) {
         listener(LOCAL_EXECUTION_HOST_ID, new Set(edit.workspaces ?? [key(3)]))
       }
       await Promise.resolve()
       expect(received).toHaveLength(2)
-      expect(projectedJsonBuilds()).toBe(2)
+      expect(jsonSpy).toHaveBeenCalledTimes(0)
+      expect(projectedJsonBuilds()).toBe(0)
       sub.unsubscribe()
     } finally {
       jsonSpy.mockRestore()

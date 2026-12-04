@@ -239,7 +239,8 @@ export function evaluateDirtyWindowViews(
   ambiguousTerminalTabIds: ReadonlySet<string>,
   ownerSources: readonly unknown[],
   sources: readonly unknown[],
-  buildView: WindowViewBuilder
+  buildView: WindowViewBuilder,
+  activeOwnerDirty?: ReadonlySet<string>
 ): WindowViewReport {
   const views: Record<string, WindowWorkspaceView> = {}
   const sentDelta = new Map<string, string | null>()
@@ -257,7 +258,7 @@ export function evaluateDirtyWindowViews(
       worktreeId,
       publication,
       ambiguousTerminalTabIds,
-      true,
+      !activeOwnerDirty?.has(worktreeId),
       viewMemo.byWorkspace.get(worktreeId),
       buildView
     )
