@@ -35,10 +35,7 @@ export async function verifyDaemonRuntimeOwner(): Promise<void> {
   if (verifyOwner) {
     try {
       await verifyOwner()
-    } catch (error) {
-      if (!(error instanceof DaemonRuntimeOwnershipLostError)) {
-        throw error
-      }
+    } catch {
       fenceDaemonRuntimeOwner()
     }
     daemonRuntimeOwner.throwIfAborted()
