@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type {
   NativeChatBlock,
@@ -6,6 +7,14 @@ import type {
 import type { NativeChatTranscriptRowContext } from '../../messages/rows/NativeChatTranscriptRow'
 import { buildNativeChatTranscriptSlots } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatTranscriptRowStack } from './NativeChatTranscriptItems'
+import { workerDockFixturePane } from '../../tools/tasks/dock/worker-dock-pane-fixture'
+import {
+  RealComposer,
+  Tray,
+  goal,
+  many,
+  running
+} from '../../tools/tasks/dock/worker-dock-stack-fixture'
 
 const start = Date.parse('2026-12-04T15:14:00Z')
 let clock = start
@@ -93,7 +102,7 @@ const messages: NativeChatMessage[] = [
 ]
 const turnKeys = ['ask', 'ask', 'ask', 'woken', 'woken', 'woken']
 
-function slotsFor(expanded: boolean) {
+function slotsFor(expanded: ReadonlySet<string>) {
   return buildNativeChatTranscriptSlots({
     messages,
     turnKeys,
@@ -107,29 +116,69 @@ function slotsFor(expanded: boolean) {
       }
     },
     turnDiffs: new Map(),
-    expandedTurnKeys: new Set(expanded ? ['woken'] : []),
+    expandedTurnKeys: expanded,
     isWorking: false,
     lifecycleWorking: false
   })
 }
 
-const context = (expanded: boolean): NativeChatTranscriptRowContext => ({
-  expandSignal: false,
-  revealedDiff: null,
-  taskListPredecessors: new Map(),
-  expandedTurnIds: new Set(expanded ? ['woken'] : []),
-  onToggleExpandedTurn: () => {},
-  onScrollMessageToTop: () => {},
-  readerAtEnd: () => true,
-  onRevealDiff: () => {}
-})
+/** The transcript's rows; its "Worked for" bars open and close as a chat's do. */
+function Rows({ expanded: initiallyExpanded }: { expanded: boolean }) {
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+    () => new Set(initiallyExpanded ? ['woken'] : [])
+  )
+  const slots = useMemo(() => slotsFor(expanded), [expanded])
+  const context = useMemo(
+    (): NativeChatTranscriptRowContext => ({
+      expandSignal: false,
+      revealedDiff: null,
+      taskListPredecessors: new Map(),
+      expandedTurnIds: expanded,
+      onToggleExpandedTurn: (turnKey) =>
+        setExpanded((previous) => {
+          const next = new Set(previous)
+          if (!next.delete(turnKey)) {
+            next.add(turnKey)
+          }
+          return next
+        }),
+      onScrollMessageToTop: () => {},
+      readerAtEnd: () => true,
+      onRevealDiff: () => {}
+    }),
+    [expanded]
+  )
+  return <NativeChatTranscriptRowStack slots={slots} context={context} />
+}
 
 function Transcript({ expanded }: { expanded: boolean }) {
   return (
     <div className="native-chat-appearance bg-chat-pane p-4">
-      <NativeChatTranscriptRowStack slots={slotsFor(expanded)} context={context(expanded)} />
+      <Rows expanded={expanded} />
     </div>
   )
+}
+
+type DockScene = { island?: 'folded' | 'open' | 'many'; queued?: boolean; goal?: boolean }
+
+/** The transcript's end in a chat pane, above the real message box and its neighbours. */
+function dockScene(width: number, { island, queued = false, goal: withGoal = false }: DockScene) {
+  return defineFixture({
+    width,
+    render: () =>
+      workerDockFixturePane(
+        island ? (
+          <Tray open={island !== 'folded'} rows={island === 'many' ? many : running} />
+        ) : null,
+        queued ? 'queue' : undefined,
+        {
+          goal: withGoal ? goal : undefined,
+          queued: 2,
+          composer: <RealComposer />,
+          transcriptEnd: <Rows expanded />
+        }
+      )
+  })
 }
 
 /** A subagent summary, its reply, then a woken turn opened on its work rows and its reply. */
@@ -149,3 +198,12 @@ export const workedTurnNarrow = defineFixture({
   width: 340,
   render: () => <Transcript expanded />
 })
+
+/** Every neighbour on: the worker island folded, two queued messages and the goal banner. */
+export const dockAll = dockScene(725, { island: 'folded', queued: true, goal: true })
+
+/** The worker island open on 20 workers, at a narrow width. */
+export const dockIslandMany = dockScene(340, { island: 'many' })
+
+/** No neighbours: the transcript's end right above the message box. */
+export const dockBare = dockScene(725, {})
