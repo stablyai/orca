@@ -102,20 +102,22 @@ function rankAgentPickerSetups(
     const agentWords = tokens(
       [entry.agent, entry.label, ...agentPickerEntryAliases(entry)].join(' ')
     )
-    if (words.every((word) => score(word, agentWords))) {
+    // Why: a model counts only where it matches a word better than the agent's name does, so
+    // `code` finds Codex's `code-special` without a query naming Codex admitting its whole catalog.
+    const agentScores = words.map((word) => score(word, agentWords))
+    if (agentScores.every((value) => value === 2)) {
       continue
     }
     for (const model of pickerModels(entry)) {
       const modelWords = modelTokens(model)
-      if (!words.some((word) => !score(word, agentWords) && score(word, modelWords))) {
+      if (!words.some((word, i) => score(word, modelWords) > agentScores[i])) {
         continue
       }
       const effortQuery = model.efforts.filter((effort) =>
         words.some(
-          (word) =>
-            !score(word, agentWords) &&
-            !score(word, modelWords) &&
-            score(word, tokens(`${effort.value} ${effort.label}`))
+          (word, i) =>
+            score(word, tokens(`${effort.value} ${effort.label}`)) >
+            Math.max(agentScores[i], score(word, modelWords))
         )
       )
       const efforts = effortQuery.length ? effortQuery : [undefined]

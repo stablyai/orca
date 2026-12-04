@@ -76,8 +76,8 @@ it('bounds a named agent search however wide its catalog', () => {
   }
   expect(searchAgentPickerModels([coders], 'code')).toHaveLength(AGENT_PICKER_SEARCH_LIMIT)
   // A match past a named agent's capped list still shows.
-  const special: AgentPickerEntry = {
-    ...coders,
+  const withCodeSpecial = (base: AgentPickerEntry): AgentPickerEntry => ({
+    ...base,
     catalog: {
       origin: 'probe',
       fetchedAt: 1,
@@ -88,9 +88,11 @@ it('bounds a named agent search however wide its catalog', () => {
         efforts: []
       }))
     }
-  }
+  })
   expect(
-    searchAgentPickerModels([special], 'code').some((row) => row.model.id === 'code-special')
+    searchAgentPickerModels([withCodeSpecial(coders)], 'code').some(
+      (row) => row.model.id === 'code-special'
+    )
   ).toBe(true)
   // Past a named agent's share of the rows, and beside a wide named catalog, a match still shows.
   const withModels = (base: AgentPickerEntry, ids: string[]): AgentPickerEntry => ({
@@ -101,6 +103,19 @@ it('bounds a named agent search however wide its catalog', () => {
       models: ids.map((id) => ({ id, label: id, isDefault: false, efforts: [] }))
     }
   })
+  // An exact model match past the list shows even when the query also names the agent by prefix.
+  const codex = withCodeSpecial({ ...entry(0), label: 'Codex' })
+  expect(
+    searchAgentPickerModels([codex], 'code').some((row) => row.model.id === 'code-special')
+  ).toBe(true)
+  // A model matching only the agent's own name isn't promoted past the list.
+  const named = withModels({ ...entry(0), label: 'Codex' }, [
+    ...Array.from({ length: 60 }, (_, i) => `llama-${i}`),
+    'codex-special'
+  ])
+  expect(
+    searchAgentPickerModels([named], 'codex').some((row) => row.model.id === 'codex-special')
+  ).toBe(false)
   const forty = Array.from({ length: 39 }, (_, i) => `model-${i}`)
   const shares = searchAgentPickerModels(
     [
