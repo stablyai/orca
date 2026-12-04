@@ -2,8 +2,14 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
+import { resolveClaudeRuntimeSelection } from '../../../../../../shared/claude-runtime-selection'
 import { hasUsageData } from '../../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getUsageRosterRowState } from '../../../status-bar/usage/usage-roster-row-state'
+import {
+  getProviderAccountActiveIdForView,
+  WSL_DEFAULT_DISTRO_KEY
+} from '../../../provider-accounts/provider-account-visibility'
 
 type AccountRuntime = {
   runtime: 'host' | 'wsl'
@@ -11,6 +17,36 @@ type AccountRuntime = {
 }
 
 export type ClaudeSystemDefaultSignInWarning = 'missing-sign-in'
+
+function getClaudeSystemDefaultWarningActiveAccountId(args: {
+  accounts: Pick<ClaudeRateLimitAccountsState, 'activeAccountId' | 'activeAccountIdsByRuntime'>
+  runtime: AccountRuntime
+  defaultWslDistro?: string | null
+}): string | null {
+  const runtimeDistro = args.runtime.wslDistro?.trim() || null
+  if (args.runtime.runtime !== 'wsl' || runtimeDistro) {
+    return getProviderAccountActiveIdForView(args.accounts, args.runtime)
+  }
+
+  const wslSelection = args.accounts.activeAccountIdsByRuntime?.wsl ?? {}
+  if (Object.hasOwn(wslSelection, WSL_DEFAULT_DISTRO_KEY)) {
+    return wslSelection[WSL_DEFAULT_DISTRO_KEY] ?? null
+  }
+
+  const defaultDistro = args.defaultWslDistro?.trim() || null
+  if (!defaultDistro) {
+    return null
+  }
+  const selection = {
+    host: args.accounts.activeAccountIdsByRuntime?.host ?? args.accounts.activeAccountId ?? null,
+    wsl: wslSelection
+  }
+  const resolved = resolveClaudeRuntimeSelection(selection, {
+    runtime: 'wsl',
+    wslDistro: defaultDistro
+  })
+  return resolved.kind === 'selected' ? resolved.accountId : null
+}
 
 function rateLimitTargetMatchesAccountRuntime(
   target: RateLimitRuntimeTarget,
@@ -37,10 +73,15 @@ export function getClaudeSystemDefaultSignInWarning(args: {
   limits: ProviderRateLimits | null
   target: RateLimitRuntimeTarget
   runtime: AccountRuntime
+  accounts: Pick<ClaudeRateLimitAccountsState, 'activeAccountId' | 'activeAccountIdsByRuntime'>
   defaultWslDistro?: string | null
-  activeAccountId: string | null
 }): ClaudeSystemDefaultSignInWarning | null {
-  if (args.activeAccountId !== null || args.limits === null) {
+  const activeAccountId = getClaudeSystemDefaultWarningActiveAccountId({
+    accounts: args.accounts,
+    runtime: args.runtime,
+    defaultWslDistro: args.defaultWslDistro
+  })
+  if (activeAccountId !== null || args.limits === null) {
     return null
   }
   if (!rateLimitTargetMatchesAccountRuntime(args.target, args.runtime, args.defaultWslDistro)) {

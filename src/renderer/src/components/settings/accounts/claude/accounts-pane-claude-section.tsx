@@ -31,10 +31,7 @@ import {
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
-import {
-  getProviderAccountActiveIdForView,
-  getProviderAccountRuntime
-} from '../../../provider-accounts/provider-account-visibility'
+import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { getClaudeSystemDefaultSignInWarning } from './claude-account-auth-warning'
 import { getClaudeAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
@@ -72,8 +69,8 @@ export function renderClaudeAccountsSection(
         limits: isRemoteAccountScope ? null : claudeSignInPoll[1],
         target: claudeSignInPoll[2],
         runtime: accountRuntime,
-        defaultWslDistro: model.wslDistros[0] ?? null,
-        activeAccountId: getProviderAccountActiveIdForView(claudeAccounts, accountRuntime)
+        accounts: claudeAccounts,
+        defaultWslDistro: model.wslDistros[0] ?? null
       }) !== null
     : false
   // Remote Claude has no targeted select, so System default resets only the shown lane and says so.

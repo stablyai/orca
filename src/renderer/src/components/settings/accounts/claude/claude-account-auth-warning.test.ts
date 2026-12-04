@@ -5,6 +5,7 @@ import { getClaudeSystemDefaultSignInWarning } from './claude-account-auth-warni
 
 const HOST = { runtime: 'host' as const, wslDistro: null }
 const HOST_RUNTIME = { runtime: 'host' as const }
+const NO_ACTIVE_ACCOUNTS = { activeAccountId: null }
 
 function claudeLimits(overrides: Partial<ProviderRateLimits> = {}): ProviderRateLimits {
   return {
@@ -27,7 +28,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         }),
         target: HOST,
         runtime: HOST_RUNTIME,
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
       })
     ).toBe('missing-sign-in')
   })
@@ -41,7 +42,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         }),
         target: HOST,
         runtime: HOST_RUNTIME,
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
       })
     ).toBe('missing-sign-in')
   })
@@ -52,7 +53,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         limits: null,
         target: HOST,
         runtime: HOST_RUNTIME,
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
       })
     ).toBeNull()
   })
@@ -65,7 +66,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         }),
         target: HOST,
         runtime: HOST_RUNTIME,
-        activeAccountId: 'saved-claude'
+        accounts: { activeAccountId: 'saved-claude' }
       })
     ).toBeNull()
   })
@@ -78,7 +79,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         }),
         target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
         runtime: HOST_RUNTIME,
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
       })
     ).toBeNull()
   })
@@ -98,7 +99,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         }),
         target: HOST,
         runtime: HOST_RUNTIME,
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
       })
     ).toBeNull()
   })
@@ -113,7 +114,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         }),
         target: HOST,
         runtime: HOST_RUNTIME,
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
       })
     ).toBeNull()
   })
@@ -127,7 +128,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         }),
         target: HOST,
         runtime: HOST_RUNTIME,
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
       })
     ).toBeNull()
   })
@@ -141,7 +142,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         target: { runtime: 'wsl', wslDistro: 'Debian' },
         runtime: { runtime: 'wsl', wslDistro: null },
         defaultWslDistro: 'Debian',
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
       })
     ).toBe('missing-sign-in')
   })
@@ -155,7 +156,59 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
         runtime: { runtime: 'wsl', wslDistro: null },
         defaultWslDistro: 'Debian',
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
+      })
+    ).toBeNull()
+  })
+
+  it('does not let an active account from another WSL distro suppress the default warning', () => {
+    const accountSelection = {
+      activeAccountId: null,
+      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'ubuntu-account' } }
+    }
+    expect(
+      getClaudeSystemDefaultSignInWarning({
+        limits: claudeLimits({ usageMetadata: { failureKind: 'missing-credentials' } }),
+        target: { runtime: 'wsl', wslDistro: 'Debian' },
+        runtime: { runtime: 'wsl', wslDistro: null },
+        defaultWslDistro: 'Debian',
+        accounts: accountSelection
+      })
+    ).toBe('missing-sign-in')
+  })
+
+  it('uses the account selected for the resolved default WSL distro', () => {
+    expect(
+      getClaudeSystemDefaultSignInWarning({
+        limits: claudeLimits({ usageMetadata: { failureKind: 'missing-credentials' } }),
+        target: { runtime: 'wsl', wslDistro: 'Debian' },
+        runtime: { runtime: 'wsl', wslDistro: null },
+        defaultWslDistro: 'Debian',
+        accounts: {
+          activeAccountId: null,
+          activeAccountIdsByRuntime: {
+            host: null,
+            wsl: { Debian: 'debian-account', Ubuntu: 'ubuntu-account' }
+          }
+        }
+      })
+    ).toBeNull()
+  })
+
+  it('honors an explicit WSL default lane selection before distro-specific selections', () => {
+    expect(
+      getClaudeSystemDefaultSignInWarning({
+        limits: claudeLimits({ usageMetadata: { failureKind: 'missing-credentials' } }),
+        target: { runtime: 'wsl', wslDistro: 'Debian' },
+        runtime: { runtime: 'wsl', wslDistro: null },
+        defaultWslDistro: 'Debian',
+        accounts: {
+          activeAccountId: null,
+          activeAccountIdsByRuntime: {
+            host: null,
+            wsl: { __default__: 'default-account', Debian: 'debian-account' }
+          }
+        }
       })
     ).toBeNull()
   })
@@ -169,7 +222,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
         runtime: { runtime: 'wsl', wslDistro: 'Ubuntu' },
         defaultWslDistro: 'Debian',
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
       })
     ).toBe('missing-sign-in')
   })
@@ -182,7 +235,7 @@ describe('getClaudeSystemDefaultSignInWarning', () => {
         }),
         target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
         runtime: { runtime: 'wsl', wslDistro: null },
-        activeAccountId: null
+        accounts: NO_ACTIVE_ACCOUNTS
       })
     ).toBeNull()
   })
