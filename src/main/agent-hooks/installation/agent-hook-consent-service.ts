@@ -27,9 +27,7 @@ import { recordManagedHookInstallFailure } from './install-telemetry'
 import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
 
 export type ConsentServiceStore = {
-  getSettings: () => Partial<
-    Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookConsent' | 'disabledTuiAgents'>
-  >
+  getSettings: () => GlobalSettings
   updateSettings: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean }
