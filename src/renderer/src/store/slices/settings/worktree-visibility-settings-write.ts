@@ -98,7 +98,7 @@ export async function persistVisibilityAwareSettings(args: {
         ? await writeLocalSettings(localUpdates)
         : currentSettings
     if (Object.keys(localUpdates).length > 0) {
-      applyArrivedLinkFields(set, localSettings)
+      applyArrivedLinkFields(set, localSettings, onAcknowledged)
     }
     let nextSettings = localSettings
     if (target.environmentId === supportedRuntimeEnvironmentId) {
@@ -162,7 +162,8 @@ export async function persistVisibilityAwareSettings(args: {
     return
   }
   const nextSettings = await writeLocalSettings(normalizedUpdates)
-  applyArrivedLinkFields(set, nextSettings)
+  // The acknowledgement names the write this reply answers, so only its own link fields read as an echo.
+  applyArrivedLinkFields(set, nextSettings, onAcknowledged)
   onAcknowledged?.(nextSettings)
   if (!shouldPublish()) {
     return

@@ -5,6 +5,7 @@ import {
   isTerminalMiddleClickActivation,
   isTerminalOwnedLinkGesture
 } from '../gestures/terminal-link-activation'
+import { localhostLinkActionContext } from './terminal-localhost-link-action-context'
 import {
   installTerminalLinkPtyMouseSuppression,
   type TerminalLinkPtyMouseSuppression
@@ -74,18 +75,6 @@ function isDesktopHttpLinkFallbackActivation(event: MouseEvent): boolean {
   return isTerminalOwnedLinkGesture(event)
 }
 
-// Under Ask, a localhost link that can open in Orca opens there on a plain click instead of asking.
-function localhostLinkActionContext(
-  deps: UrlLinkHitTestDeps
-): TerminalLinkActionContext | null | undefined {
-  const context = deps.linkActionContext
-  return context?.rememberMode === 'ask' &&
-    context.httpPlainClickBehavior === 'actions' &&
-    deps.actionDestinations?.plainClick
-    ? { ...context, httpPlainClickBehavior: 'open', rememberMode: 'open' }
-    : context
-}
-
 export function handleTerminalHttpLink(
   url: string,
   event: MouseEvent | undefined,
@@ -126,6 +115,8 @@ export function handleTerminalHttpLink(
     }
   }
   if (isTerminalHttpLinkActivation(event)) {
+    // Shift added after a discovery press still opens here, so the held press must not replay.
+    deps.linkActionContext?.claimPtyMouse()
     const forceDestination =
       deps.actionDestinations &&
       httpLinkDirectClickDestination(deps.actionDestinations, Boolean(event?.shiftKey))

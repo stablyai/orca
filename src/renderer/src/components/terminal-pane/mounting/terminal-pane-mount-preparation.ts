@@ -151,6 +151,10 @@ export function prepareTerminalPaneMount(
       ),
     getRuntimeTerminalHandleForPane: (id) => resolveTerminalRuntimeHandle(paneTransports.get(id)),
     getLinkActionContext,
+    claimPaneMouseGesture: (paneId) =>
+      refs.httpLinkClickFallbackDisposablesRef.current
+        .get(paneId)
+        ?.ptyMouseSuppression.claimAction() ?? false,
     sourceTabId: deps.tabId
   }
   let resizeRaf: number | null = null

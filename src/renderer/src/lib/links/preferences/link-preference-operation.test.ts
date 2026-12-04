@@ -2,7 +2,7 @@ import { createStore } from 'zustand/vanilla'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type * as OperationModule from './link-preference-operation'
-import type { LinkPreferenceWriter } from './link-preference-operation'
+import type { LinkPreferenceWriter, LinkWriteAcknowledgement } from './link-preference-operation'
 import type { LinkPreferenceFields } from './link-preference-publication'
 import { getDefaultPersistedState } from '../../../../../shared/orca-profiles/constants'
 
@@ -147,7 +147,7 @@ describe('Remember operation', () => {
         ...w,
         updateSettingsOrThrow: async (updates, acknowledge) => {
           w.writes.push(updates)
-          applyArrivedLinkFields(settings.setState, { openLinksInApp: true })
+          applyArrivedLinkFields(settings.setState, { openLinksInApp: true }, acknowledge)
           acknowledge(accepted(settings.getState().settings ?? {}))
         }
       })
@@ -200,7 +200,8 @@ describe('older replies against a newer selection (F2)', () => {
     }))
     return {
       settings,
-      arrive: (fields: LinkPreferenceFields) => applyArrivedLinkFields(settings.setState, fields)
+      arrive: (fields: LinkPreferenceFields, replyTo?: LinkWriteAcknowledgement) =>
+        applyArrivedLinkFields(settings.setState, fields, replyTo)
     }
   }
 
@@ -216,7 +217,7 @@ describe('older replies against a newer selection (F2)', () => {
       ...writer(),
       updateSettingsOrThrow: async (updates, acknowledge) => {
         await held
-        arrive(updates)
+        arrive(updates, acknowledge)
         acknowledge(accepted(updates))
       }
     })
@@ -262,11 +263,79 @@ describe('older replies against a newer selection (F2)', () => {
       updateSettingsOrThrow: async (updates, acknowledge) => {
         b = ops.beginLinkPreferenceOperation('remember', ORCA)
         // Another window also switched the browser; A's write does not explain that field.
-        arrive({ ...updates, openLinksInApp: true })
+        arrive({ ...updates, openLinksInApp: true }, acknowledge)
         acknowledge(accepted({ ...updates, openLinksInApp: true }))
       }
     })
     expect(ops.admitLinkPreferenceOperation(b!, 'admitted')).toBe(false)
+  })
+})
+
+describe('a reply names the write it answers (C16)', () => {
+  const ASK_SYSTEM = {
+    openLinksInApp: false,
+    httpLinkClickBehavior: 'ask',
+    openLinksInAppPreferencePrompted: true
+  } as const
+  const ASK_ORCA = { ...ASK_SYSTEM, openLinksInApp: true } as const
+  const REMEMBER_SYSTEM = {
+    openLinksInApp: false,
+    httpLinkClickBehavior: 'open',
+    openLinksInAppPreferencePrompted: true
+  } as const
+
+  /** A local Orca write whose reply is held, then System from a second window, then Remember System waiting on admission. */
+  async function heldOrcaThenRememberSystem() {
+    const { applyArrivedLinkFields } = await import('./link-preference-publication')
+    const settings = createStore<{ settings: GlobalSettings | null }>(() => ({
+      settings: accepted(ASK_SYSTEM)
+    }))
+    const broadcast = (patch: LinkPreferenceFields) => {
+      const before = settings.getState().settings
+      settings.setState((state) => ({ settings: { ...state.settings!, ...patch } }))
+      ops.noteIncomingLinkPatch(patch, before)
+    }
+    let releaseOrca!: () => void
+    const orcaReplyHeld = new Promise<void>((resolve) => {
+      releaseOrca = resolve
+    })
+    const orca = ops.beginLinkPreferenceOperation('settings', { openLinksInApp: true })
+    const writingOrca = ops.writeLinkPreference(orca, {
+      ...writer(),
+      updateSettingsOrThrow: async (updates, acknowledge) => {
+        await orcaReplyHeld
+        applyArrivedLinkFields(settings.setState, ASK_ORCA, acknowledge)
+        acknowledge(accepted(ASK_ORCA))
+      }
+    })
+    broadcast({ openLinksInApp: false })
+    const rememberSystem = ops.beginLinkPreferenceOperation('remember', REMEMBER_SYSTEM)
+    const fullReply = (replyTo?: LinkWriteAcknowledgement) =>
+      applyArrivedLinkFields(settings.setState, ASK_ORCA, replyTo)
+    return { rememberSystem, releaseOrca, writingOrca, fullReply }
+  }
+
+  it('cancels the held Remember when an unrelated reply carries the newer Orca choice', async () => {
+    const { rememberSystem, releaseOrca, writingOrca, fullReply } =
+      await heldOrcaThenRememberSystem()
+    // The second window switched back to Orca; an unrelated write's reply shows it before the broadcast.
+    fullReply(() => {})
+    expect(ops.admitLinkPreferenceOperation(rememberSystem, 'admitted')).toBe(false)
+    const w = writer()
+    await ops.writeLinkPreference(rememberSystem, w)
+    expect(w.writes).toEqual([])
+    releaseOrca()
+    await writingOrca
+  })
+
+  it("keeps the newer Remember when the older local write's own reply carries the same values", async () => {
+    const { rememberSystem, releaseOrca, writingOrca } = await heldOrcaThenRememberSystem()
+    releaseOrca()
+    await writingOrca
+    expect(ops.admitLinkPreferenceOperation(rememberSystem, 'admitted')).toBe(true)
+    const w = writer()
+    await ops.writeLinkPreference(rememberSystem, w)
+    expect(w.writes).toEqual([REMEMBER_SYSTEM])
   })
 })
 

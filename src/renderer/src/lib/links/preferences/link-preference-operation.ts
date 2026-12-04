@@ -13,19 +13,22 @@ export type LinkPreferenceOperation = {
   phase: 'selected' | 'issued' | 'settled' | 'ended'
 }
 
+/** A write's acknowledgement; replies and reads carry it so only that write's own fields count as an echo. */
+export type LinkWriteAcknowledgement = (accepted: GlobalSettings) => void
+
 export type LinkPreferenceWriter = {
   updateSettingsOrThrow: (
     updates: LinkPreferenceFields,
-    onAcknowledged: (accepted: GlobalSettings) => void
+    onAcknowledged: LinkWriteAcknowledgement
   ) => Promise<void>
   /** One settings read applied on arrival; resolves to the window's link fields, or null when unreadable. */
-  reconcile: () => Promise<LinkPreferenceFields | null>
+  reconcile: (readFor: LinkWriteAcknowledgement) => Promise<LinkPreferenceFields | null>
 }
 
 let latestId = 0
 const notIssued = new Set<LinkPreferenceOperation>()
-/** Written but not yet settled; their replies are this window's own echo, not another window's choice. */
-const inFlight = new Set<LinkPreferenceOperation>()
+/** Written but not yet settled, by acknowledgement: only a reply to that write can be its own echo. */
+const inFlight = new Map<LinkWriteAcknowledgement, LinkPreferenceOperation>()
 const choiceListeners = new Set<() => void>()
 let visible: { opId: number; requested: LinkPreferenceFields } | null = null
 
@@ -80,23 +83,20 @@ function notify(op: LinkPreferenceOperation, kind: 'saved' | 'failed' | 'unknown
   }
 }
 
-/** Every changed field is what before plus one of this window's in-flight writes would give. */
+/** The reply answers one of this window's in-flight writes, and every changed field is what that write gives. */
 function isOwnEcho(
   patch: Readonly<Record<string, unknown>>,
-  before: Partial<GlobalSettings> | null
+  before: Partial<GlobalSettings> | null,
+  replyTo: LinkWriteAcknowledgement | undefined
 ): boolean {
-  for (const op of inFlight) {
-    const requested: Readonly<Record<string, unknown>> = op.requested
-    if (
-      LINK_KEYS.every(
-        (key) =>
-          !(key in patch) || patch[key] === (key in requested ? requested[key] : before?.[key])
-      )
-    ) {
-      return true
-    }
+  const op = replyTo && inFlight.get(replyTo)
+  if (!op) {
+    return false
   }
-  return false
+  const requested: Readonly<Record<string, unknown>> = op.requested
+  return LINK_KEYS.every(
+    (key) => !(key in patch) || patch[key] === (key in requested ? requested[key] : before?.[key])
+  )
 }
 
 /** A newer choice in this window supersedes every earlier one (E1). */
@@ -120,12 +120,12 @@ export function beginLinkPreferenceOperation(
 export function noteIncomingLinkPatch(
   patch: Readonly<Record<string, unknown>>,
   before: Partial<GlobalSettings> | null,
-  origin: 'broadcast' | 'reply' = 'broadcast'
+  replyTo?: LinkWriteAcknowledgement
 ): void {
   // Any link field counts: re-picking Ask in another window changes only the prompted flag on upgraded profiles.
   const changed = LINK_KEYS.some((key) => key in patch && patch[key] !== before?.[key])
-  // The origin window gets no broadcast of its own write, so only a reply can carry its older echo.
-  if (!changed || (origin === 'reply' && isOwnEcho(patch, before))) {
+  // The origin window gets no broadcast of its own write, so only that write's reply can carry its older echo.
+  if (!changed || isOwnEcho(patch, before, replyTo)) {
     return
   }
   for (const op of notIssued) {
@@ -168,16 +168,17 @@ export async function writeLinkPreference(
   }
   notIssued.delete(op)
   op.phase = 'issued'
-  inFlight.add(op)
+  const acknowledge: LinkWriteAcknowledgement = (accepted) => {
+    op.phase = 'settled'
+    // Main replies after the committed write; a later accepted change in it means the choice did not stick.
+    if (matches(accepted, op.requested)) {
+      notify(op, 'saved')
+    }
+  }
+  inFlight.set(acknowledge, op)
   try {
     try {
-      await writer.updateSettingsOrThrow(op.requested, (accepted) => {
-        op.phase = 'settled'
-        // Main replies after the committed write; a later accepted change in it means the choice did not stick.
-        if (matches(accepted, op.requested)) {
-          notify(op, 'saved')
-        }
-      })
+      await writer.updateSettingsOrThrow(op.requested, acknowledge)
       return
     } catch {
       // Work after an acknowledged reply can still throw; the write itself already settled.
@@ -188,7 +189,7 @@ export async function writeLinkPreference(
     }
     let reconciled: LinkPreferenceFields | null
     try {
-      reconciled = await writer.reconcile()
+      reconciled = await writer.reconcile(acknowledge)
     } catch {
       reconciled = null
     }
@@ -201,6 +202,6 @@ export async function writeLinkPreference(
       notify(op, 'failed')
     }
   } finally {
-    inFlight.delete(op)
+    inFlight.delete(acknowledge)
   }
 }

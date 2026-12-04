@@ -1,5 +1,9 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { noteIncomingLinkPatch, noteLinkFieldsArrived } from './link-preference-operation'
+import {
+  noteIncomingLinkPatch,
+  noteLinkFieldsArrived,
+  type LinkWriteAcknowledgement
+} from './link-preference-operation'
 
 export type LinkPreferenceFields = Partial<
   Pick<
@@ -55,7 +59,9 @@ type SettingsSetter<S extends { settings: GlobalSettings | null }> = (
 /** A reply carries main's state at send time, so its link fields apply on arrival, before the generic fence can drop them. */
 export function applyArrivedLinkFields<S extends { settings: GlobalSettings | null }>(
   set: SettingsSetter<S>,
-  arrived: Partial<GlobalSettings> | null | undefined
+  arrived: Partial<GlobalSettings> | null | undefined,
+  /** The write this reply or read answers; omitted for broadcasts, hydration and unrelated reads. */
+  replyTo?: LinkWriteAcknowledgement
 ): void {
   if (!arrived) {
     return
@@ -77,7 +83,7 @@ export function applyArrivedLinkFields<S extends { settings: GlobalSettings | nu
     return { settings }
   })
   if (publication.before) {
-    noteIncomingLinkPatch(fields, publication.before, 'reply')
+    noteIncomingLinkPatch(fields, publication.before, replyTo)
   }
   if (publication.current) {
     noteLinkFieldsArrived(publication.current)
