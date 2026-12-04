@@ -143,14 +143,17 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
         this.updateStatusQueryIndex(key)
       }
     }
-    if (!emit || semanticRowsEqual(before, after)) {
+    if (!emit) {
       return false
     }
-    this.notifyStatusRowMutationListeners({
-      before: toMutationIdentity(before),
-      after: toMutationIdentity(after)
-    })
-    return true
+    const changed = !semanticRowsEqual(before, after)
+    if (changed || (after && this.paneMutationListeners.has(after.paneKey))) {
+      this.notifyStatusRowMutationListeners(
+        { before: toMutationIdentity(before), after: toMutationIdentity(after) },
+        changed
+      )
+    }
+    return changed
   }
 
   /** A Codex question, or a wait over one, keeps its row identical across hooks, so their arrival renews its freshness.
@@ -214,12 +217,20 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     this.notifyStatusRowMutationListeners({ before: identity, after: identity })
   }
 
-  private notifyStatusRowMutationListeners(mutation: AgentHookStatusRowMutation): void {
-    const pane = mutation.after?.paneKey ?? mutation.before?.paneKey
-    const targeted = pane ? this.paneMutationListeners.get(pane) : undefined
-    this.notifyMutationListeners(this.statusRowMutationListeners, mutation)
-    if (targeted) {
-      this.notifyMutationListeners(targeted, mutation)
+  private notifyStatusRowMutationListeners(
+    mutation: AgentHookStatusRowMutation,
+    changed = true
+  ): void {
+    if (changed) {
+      this.notifyMutationListeners(this.statusRowMutationListeners, mutation)
+    }
+    if (this.paneMutationListeners.size) {
+      for (const pane of new Set([mutation.before?.paneKey, mutation.after?.paneKey])) {
+        const listeners = pane && this.paneMutationListeners.get(pane)
+        if (listeners) {
+          this.notifyMutationListeners(listeners, mutation)
+        }
+      }
     }
   }
 

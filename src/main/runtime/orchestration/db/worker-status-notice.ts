@@ -17,28 +17,21 @@ export function installWorkerStatusNotice(
   db: Database.Database,
   notice: (dispatchId: string | null, change: DispatchRowChange, deletedCreator?: string) => void
 ): void {
-  db.function(NOTICE_FUNCTION, (dispatchId: unknown, change: unknown) => {
+  const emit = (dispatchId: unknown, change: unknown, deletedCreator?: unknown): null => {
     try {
       notice(
         typeof dispatchId === 'string' ? dispatchId : null,
-        change === 'inserted' || change === 'deleted' ? change : 'written'
+        change === 'inserted' || change === 'deleted' ? change : 'written',
+        typeof deletedCreator === 'string' ? deletedCreator : undefined
       )
     } catch (error) {
       // A throw here would fail the write that fired it.
       console.warn('[orchestration] worker status notice failed', error)
     }
     return null
-  })
-  db.function('orca_worker_dispatch_deleted', (id: unknown, creator: unknown) => {
-    try {
-      if (typeof id === 'string') {
-        notice(id, 'deleted', typeof creator === 'string' ? creator : undefined)
-      }
-    } catch (error) {
-      console.warn('[orchestration] worker status notice failed', error)
-    }
-    return null
-  })
+  }
+  db.function(NOTICE_FUNCTION, (id, change) => emit(id, change))
+  db.function('orca_worker_dispatch_deleted', (id, creator) => emit(id, 'deleted', creator))
   db.exec(`
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_insert_notice
     AFTER INSERT ON main.dispatch_contexts

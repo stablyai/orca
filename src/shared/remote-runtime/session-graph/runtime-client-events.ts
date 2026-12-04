@@ -78,7 +78,7 @@ export type RuntimeClientEvent =
    *  `items` notice also carries every bot's Needs you count. */
   | ({ type: 'botsChanged' } & BotChangeScope)
   /** A worker this chat session started appeared or changed state; that chat's worker list re-reads. Old clients drop it. */
-  | { type: 'orchestrationSessionWorkersChanged'; sessionId: string }
+  | { type: 'orchestrationSessionWorkersChanged'; sessionId: string; progressOnly?: boolean }
   /** Any Dispatch was written, by a chat or a terminal; desktops re-read this host's worker lineage. Old clients drop it. */
   | { type: 'agentOrchestrationChanged' }
   /** Activity's read / clear / unread marks changed on this host; clients read what changed since their revision. Old clients drop it. */

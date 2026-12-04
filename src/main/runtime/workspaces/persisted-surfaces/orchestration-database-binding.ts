@@ -60,9 +60,9 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
         getWorkerTerminalAutoReleaseScheduler(this).rearm()
       }
     }
-    db.sessionWorkersListener = (sessionId) => {
+    db.sessionWorkersListener = (sessionId, progressOnly) => {
       this.notifier?.orchestrationSessionWorkersChanged?.(sessionId)
-      this.emitClientEvent({ type: 'orchestrationSessionWorkersChanged', sessionId })
+      this.emitClientEvent({ type: 'orchestrationSessionWorkersChanged', sessionId, progressOnly })
     }
     // A paired server's changed verdict writes no row, so its readers are told here.
     db.federatedWorkersListener = (dispatchIds) => {

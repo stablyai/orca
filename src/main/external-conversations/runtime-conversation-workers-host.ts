@@ -1,9 +1,8 @@
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
-import { agentBackgroundWait } from '../../shared/agent-status/lifecycle/agent-background-wait'
 import { botChangeBotIds, botChangeConcerns } from '../../shared/bots/bot-change-scope'
 import { onStructuredAgentSessionHostChanged } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { paneStatuses } from '../runtime/orchestration/dock/worker-dock-activity'
+import { paneSignature, paneStatuses } from '../runtime/orchestration/dock/worker-dock-activity'
 import { invalidateFederatedFleetEnvironment } from '../runtime/orchestration/legacy-remote-home/federated-fleet-observation-cache'
 import { subscribeToPtyEndpointLoss } from '../runtime/terminal/pty-endpoint-loss-signal'
 import type { ConversationWorkersHost } from './external-conversation-worker-watches'
@@ -21,7 +20,7 @@ export function runtimeConversationWorkersHost(
       const sshConnected = new Map<string, boolean>()
       const client = runtime.onClientEvent(
         (event) => {
-          if (event.type === 'orchestrationSessionWorkersChanged') {
+          if (event.type === 'orchestrationSessionWorkersChanged' && !event.progressOnly) {
             wake(`session:${event.sessionId}`)
           } else if (event.type === 'botsChanged' && botChangeConcerns(event, { kinds: ['bot'] })) {
             const ids = botChangeBotIds(event, ['bot'])
@@ -44,34 +43,15 @@ export function runtimeConversationWorkersHost(
         invalidateFederatedFleetEnvironment(runtime.getOrchestrationDb(), id)
         wake(`host:${id}`)
       })
-      return () => {
-        client()
-        verified()
-      }
+      return () => [client, verified].forEach((release) => release())
     },
     watchSurface: (surface, wake) => {
       const id = surface.slice(surface.indexOf(':') + 1)
       if (surface.startsWith('pty:')) {
-        let live = true
-        let exit = () => {}
-        const bind = () => {
-          let armed = false
-          exit = runtime.subscribeToPtyExit(id, () => {
-            wake()
-            if (armed && runtime.getPtyLivenessVerdict(id)?.status === 'unverifiable') {
-              queueMicrotask(() => {
-                if (live) {
-                  bind()
-                }
-              })
-            }
-          })
-          armed = true
-        }
-        bind()
+        // A host can lose contact and reattach this PTY before a certified exit.
+        const exit = runtime.subscribeToPtyExit(id, wake, true)
         const lost = subscribeToPtyEndpointLoss(id, wake)
         return () => {
-          live = false
           exit()
           lost()
         }
@@ -79,20 +59,13 @@ export function runtimeConversationWorkersHost(
       const chat = surface.startsWith('chat:')
       const pane = chat ? chatPaneKey(id) : id
       // The hook store holds just this chat's published status and removes it on exit.
-      const signature = () =>
-        JSON.stringify(
-          paneStatuses(runtime, pane).map((row) => [
-            row.state,
-            row.structuredHost,
-            row.restoredUnconfirmed,
-            Boolean(agentBackgroundWait(row))
-          ])
-        )
-      let seen = signature()
+      let seen = paneStatuses(runtime, pane)
       const phase = runtime.subscribeAgentStatusPaneChanges(pane, () => {
-        const next = signature()
-        if (next !== seen) {
-          seen = next
+        const now = Date.now()
+        const next = paneStatuses(runtime, pane)
+        const changed = paneSignature(next, now) !== paneSignature(seen, now)
+        seen = next
+        if (changed) {
           wake()
         }
       })

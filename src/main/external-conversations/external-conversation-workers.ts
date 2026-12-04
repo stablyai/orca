@@ -97,13 +97,9 @@ export class ConversationWorkers {
     this.watches.panes(key)?.forEach((pane) => this.enqueue(pane, 'event'))
   }
 
-  start(): () => void {
-    return this.deps.subscribe?.(this.wake) ?? (() => {})
-  }
+  start = () => this.deps.subscribe?.(this.wake) ?? (() => {})
 
-  runningOf(paneKey: string): boolean | undefined {
-    return this.tracked.get(paneKey)?.running
-  }
+  runningOf = (paneKey: string) => this.tracked.get(paneKey)?.running
 
   snapshotOf(paneKey: string): { workersRunning?: boolean } {
     const running = this.runningOf(paneKey)
@@ -263,18 +259,21 @@ export class ConversationWorkers {
     entry.completion = undefined
   }
 
-  private remove(pane: string, entry: Tracked): void {
+  private remove(pane: string, entry: Tracked, announce = true): void {
     this.finish(entry)
     this.tracked.delete(pane)
     this.pending.delete(pane)
     this.watches.update(pane, entry.watches, new Set())
     this.timers.setPane(pane, null)
+    if (announce && entry.running) {
+      this.publish(entry, false)
+    }
   }
 
   drop(pane: string): void {
     const entry = this.tracked.get(pane)
     if (entry) {
-      this.remove(pane, entry)
+      this.remove(pane, entry, false)
       this.syncTimers()
     }
   }

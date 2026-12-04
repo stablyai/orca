@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../shared/agent-status/contracts/agent-status-freshness'
+import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { PANE } from '../agent-hooks/server/testing/server.test-fixtures'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -75,6 +78,7 @@ function rig(entries: LinkedConversation[] = [link(owner)]) {
     surfaces,
     watch: () =>
       workers.watched(entries.map(({ link }) => ({ paneKey: link.paneKey, activeAt: now }))),
+    unlink: (pane: string) => byPane.delete(pane),
     notice: (key: WorkerSignal | 'bots') => listener?.(key),
     pause: () => {
       paused = true
@@ -112,7 +116,7 @@ function link(sessionId: string): LinkedConversation {
   }
 }
 
-beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] }))
 afterEach(() => vi.useRealTimers())
 
 it('reconciles a missed settlement on startup and follows a new worker through wait, resume and exit', async () => {
@@ -249,6 +253,24 @@ it('shares one pending completion across overlapping requests for the same pane'
   r.dispose()
 })
 
+it('clears a running indicator when a watched link disappears during reconciliation', async () => {
+  const r = rig()
+  r.set(local)
+  await r.workers.check(owner, 'turn-ended')
+  const release = Promise.withResolvers<Facts>()
+  r.read.mockReturnValueOnce(release.promise)
+  r.notice(`session:${owner}`)
+  await r.advance()
+  r.unlink(owner)
+  release.resolve(new Map([[owner, [local]]]))
+  await r.advance()
+  expect(r.emit).toHaveBeenLastCalledWith(
+    expect.objectContaining({ kind: 'workers', running: false })
+  )
+  expect(r.surfaces.size).toBe(0)
+  r.dispose()
+})
+
 it('ignores durable progress and heartbeat writes and routes reset after deletion', async () => {
   const runtime = new OrcaRuntimeService(null)
   const db = new OrchestrationDb(':memory:')
@@ -266,6 +288,15 @@ it('ignores durable progress and heartbeat writes and routes reset after deletio
     emit
   })
   const stop = workers.start()
+  const notices: (boolean | undefined)[] = []
+  const stopNotices = runtime.onClientEvent(
+    (event) => {
+      if (event.type === 'orchestrationSessionWorkersChanged') {
+        notices.push(event.progressOnly)
+      }
+    },
+    { consumesTerminalSideEffects: false }
+  )
   try {
     const run = db.createRun({
       objective: 'run',
@@ -286,6 +317,7 @@ it('ignores durable progress and heartbeat writes and routes reset after deletio
     await workers.check(owner, 'turn-ended')
     expect(workers.runningOf(owner)).toBe(true)
     read.mockClear()
+    notices.length = 0
     db.recordWorkerProgress({
       dispatchId: dispatch.id,
       note: 'halfway',
@@ -294,16 +326,65 @@ it('ignores durable progress and heartbeat writes and routes reset after deletio
     db.recordHeartbeat(dispatch.id, '2026-12-01T00:00:01.000Z')
     await vi.advanceTimersByTimeAsync(0)
     expect(read).not.toHaveBeenCalled()
+    expect(notices).toEqual([true])
     db.resetTasks()
     await vi.advanceTimersByTimeAsync(0)
     expect(db.getDispatchContextById(dispatch.id)).toBeUndefined()
     expect(workers.runningOf(owner)).toBe(false)
     expect(read).toHaveBeenCalledExactlyOnceWith([owner])
   } finally {
+    stopNotices()
     stop()
     workers.clear()
     db.close()
   }
+})
+
+it('reports freshness recovery and status removal for the affected pane', () => {
+  const server = new AgentHookServer()
+  const runtime = new OrcaRuntimeService(null, undefined, {
+    getAgentStatusSnapshotForPane: (pane) => server.getStatusSnapshotForPane(pane),
+    subscribeAgentStatusPaneChanges: (pane, listener) =>
+      server.subscribeStatusRowMutations(listener, pane)
+  })
+  const wake = vi.fn()
+  const waiting = () =>
+    server.ingestTerminalStatus({
+      paneKey: PANE,
+      payload: { state: 'waiting', agentType: 'codex' }
+    })
+  vi.setSystemTime(1_000)
+  waiting()
+  const release = runtimeConversationWorkersHost(runtime).watchSurface?.(`pane:${PANE}`, wake)
+  try {
+    vi.setSystemTime(2_000)
+    waiting()
+    expect(wake).not.toHaveBeenCalled()
+    vi.setSystemTime(2_001 + AGENT_STATUS_STALE_AFTER_MS)
+    waiting()
+    expect(wake).toHaveBeenCalledTimes(1)
+    server.transferPaneAuthority(PANE, 'tab-new:99999999-9999-4999-8999-999999999999')
+    expect(wake).toHaveBeenCalledTimes(2)
+  } finally {
+    release?.()
+    server.stop()
+  }
+})
+
+it('keeps the PTY observation across unknown endings and removes it on release', async () => {
+  const runtime = new OrcaRuntimeService(null)
+  const wake = vi.fn()
+  await runtime.onPtyExit('pty-1', -1, undefined, { hostLost: true })
+  const release = runtimeConversationWorkersHost(runtime).watchSurface?.('pty:pty-1', wake)
+  await runtime.onPtyExit('pty-1', -1, undefined, { hostLost: true })
+  expect(runtime.getPtyLivenessVerdict('pty-1')?.status).not.toBe('exited')
+  expect(wake).toHaveBeenCalledTimes(1)
+  await runtime.onPtyExit('pty-1', 0)
+  expect(runtime.getPtyLivenessVerdict('pty-1')?.status).toBe('exited')
+  expect(wake).toHaveBeenCalledTimes(2)
+  release?.()
+  await runtime.onPtyExit('pty-1', 0)
+  expect(wake).toHaveBeenCalledTimes(2)
 })
 
 it('starts and rebinds without enumerating saved chats', async () => {
