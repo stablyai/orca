@@ -21,6 +21,7 @@ import {
   readHostBotsReadSeq
 } from '../host-bots-lifetime'
 import type { PhoneBot } from '../host-bots-operations'
+import { readHostBots } from '../host-bots-read'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
 
@@ -172,7 +173,9 @@ function takeReply(
 /**
  * Sends the merged mark of one item (the host replaces an item's whole mark) after the bot's earlier sends.
  * The reply is taken only while the host's read lifetime it was sent in holds; `forbidden` or
- * `method_not_found` stops marks to that host for the session, anything else just drops this one.
+ * `method_not_found` stops marks to that host for the session, anything else just drops this one. A mark is never
+ * sent twice: `item_changed` (the host already took a call of this phone's numbered at or after it) reads the
+ * host's bots again, so what it holds now decides the row.
  */
 export function sendPhoneBotItemMark(
   client: RpcClient,
@@ -213,6 +216,8 @@ export function sendPhoneBotItemMark(
         (error.code === 'forbidden' || error.code === 'method_not_found')
       ) {
         unsupported.add(hostKey)
+      } else if (error instanceof RpcRefusedError && error.code === 'item_changed') {
+        void readHostBots(client, hostKey)
       }
     } finally {
       if (sent.get(uid) === mark) {

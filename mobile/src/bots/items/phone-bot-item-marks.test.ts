@@ -99,7 +99,7 @@ describe('phone item marks', () => {
     await flushed()
     // Shown at once, before the host answers.
     expect(readPhoneBotItemMarks(KEY, listed())?.c).toEqual({ seen: 7 })
-    // The host's full map: `b` is gone there (pruned), `c` read; its cursor moved.
+    // The host's full map: `b` is gone there (its item closed), `c` read; its cursor moved.
     link.sent.at(-1)?.resolve({
       id: 'm',
       ok: true,
@@ -142,6 +142,52 @@ describe('phone item marks', () => {
     await sending
 
     expect(readPhoneBotItemMarks(KEY, listed())).toEqual({ a: { seen: 4 } })
+  })
+
+  it('a mark refused as item_changed is not sent again: the host is read, and its list decides', async () => {
+    const link = await connected({ itemsWatermark: true })
+    const refused = sendPhoneBotItemMark(link.client, KEY, 'bot-1', 'c', { seen: 7 })
+    await flushed()
+    const first = link.sent.at(-1)?.params
+    const lists = () => link.sent.filter((request) => request.method === 'bots.list')
+    const reads = lists().length
+    link.sent.at(-1)?.resolve({
+      id: 'm',
+      ok: false,
+      error: { code: 'item_changed', message: 'A newer change to these items came first.' }
+    })
+    await refused
+    // Nothing of it stands over the list, and it isn't sent again.
+    expect(readPhoneBotItemMarks(KEY, listed())).toEqual({ a: { seen: 4 }, b: { seen: 5 } })
+    expect(link.sent.filter((request) => request.method === 'bots.items.owner.mark')).toHaveLength(
+      1
+    )
+
+    // The host's bots are read again: it had taken the mark, so the row reads.
+    await flushed()
+    expect(lists()).toHaveLength(reads + 1)
+    lists()
+      .at(-1)
+      ?.resolve(
+        listReply(
+          'One',
+          { itemsSeen: 3, itemActivityMarks: { a: { seen: 4 }, c: { seen: 7 } } },
+          {
+            itemsWatermark: true
+          }
+        )
+      )
+    await flushed()
+    expect(readPhoneBotItemMarks(KEY, listed())).toEqual({ a: { seen: 4 }, c: { seen: 7 } })
+
+    // A later decision goes under a new number.
+    void sendPhoneBotItemMark(link.client, KEY, 'bot-1', 'c', { seen: 7, unread: 7 })
+    await flushed()
+    expect(link.sent.at(-1)?.params).toEqual({
+      botId: 'bot-1',
+      marks: { c: { seen: 7, unread: 7 } },
+      intent: { client: intentClientOf(first), seq: 2 }
+    })
   })
 
   it('stops marks to a host that refuses the method, and drops only the one mark otherwise', async () => {
