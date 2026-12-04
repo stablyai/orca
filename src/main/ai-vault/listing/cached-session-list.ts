@@ -179,6 +179,7 @@ export async function listAiVaultSessions(
           mode === 'reconcile' ||
           args?.force === true ||
           !current ||
+          (mode && current.result.issues.length && !result.issues.length) ||
           current.expiresAt <= Date.now() ||
           !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
         ) {
@@ -194,7 +195,7 @@ export async function listAiVaultSessions(
             result,
             expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
           })
-          if (mode === 'read' && scanned.sessionIndex) {
+          if (mode === 'read' && (scanned.sessionIndex || scanned.issues.length)) {
             const age = Date.now() - Date.parse(scanned.scannedAt)
             // A scope can lose its recurring timer to another reader. Serve it now and catch it up.
             if (!(age >= 0 && age < AI_VAULT_CACHE_TTL_MS)) {

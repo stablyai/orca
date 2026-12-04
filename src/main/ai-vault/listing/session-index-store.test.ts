@@ -186,3 +186,73 @@ it('revokes only the evicted or invalidated scope and keeps unrelated cold scans
     store.close()
   }
 })
+
+it('retains only unreadable directory rows across a restart and accepts a complete in-flight cold scan', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-partial-session-index-'))
+  const path = join(directory, 'catalog.sqlite')
+  let store = new SessionIndexStore(path)
+  try {
+    const held = historySession({ id: 'held', filePath: '/sessions/offline/a', cwd: '/work' })
+    const unrelated = historySession({
+      id: 'unrelated',
+      filePath: '/sessions/offline/b',
+      cwd: '/other'
+    })
+    const removed = historySession({
+      id: 'removed',
+      filePath: '/sessions/offline-old/c',
+      cwd: '/work'
+    })
+    const created = historySession({ id: 'created', filePath: '/sessions/live/d', cwd: '/work' })
+    const complete = { ...listResult(), sessions: [held, unrelated, removed] }
+    const partial = {
+      ...complete,
+      sessions: [created],
+      issues: [
+        {
+          agent: held.agent,
+          path: '/sessions/offline',
+          kind: 'scope' as const,
+          unreadableDirectory: true as const,
+          message: 'EACCES'
+        }
+      ]
+    }
+    const query = { scopeOnly: true, scopePaths: ['/work'], fullScopes: ['full'] }
+    const pending = store.beginScan('full')
+    store.record('full', { ...partial, sessions: [] }, store.beginScan('full'), { fullScopes: [] })
+    expect(store.read('full')).toBeNull()
+    store.record('full', complete, pending)
+
+    const result = store.record('project', partial, store.beginScan('project'), query)
+    expect(result.sessions.map((row) => row.id)).toEqual(['created', 'held'])
+    expect(result.issues).toEqual(partial.issues)
+    expect(result.sessionIndex).toBeUndefined()
+    const page = { limit: 1, fullScopes: [] }
+    store.record('page', { ...complete, sessions: [held] }, store.beginScan('page'), page)
+    const late = store.beginScan('page')
+    const visible = store.record('page', partial, store.beginScan('page'), page)
+    expect(visible.sessions).toEqual([created])
+    expect(store.record('page', complete, late).sessions).toEqual([created])
+    store.close()
+    store = new SessionIndexStore(path)
+    expect(store.read('project')).toEqual(result)
+    expect(store.read('page')?.sessions).toEqual([created])
+    const resurfaced = store.record(
+      'page',
+      { ...partial, sessions: [] },
+      store.beginScan('page'),
+      page
+    )
+    expect(resurfaced.sessions).toEqual([held])
+    store.record('project', { ...complete, sessions: [created] }, store.beginScan('project'), query)
+    expect(store.read('project')).toMatchObject({
+      sessions: [created],
+      issues: [],
+      sessionIndex: { projectIndex: 2 }
+    })
+  } finally {
+    store.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})

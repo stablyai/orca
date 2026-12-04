@@ -9,6 +9,12 @@ import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { isStoredAiVaultSession } from './session-list-result-validation'
+import {
+  recoverPartialCatalog,
+  storedDirectorySnapshot,
+  writeDirectoryIssues,
+  type PartialCatalogQuery
+} from './session-index-partial'
 
 const schema = `
   CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -19,6 +25,7 @@ const schema = `
   CREATE TABLE IF NOT EXISTS views(
     scope TEXT PRIMARY KEY, revision INTEGER, project_revision INTEGER, digest TEXT, scanned_at TEXT,
     hidden_row_count INTEGER, scan_ticket INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS view_issues(scope TEXT PRIMARY KEY, digest TEXT NOT NULL, body TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS rows(
     scope TEXT, id TEXT, position INTEGER, digest TEXT, body TEXT, PRIMARY KEY(scope,id));
   CREATE INDEX IF NOT EXISTS ordered_rows ON rows(scope,position);
@@ -26,8 +33,10 @@ const schema = `
 // Bound reservations abandoned by killed scanner processes independently of the eight cached views.
 const MAX_PENDING_SCANS = 128
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
-const viewHash = (hiddenRowCount: number | null) =>
-  createHash('sha256').update(JSON.stringify(hiddenRowCount)).update('\n')
+const viewHash = (hiddenRowCount: number | null, issues: string | null) => {
+  const hash = createHash('sha256').update(JSON.stringify(hiddenRowCount)).update('\n')
+  return issues === null ? hash : hash.update(issues).update('\n')
+}
 
 function isStoredCount(value: unknown, maximum: number): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximum
@@ -115,7 +124,9 @@ export class SessionIndexStore {
     this.transaction('BEGIN IMMEDIATE', () => {
       this.db.exec("UPDATE meta SET value=value+1 WHERE key='revision'")
       if (scope === undefined) {
-        this.db.exec('DELETE FROM scans; DELETE FROM rows; DELETE FROM views')
+        this.db.exec(
+          'DELETE FROM scans; DELETE FROM rows; DELETE FROM views; DELETE FROM view_issues'
+        )
       } else {
         this.removeScope(scope)
       }
@@ -126,12 +137,13 @@ export class SessionIndexStore {
     this.db.prepare('DELETE FROM scans WHERE scope=?').run(scope)
     this.db.prepare('DELETE FROM rows WHERE scope=?').run(scope)
     this.db.prepare('DELETE FROM views WHERE scope=?').run(scope)
+    this.db.prepare('DELETE FROM view_issues WHERE scope=?').run(scope)
   }
 
   private view(scope: string): SqliteRow | undefined {
     return this.db
       .prepare(
-        'SELECT revision, project_revision, digest, scanned_at, hidden_row_count, scan_ticket FROM views WHERE scope=?'
+        'SELECT views.*, view_issues.body AS issues FROM views LEFT JOIN view_issues USING(scope,digest) WHERE scope=?'
       )
       .get(scope)
   }
@@ -140,7 +152,7 @@ export class SessionIndexStore {
     return this.transaction('BEGIN', () => this.currentView(scope))
   }
 
-  private currentView(scope: string): AiVaultListResult | null {
+  private currentView(scope: string, includeOverflow = false): AiVaultListResult | null {
     const view = this.view(scope)
     if (!view) {
       return null
@@ -149,21 +161,26 @@ export class SessionIndexStore {
     if (!revisions) {
       throw new Error('Invalid session index revisions')
     }
-    return this.readView(scope, view, revisions)
+    return this.readView(scope, view, revisions, includeOverflow)
   }
 
   private readView(
     scope: string,
     view: SqliteRow,
-    { hostIndex, projectIndex }: { hostIndex: number; projectIndex: number }
+    { hostIndex, projectIndex }: { hostIndex: number; projectIndex: number },
+    includeOverflow: boolean
   ): AiVaultListResult {
-    if (typeof view.scanned_at !== 'string' || typeof view.digest !== 'string') {
+    if (
+      typeof view.scanned_at !== 'string' ||
+      typeof view.digest !== 'string' ||
+      (view.issues !== null && typeof view.issues !== 'string')
+    ) {
       throw new Error('Unreadable session checkpoint')
     }
     const hiddenRowCount =
       view.hidden_row_count === null ? null : storedCount(view.hidden_row_count)
     const sessions: AiVaultSession[] = []
-    const hash = viewHash(hiddenRowCount)
+    const hash = viewHash(hiddenRowCount, view.issues)
     for (const row of this.db
       .prepare('SELECT body, digest FROM rows WHERE scope=? ORDER BY position')
       .iterate(scope)) {
@@ -184,21 +201,28 @@ export class SessionIndexStore {
     if (hash.digest('hex') !== view.digest) {
       throw new Error('Invalid session index digest')
     }
+    const snapshot = storedDirectorySnapshot(view.issues, sessions, includeOverflow)
     return {
-      sessions,
-      issues: [],
+      ...snapshot,
       ...(hiddenRowCount !== null ? { hiddenRowCount } : {}),
       scannedAt: view.scanned_at,
-      sessionIndex: {
-        project: { hostId: 'local', projectId: scope },
-        hostIndex,
-        projectIndex,
-        fingerprint: view.digest
-      }
+      sessionIndex: snapshot.issues.length
+        ? undefined
+        : {
+            project: { hostId: 'local', projectId: scope },
+            hostIndex,
+            projectIndex,
+            fingerprint: view.digest
+          }
     }
   }
 
-  record(scope: string, result: AiVaultListResult, ticket: number): AiVaultListResult {
+  record(
+    scope: string,
+    scanned: AiVaultListResult,
+    ticket: number,
+    query?: PartialCatalogQuery
+  ): AiVaultListResult {
     return this.transaction('BEGIN IMMEDIATE', () => {
       const reserved = this.db
         .prepare('DELETE FROM scans WHERE ticket=? AND scope=? AND owner=?')
@@ -214,7 +238,13 @@ export class SessionIndexStore {
         }
         throw createAiVaultScanCancelledError()
       }
-      if (result.issues.length || result.cancelled || result.unchanged) {
+      if (scanned.cancelled || scanned.unchanged) {
+        return scanned
+      }
+      const { result, rows } = scanned.issues.length
+        ? recoverPartialCatalog(scanned, scope, query, (key) => this.currentView(key, true))
+        : { result: scanned, rows: scanned.sessions }
+      if (!rows) {
         return result
       }
       const currentGeneration = this.generation()
@@ -223,7 +253,10 @@ export class SessionIndexStore {
       this.db.prepare('DELETE FROM scans WHERE scope=? AND ticket<?').run(scope, ticket)
       const hiddenRowCount =
         result.hiddenRowCount === undefined ? null : storedCount(result.hiddenRowCount)
-      const hash = viewHash(hiddenRowCount)
+      const issueBody = result.issues.length
+        ? JSON.stringify({ issues: result.issues, visibleRows: result.sessions.length })
+        : null
+      const hash = viewHash(hiddenRowCount, issueBody)
       const old = new Set(
         this.db
           .prepare('SELECT id FROM rows WHERE scope=?')
@@ -236,7 +269,7 @@ export class SessionIndexStore {
          WHERE rows.position IS NOT excluded.position OR rows.digest IS NOT excluded.digest OR rows.body IS NOT excluded.body`
       )
       const seen = new Set<string>()
-      for (const [position, session] of result.sessions.entries()) {
+      for (const [position, session] of rows.entries()) {
         if (seen.has(session.id)) {
           throw new Error('Duplicate session in history index')
         }
@@ -260,6 +293,7 @@ export class SessionIndexStore {
       this.db
         .prepare('INSERT OR REPLACE INTO views VALUES(?,?,?,?,?,?,?)')
         .run(scope, hostIndex, projectIndex, fingerprint, result.scannedAt, hiddenRowCount, ticket)
+      writeDirectoryIssues(this.db, scope, fingerprint, issueBody)
       // Keep recently scanned views. The provider journal remains the source for evicted scopes.
       const evicted = this.db
         .prepare(
@@ -268,6 +302,9 @@ export class SessionIndexStore {
         .all(scope)
       for (const row of evicted) {
         this.removeScope(row.scope)
+      }
+      if (issueBody) {
+        return result
       }
       return {
         ...result,

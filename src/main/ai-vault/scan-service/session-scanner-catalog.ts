@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { SessionIndexStore } from '../listing/session-index-store'
+import type { PartialCatalogQuery } from '../listing/session-index-partial'
 import { buildAiVaultServiceEnv } from './session-scanner-service-env'
 import { aiVaultScanWork, trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
@@ -52,6 +53,7 @@ export function createSessionScannerCatalog(
     signal: AbortSignal
   ): Promise<AiVaultListResult> {
     let scope = ''
+    let partialQuery: (() => PartialCatalogQuery) | undefined
     let index: SessionIndexStore | undefined
     let ticket: number | undefined
     if (!catalogPath) {
@@ -64,9 +66,22 @@ export function createSessionScannerCatalog(
         }
         throw error
       })
-      scope = createHash('sha256')
-        .update(JSON.stringify([catalogVersion, revision, buildAiVaultServiceEnv(), options]))
-        .digest('hex')
+      const env = buildAiVaultServiceEnv()
+      const scopeKey = (query: typeof options) =>
+        createHash('sha256')
+          .update(JSON.stringify([catalogVersion, revision, env, query]))
+          .digest('hex')
+      scope = scopeKey(options)
+      partialQuery = () => {
+        const fullScopes = new Set<string>()
+        for (const scopePaths of [options.scopePaths, [], undefined]) {
+          for (const scopeOnly of [undefined, false]) {
+            fullScopes.add(scopeKey({ ...options, scopePaths, scopeOnly }))
+          }
+        }
+        fullScopes.delete(scope)
+        return { ...options, fullScopes: [...fullScopes] }
+      }
       index = sessionIndex()
       if (mode === 'read') {
         const cached = index?.read(scope)
@@ -86,7 +101,12 @@ export function createSessionScannerCatalog(
       const result = await scan()
       if (index && ticket !== undefined && !signal.aborted) {
         try {
-          const recorded = index.record(scope, result, ticket)
+          const recorded = index.record(
+            scope,
+            result,
+            ticket,
+            result.issues.length ? partialQuery?.() : undefined
+          )
           ticket = undefined
           return recorded
         } catch (error) {

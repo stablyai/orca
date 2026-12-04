@@ -103,6 +103,7 @@ export const AiVaultScanIssueSchema = lazyZodSchema(() =>
       .union([z.enum(['host', 'scope', 'notice']), z.string().transform(() => 'scope' as const)])
       .optional(),
     path: z.string(),
+    unreadableDirectory: z.literal(true).optional(),
     message: z.string(),
     // Optional localization hints; malformed ones fall back to the English message.
     messageCode: z.string().optional().catch(undefined),

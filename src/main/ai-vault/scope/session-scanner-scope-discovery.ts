@@ -43,10 +43,19 @@ export function recordRefusal(
   issues: IssueSink,
   path: string,
   error: unknown,
-  agent: AiVaultAgent
+  agent: AiVaultAgent,
+  directory = false
 ): void {
   if (!isMissingTranscriptPathError(error)) {
-    issues({ agent, path, ...scanIssueTextFromError(error) }, error)
+    issues(
+      {
+        agent,
+        path,
+        ...(directory ? { kind: 'scope', unreadableDirectory: true } : {}),
+        ...scanIssueTextFromError(error)
+      },
+      error
+    )
   }
 }
 
@@ -119,7 +128,7 @@ export async function listProjectDirs(
     listed?.()
   } catch (err) {
     throwIfAiVaultScanCancelled(signal)
-    recordRefusal(issues, rootDir, err, layout.agent)
+    recordRefusal(issues, rootDir, err, layout.agent, true)
     return []
   }
   // Case-folded: Windows cwds differ in case, and each bucket's cwd is still checked afterwards.
@@ -159,7 +168,7 @@ async function newestTranscriptsInDir(
     throwIfAiVaultScanCancelled(signal)
   } catch (err) {
     throwIfAiVaultScanCancelled(signal)
-    recordRefusal(issues, projectDir, err, agent)
+    recordRefusal(issues, projectDir, err, agent, true)
     return []
   }
   const newest: { path: string; mtimeMs: number }[] = []

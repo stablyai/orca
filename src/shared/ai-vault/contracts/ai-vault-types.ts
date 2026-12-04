@@ -228,6 +228,7 @@ export type AiVaultScanIssue = {
   agent: AiVaultAgent
   // 'notice' rows are scanner commentary (issue-list overflow), never a failure.
   kind?: 'host' | 'scope' | 'notice'
+  unreadableDirectory?: true
   path: string
   message: string
 } & Omit<AiVaultScanIssueText, 'message'>
