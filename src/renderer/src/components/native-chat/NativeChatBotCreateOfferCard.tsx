@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBots, useCardBot } from '@/lib/bot-catalog'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
@@ -30,6 +31,7 @@ import {
   type BotCreateOfferRecord,
   type BotProposal
 } from '../../../../shared/bots/bot-proposal'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import {
   BOT_CREATE_OFFER_COPY,
@@ -49,6 +51,7 @@ import {
   NativeChatCardStatus
 } from './NativeChatCardFrame'
 import { NativeChatCardFact } from './NativeChatAutomationCardDetails'
+import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 import { NativeChatExpandable } from './messages/disclosure/NativeChatExpandable'
 import { NativeChatEventOpenButton } from './messages/events/NativeChatEventOpenButton'
 import { useNativeChatDisclosure } from './messages/disclosure/native-chat-disclosure-store'
@@ -162,19 +165,21 @@ type OfferCardProps = {
   bots: readonly Bot[]
   messageId: string
   legacyState: ReturnType<typeof botCreateOfferState>
+  teammate: boolean
 }
 
-function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
+function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX.Element {
   const t = useTranslate()
   const say = sayWith(t)
   useTranslation()
   const { offer, proposer } = props
   const { proposal } = offer
+  const answering = useNativeChatOffer(proposer.id, messageId)
   // Kept with the chat tab: a card released mid-create returns still creating.
   const guard = useNativeChatViewGuard(`bot-create:${messageId}`, false)
   const creating = guard[0]
   const [editing, setEditing] = useState(false)
-  const card = useBotOfferCard({ ...props, editing, setEditing, creating: guard })
+  const card = useBotOfferCard({ ...props, teammate, editing, setEditing, creating: guard })
   const { state, created } = card
   const { open, setOpen } = useNativeChatDisclosure(
     messageId ? `${BOT_CREATE_CARD_DISCLOSURE}${messageId}` : undefined,
@@ -281,7 +286,11 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
           )
         }
         footer={
-          card.checkCreation ? (
+          teammate ? (
+            view.open === null || answering.dismissed ? undefined : (
+              <NativeChatOfferActions offer={answering} />
+            )
+          ) : card.checkCreation ? (
             <NativeChatCardActions>
               <Button
                 type="button"
@@ -354,7 +363,7 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
           {open ? <ProposalDetails proposal={proposal} /> : null}
         </NativeChatExpandable>
       </NativeChatCardFrame>
-      {editing ? (
+      {!teammate && editing ? (
         <Suspense fallback={null}>
           <LazyNewBotDialog
             open
@@ -385,9 +394,11 @@ export function NativeChatBotCreateOfferCard({
 }): React.JSX.Element {
   const bots = useBots()
   const { bot: proposer } = useCardBot(offer.botId)
+  const sharedHost = useSharedBotHostOf(proposer?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   if (!proposer) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }
+  const teammate = sharedHost !== null || proposer.shareViewer !== undefined
   const hostBots = bots.filter((bot) => bot.hostId === proposer.hostId)
   return (
     <OfferCard
@@ -396,7 +407,8 @@ export function NativeChatBotCreateOfferCard({
       proposer={proposer}
       bots={bots}
       messageId={messageId}
-      legacyState={botCreateOfferState(offer, proposer, hostBots)}
+      legacyState={botCreateOfferState(offer, proposer, teammate ? [] : hostBots)}
+      teammate={teammate}
     />
   )
 }

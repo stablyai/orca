@@ -49,6 +49,7 @@ export const phoneBotSchema = z.looseObject({
   // Its offer cards' answers and the bots made from them, so a card reads how it ended.
   offerAnswers: BotSchema.shape.offerAnswers,
   acceptedOffers: BotSchema.shape.acceptedOffers,
+  shareViewer: BotSchema.shape.shareViewer,
   // The link a bot was made from, so opening that link again offers it.
   sharedFrom: BotSchema.shape.sharedFrom,
   createdAt: salvagedOptional('createdAt', z.number()),

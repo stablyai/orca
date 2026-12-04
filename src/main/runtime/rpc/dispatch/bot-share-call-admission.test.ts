@@ -816,6 +816,7 @@ describe('the share guard', () => {
         'bots.items.owner.snooze',
         'bots.items.owner.status',
         'bots.list',
+        'bots.offer.answer',
         'bots.roster',
         'bots.session.start',
         'botShare.provisionPhone',
