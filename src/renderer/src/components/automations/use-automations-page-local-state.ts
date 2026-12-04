@@ -12,6 +12,7 @@ import { AUTOMATION_DEFAULT_TIME } from './authoring/automation-draft-model'
 import type { AutomationActionNotice } from './hosts/automation-row-action-dispatch'
 import type { AutomationHostCatalogEntry } from './hosts/automation-host-catalog-types'
 import type { AutomationCreateDestination } from './authoring/automation-create-destination'
+import type { AutomationWorkspaceRefreshStatus } from './authoring/automation-workspace-availability'
 import type { AutomationListRow } from './listing/automation-list-row-identity'
 import {
   botListFilter,
@@ -78,6 +79,11 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     destination: AutomationCreateDestination
   } | null>(null)
   const [editingHostStableKey, setEditingHostStableKey] = useState<string | null>(null)
+  const [workspaceRefreshState, setWorkspaceRefreshState] = useState<{
+    key: string
+    status: AutomationWorkspaceRefreshStatus
+  } | null>(null)
+  const workspaceRefreshRequestRef = useRef(0)
   const moveCreationKeysRef = useRef(new Map<string, string>())
   const [relativeNow, setRelativeNow] = useState(() => Date.now())
   const [pageView, setPageView] = useState<AutomationsPageView>('automations')
@@ -208,6 +214,9 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setEditingDestination,
     editingHostStableKey,
     setEditingHostStableKey,
+    workspaceRefreshState,
+    setWorkspaceRefreshState,
+    workspaceRefreshRequestRef,
     moveCreationKeysRef,
     relativeNow,
     setRelativeNow,

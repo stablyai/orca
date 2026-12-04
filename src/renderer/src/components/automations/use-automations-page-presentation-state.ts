@@ -7,6 +7,7 @@ import {
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getAutomationTargetAvailability } from './hosts/automation-target-availability'
+import { resolveConfirmedMissingAutomationTarget } from './authoring/automation-workspace-availability'
 import type { AutomationsPageDestinationState } from './authoring/use-automations-page-destination-state'
 import type { AutomationsPageDestinationFormState } from './authoring/use-automations-page-destination-form'
 import type { AutomationsPageListState } from './listing/use-automations-page-list-state'
@@ -65,6 +66,16 @@ export function useAutomationsPagePresentationState({
         t
       )
     : null
+  const selectedConfirmedMissingTarget = selected
+    ? resolveConfirmedMissingAutomationTarget({
+        automation: selected,
+        availability: selectedRunNowAvailability,
+        repo: selectedRepo,
+        catalogState: store,
+        runtimeStatusByEnvironmentId,
+        failedAuthorityKeys: local.failedAuthorityKeys
+      })
+    : null
   const canSaveDraft =
     editingAutomationId === null ||
     !draftAtOpen ||
@@ -115,6 +126,7 @@ export function useAutomationsPagePresentationState({
     selectedRepo,
     selectedWorktree,
     selectedRunNowAvailability,
+    selectedConfirmedMissingTarget,
     canSaveDraft,
     getAutomationRepoHostLabel,
     hostLabelById,

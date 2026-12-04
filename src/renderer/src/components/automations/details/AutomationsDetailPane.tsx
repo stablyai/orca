@@ -49,6 +49,7 @@ type AutomationsDetailPaneProps = {
   selectedHostEntry: AutomationHostCatalogEntry | null
   hostLabelById: ReadonlyMap<string, string>
   selectedRunNowAvailability: AutomationTargetAvailability | null
+  confirmedMissingTarget?: 'workspace' | 'project' | null
   isRunNowPending: boolean
   worktreeMap: ReadonlyMap<string, Worktree>
   requestExternalAction: (
@@ -83,6 +84,7 @@ export function AutomationsDetailPane({
   selectedHostEntry,
   hostLabelById,
   selectedRunNowAvailability,
+  confirmedMissingTarget,
   isRunNowPending,
   worktreeMap,
   requestExternalAction,
@@ -190,6 +192,7 @@ export function AutomationsDetailPane({
         hostEntry={selectedHostEntry}
         hostLabelById={hostLabelById}
         runNowAvailability={selectedRunNowAvailability}
+        confirmedMissingTarget={confirmedMissingTarget}
         now={relativeNow}
         onMigrate={migrateAutomation}
         isMigrating={isMigrating}

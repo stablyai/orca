@@ -5,6 +5,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { PortalContainerContext } from '../../ui/portal-container-context'
 import { AutomationEditorDialog, type AutomationDraft } from './AutomationEditorDialog'
+import type { AutomationWorkspaceStatus } from './automation-workspace-availability'
 
 const REPO: Repo = {
   id: 'repo-1',
@@ -42,11 +43,11 @@ const DRAFT: AutomationDraft = {
 function Stage({
   windowWidth,
   draft,
-  missingWorkspace = false
+  workspaceStatus = 'present'
 }: {
   windowWidth: number
   draft: AutomationDraft
-  missingWorkspace?: boolean
+  workspaceStatus?: AutomationWorkspaceStatus
 }): React.JSX.Element {
   const [box, setBox] = useState<HTMLElement | null>(null)
   return (
@@ -68,7 +69,7 @@ function Stage({
             getAutomationHooksCacheKey={(repoId) => repoId}
             repoMap={new Map([[REPO.id, REPO]])}
             worktrees={[]}
-            missingWorkspace={missingWorkspace}
+            workspaceStatus={workspaceStatus}
             settings={getDefaultSettings('/tmp')}
             draft={draft}
             bots={[]}
@@ -88,13 +89,13 @@ function Stage({
 function editorFixture(
   windowWidth: number,
   draft: AutomationDraft = DRAFT,
-  missingWorkspace = false
+  workspaceStatus: AutomationWorkspaceStatus = 'present'
 ) {
   return defineFixture({
     width: windowWidth,
     setup: () => stubBots([]),
     render: () => (
-      <Stage windowWidth={windowWidth} draft={draft} missingWorkspace={missingWorkspace} />
+      <Stage windowWidth={windowWidth} draft={draft} workspaceStatus={workspaceStatus} />
     )
   })
 }
@@ -123,5 +124,5 @@ export const missingWorkspace = editorFixture(
     workspaceMode: 'existing',
     workspaceId: 'repo-1::/tmp/deleted-workspace'
   },
-  true
+  'confirmed-absent'
 )

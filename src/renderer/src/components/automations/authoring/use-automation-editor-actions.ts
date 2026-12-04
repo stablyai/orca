@@ -7,6 +7,10 @@ import type { AutomationTemplate } from './automation-templates'
 import { dispatchAutomationReread } from '../hosts/automation-row-action-dispatch'
 import { listAutomationsForTarget } from '../hosts/automation-host-client'
 import { automationCreateHostFor } from './automation-create-destination'
+import {
+  automationEditWorktreeFetchOptions,
+  automationWorkspaceRefreshKey
+} from './automation-workspace-availability'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { AutomationsPageDestinationState } from './use-automations-page-destination-state'
@@ -34,6 +38,8 @@ export function useAutomationEditorActions({
     setEditingRowKey,
     setEditingDestination,
     setEditingHostStableKey,
+    setWorkspaceRefreshState,
+    workspaceRefreshRequestRef,
     setDraft,
     setDraftAtOpen,
     setTargetEdited,
@@ -52,6 +58,8 @@ export function useAutomationEditorActions({
     setEditingAutomationId(null)
     setEditingDestination(null)
     setEditingHostStableKey(null)
+    workspaceRefreshRequestRef.current += 1
+    setWorkspaceRefreshState(null)
     const baseDraft: AutomationDraft = {
       name: '',
       prompt: '',
@@ -136,14 +144,35 @@ export function useAutomationEditorActions({
     setDraftAtOpen(nextDraft)
     setTargetEdited(movingToServer)
     setCreateOpen(!headless)
+    const refreshRequestId = (workspaceRefreshRequestRef.current += 1)
     if (!headless && !latest.bot && latest.projectId) {
-      const fetchOptions =
-        initialDestination?.authority.kind === 'runtime'
-          ? {
-              executionHostId: toRuntimeExecutionHostId(initialDestination.authority.environmentId)
+      const fetchOptions = automationEditWorktreeFetchOptions({
+        automation: latest,
+        destination: initialDestination
+      })
+      if (fetchOptions?.executionHostId) {
+        const refreshKey = automationWorkspaceRefreshKey(
+          latest.projectId,
+          fetchOptions.executionHostId
+        )
+        setWorkspaceRefreshState({ key: refreshKey, status: 'loading' })
+        void fetchWorktrees(latest.projectId, fetchOptions).then(
+          (ok) => {
+            if (workspaceRefreshRequestRef.current === refreshRequestId) {
+              setWorkspaceRefreshState({ key: refreshKey, status: ok ? 'loaded' : 'error' })
             }
-          : undefined
-      void fetchWorktrees(latest.projectId, fetchOptions)
+          },
+          () => {
+            if (workspaceRefreshRequestRef.current === refreshRequestId) {
+              setWorkspaceRefreshState({ key: refreshKey, status: 'error' })
+            }
+          }
+        )
+      } else {
+        setWorkspaceRefreshState(null)
+      }
+    } else {
+      setWorkspaceRefreshState(null)
     }
     return true
   }

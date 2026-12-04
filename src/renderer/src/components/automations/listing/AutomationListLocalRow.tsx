@@ -44,6 +44,7 @@ import {
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
 import { formatAutomationDateTime } from '../automation-page-parts'
 import { getAutomationTargetAvailability } from '../hosts/automation-target-availability'
+import { resolveConfirmedMissingAutomationTarget } from '../authoring/automation-workspace-availability'
 import { getAgentLabel } from '../authoring/automation-draft-model'
 import { automationProjectName, type AutomationListRow } from './automation-list-row-identity'
 import { formatAutomationUsageSummary } from '../runs/automation-usage-model'
@@ -166,6 +167,22 @@ export function AutomationListLocalRow({
   const movedToDistro = useAppStore(
     (state) => wslMovedProjectForAutomation(state.wslMovedProjects, automation)?.distro ?? null
   )
+  const worktreeCatalogAuthorityByRepoHost = useAppStore(
+    (state) => state.worktreeCatalogAuthorityByRepoHost
+  )
+  const storeSshConnectionStates = useAppStore((state) => state.sshConnectionStates)
+  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const confirmedMissingTarget = resolveConfirmedMissingAutomationTarget({
+    automation,
+    availability: automationRunAvailability,
+    repo: automationRepo,
+    catalogState: {
+      worktreeCatalogAuthorityByRepoHost,
+      sshConnectionStates: storeSshConnectionStates,
+      runtimeEnvironments
+    },
+    runtimeStatusByEnvironmentId
+  })
   const agentLabel = automation.bot
     ? botAgentLabel(automation.agentId)
     : getAgentLabel(automation.agentId)
@@ -319,13 +336,7 @@ export function AutomationListLocalRow({
             nextRunTitle={nextRunTitle}
             movedToDistro={movedToDistro}
             needsMigration={needsMigration?.(row)}
-            missingTarget={
-              automationRunAvailability.reason === 'missing-workspace'
-                ? 'workspace'
-                : automationRunAvailability.reason === 'missing-project'
-                  ? 'project'
-                  : null
-            }
+            missingTarget={confirmedMissingTarget}
             setupSkipped={Boolean(setupReview)}
           />
           <AutomationListLastRunCell snapshot={lastRunSnapshot} now={relativeNow} />

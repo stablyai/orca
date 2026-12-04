@@ -70,7 +70,16 @@ export function AutomationDetailNotices({
 
       {runNowAvailability?.canRunNow === false && !needsMigration ? (
         <DetailNotice>
-          <span className="min-w-0">{runNowAvailability.message}</span>
+          <span className="min-w-0">
+            {(runNowAvailability.reason === 'missing-workspace' ||
+              runNowAvailability.reason === 'missing-project') &&
+            !missingTarget
+              ? t(
+                  'auto.components.automations.AutomationDetail.checkingTarget',
+                  'Checking target availability…'
+                )
+              : runNowAvailability.message}
+          </span>
           {missingTarget && onEdit ? (
             <Button
               variant="secondary"

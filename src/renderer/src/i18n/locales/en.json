@@ -20005,7 +20005,8 @@
           "needsWorkspace": "Needs workspace",
           "needsProject": "Needs project",
           "chooseProject": "Choose project",
-          "chooseWorkspace": "Choose workspace"
+          "chooseWorkspace": "Choose workspace",
+          "checkingTarget": "Checking target availability…"
         },
         "AutomationEditorDialog": {
           "fb1896a5e7": "Cancel",
@@ -20149,7 +20150,8 @@
           "deleteAutomationDescription": "Delete <name/> and its run history. Workspaces created by previous runs are not deleted.",
           "deleteExternalAutomationDescription": "Delete <name/> from <provider/> on <host/>.",
           "runUsageSummaryTokens_one": "{{cost}} est. · {{tokens}} token",
-          "runUsageSummaryTokens_other": "{{cost}} est. · {{tokens}} tokens"
+          "runUsageSummaryTokens_other": "{{cost}} est. · {{tokens}} tokens",
+          "checkingWorkspace": "Checking workspace…"
         },
         "AutomationsPageSkeleton": {
           "55527b7bcf": "Loading automations"
@@ -20186,7 +20188,8 @@
           "ee5b280eba": "No workspaces found.",
           "8e9c8cc6b5": "Search workspaces...",
           "66a0cd9628": "Select workspace",
-          "deletedPlaceholder": "Deleted workspace — select another"
+          "deletedPlaceholder": "Deleted workspace — select another",
+          "loadingPlaceholder": "Loading workspaces…"
         },
         "automation": {
           "templates": {
@@ -20551,7 +20554,8 @@
         },
         "AutomationWorkspaceField": {
           "deletedHint": "Previous workspace was deleted. Choose another workspace or switch to New run.",
-          "deletedEmptyHint": "Previous workspace was deleted and this project has no workspaces. Switch to New run or pick another project."
+          "deletedEmptyHint": "Previous workspace was deleted and this project has no workspaces. Switch to New run or pick another project.",
+          "loadErrorHint": "Could not load workspaces for this host."
         },
         "AutomationList": {
           "projectMissing": "Project missing",

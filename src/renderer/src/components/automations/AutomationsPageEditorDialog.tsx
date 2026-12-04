@@ -1,7 +1,11 @@
 import React, { useMemo } from 'react'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { AutomationEditorDialog } from './authoring/AutomationEditorDialog'
+import {
+  automationWorkspaceRefreshKey,
+  resolveAutomationEditWorktreeHostId,
+  resolveAutomationWorkspaceStatus
+} from './authoring/automation-workspace-availability'
 import { getAutomationAuthorityTarget } from './hosts/automation-host-client'
 import type { AutomationsPageController } from './use-automations-page-controller'
 
@@ -24,7 +28,15 @@ export function AutomationsPageEditorDialog({
     editorActions,
     saveAutomation
   } = controller
-  const { projectHostSetups, repoMap, settings, worktreesByRepo, folderWorkspaces } = store
+  const {
+    projectHostSetups,
+    repoMap,
+    settings,
+    worktreeCatalogAuthorityByRepoHost,
+    sshConnectionStates,
+    runtimeEnvironments,
+    folderWorkspaces
+  } = store
   const {
     createOpen,
     editingAutomationId,
@@ -35,7 +47,10 @@ export function AutomationsPageEditorDialog({
     editorNotice,
     setEditorNotice,
     editorNoticeHost,
-    setEditorNoticeHost
+    setEditorNoticeHost,
+    workspaceRefreshState,
+    setWorkspaceRefreshState,
+    workspaceRefreshRequestRef
   } = local
   const bots = useBots()
   const botsEnabled = useBotsEnabled()
@@ -45,18 +60,40 @@ export function AutomationsPageEditorDialog({
     [botsEnabled, bots, editingBotId]
   )
   const { hostCatalog } = list
-  const parsedWorkspace = draft.workspaceId ? parseWorkspaceKey(draft.workspaceId) : null
-  const missingWorkspace =
-    editingAutomationId !== null &&
-    !draft.bot &&
-    draft.workspaceMode === 'existing' &&
-    Boolean(draft.workspaceId) &&
-    (parsedWorkspace?.type === 'folder'
-      ? !folderWorkspaces.some((workspace) => workspace.id === parsedWorkspace.folderWorkspaceId)
-      : Boolean(draft.projectId) &&
-        destinationForm.dialogRepos.some((repo) => repo.id === draft.projectId) &&
-        Object.hasOwn(worktreesByRepo, draft.projectId) &&
-        !destinationForm.dialogWorktrees.some((worktree) => worktree.id === draft.workspaceId))
+  const editTargetHostId =
+    editingAutomationId !== null && destinationForm.editingRow
+      ? resolveAutomationEditWorktreeHostId({
+          automation: destinationForm.editingRow.automation,
+          destination:
+            destinationForm.editHostResolution.status === 'ready'
+              ? destinationForm.editHostResolution
+              : null
+        })
+      : null
+  const refreshKey =
+    draft.projectId && editTargetHostId
+      ? automationWorkspaceRefreshKey(draft.projectId, editTargetHostId)
+      : null
+  const workspaceStatus = resolveAutomationWorkspaceStatus({
+    isEditing: editingAutomationId !== null,
+    isBot: draft.bot !== null,
+    workspaceMode: draft.workspaceMode,
+    workspaceId: draft.workspaceId,
+    projectId: draft.projectId,
+    targetHostId: editTargetHostId,
+    projectInHostCatalog: destinationForm.dialogRepos.some((repo) => repo.id === draft.projectId),
+    worktrees: destinationForm.dialogWorktrees,
+    folderWorkspaces,
+    refreshStatus:
+      refreshKey && workspaceRefreshState?.key === refreshKey
+        ? workspaceRefreshState.status
+        : 'idle',
+    catalogState: {
+      worktreeCatalogAuthorityByRepoHost,
+      sshConnectionStates,
+      runtimeEnvironments
+    }
+  })
   return (
     <AutomationEditorDialog
       open={createOpen}
@@ -86,7 +123,7 @@ export function AutomationsPageEditorDialog({
       getAutomationHooksCacheKey={setup.getAutomationHooksCacheKey}
       repoMap={repoMap}
       worktrees={destinationForm.dialogWorktrees}
-      missingWorkspace={missingWorkspace}
+      workspaceStatus={workspaceStatus}
       settings={settings}
       draft={draft}
       bots={editorBots}
@@ -105,6 +142,8 @@ export function AutomationsPageEditorDialog({
         if (!open) {
           setEditorNotice(null)
           setEditorNoticeHost(null)
+          workspaceRefreshRequestRef.current += 1
+          setWorkspaceRefreshState(null)
         }
       }}
       onDraftChange={editorActions.handleDraftChange}

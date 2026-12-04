@@ -29,6 +29,9 @@ export function useAutomationsPageStoreState() {
   const projectGroups = useAppStore((s) => s.projectGroups)
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
+  const worktreeCatalogAuthorityByRepoHost = useAppStore(
+    (s) => s.worktreeCatalogAuthorityByRepoHost
+  )
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const unifiedTabsByWorktree = useAppStore((s) => s.unifiedTabsByWorktree)
   const terminalLayoutsByTabId = useAppStore((s) => s.terminalLayoutsByTabId)
@@ -84,6 +87,7 @@ export function useAutomationsPageStoreState() {
     projectGroups,
     projectHostSetups,
     worktreesByRepo,
+    worktreeCatalogAuthorityByRepoHost,
     folderWorkspaces,
     unifiedTabsByWorktree,
     terminalLayoutsByTabId,

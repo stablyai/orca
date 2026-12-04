@@ -37,6 +37,8 @@ type AutomationDetailProps = {
   hostEntry?: AutomationHostCatalogEntry | null
   hostLabelById?: ReadonlyMap<string, string>
   runNowAvailability: AutomationTargetAvailability | null
+  /** Host-confirmed missing workspace/project target; null while loading or after a failed refresh. */
+  confirmedMissingTarget?: 'workspace' | 'project' | null
   now: number
   /** Set when the history read failed; `runs` is then unknown, not empty. */
   runsNotice?: AutomationActionNotice | null
@@ -116,6 +118,7 @@ export function AutomationDetail({
   hostEntry,
   hostLabelById,
   runNowAvailability,
+  confirmedMissingTarget,
   now,
   runsNotice = null,
   onRecoverHistory = NO_HISTORY_RECOVERY,
@@ -154,14 +157,17 @@ export function AutomationDetail({
     hostLabelById
   })
   const needsMigration = Boolean(hostEntry?.servedBy)
-  const missingTarget =
-    runNowAvailability?.canRunNow === false && !needsMigration
-      ? runNowAvailability.reason === 'missing-workspace'
-        ? 'workspace'
-        : runNowAvailability.reason === 'missing-project'
-          ? 'project'
-          : null
-      : null
+  const missingTarget = needsMigration
+    ? null
+    : confirmedMissingTarget !== undefined
+      ? confirmedMissingTarget
+      : runNowAvailability?.canRunNow === false
+        ? runNowAvailability.reason === 'missing-workspace'
+          ? 'workspace'
+          : runNowAvailability.reason === 'missing-project'
+            ? 'project'
+            : null
+        : null
   const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
   const latestRunError =
     latestRun?.status === 'dispatch_failed'

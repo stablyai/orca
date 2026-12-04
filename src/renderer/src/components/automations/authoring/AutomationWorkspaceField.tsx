@@ -9,12 +9,13 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 import { WorkspaceCombobox } from './WorkspaceCombobox'
 import type { AutomationDraft } from './AutomationEditorDialog'
+import type { AutomationWorkspaceStatus } from './automation-workspace-availability'
 
 type AutomationWorkspaceFieldProps = {
   draft: AutomationDraft
   worktrees: Worktree[]
   repoMap: Map<string, Repo>
-  missingWorkspace?: boolean
+  workspaceStatus?: AutomationWorkspaceStatus
   pickerTriggerClassName: string
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
 }
@@ -23,11 +24,12 @@ export function AutomationWorkspaceField({
   draft,
   worktrees,
   repoMap,
-  missingWorkspace = false,
+  workspaceStatus = 'present',
   pickerTriggerClassName,
   onDraftChange
 }: AutomationWorkspaceFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const missingWorkspace = workspaceStatus === 'confirmed-absent'
   return (
     <Field
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
@@ -92,7 +94,12 @@ export function AutomationWorkspaceField({
                       'auto.components.automations.WorkspaceCombobox.deletedPlaceholder',
                       'Deleted workspace — select another'
                     )
-                  : undefined
+                  : workspaceStatus === 'loading'
+                    ? t(
+                        'auto.components.automations.WorkspaceCombobox.loadingPlaceholder',
+                        'Loading workspaces…'
+                      )
+                    : undefined
               }
               triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
               onValueChange={(workspaceId) =>
@@ -110,6 +117,13 @@ export function AutomationWorkspaceField({
                       'auto.components.automations.AutomationWorkspaceField.deletedEmptyHint',
                       'Previous workspace was deleted and this project has no workspaces. Switch to New run or pick another project.'
                     )}
+              </p>
+            ) : workspaceStatus === 'error' ? (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.automations.AutomationWorkspaceField.loadErrorHint',
+                  'Could not load workspaces for this host.'
+                )}
               </p>
             ) : null}
           </>
