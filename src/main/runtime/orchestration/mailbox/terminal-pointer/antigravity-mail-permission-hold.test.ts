@@ -26,6 +26,10 @@ import {
   PANE_KEY,
   pointerCount,
   PTY_ID,
+  registerSecondPane,
+  SECOND_PANE_KEY,
+  SECOND_PTY_ID,
+  SECOND_TERMINAL_HANDLE,
   temporaryDirectories,
   TERMINAL_HANDLE
 } from './orchestration-mailbox-notification-test-harness'
@@ -569,6 +573,148 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       expect(enterCount(write)).toBe(1)
       expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
       expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('releases a blocked owner deferred Enter on mailbox handover without clearing the new owner watermark', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-deferred-handover-unblock-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'antigravity',
+      foregroundProcess: 'agy',
+      size: { cols: 120, rows: 40 }
+    })
+    try {
+      await registerSecondPane(runtime)
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, composer('agy'), 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      runtime.onPtyData(
+        SECOND_PTY_ID,
+        `\x1b[H\x1b[2J\x1b]0;Codex done\x07\x1b[21;1H${RULE}\r\n>\r\n${RULE}\r\n? for shortcuts`,
+        1
+      )
+      await runtime.serializeMainTerminalBuffer(SECOND_PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      const run = createBoundRun(db, 'Handover while old owner Enter is deferred')
+      const mailbox = `run:${run.id}`
+      const message = insertDirectRunMessage(db, run.id, 'Deliver after handover')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(
+        write.mock.calls.filter(([id, payload]) => id === PTY_ID && isMailboxPointer(payload))
+      ).toHaveLength(1)
+      expect(enterCount(write)).toBe(0)
+
+      // Block PTY A with an open permission prompt and neutral status so its Enter defers.
+      runtime.onPtyData(PTY_ID, promptFrame(STANDARD_PROMPT_ROWS, 'agy'), 2)
+      const ptyA = runtime['ptysById'].get(PTY_ID)
+      expect(ptyA).toBeDefined()
+      ptyA!.lastAgentStatus = null
+      ptyA!.lastAgentStatusObservedLive = true
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(true)
+      expect(enterCount(write)).toBe(0)
+
+      // Hand mailbox M over to PTY B while PTY A remains blocked (not taking input).
+      db.bindRun({
+        runId: run.id,
+        coordinatorHandle: SECOND_TERMINAL_HANDLE,
+        coordinatorPaneKey: SECOND_PANE_KEY
+      })
+
+      // Direct delivery on PTY B immediately releases PTY A's stale deferred flight/watermark and stages on PTY B.
+      runtime.deliverPendingMessagesForHandle(mailbox)
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(false)
+      expect(
+        write.mock.calls.filter(
+          ([id, payload]) => id === SECOND_PTY_ID && isMailboxPointer(payload)
+        )
+      ).toHaveLength(1)
+      expect(
+        runtime['orchestrationMailboxPointerDelivery']['state'].hasActiveWatermark(mailbox)
+      ).toBe(true)
+
+      // Retiring PTY A or attempting a stale watermark clear for PTY A must NOT clear PTY B's active watermark.
+      const state = runtime['orchestrationMailboxPointerDelivery']['state']
+      expect(state.clearWatermark(mailbox, message.sequence, PTY_ID)).toBe(false)
+      runtime['orchestrationMailboxPointerDelivery'].retirePty(PTY_ID)
+      expect(state.hasActiveWatermark(mailbox)).toBe(true)
+
+      // PTY B submits Enter cleanly; PTY A never receives Enter.
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(
+        write.mock.calls.filter(([id, payload]) => id === SECOND_PTY_ID && payload === '\r')
+      ).toHaveLength(1)
+      expect(
+        write.mock.calls.filter(([id, payload]) => id === PTY_ID && payload === '\r')
+      ).toHaveLength(0)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    } finally {
+      db.close()
+    }
+  })
+
+  it('redrives a handed-over mailbox when the old owner recheck runs while not taking input', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-deferred-handover-recheck-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'claude',
+      foregroundProcess: 'claude',
+      size: { cols: 120, rows: 40 }
+    })
+    try {
+      await registerSecondPane(runtime)
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, '\x1b[H\x1b[2J\x1b]0;✳ Claude Code\x07\x1b[21;1H❯ ', 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      runtime.onPtyData(SECOND_PTY_ID, '\x1b[H\x1b[2J\x1b]0;Codex done\x07\x1b[21;1H❯ ', 1)
+      await runtime.serializeMainTerminalBuffer(SECOND_PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      const run = createBoundRun(db, 'Handover redriven from neutral old owner recheck')
+      const message = insertDirectRunMessage(db, run.id, 'Redrive via recheck')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(100)
+
+      const ptyA = runtime['ptysById'].get(PTY_ID)
+      expect(ptyA).toBeDefined()
+      ptyA!.lastAgentStatus = null
+      ptyA!.lastAgentStatusObservedLive = true
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(true)
+      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(true)
+
+      // Handover without any explicit deliver call for PTY B: PTY A's recheck must release and redrive PTY B.
+      db.bindRun({
+        runId: run.id,
+        coordinatorHandle: SECOND_TERMINAL_HANDLE,
+        coordinatorPaneKey: SECOND_PANE_KEY
+      })
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(false)
+      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(false)
+      expect(
+        write.mock.calls.filter(
+          ([id, payload]) => id === SECOND_PTY_ID && isMailboxPointer(payload)
+        )
+      ).toHaveLength(1)
+      expect(
+        write.mock.calls.filter(([id, payload]) => id === SECOND_PTY_ID && payload === '\r')
+      ).toHaveLength(1)
+      expect(
+        write.mock.calls.filter(([id, payload]) => id === PTY_ID && payload === '\r')
+      ).toHaveLength(0)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
     } finally {
       db.close()
     }

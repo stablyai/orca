@@ -87,7 +87,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     return
   }
   // The watermark must not outlive its DB reservation or concurrent delivery stays parked.
-  args.state.setWatermark(args.mailboxHandle, args.newestSequence, ptyId)
+  args.state.setWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
   const pointer = formatMessagePointer(
     args.messages.length,
     args.mailboxHandle,
@@ -115,7 +115,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     if (!args.state.isCurrentFlight(ptyId, flight)) {
       return
     }
-    args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId)
+    args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
     args.settle(ptyId, flight)
   }
   try {
@@ -147,7 +147,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
     const db = args.deps.getDb()
     if (settlement.outcome === 'refused') {
       db?.markAsUndelivered(flight.stagedMessageIds)
-      if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId)) {
+      if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)) {
         // A delivery parked behind this watermark has to drain now that it is gone.
         args.redrive(args.mailboxHandle)
       }

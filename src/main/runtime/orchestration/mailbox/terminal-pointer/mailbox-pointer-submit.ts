@@ -192,8 +192,18 @@ export function submitOrchestrationMailboxPointer(
         }
         released =
           submitted || clearAndRedrive || releaseWithoutRedrive
-            ? deps.state.clearWatermark(input.mailboxHandle, input.newestSequence, input.ptyId)
-            : deps.state.deactivateWatermark(input.mailboxHandle, input.newestSequence, input.ptyId)
+            ? deps.state.clearWatermark(
+                input.mailboxHandle,
+                input.newestSequence,
+                input.ptyId,
+                input.flight
+              )
+            : deps.state.deactivateWatermark(
+                input.mailboxHandle,
+                input.newestSequence,
+                input.ptyId,
+                input.flight
+              )
       }
       deps.settle(input.ptyId, input.flight)
       if (
