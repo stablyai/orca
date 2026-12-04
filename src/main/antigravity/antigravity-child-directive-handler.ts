@@ -1,20 +1,22 @@
 // Apply parsed Antigravity parent transcript directives and Swarm roster snapshots to the child roster.
 
 import {
-  readAntigravitySubagentKilled,
   readAntigravitySubagentLabel,
   readAppendedLines,
   readSubagentWakeSnapshot,
   type FileTail
 } from './antigravity-brain-paths'
 import type { AntigravityChildRoster, TrackedAntigravityChild } from './antigravity-child-roster'
-import { isTerminalChildState } from './antigravity-child-state'
 import {
   parseParentTranscriptEntry,
   parseTranscriptLines,
   type ParentTranscriptDirective
 } from './antigravity-child-transcript-codec'
-import { readSwarmMembersFile, type SwarmMemberSnapshot } from './antigravity-swarm-members'
+import {
+  applySubagentKilledStates,
+  stopKilledSwarmChildren
+} from './antigravity-swarm-kill-reconciliation'
+import { readSwarmMembersFile } from './antigravity-swarm-members'
 
 const MAX_PENDING_INVOKE_LABELS = 64
 
@@ -89,25 +91,15 @@ function takePendingInvokeLabel(
   return pending.shift()?.label
 }
 
-async function applySubagentKilledStates(
-  ctx: DirectiveApplyContext,
-  members: readonly SwarmMemberSnapshot[]
-): Promise<SwarmMemberSnapshot[]> {
-  return Promise.all(
-    members.map(async (member) =>
-      isTerminalChildState(member.state) ||
-      !(await readAntigravitySubagentKilled(ctx.brainDir, ctx.providerSessionId, member.id))
-        ? member
-        : { ...member, state: 'stopped' as const }
-    )
-  )
-}
-
 export async function syncAntigravitySwarmMembers(
   ctx: DirectiveApplyContext,
   membersPath: string,
   state: SwarmSyncState
 ): Promise<void> {
+  if (ctx.isDisposed() || ctx.isPaused()) {
+    return
+  }
+  await stopKilledSwarmChildren(ctx)
   if (ctx.isDisposed() || ctx.isPaused()) {
     return
   }

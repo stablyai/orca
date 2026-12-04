@@ -93,6 +93,37 @@ describe('Swarm members killed outside members.json', () => {
     observer.dispose()
   })
 
+  it('stops a tracked Swarm child when only its subagent record turns killed', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = '9d3e4f50-6b72-4c83-8d94-b5c6d7e8f901'
+    const monitorId = '2c3d4e5f-6a71-4b82-9c93-a4b5c6d7e8f9'
+    const swarmDir = join(brainDir, rootId, '.system_generated', 'swarm')
+    const subMetaDir = join(brainDir, rootId, '.system_generated', 'subagents')
+    mkdirSync(swarmDir, { recursive: true })
+    mkdirSync(subMetaDir, { recursive: true })
+    mkdirSync(join(brainDir, monitorId, '.system_generated', 'logs'), { recursive: true })
+    writeFileSync(join(swarmDir, 'members.json'), monitorMembers(rootId, monitorId, 'working'))
+
+    const { evidence, observer } = openObserver(brainDir, rootId)
+    await observer.flushForTest!()
+    expect(
+      evidence.some(
+        (ev) =>
+          ev.type === 'live' && ev.child.handle.id === monitorId && ev.child.state === 'working'
+      )
+    ).toBe(true)
+
+    // manage_subagents kill updates only the subagent record; members.json stays as it was.
+    writeFileSync(join(subMetaDir, `${monitorId}.json`), killedSubagentRecord(monitorId))
+    await observer.flushForTest!()
+    expect(
+      evidence.some(
+        (ev) => ev.type === 'ended' && ev.handle.id === monitorId && ev.outcome === 'cancelled'
+      )
+    ).toBe(true)
+    observer.dispose()
+  })
+
   it('stops a tracked Swarm member on parent kill_all and keeps it stopped after members.json changes', async () => {
     const brainDir = makeTempBrain()
     const rootId = '8c2d3e4f-5a61-4b72-9c83-a4b5c6d7e8f9'
@@ -140,6 +171,36 @@ describe('Swarm members killed outside members.json', () => {
         .slice(endedIndex + 1)
         .some((ev) => ev.type === 'live' && ev.child.handle.id === monitorId)
     ).toBe(false)
+    observer.dispose()
+  })
+
+  it('stops a tracked Swarm member whose kill marker lands without a members.json change', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = '9d3e4f50-6b72-4c83-8d94-b5c6d7e8f9a0'
+    const monitorId = '2c3d4e5f-6071-4b82-9c93-a4b5c6d7e8f9'
+    const swarmDir = join(brainDir, rootId, '.system_generated', 'swarm')
+    const subMetaDir = join(brainDir, rootId, '.system_generated', 'subagents')
+    mkdirSync(swarmDir, { recursive: true })
+    mkdirSync(subMetaDir, { recursive: true })
+    mkdirSync(join(brainDir, monitorId, '.system_generated', 'logs'), { recursive: true })
+    writeFileSync(join(swarmDir, 'members.json'), monitorMembers(rootId, monitorId, 'anything'))
+
+    const { evidence, observer } = openObserver(brainDir, rootId)
+    await observer.flushForTest!()
+    expect(
+      evidence.some(
+        (ev) => ev.type === 'live' && ev.child.handle.id === monitorId && ev.child.state === 'idle'
+      )
+    ).toBe(true)
+
+    // Antigravity's kill_all writes only the subagent record; members.json keeps its mtime.
+    writeFileSync(join(subMetaDir, `${monitorId}.json`), killedSubagentRecord(monitorId))
+    await observer.flushForTest!()
+    expect(
+      evidence.some(
+        (ev) => ev.type === 'ended' && ev.handle.id === monitorId && ev.outcome === 'cancelled'
+      )
+    ).toBe(true)
     observer.dispose()
   })
 })
