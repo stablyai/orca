@@ -12,6 +12,7 @@ import {
   flushHostAcks,
   queueHostAck,
   stopChild,
+  stopStalledSoleWorkerHost,
   type Host
 } from './utility-worker-host-process'
 import {
@@ -112,13 +113,14 @@ export class UtilityWorkerHost {
           this.scheduleIdleExit(host)
         }
       },
-      ack: (seq) => queueHostAck(host, seq)
+      ack: (seq) => queueHostAck(host, seq),
+      terminateTimedOut: () => stopStalledSoleWorkerHost(host, worker, (h) => this.retire(h))
     })
     host.workers.set(id, worker)
     clearTimeout(host.idleTimer)
     host.idleTimer = undefined
     // Shared memory can't cross into the host; only an in-process worker gets these.
-    const { inProcessWorkerData: _inProcess, ...hosted } = spawn
+    const { inProcessWorkerData: _inProcess, terminateTimeoutMs: _timeout, ...hosted } = spawn
     const request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }> = {
       type: 'spawn',
       id,

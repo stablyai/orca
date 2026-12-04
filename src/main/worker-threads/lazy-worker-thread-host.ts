@@ -25,8 +25,6 @@ export class LazyWorkerThreadHost<TResponse> {
       onDestroy?: () => void
       /** Native calls can delay termination; wait for exit before spawning another worker (#24572). */
       awaitRetirement?: boolean
-      /** Bounded fallback so a missed exit event cannot wedge retirement indefinitely. */
-      retirementTimeoutMs?: number
       /** Usage ownership fences require exact exit proof after termination fails. */
       strictRetirement?: boolean
     }
@@ -105,20 +103,11 @@ export class LazyWorkerThreadHost<TResponse> {
       proveExit = resolve
     })
     const onExit = (): void => {
-      if (retirementTimer) {
-        clearTimeout(retirementTimer)
-        retirementTimer = null
-      }
       worker.off('exit', onExit)
       if (this.retiring === retirement) {
         this.retiring = null
       }
       proveExit()
-    }
-    let retirementTimer: ReturnType<typeof setTimeout> | null = null
-    if (this.options.retirementTimeoutMs && !this.options.strictRetirement) {
-      retirementTimer = setTimeout(onExit, this.options.retirementTimeoutMs)
-      unrefTimer(retirementTimer)
     }
     worker.on('exit', onExit)
     const terminated = worker.terminate().then(onExit, (error: unknown) => {

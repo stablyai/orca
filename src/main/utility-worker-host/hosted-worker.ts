@@ -29,6 +29,8 @@ export type HostedWorkerSupervisor = {
   exited(worker: HostedWorker): void
   /** Main consumed a reply the host held against its relay budget. */
   ack(seq: number): void
+  /** Dedicated host can kill the OS process when a retiring worker does not exit in time. */
+  terminateTimedOut?: () => void
 }
 
 /** Consumer-side stand-in for a worker thread that runs inside a utility process, over its port. */
@@ -41,6 +43,7 @@ export class HostedWorker extends EventEmitter {
   private unheardPosts: unknown[] = []
   /** The host's process exited; replies it sent first are still on the port until it closes. */
   private draining?: { error: Error; code: number; timer: ReturnType<typeof setTimeout> }
+  private terminateTimer?: ReturnType<typeof setTimeout>
   /** Loaded (or answered): a death now may be real work dying, never a reason to move in-process. */
   heard = false
   terminating = false
@@ -100,11 +103,23 @@ export class HostedWorker extends EventEmitter {
     }
     if (this.exitCode === undefined) {
       this.send({ type: 'terminate' })
+      const timeoutMs = this.spawn.terminateTimeoutMs
+      if (timeoutMs !== undefined && this.supervisor.terminateTimedOut && !this.terminateTimer) {
+        this.terminateTimer = setTimeout(() => {
+          this.terminateTimer = undefined
+          if (!this.local && this.exitCode === undefined) {
+            this.supervisor.terminateTimedOut?.()
+          }
+        }, timeoutMs)
+        unrefTimer(this.terminateTimer)
+      }
     }
     return this.exited.promise
   }
 
   adopt(local: Worker): void {
+    clearTimeout(this.terminateTimer)
+    this.terminateTimer = undefined
     this.local = local
     this.port.close()
     local.on('message', (message: unknown) => this.emit('message', message))
@@ -236,6 +251,8 @@ export class HostedWorker extends EventEmitter {
     }
     this.exitCode = code
     this.chunks = []
+    clearTimeout(this.terminateTimer)
+    this.terminateTimer = undefined
     clearTimeout(this.draining?.timer)
     this.draining = undefined
     if (!this.local) {

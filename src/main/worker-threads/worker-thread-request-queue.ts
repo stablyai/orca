@@ -23,8 +23,6 @@ export type WorkerThreadRequestQueueOptions<TRequest> = {
   onWorkerDestroy?: () => void
   /** Refuse new work until the terminated worker exits; native calls can delay its exit. */
   awaitRetirement?: boolean
-  /** Bounded fallback so a missed exit event cannot wedge retirement indefinitely. */
-  retirementTimeoutMs?: number
 }
 
 export type WorkerThreadRequestOwner = { readonly signal: AbortSignal }
@@ -68,8 +66,7 @@ export class WorkerThreadRequestQueue<
       isIdle: () => !this.active && this.queue.length === 0,
       onUnavailable: options.onUnavailable,
       onDestroy: options.onWorkerDestroy,
-      awaitRetirement: options.awaitRetirement,
-      retirementTimeoutMs: options.retirementTimeoutMs
+      awaitRetirement: options.awaitRetirement
     })
   }
 

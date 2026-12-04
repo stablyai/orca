@@ -22,6 +22,8 @@ export type UtilityWorkerSpawn = {
   inProcessWorkerData?: Record<string, unknown>
   /** Where the worker logs sends big enough to take down a receiver; set only with log consent. */
   largeSendLog?: string
+  /** Dedicated single-worker hosts kill the utility process if retirement stalls past this. */
+  terminateTimeoutMs?: number
 }
 
 /** Main to host over the process channel; each spawn carries its worker's port and id. */

@@ -35,6 +35,20 @@ export function stopChild(host: Host): void {
   }
 }
 
+/** Kill a dedicated single-worker utility process when retirement stalls, finishing only on OS exit. */
+export function stopStalledSoleWorkerHost(
+  host: Host,
+  worker: HostedWorker,
+  retireHost: (host: Host) => void
+): void {
+  if (host.retired || host.workers.size !== 1 || host.workers.get(worker.id) !== worker) {
+    return
+  }
+  retireHost(host)
+  host.child.once('exit', (code) => worker.finish(code || 1))
+  stopChild(host)
+}
+
 /** Coalesce reply acks per event-loop turn on the process channel. */
 export function queueHostAck(host: Host, seq: number): void {
   if (host.retired) {

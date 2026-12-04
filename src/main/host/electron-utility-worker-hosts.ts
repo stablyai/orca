@@ -28,6 +28,7 @@ import { setPortScanWorkerSpawner } from '../ports/port-scan-worker-spawn'
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
+const PORT_SCAN_TERMINATE_TIMEOUT_MS = 10_000
 
 function broadcast(channel: string): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -127,6 +128,11 @@ export function installElectronPortScanHost(): void {
     }
   )
   setPortScanWorkerSpawner((filename) =>
-    host.spawn({ filename, name: 'orca-port-scan', ...largeSendLog() })
+    host.spawn({
+      filename,
+      name: 'orca-port-scan',
+      terminateTimeoutMs: PORT_SCAN_TERMINATE_TIMEOUT_MS,
+      ...largeSendLog()
+    })
   )
 }

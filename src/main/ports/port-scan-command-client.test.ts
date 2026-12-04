@@ -325,18 +325,35 @@ describe('PortScanCommandClient', () => {
     expect(peakPermits).toBe(2)
   })
 
-  it('recovers from a missed exit event during retirement after CALL_DEADLINE_MS', async () => {
+  it('retains the retirement fence across repeated scans until the retiring worker actually exits', async () => {
     vi.useFakeTimers()
     const workers: FakePortScanWorker[] = []
-    const neverSettles = new Promise<number>(() => {})
+    let activePermits = 0
+    let peakPermits = 0
+    let finishHungExit!: (code: number) => void
+    const hungExit = new Promise<number>((resolve) => {
+      finishHungExit = resolve
+    })
 
     const client = new PortScanCommandClient({
       workerFactory: () => {
         const worker = new FakePortScanWorker()
-        if (workers.length === 0) {
-          worker.terminateGate = neverSettles
+        const isFirst = workers.length === 0
+        if (isFirst) {
+          worker.terminateGate = hungExit
         }
         installStandardScanHandler(worker)
+        const baseHandler = worker.handler
+        worker.handler = (message) => {
+          if (message.type === 'scan') {
+            activePermits += 2
+            peakPermits = Math.max(peakPermits, activePermits)
+            if (!isFirst) {
+              activePermits -= 2
+            }
+          }
+          return baseHandler ? baseHandler(message) : null
+        }
         workers.push(worker)
         return worker
       }
@@ -346,16 +363,26 @@ describe('PortScanCommandClient', () => {
     await vi.advanceTimersByTimeAsync(IDLE_TEARDOWN_MS + 1)
     expect(workers[0].terminated).toBe(true)
 
-    await expect(client.scanWorkspacePorts(PROBES)).rejects.toSatisfy(
-      isPortScanWorkerUnavailableError
-    )
-    expect(workers).toHaveLength(1)
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await vi.advanceTimersByTimeAsync(CALL_DEADLINE_MS + 1)
+      await expect(client.scanWorkspacePorts(PROBES)).rejects.toSatisfy(
+        isPortScanWorkerUnavailableError
+      )
+      expect(workers).toHaveLength(1)
+      expect(peakPermits).toBe(2)
+    }
 
-    await vi.advanceTimersByTimeAsync(CALL_DEADLINE_MS + 1)
+    activePermits -= 2
+    const exited = new Promise<void>((resolve) => {
+      workers[0].once('exit', () => resolve())
+    })
+    finishHungExit(0)
+    await exited
 
     const recovered = await client.scanWorkspacePorts(PROBES)
     expect(recovered.ports).toEqual(SAMPLE_PORTS)
     expect(workers).toHaveLength(2)
+    expect(peakPermits).toBe(2)
   })
 
   it('recovers cleanly with full probe resync after worker death mid-scan', async () => {

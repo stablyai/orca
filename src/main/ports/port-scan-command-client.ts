@@ -118,8 +118,7 @@ export class PortScanCommandClient {
       onUnavailable: (err) =>
         log(`[workspace-ports] probe worker unavailable. ${errorMessage(err)}`),
       onWorkerDestroy: () => this.clearWorkerState(),
-      awaitRetirement: true,
-      retirementTimeoutMs: CALL_DEADLINE_MS
+      awaitRetirement: true
     })
   }
 
