@@ -12,6 +12,7 @@ import {
 import { cn } from '@/lib/class-names'
 import { ToggleButton } from './SearchResultItems'
 import { useTranslate } from '@/i18n/use-translate'
+import { COMBINED_SEARCH_LISTBOX_ID } from '../combined-search/combined-search-rows'
 import {
   EXPLORER_QUERY_FIELD_CLASS,
   EXPLORER_QUERY_INPUT_CLASS
@@ -21,6 +22,9 @@ export type SearchQueryRowProps = {
   inputRef: React.Ref<HTMLInputElement>
   query: string
   loading: boolean
+  activeDescendantId?: string
+  /** Selectable rows are showing; a status-only popup is not an open listbox. */
+  expanded: boolean
   caseSensitive: boolean
   wholeWord: boolean
   useRegex: boolean
@@ -29,7 +33,7 @@ export type SearchQueryRowProps = {
   filterSummary: string
   filtersRegionId?: string
   onQueryChange: (e: React.ChangeEvent<HTMLInputElement>) => void
-  onKeyDown: (e: React.KeyboardEvent) => void
+  onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void
   onClearSearch: () => void
   onToggleCaseSensitive: () => void
   onToggleWholeWord: () => void
@@ -41,6 +45,8 @@ export function SearchQueryRow({
   inputRef,
   query,
   loading,
+  activeDescendantId,
+  expanded,
   caseSensitive,
   wholeWord,
   useRegex,
@@ -77,6 +83,7 @@ export function SearchQueryRow({
       <div
         className={cn('group/search', EXPLORER_QUERY_FIELD_CLASS)}
         data-ignore-file-explorer-keys="true"
+        data-combined-search-field=""
         onKeyDown={handleFieldKeyDown}
       >
         <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -84,7 +91,12 @@ export function SearchQueryRow({
           ref={inputRef}
           type="text"
           data-file-search-input="true"
-          data-explorer-query-input="search"
+          data-explorer-query-input="files"
+          role="combobox"
+          aria-expanded={expanded}
+          aria-controls={expanded ? COMBINED_SEARCH_LISTBOX_ID : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={activeDescendantId}
           className={EXPLORER_QUERY_INPUT_CLASS}
           aria-label={t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')}
           placeholder={t('auto.components.right.sidebar.SearchHeader.693cbeadd0', 'Search')}
@@ -108,6 +120,7 @@ export function SearchQueryRow({
               ? 'opacity-100'
               : 'pointer-events-none opacity-0 group-hover/search:pointer-events-auto group-hover/search:opacity-100 group-focus-within/search:pointer-events-auto group-focus-within/search:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100'
           )}
+          data-search-options=""
           onMouseDown={(event) => {
             // Why: the options keep the query input's focus, but the disclosure takes it, since
             // closing the filters unmounts a focused include/exclude input and drops focus.

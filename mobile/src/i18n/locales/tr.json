@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "{{device}} üzerinde aç",
-      "openOn": "Başka bir bilgisayarda aç",
+      "openOnNamed": "{{device}} üzerinde görüntüleniyor",
+      "openOn": "Başka bir bilgisayarda görüntüleniyor",
       "offlineNamed": "{{device}} çevrimdışı",
       "offline": "Bu sayfayı gösteren bilgisayar çevrimdışı"
     },
@@ -323,28 +323,28 @@
       "openFailed": "Bu {{scheme}} bağlantısı için bir uygulama açılamadı.",
       "localFiles": "Yerel dosyalar",
       "ask": {
-        "camera": "Kameranızı kullanmak",
-        "microphone": "Mikrofonunuzu kullanmak",
-        "location": "Konumunuzu öğrenmek",
+        "camera": "Kamerayı kullanmak",
+        "microphone": "Mikrofonu kullanmak",
+        "location": "Bilgisayarın konumunu öğrenmek",
         "notifications": "Bildirim göstermek",
         "clipboard": "Panoya kopyalanan metin ve görselleri görmek",
-        "midi": "MIDI cihazlarınızı kullanmak",
-        "windowManagement": "Tüm ekranlarınızdaki pencereleri yönetmek",
-        "idleDetection": "Bu cihazı ne zaman etkin olarak kullandığınızı bilmek",
-        "localNetwork": "Bu cihazdaki uygulamalara ve yerel ağınızdaki cihazlara erişmek"
+        "midi": "Bağlı MIDI cihazlarını kullanmak",
+        "windowManagement": "Bağlı tüm ekranlardaki pencereleri yönetmek",
+        "idleDetection": "Bilgisayarın ne zaman aktif olarak kullanıldığını öğrenmek",
+        "localNetwork": "Bilgisayardaki uygulamalara ve yerel ağındaki cihazlara erişmek"
       },
-      "fileTitle": "Bu dosyanın istediği izin:",
-      "permissionTitle": "{{site}} şu izni istiyor:",
+      "fileTitle": "Ana bilgisayarda bu izinler, bu tarayıcıdaki tüm yerel dosyalar için geçerlidir",
+      "permissionTitle": "Bu sayfanın çalıştığı bilgisayarda {{site}} şunları yapmak istiyor:",
       "block": "Engelle",
       "allow": "İzin ver",
       "signInTitle": "Oturum aç",
       "signInDescription": "{{origin}} bir kullanıcı adı ve parola istiyor.",
-      "signInInsecure": "Bu siteyle bağlantınız gizli değil.",
+      "signInInsecure": "Bu sayfanın çalıştığı bilgisayarın bu siteyle bağlantısı şifrelenmemiş.",
       "signInRetry": "Bu kullanıcı adı veya parola işe yaramadı.",
       "signIn": "Oturum aç",
-      "openLinkTitle": "Bu {{scheme}} bağlantısı açılsın mı?",
-      "openLinkDescription": "{{origin}} başka bir uygulama açmak istiyor.",
-      "openLinkAnonymous": "Tarayıcıdaki bir sayfa başka bir uygulama açmak istiyor.",
+      "openLinkTitle": "Bu {{scheme}} bağlantısı bu cihazda açılsın mı?",
+      "openLinkDescription": "{{origin}} bu cihazda başka bir uygulama açmak istiyor.",
+      "openLinkAnonymous": "Tarayıcıdaki bir sayfa bu cihazda başka bir uygulama açmak istiyor.",
       "openLink": "Bağlantıyı aç",
       "username": "Kullanıcı adı",
       "password": "Parola"
@@ -2631,6 +2631,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminal",
       "upToDate": "Güncel",
+      "alreadyCurrent": "Orca güncel",
       "updateComputerFirst": "Önce {{computer}} bilgisayarını güncelleyin"
     },
     "updateNotice": {
@@ -3219,7 +3220,9 @@
       "pasteFromClipboard": "Panodan yapıştır",
       "control": "Control",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Yalnızca sonraki tuş için",
+      "latchLocked": "Kilitli"
     },
     "activeContent": {
       "creatingTab": "Oluşturuluyor…",

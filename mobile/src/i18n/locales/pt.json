@@ -270,8 +270,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "Abrir em {{device}}",
-      "openOn": "Abrir em outro computador",
+      "openOnNamed": "Em exibição em {{device}}",
+      "openOn": "Em exibição em outro computador",
       "offlineNamed": "{{device}} está offline",
       "offline": "O computador que exibe esta página está offline"
     },
@@ -338,28 +338,28 @@
       "openFailed": "Não foi possível abrir um app para este link {{scheme}}.",
       "localFiles": "Arquivos locais",
       "ask": {
-        "camera": "Usar sua câmera",
-        "microphone": "Usar seu microfone",
-        "location": "Saber sua localização",
+        "camera": "Usar a câmera",
+        "microphone": "Usar o microfone",
+        "location": "Obter a localização do computador",
         "notifications": "Mostrar notificações",
         "clipboard": "Ver textos e imagens copiados para a área de transferência",
-        "midi": "Usar seus dispositivos MIDI",
-        "windowManagement": "Gerenciar janelas em todas as suas telas",
-        "idleDetection": "Saber quando você está usando este dispositivo ativamente",
-        "localNetwork": "Acessar apps neste dispositivo e dispositivos na sua rede local"
+        "midi": "Usar os dispositivos MIDI conectados",
+        "windowManagement": "Gerenciar janelas em todas as telas conectadas",
+        "idleDetection": "Saber quando alguém estiver usando o computador ativamente",
+        "localNetwork": "Acessar aplicativos do computador e dispositivos da rede local dele"
       },
-      "fileTitle": "Este arquivo quer",
-      "permissionTitle": "{{site}} quer",
+      "fileTitle": "No computador host, estas permissões valem para todos os arquivos locais deste navegador",
+      "permissionTitle": "No computador que executa esta página, {{site}} quer:",
       "block": "Bloquear",
       "allow": "Permitir",
       "signInTitle": "Entrar",
       "signInDescription": "{{origin}} está solicitando um nome de usuário e uma senha.",
-      "signInInsecure": "Sua conexão com este site não é privada.",
+      "signInInsecure": "A conexão do computador que executa esta página com este site não é criptografada.",
       "signInRetry": "Esse nome de usuário ou senha não funcionou.",
       "signIn": "Entrar",
-      "openLinkTitle": "Abrir este link {{scheme}}?",
-      "openLinkDescription": "{{origin}} quer abrir outro aplicativo.",
-      "openLinkAnonymous": "Uma página no navegador quer abrir outro aplicativo.",
+      "openLinkTitle": "Abrir este link {{scheme}} neste dispositivo?",
+      "openLinkDescription": "{{origin}} quer abrir outro aplicativo neste dispositivo.",
+      "openLinkAnonymous": "Uma página do navegador quer abrir outro aplicativo neste dispositivo.",
       "openLink": "Abrir link",
       "username": "Nome de usuário",
       "password": "Senha"
@@ -2699,6 +2699,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminais",
       "upToDate": "Atualizado",
+      "alreadyCurrent": "O Orca está atualizado",
       "updateComputerFirst": "Atualize {{computer}} primeiro"
     },
     "updateNotice": {
@@ -3313,7 +3314,9 @@
       "pasteFromClipboard": "Colar da área de transferência",
       "control": "Ctrl",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Só para a próxima tecla",
+      "latchLocked": "Permanece ativo"
     },
     "activeContent": {
       "creatingTab": "Criando…",

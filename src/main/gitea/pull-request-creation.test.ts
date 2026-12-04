@@ -20,12 +20,12 @@ afterEach(() => {
 
 const input = { provider: 'gitea', base: 'main', head: 'feature', title: 'A change' } as const
 
-function stubFetch(createResponse: () => Response): void {
+function stubFetch(createResponse: (init?: RequestInit) => Response): void {
   vi.stubEnv('ORCA_GITEA_TOKEN', 'test-token')
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example')
   vi.stubGlobal('fetch', async (_input: string | URL, init?: RequestInit) =>
     init?.method === 'POST'
-      ? createResponse()
+      ? createResponse(init)
       : Response.json([
           {
             number: 17,
@@ -157,4 +157,20 @@ it('uses persisted giteaApiBaseUrl setting when ORCA_GITEA_API_BASE_URL is unset
     Authorization: 'token secret-token'
   })
   expect(giteaAuthHeadersForBaseUrl('https://gitea.example/api/v1')).toEqual({})
+})
+
+it('marks a draft with the WIP: title prefix, since Gitea has no draft field', async () => {
+  const sent: unknown[] = []
+  stubFetch((init) => {
+    sent.push(JSON.parse(String(init?.body)))
+    return Response.json({ number: 5, state: 'open' }, { status: 201 })
+  })
+
+  await createGiteaPullRequest('/repo', { ...input, draft: true }, 'local')
+  await createGiteaPullRequest('/repo', { ...input, title: '[wip] A change', draft: true }, 'local')
+
+  expect(sent).toEqual([
+    { base: 'main', head: 'feature', title: 'WIP: A change', body: '' },
+    { base: 'main', head: 'feature', title: '[wip] A change', body: '' }
+  ])
 })

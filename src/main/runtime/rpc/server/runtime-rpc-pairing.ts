@@ -2,7 +2,7 @@ import type { RuntimeDeviceGrant } from '../callers/rpc-method-permission'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isSupersededMobileTokenRow, type TokenDeviceEntry } from './pairing/device-entry'
+import type { TokenDeviceEntry } from './pairing/device-entry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import type {
@@ -183,7 +183,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   }
 
   // Null when the registry is missing or unreadable: an empty list would revoke every phone.
-  private listRelayedPhones(): { phoneKey: string; name: string }[] | null {
+  protected listRelayedPhones(): { phoneKey: string; name: string }[] | null {
     const registry = this.deviceRegistry
     if (!registry?.isReadable()) {
       return null
@@ -193,11 +193,12 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     return all
       .filter(
         // Phones delegated by another desktop remain that desktop's relay responsibility.
+        // Keep still-authorized bearer anchors until their bearer is actually retired on keyed sign-in.
         (device) =>
           device.scope === 'mobile' &&
           device.lastSeenAt > 0 &&
           device.parentDeviceId === undefined &&
-          !isSupersededMobileTokenRow(device, all)
+          device.bearerRetired !== true
       )
       .map((device) => ({
         phoneKey: device.deviceId,
