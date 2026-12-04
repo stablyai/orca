@@ -72,15 +72,20 @@ export function recentWorkspaceShortcut(
 ): () => boolean {
   return () => {
     const state = useAppStore.getState()
-    if (
-      creationLayoutActive ||
-      state.activeModal !== 'none' ||
-      // Locally controlled dialogs don't set activeModal.
-      hasVisibleOverlay() ||
-      !findRecentWorkspaceTarget(state)
-    ) {
+    if (creationLayoutActive || dialogOpen(state) || !findRecentWorkspaceTarget(state)) {
       return false
     }
-    return claim('worktree.switchRecent', () => switchToRecentWorkspace(useAppStore.getState()))
+    return claim('worktree.switchRecent', () => {
+      // A plugin can defer this run; a dialog may have opened in the meantime.
+      const current = useAppStore.getState()
+      if (!dialogOpen(current)) {
+        switchToRecentWorkspace(current)
+      }
+    })
   }
+}
+
+function dialogOpen(state: Pick<AppState, 'activeModal'>): boolean {
+  // Locally controlled dialogs don't set activeModal.
+  return state.activeModal !== 'none' || hasVisibleOverlay()
 }
