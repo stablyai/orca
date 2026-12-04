@@ -146,4 +146,62 @@ describe('BrowserPasswordStore', () => {
     expect(reopened.getPassword(evilId)).toMatchObject({ ok: false, reason: 'unavailable' })
     expect(reopened.getPassword(bankId)).toEqual({ ok: true, value: 'bank-pw' })
   })
+
+  it('keeps agent access in the sealed index; ask is stored as absent', () => {
+    const added = newStore().add({ origin: 'https://a.test', username: 'alice', password: 'pw-1' })
+    const id = added.ok ? added.value.entry.id : ''
+    const access = { mode: 'allow' as const, callers: [{ kind: 'bot' as const, botId: 'bot-1' }] }
+    expect(newStore().setAgentAccess(id, access)).toMatchObject({ ok: true })
+    expect(readFileSync(filePath, 'utf8')).not.toContain('bot-1')
+    const listed = newStore().list()
+    expect(listed.ok && listed.value[0].agentAccess).toEqual(access)
+
+    expect(newStore().setAgentAccess(id, { mode: 'ask' })).toMatchObject({ ok: true })
+    const reread = newStore().list()
+    expect(reread.ok).toBe(true)
+    expect(reread.ok && 'agentAccess' in reread.value[0]).toBe(false)
+    expect(newStore().setAgentAccess('missing', { mode: 'never' })).toMatchObject({
+      ok: false,
+      reason: 'not-found'
+    })
+  })
+
+  it('stores its own checked copy of agent access, never the caller object', () => {
+    const added = newStore().add({ origin: 'https://a.test', username: 'alice', password: 'pw-1' })
+    const id = added.ok ? added.value.entry.id : ''
+    const store = newStore()
+    const tooMany = {
+      mode: 'allow' as const,
+      callers: Array.from({ length: 33 }, (_, i) => ({ kind: 'bot' as const, botId: `bot-${i}` }))
+    }
+    expect(store.setAgentAccess(id, tooMany)).toEqual({ ok: false, reason: 'invalid-access' })
+
+    const access = { mode: 'allow' as const, callers: [{ kind: 'bot' as const, botId: 'bot-1' }] }
+    expect(store.setAgentAccess(id, access)).toMatchObject({ ok: true })
+    access.callers.push({ kind: 'bot', botId: 'bot-2' })
+    const listed = store.list()
+    expect(listed.ok && listed.value[0].agentAccess).toEqual({
+      mode: 'allow',
+      callers: [{ kind: 'bot', botId: 'bot-1' }]
+    })
+  })
+
+  it('reads a malformed agent access as ask, keeping the vault readable', () => {
+    newStore().add({ origin: 'https://a.test', username: 'alice', password: 'pw-1' })
+    const vault = JSON.parse(readFileSync(filePath, 'utf8'))
+    const unseal = (sealed: string) =>
+      Buffer.from(
+        Buffer.from(sealed, 'base64').toString().slice(SEAL_PREFIX.length),
+        'hex'
+      ).toString()
+    const index = JSON.parse(unseal(vault.index))
+    index.entries[0].agentAccess = { mode: 'allow', callers: [{ kind: 'terminal', id: 't1' }] }
+    vault.index = Buffer.from(
+      SEAL_PREFIX + Buffer.from(JSON.stringify(index)).toString('hex')
+    ).toString('base64')
+    writeFileSync(filePath, JSON.stringify(vault))
+    const listed = newStore().list()
+    expect(listed.ok && listed.value).toHaveLength(1)
+    expect(listed.ok && listed.value[0].agentAccess).toBeUndefined()
+  })
 })

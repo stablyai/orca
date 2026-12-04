@@ -32637,5 +32637,50 @@
     "removal": {
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
+  },
+  "browserPasswords": {
+    "agentApproval": {
+      "cancel": "Cancel",
+      "allow": "Allow",
+      "title": "Use a saved password?",
+      "message": "Allow sign-in with a saved password?",
+      "who": "Who: {{caller}}",
+      "site": "Site: {{site}}",
+      "account": "Account: {{account}}",
+      "noAccount": "Account: (no username)",
+      "agentNeverSees": "Orca fills the password into that browser tab. The agent never sees it.",
+      "touchId": "let {{caller}} sign in to {{site}} as {{account}}",
+      "touchIdNoAccount": "let {{caller}} sign in to {{site}} as a saved account",
+      "caller": {
+        "bot": {
+          "start": "The bot “{{bot}}”",
+          "middle": "the bot “{{bot}}”"
+        },
+        "cliChat": {
+          "start": "An agent using the Orca CLI on this computer (chat {{chat}})",
+          "middle": "an agent using the Orca CLI on this computer (chat {{chat}})"
+        },
+        "cli": {
+          "start": "An agent using the Orca CLI on this computer",
+          "middle": "an agent using the Orca CLI on this computer"
+        },
+        "pairedAgent": {
+          "start": "An agent on paired device {{device}}",
+          "middle": "an agent on paired device {{device}}"
+        },
+        "pairedDevice": {
+          "start": "Paired device {{device}}",
+          "middle": "paired device {{device}}"
+        },
+        "desktop": {
+          "start": "An Orca window",
+          "middle": "an Orca window"
+        },
+        "unknown": {
+          "start": "An unidentified caller",
+          "middle": "an unidentified caller"
+        }
+      }
+    }
   }
 }
