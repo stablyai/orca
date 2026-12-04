@@ -7,7 +7,12 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { TabContentType, TabGroupLayoutNode } from '../tab-groups/tab-types'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { pickStoredFields } from '../persistence/stored-record-fields'
-import { EDITOR_DRAFT_FIELDS, type EditorDraft } from '../persistence/workspace-layout-beside'
+import {
+  EDITOR_DRAFT_FIELDS,
+  type BrowserTabLiveState,
+  type EditorDraft
+} from '../persistence/workspace-layout-beside'
+import type { PersistedBrowserPage } from '../../workspace-session/workspace-session-state-types'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import {
   tabsInOrder,
@@ -109,6 +114,10 @@ export type PublishedWorkspaceLayout = {
   /** Unsaved drafts (`editorFileKey` → `EditorDraft`) for writable open files; omitted when clean. */
   editorDrafts?: Record<string, EditorDraft>
   browserTabs: PublishedBrowserTab[]
+  /** Desktop-window-only browser tab live state (url, title, activePageId) attached on full layout delivery. */
+  browserTabStates?: Record<string, BrowserTabLiveState>
+  /** Desktop-window-only persisted browser pages keyed by browserWorkspaceId, attached on full layout delivery. */
+  browserPagesByWorkspace?: Record<string, PersistedBrowserPage[]>
 }
 
 export function publishEditorView(editorView: LayoutEditorView): LayoutEditorView {
