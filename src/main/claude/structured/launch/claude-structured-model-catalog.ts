@@ -2,7 +2,10 @@ import type { AgentSessionOptionChoice } from '../../../../shared/agent-session/
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { CLAUDE_SESSION_OPTION_CATALOG } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import type { CatalogModel } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { claudeListedModelLabel } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
+import {
+  claudeAliasLabel,
+  claudeListedModelLabel
+} from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 
 export type ListedModel = AgentSessionModelOption & { resolvedModel: string | null }
 
@@ -64,7 +67,7 @@ function listedRow(row: Record<string, unknown>, id: string, label: string): Lis
 
 // Rows are keyed by the versioned model each entry runs, so a pick saves the
 // same id the CLI reports after a turn. An alias that no row is keyed by follows them, under
-// the CLI's own name; the `default` entry only marks the default row.
+// the CLI's own name unless a row already has it; the `default` entry only marks the default row.
 export function listedModels(value: unknown): ListedModel[] {
   const response = record(value)
   const rows = (Array.isArray(response?.models) ? response.models : [])
@@ -90,10 +93,12 @@ export function listedModels(value: unknown): ListedModel[] {
   const aliases: ListedModel[] = []
   for (const row of rows) {
     const value = text(row.value)!
-    if (value === 'default' || [...primary, ...aliases].some((model) => model.id === value)) {
+    const listed = [...primary, ...aliases]
+    if (value === 'default' || listed.some((model) => model.id === value)) {
       continue
     }
-    aliases.push(listedRow(row, value, text(row.displayName) ?? value))
+    const label = claudeAliasLabel(value, text(row.displayName) ?? value, listed)
+    aliases.push(listedRow(row, value, label))
   }
   return [
     ...primary.map((model) =>

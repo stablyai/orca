@@ -37,6 +37,9 @@ export { CONNECTOR_PATHS } from './connector-cloud-paths'
 export const CONNECTOR_CONNECT_SOURCES = ['linear', 'github', 'slack'] as const
 export type ConnectorConnectSource = (typeof CONNECTOR_CONNECT_SOURCES)[number]
 
+/** An operation fenced to an Orca account that is no longer active. */
+export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
+
 export const CONNECTOR_FEATURES = [
   'answer',
   'cancel',
@@ -123,7 +126,7 @@ export type ConnectorBotWorkspace = {
 }
 
 export type ConnectorDeliveryResult =
-  | { outcome: 'accepted'; reopened?: true; inTurn?: true }
+  | { outcome: 'accepted'; reopened?: true; inTurn?: true; muted?: true }
   | { outcome: 'refused'; reason: string; failure?: ConnectorFailure }
   | { outcome: 'unknown'; reason: string }
   | { outcome: 'expired' | 'unsupported' }

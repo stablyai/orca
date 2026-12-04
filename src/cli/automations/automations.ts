@@ -35,10 +35,14 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getExplicitTarget } from './automation-target-flags'
 import {
+  getBaseBranchFlag,
   getEnabledFlag,
+  getOptionalPromptFlag,
   getOptionalProviderFlag,
+  getPromptFlag,
   getProviderFlag,
   getReuseSessionFlag,
+  getScheduleFlag,
   getSourceContextFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
@@ -47,6 +51,7 @@ import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automatio
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
+import { AUTOMATION_RUN_CANCEL_HANDLERS } from './automation-run-cancel-cli'
 import {
   createBotAutomation,
   editedBotTarget,
@@ -61,7 +66,6 @@ import { printSavedAutomation } from '../webhooks/webhooks'
 import {
   AUTOMATION_EVENT_TRIGGER_HANDLERS,
   getCreateScheduleFlag,
-  getEditScheduleFlag,
   getEventTriggersFlag,
   withWontFire
 } from './automation-event-triggers-cli'
@@ -111,6 +115,7 @@ async function resolveAutomationMutationState(
 
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
+  ...AUTOMATION_RUN_CANCEL_HANDLERS,
   'automations list': async ({ client, json }) => {
     const listed = await client.call<AutomationListPayload>('automation.list')
     printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
@@ -143,7 +148,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // Built before the destination read so a contradictory flag still fails without a runtime call.
     const create = {
       name: getRequiredStringFlag(flags, 'name'),
-      prompt: getRequiredStringFlag(flags, 'prompt'),
+      prompt: getPromptFlag(flags),
       precheck: getPrecheckFlag(flags),
       agentId: getProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
@@ -153,7 +158,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode,
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch: getBaseBranchFlag(flags) ?? undefined,
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
@@ -185,7 +190,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   'automations edit': async ({ flags, client, cwd, json }) => {
     const setupDecision = getAutomationSetupFlag(flags)
     const target = await getExplicitTarget(flags, cwd, client)
-    const schedule = getEditScheduleFlag(flags)
+    // `--trigger none` on edit leaves only the automation's events to start it.
+    const schedule = getScheduleFlag(flags, { allowEventOnly: true })
     const on = getEventTriggersFlag(flags)
     const once = getOnceFlags(flags)
     const botEdits = getBotTargetEditFlags(flags)
@@ -196,7 +202,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const precheckFlags = readPrecheckFlags(flags)
     const updates = {
       name: getOptionalStringFlag(flags, 'name'),
-      prompt: getOptionalStringFlag(flags, 'prompt'),
+      prompt: getOptionalPromptFlag(flags),
       agentId: getOptionalProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
@@ -205,7 +211,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode: getWorkspaceModeFlag(flags),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch: getBaseBranchFlag(flags),
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),

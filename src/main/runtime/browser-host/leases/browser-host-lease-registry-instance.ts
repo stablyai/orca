@@ -8,6 +8,12 @@ import {
 
 const registries = new WeakMap<object, BrowserHostLeaseRegistry>()
 
+export function peekBrowserHostLeaseRegistry(runtime: {
+  getRuntimeId(): string
+}): BrowserHostLeaseRegistry | undefined {
+  return registries.get(runtime)
+}
+
 export function getBrowserHostLeaseRegistry(
   runtime: { getRuntimeId(): string } & RuntimeBrowserClientPageReleaseHost
 ): BrowserHostLeaseRegistry {

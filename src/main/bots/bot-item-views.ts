@@ -9,7 +9,7 @@ import type { BotItemRecord } from './bot-items-schema'
 export type BotItemViewDeps = {
   join: BotItemLinkJoin
   bots: () => readonly Bot[]
-  owningChat: (item: Pick<BotItemRecord, 'chatId' | 'source'>) => BotItem['chat']
+  owningChat: (item: Pick<BotItemRecord, 'chatId' | 'ownerBotId' | 'source'>) => BotItem['chat']
 }
 
 export async function botItemViewsFromRows(
@@ -24,17 +24,26 @@ export async function botItemViewsFromRows(
   const workers = await deps.join.readLinkedWorkers(refs)
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
-  const nameOf = (botId: string) => bots.find((bot) => bot.id === botId)?.name ?? null
+  const names = new Map<string, string | null>()
+  const nameOf = (id: string) =>
+    names.has(id)
+      ? (names.get(id) ?? null)
+      : (names.set(id, bots.find((b) => b.id === id)?.name ?? null).get(id) ?? null)
   return items.map((given): BotItem => {
     const item = byUid.get(given.uid) ?? given
     const question = rows.questions[item.uid]
     const wait = rows.waits[item.uid]
     const waitText = typeof wait?.data.note === 'string' ? wait.data.note : null
     const { madeBy } = item
+    const ownerName = nameOf(item.ownerBotId)
     return {
       uid: item.uid,
       number: item.number,
-      owner: { botId: item.ownerBotId, name: nameOf(item.ownerBotId) },
+      owner: { botId: item.ownerBotId, name: ownerName },
+      assignee:
+        item.assigneeKind === 'owner'
+          ? { kind: 'owner' }
+          : { kind: 'bot', botId: item.ownerBotId, name: ownerName },
       title: item.title,
       description: summary ? null : item.description,
       doneMeans: summary ? null : item.doneMeans,

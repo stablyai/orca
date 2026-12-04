@@ -77,7 +77,7 @@ export type LocalPtyLaunchPlan = {
   launchWslDistro: string | null
 }
 
-export class DeferredLocalPtyLaunchPlan<T = boolean> {
+export class DeferredLocalPtyLaunchPlan<T = string | null> {
   constructor(
     private readonly input: T | Promise<T>,
     private readonly finish: (input: T) => LocalPtyLaunchPlan
@@ -157,20 +157,22 @@ function createWindowsLocalPtyLaunchPlan(
   })
   const shouldResolvePowerShellFamily =
     powerShellImplementation !== undefined || pathWin32.basename(shellFamily) === shellFamily
-  const finish = (pwshAvailable: boolean): LocalPtyLaunchPlan => {
+  const finish = (pwsh: string | null): LocalPtyLaunchPlan => {
     let shellPath: string
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
-    } else if (shellFamily === WINDOWS_GIT_BASH_SHELL) {
+    } else if (shellFamily.trim() === WINDOWS_GIT_BASH_SHELL) {
       shellPath = 'powershell.exe'
     } else {
-      shellPath = shouldResolvePowerShellFamily
-        ? (resolveEffectiveWindowsPowerShell({
+      const effective = shouldResolvePowerShellFamily
+        ? resolveEffectiveWindowsPowerShell({
             shellFamily: resolvedShellFamily,
             implementation: powerShellImplementation,
-            pwshAvailable
-          }) ?? shellFamily)
-        : shellFamily
+            pwshAvailable: pwsh !== null
+          })
+        : null
+      // The found path is kept by the spawn chain, so Auto searches once.
+      shellPath = (effective === 'pwsh.exe' ? pwsh : null) ?? effective ?? shellFamily
     }
     // Bare pwsh.exe may resolve to a failing Store alias; use absolute executable/fallback attempts.
     const windowsFallbackAttempts = buildWindowsPowerShellSpawnAttempts({
@@ -208,8 +210,8 @@ function createWindowsLocalPtyLaunchPlan(
     })
   }
   return shouldProbePwsh
-    ? new DeferredLocalPtyLaunchPlan(getOptions().pwshAvailable?.() ?? false, finish)
-    : finish(false)
+    ? new DeferredLocalPtyLaunchPlan(getOptions().findPwsh?.() ?? null, finish)
+    : finish(null)
 }
 
 export function createLocalPtyLaunchPlan(

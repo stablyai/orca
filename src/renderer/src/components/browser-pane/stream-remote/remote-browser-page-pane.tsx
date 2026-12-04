@@ -88,6 +88,7 @@ export function RemoteBrowserPagePane({
   // Direct action feedback must remain visible; stream failures outrank consequent RPC failures. Keep one slot so newer pane notices replace older ones.
   const [paneNotice, setPaneNotice] = useState<RemoteBrowserPaneNotice | null>(null)
   const [paneBusy, setPaneBusy] = useState(false)
+  const [markupPortalContainer, setMarkupPortalContainer] = useState<HTMLDivElement | null>(null)
   const certificateFailure = useAppStore(
     (s) => s.browserCertificateFailuresByPageId[browserTab.id] ?? null
   )
@@ -110,8 +111,7 @@ export function RemoteBrowserPagePane({
   const {
     lifecycle,
     streamStatus,
-    frameUrl,
-    frameMetadata,
+    frameState,
     pagePointer,
     pageDriver,
     runtimeWorktree,
@@ -123,13 +123,9 @@ export function RemoteBrowserPagePane({
     mountedRef,
     isActiveRef,
     streamBridgeRef,
-    streamFrameUrlRef,
-    pendingFrameDecodeRef,
     remoteViewportSizeRef,
     remoteCssViewportSizeRef,
-    remoteViewportTimerRef,
-    setFrameUrl,
-    setFrameMetadata
+    remoteViewportTimerRef
   } = useRemoteBrowserPageLifecycle({
     browserTab,
     worktreeId,
@@ -213,11 +209,11 @@ export function RemoteBrowserPagePane({
     runtimeWorktree,
     runtimeTarget,
     remoteViewportRef,
+    imageRef,
     remoteViewportSizeRef,
     remoteCssViewportSizeRef,
     remoteViewportTimerRef,
-    streamFrameUrlRef,
-    pendingFrameDecodeRef,
+    frameState,
     streamBridgeRef,
     isActiveRef,
     applyTabInfo: applyRemoteTabInfo,
@@ -225,43 +221,38 @@ export function RemoteBrowserPagePane({
     closeMissingRemotePage,
     clearPendingRemoteInput,
     setPaneNotice,
-    setPaneBusy,
-    setFrameUrl,
-    setFrameMetadata
+    setPaneBusy
   })
 
-  const {
-    markup,
-    pickerAvailable,
-    annotateTools,
-    annotateBanner,
-    annotateOverlays,
-    pagePointerOwned
-  } = useRemoteBrowserPageAnnotate({
-    browserTab,
-    workspaceId,
-    worktreeId,
-    isActive,
-    chromeShortcutScope,
-    busy,
-    frameUrl,
-    stagedPage,
-    grabSupported,
-    imageRef,
-    remoteViewportRef,
-    runtimeEnvironmentId,
-    remotePageId,
-    runtimeTarget,
-    runtimeWorktree,
-    lifecycle,
-    inputQueue
-  })
+  const { markup, pickerAvailable, annotateTools, annotateOverlays, pagePointerOwned } =
+    useRemoteBrowserPageAnnotate({
+      browserTab,
+      workspaceId,
+      worktreeId,
+      isActive,
+      chromeShortcutScope,
+      busy,
+      hasFrame: frameState.hasFrame,
+      subscribeFrames: frameState.subscribeFrames,
+      stagedPage,
+      grabSupported,
+      imageRef,
+      remoteViewportRef,
+      markupPortalContainer,
+      runtimeEnvironmentId,
+      remotePageId,
+      runtimeTarget,
+      runtimeWorktree,
+      lifecycle,
+      inputQueue
+    })
 
   const {
     getRemoteImagePoint,
     handleRemotePointerDown,
     handleRemotePointerUp,
     handleRemotePointerMove,
+    attachKeyboardProxy,
     keyboardProxyHandlers,
     runRemoteEditCommand,
     selectPopupElement
@@ -277,7 +268,7 @@ export function RemoteBrowserPagePane({
     remoteViewportRef,
     remoteCssViewportSizeRef,
     remoteViewportSizeRef,
-    frameMetadata,
+    frameMetadataRef: frameState.frameMetadataRef,
     enqueueRemoteInput,
     scheduleRemoteTabInfoRefresh,
     isActive,
@@ -295,7 +286,7 @@ export function RemoteBrowserPagePane({
   const zoom = useRemoteBrowserPageZoom({
     ...remotePageTarget,
     browserPageId: browserTab.id,
-    streaming: frameUrl !== null,
+    streaming: frameState.hasFrame,
     onZoomed: resyncRemoteViewport
   })
   useRemoteBrowserPageWheel({
@@ -303,7 +294,7 @@ export function RemoteBrowserPagePane({
     busy,
     imageRef,
     remoteViewportRef,
-    frameUrl,
+    hasFrame: frameState.hasFrame,
     getRemoteImagePoint,
     inputQueue,
     scheduleRemoteTabInfoRefresh,
@@ -326,6 +317,7 @@ export function RemoteBrowserPagePane({
     // Scope E2E controls per pane; a workspace may have several address bars.
     <div
       data-testid="remote-browser-pane"
+      data-browser-annotate-page={browserTab.id}
       // Zoom chords follow this attribute to the page; hosts without browser.zoom keep Orca's zoom.
       data-browser-page-pane-id={zoom.requestZoom ? browserTab.id : undefined}
       className="relative flex h-full min-h-0 flex-1 flex-col bg-background"
@@ -381,20 +373,22 @@ export function RemoteBrowserPagePane({
         onStop={() => void stopRemotePage()}
         onFind={find.openFind}
       />
-      {annotateBanner}
       <RemoteBrowserPageViewport
         remoteViewportRef={remoteViewportRef}
         attachFileDrop={attachFileDrop}
         imageRef={imageRef}
         keyboardProxyRef={keyboardProxyRef}
+        attachKeyboardProxy={attachKeyboardProxy}
         feedbackBadgeRef={zoom.feedbackBadgeRef}
         find={find}
-        frameUrl={frameUrl}
-        frameMetadata={frameMetadata}
+        hasFrame={frameState.hasFrame}
+        streamFrameUrlRef={frameState.streamFrameUrlRef}
+        frameLayoutMetadata={frameState.frameLayoutMetadata}
         pagePointer={pagePointer}
         pageDriver={pageDriver}
         busy={busy}
-        markup={markup}
+        markupActive={markup.isActive && markup.baseImage !== null}
+        onMarkupPortalContainerChange={setMarkupPortalContainer}
         browserTab={browserTab}
         remoteError={remoteError}
         streamStatus={streamStatus}

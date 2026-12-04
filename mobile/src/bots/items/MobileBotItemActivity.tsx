@@ -1,20 +1,10 @@
-// An item's Activity on the phone, in the desktop's order and words: comments as chat-style rows (an
-// agent's question with its question lines), and one muted line per other event; comments
+// An item's Activity on the phone, in the desktop's order and words: comments on their own cards (an
+// agent's question with its question lines), and one muted line per other event between them; comments
 // sent from the box that the host's read doesn't show yet come last, as sent. A reply's quote shows its
 // question: scrolled to the middle and briefly lit, as the desktop's comment box does (a tap has no focus ring).
 import { useCallback, useRef, useState } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
-import {
-  AlarmClock,
-  AlarmClockOff,
-  ChevronDown,
-  CircleCheck,
-  CircleX,
-  Link,
-  Pencil,
-  Play,
-  Plus
-} from 'lucide-react-native'
+import { Platform, Pressable, Text, View, type HostInstance } from 'react-native'
+import { ChevronDown } from 'lucide-react-native'
 import {
   botItemActivity,
   botItemLiveAskKey,
@@ -23,11 +13,9 @@ import {
   type BotItemActivityEntry
 } from '../../../../src/shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
-import {
-  BOT_ITEM_STATUSES,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../src/shared/bots/bot-items'
+import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
+import { MobileItemWaitEndedLine, MobileItemWaitSetLine } from './MobileItemWaitLines'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import type { BotItemPendingComments } from '../../../../src/shared/bots/bot-item-pending-comments'
 import { botItemRepliedAsks } from '../../../../src/shared/bots/bot-item-replying'
 import { botItemPendingWordsBesideAnswers } from '../../../../src/shared/bots/bot-item-sent-answers'
@@ -44,14 +32,16 @@ import { fieldName, statusWord, str } from './bot-item-activity-words'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { spacing, typography } from '../../theme/mobile-theme'
+import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
-import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
+import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 
-const ICON = 13
+const ICON = 14
 
 /** "changed done means ⌄": the before and after open on tap, as on the desktop. */
 function FieldChange({ by, field, change }: { by: string; field: string; change: unknown }) {
@@ -141,8 +131,11 @@ function EventLine({ event, item }: { event: BotItemEvent; item: BotItem }) {
             : t('bots.items.activity.made', 'added this item')}
         </Text>
       )
-    case 'linked':
-      return (
+    case 'linked': {
+      const waits = linkedWaitsOnly(data)
+      return waits ? (
+        <MobileItemWaitSetLine by={by} automations={waits} />
+      ) : (
         <Text style={styles.line}>
           <Text style={styles.actor}>{by}</Text>{' '}
           {t('bots.items.activity.linked', 'linked {{links}}', {
@@ -150,6 +143,9 @@ function EventLine({ event, item }: { event: BotItemEvent; item: BotItem }) {
           })}
         </Text>
       )
+    }
+    case 'wait_ended':
+      return <MobileItemWaitEndedLine data={data} />
     case 'snoozed':
       return (
         <Text style={styles.line}>
@@ -176,14 +172,43 @@ function EventLine({ event, item }: { event: BotItemEvent; item: BotItem }) {
   }
 }
 
-function WorkerLine({ entry }: { entry: Extract<BotItemActivityEntry, { kind: 'worker' }> }) {
+function WorkerLine({
+  entry,
+  actor
+}: {
+  entry: Extract<BotItemActivityEntry, { kind: 'worker' }>
+  actor: string
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const title = <Text style={styles.actor}>{entry.link.title ?? entry.link.ref}</Text>
-  if (entry.phase === 'started') {
+  const name = entry.link.title ?? entry.link.ref
+  const title = <Text style={styles.actor}>{name}</Text>
+  const started =
+    entry.phase === 'started'
+      ? t(
+          'bots.items.activity.startedAfterActor',
+          `· ${t('bots.items.activity.workerStarted', 'Worker started:')}`,
+          { fallbackLng: false }
+        )
+      : null
+  const label = started === null ? undefined : `${actor} ${started} ${name}`
+  const setWebTitle = useCallback(
+    (node: HostInstance | null) => {
+      if (node instanceof HTMLElement && label !== undefined) {
+        node.title = label
+      }
+    },
+    [label]
+  )
+  if (started !== null) {
     return (
-      <Text style={styles.line}>
-        {t('bots.items.activity.workerStarted', 'Worker started:')} {title}
+      <Text
+        numberOfLines={1}
+        accessibilityLabel={label}
+        ref={Platform.OS === 'web' ? setWebTitle : undefined}
+        style={styles.line}
+      >
+        <Text style={styles.actor}>{actor}</Text> {started} {title}
       </Text>
     )
   }
@@ -207,64 +232,31 @@ function WorkerLine({ entry }: { entry: Extract<BotItemActivityEntry, { kind: 'w
   )
 }
 
-type LineEntry = Exclude<BotItemActivityEntry, { kind: 'comment' }>
-
-function EntryIcon({ entry }: { entry: LineEntry }) {
-  const colors = useMobileColors()
-  if (entry.kind === 'worker') {
-    if (entry.phase === 'started') {
-      return <Play size={ICON} color={colors.textMuted} />
-    }
-    return entry.link.state === 'failed' || entry.link.state === 'stopped' ? (
-      <CircleX size={ICON} color={colors.statusRed} />
-    ) : (
-      <CircleCheck size={ICON} color={colors.statusGreen} />
-    )
-  }
-  const { event } = entry
-  switch (event.kind) {
-    case 'made':
-      return <Plus size={ICON} color={colors.textMuted} />
-    case 'edited':
-      return <Pencil size={ICON} color={colors.textMuted} />
-    case 'linked':
-      return <Link size={ICON} color={colors.textMuted} />
-    case 'snoozed':
-      return <AlarmClock size={ICON} color={colors.textMuted} />
-    case 'unsnoozed':
-      return <AlarmClockOff size={ICON} color={colors.textMuted} />
-    case 'status': {
-      const status = BOT_ITEM_STATUSES.find((value) => value === event.data.to)
-      return status ? <MobileBotItemStatusIcon status={status} /> : null
-    }
-    case 'commented':
-      return null
-  }
-}
-
 export function MobileBotItemActivity({
   item,
   events,
+  botName,
   attachments,
+  botAvatar,
   pending,
   onReveal,
   sent,
-  asking,
-  onQuote
+  asking
 }: {
   item: BotItem
   events: readonly BotItemEvent[]
+  botName: string
   /** Comments sent from the box that the item's read doesn't show yet: last, as sent. */
   pending: Pick<BotItemPendingComments, 'shown' | 'retry' | 'discard'>
   attachments: MobileBotItemAttachmentSource
+  /** The item's bot's picture, beside its comments. */
+  botAvatar: MobileBotAvatarSource
   /** Scrolls the page to a span measured in the window. */
   onReveal: (y: number, height: number, animated: boolean) => void
   /** Answers just posted as one comment. */
   sent: BotItemSentAnswers | null
   /** The docked answer card asks the waiting question now, so its comment doesn't repeat it. */
   asking: boolean
-  /** Quotes a comment's words into the comment box. */
-  onQuote: (text: string) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -296,48 +288,50 @@ export function MobileBotItemActivity({
   return (
     <View>
       {entries.map((entry) =>
-        // Its wait shows under Status; an answer reads on its question's lines.
+        // Its wait shows under Status.
         entry.key === waitKey ? null : entry.kind === 'comment' ? (
-          entry.onAsk ? null : (
-            <MobileBotItemCommentCard
-              key={entry.key}
-              item={item}
-              // A reply already sent for this question answers it, before the host's read says so.
-              entry={
-                entry.waiting && (replied.unknown || replied.asks.has(entry.event.id))
-                  ? { ...entry, waiting: false }
-                  : entry
+          <MobileBotItemCommentCard
+            key={entry.key}
+            item={item}
+            // A reply already sent for this question answers it, before the host's read says so.
+            entry={
+              entry.waiting && (replied.unknown || replied.asks.has(entry.event.id))
+                ? { ...entry, waiting: false }
+                : entry
+            }
+            attachments={attachments}
+            botAvatar={botAvatar}
+            ref={(node) => {
+              if (node) {
+                cards.current.set(entry.key, node)
+              } else {
+                cards.current.delete(entry.key)
               }
-              attachments={attachments}
-              ref={(node) => {
-                if (node) {
-                  cards.current.set(entry.key, node)
-                } else {
-                  cards.current.delete(entry.key)
-                }
-              }}
-              onShowQuestion={showQuestion(entry.replyTo?.eventId)}
-              onShowLive={
-                entry.ended === 'replaced' && liveAsk !== entry.key
-                  ? showQuestion(liveAsk ?? undefined)
-                  : null
-              }
-              sent={sent}
-              asking={asking}
-              onQuote={onQuote}
-              {...(flash?.id === entry.key
-                ? { flash: { at: flash.at, still, end: endFlash } }
-                : {})}
-            />
-          )
+            }}
+            onShowQuestion={showQuestion(entry.replyTo?.eventId)}
+            onShowLive={
+              entry.ended === 'replaced' && liveAsk !== entry.key
+                ? showQuestion(liveAsk ?? undefined)
+                : null
+            }
+            sent={sent}
+            asking={asking}
+            {...(flash?.id === entry.key ? { flash: { at: flash.at, still, end: endFlash } } : {})}
+          />
         ) : (
-          <View key={entry.key} style={styles.event}>
+          <View
+            key={entry.key}
+            style={[
+              styles.event,
+              entry.kind === 'worker' && entry.phase === 'started' && styles.workerStart
+            ]}
+          >
             <View style={styles.eventIcon}>
-              <EntryIcon entry={entry} />
+              <MobileBotItemActivityIcon entry={entry} size={ICON} />
             </View>
             <View style={styles.eventBody}>
               {entry.kind === 'worker' ? (
-                <WorkerLine entry={entry} />
+                <WorkerLine entry={entry} actor={botName} />
               ) : (
                 <EventLine event={entry.event} item={item} />
               )}
@@ -350,15 +344,15 @@ export function MobileBotItemActivity({
       )}
       {pending.shown.map((sending) => {
         const { event, failed, mayHaveArrived, intent } = sending
-        // Answers posted as one comment show on their lines already: only the owner's words beside them.
         const onLines = isBotItemSentComment({ failed, intent }, sent)
         const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
-        return onLines && beside === null ? null : (
+        return (
           <MobileBotItemCommentCard
             key={event.id}
             item={item}
             entry={beside === null ? { event, waiting: false } : { event, waiting: false, beside }}
             attachments={attachments}
+            botAvatar={botAvatar}
             failed={
               failed
                 ? {
@@ -367,7 +361,6 @@ export function MobileBotItemActivity({
                   }
                 : undefined
             }
-            onQuote={failed ? undefined : onQuote}
           />
         )
       })}
@@ -385,13 +378,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.sm,
-    paddingVertical: 6,
-    paddingHorizontal: spacing.xs
+    paddingVertical: spacing.sm,
+    paddingHorizontal: LIST_ROW_PADDING
   },
-  eventIcon: { width: 16, height: 18, alignItems: 'center', justifyContent: 'center' },
+  workerStart: { alignItems: 'center', paddingVertical: spacing.xs },
+  // The glyph sits on the rows' text edge; its words start 8 after it.
+  eventIcon: { width: ICON, height: 20, alignItems: 'center', justifyContent: 'center' },
   eventBody: { flex: 1, minWidth: 0 },
-  line: { fontSize: 13, lineHeight: 18, color: colors.textMuted },
-  none: { paddingHorizontal: spacing.xs, paddingTop: spacing.xs },
+  line: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
+  none: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.xs },
   actor: { fontWeight: '500', color: colors.textSecondary },
   inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   chevronClosed: { transform: [{ rotate: '-90deg' }] },
@@ -403,11 +398,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: 2
   },
   removed: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: typography.bodySize,
+    lineHeight: 20,
     color: colors.textMuted,
     textDecorationLine: 'line-through'
   },
-  added: { fontSize: 13, lineHeight: 18, color: colors.textPrimary },
+  added: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textPrimary },
   meta: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

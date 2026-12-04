@@ -129,7 +129,9 @@ export const MOBILE_BOT_RPC_METHODS = [
   'google.client.import',
   'google.default.set',
   'google.disconnect',
-  // Its page opens in Orca's browser on the host, whose own loopback takes the return; no paste-back.
+  // Pasted back only when nothing could show its page in Orca's browser (CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY).
+  'google.finishSignIn',
+  // Its page opens in Orca's browser on the host, whose own loopback takes the return.
   'google.signIn.cancel',
   'google.signIn.start',
   'google.signIn.wait',

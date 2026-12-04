@@ -18,6 +18,7 @@ import type {
   TerminalWebViewHandle
 } from '../../webview/terminal-webview-contract'
 import type { RuntimeMobileTerminalTheme } from '../../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { DEFAULT_TERMINAL_THEME } from '../../terminal-webview-html/theme'
 
 const PANE_HEADING_HEIGHT = 44
 
@@ -167,13 +168,23 @@ export function TerminalPaneView({
           </Text>
         </Pressable>
       )}
-      <View style={styles.paneViewport}>
+      <View
+        style={[
+          styles.paneViewport,
+          // The gutter is the terminal's own ground, so the text keeps off the screen edges.
+          {
+            backgroundColor: terminalTheme?.theme.background || DEFAULT_TERMINAL_THEME.background
+          }
+        ]}
+      >
         <View
-          style={
+          style={[
             splitLayout
               ? { height: Math.max(0, splitLayout.originalHeight - headingHeight) }
-              : styles.terminalWebView
-          }
+              : styles.terminalWebView,
+            // Outside the measured frame, so the columns fit the width the text actually has.
+            styles.gutter
+          ]}
           onLayout={(event) => onFrame?.(handle, event.nativeEvent.layout)}
         >
           <TerminalWebView
@@ -251,5 +262,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   terminalWebView: {
     flex: 1
+  },
+  gutter: {
+    marginHorizontal: spacing.sm
   }
 }))

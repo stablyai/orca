@@ -26,3 +26,20 @@ export function projectedWorkspacesByWorktree(
   })
   return indexed
 }
+
+/** Worktree id → index in `partitions` of its owning partition, matching `projectedWorkspacesByWorktree`. */
+export function projectedPartitionsByWorktree(
+  partitions: readonly (LoadedWorkspaceLayoutRead | null)[],
+  hostIds: readonly ExecutionHostId[],
+  routes: ReadonlyMap<string, ExecutionHostId | null>
+): Map<string, number> {
+  const indexed = new Map<string, number>()
+  partitions.forEach((partition, index) => {
+    for (const [key, workspace] of Object.entries(partition?.layout.workspaces ?? {})) {
+      if (partition && routes.get(key) === hostIds[index] && !indexed.has(workspace.worktreeId)) {
+        indexed.set(workspace.worktreeId, index)
+      }
+    }
+  })
+  return indexed
+}

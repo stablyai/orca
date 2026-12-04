@@ -1,11 +1,6 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import '../../../shared/workspace-session/workspace-session-partition-owner'
+export { workspaceSessionPartitionIdsForHost } from '../../../shared/workspace-session/workspace-session-partition-owner'
 import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
@@ -18,6 +13,8 @@ import {
 } from './session-owner-fields'
 import { sessionFieldsRemovedWithWorkspace } from '../../orca-profiles/project-transfer/profile-project-session-field-disposition'
 import { markdownFileIdCandidates } from '../../orca-profiles/project-transfer/profile-session-markdown-transfer'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { noteSlicedSessionPatch } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 
 const OWNER_PANE_KEYED_FIELDS = sessionFieldsRemovedWithWorkspace('ownerPaneKey')
 const OWNER_ROW_FIELDS = sessionFieldsRemovedWithWorkspace('ownerRow')
@@ -88,16 +85,6 @@ export function deleteScannedSessionFieldsForOwners(
   )
 }
 
-// Unresolved remote ownership can spill renderer rows into local as well as the host partition.
-export function workspaceSessionPartitionIdsForHost(
-  hostId: string | null | undefined
-): ExecutionHostId[] {
-  const parsed = parseExecutionHostId(hostId)
-  return parsed && parsed.id !== LOCAL_EXECUTION_HOST_ID
-    ? [LOCAL_EXECUTION_HOST_ID, parsed.id]
-    : [LOCAL_EXECUTION_HOST_ID]
-}
-
 /** Delete every partition copy or load may resurrect the workspace; folder host ownership can be inferred. */
 export function removeWorkspaceSessionOwnerEverywhere(
   state: Pick<PersistedState, 'workspaceSession' | 'workspaceSessionsByHostId'>,
@@ -139,6 +126,9 @@ export function removeWorkspaceSessionOwner(
     (worktreeId) => worktreeId === ownerKey,
     removedFileIds
   )
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    noteSlicedSessionPatch(session, next, [ownerKey])
+  }
   return next
 }
 

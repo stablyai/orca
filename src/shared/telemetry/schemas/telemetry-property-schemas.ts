@@ -53,6 +53,7 @@ export const AGENT_KIND_VALUES = [
   'trae',
   'muse',
   'dsh',
+  'reasonix',
   'zcode',
   'other'
 ] as const
@@ -208,6 +209,7 @@ export const SETTINGS_CHANGED_WHITELIST = [
   'experimentalPet',
   'browserExtensionsEnabled',
   'experimentalActivity',
+  'experimentalActivityCenter',
   'experimentalAgentDashboardPopout',
   'experimentalTerminalAttention',
   'experimentalAgentHibernation',
