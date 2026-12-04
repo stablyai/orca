@@ -1,4 +1,5 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -40,10 +41,11 @@ export function createProviderAccountServices(
   const agentView = getClaudeAgentViewService()
   void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
+  const accountSwitchingEnabled = () => store.getSettings().experimentalAccountSwitching === true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
-  rateLimits.setAccountUsageDeltasEnabled(
-    () => store.getSettings().experimentalAccountSwitching === true
-  )
+  rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)
+  rateLimits.setAccountSwitchingEnabled(accountSwitchingEnabled)
+  setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const codexAccounts = new CodexAccountService(
     store,
