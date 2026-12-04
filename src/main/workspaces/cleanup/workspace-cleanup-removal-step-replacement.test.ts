@@ -84,7 +84,7 @@ async function runCleanup(
   removeManagedWorktree: (selector: string) => Promise<RemoveWorktreeResult>,
   wasReplaced?: () => boolean,
   count = 1,
-  interleaved?: readonly string[]
+  candidates?: readonly { path: string; folder?: string }[]
 ) {
   const worktreeId = `repo-1::${checkout}`
   const ref = {
@@ -124,22 +124,28 @@ async function runCleanup(
     findPairedHeldFolders: async () => new Set<string>()
   } as unknown as WorkspaceCleanupWorkspace
 
-  const group = interleaved?.map((path, index) => ({
+  const group = candidates?.map(({ path, folder }) => ({
     ...workspace,
     ref: { ...ref, path, worktreeId: `${ref.repoId}::${path}` },
     identity: `${ref.repoId}::${path}`,
-    localFolderKey: index === 1 ? null : 'folder-a'
+    localFolderKey: folder ?? null
   }))
-  collectWorkspacesMock.mockImplementation(async (target: { folderKey?: string }) => {
-    const checked = group
-      ? group.filter((member) => (member.localFolderKey ?? undefined) === target.folderKey)
-      : [workspace]
-    return checked.map((member) =>
-      wasReplaced?.() && (!group || member === group[2])
-        ? { ...member, input: { ...member.input, reasons: [] } }
-        : member
-    )
-  })
+  collectWorkspacesMock.mockImplementation(
+    async (target: { folderKey?: string; worktreeId?: string }) => {
+      const checked = group
+        ? group.filter((member) =>
+            target.folderKey
+              ? member.localFolderKey === target.folderKey
+              : member.ref.worktreeId === target.worktreeId
+          )
+        : [workspace]
+      return checked.map((member) =>
+        wasReplaced?.() && (!group || member === group[2])
+          ? { ...member, input: { ...member.input, reasons: [] } }
+          : member
+      )
+    }
+  )
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeWorkspacesForCleanup only calls removeManagedWorktree and getExistingOrchestrationDb here.
   const runtime = {
@@ -294,10 +300,68 @@ it('rechecks an interleaved folder after measuring candidates in other folders',
     },
     () => replaced,
     1,
-    [checkout, between, sibling]
+    [
+      { path: checkout, folder: 'folder-a' },
+      { path: between },
+      { path: sibling, folder: 'folder-a' }
+    ]
   )
   expect(run.counts).toEqual({ removed: 1, archived: 0, kept: 2, failed: 0 })
   expect((await lstat(join(sibling, '.env'))).size).toBe(7)
+})
+
+it('counts an allocation when the last hard link is removed by a later independent candidate', async () => {
+  const second = join(fixtureRoot, 'second')
+  await mkdir(second)
+  const firstLink = join(checkout, 'payload')
+  await writeFile(firstLink, randomBytes(64 * 1024))
+  await link(firstLink, join(second, 'last-link'))
+  const [firstDir, secondDir, file] = await Promise.all(
+    [checkout, second, firstLink].map((path) => lstat(path))
+  )
+  const expected = [firstDir, secondDir, file].reduce(
+    (total, stat) => total + (stat.blocks >= 0 ? stat.blocks * 512 : stat.size),
+    0
+  )
+  const run = await runCleanup(
+    async (selector) => {
+      const path = selector.slice('id:repo-1::'.length)
+      await rm(path, { recursive: true })
+      return {}
+    },
+    undefined,
+    1,
+    [{ path: checkout }, { path: second }]
+  )
+  expect(run.counts.removed).toBe(2)
+  expect(run.freedBytes).toBe(expected)
+})
+
+it('reports nested checkout bytes once when a folder recheck needs both measurements first', async () => {
+  const nested = join(checkout, 'nested')
+  const payload = join(nested, 'payload')
+  await mkdir(nested)
+  await writeFile(payload, randomBytes(64 * 1024))
+  const allocations = await Promise.all([nested, payload].map((path) => lstat(path)))
+  const expected = allocations.reduce(
+    (total, stat) => total + (stat.blocks >= 0 ? stat.blocks * 512 : stat.size),
+    0
+  )
+  const run = await runCleanup(
+    async (selector) => {
+      const path = selector.slice('id:repo-1::'.length)
+      await rm(path, { recursive: true })
+      return {}
+    },
+    undefined,
+    1,
+    [
+      { path: nested, folder: 'folder-a' },
+      { path: checkout, folder: 'folder-a' }
+    ]
+  )
+  expect(run.counts.removed).toBe(2)
+  expect(run.freedBytes).toBe(expected)
 })
 
 it.each([750, 7_500])(
