@@ -12,7 +12,7 @@ import { agentLaunchReplayRun } from './creation/mobile-workspace-create-operati
 import { chatWorkspaceCreate, chatWorkspaceNoteWrite } from './chat-workspace-operations'
 import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 
-export function newChatWorkspaceSubmission() {
+export function newChatWorkspaceSubmission(onNoteSaved: (note: string) => void) {
   const draft = createChatWorkspaceDraft()
   const operationId = structuredSessionOperationId()
   let createdRepo: { id: string; path: string; displayName: string } | null = null
@@ -64,6 +64,7 @@ export function newChatWorkspaceSubmission() {
             })
           )
           noteSaved = true
+          onNoteSaved(intent.note)
         } catch (failure) {
           warnings.push(
             failure instanceof Error
@@ -101,7 +102,6 @@ export function newChatWorkspaceSubmission() {
       return {
         worktreeId: root.worktreeId,
         name: createdRepo.displayName,
-        savedNote: noteSaved ? intent.note : null,
         warning: warnings.join(' ') || undefined
       }
     }

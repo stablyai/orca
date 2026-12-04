@@ -295,7 +295,7 @@ export function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     >
       <WorkspaceCreationDrawer
         visible={visible}
-        ready={isChat || presentationReady}
+        ready={isChat || Boolean(props.onCreationKindChange) || presentationReady}
         onCancelLoading={isChat ? chat.requestClose : requestClose}
         interactive={isChat ? chat.interactive : navigation.formSheetInteractive}
         fillAvailable={fills}

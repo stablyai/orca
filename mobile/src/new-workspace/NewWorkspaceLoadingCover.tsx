@@ -44,14 +44,20 @@ export function NewWorkspaceLoadingCover({
     <Animated.View
       style={[StyleSheet.absoluteFill, { opacity: presence }]}
       pointerEvents={visible ? 'auto' : 'none'}
+      accessibilityElementsHidden={!visible}
+      importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
+      aria-hidden={!visible}
       testID="new-workspace-loading-cover"
     >
       <Pressable
         style={bottomDrawerStyles.backdrop}
+        disabled={!visible}
+        focusable={visible}
+        tabIndex={visible ? 0 : -1}
         onPress={onCancel}
         accessibilityLabel={t('common.cancel', 'Cancel')}
       />
-      <View style={styles.center} pointerEvents="none">
+      <View style={styles.center} pointerEvents="box-none">
         <View style={[styles.body, { width: '100%', maxWidth: modalMaxWidth }]}>
           {download === null ? (
             <ActivityIndicator

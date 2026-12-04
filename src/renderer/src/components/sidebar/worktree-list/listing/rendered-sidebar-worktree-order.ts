@@ -46,6 +46,7 @@ import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-c
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { createWorkspaceSectionOwnership } from '../../../../../../shared/sidebar-list/sections/workspace-section-ownership'
+import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { workspaceSectionFolds } from '../../../../../../shared/sidebar-list/sections/workspace-section-folds'
 
 /** Replay grouping, pins and collapse for unmounted-list shortcut order without reversing the visible-worktrees dependency. */
@@ -69,7 +70,8 @@ export function computeRenderedSidebarRows(
     const repos = state.repos.filter(
       (repo) => Boolean(repo.chatWorkspace) === (section === 'chats')
     )
-    if (section === 'chats' && (repos.length === 0 || state.collapsedGroups.has('sidebar:chats'))) {
+    const foldKey = section === 'chats' ? 'sidebar:chats' : PROJECTS_SECTION_GROUP_KEY
+    if (state.collapsedGroups.has(foldKey) || (section === 'chats' && repos.length === 0)) {
       return []
     }
     const owns = createWorkspaceSectionOwnership(state.repos, section)

@@ -48,7 +48,9 @@ export function useNewChatWorkspaceForm(props: NewWorktreeModalProps) {
   const expanded = noteOptions === 'open'
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
-  const [locked, setLocked] = useState(false)
+  const [submittedAgent, setSubmittedAgent] = useState<typeof agents.selectedAgent | null>(null)
+  const displayedAgent = submittedAgent ?? agents.selectedAgent
+  const locked = submittedAgent !== null
   const submission = useRef<ReturnType<typeof newChatWorkspaceSubmission> | null>(null)
   const inFlight = useRef(false)
   useEffect(() => {
@@ -78,17 +80,16 @@ export function useNewChatWorkspaceForm(props: NewWorktreeModalProps) {
     }
     inFlight.current = true
     setCreating(true)
-    setLocked(true)
+    setSubmittedAgent(displayedAgent)
     setError('')
-    submission.current ??= newChatWorkspaceSubmission()
+    submission.current ??= newChatWorkspaceSubmission((saved) => {
+      setNote((current) => (current.trim() === saved ? '' : current))
+    })
     try {
       const result = await submission.current.create(props.client, {
-        agent: agents.selectedAgent.id,
+        agent: displayedAgent.id,
         note
       })
-      if (result.savedNote !== null) {
-        setNote((current) => (current.trim() === result.savedNote ? '' : current))
-      }
       props.onClose()
       props.onCreated(result.worktreeId, result.name, createdWorkspaceWarning(result.warning))
     } catch (failure) {
@@ -128,7 +129,7 @@ export function useNewChatWorkspaceForm(props: NewWorktreeModalProps) {
                 <WorkspaceCreationTabs
                   selected="chat"
                   onSelect={props.onCreationKindChange}
-                  disabled={creating || locked}
+                  disabled={creating}
                 />
               ) : undefined
             }
@@ -142,8 +143,8 @@ export function useNewChatWorkspaceForm(props: NewWorktreeModalProps) {
         <SectionHeader title={t('components.newWorktreeFormSheet.agent', 'Agent')} />
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           <ListRow
-            title={agents.selectedAgent.label}
-            leading={<MobileAgentIcon agentId={agents.selectedAgent.id} size={20} />}
+            title={displayedAgent.label}
+            leading={<MobileAgentIcon agentId={displayedAgent.id} size={20} />}
             navigates
             disabled={creating || locked}
             onPress={() => navigation.transitionDrawer('agent')}
