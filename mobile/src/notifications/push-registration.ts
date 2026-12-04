@@ -295,14 +295,18 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
 // Provider token rollover invalidates delivery, so refresh every connected host immediately.
 export function startPushTokenSync(): () => void {
   // Opening or returning to the app resets the iOS icon badge so handled or stale counts clear.
-  if (Platform.OS === 'ios' && AppState.currentState === 'active') {
-    clearAppIconBadge()
-  }
-  const appStateSub = AppState.addEventListener('change', (state) => {
-    if (Platform.OS === 'ios' && state === 'active') {
+  let stopAppState: (() => void) | undefined
+  if (Platform.OS === 'ios') {
+    if (AppState.currentState === 'active') {
       clearAppIconBadge()
     }
-  })
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        clearAppIconBadge()
+      }
+    })
+    stopAppState = () => sub.remove()
+  }
   // Also covers a badge an app version without this clear left behind.
   void readRecords()
     .then(clearBadgeWithoutHosts)
@@ -313,7 +317,7 @@ export function startPushTokenSync(): () => void {
     void reconcileAllHosts()
   })
   return () => {
-    appStateSub.remove()
+    stopAppState?.()
     stopLease()
     stopToken()
   }

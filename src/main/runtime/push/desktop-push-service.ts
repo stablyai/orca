@@ -73,13 +73,14 @@ export class DesktopPushService {
     this.client = client
     this.outbox = options.runtimeRpc.getPushUnregisterOutbox()
     this.deliveryMode = readMobilePushDeliveryMode()
+    this.badgeSync = new PushBadgeSync({ client, registry, runtime: options.runtime })
     this.dispatcher = new PushDispatcher({
       client,
       registry,
       deliveryMode: this.deliveryMode,
-      coverage: options.coverage
+      coverage: options.coverage,
+      onRegistrationsDropped: () => this.badgeSync.noteRegistrationsChanged()
     })
-    this.badgeSync = new PushBadgeSync({ client, registry, runtime: options.runtime })
     this.registerThrottle = options.registerThrottle ?? new PushRegisterThrottle()
     this.scheduleRetry =
       options.scheduleRetry ??
