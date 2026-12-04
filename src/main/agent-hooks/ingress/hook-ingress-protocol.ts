@@ -1,6 +1,5 @@
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { HookHttpRequest, HookHttpResponse } from './hook-http-request'
-
 export type HookIngressInput =
   | { type: 'shutdown' }
   | { type: 'handled'; id: number }
@@ -9,25 +8,20 @@ export type HookIngressInput =
   | { type: 'timeout'; id: number; ms: number }
   | { type: 'reply'; id: number; args: Parameters<HookHttpResponse['end']> }
 
+export type HookIngressTruncation = {
+  source: AgentHookSource | null
+  bytesRead: number
+  contentLength: number
+  count: number
+}
 export type HookIngressOutput =
   | { type: 'listening'; port: number }
   | { type: 'failed'; reason: string }
-  | {
-      type: 'diagnostics'
-      droppedTools: number
-      truncated?: {
-        source: AgentHookSource | null
-        bytesRead: number
-        contentLength: number
-        count: number
-      }
-    }
+  | { type: 'diagnostics'; droppedTools: number; truncated: HookIngressTruncation[] }
   | { type: 'request'; id: number; request: HookHttpRequest }
   | { type: 'closed'; id: number; delivered: boolean }
-
 export type HookIngressStart = { token: string; generation: number }
-
 export const HOOK_INGRESS_HOST_NAME = 'Orca Hook Ingress'
 
-// The longest supported response is a Claude permission hold (122 s plus 5 s transport grace).
+// Covers a 122-second permission hold and five seconds of transport grace.
 export const HOOK_INGRESS_REQUEST_CEILING_MS = 130_000

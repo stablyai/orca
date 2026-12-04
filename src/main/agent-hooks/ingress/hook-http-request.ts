@@ -28,13 +28,8 @@ export type HookHttpResponse = {
   setTimeout: (ms: number) => void
 }
 
-export type HookHttpRequestHandler = (
-  request: HookHttpRequest,
-  response: HookHttpResponse
-) => Promise<unknown>
-
 export type HookHttpHandler = {
-  onRequest: HookHttpRequestHandler
+  onRequest: (request: HookHttpRequest, response: HookHttpResponse) => Promise<unknown>
   onTruncated: (
     source: AgentHookSource | null,
     error: HookRequestTruncatedError,

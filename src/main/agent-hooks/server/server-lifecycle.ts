@@ -20,11 +20,7 @@ import { AgentHookServerClaudeStatusLineModel } from './server-claude-statusline
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/agent-launch/startup/opencode-startup-prompt'
 import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
-import {
-  createHookHttpServer,
-  type HookHttpHandler,
-  type HookHttpRequestHandler
-} from '../ingress/hook-http-request'
+import { createHookHttpServer, type HookHttpHandler } from '../ingress/hook-http-request'
 import { startHostedHookIngress } from '../ingress/hosted-hook-ingress'
 
 import type { HookServerStartOptions, NormalizedLocalHook } from './server-types'
@@ -66,7 +62,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     if (this.endpointDir) {
       void this.restoreClaudeAgentViews(join(this.endpointDir, 'claude-agent-views.json'))
     }
-    const handleRequest: HookHttpRequestHandler = async (
+    const handleRequest: HookHttpHandler['onRequest'] = async (
       { pathname, headers, body, statusGeneration },
       response
     ) => {

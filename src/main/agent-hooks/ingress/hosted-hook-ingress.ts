@@ -125,8 +125,7 @@ export function startHostedHookIngress({
             `[agent-hooks] rejected ${message.droppedTools} tool events while ingress was full`
           )
         }
-        if (message.truncated) {
-          const { source, bytesRead, contentLength, count } = message.truncated
+        for (const { source, bytesRead, contentLength, count } of message.truncated) {
           handler.onTruncated(
             source,
             new HookRequestTruncatedError(bytesRead, contentLength),
@@ -175,6 +174,9 @@ export function startHostedHookIngress({
             }
           },
           setTimeout: (ms) => {
+            if (ms > 0 && pending.has(id)) {
+              deadline.refresh()
+            }
             send({ type: 'timeout', id, ms })
           }
         }

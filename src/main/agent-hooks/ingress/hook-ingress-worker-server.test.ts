@@ -1,6 +1,14 @@
 import { once } from 'node:events'
+import { subscribe, unsubscribe } from 'node:diagnostics_channel'
+import { IncomingMessage } from 'node:http'
+import { connect } from 'node:net'
 import { MessageChannel } from 'node:worker_threads'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import {
+  CLAUDE_PERMISSION_HOLD_BUDGET_MS,
+  CLAUDE_PERMISSION_REQUEST_DECISION
+} from '../server/claude-permission-hook-hold'
 import type { HookIngressInput, HookIngressOutput } from './hook-ingress-protocol'
 import { serveHookIngress } from './hook-ingress-worker-server'
 
@@ -10,6 +18,26 @@ type FixtureBody = {
   payload?: string | { toolCalls: { name: string }[] }
   paneKey?: string
   last_assistant_message?: string
+  toolCalls?: { name: string }[]
+}
+
+function afterBodyRead(marker: string): Promise<void> {
+  const channel = 'http.server.request.start'
+  const complete = Promise.withResolvers<void>()
+  const signal = AbortSignal.timeout(2_000)
+  const observe = (message: unknown) => {
+    if (
+      isRecord(message) &&
+      message.request instanceof IncomingMessage &&
+      message.request.headers['x-fixture-order'] === marker
+    ) {
+      // Let the listener's read promise finish admitting the body before the test continues.
+      message.request.once('end', () => setImmediate(complete.resolve))
+    }
+  }
+  subscribe(channel, observe)
+  signal.addEventListener('abort', () => complete.reject(signal.reason), { once: true })
+  return complete.promise.finally(() => unsubscribe(channel, observe))
 }
 
 it('publishes a bound port that accepts hooks through shutdown', async () => {
@@ -71,13 +99,14 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
     if (ready.type !== 'listening') {
       throw new Error('Hook ingress did not listen')
     }
-    const post = (body: FixtureBody, pathname = '/hook/claude') =>
+    const post = (body: FixtureBody, pathname = '/hook/claude', headers?: Record<string, string>) =>
       fetch(`http://127.0.0.1:${ready.port}${pathname}`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
           'x-orca-agent-hook-token': 'test',
-          connection: 'close'
+          connection: 'close',
+          ...headers
         },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(8_000)
@@ -101,11 +130,14 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
       open.push(post({ hook_event_name: 'UserPromptSubmit' }))
       await arrived
     }
-    const tools = Array.from({ length: 20 }, (_, index) =>
-      index < 10
-        ? post({ hook_event_name: 'PostToolUse', tool_name: 'Bash' })
-        : post({ payload: { toolCalls: [{ name: 'Bash' }] } }, '/hook/copilot')
-    )
+    const tools = Array.from({ length: 20 }, (_, index) => {
+      if (index < 9) {
+        return post({ payload: { toolCalls: [{ name: 'Bash' }] } }, '/hook/copilot')
+      }
+      return post({ toolCalls: [{ name: 'Bash' }] }, '/hook/copilot', {
+        'x-orca-pane-key': 'pane'
+      })
+    })
     open.push(...tools)
     await expect(Promise.race(tools)).resolves.toMatchObject({ status: 503 })
     const status = (revision: string) =>
@@ -114,11 +146,13 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
           paneKey: 'pane',
           payload: JSON.stringify({ session_id: 'session', model: { id: revision } })
         },
-        '/statusline/claude'
+        '/statusline/claude',
+        { 'x-fixture-order': revision }
       )
+    const oldAdmitted = afterBodyRead('old')
     const old = status('old')
     open.push(old)
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await oldAdmitted
     open.push(status('new'))
     await expect(old).resolves.toMatchObject({ status: 204 })
     open.push(post({ hook_event_name: 'Stop', last_assistant_message: 'final' }))
@@ -128,12 +162,12 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
     requests.forEach(({ id }) => acknowledge(id))
     const replies = await Promise.all(open)
     expect(replies.filter((reply) => reply.status === 503)).toHaveLength(12)
-    expect(droppedTools).toBe(12)
+    await vi.waitFor(() => expect(droppedTools).toBe(12))
     const snapshots = requests.filter(({ request }) => request.pathname === '/statusline/claude')
     expect(snapshots.map(({ request }) => request.body)).toEqual([
       { paneKey: 'pane', payload: '{"session_id":"session","model":{"id":"new"}}' }
     ])
-    expect(requests.at(-1)?.request.body).toEqual({
+    expect(requests.map(({ request }) => request.body)).toContainEqual({
       hook_event_name: 'Stop',
       last_assistant_message: 'final'
     })
@@ -147,3 +181,137 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
     await Promise.allSettled(open)
   }
 }, 12_000)
+
+it('keeps the full permission reply window after waiting for relay credit', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { port1, port2 } = new MessageChannel()
+  const send = (message: HookIngressInput) => port1.postMessage(message)
+  const next = async (): Promise<HookIngressOutput> => {
+    const [event]: HookIngressOutput[] = await once(port1, 'message', {
+      signal: AbortSignal.timeout(2_000)
+    })
+    return event
+  }
+  const listening = next()
+  serveHookIngress(port2, { token: 'test', generation: 0 })
+  const open: Promise<Response>[] = []
+  try {
+    const ready = await listening
+    if (ready.type !== 'listening') {
+      throw new Error('Hook worker did not bind')
+    }
+    const post = (permission: boolean) =>
+      fetch(`http://127.0.0.1:${ready.port}/hook/claude`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-orca-agent-hook-token': 'test',
+          connection: 'close',
+          ...(permission
+            ? {
+                'x-orca-hook-decision': CLAUDE_PERMISSION_REQUEST_DECISION,
+                'x-fixture-order': 'permission'
+              }
+            : {})
+        },
+        body: JSON.stringify({
+          hook_event_name: permission ? 'PermissionRequest' : 'UserPromptSubmit'
+        }),
+        signal: AbortSignal.timeout(8_000)
+      })
+    const occupied: number[] = []
+    for (let index = 0; index < 8; index++) {
+      const arrived = next()
+      open.push(post(false))
+      const event = await arrived
+      if (event.type !== 'request') {
+        throw new Error('Expected an occupied relay slot')
+      }
+      occupied.push(event.id)
+    }
+    const admitted = afterBodyRead('permission')
+    const permission = post(true)
+    open.push(permission)
+    await admitted
+    vi.advanceTimersByTime(10_000)
+    const dispatched = next()
+    for (const id of occupied) {
+      send({ type: 'reply', id, args: [204] })
+      send({ type: 'handled', id })
+    }
+    const event = await dispatched
+    if (event.type !== 'request') {
+      throw new Error('Permission request did not receive relay credit')
+    }
+    send({ type: 'handled', id: event.id })
+    await Promise.all(open.slice(0, -1))
+    vi.advanceTimersByTime(CLAUDE_PERMISSION_HOLD_BUDGET_MS)
+    send({ type: 'reply', id: event.id, args: [200, '{}', true] })
+    await expect(permission).resolves.toMatchObject({ status: 200 })
+  } finally {
+    const closed = once(port1, 'close', { signal: AbortSignal.timeout(2_000) })
+    send({ type: 'shutdown' })
+    await closed.finally(() => {
+      port1.close()
+      port2.close()
+      vi.useRealTimers()
+    })
+    await Promise.allSettled(open)
+  }
+})
+
+it('reports a separate truncation count for each source while diagnostics are unacknowledged', async () => {
+  const { port1, port2 } = new MessageChannel()
+  const next = async (): Promise<HookIngressOutput> => {
+    const [event]: HookIngressOutput[] = await once(port1, 'message', {
+      signal: AbortSignal.timeout(2_000)
+    })
+    return event
+  }
+  const listening = next()
+  serveHookIngress(port2, { token: 'test', generation: 0 })
+  try {
+    const ready = await listening
+    if (ready.type !== 'listening') {
+      throw new Error('Hook worker did not bind')
+    }
+    const truncate = async (pathname: string) => {
+      const socket = connect(ready.port, '127.0.0.1')
+      const closed = once(socket, 'close', { signal: AbortSignal.timeout(2_000) })
+      try {
+        socket.resume()
+        socket.end(
+          `POST ${pathname} HTTP/1.1\r\nHost: localhost\r\nContent-Length: 20\r\nX-Orca-Agent-Hook-Token: test\r\n\r\n{`
+        )
+        await closed
+      } finally {
+        socket.destroy()
+      }
+    }
+    const first = next()
+    await truncate('/hook/claude')
+    expect(await first).toMatchObject({ type: 'diagnostics' })
+    await truncate('/hook/claude')
+    await truncate('/hook/copilot')
+    await truncate('/hook/claude')
+    await truncate('/unknown')
+    const nextReport = next()
+    port1.postMessage({ type: 'diagnosticsReceived' } satisfies HookIngressInput)
+    expect(await nextReport).toEqual({
+      type: 'diagnostics',
+      droppedTools: 0,
+      truncated: [
+        { source: 'claude', count: 2, contentLength: 20, bytesRead: 1 },
+        { source: 'copilot', count: 1, contentLength: 20, bytesRead: 1 },
+        { source: null, count: 1, contentLength: 20, bytesRead: 1 }
+      ]
+    })
+  } finally {
+    const closed = once(port1, 'close', { signal: AbortSignal.timeout(2_000) })
+    port1.postMessage({ type: 'shutdown' } satisfies HookIngressInput)
+    await closed.finally(() => {
+      port1.close()
+      port2.close()
+    })
+  }
+})

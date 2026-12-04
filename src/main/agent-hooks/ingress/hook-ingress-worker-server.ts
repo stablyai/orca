@@ -13,6 +13,7 @@ import {
 } from '../../../shared/agent-hook-listener/interactive-tool'
 import { resolveCopilotEventName } from '../../../shared/agent-hook-listener/providers/copilot/copilot-tool-fields'
 import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
+import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
 import {
   TOOL_HOOK_BEFORE_EVENTS,
   TOOL_HOOK_AFTER_EVENTS
@@ -27,7 +28,8 @@ import {
   HOOK_INGRESS_REQUEST_CEILING_MS,
   type HookIngressInput,
   type HookIngressOutput,
-  type HookIngressStart
+  type HookIngressStart,
+  type HookIngressTruncation
 } from './hook-ingress-protocol'
 
 // Each request body is capped at 1 MB. Reserve backlog capacity for lifecycle edges.
@@ -40,6 +42,7 @@ const EVENT_FIELDS = ['hook_event_name', 'hookEventName', 'hook_type', 'hookType
 type Pending = {
   request?: HookHttpRequest
   response: HookHttpResponse
+  deadline: NodeJS.Timeout
   done: (delivered: boolean) => void
   replied: boolean
 }
@@ -69,13 +72,17 @@ function snapshotKey(request: HookHttpRequest): string | undefined {
 
 function isTool({ pathname, body, headers }: HookHttpRequest): boolean {
   const source = resolveHookSource(pathname)
-  if (!source || headers['x-orca-hook-decision'] || !isRecord(body)) {
+  const envelope =
+    source && !headers['x-orca-hook-decision'] && mergeAgentHookRequestHeaders(body, headers)
+  if (!source || !isRecord(envelope)) {
     return false
   }
   const payload =
-    typeof body.payload === 'string' ? parseJsonObjectString(body.payload) : body.payload
+    typeof envelope.payload === 'string'
+      ? parseJsonObjectString(envelope.payload)
+      : envelope.payload
   const nested = isRecord(payload) ? payload : {}
-  const event = readFirstString(body, EVENT_FIELDS) ?? readFirstString(nested, EVENT_FIELDS)
+  const event = readFirstString(envelope, EVENT_FIELDS) ?? readFirstString(nested, EVENT_FIELDS)
   const name = normalizeHookEventName(
     source === 'copilot' ? resolveCopilotEventName(event, nested) : event
   )
@@ -89,7 +96,7 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
   let droppedTools = 0
   let stopping = false
   let reportDeadline: ReturnType<typeof setTimeout> | undefined
-  let truncated: Extract<HookIngressOutput, { type: 'diagnostics' }>['truncated']
+  const truncated = new Map<HookIngressTruncation['source'], HookIngressTruncation>()
   const queued = new Map<string | number, { id: number; tool: boolean }>()
   const pending = new Map<number, Pending>()
   const inFlight = new Map<number, ReturnType<typeof setTimeout>>()
@@ -103,11 +110,11 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
   }
 
   function report(): void {
-    if (!reportDeadline && (droppedTools || truncated)) {
+    if (!reportDeadline && (droppedTools || truncated.size)) {
       reportDeadline = setTimeout(stalled, HOOK_INGRESS_REQUEST_CEILING_MS).unref()
-      send({ type: 'diagnostics', droppedTools, truncated })
+      send({ type: 'diagnostics', droppedTools, truncated: [...truncated.values()] })
       droppedTools = 0
-      truncated = undefined
+      truncated.clear()
     }
   }
 
@@ -120,6 +127,8 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
       toolCount -= Number(entry.tool)
       const slot = pending.get(entry.id)
       if (slot?.request) {
+        // Queue time is separate from the response window granted at dispatch.
+        slot.deadline.refresh()
         const deadline = setTimeout(stalled, HOOK_INGRESS_REQUEST_CEILING_MS).unref()
         inFlight.set(entry.id, deadline)
         send({ type: 'request', id: entry.id, request: slot.request })
@@ -160,10 +169,8 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
         (request.pathname === CLAUDE_STATUSLINE_PATHNAME ||
           Boolean(resolveHookSource(request.pathname)))
       const done = (delivered: boolean): void => {
-        const slot = pending.get(requestId)
-        if (slot) {
-          pending.delete(requestId)
-          clearTimeout(deadline)
+        if (pending.delete(requestId)) {
+          clearTimeout(slot.deadline)
           if (queued.get(key)?.id === requestId) {
             queued.delete(key)
             toolCount -= Number(tool)
@@ -172,19 +179,18 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
           }
         }
       }
-      const deadline = setTimeout(() => {
-        done(false)
-        void response.end(503)
-      }, HOOK_INGRESS_REQUEST_CEILING_MS)
-      deadline.unref()
-      // The body is complete; the bounded queue owns this reply until its deadline.
       response.setTimeout(0)
-      pending.set(requestId, {
+      const slot: Pending = {
         response,
         request,
         done,
+        deadline: setTimeout(() => {
+          done(false)
+          void response.end(503)
+        }, HOOK_INGRESS_REQUEST_CEILING_MS).unref(),
         replied: false
-      })
+      }
+      pending.set(requestId, slot)
       queued.set(key, { id: requestId, tool })
       toolCount += Number(tool)
       // Keep queued lifecycle updates across a disconnected sender; decisions require a live reply.
@@ -196,12 +202,12 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
       flush()
     },
     onTruncated(source, error) {
-      truncated = {
+      truncated.set(source, {
         source,
         bytesRead: error.bytesRead,
         contentLength: error.contentLength,
-        count: (truncated?.count ?? 0) + 1
-      }
+        count: (truncated.get(source)?.count ?? 0) + 1
+      })
       report()
     }
   })
@@ -230,9 +236,12 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
         inFlight.delete(message.id)
         flush()
         return
-      case 'timeout':
-        pending.get(message.id)?.response.setTimeout(message.ms)
+      case 'timeout': {
+        const slot = pending.get(message.id)
+        slot?.deadline.refresh()
+        slot?.response.setTimeout(message.ms)
         return
+      }
       case 'reply': {
         const slot = pending.get(message.id)
         if (slot) {
