@@ -3,7 +3,6 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { stableJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
   LoadedWorkspaceLayoutRead,
   WorkspaceLayoutLoadContext
@@ -46,7 +45,7 @@ export function runtimeLayoutLoadContext(
   }
 }
 
-export type ProjectedLayout = { layout: PublishedWorkspaceLayout; json: string }
+export type ProjectedLayout = { layout: PublishedWorkspaceLayout }
 
 export type ProjectionStore = Pick<
   RuntimeStore,
@@ -62,14 +61,7 @@ export function publishProjectedLayout(
   workspace: WorkspaceLayout,
   hostId: ExecutionHostId
 ): ProjectedLayout {
-  const layout = publishWorkspaceLayout(workspace, hostId)
-  let cachedJson: string | undefined
-  return {
-    layout,
-    get json(): string {
-      return (cachedJson ??= stableJson(layout))
-    }
-  }
+  return { layout: publishWorkspaceLayout(workspace, hostId) }
 }
 
 export type PreviousOverlayDelta = {

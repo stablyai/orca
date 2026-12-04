@@ -19,6 +19,8 @@ import {
   type UnifiedTabSessionCache
 } from './workspace-session-unified-tabs'
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { assignChangedEditorSessionFields } from './workspace-session-editor-filters'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 
 type SessionRelevantField = keyof WorkspaceSessionSnapshot
@@ -139,17 +141,19 @@ export function buildWorkspaceSessionPatch(
       'strandedEditorDrafts'
     ] as const)
   ) {
-    Object.assign(
-      patch,
-      buildEditorSessionData(
-        snapshot.openFiles,
-        snapshot.editorDrafts,
-        snapshot.markdownFrontmatterVisible,
-        snapshot.activeFileIdByWorktree,
-        snapshot.activeTabTypeByWorktree,
-        snapshot.strandedEditorDrafts
-      )
+    const editorData = buildEditorSessionData(
+      snapshot.openFiles,
+      snapshot.editorDrafts,
+      snapshot.markdownFrontmatterVisible,
+      snapshot.activeFileIdByWorktree,
+      snapshot.activeTabTypeByWorktree,
+      snapshot.strandedEditorDrafts
     )
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      assignChangedEditorSessionFields(patch, editorData, changed)
+    } else {
+      Object.assign(patch, editorData)
+    }
   }
   // Staged-browser filtering depends on handles; clearing staged status changes persisted rows even when browser/tab objects are unchanged.
   const stagedVisibilityChanged = changed.has('remoteBrowserPageHandlesByPageId')

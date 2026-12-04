@@ -7,7 +7,11 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { excludeCrossPlacedEditorFiles, getOpenFileIndexes } from './mobile-session-inputs'
 import { graphState } from './graph-state'
+import { buildMobileSessionTabSnapshots } from './mobile-session-snapshots'
 import { changedWindowWorkspaceViews, commitWindowViewReport } from './window-workspace-views'
+import { buildActiveSurfacePatch } from '@/store/slices/tabs/tabs-surface'
+import { buildEditorSessionData } from '@/lib/workspace/persistence/workspace-session'
+import { buildWorkspaceSessionPatch } from '@/lib/workspace/persistence/workspace-session-patch'
 import type { AppState } from '@/store/types'
 import type { TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type {
@@ -41,6 +45,9 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
     beforeEach(() => {
       graphState.publishedWindowViews = new Map()
       graphState.windowViewSources = null
+      graphState.mainListedWorkspacesMemo = null
+      graphState.mobileSessionPublicationSources = null
+      graphState.mobileSessionSnapshotCacheByWorktree.clear()
       process.env[LAYOUT_CACHE_ORACLE_ENV] = '1'
     })
 
@@ -52,6 +59,9 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       }
       graphState.publishedWindowViews = new Map()
       graphState.windowViewSources = null
+      graphState.mainListedWorkspacesMemo = null
+      graphState.mobileSessionPublicationSources = null
+      graphState.mobileSessionSnapshotCacheByWorktree.clear()
     })
 
     it('matches full recompute across workspace-keyed, tab-keyed, removal, and uncommitted retry transitions', () => {
@@ -210,6 +220,232 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       commitWindowViewReport(removed)
       expect(graphState.publishedWindowViews.has(wt2.id)).toBe(false)
       expect(graphState.publishedWindowViews.has(wt1.id)).toBe(true)
+    })
+
+    it('keeps incremental delta paths on workspace switches and skips main-owned workspaces in mobile snapshots', () => {
+      const store = createTestStore()
+      const remoteRepo = {
+        ...TEST_REPO,
+        id: 'repo-remote',
+        executionHostId: 'runtime:env-1' as const
+      }
+      const wtLocal1 = makeWorktree({
+        id: `${TEST_REPO.id}::/wt-1`,
+        repoId: TEST_REPO.id,
+        path: '/wt-1'
+      })
+      const wtLocal2 = makeWorktree({
+        id: `${TEST_REPO.id}::/wt-2`,
+        repoId: TEST_REPO.id,
+        path: '/wt-2'
+      })
+      const wtRemote = makeWorktree({
+        id: `${remoteRepo.id}::/wt-r`,
+        repoId: remoteRepo.id,
+        path: '/wt-r',
+        hostId: 'runtime:env-1',
+        runtimeOwnerEnvironmentId: 'env-1'
+      })
+      seedStore(store, {
+        repos: [TEST_REPO, remoteRepo],
+        worktreesByRepo: {
+          [TEST_REPO.id]: [wtLocal1, wtLocal2],
+          [remoteRepo.id]: [wtRemote]
+        },
+        activeWorktreeId: wtLocal1.id,
+        tabsByWorktree: {
+          [wtLocal1.id]: [
+            {
+              id: 'tab-l1',
+              worktreeId: wtLocal1.id,
+              ptyId: null,
+              title: 'L1',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ],
+          [wtLocal2.id]: [
+            {
+              id: 'tab-l2',
+              worktreeId: wtLocal2.id,
+              ptyId: null,
+              title: 'L2',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 2
+            }
+          ],
+          [wtRemote.id]: [
+            {
+              id: 'tab-r1',
+              worktreeId: wtRemote.id,
+              ptyId: null,
+              title: 'R1',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 3
+            }
+          ]
+        },
+        groupsByWorktree: {
+          [wtLocal1.id]: [
+            {
+              id: 'g-l1',
+              worktreeId: wtLocal1.id,
+              activeTabId: 'tab-l1',
+              tabOrder: ['tab-l1'],
+              recentTabIds: ['tab-l1']
+            }
+          ],
+          [wtLocal2.id]: [
+            {
+              id: 'g-l2',
+              worktreeId: wtLocal2.id,
+              activeTabId: 'tab-l2',
+              tabOrder: ['tab-l2'],
+              recentTabIds: ['tab-l2']
+            }
+          ],
+          [wtRemote.id]: [
+            {
+              id: 'g-r1',
+              worktreeId: wtRemote.id,
+              activeTabId: 'tab-r1',
+              tabOrder: ['tab-r1'],
+              recentTabIds: ['tab-r1']
+            }
+          ]
+        },
+        activeGroupIdByWorktree: {
+          [wtLocal1.id]: 'g-l1',
+          [wtLocal2.id]: 'g-l2',
+          [wtRemote.id]: 'g-r1'
+        },
+        activeTabTypeByWorktree: {
+          [wtLocal1.id]: 'terminal',
+          [wtLocal2.id]: 'terminal',
+          [wtRemote.id]: 'terminal'
+        }
+      })
+
+      // Initial pass: window views cover local workspaces; mobile snapshots cover only remote workspace.
+      const firstViews = changedWindowWorkspaceViews(
+        store.getState(),
+        publicationFor(store.getState()),
+        EMPTY_AMBIGUOUS
+      )
+      commitWindowViewReport(firstViews)
+      const firstSnaps = buildMobileSessionTabSnapshots(store.getState(), true, EMPTY_AMBIGUOUS)
+      expect(firstSnaps.map((s) => s.worktree)).toEqual([wtRemote.id])
+
+      // Workspace switch stays on incremental delta path (no full 1,900-workspace rescan) and passes oracle.
+      store.setState({ activeWorktreeId: wtLocal2.id })
+      const switchedViews = changedWindowWorkspaceViews(
+        store.getState(),
+        publicationFor(store.getState()),
+        EMPTY_AMBIGUOUS
+      )
+      expect(switchedViews?.sentDelta).toBeDefined()
+      commitWindowViewReport(switchedViews)
+      const switchedSnaps = buildMobileSessionTabSnapshots(store.getState(), true, EMPTY_AMBIGUOUS)
+      expect(switchedSnaps.map((s) => s.worktree)).toEqual([wtRemote.id])
+
+      // Removing remote workspace via addressed update drops it from nonMainWorkspaces and returns [].
+      store.setState((s) => ({
+        tabsByWorktree: replaceRecordEntries<TerminalTab[]>(s.tabsByWorktree, [
+          [wtRemote.id, null]
+        ]),
+        groupsByWorktree: replaceRecordEntries<TabGroup[]>(s.groupsByWorktree, [
+          [wtRemote.id, null]
+        ]),
+        activeGroupIdByWorktree: replaceRecordEntries<string>(s.activeGroupIdByWorktree, [
+          [wtRemote.id, null]
+        ])
+      }))
+      const afterRemove = buildMobileSessionTabSnapshots(store.getState(), true, EMPTY_AMBIGUOUS)
+      expect(afterRemove).toEqual([])
+    })
+
+    it('preserves unchanged map identities in buildActiveSurfacePatch and avoids cloning unchanged activeTabTypeByWorktree in buildEditorSessionData', () => {
+      const store = createTestStore()
+      const wt = `${TEST_REPO.id}::/wt-surface`
+      seedStore(store, {
+        activeWorktreeId: wt,
+        tabsByWorktree: {
+          [wt]: [
+            {
+              id: 'tab-1',
+              worktreeId: wt,
+              ptyId: null,
+              title: 'T1',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ]
+        },
+        unifiedTabsByWorktree: {
+          [wt]: [
+            {
+              id: 'tab-1',
+              entityId: 'tab-1',
+              groupId: 'g1',
+              worktreeId: wt,
+              contentType: 'terminal',
+              label: 'T1',
+              customLabel: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ]
+        },
+        groupsByWorktree: {
+          [wt]: [
+            {
+              id: 'g1',
+              worktreeId: wt,
+              activeTabId: 'tab-1',
+              tabOrder: ['tab-1'],
+              recentTabIds: ['tab-1']
+            }
+          ]
+        },
+        activeGroupIdByWorktree: { [wt]: 'g1' },
+        activeTabIdByWorktree: { [wt]: 'tab-1' },
+        activeFileIdByWorktree: {},
+        activeBrowserTabIdByWorktree: {},
+        activeTabTypeByWorktree: { [wt]: 'terminal', other: 'terminal' }
+      })
+      const state = store.getState()
+      const surfacePatch = buildActiveSurfacePatch(state, wt, 'g1')
+      expect(surfacePatch.activeFileIdByWorktree).toBe(state.activeFileIdByWorktree)
+      expect(surfacePatch.activeTabTypeByWorktree).toBe(state.activeTabTypeByWorktree)
+      expect(surfacePatch.activeBrowserTabIdByWorktree).toBe(state.activeBrowserTabIdByWorktree)
+      expect(surfacePatch.activeTabIdByWorktree).toBe(state.activeTabIdByWorktree)
+
+      const editorData = buildEditorSessionData([], {}, {}, {}, state.activeTabTypeByWorktree)
+      expect(editorData.activeTabTypeByWorktree).toBe(state.activeTabTypeByWorktree)
+
+      // Drops transient 'editor' entry when no edit file backs it
+      const withTransientEditor = buildEditorSessionData(
+        [],
+        {},
+        {},
+        { [wt]: 'diff-1' },
+        { [wt]: 'editor', other: 'terminal' }
+      )
+      expect(withTransientEditor.activeTabTypeByWorktree).toEqual({ other: 'terminal' })
+
+      // Patch with only activeTabTypeByWorktree changed does not emit openFilesByWorktree
+      const sessionPatch = buildWorkspaceSessionPatch(state, ['activeTabTypeByWorktree'])
+      expect(sessionPatch.activeTabTypeByWorktree).toBe(state.activeTabTypeByWorktree)
+      expect('openFilesByWorktree' in sessionPatch).toBe(false)
     })
   }
 )

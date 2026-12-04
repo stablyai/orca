@@ -161,8 +161,9 @@ export function changedWindowWorkspaceViews(
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return null
   }
-  // What decides whether main lists a workspace's terminals (mainListsWorkspaceTerminals).
-  const ownerSources = [...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS].map((field) => state[field])
+  // Catalog owner fields affect every workspace; active-selection owner fields only affect prev/next activeWorktreeId.
+  const catalogOwnerSources = OWNER_FIELDS.map((field) => state[field])
+  const activeOwnerSources = ACTIVE_OWNER_FIELDS.map((field) => state[field])
   const sources = [
     state.groupsByWorktree,
     state.tabsByWorktree,
@@ -175,7 +176,8 @@ export function changedWindowWorkspaceViews(
     state.browserPagesByWorkspace,
     state.browserCertificateFailuresByPageId,
     state.nativeChatLaunchDraftByTabId,
-    ...ownerSources
+    ...catalogOwnerSources,
+    ...activeOwnerSources
   ]
   const last = graphState.windowViewSources
   // Store slices are replaced, never edited: unchanged slices have no view to send.
@@ -186,14 +188,14 @@ export function changedWindowWorkspaceViews(
   ) {
     return null
   }
-  const ownersSame = sameSources(viewMemo.ownerSources, ownerSources)
+  const catalogOwnersSame = sameSources(viewMemo.ownerSources, catalogOwnerSources)
   const dirty =
     last !== null &&
     viewMemo.sources === last &&
     viewMemo.state !== null &&
     viewMemo.publication !== null &&
     viewMemo.ambiguousTerminalTabIds !== null &&
-    ownersSame
+    catalogOwnersSame
       ? addressedDirtyViewWorkspaces(
           viewMemo.state,
           viewMemo.publication,
@@ -204,27 +206,51 @@ export function changedWindowWorkspaceViews(
         )
       : null
   if (dirty !== null) {
+    let activeOwnerDirty: Set<string> | undefined
+    if (
+      viewMemo.state!.activeWorktreeId !== state.activeWorktreeId ||
+      viewMemo.state!.activeWorkspaceExecutionHostId !== state.activeWorkspaceExecutionHostId
+    ) {
+      activeOwnerDirty = new Set<string>()
+      if (viewMemo.state!.activeWorktreeId) {
+        activeOwnerDirty.add(viewMemo.state!.activeWorktreeId)
+        dirty.add(viewMemo.state!.activeWorktreeId)
+      }
+      if (state.activeWorktreeId) {
+        activeOwnerDirty.add(state.activeWorktreeId)
+        dirty.add(state.activeWorktreeId)
+      }
+    }
     return evaluateDirtyWindowViews(
       dirty,
       viewMemo,
       state,
       publication,
       ambiguousTerminalTabIds,
-      ownerSources,
+      catalogOwnerSources,
       sources,
-      windowWorkspaceView
+      windowWorkspaceView,
+      activeOwnerDirty
     )
   }
+  const activeOwnersSame =
+    viewMemo.state !== null &&
+    viewMemo.state.activeWorktreeId === state.activeWorktreeId &&
+    viewMemo.state.activeWorkspaceExecutionHostId === state.activeWorkspaceExecutionHostId
   const memo = new Map<string, MemoizedView>()
   const sent = new Map<string, string>()
   const views: Record<string, WindowWorkspaceView> = {}
   for (const worktreeId of getMobileSessionWorktreeIds(state, publication.browserTabsByWorktree)) {
+    const ownerSameForWorktree =
+      catalogOwnersSame &&
+      (activeOwnersSame ||
+        (worktreeId !== viewMemo.state?.activeWorktreeId && worktreeId !== state.activeWorktreeId))
     const entry = evaluateWorkspaceView(
       state,
       worktreeId,
       publication,
       ambiguousTerminalTabIds,
-      ownersSame,
+      ownerSameForWorktree,
       viewMemo.byWorkspace.get(worktreeId),
       windowWorkspaceView
     )
@@ -238,14 +264,22 @@ export function changedWindowWorkspaceViews(
     }
   }
   viewMemo = {
-    ownerSources,
+    ownerSources: catalogOwnerSources,
     sources: null,
     state,
     publication,
     ambiguousTerminalTabIds,
     byWorkspace: memo
   }
-  return { views, sent, ownerSources, sources, state, publication, ambiguousTerminalTabIds }
+  return {
+    views,
+    sent,
+    ownerSources: catalogOwnerSources,
+    sources,
+    state,
+    publication,
+    ambiguousTerminalTabIds
+  }
 }
 
 /** Main took the report: later ones send only what changes from it. */
