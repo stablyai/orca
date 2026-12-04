@@ -131,7 +131,10 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
   it('keeps valid long URLs and images formatted while bounding invalid or hostile link destinations', () => {
     const longUrl = `https://example.com/${'x'.repeat(1_500)}`
     const longSafeDest = `https://example.com/${'a'.repeat(4_000)}`
+    const pointedLongLink = `[link](<${longUrl}>)`
+    const titledLongLink = `[link](${longUrl} "Title")`
     const dataImage = `![seed](data:image/png;base64,${'A'.repeat(17_000)})`
+    const titledDataImage = `![seed](data:image/png;base64,${'A'.repeat(17_000)} "Title")`
     const incompleteImage = `![seed](data:image/png;base64,${'A'.repeat(1_500)}`
     const plainLabel = `[${'x'.repeat(1_100)}](${longSafeDest})`
     const nestedImageInLink = `[![alt](img.png)](${longSafeDest})`
@@ -145,17 +148,23 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
     const codeSpanBracketDest = `\`[\`](${'*x'.repeat(8_000)})`
     const nestedLinkDest = `[x [a](b)](${'*x'.repeat(8_000)})`
     const controlCharDest = `[a](\u0001${'*x'.repeat(8_000)})`
+    const smuggledTitleDest = `[link](https://example.com/a "${'*x'.repeat(400)}")`
     const htmlSmuggledDest = `<a title="[">](/${'*x'.repeat(250)}) `.repeat(45)
 
     for (const valid of [
       longUrl,
       `[link](${longSafeDest})`,
+      pointedLongLink,
+      titledLongLink,
       dataImage,
+      titledDataImage,
       plainLabel,
       nestedImageInLink
     ]) {
       expect(countMdastType(mdastProcessor.parse(valid), 'markdownLiteralText')).toBe(0)
     }
+    expect(nativeChatFindText(pointedLongLink)).toBe('link')
+    expect(nativeChatFindText(titledLongLink)).toBe('link')
     for (const bounded of [
       incompleteImage,
       runawayLabel,
@@ -168,6 +177,7 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
       codeSpanBracketDest,
       nestedLinkDest,
       controlCharDest,
+      smuggledTitleDest,
       htmlSmuggledDest
     ]) {
       expect(countMdastType(mdastProcessor.parse(bounded), 'markdownLiteralText')).toBe(1)
@@ -196,6 +206,11 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
     const tabTree = mdastProcessor.parse(tabPayload)
     expect(countMdastType(tabTree, 'markdownLiteralText')).toBe(1)
     expect(nativeChatFindText(tabPayload)).toBe(tabPayload)
+
+    const longHyphens = '-'.repeat(32_000)
+    const hyphenTree = mdastProcessor.parse(longHyphens)
+    expect(hyphenTree.children.map((child) => child.type)).toEqual(['thematicBreak'])
+    expect(nativeChatFindText(longHyphens)).toBe('')
   })
 
   it('escapes hostile HTML in literal fallback and preserves Find punctuation parity', () => {

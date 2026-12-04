@@ -14,12 +14,19 @@ import type {
   TokenizeContext
 } from 'micromark-util-types'
 import type { Processor } from 'unified'
-import { GFM_TABLE_HINT, wrapContainerConstruct, wrapTableConstruct } from './markdown-block-bounds'
+import {
+  hasGfmTableDelimiterHint,
+  wrapContainerConstruct,
+  wrapTableConstruct
+} from './markdown-block-bounds'
 import {
   exceedsInlineParseBounds,
   serializeMicromarkChunks,
   type InlineParseBudget
 } from './markdown-inline-budget'
+
+export type { InlineParseBudget }
+export type MarkdownBudgetCheckpoint = { offset: number; budget: InlineParseBudget }
 
 export const MARKDOWN_LITERAL_TEXT_CLASS = 'markdown-literal-text'
 
@@ -82,7 +89,12 @@ function replayWrites(
   }
 }
 
-function installBoundsOnParser(parser: ParseContext, allowTables: boolean): void {
+function installBoundsOnParser(
+  parser: ParseContext,
+  allowTables: boolean,
+  initialBudget: InlineParseBudget | null,
+  checkpoints: MarkdownBudgetCheckpoint[] | null
+): void {
   if (parser._orcaBoundsInstalled) {
     return
   }
@@ -122,7 +134,9 @@ function installBoundsOnParser(parser: ParseContext, allowTables: boolean): void
     '-4': fullTextConstructs['-4'],
     '-3': fullTextConstructs['-3']
   }
-  const budget: InlineParseBudget = { delims: 0, excessWork: 0 }
+  const budget: InlineParseBudget = initialBudget
+    ? { delims: initialBudget.delims, excessWork: initialBudget.excessWork }
+    : { delims: 0, excessWork: 0 }
 
   parser.text = (from) => {
     const events: Event[] = []
@@ -174,6 +188,12 @@ function installBoundsOnParser(parser: ParseContext, allowTables: boolean): void
         }
         const first = tokenizer.events[0]
         const last = tokenizer.events.at(-1)
+        if (checkpoints && last) {
+          checkpoints.push({
+            offset: last[1].end.offset,
+            budget: { delims: budget.delims, excessWork: budget.excessWork }
+          })
+        }
         const literalToken: Token | undefined =
           literal && first && last
             ? {
@@ -200,12 +220,32 @@ function installBoundsOnParser(parser: ParseContext, allowTables: boolean): void
 }
 
 let currentAllowTables = true
+let currentInitialBudget: InlineParseBudget | null = null
+let currentCheckpoints: MarkdownBudgetCheckpoint[] | null = null
+
+/** Runs a parse carrying an earlier settled prefix's budget and records per-container checkpoints. */
+export function runWithMarkdownParseBudget<T>(
+  initialBudget: InlineParseBudget | undefined,
+  run: () => T
+): { result: T; checkpoints: MarkdownBudgetCheckpoint[] } {
+  const prevBudget = currentInitialBudget
+  const prevCheckpoints = currentCheckpoints
+  const checkpoints: MarkdownBudgetCheckpoint[] = []
+  currentInitialBudget = initialBudget ?? null
+  currentCheckpoints = checkpoints
+  try {
+    return { result: run(), checkpoints }
+  } finally {
+    currentInitialBudget = prevBudget
+    currentCheckpoints = prevCheckpoints
+  }
+}
 
 // Installs bounds before line 1 parses and immediately delegates to the wrapped document constructs.
 const initConstruct: Construct = {
   name: INIT_CONSTRUCT_NAME,
   tokenize(effects, ok, nok) {
-    installBoundsOnParser(this.parser, currentAllowTables)
+    installBoundsOnParser(this.parser, currentAllowTables, currentInitialBudget, currentCheckpoints)
     return effects.attempt(this.parser.constructs.document, ok, nok)
   }
 }
@@ -265,7 +305,7 @@ export function remarkMarkdownParseBounds(this: Processor): void {
         }
       }
       const previous = currentAllowTables
-      currentAllowTables = GFM_TABLE_HINT.test(doc)
+      currentAllowTables = hasGfmTableDelimiterHint(doc)
       try {
         return baseParse.call(this, doc, file)
       } finally {

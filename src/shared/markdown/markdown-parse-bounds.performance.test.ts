@@ -14,6 +14,7 @@ const seeds = [
   ['mixed emphasis openers', '*a_b* '],
   ['backtick openers', '`x '],
   ['dense short paragraphs', `${'*x'.repeat(64)}\n\n`],
+  ['long hyphen thematic break', '-'],
   ['plain prose', `${'The worker checks the journal and reads the result. '.repeat(10)}\n\n`]
 ] as const
 

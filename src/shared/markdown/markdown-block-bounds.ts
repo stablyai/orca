@@ -4,8 +4,36 @@ const MAX_CONTAINER_DEPTH = 32
 const MAX_TABLE_ROW_CHARS = 16_384
 const MAX_TABLE_COLUMNS = 256
 
-// Every valid GFM table delimiter row pairs '-' with '|' or ':'.
-export const GFM_TABLE_HINT = /\|[ \t]*:?-+|-+:?[ \t]*\||:-+|-+:/
+// Strictly O(n): every valid GFM table delimiter row pairs a '-' run with '|' or ':' on the same line.
+export function hasGfmTableDelimiterHint(doc: string): boolean {
+  let i = doc.indexOf('-')
+  while (i !== -1) {
+    let end = i + 1
+    while (end < doc.length && doc.charCodeAt(end) === 45) {
+      end++
+    }
+    const prev = i > 0 ? doc.charCodeAt(i - 1) : -1
+    const next = end < doc.length ? doc.charCodeAt(end) : -1
+    if (prev === 58 || next === 58 || prev === 124 || next === 124) {
+      return true
+    }
+    let left = i - 1
+    while (left >= 0 && (doc.charCodeAt(left) === 32 || doc.charCodeAt(left) === 9)) {
+      left--
+    }
+    if (left >= 0 && doc.charCodeAt(left) === 124) {
+      return true
+    }
+    while (end < doc.length && (doc.charCodeAt(end) === 32 || doc.charCodeAt(end) === 9)) {
+      end++
+    }
+    if (end < doc.length && doc.charCodeAt(end) === 124) {
+      return true
+    }
+    i = doc.indexOf('-', end)
+  }
+  return false
+}
 
 export function wrapTableConstruct(orig: Construct): Construct {
   return {

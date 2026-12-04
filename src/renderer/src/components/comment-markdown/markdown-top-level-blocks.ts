@@ -7,7 +7,9 @@ import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { chatMathCodeFences } from '../../../../shared/markdown/chat-markdown-math-nodes'
 import {
   hasMarkdownLiteralText,
-  remarkMarkdownParseBounds
+  remarkMarkdownParseBounds,
+  runWithMarkdownParseBudget,
+  type InlineParseBudget
 } from '../../../../shared/markdown/markdown-parse-bounds'
 import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
@@ -20,6 +22,8 @@ export type MarkdownBlock = {
   text: string
   literalMath?: boolean
   literalText?: boolean
+  /** Accumulated document parse budget after this block so incremental tail reparses match full-document parses. */
+  budgetAfter?: InlineParseBudget
   /** Parser-owned end, excluding separators held for the next block. */
   end?: number
   /** Pristine tree in block-local coordinates, before rendering transforms. */
@@ -135,7 +139,10 @@ export function splitMarkdownTopLevelBlocks(
   const baseLine = reparsed?.line ?? 1
   // Kept blocks and their trees slice this tail, so a copy pins only it, not this whole version.
   const tail = base > 0 ? ownRetainedString(source.slice(base)) : source
-  const tree = parse ? parse(tail) : (math ? mathBlockParser : blockParser).parse(tail)
+  const initialBudget = settled.at(-1)?.budgetAfter
+  const { result: tree, checkpoints } = runWithMarkdownParseBudget(initialBudget, () =>
+    parse ? parse(tail) : (math ? mathBlockParser : blockParser).parse(tail)
+  )
   if (math) {
     chatMathCodeFences(tree, tail)
   }
@@ -149,15 +156,26 @@ export function splitMarkdownTopLevelBlocks(
   )
   const starts = points.map((point) => point?.offset ?? 0)
   starts[0] = 0
+  let checkpointIndex = 0
+  let runningBudget: InlineParseBudget = initialBudget ?? { delims: 0, excessWork: 0 }
   const blocks = starts.map((start, index): MarkdownBlock => {
     const child = tree.children[index]
     const text = tail.slice(start, starts[index + 1])
     const line = index === 0 ? 1 : (points[index]?.line ?? 1)
+    const blockEndOffset = starts[index + 1] ?? tail.length
+    while (
+      checkpointIndex < checkpoints.length &&
+      checkpoints[checkpointIndex].offset <= blockEndOffset
+    ) {
+      runningBudget = checkpoints[checkpointIndex].budget
+      checkpointIndex++
+    }
     const literalText = hasMarkdownLiteralText(child)
     const block: MarkdownBlock = {
       start: base + start,
       line: baseLine + line - 1,
       text,
+      budgetAfter: runningBudget,
       ...(literalText ? { literalText: true } : {}),
       ...(math
         ? {
@@ -173,6 +191,8 @@ export function splitMarkdownTopLevelBlocks(
       prior.text === text &&
       prior.literalMath === block.literalMath &&
       prior.literalText === block.literalText &&
+      prior.budgetAfter?.delims === block.budgetAfter?.delims &&
+      prior.budgetAfter?.excessWork === block.budgetAfter?.excessWork &&
       prior.end === block.end
     ) {
       return prior
