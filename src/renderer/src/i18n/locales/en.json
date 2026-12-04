@@ -11474,7 +11474,7 @@
             "9b6ce52c36": "MiniMax usage",
             "commandCode": {
               "title": "Command Code",
-              "description": "Save a Command Code API key to see plan usage and credits.",
+              "description": "Save a Command Code API key, or sign in with the Command Code CLI, to see plan usage and credits below.",
               "kw": {
                 "name": "command code",
                 "key": "api key",

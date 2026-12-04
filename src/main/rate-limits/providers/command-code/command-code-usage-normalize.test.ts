@@ -91,27 +91,37 @@ describe('normalizeCommandCodeUsage', () => {
     expect(result.weekly).toMatchObject({ usedPercent: 30, resetsAt: null })
   })
 
-  it('reads the plan name from data.plan.name or data.planName, never from the status', () => {
-    const byPlanName = normalizeCommandCodeUsage({
-      credits: creditsShape(),
-      subscriptions: { success: true, data: { status: 'active', plan: { name: 'Pro' } } },
-      now: NOW
-    })
-    expect(byPlanName.planType).toBe('Pro')
+  it('reads the plan label from the live data.planId shape and tolerated fallbacks', () => {
+    const parse = (data: Record<string, unknown>): string | null =>
+      normalizeCommandCodeUsage({
+        credits: creditsShape(),
+        subscriptions: { success: true, data },
+        now: NOW
+      }).planType
 
-    const byPlanNameField = normalizeCommandCodeUsage({
-      credits: creditsShape(),
-      subscriptions: { success: true, data: { status: 'active', planName: 'Plus' } },
-      now: NOW
-    })
-    expect(byPlanNameField.planType).toBe('Plus')
-
-    const statusOnly = normalizeCommandCodeUsage({
-      credits: creditsShape(),
-      subscriptions: { success: true, data: { status: 'active' } },
-      now: NOW
-    })
-    expect(statusOnly.planType).toBeNull()
+    const cases: [string, Record<string, unknown>, string | null][] = [
+      [
+        'live: planId with metadata that has no plan key',
+        { status: 'active', planId: 'individual-goat', metadata: { commandCode: 'true' } },
+        'individual-goat'
+      ],
+      [
+        'planId wins over an unrenderable friendly name',
+        { status: 'active', planId: 'individual-goat', planName: 'GOAT' },
+        'individual-goat'
+      ],
+      ['data.plan.name without a planId', { status: 'active', plan: { name: 'Pro' } }, 'Pro'],
+      ['data.planName without a planId', { status: 'active', planName: 'Plus' }, 'Plus'],
+      [
+        'data.metadata.plan without a planId',
+        { status: 'active', metadata: { plan: 'Team' } },
+        'Team'
+      ],
+      ['status only', { status: 'active' }, null]
+    ]
+    for (const [label, data, expected] of cases) {
+      expect(parse(data), label).toBe(expected)
+    }
   })
 
   it('unrecognized shapes produce nulls, never a guessed meter', () => {
