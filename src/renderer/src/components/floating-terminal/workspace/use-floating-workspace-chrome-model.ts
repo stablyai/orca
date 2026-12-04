@@ -2,7 +2,6 @@ import { useCallback, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { getGroupVisibleTabOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import { resolveFloatingWorkspaceSurfaceModel } from './floating-workspace-surface-model'
 import { activateFloatingWorkspaceCyclableTab } from './floating-workspace-terminal-actions'
@@ -62,7 +61,7 @@ export function useFloatingWorkspaceChromeModel(open: boolean) {
     groupTabs,
     activeTab,
     activeTerminalId: activeTab?.contentType === 'terminal' ? activeTab.entityId : null,
-    activeTabType: activeTab ? toVisibleTabType(activeTab.contentType) : 'editor',
+    activeTabIsTerminal: activeTab?.contentType === 'terminal',
     activeClosableTab:
       activeTab && visibleFloatingTabOrder.includes(activeTab.id) ? activeTab : null,
     hasVisibleFloatingTabs: surface.kind === 'workspace',

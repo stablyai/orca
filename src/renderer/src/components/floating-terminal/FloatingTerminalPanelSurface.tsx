@@ -29,7 +29,7 @@ export function renderFloatingTerminalPanelSurface(
     handleDragEnd,
     handleTitlebarDoubleClick,
     surface,
-    activeTabType,
+    activeTabIsTerminal,
     newTerminalTab,
     newBrowserTab,
     newFileTab,
@@ -194,7 +194,7 @@ export function renderFloatingTerminalPanelSurface(
       </WorkspaceTabDragLayer>
       {renderFloatingTerminalOrchestrationCard(
         {
-          visible: showOrchestrationSetup && activeTabType === 'terminal',
+          visible: showOrchestrationSetup && activeTabIsTerminal,
           onDismiss: dismissOrchestrationSetup,
           onEnable: () => setOrchestrationDialogOpen(true)
         },
