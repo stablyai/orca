@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import { waitForReplay } from '../dispatch/claude-structured-dispatch-waiters'
-import { claudeHeldSends } from './claude-command-lifecycle'
+import { claudeHeldSends, claudeHoldsDispatch } from './claude-command-lifecycle'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -159,7 +159,7 @@ it('re-arms unrecovered unknown handed-over submissions and skips closed connect
     chatId,
     agentJournalSubmissionKey(unrecoveredId)
   )
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rearmKeptClaudeSubmissions calls only reads.input({ kind: 'recoverable-submissions' }) and reads.submissionBody().
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rearmKeptClaudeSubmissions calls only reads.input({ kind: 'entered-submissions' }) and reads.submissionBody().
   const reads = {
     input: async () => ({
       submissions: [
@@ -189,11 +189,27 @@ it('re-arms unrecovered unknown handed-over submissions and skips closed connect
     submissionBody: async () => ({
       kind: 'message',
       role: 'user',
-      blocks: [{ type: 'text', text: 'ambiguous stdin write' }]
+      blocks: [
+        {
+          type: 'image-ref',
+          path: '/nonexistent/must-not-open-on-startup.png',
+          mimeType: 'image/png'
+        },
+        { type: 'text', text: 'ambiguous stdin write' }
+      ]
     })
   } as unknown as Parameters<typeof rearmKeptClaudeSubmissions>[2]
   await rearmKeptClaudeSubmissions(chatId, session, reads)
-  expect(session.retiredDispatchWaiters.map((w) => w.clientMessageId)).toEqual([unrecoveredId])
+  // Both unrecovered and already-recovered handed-over unknowns re-arm (survives a second restart);
+  // queued unhanded sends stay excluded.
+  expect(session.retiredDispatchWaiters.map((w) => w.clientMessageId)).toEqual([
+    unrecoveredId,
+    'already-recovered'
+  ])
+  const recoveredUuid = claudePromptUuidForSubmission(
+    chatId,
+    agentJournalSubmissionKey('already-recovered')
+  )
   const settled: ClaudeLateDispatchOutcome[] = []
   resolveClaudeReplayTurn(
     session,
@@ -206,10 +222,28 @@ it('re-arms unrecovered unknown handed-over submissions and skips closed connect
     },
     (outcome) => settled.push(outcome)
   )
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      terminal_reason: 'completed',
+      session_id: SESSION,
+      uuid: RESULT,
+      user_message_uuid: recoveredUuid,
+      user_message_uuids: [recoveredUuid]
+    },
+    (outcome) => settled.push(outcome)
+  )
   expect(settled).toEqual([
     {
       clientMessageId: unrecoveredId,
       providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: expectedUuid }
+    },
+    {
+      clientMessageId: 'already-recovered',
+      providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: recoveredUuid }
     }
   ])
 
@@ -220,4 +254,98 @@ it('re-arms unrecovered unknown handed-over submissions and skips closed connect
   } as unknown as ClaudeSession
   await awaitKeptClaudeReplaySettled(new Map([[chatId, closedSession]]))(chatId)
   expect(replaySettled).not.toHaveBeenCalled()
+})
+
+it('treats replay-confirmed queued lifecycle on a re-armed waiter as held until settled', () => {
+  const session = freshClaudeSession()
+  const chatId = 'chat-reattach-lifecycle'
+  const clientMessageId = 'queued-behind-running'
+  const expectedUuid = claudePromptUuidForSubmission(
+    chatId,
+    agentJournalSubmissionKey(clientMessageId)
+  )
+  rearmKeptClaudeSubmission(chatId, session, { clientMessageId, submittedAt: 1_000 }, [
+    { type: 'text', text: 'queued follow-up' }
+  ])
+  expect(claudeHeldSends(session).has(clientMessageId)).toBe(false)
+  resolveClaudeReplayTurn(session, {
+    type: 'command_lifecycle',
+    command_uuid: expectedUuid,
+    state: 'queued',
+    session_id: SESSION
+  })
+  expect(claudeHeldSends(session).has(clientMessageId)).toBe(true)
+  expect(claudeHoldsDispatch(session)).toBe(true)
+  resolveClaudeReplayTurn(session, {
+    type: 'command_lifecycle',
+    command_uuid: expectedUuid,
+    state: 'completed',
+    session_id: SESSION
+  })
+  expect(claudeHeldSends(session).has(clientMessageId)).toBe(false)
+  expect(claudeHoldsDispatch(session)).toBe(false)
+})
+
+it('bounds body reads to 64 waiters, settles overflow UUIDs, and stops immediately on cancellation', async () => {
+  const session = freshClaudeSession()
+  const chatId = 'chat-reattach-overflow'
+  const bodyReads = vi.fn(async () => ({
+    kind: 'message' as const,
+    role: 'user' as const,
+    blocks: [{ type: 'text' as const, text: 'hello' }]
+  }))
+  const submissions = Array.from({ length: 70 }, (_, index) => ({
+    clientMessageId: `msg-${index}`,
+    dispatchState: 'pending' as const,
+    handoverRecorded: true as const,
+    handedOverAt: 1_000 + index,
+    submittedAt: 1_000 + index
+  }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rearmKeptClaudeSubmissions calls only reads.input and reads.submissionBody.
+  const reads = {
+    input: async () => ({ submissions }),
+    submissionBody: bodyReads
+  } as unknown as Parameters<typeof rearmKeptClaudeSubmissions>[2]
+  await rearmKeptClaudeSubmissions(chatId, session, reads)
+  expect(bodyReads).toHaveBeenCalledTimes(64)
+  expect(session.retiredDispatchWaiters).toHaveLength(64)
+  expect(session.replayContentFallbackBlocked).toBeFalsy()
+  const oldestUuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey('msg-0'))
+  const newestUuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey('msg-69'))
+  const settled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      terminal_reason: 'completed',
+      session_id: SESSION,
+      uuid: RESULT,
+      user_message_uuid: oldestUuid,
+      user_message_uuids: [oldestUuid, newestUuid]
+    },
+    (outcome) => settled.push(outcome)
+  )
+  expect(settled.map((entry) => entry.clientMessageId).sort()).toEqual(['msg-0', 'msg-69'])
+
+  // Cancellation during the first body read admits zero further reads or waiters.
+  const cancelledSession = freshClaudeSession()
+  const abort = new AbortController()
+  const cancelBodyReads = vi.fn(async () => {
+    abort.abort()
+    return {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'cancelled' }]
+    }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rearmKeptClaudeSubmissions calls only reads.input and reads.submissionBody.
+  const cancelReads = {
+    input: async () => ({ submissions }),
+    submissionBody: cancelBodyReads
+  } as unknown as Parameters<typeof rearmKeptClaudeSubmissions>[2]
+  await rearmKeptClaudeSubmissions(chatId, cancelledSession, cancelReads, { signal: abort.signal })
+  expect(cancelBodyReads).toHaveBeenCalledTimes(1)
+  expect(cancelledSession.retiredDispatchWaiters).toHaveLength(0)
 })

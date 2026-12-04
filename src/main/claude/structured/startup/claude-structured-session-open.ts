@@ -151,7 +151,15 @@ async function openStartingClaudeSession(
       void applyKeptClaudeModeOwed(session, undefined).catch(() => {})
     }
     input.publishChildWork?.(request.sessionId, session)
-    await rearmKeptClaudeSubmissions(request.sessionId, session, events?.journalHistory?.()?.reads)
+    await rearmKeptClaudeSubmissions(
+      request.sessionId,
+      session,
+      events?.journalHistory?.()?.reads,
+      {
+        signal: request.signal,
+        isCurrent: () => sessions.get(request.sessionId) === session && !session.connection.closed
+      }
+    )
     current()
   }
   // With no turn end saved (the first turn never finished here), what came after its prompt.

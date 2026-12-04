@@ -16,6 +16,7 @@ import type {
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeDispatchContentKey } from '../dispatch/claude-structured-dispatch-content'
+import { settleKeptClaudeOverflow } from '../../relay/claude-kept-submissions'
 import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Settle provider-proven delivery independently of replay-row acceptance reconciliation. */
@@ -77,6 +78,10 @@ export function resolveClaudeReplayTurn(
       }
       forgetRetiredWaiter(session, late)
       recoverLateIdentity(session, late, member, true, onSettledLate)
+      continue
+    }
+    if (!abortedResult) {
+      settleKeptClaudeOverflow(session, member, { settledUuid: member }, onSettledLate)
     }
   }
   if (userMessageUuid) {
@@ -106,6 +111,19 @@ export function resolveClaudeReplayTurn(
       recoverLateIdentity(session, retired, settledUuid, explicitUserReceipt, onSettledLate)
       return null
     }
+    if (abortedResult) {
+      settleKeptClaudeOverflow(session, userMessageUuid, { cancelled: true }, onSettledLate)
+    } else if (
+      isUserReplay ||
+      (isCompletedCommand && resultUserMessageUuids.includes(userMessageUuid))
+    ) {
+      settleKeptClaudeOverflow(
+        session,
+        userMessageUuid,
+        { settledUuid: isUserReplay ? uuid : userMessageUuid },
+        onSettledLate
+      )
+    }
     return null
   }
   if (resultUserMessageUuids.length > 0) {
@@ -121,6 +139,12 @@ export function resolveClaudeReplayTurn(
   if (retired) {
     forgetRetiredWaiter(session, retired)
     recoverLateIdentity(session, retired, uuid, isUserReplay, onSettledLate)
+    return null
+  }
+  if (
+    isUserReplay &&
+    settleKeptClaudeOverflow(session, uuid, { settledUuid: uuid }, onSettledLate)
+  ) {
     return null
   }
 

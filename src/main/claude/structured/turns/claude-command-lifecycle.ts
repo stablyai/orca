@@ -47,6 +47,7 @@ export function observeClaudeCommandLifecycle(
     // Redelivery can emit queued again after started.
     waiter.commandLifecycle = state
   } else if (isTerminalState(state) && waiter.commandLifecycle === 'started') {
+    delete waiter.commandLifecycle
     releaseClaudeDispatchWaitersInDoubt(
       session,
       [waiter],
@@ -60,6 +61,8 @@ export function observeClaudeCommandLifecycle(
       agentSessionFailureFact(UNSTARTED_VERDICT[state]),
       onSettledLate
     )
+  } else if (state === 'completed' && waiter.retired) {
+    delete waiter.commandLifecycle
   } else if (state === 'completed' && waiter.commandLifecycle !== 'started' && !waiter.retired) {
     releaseClaudeDispatchWaitersInDoubt(
       session,
@@ -121,17 +124,25 @@ export function claudeFrameSendFacts(
   return { ...(startedSend ? { startedSend } : {}), ...(renamedTo ? { renamedTo } : {}) }
 }
 
-/** Include settlements until the host hears them, avoiding a gap in dispatch ownership. */
+/** Include settlements and provider-confirmed lifecycle holds until the host hears them. */
 export function claudeHeldSends(session: ClaudeSession): ReadonlySet<string> {
   return new Set([
     ...session.dispatchWaiters.flatMap((waiter) => waiter.clientMessageId ?? []),
+    ...session.retiredDispatchWaiters.flatMap((waiter) =>
+      waiter.commandLifecycle !== undefined && waiter.clientMessageId
+        ? [waiter.clientMessageId]
+        : []
+    ),
     ...(session.unreportedSettlements ?? [])
   ])
 }
 
 /** Pending lifecycle-tracked sends must keep the idle sweep from resting the child. */
 export function claudeHoldsDispatch(session: ClaudeSession | undefined): boolean {
-  return session?.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) ?? false
+  return (
+    session?.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) === true ||
+    session?.retiredDispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) === true
+  )
 }
 
 /** Idle can precede queued work starting; release only started, unanswered sends as uncertain. */
@@ -141,4 +152,16 @@ export function releaseClaudeDispatchesUnansweredAtIdle(
 ): void {
   const started = session.dispatchWaiters.filter((waiter) => waiter.commandLifecycle === 'started')
   releaseClaudeDispatchWaitersInDoubt(session, started, DISPATCH_DOUBT_PROVIDER_IDLE, onSettledLate)
+  for (const waiter of session.retiredDispatchWaiters) {
+    if (waiter.commandLifecycle === 'started') {
+      delete waiter.commandLifecycle
+      if (waiter.clientMessageId) {
+        onSettledLate?.({
+          clientMessageId: waiter.clientMessageId,
+          state: 'unknown',
+          reason: DISPATCH_DOUBT_PROVIDER_IDLE
+        })
+      }
+    }
+  }
 }
