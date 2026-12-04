@@ -12,6 +12,7 @@ import {
 import { computerUseErrorRecoveryData } from '../../../../shared/computer/computer-use-error-recovery'
 import { errorResponse, mapEmulatorError, mapRuntimeError } from './rpc-response'
 import { PluginHookDeniedError } from '../../../plugins/hooks/plugin-hook-dispatch'
+import { withEffectFreeRefusal } from './effect-free-refusal'
 import { scrubBrowserPasswordRpcResponse } from './browser-password-reply-response'
 
 export function invalidArgumentResponse(
@@ -35,10 +36,14 @@ export function mapDispatcherError(
   meta: RpcEnvelopeMeta,
   error: unknown
 ): RpcResponse {
-  return scrubBrowserPasswordRpcResponse(request.method, mapErrorResponse(request, meta, error))
+  // The scrub runs last, so nothing the refusal mapping adds can carry a filled password out.
+  return scrubBrowserPasswordRpcResponse(
+    request.method,
+    withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+  )
 }
 
-function mapErrorResponse(request: RpcRequest, meta: RpcEnvelopeMeta, error: unknown): RpcResponse {
+function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unknown): RpcResponse {
   if (request.method === 'git.checkout' && error instanceof BranchSwitchLandedWithWarningError) {
     return errorResponse(request.id, meta, 'runtime_error', error.message, {
       outcome: 'landed-with-warning'
