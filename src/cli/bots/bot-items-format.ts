@@ -6,6 +6,7 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
+import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
@@ -67,6 +68,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
       ...(item.madeBy && item.owner.botId !== item.madeBy.botId
         ? [`for ${item.owner.name ?? item.owner.botId}`]
         : []),
+      ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
       titleLine(item),
       chatWords(item),
       ...(view.unchanged ? ['nothing changed'] : [])
@@ -130,7 +132,11 @@ function snoozedUntil(item: BotItem, now: number): string | null {
 }
 
 export function formatBotItemRow(item: BotItem, now: number): string {
-  const what = [item.title, ...linkSummary(item.links)].join(' · ')
+  const what = [
+    titleLine(item),
+    ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
+    ...linkSummary(item.links)
+  ].join(' · ')
   const until = snoozedUntil(item, now)
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
   const question = item.question ? `\n    asks: ${item.question.text.split('\n')[0]}` : ''
@@ -199,6 +205,14 @@ function eventLine(event: BotItemEvent): string | null {
         const names = linkedWaitFacts(data).map((facts) => ` (${facts.name})`)
         return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
       }
+      case 'reassigned': {
+        const [from, to] = [data.from, data.to].map((v) => {
+          const a = botItemEventAssignee(v)
+          return a?.kind === 'owner' ? 'owner' : (a?.name ?? a?.botId ?? '')
+        })
+        const note = typeof data.note === 'string' && data.note.trim() ? `: ${data.note}` : ''
+        return `${from ? `reassigned from ${from} to ${to}` : `reassigned to ${to}`}${note}`
+      }
       case 'snoozed':
         return typeof data.until === 'number'
           ? `snoozed until ${formatLocalTime(data.until)}`
@@ -219,8 +233,9 @@ function eventLine(event: BotItemEvent): string | null {
 export function formatBotItemShow(view: BotItemShowView, now = Date.now()): string {
   const { item } = view
   const until = snoozedUntil(item, now)
+  const assignee = item.assignee?.kind === 'owner' ? ' · assignee owner' : ''
   const lines = [
-    `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}`,
+    `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}${assignee}`,
     `Version: ${item.version}`,
     `Link as: ${botItemReference(item.title, item.number)}`,
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),

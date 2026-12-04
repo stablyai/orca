@@ -131,7 +131,7 @@ export function markAntigravityWorkspaceTrusted(
   }
   config.trustedWorkspaces = [...existing.filter((e) => typeof e === 'string'), absPath]
   if (!existsSync(configDir)) {
-    mkdirSync(configDir, { recursive: true })
+    mkdirSync(configDir, { recursive: true, mode: 0o700 })
   }
   writeFileAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`)
   recordOrcaCreatedAntigravityTrust(configPath, workspacePath, absPath)
