@@ -6,6 +6,7 @@ import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { commitManagedSkillCopies, type StagedManagedSkillCopy } from './bot-skill-copy-commit'
 import {
+  dropManagedCopyTracking,
   matchesManagedCopyDigest,
   readManagedSkillCopies,
   type ManagedSkillCopyEntry,
@@ -131,8 +132,15 @@ export async function syncManagedAgentSkillsFolder(args: {
             manifestDirty = true
           }
         } else if (outcome.status === 'user-owned' || outcome.status === 'missing') {
-          if (existingRecord) {
-            recorded.delete(existingRecord.name)
+          if (
+            existingRecord &&
+            dropManagedCopyTracking(
+              recorded,
+              existingRecord.name,
+              existingRecord.record,
+              skill.entry
+            )
+          ) {
             manifestDirty = true
           }
           if (outcome.status === 'missing') {

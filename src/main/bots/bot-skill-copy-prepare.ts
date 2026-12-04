@@ -1,12 +1,9 @@
 // Inspects one managed skill copy via stat fast-paths and stages a contained copy when needed.
+import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { StagedManagedSkillCopy } from './bot-skill-copy-commit'
-import {
-  matchesManagedCopyDigest,
-  skillCopyStagingPath,
-  type ManagedSkillCopyEntry
-} from './bot-skill-copy-manifest'
+import { matchesManagedCopyDigest, type ManagedSkillCopyEntry } from './bot-skill-copy-manifest'
 import { copySkillTreeContained } from './bot-skill-copy-stage'
 import {
   removeStagedDirContained,
@@ -117,6 +114,7 @@ export async function prepareManagedSkillCopy(args: {
           status: 'unchanged',
           updatedEntry: {
             digest: liveDigest,
+            ...(recorded.cleanupBackups ? { cleanupBackups: recorded.cleanupBackups } : {}),
             ...(destStat ? { destStat } : {}),
             ...(sourceStat ? { sourceStat } : {})
           }
@@ -136,7 +134,8 @@ export async function prepareManagedSkillCopy(args: {
     }
   }
 
-  const staged = skillCopyStagingPath(agentSkillsDir, entry, 'stage')
+  // Matches `isSkillStagingEntryName` (`.*.orca-*`) so skill walkers ignore in-flight directories.
+  const staged = join(agentSkillsDir, `.${entry}.orca-stage-${process.pid}-${randomUUID()}`)
   const stageStartedAtMs = Date.now()
   let keepStaged = false
   try {

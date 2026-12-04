@@ -1,16 +1,20 @@
 // Batched write-ahead commit, staged validation, and atomic directory swaps for bot skill copies.
-import { lstat, realpath, rm, rmdir, unlink } from 'node:fs/promises'
+import { lstat, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { renameWithWindowsRetry } from '../filesystem/windows-rename-retry'
 import {
+  dropManagedCopyTracking,
+  mergeCleanupBackups,
   skillCopyBackupName,
   verifyPristineSkillTree,
   writeManagedSkillCopies,
+  type ManagedSkillCopyBackupCleanup,
   type ManagedSkillCopyEntry,
   type ManagedSkillCopyMap
 } from './bot-skill-copy-manifest'
 import {
   removeStagedDirContained,
+  removeVerifiedLink,
   verifyRealAgentSkillsDir,
   type DirIdentity
 } from './bot-skill-copy-staging-guard'
@@ -18,7 +22,7 @@ import {
   invalidateVerifiedTreeCache,
   type RecordedSkillTreeStat
 } from './bot-skill-copy-stat-cache'
-import { digestSkillTree, fingerprintSkillTree, sameSkillPath } from './bot-skill-copy-tree'
+import { digestSkillTree, fingerprintSkillTree } from './bot-skill-copy-tree'
 
 export type StagedManagedSkillCopy = {
   mode: 'missing' | 'replace-link' | 'replace-copy'
@@ -35,54 +39,6 @@ export type StagedManagedSkillCopy = {
   destStat: RecordedSkillTreeStat | undefined
   sourceStat: RecordedSkillTreeStat
   published: boolean
-}
-
-function errnoCode(e: unknown): string | undefined {
-  return typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string'
-    ? e.code
-    : undefined
-}
-
-async function removeVerifiedLink(
-  path: string,
-  expectedTarget: string,
-  platform: NodeJS.Platform
-): Promise<boolean> {
-  const latest = await lstat(path).catch(() => null)
-  const resolved = latest?.isSymbolicLink() ? await realpath(path).catch(() => null) : null
-  if (!latest?.isSymbolicLink() || !sameSkillPath(resolved, expectedTarget, platform)) {
-    return false
-  }
-  const remove = async (fn: (target: string) => Promise<void>) => {
-    try {
-      await fn(path)
-      return true
-    } catch (error) {
-      if (errnoCode(error) === 'ENOENT') {
-        return true
-      }
-      throw error
-    }
-  }
-  // On Windows `rmdir` removes directory junctions and refuses regular files or non-empty dirs.
-  if (platform === 'win32') {
-    try {
-      return await remove(rmdir)
-    } catch (error) {
-      if (process.platform === 'win32') {
-        throw error
-      }
-    }
-  }
-  try {
-    return await remove(unlink)
-  } catch (error) {
-    const code = errnoCode(error)
-    if (code === 'EPERM' || code === 'EISDIR') {
-      return await remove(rmdir)
-    }
-    throw error
-  }
 }
 
 async function validateStagedBeforePublish(item: StagedManagedSkillCopy): Promise<boolean> {
@@ -109,12 +65,17 @@ async function validateStagedBeforePublish(item: StagedManagedSkillCopy): Promis
   return verified.status === 'ok' && verified.digest === item.stagedDigest
 }
 
-function buildFinalEntry(item: StagedManagedSkillCopy): ManagedSkillCopyEntry {
-  const entry: ManagedSkillCopyEntry = { digest: item.stagedDigest, sourceStat: item.sourceStat }
-  if (item.destStat) {
-    entry.destStat = item.destStat
+function buildFinalEntry(
+  item: StagedManagedSkillCopy,
+  extraCleanup?: ManagedSkillCopyBackupCleanup
+): ManagedSkillCopyEntry {
+  const cleanupBackups = mergeCleanupBackups(item.previous?.cleanupBackups, extraCleanup)
+  return {
+    digest: item.stagedDigest,
+    sourceStat: item.sourceStat,
+    ...(item.destStat ? { destStat: item.destStat } : {}),
+    ...(cleanupBackups ? { cleanupBackups } : {})
   }
-  return entry
 }
 
 function restorePreviousRecord(recorded: ManagedSkillCopyMap, item: StagedManagedSkillCopy): void {
@@ -133,8 +94,46 @@ function recordPendingBackupRecovery(
   recorded.set(item.entry, {
     digest: previous.digest,
     ...(previous.previousDigest ? { previousDigest: previous.previousDigest } : {}),
-    pendingBackup: backupName
+    pendingBackup: backupName,
+    ...(previous.cleanupBackups ? { cleanupBackups: previous.cleanupBackups } : {})
   })
+}
+
+async function retirePublishedBackup(
+  home: string,
+  realHome: string,
+  agentSkillsDir: string,
+  parentIdentity: DirIdentity,
+  backupName: string,
+  expectedRecord: ManagedSkillCopyEntry,
+  backupDigest: string
+): Promise<ManagedSkillCopyBackupCleanup | null> {
+  const backup = join(agentSkillsDir, backupName)
+  const unverified: ManagedSkillCopyBackupCleanup = {
+    name: backupName,
+    status: 'unverified',
+    digest: backupDigest
+  }
+  if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
+    return unverified
+  }
+  const state = await verifyPristineSkillTree(backup, expectedRecord)
+  if (state !== 'pristine') {
+    if (state === 'modified') {
+      console.warn(
+        '[bots] displaced skill copy backup has local edits after publish; preserving backup',
+        backupName
+      )
+    }
+    return unverified
+  }
+  if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
+    return unverified
+  }
+  const removed = await rm(backup, { recursive: true, force: true })
+    .then(() => true)
+    .catch(() => false)
+  return removed ? null : { name: backupName, status: 'retiring' }
 }
 
 async function swapStagedSkillCopy(args: {
@@ -178,7 +177,7 @@ async function swapStagedSkillCopy(args: {
         if (displaced === 'unreadable') {
           restorePreviousRecord(recorded, item)
         } else {
-          recorded.delete(item.entry)
+          dropManagedCopyTracking(recorded, item.entry, previous)
         }
       }
       return true
@@ -201,18 +200,16 @@ async function swapStagedSkillCopy(args: {
     }
     invalidateVerifiedTreeCache(item.dest, platform)
     // Re-verify right before retirement so a late save through an open handle is never deleted.
-    const retired =
-      (await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity)) &&
-      (await verifyPristineSkillTree(backup, previous)) === 'pristine' &&
-      (await rm(backup, { recursive: true, force: true })
-        .then(() => true)
-        .catch(() => false))
-    recorded.set(
-      item.entry,
-      retired
-        ? buildFinalEntry(item)
-        : { ...buildFinalEntry(item), previousDigest: item.liveDigest, pendingBackup: backupName! }
+    const cleanup = await retirePublishedBackup(
+      home,
+      realHome,
+      agentSkillsDir,
+      parentIdentity,
+      backupName!,
+      previous,
+      item.liveDigest!
     )
+    recorded.set(item.entry, buildFinalEntry(item, cleanup ?? undefined))
     return true
   }
 
@@ -262,7 +259,10 @@ export async function commitManagedSkillCopies(args: {
           writeAhead.set(item.entry, {
             digest: item.stagedDigest,
             previousDigest: item.liveDigest,
-            pendingBackup: backupName
+            pendingBackup: backupName,
+            ...(item.previous?.cleanupBackups
+              ? { cleanupBackups: item.previous.cleanupBackups }
+              : {})
           })
         } else {
           writeAhead.set(item.entry, buildFinalEntry(item))

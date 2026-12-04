@@ -1,3 +1,4 @@
+import type * as FsPromisesModule from 'node:fs/promises'
 import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -11,6 +12,12 @@ type RenameHook = (
   actual: typeof WindowsRenameRetryModule.renameWithWindowsRetry
 ) => Promise<void>
 
+type RmHook = (
+  target: Parameters<typeof FsPromisesModule.rm>[0],
+  options: Parameters<typeof FsPromisesModule.rm>[1],
+  actual: typeof FsPromisesModule.rm
+) => Promise<void>
+
 type ReadManifestHook = (
   home: string,
   realHome: string,
@@ -18,11 +25,23 @@ type ReadManifestHook = (
 ) => ReturnType<typeof ManifestModule.readManagedSkillCopies>
 
 const hooks = vi.hoisted(
-  (): { rename: RenameHook | null; readManifest: ReadManifestHook | null } => ({
+  (): { rename: RenameHook | null; rm: RmHook | null; readManifest: ReadManifestHook | null } => ({
     rename: null,
+    rm: null,
     readManifest: null
   })
 )
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromisesModule>()
+  return {
+    ...actual,
+    rm: vi.fn(
+      (target: Parameters<typeof actual.rm>[0], options?: Parameters<typeof actual.rm>[1]) =>
+        hooks.rm ? hooks.rm(target, options, actual.rm) : actual.rm(target, options)
+    )
+  }
+})
 
 vi.mock('../filesystem/windows-rename-retry', async (importOriginal) => {
   const actual = await importOriginal<typeof WindowsRenameRetryModule>()
@@ -59,7 +78,28 @@ async function writeText(root: string, rel: string, text: string): Promise<void>
   await writeFile(full, text, 'utf8')
 }
 
-type RawManifestEntry = { digest: string; previousDigest?: string; pendingBackup?: string }
+type RawManifestEntry = {
+  digest: string
+  previousDigest?: string
+  pendingBackup?: string
+  cleanupBackups?: ManifestModule.ManagedSkillCopyBackupCleanup[]
+}
+
+function parseRawCleanup(item: unknown): ManifestModule.ManagedSkillCopyBackupCleanup {
+  if (typeof item !== 'object' || item === null || !('name' in item) || !('status' in item)) {
+    throw new Error('unexpected cleanup entry')
+  }
+  if (typeof item.name !== 'string') {
+    throw new Error('unexpected cleanup name')
+  }
+  if (item.status === 'retiring') {
+    return { name: item.name, status: 'retiring' }
+  }
+  if (item.status === 'unverified' && 'digest' in item && typeof item.digest === 'string') {
+    return { name: item.name, status: 'unverified', digest: item.digest }
+  }
+  throw new Error('unexpected cleanup status')
+}
 
 function parseRawEntry(value: unknown): RawManifestEntry {
   if (typeof value !== 'object' || value === null || !('digest' in value)) {
@@ -74,7 +114,11 @@ function parseRawEntry(value: unknown): RawManifestEntry {
     'pendingBackup' in value && typeof value.pendingBackup === 'string'
       ? value.pendingBackup
       : undefined
-  return { digest, previousDigest, pendingBackup }
+  const cleanupBackups =
+    'cleanupBackups' in value && Array.isArray(value.cleanupBackups)
+      ? value.cleanupBackups.map(parseRawCleanup)
+      : undefined
+  return { digest, previousDigest, pendingBackup, cleanupBackups }
 }
 
 async function readManifestEntries(home: string): Promise<Record<string, RawManifestEntry>> {
@@ -103,6 +147,7 @@ describe('bot own skills queued follow-up sync and crash recovery', () => {
 
   beforeEach(async () => {
     hooks.rename = null
+    hooks.rm = null
     hooks.readManifest = null
     root = await mkdtemp(join(tmpdir(), 'orca-bot-skill-recovery-'))
     home = join(root, 'bot-home')
@@ -111,6 +156,7 @@ describe('bot own skills queued follow-up sync and crash recovery', () => {
 
   afterEach(async () => {
     hooks.rename = null
+    hooks.rm = null
     hooks.readManifest = null
     await rm(root, { recursive: true, force: true })
   })
@@ -325,6 +371,139 @@ describe('bot own skills queued follow-up sync and crash recovery', () => {
       'do not lose'
     )
     expect(await readdir(join(home, '.agents/skills'))).toEqual(['triage'])
+    expect(await lstat(join(home, '.orca/bot-skill-copies.json')).catch(() => null)).toBeNull()
+  })
+
+  it('retries interrupted backup retirement after partial rm without blocking the published live copy', async () => {
+    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage', 'v1'))
+    await writeText(home, 'skills/triage/asset.txt', 'locked-v1')
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+
+    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage', 'v2'))
+
+    let backupName: string | null = null
+    let lockBackup = true
+    hooks.rename = async (from, to, actual) => {
+      if (!backupName && basename(from) === 'triage' && basename(to).includes('.orca-old-')) {
+        backupName = basename(to)
+      }
+      return actual(from, to)
+    }
+    hooks.rm = async (target, options, actual) => {
+      const targetStr = String(target)
+      if (lockBackup && backupName && basename(targetStr) === backupName) {
+        // Simulate partial deletion: SKILL.md removed before a locked sibling file fails with EBUSY.
+        await actual(join(targetStr, 'SKILL.md'), { force: true })
+        throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+      }
+      return actual(target, options)
+    }
+
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+
+    expect(backupName).not.toBeNull()
+    expect(await readFile(join(home, '.agents/skills/triage/SKILL.md'), 'utf8')).toContain('v2')
+    expect(
+      await lstat(join(home, '.agents/skills', backupName!, 'SKILL.md')).catch(() => null)
+    ).toBeNull()
+    expect(await readFile(join(home, '.agents/skills', backupName!, 'asset.txt'), 'utf8')).toBe(
+      'locked-v1'
+    )
+    const afterInterrupted = await readManifestEntries(home)
+    expect(afterInterrupted.triage.pendingBackup).toBeUndefined()
+    expect(afterInterrupted.triage.previousDigest).toBeUndefined()
+    expect(afterInterrupted.triage.cleanupBackups).toEqual([
+      { name: backupName, status: 'retiring' }
+    ])
+
+    // While the half-deleted backup is still locked, the live copy must remain eligible for refresh.
+    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage', 'v3'))
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+
+    expect(await readFile(join(home, '.agents/skills/triage/SKILL.md'), 'utf8')).toContain('v3')
+    const afterRefreshWhileLocked = await readManifestEntries(home)
+    expect(afterRefreshWhileLocked.triage.pendingBackup).toBeUndefined()
+    expect(afterRefreshWhileLocked.triage.cleanupBackups).toEqual([
+      { name: backupName, status: 'retiring' }
+    ])
+
+    // Once the lock clears, next launch finishes removing the half-deleted backup without re-hashing.
+    lockBackup = false
+    hooks.rename = null
+    hooks.rm = null
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+
+    expect(await readFile(join(home, '.agents/skills/triage/SKILL.md'), 'utf8')).toContain('v3')
+    expect(await readdir(join(home, '.agents/skills'))).toEqual(['triage'])
+    const afterCleared = await readManifestEntries(home)
+    expect(afterCleared.triage.pendingBackup).toBeUndefined()
+    expect(afterCleared.triage.cleanupBackups).toBeUndefined()
+  })
+
+  it('preserves a backup modified after publish without deleting it or blocking live refresh and prune', async () => {
+    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage', 'v1'))
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+    const v1Digest = (await readManifestEntries(home)).triage.digest
+
+    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage', 'v2'))
+
+    let backupPath: string | null = null
+    let backupName: string | null = null
+    hooks.rename = async (from, to, actual) => {
+      if (basename(from) === 'triage' && basename(to).includes('.orca-old-')) {
+        backupPath = to
+        backupName = basename(to)
+        return actual(from, to)
+      }
+      await actual(from, to)
+      // Simulate a late edit through an open handle after `dest` is published and before retirement `rm`.
+      if (backupPath && basename(from).includes('.orca-stage-') && basename(to) === 'triage') {
+        await writeFile(join(backupPath, 'late-save.txt'), 'keep late save', 'utf8')
+      }
+    }
+
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+    hooks.rename = null
+
+    expect(backupName).not.toBeNull()
+    expect(await readFile(join(home, '.agents/skills/triage/SKILL.md'), 'utf8')).toContain('v2')
+    expect(await readFile(join(home, '.agents/skills', backupName!, 'late-save.txt'), 'utf8')).toBe(
+      'keep late save'
+    )
+    const afterLateEdit = await readManifestEntries(home)
+    expect(afterLateEdit.triage.pendingBackup).toBeUndefined()
+    expect(afterLateEdit.triage.previousDigest).toBeUndefined()
+    expect(afterLateEdit.triage.cleanupBackups).toEqual([
+      { name: backupName, status: 'unverified', digest: v1Digest }
+    ])
+
+    // Live copy stays eligible for refresh while the modified backup is preserved untouched.
+    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage', 'v3'))
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+
+    expect(await readFile(join(home, '.agents/skills/triage/SKILL.md'), 'utf8')).toContain('v3')
+    expect(await readFile(join(home, '.agents/skills', backupName!, 'late-save.txt'), 'utf8')).toBe(
+      'keep late save'
+    )
+    expect((await readManifestEntries(home)).triage.cleanupBackups).toEqual([
+      { name: backupName, status: 'unverified', digest: v1Digest }
+    ])
+
+    // Live copy also stays eligible for prune when source is removed, without deleting the modified backup.
+    await rm(join(home, 'skills/triage'), { recursive: true, force: true })
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
+
+    expect(await lstat(join(home, '.agents/skills/triage')).catch(() => null)).toBeNull()
+    expect(await readFile(join(home, '.agents/skills', backupName!, 'late-save.txt'), 'utf8')).toBe(
+      'keep late save'
+    )
+    expect((await readManifestEntries(home)).triage.cleanupBackups).toEqual([
+      { name: backupName, status: 'unverified', digest: v1Digest }
+    ])
+
+    // Once the user removes the modified backup, next launch cleans up the manifest entry.
+    await rm(join(home, '.agents/skills', backupName!), { recursive: true, force: true })
+    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
     expect(await lstat(join(home, '.orca/bot-skill-copies.json')).catch(() => null)).toBeNull()
   })
 })

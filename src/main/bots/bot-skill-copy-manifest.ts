@@ -2,7 +2,6 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
@@ -14,13 +13,59 @@ const COPIES_MANIFEST_FILE = 'bot-skill-copies.json'
 const COPIES_MANIFEST_VERSION = 1
 const SHA256_HEX = /^[a-f0-9]{64}$/u
 
-/** Recorded pristine digest(s), optional pending backup name, and stat fingerprints for one copy. */
+export type ManagedSkillCopyBackupCleanup =
+  | { name: string; status: 'retiring' }
+  | { name: string; status: 'unverified'; digest: string }
+
+/** Recorded pristine digest(s), restore-blocking backup, non-blocking cleanups, and stat fingerprints. */
 export type ManagedSkillCopyEntry = {
   digest: string
   previousDigest?: string
   pendingBackup?: string
+  cleanupBackups?: ManagedSkillCopyBackupCleanup[]
   destStat?: RecordedSkillTreeStat
   sourceStat?: RecordedSkillTreeStat
+}
+
+export function mergeCleanupBackups(
+  existing: readonly ManagedSkillCopyBackupCleanup[] | undefined,
+  next?: ManagedSkillCopyBackupCleanup
+): ManagedSkillCopyBackupCleanup[] | undefined {
+  const items = existing ? existing.filter((item) => !next || item.name !== next.name) : []
+  if (next) {
+    items.push(next)
+  }
+  return items.length > 0 ? items : undefined
+}
+
+/** Drops managed-copy tracking for `name` while keeping unresolved non-blocking backup cleanups. */
+export function dropManagedCopyTracking(
+  recorded: ManagedSkillCopyMap,
+  name: string,
+  record: ManagedSkillCopyEntry,
+  canonicalName = name
+): boolean {
+  if (!record.cleanupBackups?.length) {
+    return recorded.delete(name)
+  }
+  const current = recorded.get(canonicalName)
+  if (
+    name === canonicalName &&
+    current !== undefined &&
+    current.digest === record.digest &&
+    current.previousDigest === undefined &&
+    current.pendingBackup === undefined &&
+    current.destStat === undefined &&
+    current.sourceStat === undefined &&
+    current.cleanupBackups === record.cleanupBackups
+  ) {
+    return false
+  }
+  if (name !== canonicalName) {
+    recorded.delete(name)
+  }
+  recorded.set(canonicalName, { digest: record.digest, cleanupBackups: record.cleanupBackups })
+  return true
 }
 
 export type ManagedSkillCopyMap = Map<string, ManagedSkillCopyEntry>
@@ -35,37 +80,6 @@ export function matchesManagedCopyDigest(record: ManagedSkillCopyEntry, digest: 
 
 export function skillCopyBackupName(entry: string): string {
   return `.${entry}.orca-old-${process.pid}-${randomUUID()}`
-}
-
-export function skillCopyStagingPath(
-  agentSkillsDir: string,
-  entry: string,
-  role: 'stage' | 'old'
-): string {
-  // Matches `isSkillStagingEntryName` (`.*.orca-*`) so skill walkers ignore in-flight directories.
-  return join(
-    agentSkillsDir,
-    role === 'old'
-      ? skillCopyBackupName(entry)
-      : `.${entry}.orca-stage-${process.pid}-${randomUUID()}`
-  )
-}
-
-export async function isSourceSkillConfirmedAbsent(
-  realHome: string,
-  entry: string
-): Promise<boolean> {
-  const dirState = await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER, entry))
-  if (dirState.state !== 'present') {
-    return dirState.state === 'missing'
-  }
-  if (!dirState.stat.isDirectory() || dirState.stat.isSymbolicLink()) {
-    return true
-  }
-  return (
-    (await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER, entry, 'SKILL.md'))).state ===
-    'missing'
-  )
 }
 
 /** Full SHA-256 verification (never relies on stat fingerprints) required before destructive removal. */
@@ -126,16 +140,51 @@ function parseTreeStat(value: unknown): RecordedSkillTreeStat | undefined {
 
 const PENDING_BACKUP_SUFFIX = /^\d+-[a-zA-Z0-9-]+$/u
 
-function isValidPendingBackupName(backupName: string, entry: string): boolean {
-  const prefix = `.${entry}.orca-old-`
+function isValidBackupName(backupName: string, entry: string): boolean {
+  const marker = '.orca-old-'
+  const prefixLen = 1 + entry.length + marker.length
   return (
-    backupName.startsWith(prefix) &&
+    backupName.length > prefixLen &&
+    backupName.startsWith('.') &&
+    backupName.slice(1, 1 + entry.length).toLowerCase() === entry.toLowerCase() &&
+    backupName.slice(1 + entry.length, prefixLen) === marker &&
     !backupName.includes('/') &&
     !backupName.includes('\\') &&
     !backupName.includes(':') &&
     !backupName.includes('\0') &&
-    PENDING_BACKUP_SUFFIX.test(backupName.slice(prefix.length))
+    PENDING_BACKUP_SUFFIX.test(backupName.slice(prefixLen))
   )
+}
+
+function parseCleanupBackups(
+  name: string,
+  value: unknown,
+  pendingBackup?: string
+): ManagedSkillCopyBackupCleanup[] | null {
+  if (!Array.isArray(value)) {
+    return null
+  }
+  const byName = new Map<string, ManagedSkillCopyBackupCleanup>()
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.name !== 'string' || !isValidBackupName(item.name, name)) {
+      return null
+    }
+    if (item.name === pendingBackup) {
+      return null
+    }
+    if (item.status === 'retiring') {
+      byName.set(item.name, { name: item.name, status: 'retiring' })
+    } else if (
+      item.status === 'unverified' &&
+      typeof item.digest === 'string' &&
+      SHA256_HEX.test(item.digest)
+    ) {
+      byName.set(item.name, { name: item.name, status: 'unverified', digest: item.digest })
+    } else {
+      return null
+    }
+  }
+  return [...byName.values()]
 }
 
 function parseCopyEntry(name: string, value: unknown): ManagedSkillCopyEntry | null {
@@ -145,7 +194,7 @@ function parseCopyEntry(name: string, value: unknown): ManagedSkillCopyEntry | n
   if (!isRecord(value)) {
     return null
   }
-  const { digest, previousDigest, pendingBackup } = value
+  const { digest, previousDigest, pendingBackup, cleanupBackups } = value
   if (typeof digest !== 'string' || !SHA256_HEX.test(digest)) {
     return null
   }
@@ -157,10 +206,19 @@ function parseCopyEntry(name: string, value: unknown): ManagedSkillCopyEntry | n
     entry.previousDigest = previousDigest
   }
   if (pendingBackup !== undefined) {
-    if (typeof pendingBackup !== 'string' || !isValidPendingBackupName(pendingBackup, name)) {
+    if (typeof pendingBackup !== 'string' || !isValidBackupName(pendingBackup, name)) {
       return null
     }
     entry.pendingBackup = pendingBackup
+  }
+  if (cleanupBackups !== undefined) {
+    const parsedCleanups = parseCleanupBackups(name, cleanupBackups, entry.pendingBackup)
+    if (!parsedCleanups) {
+      return null
+    }
+    if (parsedCleanups.length > 0) {
+      entry.cleanupBackups = parsedCleanups
+    }
   }
   const destStat = parseTreeStat(value.destStat)
   if (destStat) {

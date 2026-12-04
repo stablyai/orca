@@ -1,11 +1,13 @@
 // Destination directory containment verification and orphan pruning for bot skill copies.
-import { lstat, realpath, rm } from 'node:fs/promises'
+import { lstat, realpath, rm, rmdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { renameWithWindowsRetry } from '../filesystem/windows-rename-retry'
 import {
-  isSourceSkillConfirmedAbsent,
+  dropManagedCopyTracking,
   matchesManagedCopyDigest,
+  mergeCleanupBackups,
   skillCopyBackupName,
   verifyPristineSkillTree,
   writeManagedSkillCopies,
@@ -34,6 +36,66 @@ export async function verifyRealAgentSkillsDir(
     current.dev === expected.dev &&
     current.ino === expected.ino
   )
+}
+
+export async function isRealContainedDir(
+  path: string,
+  stat: { isDirectory(): boolean; isSymbolicLink(): boolean },
+  platform: NodeJS.Platform
+): Promise<boolean> {
+  return (
+    stat.isDirectory() &&
+    !stat.isSymbolicLink() &&
+    sameSkillPath(await realpath(path).catch(() => null), path, platform)
+  )
+}
+
+export async function removeVerifiedLink(
+  path: string,
+  expectedTarget: string,
+  platform: NodeJS.Platform
+): Promise<boolean> {
+  const latest = await lstat(path).catch(() => null)
+  const resolved = latest?.isSymbolicLink() ? await realpath(path).catch(() => null) : null
+  if (!latest?.isSymbolicLink() || !sameSkillPath(resolved, expectedTarget, platform)) {
+    return false
+  }
+  const remove = async (fn: (target: string) => Promise<void>) => {
+    try {
+      await fn(path)
+      return true
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
+        return true
+      }
+      throw error
+    }
+  }
+  // On Windows `rmdir` removes directory junctions and refuses regular files or non-empty dirs.
+  if (platform === 'win32') {
+    try {
+      return await remove(rmdir)
+    } catch (error) {
+      if (process.platform === 'win32') {
+        throw error
+      }
+    }
+  }
+  try {
+    return await remove(unlink)
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+    if (code === 'EPERM' || code === 'EISDIR') {
+      return await remove(rmdir)
+    }
+    throw error
+  }
 }
 
 /** Removes a staging directory only if the parent `.agents/skills` identity still holds and
@@ -67,6 +129,20 @@ type PruneCandidate = {
   record: ManagedSkillCopyEntry
   dest: string
   backupName: string
+}
+
+async function isSourceSkillConfirmedAbsent(realHome: string, entry: string): Promise<boolean> {
+  const dirState = await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER, entry))
+  if (dirState.state !== 'present') {
+    return dirState.state === 'missing'
+  }
+  if (!dirState.stat.isDirectory() || dirState.stat.isSymbolicLink()) {
+    return true
+  }
+  return (
+    (await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER, entry, 'SKILL.md'))).state ===
+    'missing'
+  )
 }
 
 /** Removes tracked managed copies whose source skill is confirmed absent from `skills/`. Retains
@@ -119,15 +195,12 @@ export async function pruneOrphanedSkillCopies(args: {
       continue
     }
     if (destState.state === 'missing') {
-      recorded.delete(entry)
-      changed = true
+      if (dropManagedCopyTracking(recorded, entry, record)) {
+        changed = true
+      }
       continue
     }
-    if (
-      destState.stat.isDirectory() &&
-      !destState.stat.isSymbolicLink() &&
-      sameSkillPath(await realpath(dest).catch(() => null), dest, platform)
-    ) {
+    if (await isRealContainedDir(dest, destState.stat, platform)) {
       const cleanRecord = record.previousDigest === undefined
       const current = await readSkillTreeDigestFast({
         dir: dest,
@@ -144,8 +217,9 @@ export async function pruneOrphanedSkillCopies(args: {
         continue
       }
     }
-    recorded.delete(entry)
-    changed = true
+    if (dropManagedCopyTracking(recorded, entry, record)) {
+      changed = true
+    }
   }
   if (candidates.length === 0 || !parentIdentity) {
     return changed
@@ -183,17 +257,19 @@ export async function pruneOrphanedSkillCopies(args: {
       try {
         await rm(trash, { recursive: true, force: true })
         invalidateVerifiedTreeCache(dest, platform)
-        recorded.delete(entry)
+        dropManagedCopyTracking(recorded, entry, record)
         changed = true
       } catch {
-        const restored = await renameWithWindowsRetry(trash, dest)
-          .then(() => true)
-          .catch(() => false)
-        if (restored) {
-          invalidateVerifiedTreeCache(dest, platform)
-          recorded.set(entry, record)
-          changed = true
-        }
+        // `trash` was already proven pristine before `rm` started; never restore a half-deleted tree.
+        invalidateVerifiedTreeCache(dest, platform)
+        recorded.set(entry, {
+          digest: record.digest,
+          cleanupBackups: mergeCleanupBackups(record.cleanupBackups, {
+            name: backupName,
+            status: 'retiring'
+          })
+        })
+        changed = true
       }
     } else {
       const restored = await renameWithWindowsRetry(trash, dest)
@@ -206,7 +282,7 @@ export async function pruneOrphanedSkillCopies(args: {
       if (displaced === 'unreadable') {
         recorded.set(entry, record)
       } else {
-        recorded.delete(entry)
+        dropManagedCopyTracking(recorded, entry, record)
       }
       changed = true
     }

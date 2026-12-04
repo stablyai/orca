@@ -1,24 +1,141 @@
-// Crash and failed-restore recovery for displaced `.orca-old-*` bot skill copy backups.
-import { lstat, realpath, rm } from 'node:fs/promises'
+// Crash, failed-restore, and post-publish retirement recovery for `.orca-old-*` skill backups.
+import { lstat, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { renameWithWindowsRetry } from '../filesystem/windows-rename-retry'
 import {
+  mergeCleanupBackups,
   verifyPristineSkillTree,
+  type ManagedSkillCopyBackupCleanup,
   type ManagedSkillCopyEntry,
   type ManagedSkillCopyMap
 } from './bot-skill-copy-manifest'
-import { verifyRealAgentSkillsDir, type DirIdentity } from './bot-skill-copy-staging-guard'
+import {
+  isRealContainedDir,
+  verifyRealAgentSkillsDir,
+  type DirIdentity
+} from './bot-skill-copy-staging-guard'
 import { invalidateVerifiedTreeCache } from './bot-skill-copy-stat-cache'
-import { inspectPathState, sameSkillPath } from './bot-skill-copy-tree'
+import { inspectPathState } from './bot-skill-copy-tree'
 
-function withoutPendingBackup(record: ManagedSkillCopyEntry): ManagedSkillCopyEntry {
-  const { pendingBackup: _ignored, ...rest } = record
-  return rest
+function withBackupFields(
+  record: ManagedSkillCopyEntry,
+  fields: {
+    pendingBackup?: string
+    previousDigest?: string
+    cleanupBackups?: ManagedSkillCopyBackupCleanup[]
+  }
+): ManagedSkillCopyEntry {
+  const { pendingBackup: _p, previousDigest: _d, cleanupBackups: _c, ...rest } = record
+  return {
+    ...rest,
+    ...(fields.previousDigest ? { previousDigest: fields.previousDigest } : {}),
+    ...(fields.pendingBackup ? { pendingBackup: fields.pendingBackup } : {}),
+    ...(fields.cleanupBackups?.length ? { cleanupBackups: fields.cleanupBackups } : {})
+  }
 }
 
-/** Recovers displaced `.orca-old-*` backups recorded before a crash or failed restore.
- *  Leaves `pendingBackup` intact when restoration fails or a modified backup conflicts with `dest`. */
+function clearPendingBackup(
+  record: ManagedSkillCopyEntry,
+  extraCleanup?: ManagedSkillCopyBackupCleanup
+): ManagedSkillCopyEntry {
+  return withBackupFields(record, {
+    previousDigest: record.previousDigest,
+    cleanupBackups: mergeCleanupBackups(record.cleanupBackups, extraCleanup)
+  })
+}
+
+async function removeBackupDir(backup: string): Promise<boolean> {
+  return rm(backup, { recursive: true, force: true })
+    .then(() => true)
+    .catch(() => false)
+}
+
+async function recoverCleanupBackups(args: {
+  home: string
+  realHome: string
+  agentSkillsDir: string
+  parentIdentity: DirIdentity
+  entry: string
+  cleanups: readonly ManagedSkillCopyBackupCleanup[]
+  pendingBackup: string | undefined
+  platform: NodeJS.Platform
+}): Promise<{
+  cleanups: ManagedSkillCopyBackupCleanup[] | undefined
+  changed: boolean
+  parentInvalid: boolean
+}> {
+  const {
+    home,
+    realHome,
+    agentSkillsDir,
+    parentIdentity,
+    entry,
+    cleanups,
+    pendingBackup,
+    platform
+  } = args
+  const remaining: ManagedSkillCopyBackupCleanup[] = []
+  let changed = false
+  const verifyParent = () =>
+    verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity)
+  const abort = (index: number) => {
+    remaining.push(...cleanups.slice(index))
+    return { cleanups: remaining.length > 0 ? remaining : undefined, changed, parentInvalid: true }
+  }
+  for (let i = 0; i < cleanups.length; i += 1) {
+    const item = cleanups[i]
+    if (item.name === pendingBackup) {
+      remaining.push(item)
+      continue
+    }
+    if (!(await verifyParent())) {
+      return abort(i)
+    }
+    const backup = join(agentSkillsDir, item.name)
+    const backupState = await inspectPathState(backup)
+    if (backupState.state === 'unreadable') {
+      remaining.push(item)
+      continue
+    }
+    if (
+      backupState.state === 'missing' ||
+      !(await isRealContainedDir(backup, backupState.stat, platform))
+    ) {
+      changed = true
+      continue
+    }
+    if (item.status === 'unverified') {
+      const verified = await verifyPristineSkillTree(backup, { digest: item.digest })
+      if (verified !== 'pristine') {
+        if (verified === 'modified') {
+          console.warn(
+            '[bots] displaced skill copy backup has local edits; preserving backup',
+            entry,
+            item.name
+          )
+        }
+        remaining.push(item)
+        continue
+      }
+    }
+    if (!(await verifyParent())) {
+      return abort(i)
+    }
+    if (await removeBackupDir(backup)) {
+      changed = true
+    } else if (item.status === 'unverified') {
+      remaining.push({ name: item.name, status: 'retiring' })
+      changed = true
+    } else {
+      remaining.push(item)
+    }
+  }
+  return { cleanups: remaining.length > 0 ? remaining : undefined, changed, parentInvalid: false }
+}
+
+/** Recovers displaced `.orca-old-*` backups from crashes, failed restores, or interrupted deletes.
+ *  Keeps `pendingBackup` only when restoration failed or a modified backup conflicts with `dest`. */
 export async function recoverPendingSkillCopyBackups(args: {
   home: string
   realHome: string
@@ -27,7 +144,9 @@ export async function recoverPendingSkillCopyBackups(args: {
   platform: NodeJS.Platform
 }): Promise<boolean> {
   const { home, realHome, agentSkillsDir, recorded, platform } = args
-  const pendingEntries = [...recorded.entries()].filter(([, record]) => record.pendingBackup)
+  const pendingEntries = [...recorded.entries()].filter(
+    ([, record]) => record.pendingBackup || (record.cleanupBackups?.length ?? 0) > 0
+  )
   if (pendingEntries.length === 0) {
     return false
   }
@@ -38,7 +157,7 @@ export async function recoverPendingSkillCopyBackups(args: {
   let changed = false
   if (parentState.state === 'missing') {
     for (const [entry, record] of pendingEntries) {
-      recorded.set(entry, withoutPendingBackup(record))
+      recorded.set(entry, withBackupFields(record, { previousDigest: record.previousDigest }))
       changed = true
     }
     return changed
@@ -55,11 +174,40 @@ export async function recoverPendingSkillCopyBackups(args: {
   if (!parentIdentity) {
     return false
   }
-  for (const [entry, record] of pendingEntries) {
+  for (const [entry, initialRecord] of pendingEntries) {
     if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
       break
     }
-    const backup = join(agentSkillsDir, record.pendingBackup!)
+    let record = initialRecord
+    if (record.cleanupBackups?.length) {
+      const cleaned = await recoverCleanupBackups({
+        home,
+        realHome,
+        agentSkillsDir,
+        parentIdentity,
+        entry,
+        cleanups: record.cleanupBackups,
+        pendingBackup: record.pendingBackup,
+        platform
+      })
+      if (cleaned.changed) {
+        record = withBackupFields(record, {
+          pendingBackup: record.pendingBackup,
+          previousDigest: record.previousDigest,
+          cleanupBackups: cleaned.cleanups
+        })
+        recorded.set(entry, record)
+        changed = true
+      }
+      if (cleaned.parentInvalid) {
+        break
+      }
+    }
+    if (!record.pendingBackup) {
+      continue
+    }
+    const backupName = record.pendingBackup
+    const backup = join(agentSkillsDir, backupName)
     const dest = join(agentSkillsDir, entry)
     const [backupState, destState] = await Promise.all([
       inspectPathState(backup),
@@ -68,17 +216,11 @@ export async function recoverPendingSkillCopyBackups(args: {
     if (backupState.state === 'unreadable' || destState.state === 'unreadable') {
       continue
     }
-    if (backupState.state === 'missing') {
-      recorded.set(entry, withoutPendingBackup(record))
-      changed = true
-      continue
-    }
-    const isRealBackupDir =
-      backupState.stat.isDirectory() &&
-      !backupState.stat.isSymbolicLink() &&
-      sameSkillPath(await realpath(backup).catch(() => null), backup, platform)
-    if (!isRealBackupDir) {
-      recorded.set(entry, withoutPendingBackup(record))
+    if (
+      backupState.state === 'missing' ||
+      !(await isRealContainedDir(backup, backupState.stat, platform))
+    ) {
+      recorded.set(entry, clearPendingBackup(record))
       changed = true
       continue
     }
@@ -86,7 +228,7 @@ export async function recoverPendingSkillCopyBackups(args: {
       try {
         await renameWithWindowsRetry(backup, dest)
         invalidateVerifiedTreeCache(dest, platform)
-        recorded.set(entry, withoutPendingBackup(record))
+        recorded.set(entry, clearPendingBackup(record))
         changed = true
       } catch (error) {
         console.warn('[bots] skill copy backup could not be restored', entry, error)
@@ -99,18 +241,42 @@ export async function recoverPendingSkillCopyBackups(args: {
       if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
         break
       }
-      const retired = await rm(backup, { recursive: true, force: true })
-        .then(() => true)
-        .catch(() => false)
-      if (retired) {
-        recorded.set(entry, withoutPendingBackup(record))
-        changed = true
-      }
-    } else if (verified === 'modified') {
-      console.warn(
-        '[bots] displaced skill copy backup has local edits while destination exists; preserving both',
-        entry
+      const retired = await removeBackupDir(backup)
+      recorded.set(
+        entry,
+        clearPendingBackup(record, retired ? undefined : { name: backupName, status: 'retiring' })
       )
+      changed = true
+    } else if (verified === 'modified') {
+      const publishedDestIntact =
+        record.previousDigest !== undefined &&
+        record.previousDigest !== record.digest &&
+        (await isRealContainedDir(dest, destState.stat, platform)) &&
+        (await verifyPristineSkillTree(dest, { digest: record.digest })) === 'pristine'
+      if (publishedDestIntact) {
+        console.warn(
+          '[bots] displaced skill copy backup has local edits after publish; preserving backup',
+          entry,
+          backupName
+        )
+        const cleanup: ManagedSkillCopyBackupCleanup = {
+          name: backupName,
+          status: 'unverified',
+          digest: record.previousDigest!
+        }
+        recorded.set(
+          entry,
+          withBackupFields(record, {
+            cleanupBackups: mergeCleanupBackups(record.cleanupBackups, cleanup)
+          })
+        )
+        changed = true
+      } else {
+        console.warn(
+          '[bots] displaced skill copy backup has local edits while destination exists; preserving both',
+          entry
+        )
+      }
     }
   }
   return changed
