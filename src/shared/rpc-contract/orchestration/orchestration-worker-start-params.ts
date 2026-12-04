@@ -78,6 +78,15 @@ export const WorkerStartParams = lazyZodSchema(() =>
             "--surface can't be combined with --terminal: a reused terminal keeps its surface"
         })
       }
+      // A worker on another Orca starts in a terminal there (federation attach), so a chat pick would be lost.
+      if (params.surface === 'chat' && params.on) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['surface'],
+          message:
+            "--surface chat can't be combined with --on: a worker on another Orca starts in a terminal"
+        })
+      }
       // spec creates a new Task, so retryOf cannot refer to a prior Dispatch for it.
       if (params.retryOf && params.spec) {
         ctx.addIssue({
