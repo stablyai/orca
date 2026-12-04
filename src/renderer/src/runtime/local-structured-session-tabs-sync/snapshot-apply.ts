@@ -5,8 +5,10 @@ import type {
 import { markStructuredAgentSessionLaunchesPublished } from '../../lib/agent-session/launch/structured-agent-session-launch-publication'
 import type { WorktreeRuntimeOwnerState } from '../../lib/workspace/ownership/worktree-runtime-owner-state'
 import { getExecutionHostIdForWorktree } from '../../lib/workspace/ownership/worktree-runtime-owner'
-import { applyWebSessionTabsSnapshot } from '../web-session-tabs-sync/snapshots/snapshot-api'
-import { applyWebSessionTabsSnapshotWithContext } from '../web-session-tabs-sync/snapshots/apply-snapshot'
+import {
+  applyWebSessionTabsSnapshotWithContext,
+  syncDrawnWebSessionTabsSnapshotLedgers
+} from '../web-session-tabs-sync/snapshots/apply-snapshot'
 import { publishPresentationRecords } from '../web-session-tabs-sync/snapshots/presentation-record-drafts'
 import { applyWebSessionTabsStorePatch } from '../web-session-tabs-sync/snapshots/store-patch'
 import { receivedAgentSenderPublications } from '../web-session-tabs-sync/tracking/received-agent-sender-publications'
@@ -223,14 +225,7 @@ export function applyLocalStructuredSessionTabSnapshots<
       }
       if (drawn) {
         // Runs for a drawn workspace too: its tab-id, focus and close-intent ledgers still follow the host.
-        applyWebSessionTabsSnapshot(
-          current,
-          projected,
-          owner,
-          now,
-          applyOptions,
-          changedAgentPaneKeys
-        )
+        syncDrawnWebSessionTabsSnapshotLedgers(current, projected, owner, now, applyOptions)
         // Main's frames own this workspace's tabs, so the patch (tab structure only here) is dropped.
         for (const change of drawnChatLabelChanges(
           current.unifiedTabsByWorktree[snapshot.worktree] ?? [],
