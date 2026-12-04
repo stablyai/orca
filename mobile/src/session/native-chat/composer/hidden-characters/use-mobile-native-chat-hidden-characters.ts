@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   mergeHiddenCharacterRemovals,
   stripHiddenCharactersFromEdit,
@@ -35,11 +35,13 @@ export function useMobileNativeChatHiddenCharacters(
     }
   }
   // A draft that held something and is now empty was sent or cleared.
-  useEffect(() => {
+  const [heldContent, setHeldContent] = useState(holdsContent)
+  if (heldContent !== holdsContent) {
+    setHeldContent(holdsContent)
     if (!holdsContent) {
       setState(null)
     }
-  }, [holdsContent])
+  }
   /** `after` without hidden characters in what the edit from `before` put in. */
   const stripEdit = (before: string, after: string): string => {
     const { text, removed } = stripHiddenCharactersFromEdit(before, after)
