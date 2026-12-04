@@ -17,6 +17,9 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 }))
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
+vi.mock('../../command-code/command-code-cli-credentials', () => ({
+  hasCommandCodeUsageCredential: async () => false
+}))
 
 // Guard the cancelled-roster scan from #53525.
 it.each([100, 1000])(

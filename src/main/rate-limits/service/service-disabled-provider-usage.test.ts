@@ -87,6 +87,9 @@ vi.mock('../../minimax/minimax-api-key-store', () => ({
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({
   hasZcodePlanApiKey: async () => false
 }))
+vi.mock('../../command-code/command-code-cli-credentials', () => ({
+  hasCommandCodeUsageCredential: async () => false
+}))
 
 const START_MS = Date.parse('2026-11-30T12:00:00Z')
 

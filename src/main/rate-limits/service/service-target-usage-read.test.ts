@@ -26,6 +26,9 @@ vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: asy
 vi.mock('../../command-code/command-code-api-key-store', () => ({
   hasCommandCodeApiKey: async () => false
 }))
+vi.mock('../../command-code/command-code-cli-credentials', () => ({
+  hasCommandCodeUsageCredential: async () => false
+}))
 
 function ok(provider: 'claude' | 'codex', usedPercent: number): ProviderRateLimits {
   return {
