@@ -26,6 +26,7 @@ import { hostPickerOptions } from '../../host-catalog/selection/use-connected-ho
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
+import { recomputeOn } from '../../hooks/recompute-on'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -144,16 +145,18 @@ export function MobileHomeAgentsTab(props: {
   }
   const listWindow = useMemo(
     () =>
-      buildAgentListWindow(list.sections, {
-        groupBy: view.groupBy,
-        searching,
-        shown: paging.shown,
-        groupsShown: paging.groupsShown,
-        workersShown: paging.workersShown,
-        openByDefault: paging.openByDefault ?? NO_GROUPS,
-        // Read here: a toggle here replaces `paging`, and one made on Feed shows on return (`active`).
-        toggled: isDisclosureOpen
-      }),
+      // Reads the disclosure cache: a toggle here replaces `paging`; one on Feed shows on return.
+      recomputeOn([props.active], () =>
+        buildAgentListWindow(list.sections, {
+          groupBy: view.groupBy,
+          searching,
+          shown: paging.shown,
+          groupsShown: paging.groupsShown,
+          workersShown: paging.workersShown,
+          openByDefault: paging.openByDefault ?? NO_GROUPS,
+          toggled: isDisclosureOpen
+        })
+      ),
     [list.sections, view.groupBy, searching, paging, props.active]
   )
   // Stable, so a live update or clock tick hands every row the same props.

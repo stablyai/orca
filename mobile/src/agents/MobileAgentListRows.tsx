@@ -111,7 +111,7 @@ export function MobileAgentListRows(props: {
   return <View style={homeListStyles.group}>{renderRows(withWorkers(props.rows, ''), false)}</View>
 }
 
-// Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the age ticks.
+// Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
 export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   handlers: AgentListRowHandlers
   row: AgentListRow
@@ -209,7 +209,6 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
       }
     >
       {(guardPress) => (
-        // The spoken and drawn ages tick in their own leaves, so the clock never redraws the row.
         <AgentAgedPressable
           accessibilityRole="button"
           at={row.timeAt}
