@@ -48,6 +48,11 @@ export type RemoteServerUpdateEntry = {
   clientVersion?: string | null
   /** Explicit updater-channel options that produced this check result, if any. */
   checkOptions?: UpdateCheckOptions
+  /**
+   * A failed explicit attempt's own target, kept with its error after a routine check moved the
+   * offer back to the default track; cleared when the host reaches it or another update starts.
+   */
+  failedTargetVersion?: string | null
   /** Last explicit channel-check result preserved across transient offline observations. */
   retainedExplicitResult?: RemoteServerUpdateRetainedExplicitResult
   /** The restart the host accepted, so a client can wait for it again. */

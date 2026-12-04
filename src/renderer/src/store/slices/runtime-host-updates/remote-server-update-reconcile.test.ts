@@ -489,6 +489,28 @@ describe('R-02: failed and completed operation outcomes survive routine status r
     })
   })
 
+  it('binds Start to the servers its check observed, never an unchecked one', async () => {
+    hostById.set(CONTROL_ID, { runtimeId: 'control-old', appVersion: '1.2.0', updater: true })
+    const store = createTestStore()
+    await runRefresh(store)
+    expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('available')
+
+    const scoped = store.getState().refreshRemoteServerUpdates(undefined, {
+      environmentIds: [CONTROL_ID]
+    })
+    await flush()
+    await releaseStatusReads()
+    const check = await scoped
+    expect(check).toMatchObject({ fullInventory: false, checkedEnvironmentIds: [CONTROL_ID] })
+    updaterCalls.length = 0
+
+    await store.getState().startRemoteServerUpdates(undefined, check)
+
+    expect(new Set(updaterCalls.map((call) => call.selector))).toEqual(new Set([CONTROL_ID]))
+    expect(store.getState().remoteServerUpdates.get(CONTROL_ID)?.phase).toBe('failed')
+    expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('available')
+  })
+
   it('preserves Updated across routine refreshes until a rollback or explicit check supersedes it', async () => {
     listed = [server(ID)]
     const store = createTestStore()
@@ -518,7 +540,7 @@ describe('R-02: failed and completed operation outcomes survive routine status r
       runtimeId: 'primary-new'
     })
 
-    // Routine reachable and offline refreshes preserve Updated.
+    // Routine reachable and offline refreshes preserve Updated on the same completed build.
     await runRefresh(store)
     expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('updated')
     hostById.set(ID, new Error('temporary disconnect'))
@@ -530,6 +552,178 @@ describe('R-02: failed and completed operation outcomes survive routine status r
     updaterResponder = () => ({ status: { state: 'not-available', version: APP_VERSION } })
     await runRefresh(store, { includePrerelease: false, includePerfPrerelease: false })
     expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('current')
+
+    // After updating to a prerelease build, rolling back to the desktop version clears Updated.
+    updaterResponder = (call) => {
+      if (call.method === 'updater.check') {
+        return { status: { state: 'available', version: PRERELEASE_VERSION } }
+      }
+      if (call.method === 'updater.download') {
+        downloaded = true
+        return { status: { state: 'downloaded', version: PRERELEASE_VERSION } }
+      }
+      if (call.method === 'updater.install') {
+        hostById.set(ID, {
+          runtimeId: 'primary-rc',
+          appVersion: PRERELEASE_VERSION,
+          updater: true
+        })
+        return { runtimeId: 'primary-new', targetVersion: PRERELEASE_VERSION }
+      }
+      return downloaded
+        ? { status: { state: 'downloaded', version: PRERELEASE_VERSION } }
+        : { status: { state: 'available', version: PRERELEASE_VERSION } }
+    }
+    downloaded = false
+    await runRefresh(store, { includePrerelease: true, includePerfPrerelease: false })
+    const rcUpdate = store.getState().startRemoteServerUpdates([ID])
+    await flush()
+    await releaseStatusReads()
+    await rcUpdate
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'updated',
+      currentVersion: PRERELEASE_VERSION
+    })
+    hostById.set(ID, { runtimeId: 'primary-rollback', appVersion: APP_VERSION, updater: true })
+    await runRefresh(store)
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'current',
+      currentVersion: APP_VERSION,
+      runtimeId: 'primary-rollback'
+    })
+  })
+
+  it('withdraws Retry when automatic updates are disabled, clears failures once target is reached, and keeps unmet explicit failures', async () => {
+    listed = [server(ID)]
+    const store = createTestStore()
+
+    // 1) Fail a stable update 1.2.0 -> 1.3.0, then disable automatic updates on the same build.
+    await runRefresh(store)
+    updaterResponder = () => null
+    await store.getState().startRemoteServerUpdates([ID])
+    expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('failed')
+
+    hostById.set(ID, { runtimeId: 'primary-old', appVersion: '1.2.0', updater: 'disabled' })
+    await runRefresh(store, undefined, { preserveFailureDetails: true })
+    const disabled = store.getState().remoteServerUpdates.get(ID)!
+    expect(disabled).toMatchObject({ phase: 'manual', support: { automatic: false } })
+    expect(isRemoteServerUpdateActionable(disabled, undefined)).toBe(false)
+
+    // 2) Fail a stable update 1.2.0 -> 1.3.0, then observe the host already on 1.3.0.
+    hostById.set(ID, { runtimeId: 'primary-old', appVersion: '1.2.0', updater: true })
+    await runRefresh(store)
+    await store.getState().startRemoteServerUpdates([ID])
+    expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('failed')
+
+    hostById.set(ID, { runtimeId: 'primary-new', appVersion: APP_VERSION, updater: true })
+    await runRefresh(store, undefined, { preserveFailureDetails: true })
+    const reached = store.getState().remoteServerUpdates.get(ID)!
+    expect(reached).toMatchObject({ phase: 'current', currentVersion: APP_VERSION })
+    expect(isRemoteServerUpdateActionable(reached, undefined)).toBe(false)
+
+    // 3) Fail an explicit prerelease update 1.3.0 -> 1.4.0-rc.1: keep failure while still on 1.3.0
+    // (even though 1.3.0 is current vs desktop), then clear once 1.4.0-rc.1 is observed.
+    updaterResponder = (call) =>
+      call.method === 'updater.check'
+        ? { status: { state: 'available', version: PRERELEASE_VERSION } }
+        : null
+    await runRefresh(store, { includePrerelease: true, includePerfPrerelease: false })
+    await store.getState().startRemoteServerUpdates([ID])
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'failed',
+      currentVersion: APP_VERSION,
+      targetVersion: PRERELEASE_VERSION,
+      error: 'Download failed'
+    })
+
+    await runRefresh(store, undefined, { preserveFailureDetails: true })
+    const unmetExplicit = store.getState().remoteServerUpdates.get(ID)!
+    expect(unmetExplicit).toMatchObject({
+      phase: 'failed',
+      currentVersion: APP_VERSION,
+      targetVersion: PRERELEASE_VERSION,
+      error: 'Download failed'
+    })
+    expect(isRemoteServerUpdateActionable(unmetExplicit, undefined)).toBe(true)
+
+    // A default-track offer of another build (the host fell behind this app) does not replace the
+    // unmet explicit target or its error.
+    hostById.set(ID, { runtimeId: 'primary-older', appVersion: '1.2.0', updater: true })
+    await runRefresh(store, undefined, { preserveFailureDetails: true })
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'failed',
+      currentVersion: '1.2.0',
+      targetVersion: PRERELEASE_VERSION,
+      error: 'Download failed'
+    })
+
+    hostById.set(ID, { runtimeId: 'primary-rc', appVersion: PRERELEASE_VERSION, updater: true })
+    await runRefresh(store, undefined, { preserveFailureDetails: true })
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'current',
+      currentVersion: PRERELEASE_VERSION
+    })
+  })
+
+  // The update dialog's open refreshes neither carry options nor preserve failure details; they
+  // must not erase an explicit attempt's diagnostic while its target is still unmet.
+  it('keeps an unmet explicit failure across idle dialog-open refreshes until its target is reached', async () => {
+    listed = [server(ID)]
+    hostById.set(ID, { runtimeId: 'primary-old', appVersion: APP_VERSION, updater: true })
+    const store = createTestStore()
+    updaterResponder = (call) =>
+      call.method === 'updater.check'
+        ? { status: { state: 'available', version: PRERELEASE_VERSION } }
+        : null
+    await runRefresh(store, { includePrerelease: true, includePerfPrerelease: false })
+    await store.getState().startRemoteServerUpdates([ID])
+    const failed = {
+      phase: 'failed',
+      currentVersion: APP_VERSION,
+      targetVersion: PRERELEASE_VERSION,
+      error: 'Download failed'
+    }
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject(failed)
+
+    // Exactly what an idle dialog open runs: a passive full join, then its own full pass. The
+    // offer moves to the default track; the error and the attempt's own target stay.
+    const diagnostic = {
+      phase: 'failed',
+      currentVersion: APP_VERSION,
+      failedTargetVersion: PRERELEASE_VERSION,
+      error: 'Download failed'
+    }
+    await runRefresh(store, undefined, { joinInFlight: 'full' })
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject(diagnostic)
+    await runRefresh(store)
+    const kept = store.getState().remoteServerUpdates.get(ID)!
+    expect(kept).toMatchObject(diagnostic)
+    expect(kept.checkOptions).toBeUndefined()
+    // The host is current on the default track: nothing newer to install, so no Retry.
+    expect(isRemoteServerUpdateActionable(kept, undefined)).toBe(false)
+
+    // Once the observed build reaches the failed target, the same routine open clears it.
+    hostById.set(ID, { runtimeId: 'primary-rc', appVersion: PRERELEASE_VERSION, updater: true })
+    await runRefresh(store, undefined, { joinInFlight: 'full' })
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'current',
+      currentVersion: PRERELEASE_VERSION,
+      error: null
+    })
+    expect(store.getState().remoteServerUpdates.get(ID)?.failedTargetVersion).toBeUndefined()
+  })
+
+  it('does not strand checking placeholders when updater.getVersion rejects', async () => {
+    listed = [server(ID)]
+    const store = createTestStore()
+    window.api.updater.getVersion = async () => {
+      throw new Error('version lookup failed')
+    }
+    await expect(store.getState().refreshRemoteServerUpdates()).rejects.toThrow(
+      'version lookup failed'
+    )
+    expect(store.getState().remoteServerUpdates.has(ID)).toBe(false)
+    expect(store.getState().remoteServerUpdatesChecking).toBe(false)
   })
 })
 
@@ -551,7 +745,12 @@ describe('R-03: queued passes settle with independent completion contracts', () 
     const second = store.getState().refreshRemoteServerUpdates()
 
     await releaseStatusReads()
-    await expect(first).resolves.toEqual({ revision: 1, options: undefined })
+    await expect(first).resolves.toEqual({
+      revision: 1,
+      options: undefined,
+      fullInventory: true,
+      checkedEnvironmentIds: [ID]
+    })
     await expect(second).rejects.toThrow('catalog failed on pass 2')
     expect(store.getState().remoteServerUpdatesChecking).toBe(false)
   })
@@ -580,7 +779,12 @@ describe('R-03: queued passes settle with independent completion contracts', () 
     await releaseStatusReads()
 
     await expect(first).rejects.toThrow('catalog failed on pass 1')
-    await expect(second).resolves.toEqual({ revision: 2, options: undefined })
+    await expect(second).resolves.toEqual({
+      revision: 2,
+      options: undefined,
+      fullInventory: true,
+      checkedEnvironmentIds: [ID]
+    })
     expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('available')
     expect(store.getState().remoteServerUpdatesChecking).toBe(false)
   })

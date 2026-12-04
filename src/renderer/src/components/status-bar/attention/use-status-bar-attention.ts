@@ -3,7 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useShallow } from 'zustand/react/shallow'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { useRemoteServerUpdateActionable } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
+import { useRemoteServerUpdateWithdrawn } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
 import { useAgentCliUpdateGroups } from '@/components/agent-cli-update/use-agent-cli-update-groups'
 import {
   localNativeChatRestartStore,
@@ -126,7 +126,7 @@ export function useStatusBarAttention(): StatusBarAttention {
   const wslPendingHostIds = useAppStore(
     useShallow((state) => pendingWslRuntimeUpdateHostIds(state, wslHostsAvailable()))
   )
-  const serverUpdateActionable = useRemoteServerUpdateActionable()
+  const serverUpdateWithdrawn = useRemoteServerUpdateWithdrawn()
   const skillRun = useLatestSkillUpdateRun()
   const cliGroups = useAgentCliUpdateGroups()
 
@@ -162,7 +162,7 @@ export function useStatusBarAttention(): StatusBarAttention {
     () =>
       [
         appUpdateNotice(updateStatus, t),
-        serverUpdatesNotice([...serverUpdates.values()], serversRunning, t, serverUpdateActionable),
+        serverUpdatesNotice([...serverUpdates.values()], serversRunning, t, serverUpdateWithdrawn),
         wslRuntimeUpdatesNotice(wslPendingHostIds, t),
         skillUpdateNotice(skillRun, t)
       ].filter((notice): notice is AttentionUpdateNotice => notice !== null),
@@ -170,7 +170,7 @@ export function useStatusBarAttention(): StatusBarAttention {
       updateStatus,
       serverUpdates,
       serversRunning,
-      serverUpdateActionable,
+      serverUpdateWithdrawn,
       wslPendingHostIds,
       skillRun,
       t

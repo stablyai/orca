@@ -1,16 +1,12 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { RemoteServerUpdaterSnapshot } from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import {
-  isListedRemoteServer,
-  type PublicKnownRuntimeEnvironment
-} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
-  checkingRemoteServerUpdateEntry,
   inspectRemoteServerUpdate,
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry,
@@ -19,10 +15,16 @@ import {
 import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import {
+  mergeDeferredRemoteServerUpdateCheck,
+  planRemoteServerUpdateRefresh,
+  remoteServerUpdateCheckCovers,
+  type RemoteServerUpdateCheck
+} from './remote-server-update-check-coverage'
+import {
   isRemoteServerUpdateActionable,
   isRemoteServerUpdateWithdrawn
 } from './remote-server-update-eligibility'
-import { reconcileObservedRemoteServerUpdate } from './remote-server-update-reconcile'
+import { attemptOf, reconcileObservedRemoteServerUpdate } from './remote-server-update-reconcile'
 import {
   createRemoteServerUpdateRefreshQueue,
   type RemoteServerUpdateRefreshMode,
@@ -70,10 +72,7 @@ const transport: RemoteServerUpdateTransport = {
   describeError: remoteServerUpdateErrorMessage
 }
 
-export type RemoteServerUpdateCheck = {
-  revision: number
-  options?: UpdateCheckOptions
-}
+export type { RemoteServerUpdateCheck } from './remote-server-update-check-coverage'
 
 export type RemoteServerUpdatesSlice = {
   remoteServerUpdates: Map<string, RemoteServerUpdateEntry>
@@ -119,37 +118,31 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       const listed = await window.api.runtimeEnvironments.list()
       get().setRuntimeEnvironments(listed)
       const environments = listed.filter(isListedRemoteServer)
+      const needsClientVersion = environments.some((environment) => {
+        if (environmentIds !== null && !environmentIds.has(environment.id)) {
+          return false
+        }
+        const existing = get().remoteServerUpdates.get(environment.id)
+        return !existing || !UPDATE_RUNNING_PHASES.has(existing.phase)
+      })
+      // Read the desktop version before publishing checking placeholders so a version lookup
+      // rejection never strands incomplete checking rows in the store.
+      const clientVersion = needsClientVersion ? await window.api.updater.getVersion() : null
       const previous = get().remoteServerUpdates
-      const batchRunning = get().remoteServerUpdatesRunning
-      const targetedEnvironments: PublicKnownRuntimeEnvironment[] = []
-      const skippedExplicitIds: string[] = []
-      const initial = new Map<string, RemoteServerUpdateEntry>()
-      let changed = environmentIds === null
-      for (const environment of environments) {
-        const existing = previous.get(environment.id)
-        const targeted = environmentIds === null || environmentIds.has(environment.id)
-        if (targeted && (!existing || !UPDATE_RUNNING_PHASES.has(existing.phase))) {
-          targetedEnvironments.push(environment)
-        } else if (targeted && checkOptions && batchRunning) {
-          skippedExplicitIds.push(environment.id)
-        }
-        if (existing) {
-          const kept =
-            existing.name === environment.name ? existing : { ...existing, name: environment.name }
-          if (kept !== existing) {
-            changed = true
-          }
-          initial.set(environment.id, kept)
-        } else if (targeted) {
-          changed = true
-          initial.set(environment.id, checkingRemoteServerUpdateEntry(environment))
-        }
-      }
+      const { targetedEnvironments, skippedExplicitIds, initial, changed } =
+        planRemoteServerUpdateRefresh({
+          environments,
+          previous,
+          environmentIds,
+          runningPhases: UPDATE_RUNNING_PHASES,
+          checkOptions,
+          batchRunning: get().remoteServerUpdatesRunning
+        })
+      const checkedIds = new Set<string>()
       if (changed || initial.size !== previous.size) {
         set({ remoteServerUpdates: initial })
       }
-      if (targetedEnvironments.length > 0) {
-        const clientVersion = await window.api.updater.getVersion()
+      if (targetedEnvironments.length > 0 && clientVersion !== null) {
         await Promise.allSettled(
           targetedEnvironments.map(async (environment) => {
             const observed = await inspectRemoteServerUpdate(
@@ -159,9 +152,11 @@ export const createRemoteServerUpdatesSlice: StateCreator<
               checkOptions
             )
             let deferred = false
+            let skipped = false
             set((state) => {
               const existing = state.remoteServerUpdates.get(environment.id)
               if (existing && UPDATE_RUNNING_PHASES.has(existing.phase)) {
+                skipped = true
                 deferred = Boolean(checkOptions && state.remoteServerUpdatesRunning)
                 return state
               }
@@ -181,6 +176,8 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             })
             if (deferred) {
               skippedExplicitIds.push(environment.id)
+            } else if (!skipped) {
+              checkedIds.add(environment.id)
             }
           })
         )
@@ -195,7 +192,12 @@ export const createRemoteServerUpdatesSlice: StateCreator<
         })
       }
       return {
-        result: { revision, options: checkOptions },
+        result: {
+          revision,
+          options: checkOptions,
+          fullInventory: environmentIds === null && checkedIds.size === environments.length,
+          checkedEnvironmentIds: [...checkedIds]
+        },
         deferredIds: skippedExplicitIds
       }
     } catch (error) {
@@ -211,6 +213,8 @@ export const createRemoteServerUpdatesSlice: StateCreator<
     isBatchRunning: () => get().remoteServerUpdatesRunning,
     isChecking: () => get().remoteServerUpdatesChecking,
     runPass: runRefreshPass,
+    mergeDeferredResult: (first, followUp, wasFullPass) =>
+      mergeDeferredRemoteServerUpdateCheck(first, followUp, wasFullPass, get().runtimeEnvironments),
     onIdle: () => set({ remoteServerUpdatesChecking: false })
   })
 
@@ -256,7 +260,9 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             entry,
             state.runtimeStatusByEnvironmentId.get(entry.environmentId)
           ) &&
-          (selected.size === 0 || selected.has(entry.environmentId))
+          (selected.size === 0 || selected.has(entry.environmentId)) &&
+          // Only servers this check observed: an unchecked one's target and sessions are stale.
+          remoteServerUpdateCheckCovers(expectedCheck, entry.environmentId)
       )
       if (entries.length === 0) {
         return
@@ -264,7 +270,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       set((current) => {
         const next = new Map(current.remoteServerUpdates)
         for (const entry of entries) {
-          next.set(entry.environmentId, { ...entry, phase: 'queued', error: null })
+          next.set(entry.environmentId, { ...attemptOf(entry), phase: 'queued', error: null })
         }
         return { remoteServerUpdates: next, remoteServerUpdatesRunning: true }
       })
@@ -287,7 +293,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
               return
             }
             await runRemoteServerUpdate(
-              entry,
+              attemptOf(entry),
               transport,
               (progress) => {
                 set((latest) => {

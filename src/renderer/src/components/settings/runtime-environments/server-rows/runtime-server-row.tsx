@@ -190,13 +190,14 @@ export function RuntimeServerRow({
       row.descriptorStatus?.appVersion,
     t
   )
-  const availableText =
-    getRuntimeServerAvailableUpdateText(remoteUpdate, t) ??
-    (managed?.status?.availableUpdate && !row.updateWithdrawn
-      ? t('auto.components.settings.RemoteServerUpdateStatus.available', 'Update available')
-      : null)
+  const availableText = row.updateWithdrawn
+    ? null
+    : (getRuntimeServerAvailableUpdateText(remoteUpdate, t) ??
+      (managed?.status?.availableUpdate
+        ? t('auto.components.settings.RemoteServerUpdateStatus.available', 'Update available')
+        : null))
   const availableVersion =
-    remoteUpdate?.phase === 'available'
+    !row.updateWithdrawn && remoteUpdate?.phase === 'available'
       ? getRuntimeServerVersionText(undefined, remoteUpdate.targetVersion, t)
       : null
   const infoParts = [sshRoute ?? address, versionText].filter(Boolean)

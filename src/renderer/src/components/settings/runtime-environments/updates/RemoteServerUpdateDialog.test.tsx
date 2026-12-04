@@ -181,3 +181,119 @@ it('refreshes once when a refresh settles without a check', async () => {
   await act(() => vi.advanceTimersByTimeAsync(50))
   expect(refresh).toHaveBeenCalledTimes(1)
 })
+
+// A refresh that settles with no check must not leave the opening waiting forever with every
+// Update disabled: it reads as a failed check, so Retry shows and runs a fresh one.
+it('offers Retry when its refresh settles without a check', async () => {
+  const pending: ((check: RemoteServerUpdateCheck | undefined) => void)[] = []
+  useAppStore.setState({
+    remoteServerUpdates: new Map([[server.environmentId, server]]),
+    remoteServerUpdatesCheckRevision: 0,
+    remoteServerUpdateDialogOpen: true,
+    refreshRemoteServerUpdates: () =>
+      new Promise<RemoteServerUpdateCheck | undefined>((resolve) => pending.push(resolve))
+  })
+  render(
+    <TooltipProvider>
+      <RemoteServerUpdateDialog />
+    </TooltipProvider>
+  )
+  await act(async () => pending[0](undefined))
+  expect(screen.getByText('Could not check paired servers.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Update server' }).hasAttribute('disabled')).toBe(true)
+  expect(pending).toHaveLength(1)
+
+  await act(async () => screen.getByRole('button', { name: 'Retry' }).click())
+  expect(pending).toHaveLength(2)
+  await act(async () => pending[1]({ revision: 0 }))
+  expect(screen.queryByText('Could not check paired servers.')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Update server' }).hasAttribute('disabled')).toBe(false)
+})
+
+// Retry re-attempts the failed target. A kept diagnostic whose fresh offer is another build
+// installs that offer, so its action reads Update.
+it('labels the action Update when a kept failure now installs a different build', async () => {
+  const automatic = { installMode: 'interactive', automatic: true, reason: 'available' } as const
+  const keptDiagnostic: RemoteServerUpdateEntry = {
+    ...server,
+    phase: 'failed',
+    support: automatic,
+    error: 'Download failed',
+    failedTargetVersion: '1.5.0-rc.1'
+  }
+  const sameTarget: RemoteServerUpdateEntry = {
+    ...server,
+    environmentId: 'env-2',
+    name: 'staging',
+    phase: 'failed',
+    support: automatic,
+    error: 'Download failed'
+  }
+  useAppStore.setState({
+    remoteServerUpdates: new Map([
+      [keptDiagnostic.environmentId, keptDiagnostic],
+      [sameTarget.environmentId, sameTarget]
+    ]),
+    remoteServerUpdatesCheckRevision: 0,
+    remoteServerUpdateDialogOpen: true,
+    refreshRemoteServerUpdates: async () => ({ revision: 0 })
+  })
+  render(
+    <TooltipProvider>
+      <RemoteServerUpdateDialog />
+    </TooltipProvider>
+  )
+  await act(async () => {})
+  expect(screen.getAllByRole('button', { name: 'Update server' })).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1)
+})
+
+// Joining a pass that checked only some servers must not authorize the whole list: the dialog runs
+// one full pass of its own, and offers Retry if even that misses a listed server.
+it.each([
+  ['adopts its own full pass after joining a scoped one', ['env-1', 'env-2'], false],
+  ['offers Retry when its own full pass still misses a server', ['env-1'], true]
+] as const)('%s', async (_, followUpIds, expectRetry) => {
+  const second: RemoteServerUpdateEntry = { ...server, environmentId: 'env-2', name: 'staging' }
+  const calls: unknown[] = []
+  const pending: ((check: RemoteServerUpdateCheck) => void)[] = []
+  useAppStore.setState({
+    remoteServerUpdates: new Map([
+      [server.environmentId, server],
+      [second.environmentId, second]
+    ]),
+    remoteServerUpdatesCheckRevision: 0,
+    remoteServerUpdateDialogOpen: true,
+    refreshRemoteServerUpdates: (_options, mode) => {
+      calls.push(mode)
+      return new Promise<RemoteServerUpdateCheck | undefined>((resolve) => pending.push(resolve))
+    }
+  })
+  render(
+    <TooltipProvider>
+      <RemoteServerUpdateDialog />
+    </TooltipProvider>
+  )
+  expect(calls).toEqual([{ joinInFlight: 'full' }])
+
+  await act(async () =>
+    pending[0]({ revision: 0, fullInventory: false, checkedEnvironmentIds: ['env-1'] })
+  )
+  for (const button of screen.getAllByRole('button', { name: 'Update server' })) {
+    expect(button.hasAttribute('disabled')).toBe(true)
+  }
+  expect(calls).toEqual([{ joinInFlight: 'full' }, undefined])
+
+  await act(async () =>
+    pending[1]({
+      revision: 0,
+      fullInventory: followUpIds.length === 2,
+      checkedEnvironmentIds: [...followUpIds]
+    })
+  )
+  for (const button of screen.getAllByRole('button', { name: 'Update server' })) {
+    expect(button.hasAttribute('disabled')).toBe(expectRetry)
+  }
+  expect(screen.queryByText('Could not check paired servers.') !== null).toBe(expectRetry)
+  expect(calls).toHaveLength(2)
+})

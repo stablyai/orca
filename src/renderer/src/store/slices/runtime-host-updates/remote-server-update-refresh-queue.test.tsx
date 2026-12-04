@@ -13,6 +13,7 @@ import { GeneralRemoteServerUpdates } from '@/components/settings/updates/Genera
 import { RuntimeEnvironmentsPane } from '@/components/settings/runtime-environments/catalog/RuntimeEnvironmentsPane'
 import { RuntimeServersPageProvider } from '@/components/settings/runtime-environments/runtime-servers-page-context'
 import { RemoteServerUpdateDialog } from '@/components/settings/runtime-environments/updates/RemoteServerUpdateDialog'
+import { joinAndReconcileRemoteServerUpdates } from '@/runtime/hosts/updates/reconcile-uncovered-remote-server-updates'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 
 const APP_VERSION = '1.3.0'
@@ -457,5 +458,86 @@ describe('overlapping update batches preserve and drain pending refreshes', () =
 
     await releaseStatusReads()
     await inflight
+  })
+
+  it('does not authorize the update dialog from a scoped refresh and runs a full pass before enabling Update', async () => {
+    listed = [server(ID), server(MANAGED_ID)]
+    hostById.set(ID, { runtimeId: 'runtime-old', appVersion: '1.2.0', updater: true })
+    hostById.set(MANAGED_ID, { runtimeId: 'managed-old', appVersion: APP_VERSION, updater: true })
+
+    // Seed initial entries so the dialog renders both rows immediately when opened.
+    const initial = useAppStore.getState().refreshRemoteServerUpdates()
+    await flush()
+    await releaseStatusReads()
+    await initial
+    statusReads.length = 0
+
+    // Start a scoped refresh covering only MANAGED_ID and hold it in flight.
+    const scoped = useAppStore.getState().refreshRemoteServerUpdates(undefined, {
+      environmentIds: [MANAGED_ID],
+      preserveFailureDetails: true
+    })
+    await flush()
+    expect(statusReads.map((read) => read.selector)).toEqual([MANAGED_ID])
+
+    // Open the dialog while the scoped pass is active.
+    useAppStore.getState().setRemoteServerUpdateDialogOpen(true)
+    const view = render(
+      <TooltipProvider>
+        <RemoteServerUpdateDialog />
+      </TooltipProvider>
+    )
+    await act(async () => {
+      await flush()
+    })
+
+    // Release ONLY the scoped pass; the dialog must keep Update disabled and run a full pass.
+    await act(async () => {
+      statusReads[0].released = true
+      statusReads[0].release()
+      await scoped
+      await flush()
+    })
+    const updateButton = view.getByRole('button', { name: 'Update server' })
+    expect(updateButton.hasAttribute('disabled')).toBe(true)
+    const fullPassReads = statusReads.filter((read) => !read.released)
+    expect(fullPassReads.map((read) => read.selector).sort()).toEqual([MANAGED_ID, ID])
+
+    await act(async () => {
+      await releaseStatusReads()
+    })
+    expect(updateButton.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('reconciles uncovered listed hosts after a rejected joined refresh and honors cancellation', async () => {
+    listed = [server(ID), server(MANAGED_ID)]
+    useAppStore.setState({ runtimeEnvironments: listed })
+    let failNextVersion = true
+    window.api.updater.getVersion = async () => {
+      if (failNextVersion) {
+        failNextVersion = false
+        throw new Error('transient version lookup failure')
+      }
+      return APP_VERSION
+    }
+
+    // Start a scoped pass for MANAGED_ID that will fail on updater.getVersion().
+    const scoped = useAppStore
+      .getState()
+      .refreshRemoteServerUpdates(undefined, { environmentIds: [MANAGED_ID] })
+      .catch(() => undefined)
+    const cancel = joinAndReconcileRemoteServerUpdates({
+      refresh: useAppStore.getState().refreshRemoteServerUpdates,
+      requestedIds: [ID]
+    })
+    await flush()
+    await scoped
+    await flush()
+    await releaseStatusReads()
+    cancel()
+
+    expect(statusReads.map((read) => read.selector)).toEqual([ID])
+    expect(useAppStore.getState().remoteServerUpdates.has(ID)).toBe(true)
+    expect(useAppStore.getState().remoteServerUpdates.has(MANAGED_ID)).toBe(false)
   })
 })

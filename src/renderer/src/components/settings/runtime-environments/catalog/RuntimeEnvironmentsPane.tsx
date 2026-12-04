@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { useAppStore } from '@/store/index'
+import { joinAndReconcileRemoteServerUpdates } from '@/runtime/hosts/updates/reconcile-uncovered-remote-server-updates'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { EphemeralVmRuntimesSection } from '../../virtual-machines/runtimes/EphemeralVmRuntimesSection'
@@ -117,10 +118,7 @@ export function RuntimeEnvironmentsPane({
 
   const environmentIdsKey = environments.map((environment) => environment.id).join('\n')
   useEffect(() => {
-    void refreshRemoteServerUpdates(undefined, {
-      joinInFlight: true,
-      preserveFailureDetails: true
-    }).catch(() => {})
+    return joinAndReconcileRemoteServerUpdates({ refresh: refreshRemoteServerUpdates })
   }, [environmentIdsKey, refreshRemoteServerUpdates])
   useEffect(() => {
     if (
