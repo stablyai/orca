@@ -39,6 +39,8 @@ async function readStagedParts(
   const deadline = options?.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs
   const partOptions = (): SendRequestOptions => ({
     ...(options?.signal ? { signal: options.signal } : {}),
+    // A caller that fails instead of waiting for a reconnect says so for every part too.
+    ...(options?.failWhenDisconnected ? { failWhenDisconnected: true } : {}),
     ...(deadline === undefined
       ? {}
       : { timeoutMs: Math.max(1, deadline - Date.now()), budgetSpansConnect: true })

@@ -8,8 +8,7 @@ import type { RpcRequest } from '../core'
 import { readRuntimeRpcStagedReply } from '../../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
 import {
   RUNTIME_RPC_MAX_STAGED_REPLY_BYTES,
-  RUNTIME_RPC_STAGED_REPLY_PART_CHARS,
-  RuntimeRpcStagedReplyHandleSchema
+  RUNTIME_RPC_STAGED_REPLY_PART_CHARS
 } from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
 describe('staged RPC replies', () => {
@@ -59,16 +58,8 @@ describe('a reply its caller reads in parts itself', () => {
     deviceId = 'phone-a'
   ) => {
     const reply = text(fill)
-    const answer = replies.callerReadStager(
-      'r1',
-      deviceId,
-      socket,
-      undefined
-    )(reply, Buffer.byteLength(reply))
-    if (!answer || answer.ok) {
-      throw new Error('the reply was not kept')
-    }
-    return { reply, replyId: RuntimeRpcStagedReplyHandleSchema.parse(answer.error.data).replyId }
+    const handle = replies.stage(deviceId, reply, Buffer.byteLength(reply), { socket })!
+    return { reply, replyId: handle.replyId }
   }
   const socket1 = { readyState: 1 }
   const socket2 = { readyState: 1 }

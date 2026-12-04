@@ -43,14 +43,15 @@ export function createBridgeReplyInParts(
   ): Promise<RpcResponse> {
     // One time limit covers the request, its parts and a second ask: none extends the caller's.
     const deadline = options?.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs
+    const timeIsUp = (): boolean => deadline !== undefined && Date.now() >= deadline
     // The caller's check before sending runs once, for the first request.
     const { beforeSend: _ranOnce, ...later } = options ?? {}
+    // A later request's wait for a reconnect counts against the time left.
     const timeLeft = (): SendRequestOptions | undefined =>
       deadline === undefined
         ? options && later
-        : { ...later, timeoutMs: Math.max(1, deadline - Date.now()) }
-    const mayAskAgain = (): boolean =>
-      !options?.signal?.aborted && (deadline === undefined || Date.now() < deadline)
+        : { ...later, timeoutMs: deadline - Date.now(), budgetSpansConnect: true }
+    const mayAskAgain = (): boolean => !options?.signal?.aborted && !timeIsUp()
     const ask = (asked: SendRequestOptions | undefined): Promise<RpcResponse> =>
       send(
         RUNTIME_RPC_CALL_IN_PARTS_METHOD,
@@ -64,10 +65,15 @@ export function createBridgeReplyInParts(
       if (first.ok) {
         return first
       }
-      if (first.error.code !== RUNTIME_RPC_REPLY_IN_PARTS_CODE) {
-        if (!predatesReadingInParts(first.error)) {
-          return first
-        }
+      const inParts = first.error.code === RUNTIME_RPC_REPLY_IN_PARTS_CODE
+      if (!inParts && !predatesReadingInParts(first.error)) {
+        return first
+      }
+      // Nothing more is sent once the caller's time is up.
+      if (timeIsUp()) {
+        throw new Error(`Request timed out: ${method}`)
+      }
+      if (!inParts) {
         // An older desktop: ask the way every desktop answers, in one reply.
         desktopAnswersInParts = false
         return send(method, params, timeLeft())

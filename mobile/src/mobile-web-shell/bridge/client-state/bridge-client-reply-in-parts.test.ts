@@ -7,6 +7,10 @@ import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { LogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { markRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import {
+  openRpcRequestBudget,
+  resolvePostConnectRequestTimeout
+} from '../../../transport/rpc/rpc-request-budget'
 import { BridgeClientClosedError, BridgeReplyRefusedError } from './bridge-client-errors'
 import { createBridgeReplyInParts } from './bridge-client-reply-in-parts'
 
@@ -33,18 +37,14 @@ function desktop(
   return { client, sent, methods: () => sent.map((request) => request.method) }
 }
 
-const kept = (replyId: string, length: number): RpcResponse => ({
+const failed = (code: string, data?: unknown): RpcResponse => ({
   id: 'r1',
   ok: false,
-  error: { code: 'reply_in_parts', message: 'in parts', data: { replyId, length } },
+  error: { code, message: code, ...(data === undefined ? {} : { data }) },
   _meta: meta
 })
-const gone: RpcResponse = {
-  id: 'p',
-  ok: false,
-  error: { code: 'not_found', message: 'That staged reply is gone. Run the command again.' },
-  _meta: meta
-}
+const kept = (replyId: string, length: number) => failed('reply_in_parts', { replyId, length })
+const gone = failed('not_found')
 const part = (text: string, sent: Sent): RpcResponse => {
   const { offset } = RuntimeRpcReadStagedReplyParamsSchema.parse(sent.params)
   return { id: 'p', ok: true, result: { text: text.slice(offset, offset + PART) }, _meta: meta }
@@ -119,17 +119,22 @@ describe('a page request whose reply can outgrow the app hand-off', () => {
   const dropped = () => markRpcDeliveryUnknown(new Error('Connection interrupted'))
   const pathSwitched = () => new LogicalClientCutoverError(dropped())
 
-  // A desktop whose part reads throw `failure()` until `failures` of them have, then answer.
-  function failingDesktop(failures: number, failure: () => Error, connected = true) {
+  // A desktop that answers `after` part reads, then throws `failure()` for the next `failures`.
+  function failingDesktop(
+    failures: number,
+    failure: (request: Sent) => Error,
+    connected = true,
+    after = 0
+  ) {
     const reply = largeReply('w')
-    let thrown = 0
+    let thrown = -after
     const desk = desktop((sent, before) => {
       if (sent.method === 'rpc.callInParts') {
         return kept(`reply-${before.length}`, reply.length)
       }
-      if (thrown < failures) {
-        thrown += 1
-        throw failure()
+      thrown += 1
+      if (thrown > 0 && thrown <= failures) {
+        throw failure(sent)
       }
       return part(reply, sent)
     }, connected)
@@ -147,7 +152,10 @@ describe('a page request whose reply can outgrow the app hand-off', () => {
       JSON.parse(reply)
     )
     // The second ask gets the time the caller has left, and not the caller's check before sending.
-    expect(asks().map((ask) => ask.options)).toStrictEqual([options, { timeoutMs: 600 }])
+    expect(asks().map((ask) => ask.options)).toStrictEqual([
+      options,
+      { timeoutMs: 600, budgetSpansConnect: true }
+    ])
   })
 
   it('reports a second path switch to the caller, without asking forever', async () => {
@@ -159,9 +167,6 @@ describe('a page request whose reply can outgrow the app hand-off', () => {
   })
 
   const timedOut = () => markRpcDeliveryUnknown(new Error('Request timed out: rpc.readStagedReply'))
-  const abort = new AbortController()
-  const gaveUp = () => (abort.abort(), pathSwitched())
-  const outOfTime = () => (vi.advanceTimersByTime(1_000), pathSwitched())
   it.each([
     { name: 'a dropped connection', failure: dropped },
     { name: 'a part that timed out', failure: timedOut },
@@ -172,11 +177,37 @@ describe('a page request whose reply can outgrow the app hand-off', () => {
       failure: pathSwitched,
       connected: false
     },
-    { name: 'a path switch for a caller that gave up', failure: gaveUp, signal: abort.signal },
-    { name: "a path switch after the caller's time ran out", failure: outOfTime, timeoutMs: 1_000 }
-  ])('does not ask again after $name', async ({ name: _name, failure, connected, ...options }) => {
-    const { client, asks } = failingDesktop(1, failure, connected)
+    { name: 'a path switch for a caller that gave up', failure: pathSwitched, aborts: true },
+    {
+      name: "a path switch after the caller's time ran out",
+      failure: pathSwitched,
+      timeoutMs: 1_000
+    }
+  ])('does not ask again after $name', async ({ failure, connected, aborts, timeoutMs }) => {
+    const abort = new AbortController()
+    const { client, asks } = failingDesktop(
+      1,
+      () => {
+        vi.advanceTimersByTime(timeoutMs ?? 0)
+        return aborts ? (abort.abort(), failure()) : failure()
+      },
+      connected
+    )
+    const options = { signal: abort.signal, timeoutMs }
     await expect(client.sendRequest('worktree.ps', { limit: 10 }, options)).rejects.toThrow()
+    expect(asks()).toHaveLength(1)
+  })
+
+  it('fails the next part at once after a drop, for a caller that does not wait to reconnect', async () => {
+    // What the app's client does with a request made while disconnected: reject it, or wait.
+    const whileDisconnected = (request: Sent) =>
+      new Error(request.options?.failWhenDisconnected ? 'Not connected' : 'would wait')
+    const { client, sent, asks } = failingDesktop(1, whileDisconnected, true, 2)
+    const options = { failWhenDisconnected: true, beforeSend: () => {} }
+    await expect(client.sendRequest('worktree.ps', { limit: 10 }, options)).rejects.toThrow(
+      'Not connected'
+    )
+    expect(sent[1]?.options).toStrictEqual({ failWhenDisconnected: true })
     expect(asks()).toHaveLength(1)
   })
 
@@ -193,17 +224,27 @@ describe('a page request whose reply can outgrow the app hand-off', () => {
     { code: 'forbidden', message: "Method 'rpc.callInParts' is not available to mobile clients" }
   ])('falls back to the single request on an older desktop ($code)', async (error) => {
     const whole: RpcResponse = { id: 'r2', ok: true, result: { worktrees: ['a'] }, _meta: meta }
-    const { client, sent, methods } = desktop((request) =>
-      request.method === 'rpc.callInParts' ? { id: 'r1', ok: false, error, _meta: meta } : whole
-    )
-    const options = { timeoutMs: 5, beforeSend: () => {} }
+    const allowed: number[] = []
+    const { client, sent, methods } = desktop((request) => {
+      if (request.method === 'rpc.callInParts') {
+        vi.advanceTimersByTime(4_000)
+        return { id: 'r1', ok: false, error, _meta: meta }
+      }
+      // The app's own arithmetic for a request that waits 5 s for a reconnect before it is sent.
+      const budget = openRpcRequestBudget(request.options)
+      vi.advanceTimersByTime(5_000)
+      allowed.push(resolvePostConnectRequestTimeout(budget, 30_000))
+      return whole
+    })
+    const options = { timeoutMs: 10_000, beforeSend: () => {} }
     expect(await client.sendRequest('worktree.ps', { limit: 10 }, options)).toBe(whole)
-    // The caller's check before sending ran for the first request; the second leaves it out.
+    // The second request leaves out the caller's check and, even after a reconnect, ends by the caller's limit.
     expect(sent[1]).toStrictEqual({
       method: 'worktree.ps',
       params: { limit: 10 },
-      options: { timeoutMs: 5 }
+      options: { timeoutMs: 6_000, budgetSpansConnect: true }
     })
+    expect(allowed).toEqual([1_000])
     // It does not ask the same desktop twice.
     await client.sendRequest('worktree.ps', { limit: 10 })
     expect(methods()).toEqual(['rpc.callInParts', 'worktree.ps', 'worktree.ps'])
@@ -211,6 +252,12 @@ describe('a page request whose reply can outgrow the app hand-off', () => {
     client.connectionChanged()
     await client.sendRequest('worktree.ps', { limit: 10 })
     expect(methods().slice(3)).toEqual(['rpc.callInParts', 'worktree.ps'])
+    // Once the caller's time is up, nothing more is sent.
+    client.connectionChanged()
+    await expect(
+      client.sendRequest('worktree.ps', { limit: 10 }, { timeoutMs: 4_000 })
+    ).rejects.toThrow('Request timed out: worktree.ps')
+    expect(methods().slice(5)).toEqual(['rpc.callInParts'])
   })
 
   it.each([
