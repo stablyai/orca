@@ -1,5 +1,5 @@
 import { teamSharingOn } from '../../bots/team-share/team-sharing-switch'
-import { app, ipcMain, powerMonitor } from 'electron'
+import { app, ipcMain } from 'electron'
 import { SharedBotHostStore } from '../../bots/shared-with-me/shared-bot-host-store'
 import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
 import { setSharedHosts } from '../../../shared/remote-runtime/pairing/shared-host-keys'
@@ -11,6 +11,7 @@ import { registerLazyIpcHandleGroup } from '../../ipc/lazy-ipc-handle-group'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { onSystemResume } from '../../power/system-power-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
 import type { SharedBotHosts } from '../../bots/shared-with-me/shared-bot-hosts'
 
@@ -53,7 +54,6 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     )
     return
   }
-  powerMonitor.on('resume', host.refreshLinearLogins)
   const store = state.store
   sharedBotHosts = registerSharedBotHostsHandlers({
     userDataPath,
@@ -66,7 +66,10 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     },
     phoneSharesChanged: () => runtime.notifySharedBotsChanged()
   })
-  powerMonitor.on('resume', refreshSharedBotHosts)
+  onSystemResume(() => {
+    host.refreshLinearLogins()
+    refreshSharedBotHosts()
+  })
   // A share made while this window was in the background shows on return, not at the next idle read.
   let readOnFocusAt = 0
   app.on('browser-window-focus', () => {

@@ -1,4 +1,3 @@
-import { WsInboundMessageQueue } from '../../../network/websocket/ws-inbound-message-queue'
 import { createPairedE2EEClientHandshake } from '../../e2ee/paired-e2ee-client-handshake'
 import { RelayPhoneHelloSchema, type RelayPhoneHello } from '../mobile-relay-phone-protocol'
 import { relayHostCloseReasonFrom, type RelayHostCloseReason } from '../relay-host-close-reason'
@@ -57,7 +56,6 @@ export class RelayE2eeLink {
   private closed = false
   private rejectedHelloCode: number | null = null
   private closeGraceTimer: ReturnType<typeof setTimeout> | null = null
-  private readonly inbound: WsInboundMessageQueue
 
   constructor(options: RelayE2eeLinkOptions) {
     this.options = options
@@ -71,19 +69,6 @@ export class RelayE2eeLink {
       relayHostId: options.endpoint.relayHostId,
       v2TokenCapabilities: options.v2TokenCapabilities
     })
-    this.inbound = new WsInboundMessageQueue(
-      async (raw) => {
-        if (this.closed || this.rejectedHelloCode !== null) {
-          return
-        }
-        if (!this.outerReady) {
-          this.acceptHello(raw)
-        } else {
-          await this.channel.handleMessage(raw)
-        }
-      },
-      (error) => this.fail(asError(error))
-    )
     // A platform that breaks the contract and fires during createSocket is replayed once it returns.
     const wired = (handle: () => void): void => {
       if (this.constructed) {
@@ -96,7 +81,7 @@ export class RelayE2eeLink {
       relayConnectWebSocketUrl(options.endpoint.cellUrl, options.endpoint.relayHostId),
       {
         onOpen: () => wired(() => this.sendRelayAuth()),
-        onMessage: (data) => wired(() => void this.inbound.enqueue(data)),
+        onMessage: (data) => wired(() => this.handleMessage(data)),
         // `error` is often delivered just before `close`; wait for close so a
         // typed relay code is not replaced by a generic transport error.
         onError: () =>
@@ -140,9 +125,24 @@ export class RelayE2eeLink {
     }
     this.closed = true
     this.clearCloseGrace()
-    this.inbound.dispose()
     this.channel.dispose()
     this.socket.close()
+  }
+
+  private handleMessage(raw: unknown): void {
+    if (this.closed || this.rejectedHelloCode !== null) {
+      return
+    }
+    // Once outer relay-hello is accepted synchronously, dispatch straight to channel to avoid a second inbound Promise queue.
+    if (this.outerReady) {
+      void this.channel.handleMessage(raw)
+      return
+    }
+    try {
+      this.acceptHello(raw)
+    } catch (error) {
+      this.fail(asError(error))
+    }
   }
 
   private sendRelayAuth(): void {
@@ -235,7 +235,6 @@ export class RelayE2eeLink {
     }
     this.closed = true
     this.clearCloseGrace()
-    this.inbound.dispose()
     this.channel.dispose()
     this.socket.close()
     this.options.onError(error)
