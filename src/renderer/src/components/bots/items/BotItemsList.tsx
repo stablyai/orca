@@ -294,6 +294,7 @@ function BotItemGroup({
       onAction={onAction}
       face={owner.faces ? owner.botOf(item) : null}
       place={owner.placeOf(item)}
+      placeTitle={owner.placeTitleOf?.(item) ?? null}
       // In a window, the window's slot is the list item and the Tab stop is chosen there.
       tabbable={tabbable}
       listItem={tabbable === undefined}

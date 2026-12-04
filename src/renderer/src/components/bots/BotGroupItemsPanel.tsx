@@ -8,9 +8,10 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botGroupSessionIds, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BOT_ITEM_GROUP_IDS, type BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
+import { formatGroupItemSubtitle } from '../../../../shared/bots/bot-group-item-subtitle'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import { useBotGroupMembers } from './use-bot-group-members'
-import { BotItemsFilterButton, botItemChatName } from './items/BotItemsFilter'
+import { BotItemsFilterButton } from './items/BotItemsFilter'
 import { renderBotGroupItemsAllClear } from './items/BotItemsAllClear'
 import { BotItemsList } from './items/BotItemsList'
 import {
@@ -102,16 +103,30 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const asking = merged.needs.length + merged.stoppedForSignIn.length > 0
   const rows = merged.shown.length > 0 || asking
   // Keep row placement stable until the group changes.
-  const { placeOf, placed } = useMemo(() => {
+  const { botOf } = merged
+  const { placeOf, placeTitleOf, placed } = useMemo(() => {
     const groupIds = new Set(botGroupSessionIds([group, ...(group.threads ?? [])]))
-    // A chat filter shows only the group's own chats, so then no row names another.
     const outsideGroup = (item: BotItem): boolean => !groupIds.has(item.chat.id)
+    const labels = {
+      homeChat: t('bots.items.homeChat', 'Home Chat'),
+      chatFallback: t('bots.items.chatFallback', 'Chat'),
+      fromSender: (sender: string) =>
+        t('bots.groups.items.fromSender', 'from {{sender}}', { sender })
+    }
+    const subtitleOf = (item: BotItem) =>
+      formatGroupItemSubtitle({
+        ownerName: botOf(item)?.name ?? item.owner.name ?? '',
+        itemTitle: item.title,
+        chat: item.chat,
+        outsideGroup: outsideGroup(item),
+        labels
+      })
     return {
-      placeOf: (item: BotItem): string | null =>
-        outsideGroup(item) ? botItemChatName(item.chat, t) : null,
+      placeOf: (item: BotItem): string | null => subtitleOf(item)?.text ?? null,
+      placeTitleOf: (item: BotItem): string | null => subtitleOf(item)?.tooltip ?? null,
       placed: outsideGroup
     }
-  }, [group, t])
+  }, [group, botOf, t])
   // Offline says so elsewhere; the line leads the folded sections rather than trailing them.
   const allClear =
     merged.ready &&
@@ -225,6 +240,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                 seenOf: merged.seenOf,
                 needBot: merged.needBot,
                 placeOf,
+                placeTitleOf,
                 placed
               }}
               groups={merged.list.groups}

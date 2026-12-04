@@ -29893,7 +29893,8 @@
         "emptyBots": "No items from {{names}}",
         "emptyTitle": "No items from this group yet",
         "filterNamed": "Filter items, filtered by {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "fromSender": "from {{sender}}"
       },
       "panel": {
         "membersMore": "Members: {{names}} and {{count}} more",
