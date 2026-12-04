@@ -109,8 +109,10 @@ function HarnessSwitcherBody({
   // Any pane change (rail, search pick, Cancel) remounts the input empty; the query clears with it.
   const [searchQuery, setSearchQuery] = usePaneSearchQuery(currentPaneAgent)
   // The live chat lists its session's own models while the launch catalog is unread, empty or unknown.
+  // A model the session sets through an action (or not as a list) keeps its own control too.
   const liveFromSession =
-    showingLiveActive && model.kind.type === 'select' && opensOnSessionList(false, paneEntry)
+    showingLiveActive &&
+    (model.kind.type !== 'select' || Boolean(model.action) || opensOnSessionList(false, paneEntry))
   // A picked agent not listed yet never shows the running agent's controls under it.
   const pickUnlisted = !paneEntry && !showingLiveActive
   const refused = () => {
@@ -165,7 +167,7 @@ function HarnessSwitcherBody({
       showPane(result.entry.agent)
       if (result.entry.agent === harnessSwitch.activeAgent) {
         // The live chat's own model is written in place, which drops another agent's pick.
-        if (picked.model && !pendingIds.has(model.id)) {
+        if (picked.model && model.settable && !pendingIds.has(model.id)) {
           setLiveOption(model, picked.model)
         }
         if (close) {

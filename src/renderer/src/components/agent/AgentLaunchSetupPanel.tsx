@@ -1,4 +1,3 @@
-import { createPortal } from 'react-dom'
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
@@ -62,8 +61,6 @@ export type AgentLaunchSetupPanelProps = {
   /** A surface can name its cross-agent search without changing normal model pickers. */
   searchPlaceholder?: string
   onSearchQueryChange?: (query: string) => void
-  /** Where the search renders: the picker-wide bar above the rail, rather than inside the pane. */
-  searchSlot?: HTMLElement | null
   /** Select mode's bottom section, under the effort row. */
   children?: ReactNode
   /** Frames search and models, e.g. beside the agent rail; the rows under them stay full width. */
@@ -90,7 +87,6 @@ export function AgentLaunchSetupPanel({
   search,
   searchPlaceholder,
   onSearchQueryChange,
-  searchSlot,
   children,
   frame = unframed,
   searchSlot

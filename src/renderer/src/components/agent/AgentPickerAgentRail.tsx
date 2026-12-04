@@ -186,8 +186,10 @@ function AgentPickerAgentList({
   onLeaveUp
 }: AgentPickerAgentRailProps) {
   const t = useTranslate()
-  // Why: with the shown pane's agent off the rail, the first tab keeps the rail in the Tab order.
-  const noneSelected = pane !== null && !entries.some((entry) => entry.agent === pane)
+  // Why: with no tab selected (no pane without Blank Terminal, or the pane's agent off the rail),
+  // the first tab keeps the rail in the Tab order.
+  const noneSelected =
+    pane === null ? !blankTerminal : !entries.some((entry) => entry.agent === pane)
   return (
     <div
       ref={bindAgentRailScroll}

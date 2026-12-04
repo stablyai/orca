@@ -9,8 +9,10 @@ import type {
   SessionOptionsSurface
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers'
+import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
 import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
 import { TooltipProvider } from '../../../../ui/tooltip'
+import { Popover } from '../../../../ui/popover'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
 // The switcher renders only while agent switching is released.
@@ -71,6 +73,7 @@ function modelOption(current: string, choices: readonly string[]): SessionOption
 }
 
 const NO_OPTIONS: SessionOptionDescriptor[] = []
+const NO_OVERRIDES: Partial<SessionOptionDescriptor> = {}
 const ENTRIES = [entry('claude', 'Claude'), entry('codex', 'Codex'), entry('grok', 'Grok')]
 
 function Harness({
@@ -84,8 +87,11 @@ function Harness({
   pickerRequest,
   lateOptions = NO_OPTIONS,
   working = false,
-  cliUpdate
+  cliUpdate,
+  liveModel = NO_OVERRIDES
 }: {
+  /** Overrides on the running agent's model option (read-only, an action). */
+  liveModel?: Partial<SessionOptionDescriptor>
   cliUpdate?: SessionOptionsSurface['cliUpdate']
   /** A working chat stages a pick of another agent for the next message instead of switching. */
   working?: boolean
@@ -104,7 +110,7 @@ function Harness({
 }) {
   const [state, setState] = useState({
     agent: 'claude',
-    snapshot: [modelOption('Sonnet 5.5', MODELS.claude), ...options]
+    snapshot: [{ ...modelOption('Sonnet 5.5', MODELS.claude), ...liveModel }, ...options]
   })
   // A pick of the running agent clears a saved pick of another, as the composer draft does.
   const [pick, setPick] = useState(picked)
@@ -214,7 +220,7 @@ it('picks the highlighted cross-agent search result with Enter', async () => {
   const onSwitch = vi.fn()
   render(<Harness onCommitRows={() => {}} onSwitch={onSwitch} />)
 
-  const search = screen.getByPlaceholderText('Search all models and agents…')
+  const search = screen.getByPlaceholderText('Search all models and agents')
   await act(async () => {
     fireEvent.change(search, { target: { value: 'GPT-6.1 Terra' } })
   })
@@ -297,7 +303,7 @@ it("drops another agent's pick when the running agent's model is picked", async 
       picked={{ agent: 'codex', model: 'GPT-6.2-Sol' }}
     />
   )
-  const search = screen.getByPlaceholderText('Search all models and agents…')
+  const search = screen.getByPlaceholderText('Search all models and agents')
   await act(async () => {
     fireEvent.change(search, { target: { value: 'Opus 5.5' } })
   })
@@ -311,7 +317,7 @@ it("drops another agent's pick when the running agent's model is picked", async 
 it('keeps the picker open when the host refuses a pick', async () => {
   const onSwitch = vi.fn()
   render(<Harness onCommitRows={noop} onSwitch={onSwitch} accept={false} />)
-  const search = screen.getByPlaceholderText('Search all models and agents…')
+  const search = screen.getByPlaceholderText('Search all models and agents')
   await act(async () => {
     fireEvent.change(search, { target: { value: 'GPT-6.1 Terra' } })
   })
@@ -325,14 +331,14 @@ it('keeps the picker open when the host refuses a pick', async () => {
 it("clears the search when a mouse pick shows another agent's pane", async () => {
   const commits: string[] = []
   render(<Harness onCommitRows={(rows) => commits.push(rows)} />)
-  const search = screen.getByPlaceholderText('Search all models and agents…')
+  const search = screen.getByPlaceholderText('Search all models and agents')
   await act(async () => {
     fireEvent.change(search, { target: { value: 'GPT-6.1 Terra' } })
   })
   await act(async () => {
     fireEvent.click(screen.getByRole('option', { name: /GPT.*6\.1 Terra.*Codex/ }))
   })
-  expect(screen.getByPlaceholderText<HTMLInputElement>('Search all models and agents…').value).toBe(
+  expect(screen.getByPlaceholderText<HTMLInputElement>('Search all models and agents').value).toBe(
     ''
   )
   expect(commitOf(commits.at(-1) ?? '').rows).toBe(MODELS.codex.join('|'))
@@ -343,7 +349,7 @@ it("clears the search when a mouse pick shows another agent's pane", async () =>
 it('clears the search when Cancel returns the pane to the running agent', async () => {
   render(<Harness onCommitRows={noop} picked={{ agent: 'codex' }} />)
   await act(async () => {
-    fireEvent.change(screen.getByPlaceholderText('Search all models and agents…'), {
+    fireEvent.change(screen.getByPlaceholderText('Search all models and agents'), {
       target: { value: 'GPT' }
     })
   })
@@ -409,7 +415,7 @@ it('keeps a staged level when a search pick names only another model of that age
       picked={{ agent: 'codex', model: 'GPT-6.2-Sol', effort: 'high' }}
     />
   )
-  const search = screen.getByPlaceholderText('Search all models and agents…')
+  const search = screen.getByPlaceholderText('Search all models and agents')
   await act(async () => {
     fireEvent.change(search, { target: { value: 'GPT-6.1 Terra' } })
   })
@@ -417,4 +423,65 @@ it('keeps a staged level when a search pick names only another model of that age
     fireEvent.keyDown(search, { key: 'Enter' })
   })
   expect(onSwitch).toHaveBeenCalledWith('codex', { model: 'GPT-6.1 Terra', effort: 'high' })
+})
+
+it("keeps another agent's pick when search picks a model the running agent can't change", async () => {
+  const onSwitch = vi.fn()
+  render(
+    <Harness
+      onCommitRows={noop}
+      onSwitch={onSwitch}
+      picked={{ agent: 'codex', model: 'GPT-6.2-Sol' }}
+      liveModel={{ settable: false }}
+    />
+  )
+  const search = screen.getByPlaceholderText('Search all models and agents')
+  await act(async () => {
+    fireEvent.change(search, { target: { value: 'Opus 5.5' } })
+  })
+  await act(async () => {
+    fireEvent.keyDown(search, { key: 'Enter' })
+  })
+  expect(onSwitch).not.toHaveBeenCalled()
+})
+
+it("keeps the running agent's model action when it has a catalog entry", () => {
+  render(<Harness onCommitRows={noop} liveModel={{ action: { type: 'agent-picker' } }} />)
+  expect(screen.queryByRole('button', { name: 'Choose in agent picker…' })).not.toBeNull()
+})
+
+it('clears the search on Enter on Clear search, without picking the highlighted row', async () => {
+  const onSwitch = vi.fn()
+  render(<Harness onCommitRows={noop} onSwitch={onSwitch} />)
+  const search = screen.getByPlaceholderText('Search all models and agents')
+  await act(async () => {
+    fireEvent.change(search, { target: { value: 'GPT-6.1 Terra' } })
+  })
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Clear search' }), { key: 'Enter' })
+  })
+  expect(onSwitch).not.toHaveBeenCalled()
+})
+
+it('names a non-TUI agent beside the model when it has no icon', () => {
+  render(
+    <TooltipProvider>
+      <Popover>
+        <NativeChatSessionOptionPickerTrigger
+          agentIcon="custom-agent"
+          agentLabel="Custom"
+          modelLabel="Model X"
+          optionsLabel=""
+          accessibleName="Model"
+          tooltipLabel="Model X"
+          disabled={false}
+          disabledReason={null}
+          dispatched={false}
+          triggerRef={null}
+          onKeyDown={noop}
+        />
+      </Popover>
+    </TooltipProvider>
+  )
+  expect(screen.queryByText('· Custom')).not.toBeNull()
 })

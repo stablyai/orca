@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from '../../../../agent/AgentLaunchSetupPanel'
 import type { AgentLaunchSetupSearch } from '../../../../agent/agent-picker-search-rows'
 import { useAgentPickerSetup } from '../../../../agent/agent-launch-picker-drafts'
@@ -51,6 +52,7 @@ export function NativeChatHarnessAgentModelPane({
   ) => Promise<boolean>
   onClose: () => void
 }): ReactNode {
+  const t = useTranslate()
   const stagedSeed = useMemo(() => stagedDraftForEntry(entry, staged), [entry, staged])
   const seed = live?.draft ?? stagedSeed
   // Renders from the seed before its draft record exists, so a switch lands in one commit.
@@ -119,7 +121,7 @@ export function NativeChatHarnessAgentModelPane({
       autoFocus
       frame={frame}
       search={search}
-      searchPlaceholder="Search all models and agents…"
+      searchPlaceholder={t('agentPicker.searchAllModelsAndAgents', 'Search all models and agents')}
       onSearchQueryChange={onSearchQueryChange}
       searchSlot={searchSlot}
       onDraftChange={(next, edit) => {

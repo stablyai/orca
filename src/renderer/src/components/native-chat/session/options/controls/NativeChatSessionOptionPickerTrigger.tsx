@@ -61,7 +61,7 @@ export function NativeChatSessionOptionPickerTrigger({
                 </span>
               ) : null}
               <span className="truncate text-chat-foreground">{props.modelLabel}</span>
-              {!props.agentIcon && showAgentSuffix ? (
+              {!(props.agentIcon && isTuiAgent(props.agentIcon)) && showAgentSuffix ? (
                 <span className="shrink-0">· {props.agentLabel}</span>
               ) : null}
               {props.optionsLabel ? <span className="shrink-0">{props.optionsLabel}</span> : null}

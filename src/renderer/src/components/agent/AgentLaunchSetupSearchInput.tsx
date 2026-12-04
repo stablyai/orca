@@ -34,7 +34,6 @@ export function AgentLaunchSetupSearchInput({
   return (
     <CommandInput
       ref={inputRef}
-      variant="pill"
       autoFocus={autoFocus}
       disabled={disabled}
       aria-busy={catalogPending}
@@ -42,7 +41,7 @@ export function AgentLaunchSetupSearchInput({
       onValueChange={onValueChange}
       aria-label={ariaLabel}
       placeholder={placeholder}
-      variant={global ? 'bar' : undefined}
+      variant={global ? 'bar' : 'pill'}
       trailing={
         global && value ? (
           <button
@@ -50,6 +49,12 @@ export function AgentLaunchSetupSearchInput({
             aria-label={t('agentPicker.clearSearch', 'Clear search')}
             className="grid size-5 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-foreground/6 hover:text-foreground"
             onClick={() => onValueChange('')}
+            // cmdk takes Enter for the highlighted row; on this button it only clears.
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.stopPropagation()
+              }
+            }}
           >
             <X className="size-3" />
           </button>
