@@ -43,6 +43,7 @@ describe('composer Markdown styling state', () => {
       seed = (seed * 48271) % 2147483647
       return seed % limit
     }
+    let styled = 0
     for (let step = 0; step < 300; step++) {
       // A place inside some line's text, where typing could happen.
       const line = random(state.doc.childCount)
@@ -55,7 +56,7 @@ describe('composer Markdown styling state', () => {
       const tr =
         random(3) === 0
           ? state.tr.delete(at, Math.min(state.doc.resolve(at).end(), at + 1 + random(3)))
-          : state.tr.insertText(pieces[random(pieces.length)].replace('\n', ' '), at)
+          : state.tr.insertText(pieces[random(pieces.length)].replaceAll('\n', ' '), at)
       if (random(4) === 0) {
         tr.split(tr.mapping.map(at))
       }
@@ -66,7 +67,10 @@ describe('composer Markdown styling state', () => {
       state = state.apply(tr)
       const full = redraw(EditorState.create({ doc: state.doc, plugins: state.plugins }))
       expect(drawn(state)).toEqual(drawn(full))
+      styled += drawn(full).length > 0 ? 1 : 0
     }
+    // The edits keep producing Markdown to draw, so the comparison is never of two empty sets.
+    expect(styled).toBe(300)
     editor.destroy()
   })
 })

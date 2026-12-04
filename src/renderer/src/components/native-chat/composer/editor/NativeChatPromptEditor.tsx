@@ -151,7 +151,8 @@ function NativePromptEditor({
         if (!content) {
           return false
         }
-        view.dispatch(view.state.tr.replaceSelection(new Slice(content.content, 1, 1)))
+        const tr = view.state.tr.replaceSelection(new Slice(content.content, 1, 1))
+        view.dispatch(tr.setMeta('uiEvent', 'paste'))
         return true
       },
       transformPasted: addedSlice.transformPasted,
@@ -267,9 +268,9 @@ function NativePromptEditor({
             insertAgentReferences: (references) => insertAgentReferences(editor, references),
             insertText: (text) => {
               const content = editor.schema.nodeFromJSON(promptTextContent(text))
-              editor.view.dispatch(
-                editor.state.tr.replaceSelection(new Slice(content.content, 1, 1))
-              )
+              const tr = editor.state.tr.replaceSelection(new Slice(content.content, 1, 1))
+              // Pastes and dictation come through here; each undoes on its own.
+              editor.view.dispatch(tr.setMeta('uiEvent', 'paste'))
             },
             get value() {
               return promptText(editor.state.doc)

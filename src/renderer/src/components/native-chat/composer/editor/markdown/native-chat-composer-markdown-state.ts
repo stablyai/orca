@@ -20,8 +20,9 @@ export type Styling = {
   styles: DecorationSet
 }
 
-/** `true` redraws everything; an object only reports focus. */
-export type StylingMeta = true | { focused: boolean }
+/** `true` redraws everything, `'edited'` what changed since the last redraw (as after an IME
+ *  composition); an object only reports focus. */
+export type StylingMeta = true | 'edited' | { focused: boolean }
 
 export const EMPTY_STYLING: Styling = {
   enabled: false,
@@ -50,17 +51,18 @@ export function applyStyling(
   if (tr.getMeta('composition') !== undefined) {
     return { ...previous, focused, styles: previous.styles.map(tr.mapping, tr.doc) }
   }
-  if (!tr.docChanged && meta !== true && previous.enabled) {
+  if (!tr.docChanged && meta !== true && meta !== 'edited' && previous.enabled) {
     return { ...previous, focused }
   }
   const index = promptTextIndex(state.doc)
   if (!index) {
+    highlights.keep(new Set())
     return { ...EMPTY_STYLING, enabled, focused }
   }
   const { syntax, blocks, chunks } = readMarkdownSyntax(index.text, previous.blocks)
+  highlights.keep(new Set(syntax.code.map((_, ordinal) => ordinal)))
   let styles: DecorationSet
-  if (meta === true || !previous.index || !tr.docChanged) {
-    highlights.keep(new Set(syntax.code.map((_, ordinal) => ordinal)))
+  if (meta === true || !previous.index || !previous.enabled) {
     styles = DecorationSet.create(
       state.doc,
       chunkDecorations(index, syntax, highlights, { from: 0, to: index.text.length })
@@ -114,13 +116,22 @@ export function changedChunks(
   const changeEnd = Math.max(after.length - suffix, replaced.to)
   let from = changeStart
   let to = changeEnd
+  const shift = after.length - before.length
+  // Old chunks count too: one that the edit cut short still has drawings past its new end.
+  const oldChangeEnd = changeEnd - shift
+  for (const chunk of beforeChunks) {
+    if (chunk.to >= changeStart - 1 && chunk.from <= oldChangeEnd + 1) {
+      from = Math.min(from, chunk.from)
+      to = Math.max(to, chunk.to > oldChangeEnd ? chunk.to + shift : chunk.to)
+    }
+  }
+  // In order, so a chunk the range reaches into pulls the range to its end, and so on.
   for (const chunk of afterChunks) {
-    if (chunk.to >= changeStart - 1 && chunk.from <= changeEnd + 1) {
+    if (chunk.to >= changeStart - 1 && chunk.from <= Math.max(changeEnd, to) + 1) {
       from = Math.min(from, chunk.from)
       to = Math.max(to, chunk.to)
     }
   }
-  const shift = after.length - before.length
   let older = beforeChunks.length - 1
   for (let newer = afterChunks.length - 1; newer >= 0 && afterChunks[newer].from > to; newer--) {
     const chunk = afterChunks[newer]

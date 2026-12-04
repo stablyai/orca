@@ -14,19 +14,25 @@ const MARK_CLASS = {
 // Both themes ride on the token, as the transcript's code blocks color theirs.
 const TOKEN_CLASS = 'text-(color:--syntax-light) dark:text-(color:--syntax-dark)'
 // Fence languages people type short; the picker lists full names.
-const LANGUAGE_ALIASES: Record<string, string> = {
-  js: 'javascript',
-  ts: 'typescript',
-  py: 'python',
-  rb: 'ruby',
-  rs: 'rust',
-  sh: 'shell',
-  zsh: 'shell',
-  yml: 'yaml',
-  md: 'markdown'
-}
+const LANGUAGE_ALIASES = new Map(
+  Object.entries({
+    js: 'javascript',
+    ts: 'typescript',
+    py: 'python',
+    rb: 'ruby',
+    rs: 'rust',
+    sh: 'shell',
+    zsh: 'shell',
+    yml: 'yaml',
+    md: 'markdown'
+  })
+)
 
 type Range = { from: number; to: number }
+
+// Every line is its own paragraph, and ProseMirror places line decorations in time that grows
+// with lines times decorations; past this a block stays plain text.
+const MAX_FRAMED_CODE_LINES = 400
 
 /** Everything drawn for the text in `range` with the caret away: styles, hidden markers, bullets,
  *  checkboxes, rules, code frames, coloring and language buttons. Ranges cover whole chunks, so a
@@ -76,7 +82,12 @@ export function chunkDecorations(
     })
   }
   syntax.code.forEach((block, ordinal) => {
-    if (block.info.from >= range.from && block.info.from <= range.to) {
+    const lines = (block.close ?? index.line(block.body.to)) - block.open
+    if (
+      lines <= MAX_FRAMED_CODE_LINES &&
+      block.info.from >= range.from &&
+      block.info.from <= range.to
+    ) {
       decorations.push(...codeDecorations(index, block, ordinal, highlights))
     }
   })
@@ -105,7 +116,7 @@ function codeDecorations(
       key: `language:${block.language}`
     })
   )
-  const language = LANGUAGE_ALIASES[block.language] ?? block.language
+  const language = LANGUAGE_ALIASES.get(block.language) ?? block.language
   const code = index.text.slice(block.body.from, block.body.to)
   for (const syntaxLine of highlights.progress(ordinal, language, code)?.lines ?? []) {
     let at = block.body.from + syntaxLine.start
@@ -133,7 +144,7 @@ function languageButton(block: CodeBlock): HTMLElement {
   button.tabIndex = -1
   button.dataset.ncMdLanguage = block.language
   button.textContent = block.language
-    ? getCodeBlockLanguageLabel(LANGUAGE_ALIASES[block.language] ?? block.language)
+    ? getCodeBlockLanguageLabel(LANGUAGE_ALIASES.get(block.language) ?? block.language)
     : translate('components.native-chat.composer.codeLanguagePlain', 'Plain text')
   button.setAttribute(
     'aria-label',

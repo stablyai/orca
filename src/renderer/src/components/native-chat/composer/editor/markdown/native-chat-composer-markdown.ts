@@ -106,6 +106,12 @@ export const NativeChatComposerMarkdown = Extension.create({
         },
         view: (editorView) => {
           view = editorView
+          // A composer shown again picks up any redraw its hidden time skipped.
+          queueMicrotask(() => {
+            if (!editorView.isDestroyed) {
+              editorView.dispatch(editorView.state.tr.setMeta(stylingKey, true))
+            }
+          })
           return {
             // A composer switching drafts swaps in fresh plugin state, unstyled and unfocused.
             update: (current) => {
@@ -140,7 +146,7 @@ export const NativeChatComposerMarkdown = Extension.create({
             compositionend: (target) => {
               setTimeout(() => {
                 if (!target.isDestroyed) {
-                  target.dispatch(target.state.tr.setMeta(stylingKey, true))
+                  target.dispatch(target.state.tr.setMeta(stylingKey, 'edited'))
                 }
               })
               return false
