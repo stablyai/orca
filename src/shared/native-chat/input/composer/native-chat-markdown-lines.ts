@@ -1,17 +1,5 @@
-/** Text lines and edits the composer's Markdown keys share. */
-
 /** A replacement in the text as it was; an edit's changes never overlap. */
 export type MarkdownTextChange = { from: number; to: number; text: string }
-
-/** Plain-text edits for the composer's line keys, so the text stays exactly what the agent gets. */
-export type MarkdownTextEdit = {
-  changes: MarkdownTextChange[]
-  /** In the edited text. */
-  selection: { start: number; end: number }
-}
-
-/** One indent step for list items and code lines. */
-export const INDENT = '  '
 
 export type Line = { start: number; end: number; text: string }
 
@@ -36,22 +24,28 @@ export function columns(space: string, from = 0): number {
   return column - from
 }
 
-export function at(offset: number): { start: number; end: number } {
-  return { start: offset, end: offset }
-}
-
-/** Where `offset` lands after the changes; one inside a replaced range goes to its end. */
+/** Where `offset` lands after the sorted changes; one inside a replaced range goes to its end. */
 export function mapOffset(changes: readonly MarkdownTextChange[], offset: number): number {
   let shift = 0
   for (const change of changes) {
     if (change.from > offset) {
       break
     }
-    if (change.to <= offset) {
-      shift += change.text.length - (change.to - change.from)
-    } else {
+    if (change.to > offset) {
       return change.from + shift + change.text.length
     }
+    shift += change.text.length - (change.to - change.from)
   }
   return offset + shift
+}
+
+export function openingFence(line: string): string | null {
+  const match = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line)
+  // A backtick fence's info string has no backtick, so ```x``` on one line is inline code.
+  return match && !(match[1][0] === '`' && match[2].includes('`')) ? match[1] : null
+}
+
+export function closesFence(line: string, fence: string): boolean {
+  const match = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(line)
+  return match !== null && match[1][0] === fence[0] && match[1].length >= fence.length
 }

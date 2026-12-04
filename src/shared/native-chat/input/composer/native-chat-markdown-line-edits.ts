@@ -1,81 +1,132 @@
-import { codeLineBreak, indentCode, markdownCodeBlockAt } from './native-chat-markdown-code-block'
 import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
-import type { MarkdownTextChange, MarkdownTextEdit } from './native-chat-markdown-lines'
+import {
+  closesFence,
+  leadingSpace,
+  lineAt,
+  mapOffset,
+  openingFence,
+  type Line,
+  type MarkdownTextChange
+} from './native-chat-markdown-lines'
 
-export type { MarkdownTextChange, MarkdownTextEdit } from './native-chat-markdown-lines'
+export type { MarkdownTextChange } from './native-chat-markdown-lines'
 
-/** Enter inside a fenced code block: a new line instead of a send. Null outside one. */
-export function markdownCodeLineBreakEdit(
-  text: string,
-  start: number,
-  end: number
-): MarkdownTextEdit | null {
-  const block = markdownCodeBlockAt(text, start)
-  return block && codeLineBreak(text, start, end, block)
+/** Plain-text edits for the composer's line keys, so the text stays exactly what the agent gets. */
+export type MarkdownTextEdit = {
+  /** Sorted. */
+  changes: MarkdownTextChange[]
+  /** In the edited text. */
+  selection: { start: number; end: number }
 }
 
-/** Shift+Enter (Return on a phone): a code line's indent or a list's next marker. Null when a bare
- *  line break is right. */
-export function markdownLineBreakEdit(
-  text: string,
-  start: number,
-  end: number
-): MarkdownTextEdit | null {
-  const block = markdownCodeBlockAt(text, start)
-  return block ? codeLineBreak(text, start, end, block) : listLineBreak(text, start, end)
+const INDENT = '  '
+
+type CodeBlock = { fence: string; open: Line }
+
+/** The fenced code block holding the line at `offset`, read from the top; null on its closing fence. */
+function codeBlockAt(text: string, offset: number): CodeBlock | null {
+  const target = lineAt(text, offset).start
+  let block: CodeBlock | null = null
+  for (let line = lineAt(text, 0); ; line = lineAt(text, line.end + 1)) {
+    const fence: string | null = block ? null : openingFence(line.text)
+    if (fence) {
+      block = { fence, open: line }
+    } else if (block && closesFence(line.text, block.fence)) {
+      block = null
+    }
+    if (line.start === target) {
+      return block
+    }
+  }
 }
 
-/** Tab (or Shift+Tab with `outdent`): indents the code lines a selection in one code block covers,
- *  or nests the list item holding the caret. Null leaves Tab to move focus. */
-export function markdownIndentEdit(
+/** A new line that keeps the indent, or two blank lines ending an unclosed block close its fence. */
+function codeLineBreak(text: string, start: number, end: number, block: CodeBlock) {
+  const line = lineAt(text, start)
+  if (start === end && line.start > block.open.start && text.slice(line.start).trim() === '') {
+    const above = lineAt(text, line.start - 1)
+    if (above.start > block.open.start && above.text.trim() === '') {
+      const close = `\n${leadingSpace(block.open.text)}${block.fence}\n`
+      return [{ from: above.start - 1, to: text.length, text: close }]
+    }
+  }
+  return [{ from: start, to: end, text: `\n${leadingSpace(text.slice(line.start, start))}` }]
+}
+
+function indentCode(text: string, start: number, end: number, block: CodeBlock, outdent: boolean) {
+  // A selection ending at a line's start leaves that line alone, as in a code editor.
+  const stop = end > start && lineAt(text, end).start === end ? end - 1 : end
+  const first = lineAt(text, start)
+  const last = stop === start ? block : codeBlockAt(text, stop)
+  if (first.start === block.open.start || last?.open.start !== block.open.start) {
+    return null
+  }
+  if (start === end && !outdent) {
+    return [{ from: start, to: start, text: INDENT }]
+  }
+  const changes: MarkdownTextChange[] = []
+  for (let line = first; ; line = lineAt(text, line.end + 1)) {
+    const cut = outdent ? (/^(?: {1,2}|\t)/.exec(line.text)?.[0].length ?? 0) : 0
+    if (cut > 0 || (!outdent && line.text !== '')) {
+      changes.push({ from: line.start, to: line.start + cut, text: outdent ? '' : INDENT })
+    }
+    if (line.end >= stop) {
+      return changes
+    }
+  }
+}
+
+/** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also
+ *  continues a list. Tab and Shift+Tab indent a code block's selected lines or nest the list item at
+ *  the caret. Null leaves the key's default: send, a plain newline, or focus moving. */
+export function markdownKeyEdit(
   text: string,
   start: number,
   end: number,
-  outdent: boolean
+  key: 'Enter' | 'Tab',
+  shift: boolean
 ): MarkdownTextEdit | null {
-  const block = markdownCodeBlockAt(text, start)
+  const block = codeBlockAt(text, start)
+  let changes: MarkdownTextChange[] | null = null
   if (block) {
-    return indentCode(text, start, end, block, outdent)
+    changes =
+      key === 'Tab'
+        ? indentCode(text, start, end, block, shift)
+        : codeLineBreak(text, start, end, block)
+  } else if (start === end && (key === 'Tab' || shift)) {
+    changes = key === 'Tab' ? indentListItem(text, start, shift) : listLineBreak(text, start)
   }
-  return start === end ? indentListItem(text, start, outdent) : null
+  if (!changes?.length) {
+    return null
+  }
+  changes.sort((a, b) => a.from - b.from)
+  return { changes, selection: { start: mapOffset(changes, start), end: mapOffset(changes, end) } }
 }
 
-export function applyMarkdownTextEdit(
-  text: string,
-  changes: readonly MarkdownTextChange[]
-): string {
-  let result = ''
-  let copied = 0
-  for (const change of changes.toSorted((a, b) => a.from - b.from)) {
-    result += text.slice(copied, change.from) + change.text
-    copied = change.to
-  }
-  return result + text.slice(copied)
+/** Applies an edit's sorted changes to the text it was made for. */
+export function applyMarkdownTextEdit(text: string, { changes }: MarkdownTextEdit): string {
+  return changes.reduceRight(
+    (result, c) => result.slice(0, c.from) + c.text + result.slice(c.to),
+    text
+  )
 }
 
 /** A phone field's Return: the field already holds `after`, `before` plus one newline. Returns the
- *  text Shift+Enter would have made instead, or null when the plain newline stands. The field
- *  reports text before it moves the caret, so `caret` is read first; `caret - 1` covers the other
- *  order. */
+ *  text Shift+Enter would have made instead, or null when the plain newline stands. The field may
+ *  report the text before or after it moves the caret, so both `caret` and `caret - 1` are tried. */
 export function markdownReturnEdit(
   before: string,
   after: string,
   caret: number
 ): { text: string; caret: number } | null {
-  if (after.length !== before.length + 1) {
-    return null
-  }
   const at = [caret, caret - 1].find(
     (offset) =>
-      offset >= 0 &&
-      after[offset] === '\n' &&
-      after.endsWith(before.slice(offset)) &&
-      after.startsWith(before.slice(0, offset))
+      after[offset] === '\n' && after === `${before.slice(0, offset)}\n${before.slice(offset)}`
   )
-  const edit = at === undefined ? null : markdownLineBreakEdit(before, at, at)
+  const edit = at === undefined ? null : markdownKeyEdit(before, at, at, 'Enter', true)
   if (!edit) {
     return null
   }
-  const text = applyMarkdownTextEdit(before, edit.changes)
+  const text = applyMarkdownTextEdit(before, edit)
   return text === after ? null : { text, caret: edit.selection.end }
 }

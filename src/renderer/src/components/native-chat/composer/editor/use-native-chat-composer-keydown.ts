@@ -8,11 +8,7 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
-import {
-  markdownCodeLineBreakEdit,
-  markdownIndentEdit,
-  markdownLineBreakEdit
-} from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -229,28 +225,17 @@ export function useNativeChatComposerKeyDown({
   )
 }
 
-/** Enter in a code block adds a line instead of sending; Shift+Enter continues a list; Tab and
- *  Shift+Tab indent list items and code lines. The text stays the Markdown the agent gets. */
 function applyMarkdownKey(
   event: KeyboardEvent<HTMLElement>,
   input: NativeChatComposerInput | null
-): boolean {
-  const lineBreak = event.key === 'Enter'
-  if (
-    (!lineBreak && event.key !== 'Tab') ||
-    !input?.applyTextEdit ||
-    input.disabled ||
-    event.altKey ||
-    event.metaKey ||
-    event.ctrlKey
-  ) {
+) {
+  const { key, shiftKey } = event
+  if ((key !== 'Enter' && key !== 'Tab') || !input?.applyTextEdit || input.disabled) {
     return false
   }
-  const { value, selectionStart: start, selectionEnd: end } = input
-  const edit = !lineBreak
-    ? markdownIndentEdit(value, start, end, event.shiftKey)
-    : event.shiftKey
-      ? markdownLineBreakEdit(value, start, end)
-      : markdownCodeLineBreakEdit(value, start, end)
-  return edit !== null && input.applyTextEdit(edit.changes, edit.selection)
+  if (event.altKey || event.metaKey || event.ctrlKey) {
+    return false
+  }
+  const edit = markdownKeyEdit(input.value, input.selectionStart, input.selectionEnd, key, shiftKey)
+  return edit !== null && input.applyTextEdit(edit)
 }

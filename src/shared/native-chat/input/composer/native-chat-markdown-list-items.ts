@@ -1,16 +1,16 @@
 import {
-  at,
+  closesFence,
   columns,
   leadingSpace,
   lineAt,
+  openingFence,
   type Line,
-  type MarkdownTextChange,
-  type MarkdownTextEdit
+  type MarkdownTextChange
 } from './native-chat-markdown-lines'
-import { closesFence, openingFence } from './native-chat-markdown-code-block'
 
 type ListItem = {
   indent: string
+  width: number
   bullet: string
   ordered: { number: number; digits: number; delimiter: string } | null
   task: boolean
@@ -27,10 +27,12 @@ function parseListItem(line: string): ListItem | null {
   }
   const [head, indent, bullet, digits, delimiter, space] = match
   const task = /^\[[ xX]\](?:[ \t]+|$)/.exec(line.slice(head.length))
-  const markerEnd = columns(indent) + (bullet ? 1 : digits.length + 1)
+  const width = columns(indent)
+  const markerEnd = width + (bullet ? 1 : digits.length + 1)
   const padding = columns(space, markerEnd)
   return {
     indent,
+    width,
     bullet: bullet ?? '',
     ordered: digits ? { number: Number(digits), digits: digits.length, delimiter } : null,
     task: Boolean(task),
@@ -40,13 +42,10 @@ function parseListItem(line: string): ListItem | null {
   }
 }
 
-function numberText(number: number, digits: number): string {
-  return String(number).padStart(digits, '0')
-}
-
 function nextMarker(item: ListItem): string {
-  const marker = item.ordered
-    ? `${numberText(item.ordered.number + 1, item.ordered.digits)}${item.ordered.delimiter}`
+  const { ordered } = item
+  const marker = ordered
+    ? `${String(ordered.number + 1).padStart(ordered.digits, '0')}${ordered.delimiter}`
     : item.bullet
   return `${item.indent}${marker} ${item.task ? '[ ] ' : ''}`
 }
@@ -65,15 +64,7 @@ function* itemsAbove(text: string, line: Line): Generator<ListItem> {
 }
 
 function parentItem(text: string, line: Line, width: number): ListItem | null {
-  if (width === 0) {
-    return null
-  }
-  for (const above of itemsAbove(text, line)) {
-    if (columns(above.indent) < width) {
-      return above
-    }
-  }
-  return null
+  return [...itemsAbove(text, line)].find((above) => above.width < width) ?? null
 }
 
 /** The lines after `line` under a marker at `width` columns, down to the first non-blank line at or
@@ -100,78 +91,36 @@ function* linesUnder(text: string, line: Line, width: number): Generator<[Line, 
   }
 }
 
-/** Renumbers the ordered items after `line` at `width`, from `next`, until the list ends. */
+/** Renumbers the ordered items after `line` in `item`'s list, from `next`, until the list ends. */
 function renumberFollowing(
   text: string,
   line: Line,
-  width: number,
-  delimiter: string,
-  next: number
+  item: ListItem | null,
+  next = (item?.ordered?.number ?? 0) + 2
 ): MarkdownTextChange[] {
+  const delimiter = item?.ordered?.delimiter
+  if (!item || !delimiter) {
+    return []
+  }
   const changes: MarkdownTextChange[] = []
-  for (const [below, indent] of linesUnder(text, line, width - 1)) {
-    if (indent > width) {
+  for (const [below, indent] of linesUnder(text, line, item.width - 1)) {
+    if (indent > item.width) {
       continue
     }
-    const item = parseListItem(below.text)
-    if (item?.ordered?.delimiter !== delimiter) {
+    const sibling = parseListItem(below.text)
+    if (sibling?.ordered?.delimiter !== delimiter) {
       break
     }
-    const from = below.start + item.indent.length
-    const replacement = numberText(next++, item.ordered.digits)
-    if (replacement !== text.slice(from, from + item.ordered.digits)) {
-      changes.push({ from, to: from + item.ordered.digits, text: replacement })
+    const { digits } = sibling.ordered
+    const from = below.start + sibling.indent.length
+    const number = String(next++).padStart(digits, '0')
+    if (number !== text.slice(from, from + digits)) {
+      changes.push({ from, to: from + digits, text: number })
       // 9 to 10 moves the item's text a column, and what is nested under it with it.
-      changes.push(...shiftChildren(text, below, width, replacement.length - item.ordered.digits))
+      changes.push(...shiftChildren(text, below, sibling.width, number.length - digits))
     }
   }
   return changes
-}
-
-/** Shift+Enter on a list item: the next item's marker, or an empty item ends the list. */
-export function listLineBreak(text: string, start: number, end: number): MarkdownTextEdit | null {
-  const line = lineAt(text, start)
-  const item = start === end ? parseListItem(line.text) : null
-  // A caret in or before the marker splits the line plainly.
-  if (!item || start < line.start + item.contentStart) {
-    return null
-  }
-  if (line.text.slice(item.contentStart).trim() === '') {
-    return endList(text, line, item)
-  }
-  const inserted = `\n${nextMarker(item)}`
-  const renumbered = item.ordered
-    ? renumberFollowing(
-        text,
-        line,
-        columns(item.indent),
-        item.ordered.delimiter,
-        item.ordered.number + 2
-      )
-    : []
-  return {
-    changes: [{ from: start, to: start, text: inserted }, ...renumbered],
-    selection: at(start + inserted.length)
-  }
-}
-
-/** An empty item ends its list: it becomes the parent list's next item, or a plain empty line. */
-function endList(text: string, line: Line, item: ListItem): MarkdownTextEdit {
-  const parent = parentItem(text, line, columns(item.indent))
-  const replacement = parent ? nextMarker(parent) : ''
-  const renumbered = parent?.ordered
-    ? renumberFollowing(
-        text,
-        line,
-        columns(parent.indent),
-        parent.ordered.delimiter,
-        parent.ordered.number + 2
-      )
-    : []
-  return {
-    changes: [{ from: line.start, to: line.end, text: replacement }, ...renumbered],
-    selection: at(line.start + replacement.length)
-  }
 }
 
 /** Shifts the lines nested under an item at `width` by `delta` columns, so they move with it. */
@@ -185,111 +134,97 @@ function shiftChildren(
     return []
   }
   return [...linesUnder(text, line, width)].map(([below]) => {
-    if (delta > 0) {
-      return { from: below.start, to: below.start, text: ' '.repeat(delta) }
-    }
+    const space = leadingSpace(below.text)
     let cut = 0
-    let column = 0
-    while (column < -delta && (below.text[cut] === ' ' || below.text[cut] === '\t')) {
-      column = below.text[cut++] === '\t' ? column + 4 - (column % 4) : column + 1
+    while (cut < space.length && columns(space.slice(0, cut)) < -delta) {
+      cut++
     }
     // A tab wider than the step leaves its remainder as spaces.
-    return {
-      from: below.start,
-      to: below.start + cut,
-      text: ' '.repeat(Math.max(column + delta, 0))
-    }
+    const kept = Math.max(columns(space.slice(0, cut)) + delta, 0)
+    return { from: below.start, to: below.start + cut, text: ' '.repeat(kept) }
   })
 }
 
-function indentItem(
-  text: string,
-  line: Line,
-  item: ListItem,
-  caret: number
-): MarkdownTextEdit | null {
-  const width = columns(item.indent)
-  let child: ListItem | undefined
-  for (const above of itemsAbove(text, line)) {
-    const aboveWidth = columns(above.indent)
-    if (aboveWidth < width) {
-      break
-    }
-    if (aboveWidth > width) {
-      child = child && columns(child.indent) <= aboveWidth ? child : above
-      continue
-    }
-    // Nests under the sibling above, joining its sub-list when it has one.
-    const indent = child?.indent ?? above.indent + ' '.repeat(above.contentColumn - aboveWidth)
-    const continues = child?.ordered && child.ordered.delimiter === item.ordered?.delimiter
-    const number = item.ordered ? String(continues ? child!.ordered!.number + 1 : 1) : ''
-    const replaced = item.indent.length + (item.ordered?.digits ?? 0)
-    return lineMarkerEdit(line, replaced, indent + number, caret, [
-      ...shiftChildren(text, line, width, columns(indent) - width),
-      ...(item.ordered
-        ? renumberFollowing(text, line, width, item.ordered.delimiter, item.ordered.number)
-        : [])
-    ])
-  }
-  // The first item has nothing to nest under.
-  return null
-}
-
-function outdentItem(
-  text: string,
-  line: Line,
-  item: ListItem,
-  caret: number
-): MarkdownTextEdit | null {
-  if (item.indent === '') {
+/** Shift+Enter on a list item: the next item's marker, or an empty item ends its list. */
+export function listLineBreak(text: string, caret: number): MarkdownTextChange[] | null {
+  const line = lineAt(text, caret)
+  const item = parseListItem(line.text)
+  // A caret in or before the marker splits the line plainly.
+  if (!item || caret < line.start + item.contentStart) {
     return null
   }
-  const width = columns(item.indent)
-  const parent = parentItem(text, line, width)
-  const indent = parent?.indent ?? item.indent.replace(/^(?:\t| {1,2})/, '')
-  const continues = parent?.ordered && parent.ordered.delimiter === item.ordered?.delimiter
-  const number = continues ? String(parent!.ordered!.number + 1) : ''
-  const replaced = item.indent.length + (continues ? item.ordered!.digits : 0)
-  return lineMarkerEdit(line, replaced, indent + number, caret, [
-    ...shiftChildren(text, line, width, columns(indent) - width),
-    ...(continues
-      ? renumberFollowing(
-          text,
-          line,
-          columns(parent!.indent),
-          parent!.ordered!.delimiter,
-          parent!.ordered!.number + 2
-        )
-      : []),
-    // The siblings left behind now start a sub-list, which must start at 1 to break a paragraph.
-    ...(item.ordered ? renumberFollowing(text, line, width, item.ordered.delimiter, 1) : [])
-  ])
+  if (line.text.slice(item.contentStart).trim() !== '') {
+    return [
+      { from: caret, to: caret, text: `\n${nextMarker(item)}` },
+      ...renumberFollowing(text, line, item)
+    ]
+  }
+  // An empty item becomes the parent list's next item, or a plain empty line.
+  const parent = parentItem(text, line, item.width)
+  return [
+    { from: line.start, to: line.end, text: parent ? nextMarker(parent) : '' },
+    ...renumberFollowing(text, line, parent)
+  ]
 }
 
-function lineMarkerEdit(
-  line: Line,
-  replaced: number,
-  replacement: string,
-  caret: number,
-  following: MarkdownTextChange[]
-): MarkdownTextEdit {
-  const head = { from: line.start, to: line.start + replaced, text: replacement }
-  const after =
-    caret < head.to
-      ? line.start + replacement.length
-      : caret - head.to + head.from + replacement.length
-  return { changes: [head, ...following], selection: at(after) }
-}
+type Move = { indent: string; number: string; renumbered: MarkdownTextChange[] }
+
 /** Tab nests the item holding the caret under the one above; Shift+Tab moves it out a level. */
 export function indentListItem(
   text: string,
   caret: number,
   outdent: boolean
-): MarkdownTextEdit | null {
+): MarkdownTextChange[] | null {
   const line = lineAt(text, caret)
   const item = parseListItem(line.text)
-  if (!item) {
+  const move = item && (outdent ? outdentItem(text, line, item) : indentItem(text, line, item))
+  if (!item || !move) {
     return null
   }
-  return outdent ? outdentItem(text, line, item, caret) : indentItem(text, line, item, caret)
+  // An empty number keeps the item's own marker.
+  const replaced = item.indent.length + (move.number ? item.ordered!.digits : 0)
+  return [
+    { from: line.start, to: line.start + replaced, text: move.indent + move.number },
+    ...shiftChildren(text, line, item.width, columns(move.indent) - item.width),
+    ...move.renumbered
+  ]
+}
+
+function indentItem(text: string, line: Line, item: ListItem): Move | null {
+  let child: ListItem | undefined
+  for (const above of itemsAbove(text, line)) {
+    if (above.width < item.width) {
+      break
+    }
+    if (above.width > item.width) {
+      child = child && child.width <= above.width ? child : above
+      continue
+    }
+    // Nests under the sibling above, joining its sub-list when it has one.
+    const continues = child?.ordered && child.ordered.delimiter === item.ordered?.delimiter
+    return {
+      indent: child?.indent ?? above.indent + ' '.repeat(above.contentColumn - above.width),
+      number: item.ordered ? String(continues ? child!.ordered!.number + 1 : 1) : '',
+      renumbered: renumberFollowing(text, line, item, item.ordered?.number)
+    }
+  }
+  // The first item has nothing to nest under.
+  return null
+}
+
+function outdentItem(text: string, line: Line, item: ListItem): Move | null {
+  if (item.indent === '') {
+    return null
+  }
+  const parent = parentItem(text, line, item.width)
+  const continues = parent?.ordered && parent.ordered.delimiter === item.ordered?.delimiter
+  return {
+    indent: parent?.indent ?? item.indent.replace(/^(?:\t| {1,2})/, ''),
+    number: continues ? String(parent!.ordered!.number + 1) : '',
+    renumbered: [
+      ...renumberFollowing(text, line, continues ? parent : null),
+      // The siblings left behind now start a sub-list, which must start at 1 to break a paragraph.
+      ...renumberFollowing(text, line, item, 1)
+    ]
+  }
 }

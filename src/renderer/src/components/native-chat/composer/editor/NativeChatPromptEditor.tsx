@@ -344,8 +344,7 @@ function NativePromptEditor({
                 to: promptTextPosition(doc, to ?? 0)
               })
             },
-            applyTextEdit: (changes, selection) =>
-              applyPromptTextChanges(editor, changes, selection),
+            applyTextEdit: (edit) => applyPromptTextChanges(editor, edit),
             insertSkill: (from, to, token, path) => {
               const { doc } = editor.state
               const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }

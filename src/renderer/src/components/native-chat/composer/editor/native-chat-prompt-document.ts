@@ -17,7 +17,7 @@ import { ReactNodeViewRenderer, Node, type Editor, type JSONContent } from '@tip
 import { closeHistory } from '@tiptap/pm/history'
 import { Slice } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
-import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -282,18 +282,18 @@ function promptTextPositions(
   return positions
 }
 
-/** Replaces text ranges (offsets in the prompt text) and sets the selection as one undo step.
- *  False, changing nothing, when a range edge falls inside a pill's text. */
+/** Replaces prompt-text ranges and sets the selection as one undo step. False, changing nothing,
+ *  when a range edge falls inside a pill's text. */
 export function applyPromptTextChanges(
   editor: Editor,
-  changes: readonly MarkdownTextChange[],
-  selection: { start: number; end: number }
+  { changes, selection }: MarkdownTextEdit
 ): boolean {
   const { doc } = editor.state
   const sorted = changes.toSorted((a, b) => a.from - b.from)
   const edges = sorted.flatMap((change) => [change.from, change.to])
   const before = promptTextPositions(doc, edges, 'before')
   const after = promptTextPositions(doc, edges, 'after')
+  // An offset inside a pill's token resolves to different sides of it.
   if (before.some((position, index) => position !== after[index])) {
     return false
   }
@@ -306,9 +306,7 @@ export function applyPromptTextChanges(
   const [start, end] = promptTextPositions(tr.doc, [selection.start, selection.end], 'before')
   // A selection made upward keeps its moving end at the top.
   const backward = editor.state.selection.anchor > editor.state.selection.head
-  const next = backward
-    ? TextSelection.create(tr.doc, end, start)
-    : TextSelection.create(tr.doc, start, end)
+  const next = TextSelection.create(tr.doc, backward ? end : start, backward ? start : end)
   editor.view.dispatch(tr.setSelection(next).scrollIntoView())
   return true
 }
