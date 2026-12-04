@@ -177,6 +177,7 @@ export function AutomationListLocalRow({
         automation,
         availability: automationRunAvailability,
         repo: automationRepo,
+        authority: row.catalogRef?.authority,
         context: targetAbsenceContext
       })
     : { kind: 'available' as const }

@@ -74,7 +74,8 @@ export function AutomationsPageEditorDialog({
           destination:
             destinationForm.editHostResolution.status === 'ready'
               ? destinationForm.editHostResolution
-              : null
+              : null,
+          authority: destinationForm.editingRow.catalogRef?.authority
         })
       : null
   const refreshKey =

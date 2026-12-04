@@ -1,7 +1,5 @@
 import { useCallback } from 'react'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { useAppStore } from '@/store/index'
 import { buildAutomationEditDraft } from './automation-edit-draft'
 import { AUTOMATION_DEFAULT_TIME, getDefaultWorktree } from './automation-draft-model'
@@ -9,10 +7,7 @@ import type { AutomationTemplate } from './automation-templates'
 import { dispatchAutomationReread } from '../hosts/automation-row-action-dispatch'
 import { listAutomationsForTarget } from '../hosts/automation-host-client'
 import { automationCreateHostFor } from './automation-create-destination'
-import {
-  automationEditWorktreeFetchOptions,
-  automationWorkspaceRefreshKey
-} from './automation-workspace-availability'
+import { resolveAutomationEditWorktreeRefreshPlan } from './automation-workspace-availability'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { AutomationsPageDestinationState } from './use-automations-page-destination-state'
@@ -147,37 +142,28 @@ export function useAutomationEditorActions({
     setTargetEdited(movingToServer)
     setCreateOpen(!headless)
     const refreshRequestId = (workspaceRefreshRequestRef.current += 1)
-    const isFolderWorkspace = parseWorkspaceKey(latest.workspaceId ?? '')?.type === 'folder'
-    if (!headless && !latest.bot && latest.projectId && !isFolderWorkspace) {
-      const fetchOptions = automationEditWorktreeFetchOptions({
-        automation: latest,
-        destination: initialDestination
-      })
-      const repoPresentOnHost =
-        fetchOptions?.executionHostId !== undefined &&
-        findIndexedRepoOwnerForHost(store.repos, latest.projectId, fetchOptions.executionHostId) !==
-          null
-      if (fetchOptions?.executionHostId && repoPresentOnHost) {
-        const refreshKey = automationWorkspaceRefreshKey(
-          latest.projectId,
-          fetchOptions.executionHostId
-        )
-        setWorkspaceRefreshState({ key: refreshKey, status: 'loading' })
-        void fetchWorktrees(latest.projectId, fetchOptions).then(
-          (ok) => {
-            if (workspaceRefreshRequestRef.current === refreshRequestId) {
-              setWorkspaceRefreshState(ok ? null : { key: refreshKey, status: 'error' })
-            }
-          },
-          () => {
-            if (workspaceRefreshRequestRef.current === refreshRequestId) {
-              setWorkspaceRefreshState({ key: refreshKey, status: 'error' })
-            }
+    const refreshPlan = headless
+      ? null
+      : resolveAutomationEditWorktreeRefreshPlan({
+          automation: latest,
+          destination: initialDestination,
+          authority: row.catalogRef?.authority,
+          repos: store.repos
+        })
+    if (refreshPlan) {
+      setWorkspaceRefreshState({ key: refreshPlan.refreshKey, status: 'loading' })
+      void fetchWorktrees(refreshPlan.repoId, refreshPlan.fetchOptions).then(
+        (ok) => {
+          if (workspaceRefreshRequestRef.current === refreshRequestId) {
+            setWorkspaceRefreshState(ok ? null : { key: refreshPlan.refreshKey, status: 'error' })
           }
-        )
-      } else {
-        setWorkspaceRefreshState(null)
-      }
+        },
+        () => {
+          if (workspaceRefreshRequestRef.current === refreshRequestId) {
+            setWorkspaceRefreshState({ key: refreshPlan.refreshKey, status: 'error' })
+          }
+        }
+      )
     } else {
       setWorkspaceRefreshState(null)
     }

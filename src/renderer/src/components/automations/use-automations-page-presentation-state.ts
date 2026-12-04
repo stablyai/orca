@@ -127,6 +127,7 @@ export function useAutomationsPagePresentationState({
         automation: selected,
         availability: selectedRunNowAvailability,
         repo: selectedRepo,
+        authority: selectedRow?.catalogRef?.authority,
         context: targetAbsenceContext
       })
     : { kind: 'available' as const }
