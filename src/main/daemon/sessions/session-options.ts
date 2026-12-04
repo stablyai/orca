@@ -16,6 +16,7 @@ export type SessionOptions = {
   /** Use the daemon file log: detached stdio is ignored. */
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
   historySeedChunks?: readonly string[]
+  historySeedAfterContent?: true
   scrollback?: number
   wslDistro?: string
   /** Called once if the WSL bootstrap names its guest root shell in the launch output. */

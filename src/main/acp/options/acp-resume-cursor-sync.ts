@@ -1,4 +1,5 @@
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleLinkId } from '../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
@@ -44,7 +45,9 @@ export function buildAcpHandshakeLink(input: {
           kept ? { kept: true, effectiveModel: options.concreteModelId() } : undefined
         )
   const link: AgentSessionProviderHandleLink = {
-    linkId: mintLinkId?.() ?? `${launch.spec.agent}-${fence}-${started.sessionId}`.slice(0, 128),
+    linkId:
+      mintLinkId?.() ??
+      agentSessionProviderHandleLinkId(launch.spec.agent, fence, started.sessionId),
     handle: {
       transport: ACP_HANDLE_TRANSPORT,
       agent: launch.spec.agent,
