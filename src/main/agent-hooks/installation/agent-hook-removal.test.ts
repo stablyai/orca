@@ -148,11 +148,18 @@ describe('removing Orca hooks', () => {
     })
   })
 
-  it('reports saved Codex cleanup as failed if prior approval hashes are unreadable', async () => {
+  it.each([
+    ['unreadable JSON', 'unreadable memo'],
+    ['invalid version map', '{"binaries":{},"versions":[]}'],
+    [
+      'invalid hash record',
+      '{"binaries":{},"versions":{"1":{"command":"orca","hashes":{"stop":"valid","pre_tool_use":123}}}}'
+    ]
+  ])('reports saved Codex cleanup as failed for %s', async (_case, memo) => {
     const id = 'saved'
     const managedHomePath = join(userData, 'codex-accounts', id, 'home')
     putFile(join(managedHomePath, '.orca-managed-home'), `${id}\n`)
-    putFile(getCodexHookTrustMemoPath(), 'unreadable memo')
+    putFile(getCodexHookTrustMemoPath(), memo)
     const result = await applyAgentStatusHooksEnabled(
       true,
       {
