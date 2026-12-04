@@ -13,7 +13,7 @@ afterEach(() => {
 })
 
 describe('provisionClaudeProfile', () => {
-  it('copies shared files but never saved settings copies or login files', async () => {
+  it('copies shared files but never saved copies of settings or logins', async () => {
     root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
     const userHome = join(root, 'home')
     const defaultHome = join(userHome, '.claude')
@@ -35,7 +35,8 @@ describe('provisionClaudeProfile', () => {
       'credential-helper.conf.sh',
       'statusline.settings.json',
       'id_ed25519-helper.sh',
-      'settings-statusline.json'
+      'settings-statusline.json',
+      'corp-ca.pem'
     ]
     const leaked = [
       'settings.json.bak',
@@ -51,31 +52,22 @@ describe('provisionClaudeProfile', () => {
       'keybindings.json.old',
       'keybindings copy 2.json',
       'statusline.sh~',
-      'credentials.json',
       'credentials.json.backup',
-      'auth.json',
-      'credentials.db',
-      'credentials.sqlite3',
-      'credentials.jsonl',
-      'credentials',
-      'aws-credentials.yaml',
-      'api-key.json',
-      'id_rsa',
-      'server.key'
+      'credentials copy.json'
     ]
     for (const name of [...shared, ...leaked]) {
       writeFileSync(join(defaultHome, name), '{"env":{"ANTHROPIC_API_KEY":"sk-old"}}')
     }
 
     // Directories are linked whatever their name; scripts in them may be configured commands.
-    mkdirSync(join(defaultHome, 'auth'))
+    mkdirSync(join(defaultHome, 'old'))
     mkdirSync(join(root, 'scripts'))
-    symlinkSync(join(root, 'scripts'), join(defaultHome, 'tokens'), 'junction')
+    symlinkSync(join(root, 'scripts'), join(defaultHome, 'scripts.bak'), 'junction')
 
     await provisionClaudeProfile({ profileHome, userHome, platform: 'linux' })
 
     const copied = readdirSync(profileHome)
     expect(copied.filter((name) => leaked.includes(name))).toEqual([])
-    expect(copied).toEqual(expect.arrayContaining([...shared, 'auth', 'tokens']))
+    expect(copied).toEqual(expect.arrayContaining([...shared, 'old', 'scripts.bak']))
   })
 })

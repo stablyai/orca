@@ -99,22 +99,17 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
-// Saved copies (`x.json.bak-2026-10-13`, `x.tmp`, `x~`, `settings copy.json`) and login data can hold keys.
+// Saved copies (`x.json.bak-2026-10-13`, `x.tmp`, `x~`, `settings copy.json`) can hold old keys.
 // Name-part rules only cover data files: settings may run any script, like
-// `$CLAUDE_CONFIG_DIR/credential-helper.ksh`, from the account folder.
+// `$CLAUDE_CONFIG_DIR/old-statusline.sh`, from the account folder.
 const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)\d*([-_ ~][^.]*)?(\.[\d\-_:tz]+)*$|\.tmp$|~$/
-const KEY_FILE = /\.(pem|key|p12|pfx)$|^id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/
-const LOGIN_NAME = /^(auth|credentials?|secrets?|tokens?|api[-_]?keys?)$/
-const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)$/
-const SAVED_OR_LOGIN_PART =
-  /(^settings(?=\.)|(^|[.\-_ ])(bak|backup|orig|old|copy|auth|credentials?|secrets?|tokens?|api[-_]?keys?))([.\-_ \d]|$)/
+const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist)$/
+const SAVED_COPY_PART = /(^settings(?=\.)|(^|[.\-_ ])(bak|backup|orig|old|copy))([.\-_ \d]|$)/
 
-function isSavedCopyOrLogin(lower: string): boolean {
+function isSavedCopy(lower: string): boolean {
   return (
     SAVED_COPY_SUFFIX.test(lower) ||
-    KEY_FILE.test(lower) ||
-    LOGIN_NAME.test(lower) ||
-    (lower !== 'settings.local.json' && DATA_FILE.test(lower) && SAVED_OR_LOGIN_PART.test(lower))
+    (lower !== 'settings.local.json' && DATA_FILE.test(lower) && SAVED_COPY_PART.test(lower))
   )
 }
 
@@ -210,7 +205,7 @@ export async function provisionClaudeProfile(args: {
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
-      if (!entry?.isFile() || isSavedCopyOrLogin(name.toLowerCase())) {
+      if (!entry?.isFile() || isSavedCopy(name.toLowerCase())) {
         return 'absent'
       }
       return name === 'CLAUDE.md' && imported
