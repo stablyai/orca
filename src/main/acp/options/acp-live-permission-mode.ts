@@ -218,7 +218,7 @@ export function acpModeTakesLive(
   }
   return session.spec.permissionModeConfig
     ? session.permissionModes?.[mode] !== undefined
-    : !session.launchArgsGrantFullAccess
+    : !session.launchArgsGrantFullAccess && mode !== 'auto'
 }
 
 /** Settles once every mode write queued for this chat, including writes appended while waiting, has settled. */

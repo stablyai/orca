@@ -1,7 +1,12 @@
+import {
+  hasReachedAppVersion,
+  isValidAppVersion
+} from '../../../shared/app-lifecycle/identity/app-version'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpSelectChoices } from '../options/acp-select-choices'
@@ -50,6 +55,31 @@ export function acpLaunchPermission(
     permission: permission ?? 'ask',
     launchArgsGrantFullAccess: fullAccess && args(true) !== args(false)
   }
+}
+
+/** Resolves the permission-mode contract for `launchedVersion`; unknown versions fail closed. */
+export function resolveAcpPermissionModeSpec(
+  spec: AcpLaunchSpec,
+  launchedVersion: string | null | undefined,
+  permissionMode: AgentChatPermissionChoice | undefined,
+  allowUserOverrides: boolean
+): AcpLaunchSpec {
+  const minimumVersion = spec.permissionModeConfig?.minimumVersion
+  if (
+    !minimumVersion ||
+    !launchedVersion ||
+    !isValidAppVersion(launchedVersion) ||
+    hasReachedAppVersion(launchedVersion, minimumVersion)
+  ) {
+    return spec
+  }
+  if (allowUserOverrides && permissionMode === 'auto') {
+    throw AgentCliInstallationError.tooOld(spec.agent, {
+      version: launchedVersion,
+      minimumVersion
+    })
+  }
+  return { ...spec, permissionModeConfig: undefined }
 }
 
 /** Whether Orca answers the agent's permission requests itself under full access. */
