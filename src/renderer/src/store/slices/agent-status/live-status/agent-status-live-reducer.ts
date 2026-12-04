@@ -76,13 +76,13 @@ export function reduceAgentStatusLiveUpdate(
     const row = nextLive.get(key)
     return row ? [row] : []
   })
-  const nextLaunchConfigs = replacePaneRecord(
+  const launchConfigReplacements = paneRecordReplacements(
     state.agentLaunchConfigByPaneKey,
     paneKey,
     launchConfig,
     evictedPaneKeys
   )
-  const nextSleepingAgentSessions = replacePaneRecord<SleepingAgentSessionRecord>(
+  const sleepingRecordReplacements = paneRecordReplacements<SleepingAgentSessionRecord>(
     state.sleepingAgentSessionsByPaneKey,
     paneKey,
     recordChange === 'clear' ? null : recordChange?.set,
@@ -101,8 +101,12 @@ export function reduceAgentStatusLiveUpdate(
     ...(nextConversations !== state.agentConversationsByPaneKey
       ? { agentConversationsByPaneKey: nextConversations }
       : {}),
-    sleepingAgentSessionsByPaneKey: nextSleepingAgentSessions,
-    agentLaunchConfigByPaneKey: nextLaunchConfigs,
+    sleepingAgentSessionsByPaneKey: sleepingRecordReplacements
+      ? replaceRecordEntries(state.sleepingAgentSessionsByPaneKey, sleepingRecordReplacements)
+      : state.sleepingAgentSessionsByPaneKey,
+    agentLaunchConfigByPaneKey: launchConfigReplacements
+      ? replaceRecordEntries(state.agentLaunchConfigByPaneKey, launchConfigReplacements)
+      : state.agentLaunchConfigByPaneKey,
     migrationUnsupportedByPtyId: migrationUnsupported.next,
     agentStatusEpoch:
       aggregateRelevantChange || migrationUnsupported.changed || evictedOrphans
@@ -116,12 +120,12 @@ export function reduceAgentStatusLiveUpdate(
   return { patch, evictedEntries }
 }
 
-function replacePaneRecord<V>(
+function paneRecordReplacements<V>(
   record: Record<string, V>,
   paneKey: string,
   incoming: V | null | undefined,
   evictedPaneKeys: readonly string[]
-): Record<string, V> {
+): [string, V | null][] | undefined {
   let replacements: [string, V | null][] | undefined
   if (incoming !== undefined) {
     replacements = [[paneKey, incoming]]
@@ -132,5 +136,5 @@ function replacePaneRecord<V>(
       replacements.push([key, null])
     }
   }
-  return replacements ? replaceRecordEntries(record, replacements) : record
+  return replacements
 }
