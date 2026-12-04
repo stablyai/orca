@@ -24,6 +24,10 @@ import {
   assertWslMoveRepoWritable
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { activeNestedRepoScans, runNestedRepoScanForIpc } from './nested-repo-scan-ipc'
+import {
+  ABORTED_HOOK_INSPECTION,
+  resolveHookInspectionSignal
+} from '../../workspace-hooks/workspace-hook-inspection'
 import { runtimeVisibleProjectGroups } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
 
 type NestedRepoScanIpcModule = {
@@ -51,7 +55,21 @@ export function registerProjectGroupHandlers(
       rawArgs,
       'invalid_project_group_hooks_check_args'
     )
-    return runtime.checkProjectGroupHooks(args.groupId, { background: args.background })
+    const inspectionToken =
+      typeof rawArgs === 'object' &&
+      rawArgs !== null &&
+      'inspectionToken' in rawArgs &&
+      typeof rawArgs.inspectionToken === 'string'
+        ? rawArgs.inspectionToken
+        : undefined
+    const inspectionSignal = resolveHookInspectionSignal(inspectionToken)
+    if (inspectionSignal === 'expired') {
+      return { ...ABORTED_HOOK_INSPECTION, setupRunPolicy: 'ask' as const, setupConfig: null }
+    }
+    return runtime.checkProjectGroupHooks(args.groupId, {
+      background: args.background,
+      signal: inspectionSignal
+    })
   })
   ipcMain.handle('projectGroups:list', () => runtimeVisibleProjectGroups(store))
 

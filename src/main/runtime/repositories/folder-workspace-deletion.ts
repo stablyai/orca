@@ -1,9 +1,13 @@
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { resolveQualifiedFolderWorkspaceResult } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
+import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { runtimeVisibleFolderWorkspace } from '../workspaces/catalog/runtime-visible-catalog'
 import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
 import { botHomeFolder } from '../../bots/bot-home'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
+import { worktreeRemovalLifetime } from '../../workspaces/removal/worktree-removal-lifetime'
 import {
   assertWslMoveProjectWritable,
   isLocalWslMoveRow
@@ -16,6 +20,7 @@ import type { RuntimeProjectGroupDependencies } from './runtime-project-group-co
 
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
+  approvedArchiveHash?: string
   allowFailedArchiveHook?: boolean
   /** Bot homes are torn down by the bot's own delete, which checks for unsaved drafts only before it starts. */
   discardUnsavedDrafts?: boolean
@@ -45,11 +50,98 @@ export function refuseUnsavedFolderDrafts(
   }
 }
 
-export async function deleteFolderWorkspaceRow(
+type FolderWorkspaceRemovalResult = {
+  deleted: boolean
+  archiveHookRan?: boolean | null
+  archiveHookOverride?: ArchiveHookOverride
+}
+
+const inFlightFolderWorkspaceRemovals = new Map<
+  string,
+  { optionsKey: string; promise: Promise<FolderWorkspaceRemovalResult> }
+>()
+
+function folderWorkspaceDeletionOptionsKey(options: FolderWorkspaceDeleteOptions): string {
+  return JSON.stringify([
+    options.requireUniqueId === true,
+    options.runHooks === true ? 'run' : options.runHooks === false ? 'skip' : 'unset',
+    options.approvedArchiveHash ?? '',
+    options.allowFailedArchiveHook === true,
+    options.discardUnsavedDrafts === true,
+    options.allowBotHome === true
+  ])
+}
+
+export function getInFlightFolderWorkspaceRemovalCount(): number {
+  return inFlightFolderWorkspaceRemovals.size
+}
+
+export function resolveFolderArchiveTarget(
+  deps: RuntimeProjectGroupDependencies,
+  folderWorkspaceId: string
+) {
+  const store = deps.getStore()
+  const unique = store?.getFolderWorkspace
+    ? store.getFolderWorkspace(folderWorkspaceId, true)
+    : undefined
+  const workspace = unique ? runtimeVisibleFolderWorkspace(store, folderWorkspaceId) : null
+  if (!store || !workspace) {
+    return null
+  }
+  const group = store.getProjectGroup?.(workspace.projectGroupId)
+  const hasExplicitHost =
+    normalizeExecutionHostId(workspace.executionHostId) ||
+    (!workspace.connectionId &&
+      (normalizeExecutionHostId(group?.executionHostId) || group?.connectionId?.trim()))
+  const selected = resolveQualifiedFolderWorkspaceResult(
+    {
+      folderWorkspaces: [workspace],
+      projectGroups: hasExplicitHost ? (group ? [group] : []) : store.getProjectGroups?.(),
+      repos: hasExplicitHost ? [] : store.getRepos()
+    },
+    folderWorkspaceId
+  )
+  return selected.kind === 'selected'
+    ? { hostId: selected.value.hostId, owner: group ? projectGroupHookOwner(group) : null }
+    : null
+}
+
+export function deleteFolderWorkspaceRow(
   deps: RuntimeProjectGroupDependencies,
   folderWorkspaceId: string,
   options: FolderWorkspaceDeleteOptions
-): Promise<{ deleted: boolean; archiveHookOverride?: ArchiveHookOverride }> {
+): Promise<FolderWorkspaceRemovalResult> {
+  const optionsKey = folderWorkspaceDeletionOptionsKey(options)
+  const existing = inFlightFolderWorkspaceRemovals.get(folderWorkspaceId)
+  if (existing) {
+    if (existing.optionsKey === optionsKey) {
+      return existing.promise
+    }
+    return Promise.reject(
+      new Error(`Folder workspace deletion already in progress: ${folderWorkspaceId}`)
+    )
+  }
+  const remove = () => removeFolderWorkspaceRow(deps, folderWorkspaceId, options)
+  const promise = (
+    options.runHooks === true ? worktreeRemovalLifetime.withPreparation(remove) : remove()
+  ).finally(() => {
+    if (inFlightFolderWorkspaceRemovals.get(folderWorkspaceId)?.promise === promise) {
+      inFlightFolderWorkspaceRemovals.delete(folderWorkspaceId)
+    }
+  })
+  inFlightFolderWorkspaceRemovals.set(folderWorkspaceId, { optionsKey, promise })
+  return promise
+}
+
+async function removeFolderWorkspaceRow(
+  deps: RuntimeProjectGroupDependencies,
+  folderWorkspaceId: string,
+  options: FolderWorkspaceDeleteOptions
+): Promise<{
+  deleted: boolean
+  archiveHookRan?: boolean | null
+  archiveHookOverride?: ArchiveHookOverride
+}> {
   const store = deps.getStore()
   if (!store?.removeFolderWorkspace) {
     throw new Error('runtime_unavailable')
@@ -97,6 +189,7 @@ export async function deleteFolderWorkspaceRow(
     | undefined
   let cleanupState: void | Promise<void> = undefined
   let archiveHookOverride: ArchiveHookOverride | undefined
+  let archiveHookRan: boolean | null = false
   try {
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
@@ -105,15 +198,19 @@ export async function deleteFolderWorkspaceRow(
         .find((entry) => entry.id === workspace.projectGroupId)
       const owner = group && projectGroupHookOwner(group)
       if (owner) {
-        archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
+        const gated = await gateFolderWorkspaceRemovalOnArchiveHook({
           repo: owner,
           worktreeId,
           displayName: workspace.name,
           workspacePath: workspace.folderPath,
           runArchive: options.runHooks === true,
           allowFailure: options.allowFailedArchiveHook === true,
+          approvedArchiveHash: options.approvedArchiveHash,
+          shutdownSignal: worktreeRemovalLifetime.signal,
           runtimeTarget: () => undefined
         })
+        archiveHookOverride = gated.override
+        archiveHookRan = gated.ran
       }
       // Mixed-host groups have no single PTY target; skip the sweep so forgetting still succeeds.
       let connectionId: string | null | undefined
@@ -154,7 +251,11 @@ export async function deleteFolderWorkspaceRow(
       }
     }
     await cleanupState
-    return { deleted, ...(archiveHookOverride ? { archiveHookOverride } : {}) }
+    return {
+      deleted,
+      ...(options.runHooks !== undefined ? { archiveHookRan } : {}),
+      ...(archiveHookOverride ? { archiveHookOverride } : {})
+    }
   } finally {
     await gate?.finish(false)
   }

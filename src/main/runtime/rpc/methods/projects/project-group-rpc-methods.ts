@@ -17,8 +17,8 @@ export const PROJECT_GROUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ProjectGroupHooksCheck,
-    handler: (params, { runtime }) =>
-      runtime.checkProjectGroupHooks(params.groupId, { background: params.background })
+    handler: (params, { runtime, signal }) =>
+      runtime.checkProjectGroupHooks(params.groupId, { background: params.background, signal })
   }),
   defineMethod({
     name: 'projectGroup.list',

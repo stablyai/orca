@@ -1,3 +1,7 @@
+import type {
+  ArchiveHookApproval,
+  ArchiveHookApprovalRelayRequest
+} from '../../../../shared/worktree/removal/archive-hook-decision'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
 import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
@@ -203,6 +207,11 @@ export type RuntimeNotifier = {
   ): void | Promise<boolean>
   /** The window applies a client's Agents-list change with its own actions and answers with the verdicts it leaves. */
   applyAgentPaneActivity?(change: AgentPaneActivityChange): Promise<AgentListPublication>
+  /** What the window's Delete would do with a workspace's archive hook, without prompting. */
+  requestArchiveHookApproval?(
+    request: ArchiveHookApprovalRelayRequest,
+    signal?: AbortSignal
+  ): Promise<ArchiveHookApproval>
   terminalFitOverrideChanged(
     ptyId: string,
     mode: 'mobile-fit' | 'remote-desktop-fit' | 'desktop-fit',
