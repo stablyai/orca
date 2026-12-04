@@ -312,6 +312,8 @@ export type ListSessionsResult = {
   liveRelays?: number
   /** Of those, the agents still running; only these end if the daemon stops (v63+). */
   runningRelays?: number
+  /** Of liveRelays, records which cannot be reclaimed by idle retirement. */
+  outstandingRelays?: number
 }
 
 /** Everything that would end if this daemon stopped: live PTYs plus live chat relays. */
