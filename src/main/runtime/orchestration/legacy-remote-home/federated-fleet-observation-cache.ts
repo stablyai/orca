@@ -40,6 +40,7 @@ type HostLane = {
 
 type Cache = {
   entries: Map<string, Entry>
+  verifiedAt: Map<string, number>
   lanes: Map<string, HostLane>
   /** Reads in flight across every server, at most FLEET_HOST_CONCURRENCY. */
   active: number
@@ -53,10 +54,14 @@ const caches = new WeakMap<OrchestrationDb, Cache>()
 function cacheOf(db: OrchestrationDb): Cache {
   let cache = caches.get(db)
   if (!cache) {
-    cache = { entries: new Map(), lanes: new Map(), active: 0, waiting: [] }
+    cache = { entries: new Map(), verifiedAt: new Map(), lanes: new Map(), active: 0, waiting: [] }
     caches.set(db, cache)
   }
   return cache
+}
+
+export function invalidateFederatedFleetEnvironment(db: OrchestrationDb, id: string): void {
+  caches.get(db)?.verifiedAt.set(id, Date.now())
 }
 
 function laneKey(row: FederatedDispatchRow): string {
@@ -253,6 +258,11 @@ function forgetOld(cache: Cache, now: number): void {
       cache.entries.delete(id)
     }
   }
+  for (const [id, at] of cache.verifiedAt) {
+    if (now - at >= FEDERATED_OBSERVATION_FRESH_MS) {
+      cache.verifiedAt.delete(id)
+    }
+  }
 }
 
 function snapshotsOf(
@@ -316,7 +326,11 @@ export async function readCachedFederatedFleetSnapshots(args: {
   const unknown = open.filter((row) => !cache.entries.has(row.dispatch_id))
   const stale = open.filter((row) => {
     const entry = cache.entries.get(row.dispatch_id)
-    return entry !== undefined && now - entry.at >= FEDERATED_OBSERVATION_FRESH_MS
+    return (
+      entry !== undefined &&
+      (now - entry.at >= FEDERATED_OBSERVATION_FRESH_MS ||
+        entry.at <= (cache.verifiedAt.get(row.environment_id) ?? -Infinity))
+    )
   })
   if (stale.length > 0) {
     void ask(runtime, db, cache, stale)

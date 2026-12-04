@@ -62,6 +62,7 @@ export type RuntimeConstructionDependencies = {
     terminalHandle?: string | null
   ) => AgentStatusIpcPayload[]
   getAcceptedAgentReply?: (paneKey: string, leadTurnKey: number) => string | undefined
+  subscribeAgentStatusPaneChanges?: (paneKey: string, listener: () => void) => () => void
   subscribeAgentStatusRowChanges?: (listener: (paneKey: string) => void) => () => void
   subscribeAgentProviderSessionChanges?: (
     listener: (sessions: readonly { paneKey: string; sessionId: string }[]) => void

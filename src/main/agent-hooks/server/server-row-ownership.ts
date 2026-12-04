@@ -80,7 +80,19 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     this.statusQueryIndex = null
   }
 
-  subscribeStatusRowMutations(listener: StatusRowMutationListener): () => void {
+  private readonly paneMutationListeners = new Map<string, Set<StatusRowMutationListener>>()
+
+  subscribeStatusRowMutations(listener: StatusRowMutationListener, paneKey?: string): () => void {
+    if (paneKey) {
+      const listeners = this.paneMutationListeners.get(paneKey) ?? new Set()
+      this.paneMutationListeners.set(paneKey, listeners.add(listener))
+      return () => {
+        listeners.delete(listener)
+        if (!listeners.size && this.paneMutationListeners.get(paneKey) === listeners) {
+          this.paneMutationListeners.delete(paneKey)
+        }
+      }
+    }
     this.statusRowMutationListeners.add(listener)
     return () => {
       this.statusRowMutationListeners.delete(listener)
@@ -203,7 +215,19 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
   }
 
   private notifyStatusRowMutationListeners(mutation: AgentHookStatusRowMutation): void {
-    for (const listener of this.statusRowMutationListeners) {
+    const pane = mutation.after?.paneKey ?? mutation.before?.paneKey
+    const targeted = pane ? this.paneMutationListeners.get(pane) : undefined
+    this.notifyMutationListeners(this.statusRowMutationListeners, mutation)
+    if (targeted) {
+      this.notifyMutationListeners(targeted, mutation)
+    }
+  }
+
+  private notifyMutationListeners(
+    listeners: ReadonlySet<StatusRowMutationListener>,
+    mutation: AgentHookStatusRowMutation
+  ): void {
+    for (const listener of listeners) {
       try {
         listener(mutation)
       } catch (error) {

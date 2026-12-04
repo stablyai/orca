@@ -67,7 +67,7 @@ class OrchestrationDbCore {
   federatedWorkersListener: ((dispatchIds: readonly string[]) => void) | undefined
   private closed = false
   private readonly closeListeners = new Set<() => void>()
-  private changedDispatchIds: Set<string> | null = null
+  private changedDispatches: Map<string, string | null> | null = null
   private workerStatusNoticeSuppressedDepth = 0
   private workerProgressOnlyNoticeDepth = 0
   /** The user's auto-close switch; this runtime's choice also governs the remote workers it coordinates. */
@@ -211,7 +211,7 @@ class OrchestrationDbCore {
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
-    installWorkerStatusNotice(this.db, (dispatchId, change) => {
+    installWorkerStatusNotice(this.db, (dispatchId, change, deletedCreator) => {
       this.idleShrink.schedule(this.getShrinkableDb)
       if (this.workerStatusNoticeSuppressedDepth > 0) {
         return
@@ -223,8 +223,8 @@ class OrchestrationDbCore {
       }
       this.workerStatusListener?.(dispatchId, effectiveChange)
       this.crewDispatchNotice?.(dispatchId, effectiveChange)
-      if (dispatchId) {
-        this.noteWorkerChanged(dispatchId)
+      if (dispatchId && effectiveChange !== 'progress') {
+        this.noteWorkerChanged(dispatchId, deletedCreator ?? null)
       }
     })
     hardenOrchestrationDatabaseFiles(dbPath)
@@ -256,24 +256,30 @@ class OrchestrationDbCore {
 
   /** After the writes that fired it, so the read sees committed rows and never runs inside a trigger;
    *  one read per Dispatch per tick, one notice per session. */
-  private noteWorkerChanged(dispatchId: string): void {
+  private noteWorkerChanged(dispatchId: string, deletedCreator: string | null): void {
     if (!this.sessionWorkersListener) {
       return
     }
-    if (this.changedDispatchIds) {
-      this.changedDispatchIds.add(dispatchId)
+    if (this.changedDispatches) {
+      this.changedDispatches.set(
+        dispatchId,
+        deletedCreator ?? this.changedDispatches.get(dispatchId) ?? null
+      )
       return
     }
-    const changed = new Set([dispatchId])
-    this.changedDispatchIds = changed
+    const changed = new Map([[dispatchId, deletedCreator]])
+    this.changedDispatches = changed
     queueMicrotask(() => {
-      this.changedDispatchIds = null
+      this.changedDispatches = null
       if (this.closed) {
         return
       }
       const db = this as unknown as OrchestrationDb
       const sessions = new Set<string>()
-      for (const id of changed) {
+      for (const [id, deletedCreator] of changed) {
+        if (deletedCreator) {
+          sessions.add(deletedCreator)
+        }
         const sessionId = db.getDispatchContextById(id)?.creator_orca_session_id
         if (sessionId) {
           sessions.add(sessionId)
