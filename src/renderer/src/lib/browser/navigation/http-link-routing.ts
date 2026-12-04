@@ -243,12 +243,7 @@ function executeHttpLink(
             ? { expectedSshConnectionId: effectiveSourceOwner.connectionId }
             : {})
       })
-      settleHttpLinkBrowserOpen(
-        opening,
-        reveal,
-        !foreground && background,
-        onBrowserOpenComplete
-      )
+      settleHttpLinkBrowserOpen(opening, reveal, !foreground && background, onBrowserOpenComplete)
       return 'orca-browser'
     }
     return 'none'
