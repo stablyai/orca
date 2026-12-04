@@ -163,11 +163,7 @@ function connectDeferredSessionReattach(
   const startFreshInstead = (): Promise<HeldPaneReopenOutcome> =>
     reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
   const retrySameTarget = (extra?: ReattachOptions): Promise<HeldPaneReopenOutcome> =>
-    connectDeferredSessionReattach(
-      session,
-      deferredReattachSessionId,
-      options.afterMainStart ? { afterMainStart: true, ...extra } : extra
-    )
+    connectDeferredSessionReattach(session, deferredReattachSessionId, { ...options, ...extra })
 
   void Promise.resolve(reattachPromise)
     .catch(() => null)

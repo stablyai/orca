@@ -12,16 +12,24 @@ type LayoutNode =
       second: LayoutNode
     }
 
-const storeState = vi.hoisted(() => ({
-  workspaceSessionReady: true,
-  activeWorktreeId: null as string | null,
-  sleepingAgentSessionsByPaneKey: {} as Record<string, SleepingAgentSessionRecord>,
-  tabsByWorktree: {} as Record<string, { id: string; worktreeId: string; ptyId: string | null }[]>,
-  terminalLayoutsByTabId: {} as Record<
+const storeState: {
+  workspaceSessionReady: boolean
+  activeWorktreeId: string | null
+  sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord>
+  tabsByWorktree: Record<string, { id: string; worktreeId: string; ptyId: string | null }[]>
+  terminalLayoutsByTabId: Record<
     string,
     { root: LayoutNode; activeLeafId: string; ptyIdsByLeafId: Record<string, string> }
-  >,
-  ptyIdsByTabId: {} as Record<string, string[]>,
+  >
+  ptyIdsByTabId: Record<string, string[]>
+  sshConnectionStates: Map<string, unknown>
+} = vi.hoisted(() => ({
+  workspaceSessionReady: true,
+  activeWorktreeId: null,
+  sleepingAgentSessionsByPaneKey: {},
+  tabsByWorktree: {},
+  terminalLayoutsByTabId: {},
+  ptyIdsByTabId: {},
   sshConnectionStates: new Map()
 }))
 

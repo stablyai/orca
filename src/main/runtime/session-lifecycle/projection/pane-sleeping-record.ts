@@ -56,12 +56,20 @@ export function findPaneSleepingRecord(
   const layout = layoutOf(session, pane)
   const inWorkspace = (candidate: SleepingAgentSessionRecord) =>
     worktreeIdsEqual(candidate.worktreeId, worktreeId)
-  // A single-leaf tab has unambiguous slot-1 ownership even on shipped window-owned builds without scanning the full map.
+  // A single-leaf tab has unambiguous slot-1 ownership even on shipped window-owned builds without scanning the full map on misses.
   if (layout?.root?.type === 'leaf' && layout.root.leafId === pane.leafId) {
     const directKey = `${pane.parentTabId}:1`
     const direct = records[directKey]
     if (direct && inWorkspace(direct) && (!direct.tabId || direct.tabId === pane.parentTabId)) {
-      return { record: direct, aliases: [directKey] }
+      const tabLegacyRecords = legacyRecordsForTab(records, pane.parentTabId)
+      return (
+        (tabLegacyRecords &&
+          findLegacyNumericSleepingRecord(
+            tabLegacyRecords,
+            { tabId: pane.parentTabId, numericPaneId: '1' },
+            inWorkspace
+          )) ?? { record: direct, aliases: [directKey] }
+      )
     }
   }
   // Multi-leaf numeric slots are only authoritative when main owns the layout; never guess surviving split numbers on window-owned builds.

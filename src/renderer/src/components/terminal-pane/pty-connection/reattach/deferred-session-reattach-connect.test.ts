@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
-const storeState = vi.hoisted(() => ({
-  deleteStateByWorktreeId: {} as Record<string, unknown>,
-  sleepingAgentSessionsByPaneKey: {} as Record<string, SleepingAgentSessionRecord>,
-  terminalLayoutsByTabId: {} as Record<string, { ptyIdsByLeafId?: Record<string, string> }>,
-  ptyIdsByTabId: {} as Record<string, string[]>,
+const storeState: {
+  deleteStateByWorktreeId: Record<string, unknown>
+  sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord>
+  terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
+  ptyIdsByTabId: Record<string, string[]>
+  rememberSleepingAgentSession: ReturnType<typeof vi.fn>
+} = vi.hoisted(() => ({
+  deleteStateByWorktreeId: {},
+  sleepingAgentSessionsByPaneKey: {},
+  terminalLayoutsByTabId: {},
+  ptyIdsByTabId: {},
   rememberSleepingAgentSession: vi.fn()
 }))
 
