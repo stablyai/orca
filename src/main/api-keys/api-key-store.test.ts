@@ -9,7 +9,7 @@ import type { ApiKeyAddInput } from '../../shared/api-keys/api-keys-types'
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { ApiKeyAuditLog, apiKeyAuditRecord, readApiKeyAuditRecord } from './api-key-audit-log'
-import { apiKeyReachChanged } from './api-key-reach'
+import { apiKeyReachChanged, sameApiKeyReach } from './api-key-reach'
 import { ApiKeyStore } from './api-key-store'
 
 const KEY = 'sk-store-test-Mx81Lq20Pz'
@@ -130,6 +130,40 @@ describe('ApiKeyStore', () => {
     expect(await store.valueWithEntry(id)).toEqual({ ok: false, reason: 'not-found' })
   })
 
+  it('refuses a second env-allowed key that would fill a variable another one fills', async () => {
+    const store = newStore()
+    const first = await store.add({ ...input, envAllowed: true })
+    expect(first.ok).toBe(true)
+    for (const clash of [
+      { name: 'OTHER_KEY', envName: 'WEATHER_KEY' },
+      { name: 'OTHER_KEY', envName: 'WEATHER_KEY_BASE_URL' },
+      { name: 'WEATHER_KEY_BASE_URL' }
+    ]) {
+      expect(await store.add({ ...input, ...clash, envAllowed: true })).toMatchObject({
+        ok: false,
+        reason: 'duplicate',
+        message: expect.stringMatching(/WEATHER_KEY.* goes in the env variable WEATHER_KEY/)
+      })
+    }
+    // A key kept out of env fills no variable, and an edit doesn't clash with the key's own copy.
+    const second = await store.add({ ...input, name: 'OTHER_KEY', envName: 'WEATHER_KEY' })
+    expect(second.ok).toBe(true)
+    const { value: _value, note: _note, ...fields } = input
+    const id = second.ok ? second.entry.id : ''
+    expect(
+      await store.update({
+        ...fields,
+        id,
+        name: 'OTHER_KEY',
+        envName: 'WEATHER_KEY',
+        envAllowed: true
+      })
+    ).toMatchObject({ ok: false, reason: 'duplicate' })
+    const firstId = first.ok ? first.entry.id : ''
+    const edited = await store.update({ ...fields, id: firstId, envAllowed: true, note: 'n' })
+    expect(edited.ok).toBe(true)
+  })
+
   it('refuses a save checked against a copy whose reach changed since, and keeps the newer one', async () => {
     const store = newStore()
     const added = await store.add(input)
@@ -153,28 +187,47 @@ describe('ApiKeyStore', () => {
     expect(listed.ok && listed.value[0].agentAccess).toEqual(revoked)
     expect(await store.note(before.id)).toEqual({ ok: true, value: 'billing account 7' })
     const now = listed.ok ? listed.value[0] : before
-    await store.countUse(before.id, 100)
+    await store.countUse(before.id, 'within-limit')
     expect(
       (await store.update({ ...fields, id: before.id, agentAccess: revoked, note: 'n' }, now)).ok
     ).toBe(true)
   })
 
   it('counts uses in flight together one at a time, so none goes past the limit', async () => {
-    const added = await newStore().add(input)
+    const added = await newStore().add({ ...input, dailyLimit: 5 })
     const id = added.ok ? added.entry.id : ''
     // Two stores on one file, as two windows or two requests would have.
     const [first, second] = [newStore(), newStore()]
     const counts = await Promise.all(
-      Array.from({ length: 8 }, (_, at) => (at % 2 ? first : second).countUse(id, 5))
+      Array.from({ length: 8 }, (_, at) => (at % 2 ? first : second).countUse(id, 'within-limit'))
     )
     expect(counts.filter((count) => count.ok).map((count) => count.ok && count.count)).toEqual([
       1, 2, 3, 4, 5
     ])
     expect(counts.filter((count) => !count.ok)).toEqual(
-      Array.from({ length: 3 }, () => ({ ok: false, reason: 'over-limit', count: 5 }))
+      Array.from({ length: 3 }, () => ({ ok: false, reason: 'over-limit', count: 5, limit: 5 }))
     )
     const listed = await newStore().list()
     expect(listed.ok && listed.value[0].usage).toMatchObject({ count: 5 })
+  })
+
+  it('counts a use against the limit stored when it is counted, not one read before', async () => {
+    const added = await newStore().add({ ...input, dailyLimit: 3 })
+    const before = added.ok ? added.entry : null
+    const store = newStore()
+    expect(await store.countUse(before?.id ?? '', 'within-limit')).toEqual({ ok: true, count: 1 })
+    // Settings lowers the limit while a request that read the key at 3 waits for its approval.
+    const { value: _value, note: _note, ...fields } = input
+    expect((await newStore().update({ ...fields, id: before?.id ?? '', dailyLimit: 1 })).ok).toBe(
+      true
+    )
+    expect(await store.countUse(before?.id ?? '', 'within-limit')).toEqual({
+      ok: false,
+      reason: 'over-limit',
+      count: 1,
+      limit: 1
+    })
+    expect(await store.countUse(before?.id ?? '', 'no-limit')).toEqual({ ok: true, count: 2 })
   })
 
   it('fails closed on a file it cannot read, and never writes over it', async () => {
@@ -183,7 +236,10 @@ describe('ApiKeyStore', () => {
     writeFileSync(filePath, broken)
     const store = newStore()
     expect(await store.list()).toMatchObject({ ok: false, reason: 'unavailable' })
-    expect(await store.countUse('id-1', null)).toMatchObject({ ok: false, reason: 'unavailable' })
+    expect(await store.countUse('id-1', 'no-limit')).toMatchObject({
+      ok: false,
+      reason: 'unavailable'
+    })
     expect(await store.add({ ...input, name: 'OTHER_KEY' })).toMatchObject({
       ok: false,
       reason: 'unavailable'
@@ -212,6 +268,26 @@ describe('apiKeyReachChanged', () => {
 
   it('is false for a new name, service or note only', () => {
     expect(apiKeyReachChanged(entry, { ...fields, name: 'OWM_KEY', service: 'OWM' })).toBe(false)
+  })
+
+  it('is true for a new name that moves an env-allowed key to another variable', () => {
+    const inEnv = { ...entry, envAllowed: true }
+    expect(apiKeyReachChanged(inEnv, { ...fields, envAllowed: true, name: 'OWM_KEY' })).toBe(true)
+    expect(
+      apiKeyReachChanged(
+        { ...inEnv, envName: 'OWM' },
+        { ...fields, envAllowed: true, envName: 'OWM', name: 'OWM_KEY' }
+      )
+    ).toBe(false)
+    expect(
+      apiKeyReachChanged(inEnv, {
+        ...fields,
+        envAllowed: true,
+        name: 'OWM_KEY',
+        envName: entry.name
+      })
+    ).toBe(false)
+    expect(sameApiKeyReach(inEnv, { ...inEnv, name: 'OWM_KEY' })).toBe(false)
   })
 
   it('is true for new hosts, attachment, env use or agent access', () => {

@@ -10,11 +10,7 @@
  * see it, until the grant ends. Same-user processes can read another process's environment (`ps -E`),
  * so they can read the token too, as they could read Orca's own runtime credentials.
  */
-export const API_KEY_GATEWAY_URL_SUFFIX = '_BASE_URL'
-
-export function apiKeyGatewayUrlEnvName(envName: string): string {
-  return `${envName}${API_KEY_GATEWAY_URL_SUFFIX}`
-}
+import { apiKeyGatewayUrlEnvName } from './api-key-validation'
 
 /** Says where to send requests, so a program that sends it straight to the API learns why it failed. */
 export function apiKeyPlaceholder(envName: string): string {
