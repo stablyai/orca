@@ -2,6 +2,7 @@ import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import type { ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 import { ProviderRelayAckBatch } from './provider-relay-ack-batch'
+import { ProviderRelayCompletion } from './provider-relay-completion'
 import {
   captureProviderRelayInventory,
   retainProviderRelay,
@@ -65,9 +66,11 @@ export class ProviderRelayChannel {
   private lastDaemonPid: number | null = null
 
   private readonly acks: ProviderRelayAckBatch
+  private readonly completion: ProviderRelayCompletion
 
   constructor(readonly client: DaemonClient) {
     this.acks = new ProviderRelayAckBatch(client)
+    this.completion = new ProviderRelayCompletion(client, (id) => this.list(undefined, [id]))
   }
 
   get bound(): boolean {
@@ -98,6 +101,7 @@ export class ProviderRelayChannel {
     }
     this.listen()
     this.sinks.get(relayId)?.unbound()
+    this.completion.forget(relayId)
     this.partial.delete(relayId)
     this.sinks.set(relayId, sink)
     return () => {
@@ -117,6 +121,7 @@ export class ProviderRelayChannel {
     if (this.sinks.size === 0) {
       this.stopListening()
     }
+    this.completion.released(relayId)
   }
 
   spawn(
@@ -150,10 +155,16 @@ export class ProviderRelayChannel {
     kept = false
   ): Promise<ProviderRelayAttachResult> {
     this.partial.delete(relayId)
-    return this.client.request(
-      'relayAttach',
-      kept ? { relayId, fromSeq, policy, kept } : { relayId, fromSeq, policy },
-      RELAY_REQUEST_TIMEOUT_MS
+    const sink = this.sinks.get(relayId)
+    return this.completion.attach(
+      relayId,
+      () => sink !== undefined && this.sinks.get(relayId) === sink,
+      () =>
+        this.client.request(
+          'relayAttach',
+          kept ? { relayId, fromSeq, policy, kept } : { relayId, fromSeq, policy },
+          RELAY_REQUEST_TIMEOUT_MS
+        )
     )
   }
 
@@ -188,9 +199,11 @@ export class ProviderRelayChannel {
     flags: ProviderRelayAckFlags = {},
     signal?: AbortSignal
   ): Promise<unknown> {
-    return this.acks.ack(
-      { relayId, seq, ...(keepFrom === undefined ? {} : { keepFrom }), ...flags },
-      signal
+    return this.completion.ack(relayId, () =>
+      this.acks.ack(
+        { relayId, seq, ...(keepFrom === undefined ? {} : { keepFrom }), ...flags },
+        signal
+      )
     )
   }
 
@@ -265,6 +278,7 @@ export class ProviderRelayChannel {
       }
     })
     this.stopDisconnects = this.client.onConnectionClosed((explicit) => {
+      this.completion.disconnect()
       this.partial.clear()
       for (const sink of this.sinks.values()) {
         sink.disconnected(explicit)
@@ -285,6 +299,7 @@ export class ProviderRelayChannel {
       return
     }
     if (event.event === 'relayExit') {
+      this.completion.exit(event.sessionId)
       sink.exit(event.payload)
       return
     }

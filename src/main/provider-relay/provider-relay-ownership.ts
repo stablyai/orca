@@ -8,6 +8,8 @@ type Start = {
 // Managed hosts retain only unresolved ownership, even if the adapter or its local sink goes away.
 let starts: Map<string | null, Start> | undefined
 
+export const tracksProviderRelayOwnership = (): boolean => starts !== undefined
+
 export function trackManagedProviderRelayOwnership(): () => void {
   const active = (starts ??= new Map<string | null, Start>())
   return () => {
@@ -52,6 +54,23 @@ export function settleProviderRelay(instance: string, relayId: string): void {
   if (start) {
     start.relays.delete(relayId)
     releaseSettled(instance, start)
+  }
+}
+
+/** Removal proof covers just the observation made before the request. */
+export function captureProviderRelayObservation(
+  instance: string,
+  relayId: string
+): (() => void) | null {
+  const start = starts?.get(instance)
+  const observed = start?.relays.get(relayId)
+  if (observed === undefined) {
+    return null
+  }
+  return () => {
+    if (starts?.get(instance) === start && start?.relays.get(relayId) === observed) {
+      settleProviderRelay(instance, relayId)
+    }
   }
 }
 
