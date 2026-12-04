@@ -117,7 +117,10 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
   stopSettledPromptEvents?.()
   // An answered prompt retires the banner its viewer kept, whichever device answered it.
   stopSettledPromptEvents = runtime?.onStructuredPromptsSettled?.((state) => {
-    retireAnnouncements(announced.takeSettledPrompts(state))
+    // A dispatch sent before this settle reserves its banner only once the service has loaded.
+    void (deliveryServicePromise?.catch(() => undefined) ?? Promise.resolve()).then(() =>
+      retireAnnouncements(announced.takeSettledPrompts(state))
+    )
   })
 
   ipcMain.removeHandler('notifications:acknowledgeAttention')
@@ -161,7 +164,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         for (const entry of entries) {
           retired.set(entry.id, entry)
         }
-        if (read) {
+        if (read && read.intent !== 'closed') {
           runtime?.retireNotificationAttention?.({ reads: [read] }, read.executionHost)
         }
       }
@@ -254,15 +257,13 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
   ipcMain.removeHandler('notifications:settleStructuredPrompts')
   ipcMain.handle(
     'notifications:settleStructuredPrompts',
-    async (
+    (
       _event,
       scope: unknown,
       sessionId: unknown,
       executionHost?: NotificationDispatchRequest['executionHost']
-    ): Promise<void> => {
+    ): void => {
       if (isAgentSessionExecutionLocation(scope) && typeof sessionId === 'string' && sessionId) {
-        // A dispatch sent before this settle reserves its banner only once the service has loaded.
-        await deliveryServicePromise?.catch(() => undefined)
         runtime?.reconcileStructuredPromptAttention({
           scope,
           sessionId,

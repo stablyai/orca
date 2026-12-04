@@ -57,7 +57,7 @@ export type AnnouncedNotificationRegistry = {
   hasUnpositionedSubject: (paneKey: string) => boolean
   /** Journal-positioned announcements require a covering read to retire. */
   isBounded: (notificationId: string) => boolean
-  /** Take unpositioned announcements and those covered by this read. */
+  /** Take unpositioned announcements and those covered by this read; a closed chat's takes its kept prompts. */
   take: (paneKey: string, read?: StructuredNotificationRead) => readonly AnnouncedNotification[]
   /** Take viewed-prompt announcements whose prompt the session no longer waits on. */
   takeSettledPrompts: (state: StructuredAttentionState) => readonly AnnouncedNotification[]
@@ -158,7 +158,7 @@ export function createAnnouncedNotificationRegistry(limits?: {
         entries.some((entry) => entry.id === notificationId && entry.origin !== undefined)
       ),
     take: (paneKey, read) => {
-      if (read) {
+      if (read && read.intent !== 'closed') {
         frontiers.accept({ reads: [read] }, read.executionHost)
       }
       return takeSelected(
@@ -167,8 +167,10 @@ export function createAnnouncedNotificationRegistry(limits?: {
           !entry.origin ||
           Boolean(
             read &&
-            (!entry.viewedPrompt || read.intent === 'explicit') &&
-            notificationWasAcknowledged(entry, { reads: [read] }, read.executionHost)
+            (read.intent === 'closed'
+              ? entry.viewedPrompt
+              : (!entry.viewedPrompt || read.intent === 'explicit') &&
+                notificationWasAcknowledged(entry, { reads: [read] }, read.executionHost))
           )
       )
     },

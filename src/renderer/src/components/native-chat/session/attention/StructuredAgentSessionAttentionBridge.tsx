@@ -152,9 +152,12 @@ function StructuredAgentSessionOwnedAttention({
     return () => {
       stopRead()
       stopCapture()
-      const seen = readFrontier.current
       // A closed chat keeps no prompt banner its viewer held: no settle reaches it after unmount.
-      if (seen && useAppStore.getState().settings?.notifications?.suppressWhenFocused === false) {
+      const lastCursor = surfaced.current ?? readFrontier.current?.observedCursor
+      if (
+        lastCursor &&
+        useAppStore.getState().settings?.notifications?.suppressWhenFocused === false
+      ) {
         void window.api?.notifications
           ?.dismiss?.(
             [],
@@ -162,9 +165,10 @@ function StructuredAgentSessionOwnedAttention({
             [
               {
                 paneKey,
-                sessionId: seen.sessionId,
-                observedCursor: seen.observedCursor,
-                intent: 'explicit',
+                sessionId: tab.entityId,
+                // Names the chat only: a closing chat reads nothing, and main moves no read state.
+                observedCursor: lastCursor,
+                intent: 'closed',
                 ...(executionHost ? { executionHost } : {})
               }
             ]

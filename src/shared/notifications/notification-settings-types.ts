@@ -67,8 +67,8 @@ export type NotificationEventSource = 'agent-task-complete' | 'terminal-bell' | 
 export type StructuredNotificationRead = StructuredAttentionRead & {
   paneKey: string
   executionHost?: NotificationDispatchRequest['executionHost']
-  /** The user marked the chat read; absent for an on-screen view. */
-  intent?: 'explicit'
+  /** `explicit`: the user marked the chat read; `closed`: its chat closed, which reads nothing. Absent for an on-screen view. */
+  intent?: 'explicit' | 'closed'
 }
 
 export type NotificationAttentionAcknowledgement = {
