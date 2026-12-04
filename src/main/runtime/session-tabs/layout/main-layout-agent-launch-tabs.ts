@@ -30,12 +30,20 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
   ): RuntimePtyWorktreeRecord | null
 
   /** Whether a running process holds this pane now: such a pane is attached to, never launched into. */
-  hasLiveTerminalForPaneKey(paneKey: string): boolean {
-    const pty = this.getPtyRecordForPaneKey(paneKey)
+  hasLiveTerminalForPaneKey(paneKey: string, context?: TerminalIdentityReadContext): boolean {
+    return this.getLivePtyIdForPaneKey(paneKey, context) !== null
+  }
+
+  getLivePtyIdForPaneKey(paneKey: string, context?: TerminalIdentityReadContext): string | null {
+    const pty = this.getPtyRecordForPaneKey(paneKey, context)
+    if (!pty) {
+      return null
+    }
     // Main's bound terminal may survive listing gaps; only certified exit frees its pane.
-    return ORCA_LAYOUT_OWNER_IS_MAIN
-      ? !!pty && this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited'
-      : pty?.connected === true
+    const live = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited'
+      : pty.connected === true
+    return live ? pty.ptyId : null
   }
 
   /** Whether main's layout holds the tab's workspace, so main writes the tab itself. */
@@ -100,7 +108,7 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>,
     shownByMain: NonNullable<AgentLaunchTabPublishRequest['shownByMain']>
   ): void {
-    if (!this.notifier?.publishAgentLaunchTab || !this.getAvailableAuthoritativeWindow()) {
+    if (!this.notifier?.publishAgentLaunchTab || !this.hasAuthoritativeWindow()) {
       return
     }
     // Window display is advisory; launch never waits or fails on it.

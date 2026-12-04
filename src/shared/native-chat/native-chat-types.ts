@@ -5,6 +5,7 @@ import type {
   NativeChatBotMessageCardFields
 } from './bot-cards/native-chat-bot-card-fields'
 import type { AgentSessionForkedFromMark } from '../agent-session/conversation-naming/agent-session-fork-name'
+import type { AgentSessionHarnessSwitchRow } from '../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionProviderContextBoundary } from '../agent-session/conversation-context/agent-session-provider-context'
 // IPC-serializable conversation contract: plain JSON only, no classes/Maps/Dates. Sources prefer transcripts, then hooks,
 // then degraded scrollback; docs/plans/2026-06-17-001-feat-native-chat-view-plan.md (KTD2).
@@ -32,11 +33,13 @@ import type {
   AutomationRunNotStartedRow
 } from '../agent-journal-orca-card-items'
 import type { AutomationRunMessage } from '../automations/automation-run-message'
+import type { BotItemOwner } from '../bots/bot-item-owner'
 import type { WaitEnding } from '../automation-once'
+import type { BotAutomationFacts } from '../bots/bot-automation-rows'
 import type { AgentMessageSource } from '../agent-session/journal/agent-session-message-source'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import type { OtherPersonTypist } from '../agent-session/journal/agent-journal-typed-by'
-import type { BotItemNoteView } from '../bots/bot-item-note'
+import type { BotItemNoteItem, BotItemNoteView } from '../bots/bot-item-note'
 import type { BotContextNote } from '../bots/bot-context-note'
 import type { AutomationResultNote } from '../bots/bot-automation-result-note'
 
@@ -77,6 +80,8 @@ export type NativeChatTextBlock = {
   orcaStop?: AgentSessionOrcaStop & { turnItemId?: string }
   /** On the "Forked from" divider: the source chat it links to. */
   forkedFrom?: AgentSessionForkedFromMark
+  /** On a harness-switched divider: which harnesses the chat switched between. */
+  harnessSwitch?: AgentSessionHarnessSwitchRow
   /** On a usage-limit line: the turn the limit ended, which its Continue picks up. */
   usageLimitTurnItemId?: string
   /** On an automation's result note: the run and its result. */
@@ -164,6 +169,9 @@ export type NativeChatSubagentEntry = {
   startedAt?: number
   /** Epoch ms the entry latched terminal. */
   settledAt?: number
+  /** Time its earlier runs worked (a follow-up wakes a finished child): its duration then covers
+   *  every run, as its tokens do. */
+  earlierRunsMs?: number
   /** The child's role (Claude's `subagent_type`), when it has one. */
   agentType?: string
   model?: string
@@ -238,6 +246,10 @@ export type NativeChatBlock =
 
 /** Structured rows preserve journal producer linkage; terminal-backed rows omit it. */
 export type NativeChatMessage = AgentJournalProducerLinkage & {
+  /** Client projection: this answer preceded a goal check grouped into its goal row. */
+  goalCheckAnswer?: true
+  /** The journal revision a structured row was saved at: a save bumps it, live text keeps it. */
+  journalRevision?: number
   /** Stable dedup/list identity across re-reads and appends. */
   id: string
   role: NativeChatRole
@@ -277,6 +289,8 @@ export type NativeChatMessage = AgentJournalProducerLinkage & {
   asker?: ConnectorMessageAsker
   /** On a person's message typed by someone other than the host's owner, on their paired computer. */
   typedByOther?: OtherPersonTypist
+  /** Owning bot preserved when an item-mail card was edited before sending. */
+  itemOwner?: BotItemOwner
   /** What the chat draws in place of its text, which stays the readable form copy and titles use:
    *  a Slack message's markup as Slack shows it (see `slackMarkupShownText`). Display only. */
   drawnMarkdown?: string
@@ -291,10 +305,14 @@ export type NativeChatMessage = AgentJournalProducerLinkage & {
   /** Projected creation fact, never a user turn or provider input. */
   agentStartDispatchId?: string
   agentStart?: true
+  /** Display-only: the items the chat's link line next to this start tied the worker to. */
+  agentStartItems?: readonly BotItemNoteItem[]
   /** Projected fact: this chat's agent created or edited an automation; drawn as its card. */
   automationSaved?: Omit<AgentJournalAutomationSavedItem, 'kind'>
   /** On a wait's creation row: how it ended, read from its run or ended card in this chat. */
   savedWaitEnded?: WaitEnding
+  /** With savedWaitEnded: the rules the wait had when it ended, which an edit may have changed. */
+  savedWaitEndedOn?: BotAutomationFacts['on']
   /** Projected fact: a wait this chat's bot kept has ended; drawn as its card. */
   waitEnded?: Omit<AgentJournalWaitEndedItem, 'kind'>
   /** Projected fact: a bot automation run no chat took; drawn as its Couldn't start row. */
@@ -326,6 +344,10 @@ export type NativeChatMessage = AgentJournalProducerLinkage & {
   foldedJournalPosition?: AgentJournalPosition
   /** Private presentation row; raw host messages never publish this fold-only marker. */
   unpairedToolResults?: true
+  /** Presentation only: drawn inside the row with this id, about the same Dispatch or run. */
+  mergedInto?: string
+  /** Presentation only: the earlier rows this one stands for (`mergedInto` it), newest first. */
+  mergedEvents?: readonly NativeChatMessage[]
 } & NativeChatBotMessageCardFields
 
 /** Split reasoning and its answer share the provider's row identity. */

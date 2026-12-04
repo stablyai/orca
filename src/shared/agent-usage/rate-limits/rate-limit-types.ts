@@ -36,11 +36,24 @@ type CreditExtraUsageBalance = ExtraUsageBalanceBase & {
 // Discriminate currency/credit balances so consumers cannot invent inappropriate currency or spend-limit fields.
 export type ExtraUsageBalance = CurrencyExtraUsageBalance | CreditExtraUsageBalance
 
+export type PrepaidBalanceEntry = {
+  currencyCode: string
+  total: number
+  granted: number
+  toppedUp: number
+}
+
+/** Prepaid monetary account balance returned by pay-as-you-go API providers (e.g. DeepSeek). */
+export type PrepaidAccountBalance = {
+  available: boolean
+  entries: PrepaidBalanceEntry[]
+}
+
 export type RateLimitBucket = RateLimitWindow & {
   name: string
-  /** Model-group name the pool belongs to (Antigravity), when the provider groups pools. */
+  /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
   group?: string
-  /** Provider's own window name for the pool, e.g. agy's "Weekly Limit Remaining". */
+  /** Window label reported by the provider when the duration is unknown. */
   windowName?: string
 }
 
@@ -70,9 +83,9 @@ export type OwnerNotSetUpPlaceholder =
   /** The host reports Claude on API-key billing and with no login alike, so it cannot say which. */
   | { kind: 'claude-unknown'; ownerLabel: string }
 
-/** The saved account and runtime slot whose credentials a successful reading used. */
+/** The account and runtime slot whose credentials a reading used; a null id is System default. */
 export type UsageReadingAccount = {
-  accountId: string
+  accountId: string | null
   runtime: 'host' | 'wsl'
   wslDistro: string | null
 }
@@ -90,17 +103,20 @@ export type UsageRateLimitMetadata = {
   unverifiableOwner?: boolean
   /** Renderer-only: set up on this device but not on the remote host that owns usage. Hosts never set it. */
   ownerNotSetUp?: OwnerNotSetUpPlaceholder
-  /** Antigravity: the native login verified before and after the read; id is null for an unsaved login. */
-  account?: { id: string | null; email: string | null }
-  /** Claude/Codex: set only on a successful reading of one saved account; older hosts omit it. */
+  /** Claude/Codex: set only on a successful reading of one account slot; older hosts omit it. */
   readingAccount?: UsageReadingAccount
+  /** Claude/Codex: the slot this fetch tried, so a failure names its account like a success does. */
+  attemptedAccount?: UsageReadingAccount
+  /** Codex: the managed login this auth rejection actually came from. */
+  authFailureAccount?: UsageReadingAccount & { accountId: string }
+  /** Antigravity: the active login that produced this reading, when known without prompting. */
+  account?: { id: string | null; email: string | null }
 }
 
 export type ProviderRateLimits = {
   provider:
     | 'claude'
     | 'codex'
-    | 'gemini'
     | 'opencode-go'
     | 'kimi'
     | 'minimax'
@@ -109,6 +125,7 @@ export type ProviderRateLimits = {
     | 'cursor'
     | 'zcode'
     | 'muse'
+    | 'deepseek'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -119,7 +136,9 @@ export type ProviderRateLimits = {
   monthly?: RateLimitWindow | null
   /** Overage / pay-as-you-go balance the plan spends into once its windows cap. */
   extraUsage?: ExtraUsageBalance | null
-  /** Named per-model buckets (Gemini models, Cursor plan pools). */
+  /** Prepaid monetary account balance for providers without percentage windows (DeepSeek). */
+  prepaidBalance?: PrepaidAccountBalance | null
+  /** Named per-model buckets (Cursor plan pools). */
   buckets?: RateLimitBucket[]
   /** Available earned Codex rate-limit reset credits, if reported. */
   rateLimitResetCredits?: {
@@ -163,13 +182,13 @@ export type InactiveAccountUsage = {
   isFetching: boolean
 }
 
-/** One saved Antigravity account's last verified reading on the runtime the meter reads. */
+/** One saved Antigravity account and its last-known cached quota reading on the active runtime target. */
 export type AntigravityAccountUsage = {
   accountId: string
   email: string | null
-  /** True when this account is the native agy login right now. */
   active: boolean
-  /** Null until a reading verified as this account succeeded; `updatedAt` is when it was read. */
+  /** True when Orca selected this account for launches (even if a running agy temporarily wrote another login). */
+  selected?: boolean
   rateLimits: ProviderRateLimits | null
 }
 
@@ -185,7 +204,7 @@ export type CursorAccountStatus = {
   signedIn: boolean
   email: string | null
   displayName: string | null
-  /** Which local store the session came from: the macOS Keychain, the CLI auth file, or Cursor IDE. */
+  /** Which local store the session came from: the OS keychain (macOS Keychain or Linux keyring), the CLI auth file, or Cursor IDE. */
   credentialSource: 'keychain' | 'cli' | 'desktop' | null
   planType: string | null
   tokenFresh: boolean
@@ -195,15 +214,15 @@ export type CursorAccountStatus = {
 export type RateLimitState = {
   claude: ProviderRateLimits | null
   codex: ProviderRateLimits | null
-  gemini: ProviderRateLimits | null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
-  antigravity: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
+  antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  deepseek: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */
@@ -216,10 +235,26 @@ export type RateLimitState = {
   cursorAuthConfigured: boolean
   /** Expose GLM Coding Plan key presence only; retain secret in main and keep ZCode visible across reloads/refreshes. */
   zcodePlanApiKeyConfigured?: boolean
+  /** Expose DeepSeek API key presence (saved or env) only; retain secret in main and keep DeepSeek visible across reloads. */
+  deepseekApiKeyConfigured?: boolean
   claudeTarget: RateLimitRuntimeTarget
   codexTarget: RateLimitRuntimeTarget
+  antigravityTarget?: RateLimitRuntimeTarget
   inactiveClaudeAccounts: InactiveAccountUsage[]
   inactiveCodexAccounts: InactiveAccountUsage[]
-  /** Saved Antigravity accounts; agy has one shared login, so only the active one is ever read. */
-  antigravityAccounts: AntigravityAccountUsage[]
+  /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
+  antigravityAccounts?: AntigravityAccountUsage[]
 }
+
+export type RuntimeTargetUsageProvider = 'claude' | 'codex'
+
+/** A reading and the account it was taken for; null is the target's System default. */
+export type AttributedProviderUsage = {
+  accountId: string | null
+  reading: ProviderRateLimits | null
+}
+
+/** One runtime target's selected-account usage; a provider is absent when its account is unknown. */
+export type RuntimeTargetUsageRead = Partial<
+  Record<RuntimeTargetUsageProvider, AttributedProviderUsage>
+>

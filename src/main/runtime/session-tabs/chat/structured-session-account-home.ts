@@ -6,7 +6,7 @@ import { agentWorkspaceTrustDecisionForWorkspace } from '../../../agent-launch/t
 import { OrcaRuntimeWithStructuredSessionCliWriterHost } from './structured-session-cli-writer-host'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
@@ -27,9 +27,6 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           location: location ?? null,
           purpose,
           ...(permissionMode ? { permissionMode } : {}),
-          ...(botOfHomeWorkspace(this.requireStore().getBots?.() ?? [], location?.workspaceId)
-            ? { bot: true as const }
-            : {}),
           workspacePath:
             purpose === 'launch'
               ? async () =>
@@ -66,10 +63,18 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     purpose: 'read' | 'identity' = 'read'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
-    if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
+    const metadata = structuredAgentRuntimeMetadata(provider)
+    // A chat with no conversation yet starts wherever the selection now points (its catalog read).
+    const beforeFirstTurn =
+      metadata?.followsSelectionBeforeFirstTurn === true && record.providerHandleChain.length === 0
+    if (!metadata?.launchFollowsSelection?.() && !beforeFirstTurn) {
       return null
     }
-    const read = this.structuredAgentAccountHomeResolver(provider, '', purpose)
+    const read = this.structuredAgentAccountHomeResolver(
+      provider,
+      '',
+      beforeFirstTurn ? 'catalog' : purpose
+    )
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
     return (await read?.({ launchEnv, location })) ?? null
   }
@@ -87,5 +92,32 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     await this.accounts.prepareHostAgentLaunch(provider)
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
     return (await prepare?.({ launchEnv, location })) ?? null
+  }
+
+  /** Resolve account home through this host's agent registration when reading catalogs or switching harnesses. */
+  async resolveStructuredAgentAccountHome(
+    agent: StructuredAgentId,
+    purpose: 'read' | 'catalog' | 'launch' = 'read',
+    scope?: {
+      worktree?: string
+      location?: AgentSessionRecord['location'] | null
+      launchDirectory?: string
+    }
+  ): Promise<AgentSessionAccountHome> {
+    const resolveAccountHome = this.structuredAgentAccountHomeResolver(
+      agent,
+      scope?.worktree ?? '',
+      purpose,
+      scope?.launchDirectory
+    )
+    if (!resolveAccountHome) {
+      throw agentSessionRefusalError('structured_agent_session_unsupported', {
+        reason: 'hostUnsupported'
+      })
+    }
+    // Read and catalog lookups still await the initial host account push (null = no agent prep).
+    await this.accounts.prepareHostAgentLaunch(purpose === 'launch' ? agent : null)
+    const launchEnv = this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
+    return resolveAccountHome({ launchEnv, location: scope?.location ?? null })
   }
 }

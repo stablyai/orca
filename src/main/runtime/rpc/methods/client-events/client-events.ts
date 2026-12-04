@@ -5,17 +5,35 @@ import {
 import { getPublicSshState } from '../../../hosts/platform-probe/public-ssh-state'
 import { defineMethod, defineStreamingMethod } from '../../core'
 import {
+  ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
   ClientEventsUnsubscribeParams
 } from '../../../../../shared/rpc-contract/client-ui/client-events-params'
 import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '../../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
 import { getBrowserHostRequestRegistry } from '../../../browser-host/leases/browser-host-request-registry'
+import { GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY } from '../../../../../shared/google/google-connect-types'
+import { registerGoogleCardRenderer } from '../../../../google/google-card-reach'
 import {
   STRUCTURED_CHAT_START_TELEMETRY_CLIENT_CAPABILITY,
   STRUCTURED_CHAT_PROMPT_TELEMETRY_CLIENT_CAPABILITY
 } from '../../../../../shared/agent-session/requests/structured-chat-dispatch-telemetry'
 import { subscribeStructuredChatTelemetry } from '../../../../telemetry/structured-chat-dispatch'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
+import { getLegacyJournalRetirementRelay } from '../../../../native-chat/agent-session-journal/journal-legacy-retirement-relay'
+import {
+  LEGACY_JOURNAL_RETIREMENT_AVAILABLE,
+  LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
+import type { RpcContext } from '../../core'
+
+function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
+  return ctx.clientKind === 'runtime' &&
+    ctx.caller?.kind === 'paired-device' &&
+    !ctx.caller.agent &&
+    ctx.clientCapabilities?.includes(LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY)
+    ? ctx.caller.deviceId
+    : undefined
+}
 
 let clientEventSubscriptionSeq = 0
 
@@ -30,6 +48,16 @@ export const CLIENT_EVENT_METHODS = [
         // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
         const unsubscribe = runtime.onClientEvent(
           (event) => {
+            // Only a desktop keeps an agent CLI update list; a phone would search its query cache for nothing.
+            // Phones keep no desktop sidebar lineage either, so a Dispatch write is noise there.
+            if (
+              (event.type === 'agentCliUpdateFinished' ||
+                event.type === 'agentOrchestrationChanged' ||
+                event.type === 'activityMarksChanged') &&
+              clientKind === 'mobile'
+            ) {
+              return
+            }
             emit(event)
           },
           { consumesTerminalSideEffects: clientKind !== 'mobile' }
@@ -40,6 +68,11 @@ export const CLIENT_EVENT_METHODS = [
           pairedDeviceId &&
           clientCapabilities?.includes(BROWSER_CLIENT_HOST_REQUEST_CAPABILITY)
             ? getBrowserHostRequestRegistry(runtime).register({ pairedDeviceId, emit })
+            : undefined
+        const unregisterCardRenderer =
+          clientKind === 'runtime' &&
+          clientCapabilities?.includes(GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY)
+            ? registerGoogleCardRenderer()
             : undefined
         const readsStarts = clientCapabilities?.includes(
           STRUCTURED_CHAT_START_TELEMETRY_CLIENT_CAPABILITY
@@ -60,6 +93,7 @@ export const CLIENT_EVENT_METHODS = [
               })
             : undefined
 
+        let unsubscribeRetirement: (() => void) | undefined
         const seq = ++clientEventSubscriptionSeq
         const subscriptionId = `runtime-client-events-${connectionId ?? 'inproc'}-${seq}`
         runtime.registerSubscriptionCleanup(
@@ -67,7 +101,9 @@ export const CLIENT_EVENT_METHODS = [
           () => {
             unsubscribe()
             unregisterHostVolunteer?.()
+            unregisterCardRenderer?.()
             unsubscribeTelemetry?.()
+            unsubscribeRetirement?.()
             emit({ type: 'end' })
             resolve()
           },
@@ -97,7 +133,36 @@ export const CLIENT_EVENT_METHODS = [
             nativeChatCiResultLines: settings.nativeChatCiResultLines
           }
         })
+        const retirementDevice = legacyJournalRetirementDevice(ctx)
+        if (retirementDevice) {
+          unsubscribeRetirement = getLegacyJournalRetirementRelay()?.subscribe(
+            retirementDevice,
+            () => emit({ type: LEGACY_JOURNAL_RETIREMENT_AVAILABLE })
+          )
+        }
       })
+    }
+  }),
+  defineMethod({
+    name: 'runtime.clientEvents.claimLegacyJournalRetirement',
+    permission: 'workspace',
+    params: ClaimLegacyJournalRetirementParams,
+    handler: async ({ consumer, notAccepting, result }, ctx) => {
+      const device = legacyJournalRetirementDevice(ctx)
+      const relay = getLegacyJournalRetirementRelay()
+      if (!device || !relay) {
+        return null
+      }
+      const owner = `${device}:${consumer}`
+      if (result) {
+        await relay.settle(owner, result, notAccepting ? device : undefined)
+        return null
+      }
+      if (notAccepting) {
+        relay.backOff(device, notAccepting)
+        return null
+      }
+      return relay.claim(device, owner)
     }
   }),
   defineMethod({

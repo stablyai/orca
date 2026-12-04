@@ -1,4 +1,5 @@
-import { resolveHostCapabilities } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { hostCapabilitiesFrom } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import {
   structuredAgentSessionLaunchFeasible,
@@ -14,13 +15,14 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
   STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY
+  STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
 import {
   resolveAiVaultSessionResumeInChatEligibility,
   aiVaultSessionResumeInChatWorkspaceMatters,
-  aiVaultSessionCwdMatchesWorkspace,
+  aiVaultSessionCwdInWorkspace,
   type AiVaultResumeInChatEligibility
 } from './ai-vault-session-resume-in-chat'
 import {
@@ -39,19 +41,25 @@ export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
   const targetWorkspaceId = args.resumeState.usesSessionWorktree
     ? args.resumeState.worktreeId
     : (args.resumeState.worktreeId ?? args.activeWorkspaceId)
-  const targetWorkspacePath = targetWorkspaceId
-    ? resolveAiVaultTargetWorkspacePath(args.targetState, targetWorkspaceId)
-    : null
   const state = useAppStore.getState()
   // Like terminal resume, native resume requires the recording host, which also owns capability checks.
   const targetOwner = targetWorkspaceId
     ? resolveStructuredAgentSessionOwner(state, targetWorkspaceId)
     : null
+  const targetWorkspacePath =
+    targetWorkspaceId && targetOwner
+      ? resolveAiVaultTargetWorkspacePath(args.targetState, targetWorkspaceId, targetOwner)
+      : null
+  const workspaceMatters = aiVaultSessionResumeInChatWorkspaceMatters(args.session.agent)
   const aliasDependent =
     args.session.agent !== 'pi' &&
-    aiVaultSessionResumeInChatWorkspaceMatters(args.session.agent) &&
-    !aiVaultSessionCwdMatchesWorkspace(args.session.cwd, targetWorkspacePath)
-  const capabilities = targetOwner ? resolveHostCapabilities(state, targetOwner) : null
+    workspaceMatters &&
+    aiVaultSessionCwdInWorkspace(args.session.cwd, targetWorkspacePath) !== 'same'
+  const subfolderDependent =
+    workspaceMatters &&
+    aiVaultSessionCwdInWorkspace(args.session.cwd, targetWorkspacePath, args.session.cwdAliases) ===
+      'inside'
+  const capabilities = targetOwner ? hostCapabilitiesFrom(readRuntimeStatuses(), targetOwner) : null
   return resolveAiVaultSessionResumeInChatEligibility({
     session: args.session,
     targetWorkspaceId,
@@ -73,6 +81,9 @@ export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
       ) &&
       (!aliasDependent ||
         capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY) ===
+          true) &&
+      (!subfolderDependent ||
+        capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY) ===
           true) &&
       capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY) === true
   })

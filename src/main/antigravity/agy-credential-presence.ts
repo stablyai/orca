@@ -1,0 +1,97 @@
+// Whether agy may hold a login here, read without a prompt, so Orca never starts agy where its
+// keyring lookup could raise an unlock dialog.
+
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { antigravityKeyringFallbackMarker } from './native-credential-backend'
+import { antigravityUsesFileStoreAsync } from './native-file-credentials'
+import { readAntigravityMacOSCredentialPresence } from './native-macos-credentials'
+import {
+  AntigravityKeyringToolMissingError,
+  readAntigravityLinuxCredential
+} from './native-linux-credentials'
+import { hasAntigravityWindowsCredential } from './native-windows-credentials'
+
+/** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
+ *  could prompt. `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
+ *  and no token file confirms a login when `requireConfirmedCredentials` is set. */
+export type AgyCredentialPresence = 'present' | 'absent' | 'locked' | 'keyring-tool-missing'
+
+export type AgyCredentialPresenceOptions = {
+  env?: NodeJS.ProcessEnv
+  /** True for chat readiness probes; false for background usage polling so a stale marker never spawns agy without a stored login. */
+  trustKeyringFallbackMarker?: boolean
+  /** Require a confirmed stored credential; report `keyring-tool-missing` when Linux `secret-tool` is missing and no token file exists. */
+  requireConfirmedCredentials?: boolean
+  signal?: AbortSignal
+}
+
+const exists = (path: string): Promise<boolean> =>
+  stat(path).then(
+    () => true,
+    () => false
+  )
+
+export async function agyCredentialPresence(
+  homePath: string,
+  options: AgyCredentialPresenceOptions = {}
+): Promise<AgyCredentialPresence> {
+  const {
+    env: envInput = process.env,
+    trustKeyringFallbackMarker = true,
+    requireConfirmedCredentials = false,
+    signal
+  } = options
+  if (signal?.aborted) {
+    return 'locked'
+  }
+  // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
+  if (trustKeyringFallbackMarker && (await exists(antigravityKeyringFallbackMarker(homePath)))) {
+    return 'present'
+  }
+  const tokenFile = (): Promise<AgyCredentialPresence> =>
+    exists(join(homePath, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')).then((found) =>
+      found ? 'present' : 'absent'
+    )
+  // Windows environment names are case-insensitive.
+  const env =
+    process.platform === 'win32'
+      ? Object.fromEntries(
+          Object.entries(envInput).map(([key, value]) => [key.toUpperCase(), value])
+        )
+      : envInput
+  // The same store choice agy's credential backends make.
+  if (await antigravityUsesFileStoreAsync(env)) {
+    return tokenFile()
+  }
+  if (process.platform === 'darwin') {
+    const macPresence = await readAntigravityMacOSCredentialPresence(undefined, { signal })
+    // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
+    return macPresence === 'absent' ? tokenFile() : macPresence
+  }
+  if (process.platform === 'win32') {
+    const found = await hasAntigravityWindowsCredential().then(
+      (present) => (present ? 'present' : 'absent'),
+      () => 'unread' as const
+    )
+    const file = found === 'present' ? 'present' : await tokenFile()
+    return file === 'present' ? 'present' : found === 'unread' ? 'locked' : 'absent'
+  }
+  // The read refuses a locked collection rather than unlocking it. Without gdbus Orca can't tell
+  // whether it is locked, so it stays `locked`; secret-tool is only needed after gdbus found the
+  // collection unlocked, where asking agy can't prompt (though background usage polling still needs
+  // a confirmed login so signed-out hosts never launch browser OAuth).
+  const keyring = await readAntigravityLinuxCredential({ signal }).then(
+    (credential): AgyCredentialPresence | 'tokenFile' => (credential ? 'present' : 'tokenFile'),
+    (error: unknown): AgyCredentialPresence =>
+      error instanceof AntigravityKeyringToolMissingError && error.program === 'secret-tool'
+        ? requireConfirmedCredentials
+          ? 'keyring-tool-missing'
+          : 'present'
+        : 'locked'
+  )
+  if (keyring === 'keyring-tool-missing') {
+    return (await tokenFile()) === 'present' ? 'present' : 'keyring-tool-missing'
+  }
+  return keyring === 'tokenFile' ? tokenFile() : keyring
+}

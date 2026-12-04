@@ -1,3 +1,4 @@
+import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { isAgentForegroundProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
@@ -6,6 +7,11 @@ import {
   resolvePasteReadySignal
 } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { resolveDraftPasteReadyTimeoutMs } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
+import {
+  createSetupWaitGate,
+  SETUP_WAIT_GATE_MAX_MS,
+  type SetupWaitPhase
+} from '../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
@@ -34,6 +40,7 @@ export type StartupFollowupPromptOptions = {
   signal?: AbortSignal
   agentLaunch?: boolean
   terminalCreation?: TerminalReadinessCreation
+  assertBeforePromptWrite?: () => void
 }
 
 /** A post-start agent's first prompt: its process in front can still drop typed text (#10336). */
@@ -44,8 +51,9 @@ export async function deliverStartupFollowupPrompt(
   { agent, prompt }: WorktreeStartupFollowup,
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
-  const { signal } = options
+  const { signal, assertBeforePromptWrite } = options
   try {
+    assertAgentPromptRequestActive(signal)
     const ptyId = host.getPtyId(handle)
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
     if (ptyId && runtime.launchedAgentHostProvesAgent?.(ptyId) === false) {
@@ -57,6 +65,8 @@ export async function deliverStartupFollowupPrompt(
       }
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
       if (!options.agentLaunch && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
+        assertAgentPromptRequestActive(signal)
+        assertBeforePromptWrite?.()
         host.write(ptyId, `${prompt}\r`, 'launch')
         return true
       }
@@ -69,6 +79,7 @@ export async function deliverStartupFollowupPrompt(
       terminalCreation: options.terminalCreation,
       text: prompt,
       unprovableHost: 'write-if-shell-provable',
+      ...(assertBeforePromptWrite ? { assertBeforePromptWrite } : {}),
       ...(signal ? { signal } : {})
     })
   } catch (error) {
@@ -121,6 +132,8 @@ export type StartupDraftReadinessOptions = {
   isShellInFront?: (ptyId: string) => Promise<boolean>
   /** Enter follows the paste, so the agent's submit signal is waited for instead of its draft one. */
   submit?: boolean
+  /** A wait-for-setup pane's Setup time does not count: the deadline restarts when Setup ends. */
+  afterSetup?: boolean
 }
 
 export function waitForWorktreeStartupDraft(
@@ -145,6 +158,7 @@ export function waitForWorktreeStartupDraft(
     let hardTimer: NodeJS.Timeout | null = null
     let deadlineCheckTimer: NodeJS.Timeout | null = null
     let unsubscribe: (() => void) | null = null
+    const setupGate = options.afterSetup ? createSetupWaitGate() : null
     // A check begun before a shell handoff cannot settle after it.
     let handoffs = 0
     let handoffCarry = ''
@@ -232,7 +246,15 @@ export function waitForWorktreeStartupDraft(
       if (settled) {
         return
       }
-      const data = isShellInFront ? sinceShellHandoff(chunk) : chunk
+      const gated = setupGate?.observe(chunk)
+      if (gated?.phase) {
+        restartForSetupPhase(gated.phase)
+        if (settled) {
+          return
+        }
+      }
+      const output = gated ? gated.output : chunk
+      const data = isShellInFront ? sinceShellHandoff(output) : output
       const result = scanner.observe(data)
       if (result.ready) {
         return onSignal()
@@ -271,7 +293,31 @@ export function waitForWorktreeStartupDraft(
         () => finish(null)
       )
     }
-    hardTimer = setTimeout(onDeadline, options.timeoutMs ?? resolveDraftPasteReadyTimeoutMs(agent))
+    const armDeadline = (
+      ms = options.timeoutMs ?? resolveDraftPasteReadyTimeoutMs(agent)
+    ): void => {
+      hardTimer = setTimeout(onDeadline, ms)
+    }
+    /** Output before Setup ended was the wrapper's, so its scan and timers start over. */
+    function restartForSetupPhase(phase: SetupWaitPhase): void {
+      if (phase === 'failed') {
+        return finish(null)
+      }
+      // A check begun on the wrapper's output cannot settle.
+      handoffs += 1
+      scanner = createDraftPasteReadyScanner(signal)
+      if (quietTimer) {
+        clearTimeout(quietTimer)
+        quietTimer = null
+      }
+      clearGrace()
+      if (hardTimer) {
+        clearTimeout(hardTimer)
+        hardTimer = null
+      }
+      armDeadline(phase === 'waiting' ? SETUP_WAIT_GATE_MAX_MS : undefined)
+    }
+    armDeadline()
     const replay = host.readRecentOutput(ptyId)
     if (replay) {
       observe(replay)

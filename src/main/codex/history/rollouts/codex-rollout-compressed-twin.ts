@@ -14,9 +14,15 @@ export function rolloutTwinPath(path: string): string {
     : `${path}${COMPRESSED_ROLLOUT_SUFFIX}`
 }
 
+/** Codex keeps both forms of a rollout in one folder and reads the plain one first. */
+export async function preferPlainRolloutTwin(path: string): Promise<string> {
+  const twin = path.endsWith(COMPRESSED_ROLLOUT_SUFFIX) ? rolloutTwinPath(path) : null
+  return twin && (await lstatIfPresent(twin)) ? twin : path
+}
+
 // Codex compresses a cold rollout keeping its mtime and appends to the `.jsonl` when both exist,
 // so a `.jsonl` no newer than a non-empty `.zst` holds nothing the `.zst` lacks.
-function plainWins(plain: BigIntStats, compressed: BigIntStats): boolean {
+export function plainWins(plain: BigIntStats, compressed: BigIntStats): boolean {
   return compressed.size === 0n || plain.mtimeNs > compressed.mtimeNs
 }
 

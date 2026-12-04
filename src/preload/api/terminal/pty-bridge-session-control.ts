@@ -99,6 +99,7 @@ export const ptySessionControlApi = {
     launchToken?: string
     resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
     shellReadyArmed?: boolean
+    effectiveShellOverride?: string
   }> => ipcRenderer.invoke('pty:spawn', opts),
   write: (id: string, data: string, inputKind: TerminalInputKind): void => {
     ipcRenderer.send('pty:write', { id, data, inputKind })
@@ -111,6 +112,13 @@ export const ptySessionControlApi = {
     options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
   ): Promise<boolean> =>
     ipcRenderer.invoke('pty:writeAccepted', { id, data, inputKind, ...options }),
+  evaluateDraftHook: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    enter: boolean
+  ): Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }> =>
+    ipcRenderer.invoke('pty:evaluateDraftHook', { id, data, inputKind, enter }),
   onWriteUnavailable: (callback: (payload: { id: string }) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: { id: string }): void =>
       callback(payload)
@@ -176,8 +184,8 @@ export const ptySessionControlApi = {
   setRendererPtyVisible: (id: string, visible: boolean): void => {
     ipcRenderer.send('pty:setRendererPtyVisible', { id, visible })
   },
-  setHiddenRendererPty: (id: string, hidden: boolean): void => {
-    ipcRenderer.send('pty:setHiddenRendererPty', { id, hidden })
+  setHiddenRendererPty: (id: string, hidden: boolean, retainGraphics?: boolean): void => {
+    ipcRenderer.send('pty:setHiddenRendererPty', { id, hidden, retainGraphics })
   },
   setPtyDeliveryInterest: (id: string, interested: boolean): void => {
     ipcRenderer.send('pty:setPtyDeliveryInterest', { id, interested })
@@ -187,8 +195,17 @@ export const ptySessionControlApi = {
   },
   killFenced: (request: PtyFencedTerminationRequest): Promise<PtyFencedTerminationOutcome> =>
     ipcRenderer.invoke('pty:killFenced', request),
-  kill: (id: string, opts?: { keepHistory?: boolean }): Promise<void> =>
-    ipcRenderer.invoke('pty:kill', { id, keepHistory: opts?.keepHistory ?? false }),
+  kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }): Promise<void> =>
+    ipcRenderer.invoke('pty:kill', {
+      id,
+      keepHistory: opts?.keepHistory ?? false,
+      replaced: opts?.replaced ?? false
+    }),
+  sleepAdmitted: (
+    id: string,
+    paneKey: string
+  ): Promise<{ admitted: boolean; terminalHandle: string | null }> =>
+    ipcRenderer.invoke('pty:sleepAdmitted', { id, paneKey }),
   listSessions: (
     scope?: PtySessionListScope,
     admission?: ResourceViewAdmission

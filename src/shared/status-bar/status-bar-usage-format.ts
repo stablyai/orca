@@ -5,7 +5,6 @@ export type StatusBarUsageProvider = ProviderRateLimits['provider']
 const STATUS_BAR_USAGE_PROVIDERS: ReadonlySet<string> = new Set<StatusBarUsageProvider>([
   'claude',
   'codex',
-  'gemini',
   'opencode-go',
   'kimi',
   'minimax',
@@ -13,7 +12,8 @@ const STATUS_BAR_USAGE_PROVIDERS: ReadonlySet<string> = new Set<StatusBarUsagePr
   'antigravity',
   'cursor',
   'zcode',
-  'muse'
+  'muse',
+  'deepseek'
 ])
 
 /** User-defined footer usage text. Empty `template` means Orca's built-in rendering. */

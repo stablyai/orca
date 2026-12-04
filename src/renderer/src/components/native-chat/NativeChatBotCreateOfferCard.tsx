@@ -1,7 +1,8 @@
 // The card a bot shows with `orca bot create --offer`: a new bot it proposes. Nothing is created until the
 // owner presses Create bot (or creates it from Edit); the card then reads Created, from the bots there are.
-import { useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronUp } from 'lucide-react'
+import { Suspense, useRef, useState } from 'react'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { ChevronDown, ChevronUp, Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,8 +13,17 @@ import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtim
 import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
-import { NewBotDialog } from '../bots/NewBotDialog'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
+import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { AgentIcon } from '../agent/icons/AgentIcon'
+import { StateIndicatorTooltip } from '../agent/status/StateIndicatorTooltip'
+import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
+import { useBotOfferAgentCheck } from '../bots/use-bot-offer-agent-check'
+
+const LazyNewBotDialog = lazy(() =>
+  import('../bots/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
+)
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botCreateOfferState,
@@ -24,18 +34,26 @@ import {
 import { useAppStore } from '@/store'
 import {
   BOT_CREATE_OFFER_COPY,
+  botCreateOfferAgent,
   botCreateOfferOrigin,
   botCreateOfferTakenOver,
   botCreateOfferView,
   botProposalDetails,
-  type BotCreateOfferSay
+  type BotCreateOfferSay,
+  type BotOfferAgentCheck
 } from '../../../../shared/bots/bot-create-offer-view'
+import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
-import { NativeChatCardFrame } from './NativeChatCardFrame'
+import {
+  NativeChatCardActions,
+  NativeChatCardFrame,
+  NativeChatCardStatus
+} from './NativeChatCardFrame'
 import { NativeChatCardFact } from './NativeChatAutomationCardDetails'
 import { NativeChatExpandable } from './messages/disclosure/NativeChatExpandable'
-import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
+import { NativeChatEventOpenButton } from './messages/events/NativeChatEventOpenButton'
 import { useNativeChatDisclosure } from './messages/disclosure/native-chat-disclosure-store'
+import { useNativeChatViewGuard } from './pane/ownership/native-chat-view-memory'
 
 // Every new-bot card in a chat shares this prefix, so opening one closes the rest.
 const BOT_CREATE_CARD_DISCLOSURE = 'bot-create-card:'
@@ -64,6 +82,14 @@ const PIECES: Record<keyof typeof COPY, (t: Translate, values?: BotCardCopyValue
       COPY.createdTookOverMany,
       values
     ),
+  askedOne: (t) => t('components.native-chat.botCreateOffer.askedOne', COPY.askedOne),
+  askedMany: (t, values) =>
+    t('components.native-chat.botCreateOffer.askedMany', COPY.askedMany, values),
+  tookOverSome: (t, values) =>
+    t('components.native-chat.botCreateOffer.tookOverSome', COPY.tookOverSome, values),
+  tookOverOne: (t) => t('components.native-chat.botCreateOffer.tookOverOne', COPY.tookOverOne),
+  tookOverMany: (t, values) =>
+    t('components.native-chat.botCreateOffer.tookOverMany', COPY.tookOverMany, values),
   deleted: (t) => t('components.native-chat.botCreateOffer.deleted', COPY.deleted),
   nameTaken: (t, values) =>
     t('components.native-chat.botCreateOffer.nameTaken', COPY.nameTaken, values),
@@ -71,6 +97,7 @@ const PIECES: Record<keyof typeof COPY, (t: Translate, values?: BotCardCopyValue
   edit: (t) => t('components.native-chat.botCreateOffer.edit', COPY.edit),
   create: (t) => t('components.native-chat.botCreateOffer.create', COPY.create),
   open: (t) => t('components.native-chat.botCreateOffer.open', COPY.open),
+  openBot: (t, values) => t('components.native-chat.botCreateOffer.openBot', COPY.openBot, values),
   origin: (t, values) => t('components.native-chat.botCreateOffer.origin', COPY.origin, values),
   originTemplate: (t, values) =>
     t('components.native-chat.botCreateOffer.originTemplate', COPY.originTemplate, values),
@@ -79,7 +106,13 @@ const PIECES: Record<keyof typeof COPY, (t: Translate, values?: BotCardCopyValue
   reports: (t) => t('components.native-chat.botCreateOffer.reports', COPY.reports),
   willPropose: (t) => t('components.native-chat.botCreateOffer.willPropose', COPY.willPropose),
   takesOver: (t) => t('components.native-chat.botCreateOffer.takesOver', COPY.takesOver),
-  template: (t) => t('components.native-chat.botCreateOffer.template', COPY.template)
+  template: (t) => t('components.native-chat.botCreateOffer.template', COPY.template),
+  runsOn: (t, values) => t('components.native-chat.botCreateOffer.runsOn', COPY.runsOn, values),
+  runsOnLike: (t, values) =>
+    t('components.native-chat.botCreateOffer.runsOnLike', COPY.runsOnLike, values),
+  asksFor: (t, values) => t('components.native-chat.botCreateOffer.asksFor', COPY.asksFor, values),
+  agentUnavailable: (t, values) =>
+    t('components.native-chat.botCreateOffer.agentUnavailable', COPY.agentUnavailable, values)
 }
 function sayWith(t: Translate): BotCreateOfferSay {
   return (id, values) => PIECES[id](t, values)
@@ -106,21 +139,16 @@ export function ProposalAvatar({
 }): React.JSX.Element {
   const src =
     proposal.mascot && isBotMascotId(proposal.mascot) ? BOT_MASCOT_URLS[proposal.mascot] : null
-  return (
-    <BotAvatarTile
-      src={src}
-      fallback={proposal.name.slice(0, 1).toUpperCase()}
-      className={className}
-    />
-  )
+  return <BotAvatarTile src={src} fallback={botInitial(proposal.name)} className={className} />
 }
 
 /** What a proposed bot would watch, do and report, under its card's Details. */
 export function ProposalDetails({ proposal }: { proposal: BotProposal }): React.JSX.Element {
-  const say = sayWith(useTranslate())
+  const t = useTranslate()
+  const say = sayWith(t)
   return (
     <dl className="mt-3 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 border-t border-border pt-3">
-      {botProposalDetails(proposal).map((detail) => (
+      {botProposalDetails(proposal, (text) => botTemplateText(text, t)).map((detail) => (
         <NativeChatCardFact key={detail.label} label={say(detail.label)}>
           {detail.text}
         </NativeChatCardFact>
@@ -129,22 +157,21 @@ export function ProposalDetails({ proposal }: { proposal: BotProposal }): React.
   )
 }
 
-function OfferCard({
-  offer,
-  proposer,
-  bots,
-  messageId
-}: {
+type OfferCardProps = {
   offer: BotCreateOffer
   proposer: Bot
   bots: readonly Bot[]
   messageId: string
-}): React.JSX.Element {
-  const say = sayWith(useTranslate())
+  state: ReturnType<typeof botCreateOfferState>
+}
+
+function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps): React.JSX.Element {
+  const t = useTranslate()
+  const say = sayWith(t)
   useTranslation()
-  const answering = useNativeChatOffer(proposer.id, messageId)
   const { proposal } = offer
-  const [creating, setCreating] = useState(false)
+  // Kept with the chat tab: a card released mid-create returns still creating.
+  const [creating, setCreating] = useNativeChatViewGuard(`bot-create:${messageId}`, false)
   const [editing, setEditing] = useState(false)
   const { open, setOpen } = useNativeChatDisclosure(
     messageId ? `${BOT_CREATE_CARD_DISCLOSURE}${messageId}` : undefined,
@@ -152,19 +179,47 @@ function OfferCard({
     BOT_CREATE_CARD_DISCLOSURE
   )
   const toggle = useRef<HTMLButtonElement>(null)
-  const state = botCreateOfferState(offer, proposer, bots)
+  // Only an open card that asks for an agent reads whether the proposer's computer can run it.
+  const asked =
+    proposal.agent && (state.kind === 'open' || state.kind === 'nameTaken') ? proposal.agent : null
+  const { check: availability, recheck } = useBotOfferAgentCheck(proposer.hostId, asked)
+  const check: BotOfferAgentCheck =
+    availability.kind !== 'unavailable'
+      ? availability
+      : {
+          kind: 'unavailable',
+          reason:
+            availability.reason === 'off'
+              ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
+              : chatUnavailableLabel(availability.reason, t)
+        }
+  // An agent installed or a computer back since: looking at the card again asks again.
+  const recheckUnavailable = (): void => {
+    if (availability.kind === 'unavailable') {
+      recheck()
+    }
+  }
   const created = state.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
   const fromOffer = { botId: proposer.id, offerId: offer.offerId }
   const taken = useTakenOver(created, proposal.worktrees)
-  const view = botCreateOfferView(offer, state, created, taken, say)
+  const view = botCreateOfferView(offer, state, created, taken, say, (text) =>
+    botTemplateText(text, t)
+  )
+  const agent =
+    view.open === null ? null : botCreateOfferAgent(proposal, proposer, check, getAgentLabel, say)
   const Chevron = open ? ChevronUp : ChevronDown
+  const openCreatedBot = (): void => {
+    if (created) {
+      void openBotHomeTabById(created)
+    }
+  }
 
   const create = (): void => {
     setCreating(true)
-    // The new bot runs on the agent its proposer runs on, which the owner already uses.
+    // The agent the card asks for, else the one its proposer runs on, which the owner already uses.
     void createBot(
       proposer.hostId,
-      proposalCreateParams(proposal, proposer.agent, {
+      proposalCreateParams(proposal, proposal.agent ?? proposer.agent, {
         templatePackages: botHostHas(proposer.hostId, BOTS_TEMPLATES_RUNTIME_CAPABILITY),
         fromOffer
       })
@@ -175,6 +230,8 @@ function OfferCard({
 
   return (
     <div
+      onPointerEnter={recheckUnavailable}
+      onFocus={recheckUnavailable}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && open) {
           event.preventDefault()
@@ -192,83 +249,116 @@ function OfferCard({
             <ProposalAvatar proposal={proposal} />
           )
         }
-      >
-        <div className="flex items-end justify-between gap-3">
-          <button
-            ref={toggle}
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-            className="flex min-w-0 flex-1 items-end justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-foreground">
-                {view.title}
+        heading={t('components.native-chat.botCreateOffer.heading', 'New bot')}
+        trailing={
+          agent ? (
+            <StateIndicatorTooltip label={agent.label}>
+              <span
+                role="img"
+                aria-label={agent.label}
+                className="inline-flex shrink-0 self-center"
+              >
+                <AgentIcon agent={agent.agent} size={14} />
               </span>
-              {view.line.kind === 'created' ? (
-                <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <Check className="size-3" aria-hidden />
-                  {view.line.text}
-                </span>
-              ) : (
-                <span className="block text-xs text-muted-foreground">{view.line.text}</span>
-              )}
+            </StateIndicatorTooltip>
+          ) : null
+        }
+        status={
+          view.line.kind === 'purpose' ? null : (
+            <NativeChatCardStatus tone={view.line.kind === 'created' ? 'success' : 'muted'}>
+              {view.line.kind === 'created' ? say('created') : view.line.text}
+            </NativeChatCardStatus>
+          )
+        }
+        label={view.title}
+        title={
+          created ? (
+            <span className="inline-flex min-w-0 items-baseline gap-1 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring">
+              <button
+                type="button"
+                className="min-w-0 rounded-sm text-left [overflow-wrap:anywhere] hover:underline focus-visible:outline-none"
+                onClick={openCreatedBot}
+              >
+                {view.title}
+              </button>
+              <NativeChatEventOpenButton
+                name={say('openBot', { name: view.title })}
+                onOpen={openCreatedBot}
+              />
             </span>
-            <Chevron className="mb-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-          </button>
-          {created ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              className="shrink-0"
-              onClick={() => void openBotHomeTabById(created)}
+          ) : (
+            view.title
+          )
+        }
+        footer={
+          view.open === null ? undefined : (
+            <NativeChatCardActions
+              start={
+                view.open.actions === 'rename' ? undefined : (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
+                    <Pencil aria-hidden />
+                    {say('edit')}
+                  </Button>
+                )
+              }
             >
-              {say('open')}
-            </Button>
-          ) : null}
-        </div>
-        {view.open === null ? null : (
-          // Narrow, the buttons wrap under the line rather than cutting it.
-          <div className="mt-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
-            <p className="mr-auto text-xs text-muted-foreground">{view.open.note}</p>
-            <NativeChatOfferActions offer={answering} done={false}>
               {view.open.actions === 'rename' ? (
-                <Button type="button" variant="outline" size="xs" onClick={() => setEditing(true)}>
+                <Button type="button" size="sm" onClick={() => setEditing(true)}>
                   {say('rename')}
                 </Button>
               ) : (
-                <>
-                  <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
-                    {say('edit')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    disabled={creating}
-                    onClick={create}
-                  >
-                    {say('create')}
-                  </Button>
-                </>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={creating || (agent !== null && agent.create !== 'ready')}
+                  onClick={create}
+                >
+                  {say('create')}
+                </Button>
               )}
-            </NativeChatOfferActions>
-          </div>
-        )}
+            </NativeChatCardActions>
+          )
+        }
+      >
+        <button
+          ref={toggle}
+          type="button"
+          aria-expanded={open}
+          aria-label={t('components.native-chat.botCreateOffer.details', 'Details of {{name}}', {
+            name: view.title
+          })}
+          onClick={() => setOpen(!open)}
+          className="-mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-start justify-between gap-2 rounded-md px-1 text-left text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="min-w-0">
+            <span className={open ? 'block' : 'line-clamp-2'}>{view.purpose}</span>
+            {view.takeover ? <span className="block">{view.takeover}</span> : null}
+            {view.open?.note ? <span className="block">{view.open.note}</span> : null}
+          </span>
+          <Chevron className="mt-0.5 size-4 shrink-0" aria-hidden />
+        </button>
+        {agent?.warning ? (
+          <p className="mt-1 text-xs text-status-warning-text">{agent.warning}</p>
+        ) : null}
         <NativeChatExpandable open={open}>
           {open ? <ProposalDetails proposal={proposal} /> : null}
         </NativeChatExpandable>
       </NativeChatCardFrame>
       {editing ? (
-        <NewBotDialog
-          open
-          onOpenChange={setEditing}
-          proposal={proposal}
-          fromOffer={fromOffer}
-          offerHostId={proposer.hostId}
-          origin={botCreateOfferOrigin(proposal, proposer.name, say)}
-        />
+        <Suspense fallback={null}>
+          <LazyNewBotDialog
+            open
+            onOpenChange={setEditing}
+            proposal={proposal}
+            fromOffer={fromOffer}
+            offerHostId={proposer.hostId}
+            initialAgent={proposal.agent}
+            agentAskedBy={proposal.agent ? proposer.name : undefined}
+            origin={botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
+              botTemplateText(text, t)
+            )}
+          />
+        </Suspense>
       ) : null}
     </div>
   )
@@ -289,5 +379,8 @@ export function NativeChatBotCreateOfferCard({
   if (!proposer) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }
-  return <OfferCard offer={offer} proposer={proposer} bots={bots} messageId={messageId} />
+  const state = botCreateOfferState(offer, proposer, bots)
+  return (
+    <OfferCard offer={offer} proposer={proposer} bots={bots} messageId={messageId} state={state} />
+  )
 }

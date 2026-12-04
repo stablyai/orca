@@ -5,12 +5,18 @@ import { useAppStore } from '../../../store/index'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { getExperimentalSearchEntry } from './experimental-search'
+import {
+  getExperimentalSearchEntry,
+  sharedCodexServersSettingAvailable,
+  type OptInOnlyExperimentVisibility
+} from './experimental-search'
 import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
 import { NumberField, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
+import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
+import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import { WslHostsExperimentalSetting } from '../wsl/hosts/WslHostsExperimentalSetting'
 import { wslHostsAvailable } from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import {
@@ -19,6 +25,12 @@ import {
   getEffectiveAgentHibernationIdleMs
 } from '@/lib/agent-session/hibernation/agent-hibernation-planner'
 import { trackWorktreeCardStyleChanged } from '@/components/sidebar/workspace-card/template/worktree-card-style-telemetry'
+import {
+  isWorktreeCardStyleInSettings,
+  selectSavedWorktreeCardStyle,
+  worktreeCardStyleSettingsPatch,
+  type WorktreeCardStyle
+} from '@/store/appearance/worktree-card-style'
 
 const MS_PER_MINUTE = 60 * 1000
 
@@ -27,27 +39,39 @@ type ExperimentalPaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   /** Unlocked by Option-clicking the Experimental title. */
   hiddenExperimentalUnlocked?: boolean
+  /** From useOptInOnlyExperimentRows, held by the Settings page for the whole visit. */
+  optInOnlyExperimentRows: OptInOnlyExperimentVisibility
 }
 
 export function ExperimentalPane({
   settings,
   updateSettings,
-  hiddenExperimentalUnlocked = false
+  hiddenExperimentalUnlocked = false,
+  optInOnlyExperimentRows
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
-  const showAgentDashboard = matchesSettingsSearch(searchQuery, [
-    getExperimentalSearchEntry().agentDashboard
-  ])
-  const showTerminalAttention = matchesSettingsSearch(searchQuery, [
-    getExperimentalSearchEntry().terminalAttention
-  ])
+  const showAgentDashboard =
+    optInOnlyExperimentRows.agentDashboard &&
+    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
+  const showTerminalAttention =
+    optInOnlyExperimentRows.terminalAttention &&
+    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().terminalAttention])
   const showAgentHibernation = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().agentHibernation
   ])
-  const showNewWorktreeCardStyle = matchesSettingsSearch(searchQuery, [
-    getExperimentalSearchEntry().newWorktreeCardStyle
+  const showSharedCodexServers =
+    sharedCodexServersSettingAvailable() &&
+    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().sharedCodexServers])
+  const sharedCodexServersEnabled = settings.experimentalSharedCodexServers === true
+  const showNewWorktreeCardStyle =
+    isWorktreeCardStyleInSettings(settings) &&
+    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().newWorktreeCardStyle])
+  const savedCardStyle = selectSavedWorktreeCardStyle(settings)
+  const showAppRail = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().appRail])
+  const showActivityCenter = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().activityCenter
   ])
   const agentHibernationEnabled = settings.experimentalAgentHibernation === true
   // Use the planner’s clamped millisecond value/default while editing minutes.
@@ -205,6 +229,51 @@ export function ExperimentalPane({
           </SearchableSetting>
         ) : null}
 
+        {showSharedCodexServers ? (
+          <SearchableSetting
+            title={t(
+              'auto.components.settings.ExperimentalPane.sharedCodexServers.title',
+              'Shared Codex servers'
+            )}
+            description={t(
+              'auto.components.settings.ExperimentalPane.sharedCodexServers.description',
+              'Codex chats with the same setup share one background process instead of starting one per chat.'
+            )}
+            keywords={getExperimentalSearchEntry().sharedCodexServers.keywords}
+            className="space-y-3 py-3"
+            id="experimental-shared-codex-servers"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 shrink space-y-0.5">
+                <Label>
+                  {t(
+                    'auto.components.settings.ExperimentalPane.sharedCodexServers.title',
+                    'Shared Codex servers'
+                  )}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'auto.components.settings.ExperimentalPane.sharedCodexServers.copy',
+                    'Uses less memory and starts new chats faster. If a shared process crashes, all of its chats reconnect. Applies to chats on this computer started after you change it; remote and WSL hosts keep one process per chat.'
+                  )}
+                </p>
+              </div>
+              <Switch
+                checked={sharedCodexServersEnabled}
+                aria-label={t(
+                  'auto.components.settings.ExperimentalPane.sharedCodexServers.toggleLabel',
+                  'Toggle shared Codex servers'
+                )}
+                onCheckedChange={() =>
+                  updateSettings({
+                    experimentalSharedCodexServers: !sharedCodexServersEnabled
+                  })
+                }
+              />
+            </div>
+          </SearchableSetting>
+        ) : null}
+
         {showNewWorktreeCardStyle ? (
           <SearchableSetting
             title={t(
@@ -234,28 +303,22 @@ export function ExperimentalPane({
                   )}
                 </p>
               </div>
-              <SettingsSegmentedControl<'classic' | 'experimental'>
+              <SettingsSegmentedControl<WorktreeCardStyle>
                 size="sm"
-                value={
-                  settings.experimentalNewWorktreeCardStyle === true ? 'experimental' : 'classic'
-                }
+                value={savedCardStyle}
                 onChange={(style) => {
-                  const experimental = style === 'experimental'
-                  void Promise.resolve(
-                    updateSettings({ experimentalNewWorktreeCardStyle: experimental })
-                  ).then(() => {
-                    const state = useAppStore.getState()
-                    if (
-                      (state.settings?.experimentalNewWorktreeCardStyle === true) !==
-                      experimental
-                    ) {
-                      return
+                  void Promise.resolve(updateSettings(worktreeCardStyleSettingsPatch(style))).then(
+                    () => {
+                      const state = useAppStore.getState()
+                      if (selectSavedWorktreeCardStyle(state.settings) !== style) {
+                        return
+                      }
+                      state.setWorktreeCardsIntroChoice(null)
+                      if (style !== savedCardStyle) {
+                        trackWorktreeCardStyleChanged(style, 'settings')
+                      }
                     }
-                    state.setWorktreeCardsIntroChoice(null)
-                    if (experimental !== (settings.experimentalNewWorktreeCardStyle === true)) {
-                      trackWorktreeCardStyleChanged(experimental, 'settings')
-                    }
-                  })
+                  )
                 }}
                 ariaLabel={t(
                   'auto.components.settings.ExperimentalPane.worktreeCardStyle.ariaLabel',
@@ -270,16 +333,31 @@ export function ExperimentalPane({
                     )
                   },
                   {
-                    value: 'experimental',
+                    value: 'v1',
                     label: t(
-                      'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimental',
-                      'Experimental'
+                      'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimentalV1',
+                      'Experimental v1'
+                    )
+                  },
+                  {
+                    value: 'v2',
+                    label: t(
+                      'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimentalV2',
+                      'Experimental v2'
                     )
                   }
                 ]}
               />
             </div>
           </SearchableSetting>
+        ) : null}
+
+        {showAppRail ? (
+          <AppRailExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showActivityCenter ? (
+          <ActivityCenterExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />

@@ -10,6 +10,7 @@ import {
   NATIVE_CHAT_USER_MESSAGE_FOLDED_PX,
   nativeChatUserMessageFolds
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
+import { shownRowCount } from '../../../../../../shared/list-overflow'
 
 export type NativeChatRowContentMetrics = {
   role: NativeChatMessage['role']
@@ -20,6 +21,7 @@ export type NativeChatRowContentMetrics = {
   userFolds: boolean
   imageCount: number
   toolCount: number
+  /** One closed summary row per subagent group; its rows exist only once opened. */
   subagentGroupCount: number
 }
 
@@ -59,9 +61,9 @@ export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
 const TURN_DIFF_PX = 28
 const RECEIPT_PX = 56
-/** How far assistant prose's controls hang below the row (`-mb-5`) when they may; a row that keeps
+/** How far assistant prose's controls hang below the row (`-mb-1`) when they may; a row that keeps
  *  them in flow is that much taller. */
-const AGENT_CONTROLS_OVERHANG_PX = 20
+const AGENT_CONTROLS_OVERHANG_PX = 4
 const ROW_MIN_PX = 24
 /** Charge internal gap-5 only; the virtualizer owns inter-row gaps, which would otherwise compound drift. */
 export const NATIVE_CHAT_ROW_GAP_PX = 20
@@ -170,7 +172,7 @@ export function estimateNativeChatRowHeight(
     height = RECEIPT_PX * scale
     partCount = 1
   } else if (chrome.folded === true) {
-    height = content.subagentGroupCount * SUBAGENT_ROW_PX * scale
+    height = content.subagentGroupCount * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0
   } else if (content.compactAgentMessage) {
     height = COMPACT_AGENT_MESSAGE_PX * scale
@@ -194,7 +196,7 @@ export function estimateNativeChatRowHeight(
       // A run is one collapsed header by default; its members only exist while open.
       height += TOOL_RUN_CHROME_PX * scale + 2 * typography.lineHeightPx
     }
-    height += content.subagentGroupCount * SUBAGENT_ROW_PX * scale
+    height += content.subagentGroupCount * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0
   }
   if (chrome.hasStatus) {
@@ -202,15 +204,9 @@ export function estimateNativeChatRowHeight(
     partCount += 1
   }
   if (chrome.hasTurnDiff) {
-    height +=
-      TURN_DIFF_PX *
-      scale *
-      (1 +
-        Math.min(chrome.turnDiffFileCount ?? 0, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT) +
-        (chrome.turnDiffFileCount !== undefined &&
-        chrome.turnDiffFileCount > NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
-          ? 1
-          : 0))
+    const files = chrome.turnDiffFileCount ?? 0
+    const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT)
+    height += TURN_DIFF_PX * scale * (1 + shownFiles + (shownFiles < files ? 1 : 0))
     partCount += 1
   }
   if (chrome.hasOpenedPullRequests) {

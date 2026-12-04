@@ -114,10 +114,15 @@ function FileExplorerFiles(): React.JSX.Element {
     nameFilterCollapsedPaths,
     setNameFilterCollapsedPaths,
     hasNameFilter,
+    hasNameFilterQuery,
     nameFilterFiles,
     nameFilterSource,
     handleClearNameFilter
-  } = useFileExplorerNameFilter({ isFilesViewActive, activeWorktreeId })
+  } = useFileExplorerNameFilter({
+    isFilesViewActive,
+    activeWorktreeId,
+    worktreePath: visibleFilesWorktreePath
+  })
 
   const {
     rowProjection,
@@ -193,6 +198,7 @@ function FileExplorerFiles(): React.JSX.Element {
     activeFileId,
     openFiles,
     hasNameFilter,
+    hasNameFilterQuery,
     setNameFilterQuery,
     handleToggleNameFilterDir,
     tree,

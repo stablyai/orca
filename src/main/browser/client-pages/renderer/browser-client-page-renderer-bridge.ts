@@ -6,7 +6,8 @@ import {
   BrowserClientPageRendererRequest,
   type BrowserClientPageRendererIdentity as RendererPageIdentity,
   type BrowserClientPageRendererReply as RendererReply,
-  type BrowserClientPageRendererRequest as RendererRequest
+  type BrowserClientPageRendererRequest as RendererRequest,
+  type BrowserClientPageRetiredGuest
 } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import type { BrowserClientPageRenderer } from './browser-client-page-renderer-contract'
 import {
@@ -108,6 +109,10 @@ export class BrowserClientPageRendererBridgeRegistry {
     return bridge
   }
 
+  hasCurrentRenderer(): boolean {
+    return this.current !== null && this.isCurrent(this.current)
+  }
+
   selectRenderer = (): BrowserClientPageRenderer => {
     const state = this.current
     const bridge = state?.bridge
@@ -155,7 +160,10 @@ export class BrowserClientPageRendererBridgeRegistry {
     return { webContentsId: reply.webContentsId }
   }
 
-  private async retirePage(state: RendererState, candidate: RendererPageIdentity): Promise<void> {
+  private async retirePage(
+    state: RendererState,
+    candidate: RendererPageIdentity
+  ): Promise<BrowserClientPageRetiredGuest | undefined> {
     const page = BrowserClientPageRendererIdentity.parse(candidate)
     const reply = await this.request(state, { type: 'retirePage', page }, null)
     if (reply.type !== 'retired') {
@@ -163,6 +171,7 @@ export class BrowserClientPageRendererBridgeRegistry {
         reply.type === 'failed' ? reply.errorCode : 'browser_client_page_retirement_failed'
       )
     }
+    return reply.guest
   }
 
   private async rekeyPage(

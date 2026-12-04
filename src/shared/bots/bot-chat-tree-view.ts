@@ -6,35 +6,13 @@ import {
   type BotChatTreeChat,
   type BotChatTreeWorker
 } from './bot-chat-tree'
+import { shownRowCount } from '../list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
 import type { BotChatSearchResult } from './bot-chat-search'
 import { isBotGroupMemberSession } from './bot-group'
 
 /** A chat a search found; `matches` lists only the workers that hit when the chat itself didn't. */
 export type BotChatSearchHit = { chat: BotChatTreeChat; matches: ReadonlySet<string> | null }
-
-/** A search over the chats read here, for a host without `bots.chats.search`: a chat matches by its
- *  title or place; one matched only by workers lists just those. */
-export function searchBotChats(
-  chats: readonly BotChatTreeChat[],
-  query: string
-): BotChatSearchHit[] {
-  const needle = query.trim().toLocaleLowerCase()
-  if (!needle) {
-    return chats.map((chat) => ({ chat, matches: null }))
-  }
-  const hit = (text: string | undefined): boolean =>
-    Boolean(text?.toLocaleLowerCase().includes(needle))
-  return chats.flatMap((chat): BotChatSearchHit[] => {
-    if (hit(chat.title) || hit(chat.originLabel)) {
-      return [{ chat, matches: null }]
-    }
-    const workers = [...chat.running, ...chat.finished].filter(
-      (worker) => hit(worker.title) || hit(worker.branch)
-    )
-    return workers.length > 0 ? [{ chat, matches: new Set(workers.map((w) => w.key)) }] : []
-  })
-}
 
 /** How many of a chat's running and finished workers show; starts at the caps. */
 export type BotChatTreeShown = { running: number; finished: number }
@@ -69,8 +47,8 @@ export function botChatTreeSlice(
   if (matches) {
     return { running, finished, moreRunning: 0, earlier: 0, stepped: false }
   }
-  const shownRunning = running.slice(0, shown.running)
-  const shownFinished = finished.slice(0, shown.finished)
+  const shownRunning = running.slice(0, shownRowCount(chat.runningTotal, shown.running))
+  const shownFinished = finished.slice(0, shownRowCount(chat.finishedTotal, shown.finished))
   return {
     running: shownRunning,
     finished: shownFinished,
@@ -82,9 +60,10 @@ export function botChatTreeSlice(
   }
 }
 
-/** More than a step remains, so the link reads "Show 8 more · N …" rather than "Show N …". */
+/** A step shows fewer than remain, so the link reads "Show 8 more · N …" rather than "Show N …"; with
+ *  one past a step left, the step shows that row too. */
 export function botChatTreeStepIsPartial(remaining: number): boolean {
-  return remaining > CHAT_TREE_CAPS.step
+  return shownRowCount(remaining, CHAT_TREE_CAPS.step) < remaining
 }
 
 /** The next step of finished workers, and whether the host must be asked for them first. */
@@ -93,7 +72,7 @@ export function nextFinishedStep(
   shownFinished: number
 ): { shown: number; read: boolean } {
   const shown = shownFinished + CHAT_TREE_CAPS.step
-  return { shown, read: chat.finished.length < Math.min(shown, chat.finishedTotal) }
+  return { shown, read: chat.finished.length < shownRowCount(chat.finishedTotal, shown) }
 }
 
 /** A chat with workers starts folded, live or not; a search or the owner's unfold opens it. */
@@ -206,7 +185,9 @@ export function botChatListView(
   const searching = query.trim() !== ''
   const found = searching
     ? (search?.hits ?? [])
-    : chats.slice(0, first + CHAT_TREE_CAPS.step * steps).map((chat) => ({ chat, matches: null }))
+    : chats
+        .slice(0, shownRowCount(chats.length, first + CHAT_TREE_CAPS.step * steps))
+        .map((chat) => ({ chat, matches: null }))
   return {
     found,
     older: searching ? 0 : chats.length - found.length,
@@ -238,19 +219,20 @@ export function chatsTabWorkers(
   const running = [...chat.running].sort(
     (a, b) => Number(b.state === 'needs-you') - Number(a.state === 'needs-you')
   )
-  const workers = [...running, ...chat.finished].slice(0, limit)
   const total = chat.runningTotal + chat.finishedTotal
+  const shown = shownRowCount(total, limit)
+  const workers = [...running, ...chat.finished].slice(0, shown)
   return {
     workers,
     more: Math.max(0, total - workers.length),
-    read: workers.length < Math.min(limit, total) && chat.finished.length < chat.finishedTotal
+    read: workers.length < shown && chat.finished.length < chat.finishedTotal
   }
 }
 
 /** Where a chat came from, for its line: the thread's place or automation's name, else the service. */
 export function botChatPlace(chat: BotChatTreeChat): string | null {
-  // A run is titled by its automation already.
-  if (chat.originLabel && chat.originLabel !== chat.title) {
+  // A run is titled by its automation already ("Upstream sync run 36").
+  if (chat.originLabel && !chat.title.startsWith(chat.originLabel)) {
     return chat.originLabel
   }
   return chat.origin === 'slack' || chat.origin === 'linear' || chat.origin === 'github'

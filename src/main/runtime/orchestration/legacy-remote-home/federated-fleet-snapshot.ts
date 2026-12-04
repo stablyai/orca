@@ -4,12 +4,14 @@ import { ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY } from '../.
 import {
   refreshOrchestrationFleetLivenessAttention,
   type FleetDurableWorker,
+  type FleetModelWait,
   type OrchestrationFleetPage
 } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { projectFleetNextAction } from '../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
 import { liveFederatedHomeAutoReleaseAt } from '../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import type { FederatedDispatchRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { resolvePinnedFederatedServer } from './pinned-federated-server'
@@ -28,6 +30,7 @@ export type FederatedFleetObservation = {
   /** Hosts that release settled workers on their own report it; older hosts omit both. */
   released?: boolean
   autoReleaseAt?: string
+  modelWait?: FleetModelWait
 }
 
 export type FederatedFleetHostError = {
@@ -47,6 +50,9 @@ export async function readFederatedFleetSnapshots(args: {
   runtime: FederatedFleetRuntime
   db: OrchestrationDb
   dispatchIds: readonly string[]
+  /** Their federated rows, when the caller already read them. */
+  rows?: readonly FederatedDispatchRow[]
+  includeModelWait?: boolean
 }): Promise<{
   observations: Map<string, FederatedFleetObservation>
   errors: FederatedFleetHostError[]
@@ -70,6 +76,9 @@ export async function readFederatedFleetSnapshots(args: {
     }
     const timeoutMs = Math.min(FLEET_HOST_TIMEOUT_MS, remaining)
     const first = group.dispatches[0]
+    // A queued row's epoch can predate the fence; the fence is what the projection is checked against.
+    const firstFence = observationFences.get(first.dispatch_id)
+    const captureEpoch = firstFence ? firstFence.remote_runtime_epoch : first.remote_runtime_epoch
     const cache = getOrchestrationPeerCapabilityCache(args.runtime)
     let observedCapabilityEpoch: string | null = null
     try {
@@ -77,10 +86,10 @@ export async function readFederatedFleetSnapshots(args: {
       // Shipped hosts serve this method without advertising it.
       const known = cache.knownSupport(
         first.peer_fingerprint,
-        first.remote_runtime_epoch,
+        captureEpoch,
         ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY
       )
-      observedCapabilityEpoch = known?.runtimeEpoch ?? first.remote_runtime_epoch
+      observedCapabilityEpoch = known?.runtimeEpoch ?? captureEpoch
       if (known?.supported === false) {
         if (observedCapabilityEpoch) {
           projectFleetRuntimeEpochs(args.db, observationFences, observedCapabilityEpoch)
@@ -91,10 +100,11 @@ export async function readFederatedFleetSnapshots(args: {
       if (snapshotRemainingMs <= 0) {
         return { observations: [], error: error('home_budget_exhausted') }
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns the federationFleetSnapshot response shape.
       const snapshot = (await args.runtime.callOrchestrationWorkerServer(
         server.environmentId,
         'orchestration.federationFleetSnapshot',
-        { dispatchIds },
+        { dispatchIds, ...(args.includeModelWait ? { includeModelWait: true } : {}) },
         Math.min(timeoutMs, snapshotRemainingMs),
         undefined,
         { expectedEnvironmentPairingRevision: server.pairingRevision }
@@ -137,7 +147,7 @@ export async function readFederatedFleetSnapshots(args: {
       if (caught instanceof OrchestrationError && caught.code === 'method_not_found') {
         cache.remember(
           first.peer_fingerprint,
-          observedCapabilityEpoch ?? first.remote_runtime_epoch ?? 'unknown',
+          observedCapabilityEpoch ?? captureEpoch ?? 'unknown',
           ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY,
           false
         )
@@ -235,6 +245,7 @@ export function applyFederatedFleetObservations(
         worker.liveness = { verdict: 'unverifiable', reason: unavailableReason }
         worker.evidence.liveStatus = 'unavailable'
         worker.evidence.lastObservedAt = null
+        delete worker.stage.modelWait
         refreshFleetWorkerVerdict(worker, durable)
       }
       continue
@@ -250,6 +261,11 @@ export function applyFederatedFleetObservations(
           : { verdict: 'unverifiable', reason: hostReportedReason(observation.reason) }
     worker.evidence.liveStatus = observation.status === 'live' ? 'fresh' : 'unavailable'
     worker.evidence.lastObservedAt = observation.status === 'unverifiable' ? null : observedAt
+    if (observation.status === 'live' && observation.modelWait) {
+      worker.stage.modelWait = observation.modelWait
+    } else {
+      delete worker.stage.modelWait
+    }
     refreshFleetWorkerVerdict(worker, durable)
   }
   for (const worker of fleet.workers) {

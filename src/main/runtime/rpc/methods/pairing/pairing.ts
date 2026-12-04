@@ -12,6 +12,10 @@ import {
   DelegatedMobileDeviceSyncParamsSchema
 } from '../../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import {
+  DELEGATED_PHONE_SERVER_OFFER_METHOD,
+  DelegatedPhoneServerOfferParamsSchema
+} from '../../../../../shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
+import {
   ORCAD_DECLARE_CLIENT_METHOD,
   ORCAD_PEER_DESKTOPS_METHOD,
   OrcadDeclareClientParamsSchema,
@@ -26,9 +30,18 @@ import {
   PairingProvisionRelayParamsSchema
 } from '../../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
 import {
+  PAIRING_GET_DIRECT_ENDPOINTS_METHOD,
+  PairingGetDirectEndpointsParamsSchema
+} from '../../../../../shared/remote-runtime/pairing/pairing-direct-endpoints-contract'
+import {
   PAIRING_CREATE_OFFER_METHOD,
   PairingCreateOfferParamsSchema
 } from '../../../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
+import {
+  PAIRING_LIST_DEVICES_METHOD,
+  PAIRING_REVOKE_DEVICE_METHOD,
+  PairingRevokeDeviceParamsSchema
+} from '../../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 
 export const PAIRING_METHODS = [
   defineMethod({
@@ -37,15 +50,37 @@ export const PAIRING_METHODS = [
     permission: 'pairing-admin',
     params: PairingCreateOfferParamsSchema,
     handler: async (params, ctx) => {
-      if (!ctx.pairingOffers) {
+      if (!ctx.pairingAdmin) {
         throw new Error('pairing_context_unavailable')
       }
       const { callerTerminalHandle, ...offer } = params
-      return await ctx.pairingOffers.create(
+      return await ctx.pairingAdmin.create(
         offer,
         pairedCreatorOfTerminal(callerTerminalHandle),
         pairedCreatorInstanceOfTerminal(callerTerminalHandle)
       )
+    }
+  }),
+  defineMethod({
+    name: PAIRING_LIST_DEVICES_METHOD,
+    permission: 'pairing-admin',
+    params: null,
+    handler: (_params, ctx) => {
+      if (!ctx.pairingAdmin) {
+        throw new Error('pairing_context_unavailable')
+      }
+      return ctx.pairingAdmin.listDevices()
+    }
+  }),
+  defineMethod({
+    name: PAIRING_REVOKE_DEVICE_METHOD,
+    permission: 'pairing-admin',
+    params: PairingRevokeDeviceParamsSchema,
+    handler: ({ deviceId }, ctx) => {
+      if (!ctx.pairingAdmin) {
+        throw new Error('pairing_context_unavailable')
+      }
+      return ctx.pairingAdmin.revokeDevice(deviceId)
     }
   }),
   defineMethod({
@@ -57,6 +92,17 @@ export const PAIRING_METHODS = [
         throw new Error('pairing_context_unavailable')
       }
       return await ctx.pairing.getEndpoints(params)
+    }
+  }),
+  defineMethod({
+    name: PAIRING_GET_DIRECT_ENDPOINTS_METHOD,
+    permission: 'pairing-admin',
+    params: PairingGetDirectEndpointsParamsSchema,
+    handler: async (_params, ctx) => {
+      if (!ctx.pairingDirectEndpoints) {
+        throw new Error('pairing_context_unavailable')
+      }
+      return { v: 1, endpoints: await ctx.pairingDirectEndpoints() }
     }
   }),
   defineMethod({
@@ -134,7 +180,19 @@ export const PAIRING_METHODS = [
       if (!ctx.delegatedMobileDevices) {
         throw new Error('runtime_device_required')
       }
-      return ctx.delegatedMobileDevices.sync(params.phones)
+      return ctx.delegatedMobileDevices.sync(params.phones, params.clientInstanceId)
+    }
+  }),
+  defineMethod({
+    name: DELEGATED_PHONE_SERVER_OFFER_METHOD,
+    // A relayed phone can already run terminals here; this grants nothing new, and never pairing-admin.
+    permission: 'workspace',
+    params: DelegatedPhoneServerOfferParamsSchema,
+    handler: async (params, ctx) => {
+      if (!ctx.delegatedPhoneServerOffers) {
+        throw new Error('delegated_phone_required')
+      }
+      return await ctx.delegatedPhoneServerOffers.create(params)
     }
   })
 ]

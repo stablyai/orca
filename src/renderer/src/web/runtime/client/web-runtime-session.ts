@@ -27,6 +27,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeEnvironmentId: string | null
   worktreeVisibilityDefaultsRuntimeValue: WorktreeVisibilityDefaults | null
   worktreeCardDetailsRowRuntimeEnvironmentId: string | null
+  worktreeCardV2RuntimeEnvironmentId: string | null
   activeClient: WebRuntimeClient | null
   activeClientEnvironmentId: string | null
   cachedDetectedWorktrees: { loadedAt: number; worktrees: Worktree[] } | null
@@ -37,6 +38,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeEnvironmentId: null,
   worktreeVisibilityDefaultsRuntimeValue: null,
   worktreeCardDetailsRowRuntimeEnvironmentId: null,
+  worktreeCardV2RuntimeEnvironmentId: null,
   activeClient: null,
   activeClientEnvironmentId: null,
   cachedDetectedWorktrees: null
@@ -57,7 +59,8 @@ export function readWebRuntimeStatusSnapshots(): RuntimeHostStatusSnapshot[] {
 }
 export async function observeWebRuntimeStatus(
   selector: string,
-  timeoutMs?: number
+  timeoutMs?: number,
+  force?: true
 ): Promise<RuntimeHostStatusResponse> {
   const environment = resolveEnvironment(selector)
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
@@ -65,7 +68,7 @@ export async function observeWebRuntimeStatus(
   }
   const existing = webRuntimeState.activeClient?.statusOwner
   if (existing) {
-    return existing.refresh({ timeoutMs, observeOnly: true })
+    return existing.refresh({ timeoutMs, observeOnly: true, ...(force ? { force } : {}) })
   }
   const transient = new WebRuntimeClient(getPreferredWebRuntimeConnection(environment), {
     reconnect: false,

@@ -45,13 +45,28 @@ export function formatAutomationRelativeTime(
   if (absMs < minuteMs) {
     return t('auto.components.automations.automationPageParts.now', 'now')
   }
-  if (absMs < hourMs) {
-    return formatUiNarrowRelativeTime(sign * Math.round(absMs / minuteMs), 'minute', intlLocale)
+  const minutes = Math.round(absMs / minuteMs)
+  if (minutes < 60) {
+    return formatUiNarrowRelativeTime(sign * minutes, 'minute', intlLocale)
   }
-  if (absMs < dayMs) {
-    return formatUiNarrowRelativeTime(sign * Math.round(absMs / hourMs), 'hour', intlLocale)
+  const hours = Math.round(absMs / hourMs)
+  if (hours < 24) {
+    return formatUiNarrowRelativeTime(sign * hours, 'hour', intlLocale)
   }
   return formatUiNarrowRelativeTime(sign * Math.round(absMs / dayMs), 'day', intlLocale)
+}
+
+/** Compact list form: relative when known, else the date; the full date belongs in a tooltip. */
+export function formatAutomationNextRun(
+  value: number | null | undefined,
+  now = Date.now(),
+  t?: Translate,
+  intlLocale?: string
+): string {
+  return (
+    formatAutomationRelativeTime(value, now, t, intlLocale) ??
+    formatAutomationDateTime(value, t, intlLocale)
+  )
 }
 
 export function formatAutomationDateTimeWithRelative(
@@ -189,7 +204,7 @@ export function AutomationRunSetupSkippedNotice({
       </span>
       {canReview ? (
         <Button type="button" variant="outline" size="xs" onClick={onReview}>
-          {t('automations.setupTrust.reviewAction', 'Review and approve setup')}
+          {t('automations.setupTrust.reviewAction', 'Review setup')}
         </Button>
       ) : null}
     </div>

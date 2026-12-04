@@ -8,9 +8,17 @@ import {
 // Renew early so a token cannot lapse between the check and the request.
 const TOKEN_RENEWAL_MARGIN_MS = 60_000
 
-export type ConnectorToken = { connectorToken: string; expiresAt: number }
+export type ConnectorToken = {
+  connectorToken: string
+  expiresAt: number
+  /** The wake socket's own token, minted with this one by an auth service that issues it. */
+  wakeToken?: { token: string; expiresAt: number } | undefined
+}
 
 /** Asks Orca's auth service for a short-lived connector token as this machine's signed-in account. */
+/** A wake token; `none` when the auth service issues none, `failed` when no mint succeeded just now. */
+export type ConnectorWakeTokenResult = { token: string } | 'none' | 'failed'
+
 export type ConnectorTokenMint = () => Promise<ConnectorResult<ConnectorToken>>
 
 /**
@@ -40,7 +48,9 @@ export class ConnectorAccountTransport {
     private readonly origin: string,
     private readonly mint: ConnectorTokenMint,
     private readonly fetchImpl: typeof globalThis.fetch = globalThis.fetch,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    // Every body as it leaves, whichever path sends it (connector-item-links.ts).
+    private readonly outbound?: (path: string, body: unknown) => Promise<unknown>
   ) {}
 
   /** An authorized call; a 401 mints one new token and tries once more. */
@@ -53,12 +63,13 @@ export class ConnectorAccountTransport {
     const { requests } = options
     requests?.callStarted()
     try {
+      const sent = this.outbound ? await this.outbound(path, body) : body
       const token = await this.ensure()
       if (!token.ok) {
         requests?.noRequest('token')
         return token
       }
-      const result = await this.send(token.value, path, body, schema, options, false)
+      const result = await this.send(token.value, path, sent, schema, options, false)
       if (result.ok || result.status !== 401) {
         return result
       }
@@ -71,7 +82,7 @@ export class ConnectorAccountTransport {
         requests?.noRequest('token')
         return renewed
       }
-      return await this.send(renewed.value, path, body, schema, options, true)
+      return await this.send(renewed.value, path, sent, schema, options, true)
     } finally {
       requests?.callSettled()
     }
@@ -109,6 +120,25 @@ export class ConnectorAccountTransport {
     } finally {
       requests?.requestSettled(settled)
     }
+  }
+
+  /**
+   * The wake token, renewed with the connector token when refused or under a minute from expiry.
+   */
+  async wakeToken(renew: boolean): Promise<ConnectorWakeTokenResult> {
+    const stale = (token: ConnectorToken | null): boolean =>
+      renew ||
+      (token?.wakeToken !== undefined &&
+        token.wakeToken.expiresAt - TOKEN_RENEWAL_MARGIN_MS <= this.now())
+    if (stale(this.token)) {
+      this.token = null
+    }
+    const token = await this.ensure()
+    if (!token.ok) {
+      return 'failed'
+    }
+    const { wakeToken } = token.value
+    return wakeToken ? { token: wakeToken.token } : 'none'
   }
 
   private async ensure(): Promise<ConnectorResult<ConnectorToken>> {

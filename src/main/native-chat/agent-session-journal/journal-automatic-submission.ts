@@ -1,3 +1,4 @@
+import type { AgentSessionJournalPosition } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredMessageSteeringInputs } from '../../../shared/agent-session/options/codex-message-compiler'
@@ -15,6 +16,11 @@ export type JournalAutomaticSelection = {
     stopping: boolean
   } | null
   steering: StructuredMessageSteeringInputs
+  /** Whether other agents' mail may join a running turn. False where the provider can only take a
+   *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end. */
+  mailJoinsTurn: boolean
+  /** Journal cursor of the most recent harness switch; cards queued earlier drop stale provider options. */
+  ignoreCardOptionsBefore?: AgentSessionJournalPosition
 }
 
 /** The queued card a host guard passed; a guarded claim takes only this card. */

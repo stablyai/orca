@@ -4,7 +4,7 @@ import type { ConnectionState } from '../../../../transport/connection/connectio
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import { useHostMutation } from '../../../../query/host-mutation'
-import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   buildAddRootCommentParams,
@@ -17,6 +17,7 @@ import { prCommentTarget, prCommentWrite, type PrCommentWrite } from './pr-comme
 import type { PrQueryScope } from '../mobile-pr-queries'
 import { workspaceDraftRowKey } from '../../../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import type { PrThreadActions } from './PrThreadRow'
 
 export type PrCommentActionsInput = {
   hostId: string
@@ -91,9 +92,9 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       inFlightRef.current.add(key)
       setBusy(key, true)
       setError(null)
+      triggerSelection()
       try {
         await mutate({ worktreeId, prRepo: prRepo ?? null, target, write: change })
-        triggerSuccess()
         return true
       } catch (err) {
         // Contain refusals as false with feedback; callers rely on the boolean contract.
@@ -162,6 +163,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
 
   return {
     ready,
+    hasPendingWrites: useCallback(() => inFlightRef.current.size > 0, []),
     error:
       typeof error === 'string' || error === null
         ? error
@@ -188,3 +190,28 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
 }
 
 export type MobilePrCommentActions = ReturnType<typeof useMobilePrCommentActions>
+
+/** The row and thread callbacks, stable so a row re-renders only when its own thread changes. */
+export function usePrThreadActions(
+  actions: MobilePrCommentActions | undefined,
+  prRepo: GitHubPrRepoSlug | null | undefined
+): PrThreadActions | undefined {
+  return useMemo<PrThreadActions | undefined>(
+    () =>
+      actions
+        ? {
+            reply: actions.reply,
+            toggleResolve: actions.toggleResolve,
+            editComment: actions.editComment,
+            deleteComment: actions.deleteComment,
+            isReplyBusy: actions.isReplyBusy,
+            isResolveBusy: actions.isResolveBusy,
+            isEditBusy: actions.isEditBusy,
+            isDeleteBusy: actions.isDeleteBusy,
+            draftKey: actions.draftKey,
+            prRepo: prRepo ?? null
+          }
+        : undefined,
+    [actions, prRepo]
+  )
+}
