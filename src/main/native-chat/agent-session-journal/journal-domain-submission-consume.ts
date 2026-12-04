@@ -58,7 +58,6 @@ export function nextJournalDomainQueueCard(
   for (;;) {
     const rows = db
       .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
-      json_extract(card.payload_json,'$.body.from.kind') AS from_kind,
       EXISTS(SELECT 1 FROM journal_edit_leases AS lease
         WHERE lease.session_id=card.session_id AND lease.epoch=card.epoch
           AND lease.message_id=card.message_id AND lease.card_revision=card.revision
@@ -73,7 +72,6 @@ export function nextJournalDomainQueueCard(
       FROM journal_queue_cards AS card WHERE card.session_id=? AND card.epoch=?
         AND card.state IN ('waiting','returned')
         ${after ? 'AND (card.position,card.message_id)>(?,?)' : ''}
-        ${pastWaitingPick ? "AND json_extract(card.payload_json,'$.body.from.kind')='agent'" : ''}
       ORDER BY card.position,card.message_id LIMIT 64`)
       .all(
         selection.now,
@@ -99,13 +97,6 @@ export function nextJournalDomainQueueCard(
         : undefined
     )
     for (const row of rows) {
-      // Past a waiting pick, a person's cards wait behind it; other agents' cards (mail, a task's
-      // own preamble) may go, since the work the pick waits on can need them. Skipped undecoded,
-      // edit hold or not, as later pages are.
-      if (pastWaitingPick && row.from_kind !== 'agent') {
-        after = { position: Number(row.position), messageId: String(row.message_id) }
-        continue
-      }
       if (automatic && row.edit_held) {
         return { kind: 'selected', card: null }
       }
@@ -125,6 +116,11 @@ export function nextJournalDomainQueueCard(
         card.targetSelection.agent !== selection.picksWaitFor
       ) {
         pastWaitingPick = true
+        continue
+      }
+      // Past a waiting pick, a person's cards wait behind it; other agents' cards (mail, a task's
+      // own preamble) may go, since the work the pick waits on can need them.
+      if (pastWaitingPick && card.body.from?.kind !== 'agent') {
         continue
       }
       const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
