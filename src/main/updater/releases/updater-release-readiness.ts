@@ -76,6 +76,7 @@ type ReleaseReadiness = 'ready' | 'not-ready' | 'unavailable'
 export type PlatformManifestStatus = {
   readiness: ReleaseReadiness
   daemonProtocolVersion: number | null
+  invalidManifest?: true
 }
 
 type ReleaseHeadResponse = { statusCode: number; redirectUrl?: string }
@@ -228,9 +229,14 @@ export async function getPlatformManifestStatus(
   tag: string,
   signal?: AbortSignal
 ): Promise<PlatformManifestStatus> {
-  const status = (readiness: ReleaseReadiness, daemonProtocolVersion: number | null = null) => ({
+  const status = (
+    readiness: ReleaseReadiness,
+    daemonProtocolVersion: number | null = null,
+    invalidManifest?: true
+  ): PlatformManifestStatus => ({
     readiness,
-    daemonProtocolVersion
+    daemonProtocolVersion,
+    ...(invalidManifest ? { invalidManifest } : {})
   })
   if (signal?.aborted) {
     return status('unavailable')
@@ -255,10 +261,10 @@ export async function getPlatformManifestStatus(
       manifest = parse(manifestText)
       assetNames = getManifestAssetNames(manifest)
     } catch {
-      return status('unavailable')
+      return status('not-ready', null, true)
     }
     if (assetNames.length === 0) {
-      return status('unavailable')
+      return status('not-ready', null, true)
     }
     const assetResults = await Promise.all(
       assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, false, signal))

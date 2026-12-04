@@ -105,11 +105,12 @@ describe('remote server updater invariants', () => {
     // Linux REST delay history stays arch-agnostic so a temporary single-arch manifest miss cannot poison the 6h age cache.
     expect(remoteLinuxX64?.map((t) => t.tag)).toEqual(['v2.1.0'])
 
-    // Malformed HTTP 200 YAML must classify as unavailable (not not-ready / releaseNotReady).
+    // Malformed HTTP 200 YAML marks invalidManifest=true so Atom fallback can skip it while /releases/latest reports unreachable.
     netFetchMock.mockResolvedValueOnce(new Response('version: [unterminated', { status: 200 }))
     await expect(getPlatformManifestStatus('v2.1.0')).resolves.toEqual({
-      readiness: 'unavailable',
-      daemonProtocolVersion: null
+      readiness: 'not-ready',
+      daemonProtocolVersion: null,
+      invalidManifest: true
     })
 
     let seenArch: string | undefined

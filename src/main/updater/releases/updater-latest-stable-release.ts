@@ -79,7 +79,9 @@ export async function fetchLatestStableReleaseTag(
       options.signal
     )
     if (manifest.readiness !== 'ready') {
-      return manifest.readiness === 'not-ready' && compareVersions(version, currentVersion) > 0
+      return manifest.readiness === 'not-ready' &&
+        !manifest.invalidManifest &&
+        compareVersions(version, currentVersion) > 0
         ? { tag: null, notReady: true }
         : { tag: null }
     }
