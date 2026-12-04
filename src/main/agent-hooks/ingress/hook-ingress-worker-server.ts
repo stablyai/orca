@@ -155,7 +155,8 @@ export function serveHookIngress(
         ? permissionDeadline - hookIngressNow()
         : HOOK_INGRESS_REQUEST_CEILING_MS
       if (expiresIn <= 0) {
-        return await response.end(200, '{}')
+        await response.end(200, '{}')
+        return
       }
       const requestId = ++id
       const delayed = inFlight.size >= MAX_IN_FLIGHT || queued.size > 0
