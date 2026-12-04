@@ -1861,6 +1861,7 @@
         "anotherAgent": "Another agent",
         "onPr": "on PR #{{number}}",
         "setWait": "set wait {{name}}",
+        "startedAfterActor": "started:",
         "waitCancelled": "Wait {{name}} was cancelled",
         "waitExpired": "Wait {{name}} expired without waking",
         "waitWoke": "Wait {{name}} woke",
