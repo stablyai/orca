@@ -98,26 +98,25 @@ export function asProfileSessionStore(
     boundHostIdsByStore.set(store, hostIds)
     store.getWorkspaceSessionHostIds = () => [...hostIds]
   }
-  const { getWorkspaceSession, setWorkspaceSession } = store
   if (!store.applyLayoutCommand) {
     installedLayoutApplies.add(store)
     store.applyLayoutCommand = async (command, hostIds = []) => {
       const host = resolveHostId(hostIds[0])
       const change = applyCommandToSession(
         host,
-        getWorkspaceSession(host) ?? getDefaultWorkspaceSession(),
+        store.getWorkspaceSession?.(host) ?? getDefaultWorkspaceSession(),
         command
       )
       if (change.session) {
-        setWorkspaceSession(change.session, host)
+        store.setWorkspaceSession?.(change.session, host)
       }
       return change.value
     }
   }
   boundHostIdsByStore.get(store)?.add(hostId)
   return {
-    get: (host) => getWorkspaceSession(host) ?? getDefaultWorkspaceSession(),
-    set: (session, host) => setWorkspaceSession(session, host)
+    get: (host) => store.getWorkspaceSession?.(host) ?? getDefaultWorkspaceSession(),
+    set: (session, host) => store.setWorkspaceSession?.(session, host)
   }
 }
 

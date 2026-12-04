@@ -24,7 +24,10 @@ export function openClientPageTabFirst(
     return null
   }
   const serveTabs = host.serveBrowserTabs
+  const pageId = params.page ?? randomUUID()
   const worktreeId = context.worktree?.id
+    ? host.getRuntimeBrowserPageRegistry().workspaceOfPage(pageId, context.worktree.id)
+    : undefined
   // A windowed server writes it too: a paired desktop draws the page from the frame that lists it.
   if (!serveTabs || !worktreeId) {
     return null
@@ -32,7 +35,7 @@ export function openClientPageTabFirst(
   const pairedDeviceId = context.caller?.pairedDeviceId
   const page: OpenedServeBrowserPage = {
     worktreeId,
-    pageId: params.page ?? randomUUID(),
+    pageId,
     url: params.url ?? 'about:blank',
     title: '',
     ...(params.targetGroupId ? { groupId: params.targetGroupId } : {}),

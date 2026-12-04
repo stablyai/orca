@@ -98,9 +98,9 @@ export class WorkspaceLayoutProjection {
   ): void {
     const store = this.syncStore()
     if (hostId !== null) {
-      const hostIds: readonly WorkspaceSessionPartitionId[] | undefined =
-        store?.getWorkspaceSessionHostIds?.()
-      if (store && hostIds && !hostIds.includes(hostId)) {
+      const partitionIds: readonly WorkspaceSessionPartitionId[] | undefined =
+        store?.getAllWorkspaceSessionPartitionIds?.() ?? store?.getWorkspaceSessionHostIds?.()
+      if (store && partitionIds && !partitionIds.includes(hostId)) {
         this.unwatchedOverlays.delete(hostId)
         forgetSavedPartitionLayout(store, hostId)
       }
@@ -138,8 +138,9 @@ export class WorkspaceLayoutProjection {
     const store = this.syncStore()
     const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
     if (store) {
-      pruneSavedPartitionHosts(store, hostIds)
-      const active = new Set<WorkspaceSessionPartitionId>(hostIds)
+      const allPartitionIds = store.getAllWorkspaceSessionPartitionIds?.() ?? hostIds
+      pruneSavedPartitionHosts(store, allPartitionIds)
+      const active = new Set<WorkspaceSessionPartitionId>(allPartitionIds)
       for (const hostId of this.unwatchedOverlays.keys()) {
         if (!active.has(hostId)) {
           this.unwatchedOverlays.delete(hostId)
@@ -200,7 +201,8 @@ export class WorkspaceLayoutProjection {
     const store = this.deps.store()
     if (store !== this.lastStore) {
       this.lastStore = store
-      this.clear()
+      // Keep `published` intact during read-only `loaded()` calls so title-only reconciles still see projected layouts.
+      this.forgetPartitions(false)
     }
     return store
   }
@@ -214,8 +216,9 @@ export class WorkspaceLayoutProjection {
   private cachedPartition(hostId: WorkspaceSessionPartitionId): ProjectedPartition {
     const store = this.syncStore()
     if (this.stale === 'all') {
-      const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
-      this.stale = new Map(hostIds.map((id) => [id, 'whole' as const]))
+      const partitionIds =
+        store?.getAllWorkspaceSessionPartitionIds?.() ?? store?.getWorkspaceSessionHostIds?.() ?? []
+      this.stale = new Map(partitionIds.map((id) => [id, 'whole' as const]))
       this.partitions.clear()
       this.pendingRouteKeys.clear()
       this.routesDirty = true

@@ -55,7 +55,8 @@ export type ProjectionStore = Pick<
   | 'getPtyBindingGenerations'
   | 'getPtyBindingGenerationVersion'
   | 'getHeldLayouts'
->
+> &
+  Partial<Pick<RuntimeStore, 'getAllWorkspaceSessionPartitionIds'>>
 
 export function publishProjectedLayout(
   workspace: WorkspaceLayout,

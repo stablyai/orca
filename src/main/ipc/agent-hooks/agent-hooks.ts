@@ -52,7 +52,7 @@ export function registerAgentHookHandlers(
     })
   })
   ipcMain.handle('agentStatus:getSnapshot', (event): AgentStatusIpcPayload[] => {
-    const senderWindow = windowOfSender(event.sender)
+    const senderWindow = event?.sender ? windowOfSender(event.sender) : null
     // Pull after workspace hydration to replay enriched statuses without losing startup rows.
     return (
       agentHookServer

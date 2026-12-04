@@ -6,11 +6,16 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { committingSpawn } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import type { BrowserWindow } from 'electron'
 import { installMainWindowAgentStatusListeners } from '../../startup/main-window/main-window-agent-status'
 import { mainProcessState } from '../../startup/main-process-state'
 import { registerAppWindow } from '../../window/app-window-registry'
+import {
+  getWindowOwnershipReader,
+  setWindowOwnershipReader
+} from '../../runtime/window-ownership/window-ownership-reader'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
 import { paneKeyPtyId } from '../../ipc/pty/pane/key-state'
@@ -48,11 +53,11 @@ type Rig = Awaited<ReturnType<typeof rig>>
 function startTerminalsOnTheHost(r: Rig, onKill: (ptyId: string) => void) {
   r.runtime['graphStatus'] = 'ready'
   r.runtime.setPtyController({
-    spawn: async ({ sessionId, worktreeId }) => {
+    spawn: committingSpawn(r.runtime, async ({ sessionId, worktreeId }) => {
       const id = sessionId ?? `${worktreeId}@@${randomUUID()}`
       r.runtime.vouchSpawnedTerminal(id)
       return { id }
-    },
+    }),
     write: () => true,
     kill: (ptyId) => (onKill(ptyId), true),
     getForegroundProcess: async () => null
@@ -101,6 +106,8 @@ async function besideOwnersWindow(r: Rig) {
     }
   } as unknown as BrowserWindow
   registerAppWindow(ownerWindow, { kind: 'main', restore: 'none' })
+  const previousOwnershipReader = getWindowOwnershipReader()
+  setWindowOwnershipReader(r.runtime.windowOwnership)
   const previousRuntime = mainProcessState.core.runtime
   mainProcessState.core.runtime = r.runtime
   installMainWindowAgentStatusListeners({
@@ -117,6 +124,7 @@ async function besideOwnersWindow(r: Rig) {
       for (const listener of closedListeners) {
         listener()
       }
+      setWindowOwnershipReader(previousOwnershipReader)
       mainProcessState.core.runtime = previousRuntime
       probe.close()
     }

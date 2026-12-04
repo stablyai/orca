@@ -15,7 +15,7 @@ import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-
 export type MainTerminalSurfacesHost = {
   store: () =>
     | (Pick<RuntimeStore, 'getWorkspaceSessionHostIds' | 'getSettings' | 'getWorkspaceSession'> &
-        Partial<Pick<RuntimeStore, 'onStateWritten'>>)
+        Partial<Pick<RuntimeStore, 'onStateWritten' | 'getAllWorkspaceSessionPartitionIds'>>)
     | null
   /** Main's one layout projection. */
   reads: () => WorkspaceLayoutReads

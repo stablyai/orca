@@ -39,7 +39,16 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
   const session = createPtyIpcSession({
     mainWindow: testDouble<PtyRendererDelivery>({
       isDestroyed: () => false,
-      webContents: { send: (channel: string, payload: unknown) => sent.push({ channel, payload }) }
+      isFocused: () => true,
+      isMinimized: () => false,
+      isVisible: () => true,
+      webContents: {
+        id: 1,
+        isDestroyed: () => false,
+        send: (channel: string, payload: unknown) => sent.push({ channel, payload }),
+        on: () => {},
+        removeListener: () => {}
+      }
     }),
     runtime: testDouble<OrcaRuntimeService>({ getPtyOutputSequence: () => seq }),
     getSettings: () =>
