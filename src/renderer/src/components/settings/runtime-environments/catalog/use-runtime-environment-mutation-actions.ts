@@ -4,10 +4,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeEnvironmentRemovalBlocked } from './runtime-environment-host-details'
 import { defaultServerNameForAccessLink } from '../../../../../../shared/remote-runtime/host-catalog/runtime-host-default-name'
-import { forgetCachedRuntimeHostDetails } from './use-runtime-environment-catalog'
+import {
+  forgetCachedRuntimeHostDetails,
+  type RuntimeEnvironmentCatalog
+} from './use-runtime-environment-catalog'
 import type { RuntimeHostAccessFailure } from '../../../runtime-access/RuntimeHostAccessFailureAlert'
 import { warnWslHostServerStop } from '../../../sidebar/host-lifecycle/wsl-host-removal'
 
@@ -16,10 +18,7 @@ type RuntimeEnvironmentMutationActionParams = {
   allowLocalRuntime: boolean
   mountedRef: MutableRefObject<boolean>
   setAddServerFormOpen: (open: boolean) => void
-  loadEnvironments: (verified?: {
-    environmentId: string
-    runtimeStatus: RuntimeStatus
-  }) => Promise<void>
+  loadEnvironments: RuntimeEnvironmentCatalog['loadEnvironments']
   connectEnvironment: (environment: PublicKnownRuntimeEnvironment) => Promise<boolean>
 }
 
@@ -135,6 +134,23 @@ export function useRuntimeEnvironmentMutationActions({
     }
   }
 
+  const api = window.api.runtimeEnvironments
+  // Missing web bridge methods have a callable proxy fallback.
+  const rename = api && 'rename' in api ? api.rename : undefined
+  const renameEnvironment = rename
+    ? async (selector: string, name: string): Promise<void> => {
+        const renamed = await rename({ selector, name })
+        await loadEnvironments('catalog-only')
+        if (mountedRef.current) {
+          toast.success(
+            t('auto.components.settings.serverList.renamed', 'Renamed to {{name}}.', {
+              name: renamed.name
+            })
+          )
+        }
+      }
+    : undefined
+
   const removeEnvironment = async (
     environment: PublicKnownRuntimeEnvironment
   ): Promise<boolean> => {
@@ -192,6 +208,7 @@ export function useRuntimeEnvironmentMutationActions({
     setAddServerFailure,
     closeAddServerForm,
     addEnvironment,
+    renameEnvironment,
     removeEnvironment
   }
 }

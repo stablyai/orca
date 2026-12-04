@@ -1,18 +1,11 @@
 import { useRef, useState } from 'react'
-import {
-  getOrcadSshDeployment,
-  type PublicKnownRuntimeEnvironment
-} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { getOrcadSshDeployment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
-import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { getRuntimeServerProblemLine, getRuntimeServerRoute } from './runtime-server-row-meta'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
-import type { RuntimeHostDetails } from '../catalog/runtime-environment-host-details'
 import {
   formatRuntimeEndpointAddress,
   getRuntimeServerAvailableUpdateText,
@@ -22,6 +15,8 @@ import {
   isRemoteServerUpdateInFlight
 } from './runtime-server-row-presentation'
 import { RuntimeRepairDialog } from '../../../runtime-access/RuntimeRepairDialog'
+import type { RuntimeServerRowProps } from './runtime-server-row-props'
+import { RuntimeServerRenameDialog } from './RuntimeServerRenameDialog'
 import { RuntimeServerRowDetails } from './runtime-server-row-details'
 import { RuntimeServerRowMenuItems } from './runtime-server-row-menu'
 import { useRuntimeServerRowState } from './runtime-server-row-state'
@@ -44,46 +39,10 @@ import {
   managedServerForgettable,
   ManagedServerPrimaryAction
 } from '../managed-servers/managed-server-row-content'
-import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
 import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
 
 const NO_SSH_TARGETS: SshTarget[] = []
 const NO_DUPLICATES: readonly string[] = []
-
-type RuntimeServerRowProps = {
-  environment: PublicKnownRuntimeEnvironment
-  /** Other saved servers with this one's host key: the same machine paired twice. */
-  duplicateOfNames?: readonly string[]
-  details: RuntimeHostDetails | undefined
-  isActive: boolean
-  remoteUpdate: RemoteServerUpdateEntry | undefined
-  remoteServerUpdatesRunning: boolean
-  connecting: boolean
-  switching: boolean
-  disconnecting: boolean
-  removing: boolean
-  isBusy: boolean
-  /** The SSH-access API and hosts; absent where managed servers aren't available (web). */
-  sshAccessApi?: Pick<ManagedOrcadPreloadApi, 'linkSshAccess' | 'unlinkSshAccess'> | null
-  sshTargets?: SshTarget[]
-  managed?: ManagedServerLifecycle | null
-  onDisconnect: (environment: PublicKnownRuntimeEnvironment) => void
-  onConnect: (environment: PublicKnownRuntimeEnvironment) => void
-  onRemove: (environment: PublicKnownRuntimeEnvironment) => void
-  onMakeDefault?: (
-    environment: PublicKnownRuntimeEnvironment,
-    trigger: HTMLButtonElement | null
-  ) => void
-  /** Desktop only: send new projects back to this computer from the default server's menu. */
-  onMakeLocalDefault?: (trigger: HTMLButtonElement | null) => void
-  onCheckForUpdates?: (options: UpdateCheckOptions, trigger: HTMLButtonElement | null) => void
-  onChanged?: () => void
-  /** Re-reads SSH hosts; the route dialog lists them. */
-  onRefreshSshTargets?: () => void
-  /** Re-probes every server; offered when the host answered but Orca didn't. */
-  onRecheck?: () => void
-  rechecking?: boolean
-}
 
 export function RuntimeServerRow({
   environment,
@@ -102,6 +61,7 @@ export function RuntimeServerRow({
   managed = null,
   onDisconnect,
   onConnect,
+  onRename,
   onRemove,
   onMakeDefault,
   onMakeLocalDefault,
@@ -113,6 +73,7 @@ export function RuntimeServerRow({
 }: RuntimeServerRowProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const [renameOpen, setRenameOpen] = useState(false)
   const [repairOpen, setRepairOpen] = useState(false)
   const repairTriggerRef = useRef<HTMLButtonElement>(null)
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
@@ -383,11 +344,20 @@ export function RuntimeServerRow({
               setSshDialogOpen(true)
             }}
             onToggleDetails={() => setExpanded((v) => !v)}
+            onRename={onRename && repairable ? () => setRenameOpen(true) : undefined}
             onRemove={() => onRemove(environment)}
           />
         }
         footer={footer}
       />
+      {renameOpen && onRename ? (
+        <RuntimeServerRenameDialog
+          name={environment.name}
+          onSave={(name) => onRename(environment.id, name)}
+          onClose={() => setRenameOpen(false)}
+          triggerRef={menuTriggerRef}
+        />
+      ) : null}
       <RuntimeRepairDialog
         open={repairOpen}
         onOpenChange={setRepairOpen}

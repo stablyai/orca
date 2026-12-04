@@ -15344,6 +15344,10 @@
           "selectConfigGroup": "Select all hosts from ~/.ssh/config"
         },
         "serverList": {
+          "rename": "Rename…",
+          "renameTitle": "Rename server",
+          "renamed": "Renamed to {{name}}.",
+          "renameFailed": "Couldn’t rename this server.",
           "addTitle": "Add server",
           "installNoHosts": "No SSH hosts without an Orca server.",
           "installHostHelp": "Only hosts without an Orca server.",

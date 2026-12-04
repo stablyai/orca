@@ -105,6 +105,7 @@ export function RuntimeEnvironmentsPane({
     setAddServerFailure,
     closeAddServerForm,
     addEnvironment,
+    renameEnvironment,
     removeEnvironment
   } = useRuntimeEnvironmentMutationActions({
     settings,
@@ -212,6 +213,7 @@ export function RuntimeEnvironmentsPane({
           managedCatalog={managedCatalog}
           onConnect={(environment) => void connectEnvironment(environment)}
           onDisconnect={(environment) => void disconnectEnvironment(environment)}
+          onRename={renameEnvironment}
           onRemove={(environment) => {
             setRemoveError(null)
             setPendingRemove(environment)

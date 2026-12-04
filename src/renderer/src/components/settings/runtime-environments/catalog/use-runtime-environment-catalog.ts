@@ -20,16 +20,15 @@ import {
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { evaluateHostDetails, type RuntimeHostDetails } from './runtime-environment-host-details'
 
-type RuntimeEnvironmentCatalog = {
+type CatalogLoad = 'catalog-only' | { environmentId: string; runtimeStatus: RuntimeStatus }
+
+export type RuntimeEnvironmentCatalog = {
   environments: PublicKnownRuntimeEnvironment[]
   isLoading: boolean
   detailsByEnvironmentId: Record<string, RuntimeHostDetails>
   setDetailsByEnvironmentId: Dispatch<SetStateAction<Record<string, RuntimeHostDetails>>>
   mountedRef: MutableRefObject<boolean>
-  loadEnvironments: (verified?: {
-    environmentId: string
-    runtimeStatus: RuntimeStatus
-  }) => Promise<void>
+  loadEnvironments: (request?: CatalogLoad) => Promise<void>
 }
 
 // Retain failed probes across Settings remounts to avoid flashing Checking during re-probes.
@@ -71,10 +70,7 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
   const mountedRef = useMountedRef()
 
   const load = useCallback(
-    async (
-      verified: { environmentId: string; runtimeStatus: RuntimeStatus } | undefined,
-      force: boolean
-    ): Promise<void> => {
+    async (request: CatalogLoad | undefined, force: boolean): Promise<void> => {
       if (mountedRef.current) {
         setIsLoading(true)
       }
@@ -83,6 +79,10 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
         const visibleEnvironments = nextEnvironments.filter(isListedRemoteServer)
         // Prune removed servers from store status so they cannot linger in sidebar pickers.
         useAppStore.getState().setRuntimeEnvironments(nextEnvironments)
+        if (request === 'catalog-only') {
+          return
+        }
+        const verified = request
         if (verified) {
           await useAppStore.getState().readRuntimeHostStatusSnapshots()
         }
@@ -177,10 +177,7 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
   )
 
   // Every caller but the mount load is a user action, which probes now despite a host's failure backoff.
-  const loadEnvironments = useCallback(
-    (verified?: { environmentId: string; runtimeStatus: RuntimeStatus }) => load(verified, true),
-    [load]
-  )
+  const loadEnvironments = useCallback((request?: CatalogLoad) => load(request, true), [load])
 
   useEffect(() => {
     void load(undefined, false)

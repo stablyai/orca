@@ -19,6 +19,7 @@ export type EnvironmentStoreCommand =
       args: Parameters<typeof core0.addOrUpdateEnvironmentFromPairingCode>
     }
   | { operation: 'parseRemotePairingCode'; args: Parameters<typeof core0.parseRemotePairingCode> }
+  | { operation: 'renameEnvironment'; args: Parameters<typeof core0.renameEnvironment> }
   | { operation: 'removeEnvironment'; args: Parameters<typeof core0.removeEnvironment> }
   | {
       operation: 'updateEnvironmentFromPairingCode'
@@ -110,6 +111,7 @@ export type EnvironmentStoreSuccess =
       value: ReturnType<typeof core0.addOrUpdateEnvironmentFromPairingCode>
     }
   | { operation: 'parseRemotePairingCode'; value: ReturnType<typeof core0.parseRemotePairingCode> }
+  | { operation: 'renameEnvironment'; value: ReturnType<typeof core0.renameEnvironment> }
   | { operation: 'removeEnvironment'; value: ReturnType<typeof core0.removeEnvironment> }
   | {
       operation: 'updateEnvironmentFromPairingCode'
