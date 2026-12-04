@@ -98,9 +98,7 @@ export function getClientForEnvironment(
     throw new Error('runtime_manually_disconnected')
   }
   // Why: a request captured before a re-pair must not reopen a client with the replaced token.
-  if (!isActivePairing(environment)) {
-    throw new Error(PAIRING_CHANGED_MESSAGE)
-  }
+  assertActivePairing(environment)
   if (
     !webRuntimeState.activeClient ||
     webRuntimeState.activeClientEnvironmentId !== environment.id
@@ -226,6 +224,12 @@ function isActivePairing(environment: StoredWebRuntimeEnvironment): boolean {
   return (
     active?.id === environment.id && pairingRevisionOf(active) === pairingRevisionOf(environment)
   )
+}
+
+export function assertActivePairing(environment: StoredWebRuntimeEnvironment): void {
+  if (!isActivePairing(environment)) {
+    throw new Error(PAIRING_CHANGED_MESSAGE)
+  }
 }
 
 export function updateEnvironmentFromResponse(

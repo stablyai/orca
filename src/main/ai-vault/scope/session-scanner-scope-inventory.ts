@@ -113,7 +113,7 @@ export async function inventoryCwdBucketFiles(
           }
         } catch (err) {
           throwIfAiVaultScanCancelled(args.signal)
-          recordRefusal(record, directory, err, layout.agent)
+          recordRefusal(record, directory, err, layout.agent, true)
         }
         inventory.directories.push({ paths, unverified })
       }

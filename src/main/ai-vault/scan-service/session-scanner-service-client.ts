@@ -8,7 +8,6 @@ import {
   AiVaultServiceInvalidations,
   AiVaultServiceSessionSearchHold,
   aiVaultServiceErrorText,
-  attachAiVaultServiceChild,
   cancelAiVaultServiceCall,
   createAiVaultServicePendingCall,
   createAiVaultServiceReadyWaiter,
@@ -26,6 +25,7 @@ import {
   type AiVaultServiceScanListener
 } from './session-scanner-service-request-deadline'
 import { answerAiVaultServiceSessionSearchRoots } from './session-scanner-service-root-answer'
+import { startAiVaultServiceChild } from './session-scanner-service-start'
 import { AiVaultServiceRestartPolicy } from './session-scanner-service-restart-policy'
 import {
   isAiVaultServiceChildMessage,
@@ -122,6 +122,7 @@ export class AiVaultScannerServiceClient {
     this.restartPolicy.dispose()
     this.idleRetirement.clear()
     const error = new Error('AI Vault service client was disposed.')
+    this.rejectReady(error)
     for (const call of [...this.active.values(), ...this.queue]) {
       rejectAiVaultServiceCall(call, error)
     }
@@ -206,22 +207,17 @@ export class AiVaultScannerServiceClient {
     if (startError) {
       return Promise.reject(startError)
     }
-    let child: ChildProcess
-    try {
-      child = this.options.processFactory({ afterOutOfMemory: this.outOfMemory.afterOutOfMemory })
-    } catch (error) {
-      this.restartPolicy.recordFault(() => this.pump())
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-    }
-    this.child = child
     const waiter = createAiVaultServiceReadyWaiter(AI_VAULT_SERVICE_READY_TIMEOUT_MS, () =>
       this.onFault(new Error('AI Vault service did not become ready.'))
     )
     this.readyWaiter = waiter
-    attachAiVaultServiceChild(child, this.options.init(), {
+    void startAiVaultServiceChild(this.options, this.outOfMemory.afterOutOfMemory, {
+      current: () => this.readyWaiter === waiter,
+      onSpawn: (child) => {
+        this.child = child
+      },
       onMessage: (message) => this.onMessage(message),
-      onFault: (error) => this.onFault(error),
-      onStderr: this.options.onStderr
+      onFault: (error) => this.onFault(error)
     })
     return waiter.promise
   }
@@ -272,18 +268,17 @@ export class AiVaultScannerServiceClient {
 
   private onFault(error: Error, retire = false): void {
     const child = this.child
+    if (!child && !this.readyWaiter) {
+      return
+    }
+    this.rejectReady(error)
+    // Record the respawn decision before settling calls that may retry.
+    this.restartPolicy.recordFault(() => this.pump())
     if (!child) {
       return
     }
     this.child = null
     stopAiVaultServiceChild(child, retire)
-    if (this.readyWaiter) {
-      clearTimeout(this.readyWaiter.timer)
-      this.readyWaiter.reject(error)
-      this.readyWaiter = null
-    }
-    // Record the respawn decision before settling calls that may retry.
-    this.restartPolicy.recordFault(() => this.pump())
     const active = [...this.active.values()]
     this.active.clear()
     const unheld = this.outOfMemory.onFault(child, error, active, retire, this.queue, () =>
@@ -293,6 +288,14 @@ export class AiVaultScannerServiceClient {
       this.retryStartOrReject(call, error)
     }
     this.invalidations.rejectAll(error)
+  }
+
+  private rejectReady(error: Error): void {
+    if (this.readyWaiter) {
+      clearTimeout(this.readyWaiter.timer)
+      this.readyWaiter.reject(error)
+      this.readyWaiter = null
+    }
   }
 
   private scheduleIdleIfNeeded(): void {

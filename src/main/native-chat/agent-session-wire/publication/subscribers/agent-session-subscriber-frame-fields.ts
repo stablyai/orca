@@ -247,7 +247,13 @@ export async function emitSubscriberFrame(
     if (options?.isActive && !options.isActive()) {
       return
     }
-    subscriber.emit(outgoing)
+    if (outgoing.type === 'end') {
+      subscriber.emit(outgoing)
+    } else {
+      const frameSequence = (subscriber.frameSequence ?? 0) + 1
+      subscriber.emit({ ...outgoing, frameSequence })
+      subscriber.frameSequence = frameSequence
+    }
   }
   if (includeMarker) {
     subscriber.requestVersion = marker.version

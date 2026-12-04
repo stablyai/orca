@@ -1,3 +1,4 @@
+import { indexedAiVaultHostReader } from '../../../shared/ai-vault/sync/session-index'
 import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { AiVaultChatForkSourceSchema } from '../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import { z } from 'zod'
@@ -24,7 +25,6 @@ import type {
   AiVaultSessionTitlesArgs,
   AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
-import { parseAiVaultListResult } from '../listing/session-list-result-validation'
 import { parseAiVaultSessionTitlesResult } from '../session-titles/session-title-result-validation'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type {
@@ -67,6 +67,8 @@ export async function getSavedRuntimeAiVaultHostInfos(
     }))
 }
 
+const readIndexedHost = indexedAiVaultHostReader()
+
 export async function scanRuntimeAiVaultSessions(
   userDataPath: string,
   environmentId: string,
@@ -74,70 +76,82 @@ export async function scanRuntimeAiVaultSessions(
   options: RuntimeAiVaultScanOptions = {}
 ): Promise<AiVaultListResult> {
   const executionHostId = toRuntimeExecutionHostId(environmentId)
-  // Captured before the call: a re-pair mid-scan leaves rows fenced to the older pairing, never the newer.
-  const pairingRevision = await savedPairingRevision(userDataPath, environmentId)
-  const response = await callRuntimeEnvironment(
-    userDataPath,
-    environmentId,
-    'aiVault.listSessions',
-    {
-      includeAntigravityIdeSessions: args.includeAntigravityIdeSessions,
-      limit: args.limit,
-      unlimited: args.unlimited,
-      force: args.force,
-      ...(args.afterFingerprint !== undefined ? { afterFingerprint: args.afterFingerprint } : {}),
-      // Cap paths for older hosts too; omitted scope paths lose deep-history coverage, not recent sessions.
-      ...boundedAiVaultScopeArgs(args.scopePaths, args.scopeOnly),
-      executionHostId
-    },
-    options.timeoutMs,
-    undefined,
-    undefined,
-    { signal: options.signal, responseTimeoutMs: options.responseTimeoutMs }
-  )
-  if (response.ok === true) {
-    try {
-      const parsed = parseAiVaultListResult(response.result)
-      if (parsed.unchanged) {
-        if (parsed.fingerprint !== args.afterFingerprint) {
-          throw new Error('Unchanged response did not match the requested fingerprint')
-        }
-        return parsed
-      }
-      const result = withRuntimeExecutionHost(parsed, executionHostId, pairingRevision)
-      if (!args.scopePaths || args.scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
-        return result
-      }
-      return {
-        ...result,
-        issues: [
-          ...result.issues,
+  try {
+    const environment = await resolveEnvironment(userDataPath, environmentId)
+    const pairingRevision = environment.pairingRevision ?? environment.createdAt
+    const result = await readIndexedHost(
+      JSON.stringify([userDataPath, executionHostId, pairingRevision]),
+      args,
+      async (optionsForHost) => {
+        const response = await callRuntimeEnvironment(
+          userDataPath,
+          environmentId,
+          'aiVault.listSessions',
           {
-            executionHostId,
-            agent: 'codex',
-            kind: 'scope',
-            path: environmentId,
-            ...aiVaultScanIssueText('scopePathsTruncated', {
-              params: { limit: AI_VAULT_SCOPE_PATHS_MAX_COUNT }
-            })
-          }
-        ]
+            includeAntigravityIdeSessions: optionsForHost.includeAntigravityIdeSessions,
+            limit: optionsForHost.limit,
+            unlimited: optionsForHost.unlimited,
+            force: optionsForHost.force,
+            sessionIndex: optionsForHost.sessionIndex,
+            ...(optionsForHost.afterFingerprint !== undefined
+              ? { afterFingerprint: optionsForHost.afterFingerprint }
+              : {}),
+            // Cap paths for older hosts too; omitted scope paths lose deep-history coverage, not recent sessions.
+            ...boundedAiVaultScopeArgs(optionsForHost.scopePaths, optionsForHost.scopeOnly),
+            executionHostId
+          },
+          options.timeoutMs,
+          pairingRevision,
+          undefined,
+          { signal: options.signal, responseTimeoutMs: options.responseTimeoutMs }
+        )
+        if (!response.ok) {
+          throw new Error(response.error.message)
+        }
+        return response.result
       }
-    } catch (error) {
-      return runtimeScanIssueResult({
-        executionHostId,
-        environmentId,
-        message: `Invalid aiVault.listSessions response: ${
-          error instanceof Error ? error.message : 'unexpected result shape'
-        }`
-      })
+    )
+    if (
+      result.fingerprint &&
+      result.fingerprint === args.afterFingerprint &&
+      !args.force &&
+      !result.issues.length
+    ) {
+      return {
+        sessions: [],
+        issues: [],
+        scannedAt: result.scannedAt,
+        fingerprint: result.fingerprint,
+        unchanged: true,
+        sessionIndex: result.sessionIndex
+      }
     }
+    const stamped = withRuntimeExecutionHost(result, executionHostId, pairingRevision)
+    if (!args.scopePaths || args.scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
+      return stamped
+    }
+    return {
+      ...stamped,
+      issues: [
+        ...stamped.issues,
+        {
+          executionHostId,
+          agent: 'codex',
+          kind: 'scope',
+          path: environmentId,
+          ...aiVaultScanIssueText('scopePathsTruncated', {
+            params: { limit: AI_VAULT_SCOPE_PATHS_MAX_COUNT }
+          })
+        }
+      ]
+    }
+  } catch (error) {
+    return runtimeScanIssueResult({
+      executionHostId,
+      environmentId,
+      message: error instanceof Error ? error.message : 'Invalid Session History response'
+    })
   }
-  return runtimeScanIssueResult({
-    executionHostId,
-    environmentId,
-    message: response.error.message
-  })
 }
 
 export async function resolveRuntimeAiVaultSessionTitles(
@@ -208,22 +222,10 @@ export async function deleteRuntimeAiVaultSession(
   return readRuntimeAiVaultDeleteSessionResponse(response, args.agent)
 }
 
-async function savedPairingRevision(
-  userDataPath: string,
-  environmentId: string
-): Promise<number | undefined> {
-  try {
-    const environment = await resolveEnvironment(userDataPath, environmentId)
-    return environment.pairingRevision ?? environment.createdAt
-  } catch {
-    return undefined
-  }
-}
-
 function withRuntimeExecutionHost(
   result: AiVaultListResult,
   executionHostId: `runtime:${string}`,
-  pairingRevision: number | undefined
+  pairingRevision: number
 ): AiVaultListResult {
   return {
     sessions: result.sessions.map((session) =>
@@ -232,22 +234,30 @@ function withRuntimeExecutionHost(
     ...(result.hiddenRowCount ? { hiddenRowCount: result.hiddenRowCount } : {}),
     issues: result.issues.map((issue) => ({ ...issue, executionHostId })),
     scannedAt: result.scannedAt,
-    ...(result.fingerprint ? { fingerprint: result.fingerprint } : {})
+    ...(result.fingerprint ? { fingerprint: result.fingerprint } : {}),
+    ...(result.unchanged ? { unchanged: true as const } : {}),
+    ...(result.sessionIndex
+      ? {
+          sessionIndex: {
+            ...result.sessionIndex,
+            project: { ...result.sessionIndex.project, hostId: executionHostId }
+          }
+        }
+      : {})
   }
 }
 
 function retagRuntimeSession(
   session: AiVaultSession,
   executionHostId: `runtime:${string}`,
-  pairingRevision: number | undefined
+  pairingRevision: number
 ): AiVaultSession {
   // The caller selects the scanned host; a transport peer cannot supply trusted execution IDs or pairings.
-  const { hostPairingRevision: _untrusted, ...rest } = session
   return {
-    ...rest,
+    ...session,
     executionHostId,
     id: `${executionHostId}:${session.agent}:${session.sessionId}:${session.filePath}`,
-    ...(pairingRevision !== undefined ? { hostPairingRevision: pairingRevision } : {})
+    hostPairingRevision: pairingRevision
   }
 }
 

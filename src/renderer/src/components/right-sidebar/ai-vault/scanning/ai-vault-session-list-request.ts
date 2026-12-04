@@ -15,6 +15,30 @@ import {
 } from './ai-vault-session-result-cache'
 import type { SavedAiVaultSessionList } from './ai-vault-saved-session-lists'
 
+import {
+  getRuntimeEnvironmentRevision,
+  resolveContinuedRuntimeEnvironmentRevision
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+
+function pairedRows(result: AiVaultListResult): AiVaultListResult {
+  const sessions = result.sessions.filter((row) => {
+    const host = parseRoutableExecutionHostId(row.executionHostId)
+    if (host?.kind !== 'runtime') {
+      return true
+    }
+    const current = getRuntimeEnvironmentRevision(host.environmentId)
+    return (
+      current !== undefined &&
+      row.hostPairingRevision !== undefined &&
+      resolveContinuedRuntimeEnvironmentRevision(host.environmentId, row.hostPairingRevision) ===
+        current
+    )
+  })
+  return sessions.length === result.sessions.length
+    ? result
+    : { ...result, sessions, sessionIndex: undefined, fingerprint: undefined }
+}
+
 /** Match panel requests so readers share host/renderer caches instead of evicting one another. */
 export type AiVaultSessionListRequest = {
   scopePaths: readonly string[]
@@ -43,7 +67,7 @@ export function aiVaultSessionListArgs(
 export function readCachedAiVaultSessionList(
   request: AiVaultSessionListRequest
 ): AiVaultListResult | null {
-  return readCachedAiVaultSessionResult({
+  const cached = readCachedAiVaultSessionResult({
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
       request.scopePaths,
@@ -52,12 +76,13 @@ export function readCachedAiVaultSessionList(
     limit: request.sessionLimit,
     scopePaths: request.scopePaths
   })
+  return cached ? pairedRows(cached) : null
 }
 
-export function readLastAiVaultSessionList(
+export async function readLastAiVaultSessionList(
   request: AiVaultSessionListRequest
 ): Promise<SavedAiVaultSessionList | null> {
-  return readLastAiVaultSessionResult({
+  const saved = await readLastAiVaultSessionResult({
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
       request.scopePaths,
@@ -66,6 +91,7 @@ export function readLastAiVaultSessionList(
     limit: request.sessionLimit,
     scopePaths: request.scopePaths
   })
+  return saved ? { ...saved, result: pairedRows(saved.result) } : null
 }
 
 export function cacheAiVaultSessionList(

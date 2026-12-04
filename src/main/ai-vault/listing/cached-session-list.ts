@@ -62,6 +62,40 @@ type CachedAiVaultList = {
 const cachedLists = new Map<string, CachedAiVaultList>()
 // One per cached list, cleared whenever the list leaves the cache.
 const expiryTimers = new Map<string, NodeJS.Timeout>()
+const refreshScopes = new Map<string, NodeJS.Timeout>()
+
+function reconcileInBackground(args: AiVaultListArgs | undefined) {
+  return listAiVaultSessions(
+    { ...args, force: false, sessionIndex: undefined, afterFingerprint: undefined },
+    { catalog: 'reconcile', background: true }
+  ).catch((error: unknown) => console.warn('[ai-vault] background reconciliation failed', error))
+}
+
+function scheduleReconciliation(key: string, args: AiVaultListArgs | undefined): void {
+  const existing = refreshScopes.get(key)
+  if (existing) {
+    refreshScopes.delete(key)
+    refreshScopes.set(key, existing)
+    return
+  }
+  const timer = setTimeout(() => {
+    void reconcileInBackground(args).finally(() => {
+      if (refreshScopes.get(key) === timer) {
+        refreshScopes.delete(key)
+        scheduleReconciliation(key, args)
+      }
+    })
+  }, AI_VAULT_CACHE_TTL_MS)
+  timer.unref()
+  refreshScopes.set(key, timer)
+  if (refreshScopes.size > AI_VAULT_CACHE_MAX_ENTRIES) {
+    const oldest = refreshScopes.keys().next().value
+    if (oldest !== undefined) {
+      clearTimeout(refreshScopes.get(oldest))
+      refreshScopes.delete(oldest)
+    }
+  }
+}
 let scanCoordinator = new AiVaultScanCoordinator()
 // Reject cache writes from scans that began before invalidation, or late results can resurrect deleted sessions.
 let cacheGeneration = 0
@@ -70,8 +104,9 @@ let forcedRefreshEpoch = 0
 
 export async function listAiVaultSessions(
   args?: AiVaultListArgs,
-  options: { signal?: AbortSignal } = {}
+  options: { signal?: AbortSignal; catalog?: 'read' | 'reconcile'; background?: boolean } = {}
 ): Promise<AiVaultListResult> {
+  const mode = options.catalog && (args?.force ? 'reconcile' : options.catalog)
   const key = aiVaultLocalScanScopeKey(args)
   const depth = requestedAiVaultSessionDepth(args)
   const scanKey = aiVaultLocalScanKey(args)
@@ -81,8 +116,13 @@ export async function listAiVaultSessions(
   }
   // A full list for the same paths holds every row a scope-only one would, so All -> Project needs no rescan.
   const fullKey = args?.scopeOnly ? aiVaultLocalScanScopeKey({ ...args, scopeOnly: false }) : key
+  if (mode && !options.background) {
+    scheduleReconciliation(scanKey, args)
+  }
   const cachedList =
-    args?.force === true ? undefined : servingCachedList([key, fullKey], depth, args, now)
+    mode === 'reconcile' || args?.force === true
+      ? undefined
+      : servingCachedList([key, fullKey], depth, args, now)
   if (cachedList) {
     return truncateAiVaultListResult(cachedList.result, depth, args?.scopePaths)
   }
@@ -92,7 +132,7 @@ export async function listAiVaultSessions(
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
-    key: JSON.stringify({ scanKey, generation: startGeneration }),
+    key: JSON.stringify({ scanKey, mode, generation: startGeneration }),
     force: args?.force,
     signal: options.signal,
     onCreate: (scanId) => {
@@ -116,6 +156,7 @@ export async function listAiVaultSessions(
           scopePaths: args?.scopePaths ? scope.scanScopePaths : undefined,
           scopeOnly: args?.scopeOnly,
           ...roots,
+          ...(mode && wslConfirmed ? { catalog: mode } : {}),
           // Listing only: search has no conversation to index in these sessions.
           cursorAcpSessions: cursorChatAcpSessions()
         },
@@ -135,8 +176,10 @@ export async function listAiVaultSessions(
       ) {
         const current = cachedLists.get(key)
         if (
+          mode === 'reconcile' ||
           args?.force === true ||
           !current ||
+          (mode && current.result.issues.length && !result.issues.length) ||
           current.expiresAt <= Date.now() ||
           !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
         ) {
@@ -152,6 +195,13 @@ export async function listAiVaultSessions(
             result,
             expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
           })
+          if (mode === 'read' && (scanned.sessionIndex || scanned.issues.length)) {
+            const age = Date.now() - Date.parse(scanned.scannedAt)
+            // A scope can lose its recurring timer to another reader. Serve it now and catch it up.
+            if (!(age >= 0 && age < AI_VAULT_CACHE_TTL_MS)) {
+              void reconcileInBackground(args)
+            }
+          }
         }
       }
       return result
@@ -215,6 +265,10 @@ export function aiVaultSessionListCacheGeneration(): number {
 // Invalidate cached results and disarm in-flight cache writes after deletion.
 export function invalidateAiVaultSessionListCache(): void {
   cacheGeneration++
+  for (const timer of refreshScopes.values()) {
+    clearTimeout(timer)
+  }
+  refreshScopes.clear()
   forgetAllCachedLists()
   // A deleted WSL session must not come back as a carried-over row.
   resetAiVaultWslSessionCarryover()

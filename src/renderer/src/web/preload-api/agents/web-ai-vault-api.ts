@@ -1,3 +1,4 @@
+import { indexedAiVaultHostReader } from '../../../../../shared/ai-vault/sync/session-index'
 import {
   createSessionSearchClient,
   unavailableSessionSearchStatus
@@ -38,11 +39,15 @@ import {
   readRuntimeAiVaultDeleteSessionResponse,
   runtimeAiVaultDeleteSessionParams
 } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
-import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
+import {
+  assertActivePairing,
+  requireActiveEnvironment
+} from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe } from '../web-storage'
 import { translate } from '@/i18n/i18n'
 
 export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault']> {
+  const readIndexedHost = indexedAiVaultHostReader()
   const search = createSessionSearchClient(
     (method, params) => callRuntimeResult(method, params),
     'relay'
@@ -72,18 +77,26 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
       }
       const hostPairingRevision = environment.pairingRevision ?? environment.createdAt
       // Why: no local filesystem in the browser, so every history scan runs on and is stamped as the paired runtime host.
-      return callRuntimeResult<AiVaultListResult>('aiVault.listSessions', {
-        includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
-        limit: args?.limit,
-        unlimited: args?.unlimited,
-        force: args?.force,
-        ...(requestedScope === executionHostId && args?.afterFingerprint !== undefined
-          ? { afterFingerprint: args.afterFingerprint }
-          : {}),
-        scopePaths: args?.scopePaths,
-        ...(args?.scopeOnly === true ? { scopeOnly: true } : {}),
-        executionHostId
-      }).then((result) =>
+      return readIndexedHost(
+        JSON.stringify([environment.id, hostPairingRevision]),
+        args ?? {},
+        async (options) => {
+          assertActivePairing(environment)
+          const result = await callRuntimeResult<AiVaultListResult>('aiVault.listSessions', {
+            includeAntigravityIdeSessions: options.includeAntigravityIdeSessions,
+            limit: options.limit,
+            unlimited: options.unlimited,
+            force: options.force,
+            sessionIndex: options.sessionIndex,
+            afterFingerprint: options.afterFingerprint,
+            scopePaths: options.scopePaths,
+            scopeOnly: options.scopeOnly,
+            executionHostId
+          })
+          assertActivePairing(environment)
+          return result
+        }
+      ).then((result) =>
         // Fence later host mutations on these rows to the pairing that listed them.
         result.sessions
           ? {

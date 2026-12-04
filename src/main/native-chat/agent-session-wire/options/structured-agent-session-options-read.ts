@@ -132,11 +132,11 @@ export async function readStructuredAgentSessionOptions(
   const restingOptions = await atRest()
   const recovery = await readStructuredSessionRecovery(session, context, sessionId)
   const [floor, goalSource, contextUsage] = await Promise.all([
-    session.journal.reads.contextFloor(),
+    capabilities?.contextUsage ? undefined : session.journal.reads.contextFloor(),
     session.journal.reads.threadGoalSource(),
     capabilities?.contextUsage ? session.journal.reads.contextUsage() : undefined
   ])
-  const contextFloor = floor ? { contextFloor: floor } : {}
+  const contextFloor = contextUsage?.contextFloor ?? floor
   if (live && fillsLiveModelsFromCatalog(agent)) {
     const listed = restingOptions.inventory.origin === 'unknown' ? null : restingOptions.inventory
     options = {
@@ -296,8 +296,8 @@ export async function readStructuredAgentSessionOptions(
     ...structuredAgentSessionThreadGoalReport(
       capabilities?.threadGoal === true,
       goalSource.goal,
-      contextFloor
+      contextFloor ? { contextFloor } : {}
     ),
-    ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
+    ...(contextUsage ? { contextUsage } : {})
   }
 }

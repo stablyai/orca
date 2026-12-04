@@ -1,3 +1,4 @@
+import { orderedSubscriptionFrames } from './agent-session-frame-fields'
 import type { AgentSessionSubscribeEvent } from '../../agent-session-wire'
 import type { createAgentSessionTextAppendReader } from './agent-session-text-append'
 import type { createStructuredAgentSessionEventCoalescer } from './structured-agent-session-coalescer'
@@ -8,6 +9,7 @@ import type { StructuredAgentSessionLiveReadCredit } from './command-detail-auth
 
 type StructuredAgentSessionFrameState = {
   /** The open generation whose first frame has not arrived yet. */
+  acceptFrame: ReturnType<typeof orderedSubscriptionFrames>
   openingFrameGeneration: number
   stateGeneration: number
   readTextAppends: ReturnType<typeof createAgentSessionTextAppendReader> | null
@@ -18,6 +20,7 @@ type StructuredAgentSessionFrameState = {
 
 export function createStructuredAgentSessionFrameState(): StructuredAgentSessionFrameState {
   return {
+    acceptFrame: orderedSubscriptionFrames(),
     openingFrameGeneration: 0,
     stateGeneration: 0,
     readTextAppends: null,
@@ -67,9 +70,14 @@ export function createStructuredAgentSessionFrameHandler(
     ) {
       return
     }
+    if (received.type !== 'end' && !frame.acceptFrame(received.frameSequence)) {
+      replaceStream(eventOpenGeneration)
+      return
+    }
     const { readTextAppends } = frame
     const event = readTextAppends ? readTextAppends(received) : received
     if (!event) {
+      asks.refuseAppends()
       replaceStream(eventOpenGeneration)
       return
     }

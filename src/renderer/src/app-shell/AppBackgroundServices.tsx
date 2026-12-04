@@ -1,4 +1,6 @@
-import { Suspense } from 'react'
+import { startBackgroundSessionReaders } from '../components/native-chat/session/structured/read/structured-session-background-read'
+import { startAiVaultBackgroundCatalog } from '../components/right-sidebar/ai-vault/scanning/ai-vault-background-catalog'
+import { Suspense, useEffect } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { AgentHibernationGate } from '../lib/agent-session/hibernation/AgentHibernationGate'
 import { AiVaultTabTitleSyncGate } from '../lib/agent-session/history/title-sync/AiVaultTabTitleSyncGate'
@@ -25,6 +27,16 @@ const AgentListVerdictPublisher = lazy(
 /** Isolate high-churn subscriptions from App rendering; services outlive their consuming surfaces. */
 export function AppBackgroundServices(): React.JSX.Element {
   const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
+  useEffect(() => {
+    if (workspaceSessionReady && window.api.aiVault) {
+      return startAiVaultBackgroundCatalog()
+    }
+    return undefined
+  }, [workspaceSessionReady])
+  useEffect(
+    () => (workspaceSessionReady ? startBackgroundSessionReaders() : undefined),
+    [workspaceSessionReady]
+  )
   const dashboardPopoutEnabled = useAppStore(
     (s) => s.settings?.experimentalAgentDashboardPopout === true
   )

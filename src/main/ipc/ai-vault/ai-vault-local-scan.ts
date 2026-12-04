@@ -17,7 +17,7 @@ export async function scanLocalAiVaultSessionsAsIssue(
   signal: AbortSignal | undefined
 ): Promise<AiVaultListResult> {
   try {
-    return await listCachedLocalAiVaultSessions(args, { signal })
+    return await listCachedLocalAiVaultSessions(args, { signal, catalog: 'read' })
   } catch (error) {
     if (isAiVaultScanCancelledError(error)) {
       throw error

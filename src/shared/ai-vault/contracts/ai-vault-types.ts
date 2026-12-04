@@ -2,6 +2,8 @@ import type { AiVaultScanIssueText } from '../scanning/ai-vault-scan-issue-copy'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { AgentSessionAccountHome } from '../../agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ExecutionHostId, ExecutionHostScope } from '../../execution-host/execution-host'
+import type { AiVaultSessionIndexCheckpoint } from './ai-vault-session-index-checkpoint'
+import type { AiVaultSessionDelta } from '../sync/session-index'
 
 export const AI_VAULT_AGENTS = [
   'claude',
@@ -226,11 +228,14 @@ export type AiVaultScanIssue = {
   agent: AiVaultAgent
   // 'notice' rows are scanner commentary (issue-list overflow), never a failure.
   kind?: 'host' | 'scope' | 'notice'
+  unreadableDirectory?: true
   path: string
   message: string
 } & Omit<AiVaultScanIssueText, 'message'>
 
 export type AiVaultListArgs = {
+  /** Optional project checkpoint used by hosts that support incremental session index reads. */
+  sessionIndex?: AiVaultSessionIndexCheckpoint
   /** Opts a selected runtime-host refresh into content-conditional replies. */
   afterFingerprint?: string | null
   /** Opt-in promises this client starts IDE history in a new CLI conversation. */
@@ -274,6 +279,9 @@ export type AiVaultListResult = {
   scannedAt: string
   /** Set only by the desktop IPC boundary: this scan was superseded, so its empty body means "nothing to apply". */
   cancelled?: true
+  sessionDelta?: AiVaultSessionDelta
+  /** Checkpoint for the project index represented by this result. */
+  sessionIndex?: AiVaultSessionIndexCheckpoint
 }
 
 export function aiVaultAgentLabel(agent: AiVaultAgent): string {
