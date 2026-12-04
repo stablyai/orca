@@ -39,6 +39,28 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'delete'],
+    summary:
+      'Preview deleting a bot, then delete it after your owner confirms; its home folder and worktrees stay by default',
+    usage:
+      'orca bot delete [<bot>] [--bot <name|id:<id>>] [--nuke-files|--delete-home] [--confirm <preview-token>] [--confirm-name <exact name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'nuke-files', 'delete-home', 'confirm', 'confirm-name'],
+    booleanFlags: ['nuke-files', 'delete-home'],
+    positionalArgs: ['bot'],
+    notes: [
+      "Run it from a bot's chat to delete a retired bot. With no --confirm it only reads and prints the impact; nothing is deleted.",
+      'The preview lists the bot id, home folder, every linked worktree with its open agent or terminals, the open chats, and the worktrees that stay. It returns a previewToken.',
+      "To delete, pass --confirm <previewToken> and --confirm-name with the bot's exact name. A changed bot, open chat or worktree set makes the token stale and deletes nothing; run the preview again.",
+      'By default the home folder, SOUL.md and memory stay, and every git worktree stays registered and on disk. --nuke-files (or --delete-home) removes the home folder too and is part of the preview token.',
+      'A bot cannot delete itself; ask your owner to run it from Orca. Worktrees are never removed by this command. --json returns status preview or deleted, the impact, worktreesPreserved and the registrations removed.'
+    ],
+    examples: [
+      'orca bot delete retired-bot',
+      'orca bot delete --bot id:<uuid> --confirm <token> --confirm-name "Retired bot"',
+      'orca bot delete retired-bot --nuke-files --confirm <token> --confirm-name "Retired bot"'
+    ]
+  },
+  {
     path: ['bot', 'list'],
     summary: 'List the bots you can reach, what each is for, and the address that reaches it',
     usage: 'orca bot list [--json]',

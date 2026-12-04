@@ -219,6 +219,8 @@ export const BotDelete = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
     /** The home folder, soul and memory included, is kept unless this is set. */
-    deleteFolder: OptionalBoolean
+    deleteFolder: OptionalBoolean,
+    /** The bot chat making the request, when a bot calls it; the host refuses a bot deleting itself. */
+    callerSessionId: z.string().min(1).optional()
   })
 )

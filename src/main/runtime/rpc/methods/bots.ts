@@ -37,7 +37,7 @@ import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/
 import { namedOrCallerBot } from './bots-caller-bot'
 import { releaseDeletedBotLinks } from './bots-home-release'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
-import { defineMethod, type RpcContext, notShared } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
@@ -253,6 +253,14 @@ export const BOT_METHODS = [
     ...notShared('workspace'),
     params: BotDelete,
     handler: async (params, { runtime }) => {
+      const callerBot = params.callerSessionId
+        ? botOfSession(runtime.bots, params.callerSessionId)
+        : null
+      if (callerBot && callerBot.id === params.botId) {
+        throw new InvalidArgumentError(
+          "A bot can't delete itself. Ask your owner to run this from Orca."
+        )
+      }
       const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
       if (bot) {
         // Before anything goes: its home's purge would drop unsaved editor text, as on the desktop.
