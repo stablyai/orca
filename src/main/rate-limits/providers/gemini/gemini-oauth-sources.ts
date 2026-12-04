@@ -126,25 +126,60 @@ export async function refreshAccessToken(
 }
 
 export async function loadProjectId(accessToken: string): Promise<string> {
-  const res = await getMainHttpClient().fetch(LOAD_CODE_ASSIST_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`
-    },
-    body: JSON.stringify({ metadata: { ideType: 'GEMINI_CLI', pluginType: 'GEMINI' } }),
-    signal: AbortSignal.timeout(API_TIMEOUT_MS)
-  })
+  try {
+    const res = await getMainHttpClient().fetch(LOAD_CODE_ASSIST_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`
+      },
+      body: JSON.stringify({ metadata: { ideType: 'GEMINI_CLI', pluginType: 'GEMINI' } }),
+      signal: AbortSignal.timeout(API_TIMEOUT_MS)
+    })
 
-  if (!res.ok) {
-    throw new Error(`Failed to load Gemini project ID (HTTP ${res.status})`)
-  }
+    if (!res.ok) {
+      return ''
+    }
 
-  const data = (await res.json()) as { cloudaicompanionProject?: string }
-  if (typeof data.cloudaicompanionProject !== 'string') {
-    throw new Error('Gemini project ID not found in API response')
+    const data = (await res.json()) as { cloudaicompanionProject?: string }
+    return typeof data.cloudaicompanionProject === 'string' ? data.cloudaicompanionProject : ''
+  } catch {
+    return ''
   }
-  return data.cloudaicompanionProject
+}
+
+export async function readGeminiAccountEmail(): Promise<string | null> {
+  const candidates = [
+    path.join(homedir(), '.gemini', 'google_accounts.json'),
+    path.join(homedir(), '.gemini', 'oauth_creds.json')
+  ]
+  try {
+    const raw = await readFile(candidates[0]!, 'utf-8')
+    const parsed = JSON.parse(raw) as { active?: string }
+    if (typeof parsed.active === 'string' && parsed.active) {
+      return parsed.active
+    }
+  } catch {
+    // Fall through to id_token decoding
+  }
+  try {
+    const raw = await readFile(candidates[1]!, 'utf-8')
+    const parsed = JSON.parse(raw) as { id_token?: string }
+    if (typeof parsed.id_token === 'string') {
+      const parts = parsed.id_token.split('.')
+      if (parts[1]) {
+        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8')) as {
+          email?: string
+        }
+        if (typeof payload.email === 'string' && payload.email) {
+          return payload.email
+        }
+      }
+    }
+  } catch {
+    // Ignore decode error
+  }
+  return null
 }
 
 // A plain refresh token lets both credential-file formats share bundle extraction.

@@ -27,6 +27,7 @@ const DEFAULT_ON_STATUS_BAR_ITEMS = [
   ['_kimiStatusBarDefaultAdded', 'kimi'],
   ['_minimaxStatusBarDefaultAdded', 'minimax'],
   ['_antigravityStatusBarDefaultRestored', 'antigravity'],
+  ['_geminiStatusBarDefaultRestored', 'gemini'],
   ['_grokStatusBarDefaultAdded', 'grok'],
   ['_cursorStatusBarDefaultAdded', 'cursor'],
   ['_copilotStatusBarDefaultAdded', 'copilot'],

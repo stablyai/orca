@@ -63,6 +63,7 @@ export const ClientUiStatusBarFields = {
   // Legacy flag from before PR #50137; older clients still send it.
   _antigravityStatusBarDefaultAdded: OptionalBoolean,
   _antigravityStatusBarDefaultRestored: OptionalBoolean,
+  _geminiStatusBarDefaultRestored: OptionalBoolean,
   _grokStatusBarDefaultAdded: OptionalBoolean,
   _cursorStatusBarDefaultAdded: OptionalBoolean,
   _copilotStatusBarDefaultAdded: OptionalBoolean,

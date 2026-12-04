@@ -5,6 +5,7 @@ import { Switch } from '../../../ui/switch'
 import { GeminiIcon } from '../../../status-bar/accounts/provider-icons'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { useAppStore } from '@/store/index'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 export function renderGeminiAccountsSection(
@@ -13,6 +14,9 @@ export function renderGeminiAccountsSection(
 ): React.JSX.Element {
   const { localAccountRuntimeSentenceLabel, recordFeatureInteraction, settings, updateSettings } =
     model
+  const geminiRateLimits = useAppStore((s) => s.rateLimits.gemini)
+  const email = geminiRateLimits?.usageMetadata?.authProvenance
+
   return (
     <div key="gemini" id="accounts-gemini" className="scroll-mt-6">
       <SettingsGroup
@@ -76,6 +80,22 @@ export function renderGeminiAccountsSection(
             }}
           />
         </SearchableSetting>
+        {email ? (
+          <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            <span className="text-muted-foreground">
+              {t('auto.components.settings.AccountsPane.signedInAs', 'Signed in as:')}
+            </span>
+            <span className="font-medium text-foreground">{email}</span>
+          </div>
+        ) : (
+          <div className="rounded-md border border-dashed bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+            {t(
+              'auto.components.settings.AccountsPane.geminiSignInHint',
+              'To sign in or switch Google accounts, open a terminal, run "gemini", and authenticate in the browser.'
+            )}
+          </div>
+        )}
       </SettingsGroup>
     </div>
   )
