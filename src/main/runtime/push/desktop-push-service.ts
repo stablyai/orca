@@ -1,5 +1,4 @@
 // Push authenticates with host keys, independent of cloud sign-in; retain gateway registrations and durable cleanup for accountless hosts too.
-import { randomUUID } from 'node:crypto'
 import type {
   MobilePushTestResult,
   MobilePushRegisterInput,
@@ -12,8 +11,13 @@ import type { OrcaRuntimeRpcServer } from '../rpc/server/runtime-rpc'
 import { PushDispatcher, type PushCoverageRequest } from './push-dispatcher'
 import { PushBadgeSync } from './push-badge-sync'
 import type { ExecutionHostPushCoverage } from './push-burst-slots'
-import { storePushRegistration } from './push-registration-store'
-import { pushTestResult, unregisteredTestResult } from './push-test-result'
+import { mobilePushTokenDigest } from './push-token-digest'
+import {
+  storeDevicePushRegistration,
+  unregisterDevicePushRegistration,
+  unregisterLinkedPushAnchor
+} from './linked-push-anchor'
+import { sendMobilePushTestNotification } from './push-test-result'
 import { desktopPushPrompt } from './desktop-push-prompt'
 import { PushGatewayClient } from './push-gateway-client'
 import { PushRegisterThrottle } from './push-register-throttle'
@@ -127,32 +131,14 @@ export class DesktopPushService {
     this.runtime.setMobilePushRegistrar(null)
   }
 
-  async test(deviceId: string): Promise<MobilePushTestResult> {
+  test(deviceId: string): Promise<MobilePushTestResult> {
     const device = this.registry.getDevice(deviceId)
-    const registration = device?.pushRegistration
-    if (device?.scope !== 'mobile' || !registration || registration.expiresAt <= Date.now()) {
-      const live = !this.stopped && this.deliveryMode !== 'disabled'
-      return unregisteredTestResult(live ? await this.client.currentClockSkewMs() : null)
-    }
-    if (this.stopped || this.deliveryMode === 'disabled') {
-      return { accepted: false, reason: 'unavailable' }
-    }
-    // Explicit tests target only the caller and bypass automatic activity filters.
-    const result = await this.client.send({
-      registrationIds: [registration.registrationId],
-      notification: {
-        source: 'terminal-bell',
-        agentState: null,
-        title: 'Test notification',
-        body: '',
-        notificationId: randomUUID(),
-        notificationEpoch: randomUUID(),
-        notificationSeq: 0,
-        expiresAt: Date.now() + 300_000,
-        sound: registration.filter.sound !== false
-      }
+    return sendMobilePushTestNotification({
+      client: this.client,
+      registration: device?.pushRegistration,
+      isMobile: device?.scope === 'mobile',
+      active: !this.stopped && this.deliveryMode !== 'disabled'
     })
-    return pushTestResult(result, registration.registrationId)
   }
 
   async register(input: MobilePushRegisterInput): Promise<MobilePushRegisterResult> {
@@ -166,9 +152,19 @@ export class DesktopPushService {
     if (!this.registerThrottle.allow(input.deviceId)) {
       return { registered: false, reason: 'throttled' }
     }
-    return runKeyedSerializedOperation(this.deviceOperations, input.deviceId, () =>
+    const result = await runKeyedSerializedOperation(this.deviceOperations, input.deviceId, () =>
       this.registerAfterCleanup(input)
     )
+    if (result.registered) {
+      await this.cleanLinkedAnchor(
+        input.deviceId,
+        mobilePushTokenDigest(input),
+        'same-token'
+      ).catch((error: unknown) =>
+        console.warn('[push] Failed to clean up superseded anchor push registration:', error)
+      )
+    }
+    return result
   }
 
   private async registerAfterCleanup(
@@ -197,7 +193,7 @@ export class DesktopPushService {
         reason: result.reason === 'unreachable' ? 'gateway_unreachable' : 'gateway_rejected'
       }
     }
-    const failure = storePushRegistration(this.registry, input, result.registrationId)
+    const failure = storeDevicePushRegistration(this.registry, input, result.registrationId)
     if (failure) {
       // Gateway accepted an unstorable token; durably queue deletion rather than leak it.
       this.outbox.enqueue({ registrationId: result.registrationId, deviceId: input.deviceId })
@@ -216,24 +212,37 @@ export class DesktopPushService {
   }
 
   async unregister(deviceId: string): Promise<{ unregistered: boolean }> {
-    return runKeyedSerializedOperation(this.deviceOperations, deviceId, async () =>
-      this.unregisterCurrent(deviceId)
+    const onFlush = () => void this.flushUnregisterOutbox()
+    const primary = await runKeyedSerializedOperation(this.deviceOperations, deviceId, async () =>
+      unregisterDevicePushRegistration({
+        registry: this.registry,
+        outbox: this.outbox,
+        deviceId,
+        onFlush
+      })
     )
+    const anchorUnregistered = await this.cleanLinkedAnchor(
+      deviceId,
+      primary.tokenDigest,
+      'opt-out'
+    )
+    return { unregistered: primary.unregistered || anchorUnregistered }
   }
 
-  private unregisterCurrent(deviceId: string): { unregistered: boolean } {
-    const registrationId = this.registry.getDevice(deviceId)?.pushRegistration?.registrationId
-    if (!registrationId) {
-      return { unregistered: false }
-    }
-    // Persist cleanup before forgetting its ID; neither write waits on the gateway.
-    this.outbox.enqueue({ registrationId, deviceId })
-    try {
-      this.registry.setPushRegistration(deviceId, null)
-    } finally {
-      void this.flushUnregisterOutbox()
-    }
-    return { unregistered: true }
+  private cleanLinkedAnchor(
+    deviceId: string,
+    forkTokenDigest: string | undefined,
+    mode: 'same-token' | 'opt-out'
+  ): Promise<boolean> {
+    return unregisterLinkedPushAnchor({
+      deviceOperations: this.deviceOperations,
+      registry: this.registry,
+      outbox: this.outbox,
+      deviceId,
+      forkTokenDigest,
+      mode,
+      onFlush: () => void this.flushUnregisterOutbox()
+    })
   }
 
   /** Joining an in-flight drain still waits for the item this call queued. */
