@@ -61,7 +61,9 @@ it('includes a child created while host-pinned removal waits to read the checkou
       }
     )
     expect(initial.childWorktreeIds).not.toContain(lateChild.id)
-    expect(await removal).toMatchObject({
+    const reply = await removal
+    expect(reply?.ok, JSON.stringify(reply?.ok === false ? reply.error : reply)).toBe(true)
+    expect(reply).toMatchObject({
       ok: true,
       result: {
         removed: true,
