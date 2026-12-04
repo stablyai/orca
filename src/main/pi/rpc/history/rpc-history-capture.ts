@@ -136,6 +136,18 @@ function piRpcHistoryCaptureParts(
   }
 }
 
+export function trackPiRetiredHistoryDrain(
+  retiringHistory: Set<Promise<void>>,
+  retirement: Promise<void>,
+  history: Pick<PiHistoryCapture, 'drain'>
+): void {
+  const pending: Promise<void> = retirement
+    .then(() => history.drain())
+    .catch(() => undefined)
+    .finally(() => void retiringHistory.delete(pending))
+  retiringHistory.add(pending)
+}
+
 export async function drainPiObservedExits(
   retiring: ReadonlySet<Promise<void>>,
   sessions: ReadonlyMap<string, Pick<PiRpcSession, 'drainObservedExit'>>

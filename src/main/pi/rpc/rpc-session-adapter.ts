@@ -26,7 +26,7 @@ import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/s
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
 import { directProviderSpawnAdmission } from '../../provider-relay/provider-relay-route'
-import { drainPiObservedExits, drainPiPendingWrites } from './history/rpc-history-capture'
+import * as piHistory from './history/rpc-history-capture'
 
 export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   resolveLaunch: (input: {
@@ -41,6 +41,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly acquiring = new Set<string>()
   private readonly starts = new ProviderAcquisitionStarts<PiRpcConnection>()
   private readonly retiring = new Set<Promise<void>>()
+  private readonly retiringHistory = new Set<Promise<void>>()
   private readonly endings = new AgentSessionStartEndings()
   readonly atRestCommands: PiRpcSessionAdapterDeps['atRestCommands']
   constructor(private readonly deps: PiRpcSessionAdapterDeps) {
@@ -280,6 +281,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     const retirement = session.retire()
     this.retiring.add(retirement)
     void retirement.then(() => this.retiring.delete(retirement))
+    piHistory.trackPiRetiredHistoryDrain(this.retiringHistory, retirement, session.history)
   }
   async closeAll(): Promise<void> {
     this.endings.clear()
@@ -290,8 +292,10 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       )
     ])
   }
-  drainObservedExits = (): Promise<void> => drainPiObservedExits(this.retiring, this.sessions)
-  drainPendingWrites = (): Promise<void> => drainPiPendingWrites(this.retiring, this.sessions)
+  drainObservedExits = (): Promise<void> =>
+    piHistory.drainPiObservedExits(this.retiring, this.sessions)
+  drainPendingWrites = (): Promise<void> =>
+    piHistory.drainPiPendingWrites(this.retiringHistory, this.sessions)
   private session(id: string, fence: number): PiRpcSession {
     const session = this.sessions.get(id)
     if (

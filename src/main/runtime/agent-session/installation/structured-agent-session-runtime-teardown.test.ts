@@ -193,9 +193,10 @@ function makeInstalledRuntime(input: {
   store: AgentSessionRecordStore
   adapter: { closeAll: () => Promise<void>; drainPendingWrites?: () => Promise<void> }
   extraAdapters?: readonly { drainPendingWrites?: () => Promise<void> }[]
+  waitForRecovery?: () => Promise<void>
   logger: ReturnType<typeof recordingStructuredAgentSessionLogger>['logger']
 }): InstalledRuntime {
-  const { journalDatabase, store, adapter, extraAdapters = [], logger } = input
+  const { journalDatabase, store, adapter, extraAdapters = [], waitForRecovery, logger } = input
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tearDownRuntime only invokes stopDelivery, flushAllStreamedEvents, drainStatusWrites, and reads deps.logger.
   const host = {
     deps: { logger },
@@ -207,9 +208,80 @@ function makeInstalledRuntime(input: {
     host,
     adapter,
     journalDatabase,
-    waitForRecovery: async () => {},
+    waitForRecovery: waitForRecovery ?? (async () => {}),
     drainPendingWrites: createPendingWritesDrainer([adapter, ...extraAdapters], store, logger)
   }
+}
+
+function makePiJournalSink(
+  cursor: () => Promise<{ epoch: string; sequence: number }>
+): StructuredAgentSessionEventSink {
+  const initialCursor = { epoch: 'epoch-1', sequence: 0 }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Pi catch-up and capture read only these six read methods.
+  const reads = {
+    cursor,
+    physicalCursor: async () => initialCursor,
+    hasItems: async () => false,
+    input: async () => ({ submissions: [], latestReceiptSequence: 0 }),
+    visitItems: async () => {},
+    historyItems: async () => []
+  } as unknown as NonNullable<
+    ReturnType<NonNullable<StructuredAgentSessionEventSink['journalHistory']>>
+  >['reads']
+  const historyView = {
+    cursor: () => initialCursor,
+    reads,
+    readInOrder: async <T>(read: (historyReads: typeof reads) => T | Promise<T>) => read(reads)
+  }
+  return {
+    appendItem: () => {},
+    appendTombstone: () => {},
+    publish: () => {},
+    tryAppendTransition: (transition) => {
+      transition.onResolved?.(
+        transition.steps.map(() => ({ kind: 'committed' as const, wrote: true }))
+      )
+      transition.onPublished?.()
+      return { accepted: true }
+    },
+    written: async () => ({ ok: true }),
+    journalHistory: () => historyView
+  }
+}
+
+function scriptedPiChildDeps() {
+  const child = piScriptedChild()
+  child.holdHandshakes = false
+  const { resolvePiLaunch, openPiConnection, readProcessStartTime } = child.deps
+  if (!resolvePiLaunch || !openPiConnection) {
+    throw new Error('Pi scripted child missing launch/open deps')
+  }
+  return { resolvePiLaunch, openPiConnection, readProcessStartTime }
+}
+
+async function openScriptedPiSession(
+  adapter: PiRpcSessionAdapter,
+  sessionId: string,
+  events: StructuredAgentSessionEventSink
+) {
+  const acq = await adapter.acquire({
+    identity: {
+      sessionId,
+      workspaceId: 'workspace-1',
+      hostId: 'local',
+      agent: 'pi',
+      providerHandle: null
+    },
+    fence: 1,
+    spawnToken: `spawn-${sessionId}`,
+    events
+  })
+  return adapter.open({
+    sessionId,
+    fence: 1,
+    acquisitionGeneration: acq.acquisitionGeneration,
+    signal: new AbortController().signal
+  })
 }
 
 describe('tearDownRuntime pending write drain', () => {
@@ -465,18 +537,10 @@ describe('tearDownRuntime pending write drain', () => {
   it('drains an in-flight Pi history capture write before closing the journal database', async () => {
     const { journalDatabase, store } = await openRealStore(root)
     const logging = recordingStructuredAgentSessionLogger()
-    const child = piScriptedChild()
-    child.holdHandshakes = false
-    const { resolvePiLaunch, openPiConnection, readProcessStartTime } = child.deps
-    if (!resolvePiLaunch || !openPiConnection) {
-      throw new Error('Pi scripted child missing launch/open deps')
-    }
+    const { resolvePiLaunch, openPiConnection, readProcessStartTime } = scriptedPiChildDeps()
 
     const persistEntered = Promise.withResolvers<void>()
     const persistRelease = Promise.withResolvers<void>()
-    let seeded = false
-    let sessionFence = 1
-
     let turnDispatched = false
     const adapter = new PiRpcSessionAdapter({
       resolveLaunch: resolvePiLaunch,
@@ -516,62 +580,9 @@ describe('tearDownRuntime pending write drain', () => {
       }
     })
 
-    const initialCursor = { epoch: 'epoch-1', sequence: 0 }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Pi catch-up and capture read only these six read methods.
-    const historyReads = {
-      cursor: async () => initialCursor,
-      physicalCursor: async () => initialCursor,
-      hasItems: async () => false,
-      input: async () => ({ submissions: [], latestReceiptSequence: 0 }),
-      visitItems: async () => {},
-      historyItems: async () => []
-    } as unknown as NonNullable<
-      ReturnType<NonNullable<StructuredAgentSessionEventSink['journalHistory']>>
-    >['reads']
-    const historyView = {
-      cursor: () => initialCursor,
-      reads: historyReads,
-      readInOrder: async <T>(read: (reads: typeof historyReads) => T | Promise<T>) =>
-        read(historyReads)
-    }
-    const sink: StructuredAgentSessionEventSink = {
-      appendItem: () => {},
-      appendTombstone: () => {},
-      publish: () => {},
-      tryAppendTransition: (transition) => {
-        transition.onResolved?.(
-          transition.steps.map(() => ({ kind: 'committed' as const, wrote: true }))
-        )
-        transition.onPublished?.()
-        return { accepted: true }
-      },
-      written: async () => ({ ok: true }),
-      journalHistory: () => historyView
-    }
-
-    const acq = await adapter.acquire({
-      identity: {
-        sessionId: 'pi-capture-1',
-        workspaceId: 'workspace-1',
-        hostId: 'local',
-        agent: 'pi',
-        providerHandle: null
-      },
-      fence: 1,
-      spawnToken: 'spawn-pi',
-      events: sink
-    })
-    const opened = await adapter.open({
-      sessionId: 'pi-capture-1',
-      fence: 1,
-      acquisitionGeneration: acq.acquisitionGeneration,
-      signal: new AbortController().signal
-    })
-    if (!seeded) {
-      seeded = true
-      sessionFence = await seedLiveChat(store, 'pi-capture-1', 'pi', opened.link!.handle)
-      expect(sessionFence).toBe(1)
-    }
+    const sink = makePiJournalSink(async () => ({ epoch: 'epoch-1', sequence: 0 }))
+    const opened = await openScriptedPiSession(adapter, 'pi-capture-1', sink)
+    expect(await seedLiveChat(store, 'pi-capture-1', 'pi', opened.link!.handle)).toBe(1)
 
     // Complete one Pi turn so PiHistoryCapture starts its durable resume-point write.
     turnDispatched = true
@@ -579,11 +590,7 @@ describe('tearDownRuntime pending write drain', () => {
       sessionId: 'pi-capture-1',
       fence: 1,
       clientMessageId: 'msg-pi-1',
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: 'hello pi' }]
-      }
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello pi' }] }
     })
     expect(outcome.state).not.toBe('rejected')
     await persistEntered.promise
@@ -591,7 +598,14 @@ describe('tearDownRuntime pending write drain', () => {
     const installed = makeInstalledRuntime({
       journalDatabase,
       store,
-      adapter,
+      adapter: {
+        closeAll: async () => {
+          await adapter.closeAll()
+          adapter.acknowledgeSessionRelease('pi-capture-1')
+        },
+        drainPendingWrites: () => adapter.drainPendingWrites()
+      },
+      waitForRecovery: () => adapter.drainObservedExits(),
       logger: logging.logger
     })
     await tearDownRuntime(installed, 'quit')
@@ -603,6 +617,87 @@ describe('tearDownRuntime pending write drain', () => {
       reopened.store.getRecord('pi-capture-1')!.providerHandleChain
     )
     expect(head?.handle.resumeCursor).toContain('pi-leaf-1')
+  })
+
+  it('does not block observed-exit recovery when a retired Pi history capture stalls on journal cursor read', async () => {
+    const { journalDatabase, store } = await openRealStore(root)
+    const logging = recordingStructuredAgentSessionLogger()
+    const { resolvePiLaunch, openPiConnection, readProcessStartTime } = scriptedPiChildDeps()
+
+    const cursorStarted = Promise.withResolvers<void>()
+    const cursorGate = Promise.withResolvers<{ epoch: string; sequence: number }>()
+    let stallCursor = false
+    const adapter = new PiRpcSessionAdapter({
+      resolveLaunch: resolvePiLaunch,
+      openConnection: (launch, handlers) => {
+        const connection = openPiConnection(launch, handlers)
+        const originalRequest = connection.request.bind(connection)
+        connection.request = async (command, params, options) => {
+          if (command === 'get_entries') {
+            return { entries: [], leafId: null }
+          }
+          return originalRequest(command, params, options)
+        }
+        return connection
+      },
+      readProcessStartTime,
+      logger: logging.logger,
+      onLifecycle: () => {},
+      onSettled: () => {},
+      persistResumePoint: async () => {}
+    })
+
+    const sink = makePiJournalSink(async () => {
+      if (!stallCursor) {
+        return { epoch: 'epoch-1', sequence: 0 }
+      }
+      cursorStarted.resolve()
+      return cursorGate.promise
+    })
+
+    await openScriptedPiSession(adapter, 'pi-stalled-1', sink)
+    stallCursor = true
+    await adapter.dispatch({
+      sessionId: 'pi-stalled-1',
+      fence: 1,
+      clientMessageId: 'msg-pi-stalled-1',
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'stall capture cursor' }]
+      }
+    })
+    await cursorStarted.promise
+
+    // Close and retire the Pi session while its history capture is stalled awaiting cursor().
+    await adapter.closeSession('pi-stalled-1')
+    adapter.acknowledgeSessionRelease('pi-stalled-1')
+
+    let recoveryResolved = false
+    const installed = makeInstalledRuntime({
+      journalDatabase,
+      store,
+      adapter,
+      waitForRecovery: async () => {
+        await adapter.drainObservedExits()
+        recoveryResolved = true
+      },
+      logger: logging.logger
+    })
+    await tearDownRuntime(installed, 'quit', { pendingWritesTimeoutMs: 40 })
+    openDatabases.delete(journalDatabase)
+
+    expect(recoveryResolved).toBe(true)
+    const timeoutLogs = logging.entries.filter(
+      (entry) =>
+        entry.fields.scope === 'runtime-teardown-drain' &&
+        entry.message.includes('did not finish before shutdown deadline')
+    )
+    expect(timeoutLogs).toHaveLength(1)
+
+    // Once the closed reader rejects the pending cursor read, retiringHistory clears cleanly.
+    cursorGate.reject(new Error('journal reader closed'))
+    await adapter.drainPendingWrites()
   })
 
   it('persists a Claude handle when closed after open() before recordStartedHandle commits, and skips once committed', async () => {
