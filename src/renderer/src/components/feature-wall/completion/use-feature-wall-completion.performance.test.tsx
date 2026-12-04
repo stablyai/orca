@@ -181,4 +181,55 @@ describe('useFeatureWallCompletion usage account reads', () => {
       window.api = previousApi
     }
   })
+
+  it('discards stale overlapping focus roster reads via generation fence', async () => {
+    const initialCodex = Promise.withResolvers<{ accounts: { id: string }[] }>()
+    const focusNewer = Promise.withResolvers<{ accounts: { id: string }[] }>()
+    const claudeList = vi.fn(async (): Promise<{ accounts: { id: string }[] }> => ({
+      accounts: []
+    }))
+    const codexList = vi
+      .fn<() => Promise<{ accounts: { id: string }[] }>>()
+      .mockReturnValueOnce(initialCodex.promise)
+      .mockReturnValueOnce(focusNewer.promise)
+    const previousApi = window.api
+    const stubApi = {
+      ...previousApi,
+      claudeAccounts: { list: claudeList },
+      codexAccounts: { list: codexList }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stubs only the account list IPC methods called by useFeatureWallCompletion.
+    window.api = stubApi as unknown as typeof window.api
+    try {
+      useAppStore.setState({
+        settings: getDefaultSettings('/tmp/orca-feature-wall-focus-race'),
+        fetchRateLimits: vi.fn(async () => {}),
+        rateLimits: { ...initial.rateLimits, claude: null, codex: null }
+      })
+      const { result } = renderHook(() =>
+        useFeatureWallCompletion(true, false, false, false, false)
+      )
+      act(() => {
+        result.current.markAgentStepVisited('usage')
+      })
+      expect(codexList).toHaveBeenCalledTimes(1)
+
+      // Focus triggers a newer read within the same effect; newer resolves empty, then older resolves non-empty.
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      expect(codexList).toHaveBeenCalledTimes(2)
+      await act(async () => {
+        focusNewer.resolve({ accounts: [] })
+        await Promise.resolve()
+      })
+      await act(async () => {
+        initialCodex.resolve({ accounts: [{ id: 'stale-acct' }] })
+        await Promise.resolve()
+      })
+      expect(result.current.agentStepDone.usage).toBe(false)
+    } finally {
+      window.api = previousApi
+    }
+  })
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FeatureWallWorkflowId } from '../../../../../shared/feature-education/explore/feature-wall-workflows'
 import type { AgentsStepId } from '../../../../../shared/feature-education/explore/agents-orchestration-steps'
 import type { WorkbenchStepId } from '../../../../../shared/feature-education/explore/workbench-steps'
@@ -70,6 +70,7 @@ export function useFeatureWallCompletion(
         : false)
 
   const [counts, setCounts] = useState({ claude: 0, codex: 0 })
+  const countsGenRef = useRef(0)
   const persistedCompletion = usePersistedFeatureWallCompletion()
   const {
     visitedWorkflows,
@@ -90,20 +91,18 @@ export function useFeatureWallCompletion(
     markReviewStepCompleted
   } = persistedCompletion
 
-  const readCounts = useCallback(async () => {
+  const refreshUsageAccountState = useCallback(async (): Promise<void> => {
+    const gen = countsGenRef.current + 1
+    countsGenRef.current = gen
     const [c, x] = await Promise.all([
       window.api.claudeAccounts.list().catch(() => null),
       window.api.codexAccounts.list().catch(() => null)
     ])
-    return { claude: c?.accounts.length ?? 0, codex: x?.accounts.length ?? 0 }
-  }, [])
-
-  const refreshUsageAccountState = useCallback(async (): Promise<void> => {
-    const n = await readCounts()
-    if (mountedRef.current) {
+    if (mountedRef.current && countsGenRef.current === gen) {
+      const n = { claude: c?.accounts.length ?? 0, codex: x?.accounts.length ?? 0 }
       setCounts((p) => (p.claude === n.claude && p.codex === n.codex ? p : n))
     }
-  }, [mountedRef, readCounts])
+  }, [mountedRef])
 
   const hasUsageAccount = hasFeatureWallUsageTracking({
     claudeManagedAccountCount: counts.claude,
@@ -135,21 +134,21 @@ export function useFeatureWallCompletion(
     if (!isOpen) {
       return
     }
-    let stale = false
     const refresh = () => {
-      void readCounts().then((n) => {
-        if (!stale) {
-          setCounts((p) => (p.claude === n.claude && p.codex === n.codex ? p : n))
-        }
-      })
+      void refreshUsageAccountState()
     }
     refresh()
     window.addEventListener('focus', refresh)
     return () => {
-      stale = true
+      countsGenRef.current = countsGenRef.current + 1
       window.removeEventListener('focus', refresh)
     }
-  }, [isOpen, settings?.claudeManagedAccounts, settings?.codexManagedAccounts, readCounts])
+  }, [
+    isOpen,
+    settings?.claudeManagedAccounts,
+    settings?.codexManagedAccounts,
+    refreshUsageAccountState
+  ])
 
   const currentProgress = useMemo(
     () =>
