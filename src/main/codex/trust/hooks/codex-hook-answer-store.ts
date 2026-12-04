@@ -1,0 +1,93 @@
+import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
+import {
+  fingerprintCodex,
+  type CodexHookAnswer,
+  type CodexHookHashes
+} from './codex-hook-trust-derivation'
+
+export type KnownCodexHookAnswer = {
+  fingerprint: string
+  command: string
+  answer: CodexHookAnswer
+  retryAt?: number
+}
+
+// Re-probe persisted binary versions once per process before trusting their answers.
+const answers = new Map<string, KnownCodexHookAnswer>()
+const latestAnswerByPath = new Map<string, KnownCodexHookAnswer>()
+
+function answerKey(codexPath: string, fingerprint: string): string {
+  return `${codexBinaryKey(codexPath)}\0${fingerprint}`
+}
+
+export function getStoredCodexHookAnswer(
+  codexPath: string,
+  fingerprint: string
+): KnownCodexHookAnswer | undefined {
+  return answers.get(answerKey(codexPath, fingerprint))
+}
+
+export function getLatestCodexHookAnswerForPath(
+  codexPath: string
+): KnownCodexHookAnswer | undefined {
+  return latestAnswerByPath.get(codexBinaryKey(codexPath))
+}
+
+export function markLatestCodexHookAnswerForPath(
+  codexPath: string,
+  known: KnownCodexHookAnswer
+): void {
+  latestAnswerByPath.set(codexBinaryKey(codexPath), known)
+}
+
+export function storeCodexHookAnswer(
+  codexPath: string,
+  known: KnownCodexHookAnswer,
+  markLatest: boolean
+): void {
+  answers.set(answerKey(codexPath, known.fingerprint), known)
+  if (answers.size > 64) {
+    answers.delete(answers.keys().next().value!)
+  }
+  if (markLatest) {
+    latestAnswerByPath.set(codexBinaryKey(codexPath), known)
+  }
+}
+
+export function readCurrentCodexHookAnswer(
+  codexPath: string,
+  command: string,
+  fingerprint: string
+): CodexHookAnswer | null {
+  const known = answers.get(answerKey(codexPath, fingerprint))
+  return known?.fingerprint === fingerprint && known.command === command ? known.answer : null
+}
+
+/** Re-fingerprint once if a different binary published for the same path mid-stat. */
+export async function resolveStableCodexFingerprint(codexPath: string): Promise<{
+  fingerprint: string | null
+  latest: KnownCodexHookAnswer | undefined
+  contended: boolean
+}> {
+  const key = codexBinaryKey(codexPath)
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const seen = latestAnswerByPath.get(key)
+    const fingerprint = await fingerprintCodex(codexPath)
+    const latest = latestAnswerByPath.get(key)
+    if (latest === seen || !latest || latest.fingerprint === fingerprint) {
+      return { fingerprint, latest, contended: false }
+    }
+  }
+  return { fingerprint: null, latest: latestAnswerByPath.get(key), contended: true }
+}
+
+export function listAnsweredCodexHookHashes(): CodexHookHashes[] {
+  return [...answers.values()].flatMap(({ answer }) =>
+    answer.kind === 'hashes' ? [answer.hashes] : []
+  )
+}
+
+export function clearCodexHookAnswerStore(): void {
+  answers.clear()
+  latestAnswerByPath.clear()
+}

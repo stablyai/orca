@@ -24,27 +24,26 @@ import {
   readMemoizedCodexHookAnswerSync,
   readMemoizedVersionAnswer
 } from './codex-hook-trust-memo'
-import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
+import {
+  clearCodexHookAnswerStore,
+  getLatestCodexHookAnswerForPath,
+  getStoredCodexHookAnswer,
+  listAnsweredCodexHookHashes,
+  markLatestCodexHookAnswerForPath,
+  readCurrentCodexHookAnswer as readCurrentAnswer,
+  resolveStableCodexFingerprint as resolveStableFingerprint,
+  storeCodexHookAnswer as storeAnswer,
+  type KnownCodexHookAnswer as KnownAnswer
+} from './codex-hook-answer-store'
 
 // Cold hash derivation must not delay launches beyond this bound.
 export const CODEX_HOOK_LAUNCH_WAIT_MS = 3_000
 // Retry boot-time failures without requiring an app restart.
 const PENDING_RETRY_MS = 60_000
 
-type KnownAnswer = {
-  fingerprint: string
-  command: string
-  answer: CodexHookAnswer
-  token: object
-  retryAt?: number
-}
-
-// Re-probe persisted binary versions once per process before trusting their answers.
-const answers = new Map<string, KnownAnswer>()
 const derivations = new Map<string, Promise<CodexHookAnswer>>()
 // Settles as soon as an answer is published, before advisory refusal persistence completes.
 const derivationAnswers = new Map<string, Promise<CodexHookAnswer>>()
-const latestRunByPath = new Map<string, object>()
 // Only app main may spawn Codex after PATH hydration; other callers read the memo.
 let appPathReady: Promise<unknown> | null = null
 
@@ -70,7 +69,7 @@ export async function lookupCodexHookAnswer(
     // Do not cache absence: PATH hydration or an install may make the binary available.
     return codexNotFound(codexPath)
   }
-  const known = answers.get(codexBinaryKey(codexPath))
+  const known = getStoredCodexHookAnswer(codexPath, fingerprint)
   if (
     known?.fingerprint === fingerprint &&
     known.command === command &&
@@ -97,24 +96,18 @@ function startDerivation(
   let ready = derivationAnswers.get(fingerprint)
   if (!run || !ready) {
     const answerReady = Promise.withResolvers<CodexHookAnswer>()
-    const runToken = {}
     ready = answerReady.promise
     derivationAnswers.set(fingerprint, ready)
-    latestRunByPath.set(codexBinaryKey(codexPath), runToken)
-    run = askCodexForHookHashes(
-      codexPath,
-      command,
-      fingerprint,
-      runToken,
-      answerReady.resolve
-    ).finally(() => {
-      if (derivations.get(fingerprint) === run) {
-        derivations.delete(fingerprint)
+    run = askCodexForHookHashes(codexPath, command, fingerprint, answerReady.resolve).finally(
+      () => {
+        if (derivations.get(fingerprint) === run) {
+          derivations.delete(fingerprint)
+        }
+        if (derivationAnswers.get(fingerprint) === ready) {
+          derivationAnswers.delete(fingerprint)
+        }
       }
-      if (derivationAnswers.get(fingerprint) === ready) {
-        derivationAnswers.delete(fingerprint)
-      }
-    })
+    )
     derivations.set(fingerprint, run)
   }
   return waitForMemo ? run : ready
@@ -124,7 +117,6 @@ async function askCodexForHookHashes(
   codexPath: string,
   command: string,
   fingerprint: string,
-  token: object,
   onAnswer: (answer: CodexHookAnswer) => void
 ): Promise<CodexHookAnswer> {
   let answer: CodexHookAnswer
@@ -140,42 +132,53 @@ async function askCodexForHookHashes(
   }
   if (answer.kind === 'pending') {
     // Throttle repeated failures while allowing boot-time PATH issues to recover.
-    const published = remember(codexPath, {
+    const known: KnownAnswer = {
       fingerprint,
       command,
       answer,
-      token,
       retryAt: Date.now() + PENDING_RETRY_MS
-    })
-    onAnswer(published)
-    return published
+    }
+    storeAnswer(codexPath, known, true)
+    onAnswer(answer)
+    return answer
   }
   if (answer.kind === 'refused') {
     // Publish refusals before memo persistence so a slow memo write cannot make launch install stopgap hashes.
-    const published = remember(codexPath, { fingerprint, command, answer, token })
-    onAnswer(published)
+    storeAnswer(codexPath, { fingerprint, command, answer }, true)
+    onAnswer(answer)
     await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
-    return published
+    return answer
   }
   // Persist hashes before exposing them so a crash after install never strands unrecognized approvals.
   await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
-  const published = remember(codexPath, { fingerprint, command, answer, token })
-  onAnswer(published)
-  return published
+  const known: KnownAnswer = { fingerprint, command, answer }
+  storeAnswer(codexPath, known, false)
+  const answerToDeliver = await resolvePersistedHashAnswer(codexPath, command, known)
+  onAnswer(answerToDeliver)
+  return answerToDeliver
 }
 
-function remember(codexPath: string, known: KnownAnswer): CodexHookAnswer {
-  const key = codexBinaryKey(codexPath)
-  const latestToken = latestRunByPath.get(key)
-  // Never let a superseded derivation overwrite or publish stale hashes over a newer binary's run.
-  if (latestToken === known.token) {
-    answers.set(key, known)
+async function resolvePersistedHashAnswer(
+  codexPath: string,
+  command: string,
+  known: KnownAnswer
+): Promise<CodexHookAnswer> {
+  const {
+    fingerprint: currentFingerprint,
+    latest,
+    contended
+  } = await resolveStableFingerprint(codexPath)
+  if (contended) {
+    return latest && latest.command === command ? latest.answer : CODEX_ANSWER_AWAITED
+  }
+  if (currentFingerprint === known.fingerprint) {
+    markLatestCodexHookAnswerForPath(codexPath, known)
     return known.answer
   }
-  const current = answers.get(key)
-  return current && current.token === latestToken && current.command === known.command
-    ? current.answer
-    : CODEX_ANSWER_AWAITED
+  if (currentFingerprint === null) {
+    return codexNotFound(codexPath)
+  }
+  return readCurrentAnswer(codexPath, command, currentFingerprint) ?? CODEX_ANSWER_AWAITED
 }
 
 /** The Codex on the same hydrated PATH that panes use; off the event loop on Windows. */
@@ -231,15 +234,17 @@ export async function readFreshCodexHookAnswerAsync(
   codexPath?: string
 ): Promise<CodexHookAnswer | null> {
   codexPath ??= await resolveCodexCommandForHookLookup()
-  const fingerprint = await fingerprintCodex(codexPath)
+  const command = getManagedCommand(getManagedScriptPath())
+  const { fingerprint, latest, contended } = await resolveStableFingerprint(codexPath)
+  if (contended) {
+    return latest && latest.command === command && latest.answer.kind === 'refused'
+      ? latest.answer
+      : null
+  }
   if (fingerprint === null) {
     return null
   }
-  const current = readCurrentAnswer(
-    codexPath,
-    getManagedCommand(getManagedScriptPath()),
-    fingerprint
-  )
+  const current = readCurrentAnswer(codexPath, command, fingerprint)
   return current && current.kind !== 'pending' ? current : null
 }
 
@@ -257,13 +262,20 @@ export async function readKnownCodexHookAnswerAsync(
   if (current && current.kind !== 'pending') {
     return current
   }
-  const knownBefore = answers.get(codexBinaryKey(codexPath))
+  const knownBefore = getLatestCodexHookAnswerForPath(codexPath)
   const memoized = await readMemoizedCodexHookAnswer(codexPath, command, fingerprint)
-  const knownAfter = answers.get(codexBinaryKey(codexPath))
-  const refreshed =
+  const knownAfter = getLatestCodexHookAnswerForPath(codexPath)
+  const refreshedState =
     memoized !== null || knownAfter !== knownBefore
-      ? await fingerprintCodex(codexPath)
-      : fingerprint
+      ? await resolveStableFingerprint(codexPath)
+      : { fingerprint, latest: knownAfter, contended: false }
+  if (refreshedState.contended) {
+    const contendedAnswer = refreshedState.latest
+    return contendedAnswer && contendedAnswer.command === command
+      ? contendedAnswer.answer
+      : CODEX_ANSWER_AWAITED
+  }
+  const refreshed = refreshedState.fingerprint
   if (refreshed === null) {
     return codexNotFound(codexPath)
   }
@@ -276,15 +288,6 @@ export async function readKnownCodexHookAnswerAsync(
     return latest
   }
   return memoized ?? (derivations.has(fingerprint) ? CODEX_ANSWER_AWAITED : latest)
-}
-
-function readCurrentAnswer(
-  codexPath: string,
-  command: string,
-  fingerprint: string
-): CodexHookAnswer | null {
-  const known = answers.get(codexBinaryKey(codexPath))
-  return known?.fingerprint === fingerprint && known.command === command ? known.answer : null
 }
 
 export const CODEX_ANSWER_AWAITED: CodexHookAnswer = {
@@ -321,17 +324,14 @@ export async function readEveryKnownCodexHookHashesAsync(): Promise<CodexHookHas
 
 /** Only the answers held in this process's memory. */
 export function readAnsweredCodexHookHashes(): CodexHookHashes[] {
-  return [...answers.values()].flatMap(({ answer }) =>
-    answer.kind === 'hashes' ? [answer.hashes] : []
-  )
+  return listAnsweredCodexHookHashes()
 }
 
 export const _internals = {
   resetForTesting(): void {
-    answers.clear()
+    clearCodexHookAnswerStore()
     derivations.clear()
     derivationAnswers.clear()
-    latestRunByPath.clear()
     appPathReady = null
   },
   async drainDerivationsForTesting(): Promise<void> {

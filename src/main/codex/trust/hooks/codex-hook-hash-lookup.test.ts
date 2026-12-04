@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   _internals,
   lookupCodexHookAnswer,
+  readFreshCodexHookAnswerAsync,
   readKnownCodexHookAnswer,
   readKnownCodexHookAnswerAsync,
   resolveCodexHookAnswer,
@@ -528,6 +529,102 @@ it('does not let an older hash derivation overwrite a newer binary refusal at th
     await launchWaiterA.catch(() => undefined)
     await staleCaller?.catch(() => undefined)
     await derivationB?.catch(() => undefined)
+    await _internals.drainDerivationsForTesting()
+  }
+})
+
+it('returns A hashes after an A -> B (refused) -> A symlink rollback while A is persisting', async () => {
+  const versionA = 'codex-cli rollback-working-a'
+  const versionB = 'codex-cli rollback-refused-b'
+  const targetA = await writeProbe('target-a', versionA)
+  const targetB = await writeProbe('target-b', versionB)
+  const otherA = await writeProbe('other-rollback-a', versionA)
+  const otherB = await writeProbe('other-rollback-b', versionB)
+  const linkPath = join(root, windows ? 'codex-rollback.cmd' : 'codex-rollback')
+  try {
+    await fs.symlink(targetA, linkPath)
+  } catch {
+    return
+  }
+  const answerA = { kind: 'hashes', codexVersion: versionA, hashes } as const
+  const refusalB = { kind: 'refused', codexVersion: versionB, failure: 'b refused' } as const
+  await memoizeCodexHookAnswerAsync(otherA, fingerprintCodexSync(otherA)!, command, answerA)
+  await memoizeCodexHookAnswerAsync(otherB, fingerprintCodexSync(otherB)!, command, refusalB)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  const writeAPaused = Promise.withResolvers<void>()
+  const allowWriteA = Promise.withResolvers<void>()
+  memoRead.holdWrite = {
+    prefix: `${getCodexHookTrustMemoPath()}.`,
+    pause: () => {
+      writeAPaused.resolve()
+      return allowWriteA.promise
+    }
+  }
+
+  const derivationA = resolveCodexHookAnswer(linkPath)
+  let rolledBackLaunch: Promise<unknown> | undefined
+  try {
+    await writeAPaused.promise
+    await fs.unlink(linkPath)
+    await fs.symlink(targetB, linkPath)
+    expect(await resolveCodexHookAnswer(linkPath, false, false)).toEqual(refusalB)
+
+    // Roll the symlink back to working targetA while derivationA is still pending persistence.
+    await fs.unlink(linkPath)
+    await fs.symlink(targetA, linkPath)
+    rolledBackLaunch = resolveCodexHookAnswer(linkPath, false, false)
+
+    allowWriteA.resolve()
+    expect(await rolledBackLaunch).toEqual(answerA)
+    expect(await derivationA).toEqual(answerA)
+  } finally {
+    allowWriteA.resolve()
+    await derivationA.catch(() => undefined)
+    await rolledBackLaunch?.catch(() => undefined)
+    await _internals.drainDerivationsForTesting()
+  }
+})
+
+it('re-fingerprints in readFreshCodexHookAnswerAsync when a symlink switches to a refused binary mid-stat', async () => {
+  const versionA = 'codex-cli fresh-stat-a'
+  const versionB = 'codex-cli fresh-stat-refused-b'
+  const targetA = await writeProbe('fresh-a', versionA)
+  const targetB = await writeProbe('fresh-b', versionB)
+  const otherB = await writeProbe('other-fresh-b', versionB)
+  const linkPath = join(root, windows ? 'codex-fresh.cmd' : 'codex-fresh')
+  try {
+    await fs.symlink(targetA, linkPath)
+  } catch {
+    return
+  }
+  const refusalB = { kind: 'refused', codexVersion: versionB, failure: 'b refused' } as const
+  await memoizeCodexHookAnswerAsync(otherB, fingerprintCodexSync(otherB)!, command, refusalB)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  const realTargetA = await fs.realpath(targetA)
+  const statPaused = Promise.withResolvers<void>()
+  const allowStat = Promise.withResolvers<void>()
+  memoRead.holdStat = {
+    path: realTargetA,
+    skip: 0,
+    pause: () => {
+      statPaused.resolve()
+      return allowStat.promise
+    }
+  }
+
+  const freshRead = readFreshCodexHookAnswerAsync(linkPath)
+  try {
+    await statPaused.promise
+    await fs.unlink(linkPath)
+    await fs.symlink(targetB, linkPath)
+    expect(await resolveCodexHookAnswer(linkPath, false, false)).toEqual(refusalB)
+    allowStat.resolve()
+    expect(await freshRead).toEqual(refusalB)
+  } finally {
+    allowStat.resolve()
+    await freshRead.catch(() => undefined)
     await _internals.drainDerivationsForTesting()
   }
 })
