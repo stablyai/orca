@@ -90,10 +90,8 @@ function createDelimiterStream(): InlineDelimiterStream {
   }
 
   const recordBottom = (slot: number, value: number) => {
-    openersBottom ??= Array.from({ length: 49 }, () => -1)
-    openersBottom[slot] = value
+    ;(openersBottom ??= Array.from({ length: 49 }, () => -1))[slot] = value
   }
-
   const unlink = (idx: number) => {
     const base = idx * DELIM_STRIDE
     const flags = d[base + D_FLAGS]!
@@ -149,7 +147,11 @@ function createDelimiterStream(): InlineDelimiterStream {
       d[ob + D_COUNT]! -= use
       d[cb + D_COUNT]! -= use
       if (d[ob + D_COUNT] === 1 && openersBottom && ch < 2) {
-        openersBottom.fill(-1, ch * 24 + 18, ch * 24 + 24)
+        for (let k = ch * 24 + 18, end = k + 6; k < end; k++) {
+          if (openersBottom[k]! >= found) {
+            openersBottom[k] = found - 1
+          }
+        }
       }
       d[ob + D_FLAGS]! |= use === 2 ? FLAG_OPEN_STRONG : FLAG_OPEN_EM
       d[cb + D_FLAGS]! |= use === 2 ? FLAG_CLOSE_STRONG : FLAG_CLOSE_EM

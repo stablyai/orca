@@ -221,6 +221,7 @@ export function compactDelimiterSuffix(
     const pb = (fromPair - 1) * PAIR_STRIDE
     const pOpen = p[pb + P_OPEN]!
     if (pOpen < fromDelim) {
+      fromDelim = Math.max(fromDelim, p[pb + P_CLOSE]! + 1)
       break
     }
     if (!canCompactAllUnder && p[pb + P_CHAR] === 1) {

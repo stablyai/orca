@@ -41,6 +41,7 @@ export function finalizeEmittedMarks(
   // unless removing the boundary would merge backtick code spans or extend a bare URL into prose.
   const isStar = (s: string) => s === '*' || s === '**'
   const active: number[] = []
+  let underEncodedEnd = 0
   for (let i = 0; i < n; i++) {
     const p = parts[i]!
     if (!p) {
@@ -96,10 +97,13 @@ export function finalizeEmittedMarks(
           if (wordAfter) {
             parts[afterRight] = encodeEdgeChar(parts[afterRight]!, false)
           }
-          for (let j = i + 1; j < rc; j++) {
+          for (let j = Math.max(i + 1, underEncodedEnd); j < rc; j++) {
             if (partKinds[j] === PART_PLAIN && parts[j]!.includes('_')) {
               parts[j] = parts[j]!.replace(/_/g, '&#95;')
             }
+          }
+          if (rc > underEncodedEnd) {
+            underEncodedEnd = rc
           }
           parts[i] = parts[rc] = p === '**' ? '__' : '_'
         }
@@ -112,6 +116,7 @@ export function finalizeEmittedMarks(
   let hasStarMark = false
   const punct = (s: string, before: boolean) =>
     s.length > 0 && isPunctAt(s, before ? s.length : 0, before, false)
+  const word = (s: string, before: boolean) => isWordAt(s, before ? s.length : 0, before)
   for (let b = 0; b < markCount; b += MARK_STRIDE) {
     const oi = marks[b + M_OPEN]!
     const ci = marks[b + M_CLOSE]!
@@ -140,7 +145,7 @@ export function finalizeEmittedMarks(
     if (prevRun === 0 && nextRun === 0) {
       continue
     }
-    const entity = dChar === '*' ? '&#42;' : dChar === '_' ? '&#95;' : '&#126;'
+    const entity = `&#${dCode};`
     const bothShort = prevRun === 1 && nextRun === 1
     if (dChar !== '*') {
       if (dChar === '~' ? prevRun > 0 : bothShort) {
@@ -158,7 +163,7 @@ export function finalizeEmittedMarks(
     const openerIntra =
       prevIdx !== -1 &&
       partKinds[prevIdx] !== PART_BREAK &&
-      (isWordAt(prev, prev.length, true) || (firstPunct && punct(prev, true)))
+      (word(prev, true) || (firstPunct && punct(prev, true)))
     if (
       nextRun > 0 &&
       (bothShort ||
@@ -178,7 +183,7 @@ export function finalizeEmittedMarks(
           nextIdx !== -1 &&
           partKinds[nextIdx] !== PART_BREAK &&
           lastStr.length > 0 &&
-          ((isWordAt(lastStr, lastStr.length, true) && isWordAt(curNext, 0, false)) ||
+          ((word(lastStr, true) && word(curNext, false)) ||
             (punct(curNext, false) && punct(lastStr, true)))
         const rule9 =
           ((bs > 0 && firstPunct && isPunctAt(prev, bs, true, false)) || closerIntra) &&
@@ -231,27 +236,18 @@ export function finalizeEmittedMarks(
       const ci = marks[b + M_CLOSE]!
       const fi = rightIdx[oi]!
       const liInner = leftIdx[ci]!
-      if (fi !== -1 && fi < ci && isPunctAt(parts[fi]!, 0, false, false)) {
+      if (fi !== -1 && fi < ci && punct(parts[fi]!, false)) {
         const li = leftIdx[oi]!
-        if (
-          li !== -1 &&
-          partKinds[li] === PART_PLAIN &&
-          isWordAt(parts[li]!, parts[li]!.length, true)
-        ) {
+        if (li !== -1 && partKinds[li] === PART_PLAIN && word(parts[li]!, true)) {
           parts[li] = encodeEdgeChar(parts[li]!, true)
           changed = true
         }
       }
-      if (
-        parts[ci] &&
-        liInner !== -1 &&
-        liInner > oi &&
-        isPunctAt(parts[liInner]!, parts[liInner]!.length, true, false)
-      ) {
+      if (parts[ci] && liInner !== -1 && liInner > oi && punct(parts[liInner]!, true)) {
         const ri = rightIdx[ci]!
         if (ri !== -1) {
           const rp = parts[ri]!
-          if (partKinds[ri] === PART_PLAIN && isWordAt(rp, 0, false)) {
+          if (partKinds[ri] === PART_PLAIN && word(rp, false)) {
             parts[ri] = encodeEdgeChar(rp, false)
             changed = true
           } else if (partKinds[ri] === PART_OTHER && /^https?:\/\//i.test(rp)) {

@@ -67,7 +67,7 @@ export function formatAnchorMarkdown(
   canTouchPrev: boolean,
   hasOddBs: () => boolean
 ): [string, number] {
-  if (isBareUrlAnchor(el, label)) {
+  if (isBareUrlAnchor(el)) {
     return [label, -1]
   }
   let resetBsAt = -1

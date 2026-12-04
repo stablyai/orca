@@ -529,11 +529,18 @@ describe('the editor document, from markdown and back', () => {
     expect(
       surface(starCursorSplit).editor.querySelector('em')?.getAttribute('data-emphasis-delimiter')
     ).toBe('_')
+    const retainedPairCompact = `~~hold _a\\*b ${'`a` '.repeat(2100)}z_ ${'*x* '.repeat(130)}${'`a` '.repeat(900)}`
+    expect(
+      surface(retainedPairCompact)
+        .editor.querySelector('em')
+        ?.getAttribute('data-emphasis-delimiter')
+    ).toBe('_')
     edited.editor.innerHTML =
-      '<p><em><em></em></em>\\<strong>y</strong> <b>.</b>x__y__ <em><code>x</code></em><em><code>y</code>z_</em> <em><code>x</code></em><em><code>y</code></em>z \\<em><a href="https://example.com">x</a></em> \\!<a href="https://example.com">x</a></p>'
+      '<p><em><em></em></em>\\<strong>y</strong> <b>.</b>x__y__ <em><code>x</code></em><em><code>y</code>z_</em> <em><code>x</code></em><em><code>y</code></em>z \\<em><a href="https://example.com">x</a></em> \\!<a href="https://example.com">x</a></p><ul><li><a href="https://example.test/" data-bare-url="https://example.test/">https://example.test/&lt;br&gt;</a></li></ul>'
     const edgeEncoded = currentMarkdown(edited.scope)
+    expect(edgeEncoded).toContain('[https://example.test/&lt;br>](https://example.test/)')
     expect(surface(edgeEncoded).html).toBe(
-      '<p>\\\\<strong>y</strong> <strong>.</strong>x__y__ <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code>z_</em> <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code></em>z \\\\<em><a href="https://example.com">x</a></em> \\!<a href="https://example.com">x</a></p>'
+      '<p>\\\\<strong>y</strong> <strong>.</strong>x__y__ <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code>z_</em> <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code></em>z \\\\<em><a href="https://example.com">x</a></em> \\!<a href="https://example.com">x</a></p>\n<ul><li><p><a href="https://example.test/">https://example.test/&lt;br&gt;</a></p></li></ul>'
     )
     expect(surface('[![a](b.png) ![c](d.png)').editor.querySelectorAll('img')).toHaveLength(2)
     expect(surface('- *a<br />`b`*').editor.querySelector('em')?.innerHTML).toBe(

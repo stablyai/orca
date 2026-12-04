@@ -29,63 +29,47 @@ export function trimPartRangeEdges(
   breakTag: string | null
 ): [string, string, number, number] {
   const bLen = breakTag ? breakTag.length : 0
-  let lead = ''
-  let i = start
-  for (; i < end; i++) {
-    const p = parts[i]!
-    if (!p) {
-      continue
+  const trimEdge = (fromEnd: boolean, limit: number): [string, number] => {
+    let out = ''
+    let idx = fromEnd ? end - 1 : start
+    const step = fromEnd ? -1 : 1
+    for (; fromEnd ? idx >= limit : idx < limit; idx += step) {
+      const p = parts[idx]!
+      if (!p) {
+        continue
+      }
+      let r = fromEnd ? p.trimEnd() : p.trimStart()
+      while (bLen && (fromEnd ? r.endsWith(breakTag!) : r.startsWith(breakTag!))) {
+        r = fromEnd ? r.slice(0, -bLen).trimEnd() : r.slice(bLen).trimStart()
+      }
+      if (!r) {
+        out = fromEnd ? p + out : out + p
+        parts[idx] = ''
+        continue
+      }
+      if (r.length < p.length) {
+        out = fromEnd ? p.slice(r.length) + out : out + p.slice(0, p.length - r.length)
+        parts[idx] = r
+      }
+      break
     }
-    let r = p.trimStart()
-    while (bLen && r.startsWith(breakTag!)) {
-      r = r.slice(bLen).trimStart()
-    }
-    if (!r) {
-      lead += p
-      parts[i] = ''
-      continue
-    }
-    if (r.length < p.length) {
-      lead += p.slice(0, p.length - r.length)
-      parts[i] = r
-    }
-    break
+    return [out, idx]
   }
+  const [lead, i] = trimEdge(false, end)
   if (i >= end) {
     return [lead, '', -1, -1]
   }
-  let trail = ''
-  let j = end - 1
-  for (; j >= i; j--) {
-    const p = parts[j]!
-    if (!p) {
-      continue
-    }
-    let r = p.trimEnd()
-    while (bLen && r.endsWith(breakTag!)) {
-      r = r.slice(0, -bLen).trimEnd()
-    }
-    if (!r) {
-      trail = p + trail
-      parts[j] = ''
-      continue
-    }
-    if (r.length < p.length) {
-      trail = p.slice(r.length) + trail
-      parts[j] = r
-    }
-    break
-  }
+  const [trail, j] = trimEdge(true, i)
   return [lead, trail, i, j]
 }
 
-export function isBareUrlAnchor(node: Element, label?: string): boolean {
+export function isBareUrlAnchor(node: Element): boolean {
   const href = node.getAttribute('href') ?? ''
   return (
     node.tagName.toLowerCase() === 'a' &&
     node.childElementCount === 0 &&
     node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
-    /^https?:\/\/[^\s<]+$/.test(label ?? (node.textContent ?? '').replace(/\u00a0/g, ' '))
+    /^https?:\/\/[^\s<]+$/.test((node.textContent ?? '').replace(/\u00a0/g, ' '))
   )
 }
 
@@ -168,12 +152,7 @@ export function encodeEdgeChar(value: string, trailing: boolean): string {
   const idx = trailing ? value.length - 1 : 0
   const low = value.charCodeAt(idx)
   const isTrailPair =
-    trailing &&
-    low >= 0xdc00 &&
-    low <= 0xdfff &&
-    idx > 0 &&
-    value.charCodeAt(idx - 1) >= 0xd800 &&
-    value.charCodeAt(idx - 1) <= 0xdbff
+    trailing && (low & 0xfc00) === 0xdc00 && (value.charCodeAt(idx - 1) & 0xfc00) === 0xd800
   const cp = trailing ? (isTrailPair ? value.codePointAt(idx - 1)! : low) : value.codePointAt(0)!
   const rest = trailing ? value.slice(0, isTrailPair ? -2 : -1) : value.slice(cp > 0xffff ? 2 : 1)
   const u = countEdgeChar(rest, 95 /* _ */, trailing)
